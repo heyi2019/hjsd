@@ -1,5 +1,5 @@
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
-import { H5AccountSummary } from "@h5/finance/H5Reconciliation";
+import { H5AccountSummary } from "@h5/finance/reconciliation/H5Reconciliation";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReloadOutlined } from "@ant-design/icons";
 import { Card, Descriptions, Empty, Flex, Skeleton } from "antd";

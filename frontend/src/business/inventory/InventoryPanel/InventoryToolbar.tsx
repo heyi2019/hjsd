@@ -1,4 +1,4 @@
-import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
+import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { HelpHint } from "@/shared/ui";
 import { ListFilterBar } from "../../../shared/ui/ListPanelCard";
@@ -7,8 +7,8 @@ import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
-import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
-import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
+import { ToolbarMultiSelect } from "../../../shared/ui/toolbar/ToolbarMultiSelect";
+import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 import { BusinessPeriodPicker } from "../../../shared/ui/BusinessPeriodPicker";
 import type { InventoryController } from "./useInventoryController";
 

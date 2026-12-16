@@ -1,4 +1,4 @@
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { AccountBookOutlined } from "@ant-design/icons";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Button, Descriptions, Modal, Spin, Typography } from "antd";
@@ -8,7 +8,7 @@ import type { ProfitNotificationDetail } from "../../shared/api/notifications.ap
 import type { CommissionOrderGroup } from "../../shared/api/types/reporting";
 import type { NotificationItem } from "../../shared/api/types/common";
 import { formatDateTimeMinute, money } from "../../shared/lib/format";
-import { CommissionDetailsTable } from "../../operations/reports/CommissionDetailsTable";
+import { CommissionDetailsTable } from "../../operations/reports/commission/CommissionDetailsTable";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
 export function ProfitNotificationModal({ mobile, selected, summary, onClose, onPartyNavigate }: { mobile?: boolean; selected: NotificationItem; summary?: ProfitNotificationDetail; onClose: () => void; onPartyNavigate?: (path: string) => void }) {

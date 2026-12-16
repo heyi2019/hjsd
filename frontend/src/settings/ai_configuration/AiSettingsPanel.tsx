@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TrainingTabs } from "../ai_training/TrainingTabs";
 import { AiModelSelection } from "./AiModelSelection";
-import { ArtworkSettings, ArtworkUsage } from "./ArtworkSettings";
+import { ArtworkSettings, ArtworkUsage } from "./artwork/ArtworkSettings";
 import { useSession } from "@/shared/state/session";
 import { Card, Tabs } from "antd";
 import { WechatCollectorSessionSettings } from "../ai_acquisition/WechatCollectorSessionSettings";

@@ -20,8 +20,8 @@ import { useSession } from "../shared/state/session";
 import { DepositModal } from "./deposits/DepositModal";
 import { LossModal, ReleaseModal } from "./deposits/DepositSettlementModals";
 import { TransferModal } from "./overview/TransferModal";
-import { ReconciliationModal } from "./reconciliation/ReconciliationModal";
-import { ResolveReconciliationModal } from "./reconciliation/ResolveReconciliationModal";
+import { ReconciliationModal } from "./reconciliation/modals/ReconciliationModal";
+import { ResolveReconciliationModal } from "./reconciliation/modals/ResolveReconciliationModal";
 export function FinancePage({ active = true, initialFundsTab, initialCashflowKeyword }: {
   active?: boolean;
   initialFundsTab?: "cashflows" | "deposits" | "reconciliations";

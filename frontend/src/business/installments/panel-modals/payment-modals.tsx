@@ -7,7 +7,7 @@ import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
-import type { ContractTableController } from "../useContractTableController";
+import type { ContractTableController } from "../contracts/useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 
 function PaymentPoolField({ previous, configurable = false }: { previous?: number | null; configurable?: boolean }) {

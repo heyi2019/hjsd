@@ -1,6 +1,6 @@
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
 import { SearchField } from "@/shared/ui/SearchInput";

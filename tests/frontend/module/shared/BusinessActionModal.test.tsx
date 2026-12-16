@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
+import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
 import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";

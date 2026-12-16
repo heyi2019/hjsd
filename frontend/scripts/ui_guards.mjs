@@ -103,7 +103,7 @@ const READ_ONLY_BUTTONS = new Map([
   ["src/business/orders/ledger/OrdersLedgerExpandedRow.tsx", [
     '<Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button>',
   ]],
-  ["src/finance/reconciliation/ReconciliationModal.tsx", [
+  ["src/finance/reconciliation/modals/ReconciliationModal.tsx", [
     '<Button size="small" onClick={retry}>重试</Button>',
   ]],
   ["src/finance/shared/FundsActionModal.tsx", [
@@ -116,10 +116,10 @@ const READ_ONLY_BUTTONS = new Map([
   ["src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.columns.tsx", [
     '<Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button>',
   ]],
-  ["src/operations/reports/CommissionReport.tsx", [
+  ["src/operations/reports/commission/CommissionReport.tsx", [
     '<Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>',
   ]],
-  ["src/operations/reports/OrderProfitReport.tsx", [
+  ["src/operations/reports/profit/OrderProfitReport.tsx", [
     '<Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button>',
   ]],
   ["src/settings/business_dictionary/BusinessDictionaryPanel.tsx", [
@@ -372,11 +372,11 @@ if (definedKf.size === 0) {
 // 「写起来快」「懒得提类名」不构成理由。视觉定稿后应回收到 CSS 并删除条目。
 const INLINE_STYLE_ALLOWLIST = new Map([
   [
-    "src/shared/ui/ToolbarSelect.tsx",
+    "src/shared/ui/toolbar/ToolbarSelect.tsx",
     { max: 1, reason: "工具栏单选框宽度按选项与占位文字动态计算。" },
   ],
   [
-    "src/shared/ui/ToolbarMultiSelect.tsx",
+    "src/shared/ui/toolbar/ToolbarMultiSelect.tsx",
     { max: 1, reason: "工具栏多选框宽度按已选人员动态计算。" },
   ],
   [
@@ -437,7 +437,7 @@ const FORM_SCOPE_WHITELIST = new Map([
   ["src/customers/leads/CustomerLeadPanel.tsx", "需求表单配置由 useCustomerLeadActions 获取，并通过 FieldConfigContext 提供给各表单"],
   ["src/settings/config_center/business_rules/profit_rules/CompanyProfitSettingsPanel.tsx", "公司分润比例为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],
   ["src/settings/config_center/business_rules/profit_rules/ProfitStartDateSettings.tsx", "分润起算日期为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],
-  ["src/shared/ui/BusinessRegistrationForm.tsx", "共享表单容器，字段配置由使用它的业务表单提供"],
+  ["src/shared/ui/modals/BusinessRegistrationForm.tsx", "共享表单容器，字段配置由使用它的业务表单提供"],
   ["src/settings/auth/LoginPage.tsx", "登录表单，非业务数据录入"],
   ["src/settings/auth/ChangePasswordPage.tsx", "改密表单，非业务数据录入"],
   ["src/settings/auth/UserCenterPage.tsx", "用户中心，非业务数据录入"],
@@ -500,7 +500,7 @@ for (const file of ALL_FILES.filter((path) => /\.tsx?$/.test(path))) {
   if (rel !== "src/shared/ui/DateField.tsx" && /<DatePicker[\s/>]/.test(code)) {
     fail("shared-date", `${rel} → 单日期输入使用 DateField`);
   }
-  if (rel !== "src/shared/ui/BusinessRegistrationModal.tsx" && /<BusinessActionModal\b[^]*?<BusinessRegistrationForm\b[^]*?<\/BusinessActionModal>/.test(code)) {
+  if (rel !== "src/shared/ui/modals/BusinessRegistrationModal.tsx" && /<BusinessActionModal\b[^]*?<BusinessRegistrationForm\b[^]*?<\/BusinessActionModal>/.test(code)) {
     fail("shared-registration", `${rel} → 登记表弹窗使用 BusinessRegistrationModal`);
   }
 }

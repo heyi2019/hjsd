@@ -510,13 +510,13 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     if paths is None:
         raise ValueError('无法确认复用提交至候选的完整差异')
     harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/test_release_local_contract.py',
-                'frontend/H5/operations/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md'}
+                'frontend/H5/operations/reports/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md'}
     if any(p not in harmless and not p.startswith('tests/e2e/') for p in paths):
         raise ValueError('复用基准后存在影响已通过阶段的变更')
     if any(p.startswith('tests/e2e/') and not p.endswith('.spec.ts') for p in paths):
         raise ValueError('浏览器测试公共代码变更不能复用失败阶段')
     e2e_paths = {p for p in paths if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
-    if 'frontend/H5/operations/H5Reports.css' in paths:
+    if 'frontend/H5/operations/reports/H5Reports.css' in paths:
         e2e_paths.add('tests/e2e/system/visual.spec.ts')
     merged = re.search(r'^Running (\d+) tests using \d+ workers\s*$', log_text, re.M)
     if not merged:

@@ -1,10 +1,10 @@
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useMemo } from "react";
-import { H5PartyList } from "@h5/customers/H5PartyList";
+import { H5PartyList } from "@h5/customers/shared/H5PartyList";
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
 
-import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
+import { useH5CustomerNavigation } from "@h5/customers/shared/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
@@ -22,7 +22,7 @@ import { useCustomerController } from "./useCustomerController";
 import { useCustomerList } from "./useCustomerList";
 import { useSession } from "../../shared/state/session";
 import type { ReactNode } from "react";
-import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
+import { ToolbarMultiSelect } from "../../shared/ui/toolbar/ToolbarMultiSelect";
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("profiles");

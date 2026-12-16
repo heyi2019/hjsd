@@ -1,5 +1,5 @@
-import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/H5FundsOverview";
-import { H5FinanceList } from "@h5/finance/H5FinanceReport";
+import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverview";
+import { H5FinanceList } from "@h5/finance/shared/H5FinanceReport";
 import { SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";

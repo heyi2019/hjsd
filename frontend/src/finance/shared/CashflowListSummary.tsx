@@ -1,4 +1,4 @@
-import { h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
+import { h5FinanceTotalsClass } from "@h5/finance/shared/H5FinanceReport";
 import { AMOUNT_COUNT_PLACEHOLDER, AmountCountSummary, type AmountCountItem, type AmountCountSummaryStatus } from "@/finance/shared/AmountCountSummary";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { StatRow } from "@/shared/ui/StatCard";

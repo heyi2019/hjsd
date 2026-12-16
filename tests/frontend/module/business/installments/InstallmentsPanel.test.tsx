@@ -7,7 +7,7 @@ import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { installmentTotals } from "@fixtures/api-responses";
 import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
-import { useContractTableController } from "@/business/installments/useContractTableController";
+import { useContractTableController } from "@/business/installments/contracts/useContractTableController";
 import type { Installment } from "@/shared/api/types/installments";
 
 import { installmentsApi } from "@/shared/api/installments.api";

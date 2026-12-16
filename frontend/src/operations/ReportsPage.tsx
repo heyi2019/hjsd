@@ -3,10 +3,10 @@
  * 统计周期与工作台共享。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/shared/ui/H5ReportLayout.css";
-import "@h5/operations/H5Reports.css";
-import "@h5/operations/H5Commission.css";
+import "@h5/operations/reports/H5Reports.css";
+import "@h5/operations/reports/commission/H5Commission.css";
 import "./ReportsPage.css";
-import "@h5/operations/H5ReportNavigation.css";
+import "@h5/operations/reports/H5ReportNavigation.css";
 import { Tabs } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
@@ -15,12 +15,12 @@ import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
-import { Commission } from "./reports/CommissionReport";
-import { OrderProfit } from "./reports/OrderProfitReport";
-import { OperatingPnl } from "./reports/OperatingPnlReport";
-import { BusinessPnl } from "./reports/BusinessPnlReport";
+import { Commission } from "./reports/commission/CommissionReport";
+import { OrderProfit } from "./reports/profit/OrderProfitReport";
+import { OperatingPnl } from "./reports/profit/OperatingPnlReport";
+import { BusinessPnl } from "./reports/profit/BusinessPnlReport";
 import { AnalysisReport } from "./reports/AnalysisReport";
-import { DailyCenter } from "./reports/DailyCenter";
+import { DailyCenter } from "./reports/daily/DailyCenter";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {

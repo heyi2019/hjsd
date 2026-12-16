@@ -1,6 +1,6 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5FinanceList, h5FinancePagination, h5FinanceRecordLayout } from "@h5/finance/H5FinanceReport";
-import { H5ReconciliationHistory } from "@h5/finance/H5Reconciliation";
+import { H5FinanceList, h5FinancePagination, h5FinanceRecordLayout } from "@h5/finance/shared/H5FinanceReport";
+import { H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
 import { PlusOutlined } from "@ant-design/icons";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -16,8 +16,8 @@ import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";
 
-import { ConvertCalibrationModal } from "./ConvertCalibrationModal";
-import { CalibrationCorrectionModal, CalibrationHistory } from "./CalibrationCorrectionModal";
+import { ConvertCalibrationModal } from "./modals/ConvertCalibrationModal";
+import { CalibrationCorrectionModal, CalibrationHistory } from "./modals/CalibrationCorrectionModal";
 import { AccountCheckPanel } from "./AccountCheckPanel";
 
 const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "核销", CALIBRATE: "转为校准" };

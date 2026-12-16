@@ -1,6 +1,6 @@
 import { installmentListFixture, withBackendActions } from "@fixtures/installmentsPanelSetup";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
-import * as contractColumns from "@/business/installments/contractColumns";
+import * as contractColumns from "@/business/installments/contracts/contractColumns";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -9,8 +9,8 @@ import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { resolveMockOnce } from "@fixtures/mock-api";
 import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
-import { PendingInstallmentPayments } from "@/business/installments/PendingInstallmentPayments";
-import { PendingInstallmentCancellations } from "@/business/installments/PendingInstallmentCancellations";
+import { PendingInstallmentPayments } from "@/business/installments/pending/PendingInstallmentPayments";
+import { PendingInstallmentCancellations } from "@/business/installments/pending/PendingInstallmentCancellations";
 import type { Installment } from "@/shared/api/types/installments";
 
 import { installmentsApi } from "@/shared/api/installments.api";

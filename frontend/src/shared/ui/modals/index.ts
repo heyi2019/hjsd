@@ -10,14 +10,14 @@ export {
   BusinessActionModal,
   H5ActionFooterContext,
   ModalCancelContext,
-} from "../BusinessActionModal";
+} from "./BusinessActionModal";
 export {
   BusinessRegistrationForm,
   BusinessRegistrationField,
   BusinessRegistrationGroup,
   BusinessRegistrationSection,
-} from "../BusinessRegistrationForm";
-export { BusinessRegistrationModal } from "../BusinessRegistrationModal";
+} from "./BusinessRegistrationForm";
+export { BusinessRegistrationModal } from "./BusinessRegistrationModal";
 export { ResizableModal } from "../AdaptiveFormGrid/ResizableModal";
-export { ConfirmDialog } from "../ConfirmDialog";
-export { OverlayTitle } from "../OverlayTitle";
+export { ConfirmDialog } from "./ConfirmDialog";
+export { OverlayTitle } from "./OverlayTitle";

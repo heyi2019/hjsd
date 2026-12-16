@@ -1,6 +1,6 @@
 import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, UserOutlined } from "@ant-design/icons";
 import { Modal, Space } from "antd";
 import { lazyPage } from "../shared/reload/moduleRecovery";

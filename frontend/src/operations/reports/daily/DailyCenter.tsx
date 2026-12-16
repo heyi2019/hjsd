@@ -1,0 +1,56 @@
+/** 每日经营内部视图与单日分润排行联动。 */
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { Tabs } from "antd";
+import { useRef, useState, type ElementRef } from "react";
+import { teamsApi } from "../../../shared/api/org.api";
+import { normalizeError } from "../../../shared/api/client";
+import { useReferenceList } from "../../../shared/hooks/useReferenceList";
+import { useSession } from "../../../shared/state/session";
+import { useBusinessPeriod } from "../../../shared/state/businessPeriod";
+import { ErrorBanner } from "../../../shared/ui";
+import { BusinessPeriodPicker } from "../../../shared/ui/BusinessPeriodPicker";
+import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
+import { CommissionRanking } from "../commission/CommissionRankingReport";
+import { DailyPnl } from "./DailyPnlReport";
+import type { ReportRange } from "../shared";
+
+export function DailyCenter({ range }: { range: ReportRange }) {
+  const mobile = useH5Viewport();
+  const [activeTab, setActiveTab] = useState("daily");
+  const [rankingDay, setRankingDay] = useState<string | null>(null);
+  const [teamId, setTeamId] = useState<number | null>(null);
+  const periodState = useBusinessPeriod();
+  const { role, ownerScope, teamIds } = useSession();
+  const teams = useReferenceList("teams", teamsApi.list);
+  const visibleTeams = teams.items.filter((team) => (role === "admin" || ownerScope === "ALL" || teamIds.includes(team.id)));
+  const selectedTeam = teamId != null && visibleTeams.some((team) => team.id === teamId) ? teamId : null;
+  const day = rankingDay && (!range.params.from || rankingDay >= range.params.from) && (!range.params.to || rankingDay <= range.params.to) ? rankingDay : null;
+  const clearRankingDay = () => setRankingDay(null);
+  const dailyRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} onSelect={clearRankingDay} /> };
+  const rankingRange: ReportRange = day ? { ...range, picker: <BusinessPeriodPicker label="报表日期区间"
+    state={{ ...periodState, period: { from: day, to: day } }} onSelect={clearRankingDay} /> } : dailyRange;
+  const teamFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
+  const teamFilter = <ToolbarSelect ref={teamFocus} aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
+    onChange={(value) => setTeamId(Number(value) || null)}
+    options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />;
+  const mobileRange = (source: ReportRange, target: string, label: string) => mobile ? {
+    ...source,
+    toolbarAction: <PermissionButton permission="report.read" className="h5-daily-switch" type="link" onClick={() => {
+      setRankingDay(null);
+      setActiveTab(target);
+    }}>{label}</PermissionButton>,
+  } : source;
+  const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
+  const daily = activeTab === "daily" && <DailyPnl range={mobileRange(dailyRange, "ranking", "分润排行")}
+    teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
+  const ranking = activeTab === "ranking" && <CommissionRanking range={mobileRange(rankingRange, "daily", "返回明细")}
+    teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
+  return <div className="ui-stack">
+    <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
+    {mobile ? daily || ranking : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+      { key: "daily", label: "每日明细", children: daily },
+      { key: "ranking", label: "分润排行榜", children: ranking },
+    ]} />}
+  </div>;
+}

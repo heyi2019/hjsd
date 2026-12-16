@@ -1,5 +1,5 @@
-import { H5FinanceList, h5FinanceRecordLayout, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
-import { H5DepositHistory } from "@h5/finance/H5Deposits";
+import { H5FinanceList, h5FinanceRecordLayout, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/shared/H5FinanceReport";
+import { H5DepositHistory } from "@h5/finance/deposits/H5Deposits";
 import { PlusOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";

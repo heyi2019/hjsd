@@ -1,5 +1,5 @@
-import { focusFirstModalField } from "@/shared/ui/focusFirstModalField";
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { focusFirstModalField } from "@/shared/ui/modals/focusFirstModalField";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { BookOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Button, Card, Input, Modal, Tabs, Typography } from "antd";

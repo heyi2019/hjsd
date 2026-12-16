@@ -1,4 +1,4 @@
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
 import { Card, List, Modal, Spin, Tabs, Typography } from "antd";
 import { useOptionSet } from "@/shared/lib/optionSets";

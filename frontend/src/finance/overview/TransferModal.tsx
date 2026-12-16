@@ -1,4 +1,4 @@
-import { H5TransferPreview } from "@h5/finance/H5TransferPreview";
+import { H5TransferPreview } from "@h5/finance/overview/H5TransferPreview";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";

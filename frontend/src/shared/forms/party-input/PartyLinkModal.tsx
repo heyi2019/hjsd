@@ -1,5 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { LinkOutlined } from "@ant-design/icons";
 import { customerLabel, counterpartyLabel } from "./partyLabels";
 import { Form, Modal } from "antd";

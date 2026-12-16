@@ -39,8 +39,8 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "INVENTORY": "business/inventory/InventoryPanel/useInventoryColumns.tsx",
     # 列数组拆到 contractColumns 工厂，useListViewColumns 锚点仍在 controller —— 两文件分离。
     "INSTALLMENT": (
-        "business/installments/useContractTableController.tsx",
-        "business/installments/contractColumns.tsx",
+        "business/installments/contracts/useContractTableController.tsx",
+        "business/installments/contracts/contractColumns.tsx",
     ),
     "CUSTOMER": "customers/profiles/useCustomerColumns.tsx",  # 列数组已拆到专用 hook，锚点随列定义走
     "COUNTERPARTY": "customers/counterparty/CounterpartyPanel.tsx",
@@ -56,7 +56,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "GAME_TYPES": "settings/config_center/business_categories/games/GameTypeSettingsPanel.tsx",
     "ORDER_IMPORT_HISTORY": "settings/order-import/OrderImportPanel.tsx",
     "PAYROLL": "finance/payroll/PayrollPanel.tsx",
-    "WECHAT_CONVERSATIONS": ("customers/wechat/WechatPanel.tsx", "customers/wechat/WechatConversationColumns.tsx"),
+    "WECHAT_CONVERSATIONS": ("customers/wechat/WechatPanel.tsx", "customers/wechat/conversations/WechatConversationColumns.tsx"),
     "AI_USAGE": "settings/ai_acquisition/WechatAiUsagePanel.tsx",
     "TEAMS": "settings/users/TeamsPanel.tsx",
     "CONFIG_POOLS": "settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
@@ -66,13 +66,13 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "AUDIT_LOG": "settings/audit/AuditPanel.tsx",
     # 报表视图已从 ReportsPage.tsx 拆到 ./reports/*.tsx（壳文件只剩 Tab 与批量导出），
     # 列定义在各子文件里，映射必须落到子文件，否则这条守卫对 7 张报表形同不存在。
-    "RPT_MONTHLY_PNL": "operations/reports/MonthlyPnlReport.tsx",
+    "RPT_MONTHLY_PNL": "operations/reports/profit/MonthlyPnlReport.tsx",
     **{f"RPT_ANALYSIS_{dim.upper()}": "operations/reports/AnalysisReport.tsx" for dim in (
         "game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance",
     )},
-    "RPT_DAILY_PNL": "operations/reports/DailyPnlReport.tsx",
-    "RPT_BUSINESS_PNL": "operations/reports/BusinessPnlReport.tsx",
-    "RPT_ORDER_PROFIT": "operations/reports/OrderProfitReport.tsx",
+    "RPT_DAILY_PNL": "operations/reports/daily/DailyPnlReport.tsx",
+    "RPT_BUSINESS_PNL": "operations/reports/profit/BusinessPnlReport.tsx",
+    "RPT_ORDER_PROFIT": "operations/reports/profit/OrderProfitReport.tsx",
 }
 
 # RPT_COMMISSION 同时配置订单汇总、人员明细与导出，且人员 ID 仅用于导出；

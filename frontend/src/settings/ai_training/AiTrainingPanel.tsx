@@ -4,7 +4,7 @@ import { useTrainingPagination } from "./useTrainingPagination";
 import { SearchField } from "@/shared/ui/SearchInput";
 import "./AiTrainingPanel.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
+import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useCallback, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";

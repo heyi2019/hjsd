@@ -6,7 +6,7 @@ import type { BusinessCenterEntryTab } from "../../business/businessCenter";
 import { shortcutGroups } from "../preferences/workbenchLayout";
 import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow } from "../../shared/ui";
-import { AiFinderModal } from "./AiFinderModal";
+import { AiFinderModal } from "./ai_finder/AiFinderModal";
 
 const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")
   .then(({ DepositQuickRegister }) => DepositQuickRegister));

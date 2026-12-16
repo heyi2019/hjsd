@@ -1058,7 +1058,7 @@ Running 3 tests using 2 workers
   1 passed
 全量测试报告：{report.resolve()}
 ''')
-    paths = ['frontend/H5/operations/H5Reports.css', 'tests/e2e/cross/orders-lifecycle.spec.ts', 'scripts/ops/local_release.py']
+    paths = ['frontend/H5/operations/reports/H5Reports.css', 'tests/e2e/cross/orders-lifecycle.spec.ts', 'scripts/ops/local_release.py']
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: paths)
     plan = {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': ['scripts/ops/local_release.py'], 'reason': '关键路径'}
     production = {'commit': base, 'version': '1.4.2'}

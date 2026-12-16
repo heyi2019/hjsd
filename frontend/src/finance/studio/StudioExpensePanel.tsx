@@ -1,5 +1,5 @@
-import { h5FinancePagination } from "@h5/finance/H5FinanceReport";
-import { H5CashflowList, h5CashflowLayout } from "@h5/finance/H5Cashflow";
+import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
+import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
 import { PlusOutlined } from "@ant-design/icons";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -8,7 +8,7 @@ import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { CashflowListSummary } from "../shared/CashflowListSummary";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
+import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 工作室收支：在指定资金账户上快速登记日常开销与零星收入（房租 / 日用 / 水电 …）。
  *
  * 设计约束（刻意不新增后端表）：

@@ -1,10 +1,10 @@
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
 import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
-import "@h5/operations/H5DataCenter.css";
+import "@h5/operations/reports/data_center/H5DataCenter.css";
 import { validOverview } from "./reportValidation";
 import { H5PeriodFilterBar, ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { useCallback } from "react";
-import { ProfitWaterfall } from "./ProfitWaterfall";
+import { ProfitWaterfall } from "./profit/ProfitWaterfall";
 import { MetricRing } from "../../shared/ui/MetricCharts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { reportsApi } from "../../shared/api/reports.api";

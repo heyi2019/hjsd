@@ -1,4 +1,4 @@
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { EditOutlined } from "@ant-design/icons";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { InlineError, Select } from "@/shared/ui";

@@ -1,5 +1,5 @@
 import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
-import { DesktopToolbar } from "./DesktopToolbar";
+import { DesktopToolbar } from "./toolbar/DesktopToolbar";
 import { ListFilterToggle } from "./ListFilterToggle";
 import { Card, Space } from "antd";
 import { cloneElement, useId, useState, type ReactElement, type ReactNode } from "react";

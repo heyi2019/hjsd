@@ -1,0 +1,168 @@
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import "@h5/operations/reports/charts/H5ReportTrend.css";
+import "./DesktopTrendChart.css";
+
+type Point = {
+  date: string;
+  offset: number;
+  value: number;
+  display: string;
+};
+
+function scaleFor(values: number[], currency: boolean) {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const raw = (high - low || 4) / 4;
+  const base = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.max(currency ? 0.01 : 1, ([1, 2, 2.5, 5, 10].find(n => n * base >= raw) ?? 10) * base);
+  const interval = currency ? step : Math.ceil(step);
+  const first = Math.floor(low / interval);
+  const last = high === low ? 4 : Math.ceil(high / interval);
+  const ticks = Array.from({ length: last - first + 1 }, (_, i) => (first + i) * interval);
+  return { ticks, y: (value: number) => 150 - (value / interval - first) * 125 / (last - first) };
+}
+
+/** 日、月报共享绘图区。日期按真实间隔定位，缺月只画虚线，不补零或填色。 */
+export function ReportTrendChart({ points, label, unit, monthly = false }: {
+  points: Point[]; label: string; unit: string; monthly?: boolean;
+}) {
+  const id = useId();
+  const mobile = useH5Viewport();
+  const scope = mobile ? "h5-report-trend" : "desktop-trend";
+  const single = monthly && points.length === 1 && mobile;
+  const plot = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(mobile ? 280 : 900);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const beforeTouch = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!plot.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setWidth(entry.contentRect.width);
+    });
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, [single]);
+
+  const { ticks, y } = scaleFor(points.map(p => p.value), unit === "元");
+  const first = points[0];
+  const last = points[points.length - 1];
+  const span = last.offset - first.offset;
+  const multiYear = first.date.slice(0, 4) !== last.date.slice(0, 4);
+  const data = points.map(point => ({
+    ...point,
+    x: span ? 30 + (point.offset - first.offset) * 540 / span : 300,
+    y: y(point.value),
+  }));
+  const active = cursor == null ? undefined : data[cursor];
+  const pointAt = (event: PointerEvent<SVGSVGElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width) return;
+    const x = (event.clientX - bounds.left) * 600 / bounds.width;
+    setCursor(data.reduce((best, point, i) => Math.abs(point.x - x) < Math.abs(data[best].x - x) ? i : best, 0));
+  };
+  const ratio = 600 / width;
+  const labels: typeof data = [];
+  const spacing = mobile ? (monthly ? (multiYear ? 68 : 38) : 48)
+    : Math.max(56, monthly ? Math.max(...data.map(p => p.display.length)) * 8 + 20 : 100);
+  // 首尾日期可向内收，按实际文字的中心间距去掉拥挤的中间标签，数据点保持原位。
+  const center = (x: number) => Math.max(spacing / 2, Math.min(width - spacing / 2, x / ratio));
+  const labelX = (x: number) => mobile ? center(x) : x / ratio;
+  for (const point of data) {
+    const prev = labels[labels.length - 1];
+    if (!prev || point === data[data.length - 1] ||
+      (Math.round(labelX(point.x) - labelX(prev.x)) >= spacing && labelX(570) - labelX(point.x) >= spacing * (mobile ? 1 : .8))) {
+      labels.push(point);
+    }
+  }
+  const baseline = y(0);
+  const area = data.map((p, i) => {
+    const prev = data[i - 1];
+    const next = data[i + 1];
+    const start = !prev || p.offset - prev.offset > 1;
+    const end = !next || next.offset - p.offset > 1;
+    return `${start ? `M${p.x} ${baseline}` : ""} L${p.x} ${p.y} ${end ? `L${p.x} ${baseline} Z` : ""}`;
+  }).join(" ");
+  // SVG 横向自适应，文字、提示框和圆点保持原始像素比例。
+  const centers = labels.map(p => center(p.x));
+  const showValues = !mobile && monthly && !active && labels.length === data.length && width >= spacing
+    && centers.every((x, i) => !i || x - centers[i - 1] >= spacing - 8);
+  const tip = active ? `${active.date}：${active.display} ${unit}` : "";
+  const tipWidth = Math.min(width, tip.length * 8 + 24);
+  const tipX = active ? Math.max(tipWidth / 2, Math.min(width - tipWidth / 2, active.x / ratio)) : 0;
+  // 单月没有可比较的区间。保留原始读数，不把单个点连成一条线。
+  if (single) return <div className="h5-report-trend__single" role="img" aria-label={label} aria-description={`${first.date} ${first.display} ${unit}`}>
+    <span>仅 {first.date} 有记录</span><strong>{first.display} <small>{unit}</small></strong>
+  </div>;
+  const selected = active ?? data[data.length - 1];
+  const marker = mobile ? selected : active;
+  const reverse = mobile && baseline < 87.5;
+  return <div className={scope}>
+    {mobile && <div className={monthly ? "profit-trend__readout" : "daily-trend__readout"}>
+      <span aria-live="polite" aria-atomic="true"><span>{selected.date}：</span><strong>{selected.display} <small>{unit}</small></strong></span>
+      {selected.display.length <= 12 && <span className="h5-report-trend__hint">点按或滑动</span>}
+    </div>}
+    <div className={`${scope}__axis`} aria-hidden>
+      {ticks.map(tick => <span key={tick}>{tick.toLocaleString("zh-CN", mobile && Math.abs(tick) >= 10000
+        ? { notation: "compact", maximumFractionDigits: 2 } : { maximumFractionDigits: 3 })}</span>)}
+    </div>
+    <div className={`${scope}__plot`} ref={plot}>
+      <svg role="img" aria-label={label} viewBox="0 0 600 175" preserveAspectRatio="none"
+        onPointerMove={pointAt} onPointerDown={event => {
+          if (event.pointerType === "touch") beforeTouch.current = cursor;
+          pointAt(event);
+        }}
+        onPointerCancel={event => {
+          // 纵向滑动被浏览器接管，撤回手指落下时的临时读数。
+          if (event.pointerType === "touch") setCursor(beforeTouch.current);
+        }}
+        onPointerLeave={event => { if (event.pointerType !== "touch") setCursor(null); }}
+        tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape"
+        onFocus={() => { if (!mobile) setCursor(current => current ?? 0); }}
+        onBlur={() => setCursor(null)} onKeyDown={event => {
+          const index = cursor ?? (mobile ? data.length - 1 : 0);
+          switch (event.key) {
+            case "Escape": setCursor(null); return;
+            case "Home": setCursor(0); break;
+            case "End": setCursor(data.length - 1); break;
+            case "ArrowLeft": setCursor(Math.max(index - 1, 0)); break;
+            case "ArrowRight": setCursor(Math.min(index + 1, data.length - 1)); break;
+            default: return;
+          }
+          event.preventDefault();
+        }}>
+        <desc>{data.map(p => p.date + "：" + p.display + " " + unit).join("；")}</desc>
+        <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1={reverse ? 150 : 25} x2="0" y2={reverse ? 25 : 150}>
+          <stop stopColor="currentColor" stopOpacity={mobile ? .33 : .21} />
+          {mobile && <stop offset="60%" stopColor="var(--chart-2)" stopOpacity=".13" />}
+          <stop offset="100%" stopColor="currentColor" stopOpacity=".025" />
+        </linearGradient></defs>
+        {ticks.map(tick => <line key={tick} x1="0" x2="600" y1={y(tick)} y2={y(tick)}
+          className={`${scope}__grid`} strokeDasharray={tick ? "3 5" : undefined} />)}
+        <path d={area} fill={`url(#${id})`} />
+        {data.slice(1).map((p, index) => {
+          const prev = data[index];
+          const gap = p.offset - prev.offset > 1;
+          return <line key={p.date} x1={prev.x} y1={prev.y} x2={p.x} y2={p.y}
+            className={`${scope}__line${gap ? " profit-trend__line--gap" : ""}`} />;
+        })}
+        {marker && <line className="daily-trend__cursor" x1={marker.x} x2={marker.x} y1={mobile && active ? 25 : marker.y} y2="150" />}
+        {data.map(p => <circle key={p.date} cx={p.x} cy={p.y} r={marker === p ? 5 : 3}
+          transform={`translate(${p.x} 0) scale(${ratio} 1) translate(${-p.x} 0)`}
+          data-selected={mobile && selected === p ? true : undefined}
+          className={`${scope}__dot`} opacity={monthly || marker === p ? 1 : 0} />)}
+        {labels.map((p, index) => <g key={p.date} className={`${scope}__label`} transform={`translate(${p.x} 0) scale(${ratio} 1)`}>
+          <text y="171" x={mobile ? centers[index] - p.x / ratio : undefined} textAnchor="middle">
+            {monthly ? (multiYear ? p.date : Number(p.date.slice(5)) + "月") : p.date.slice(5).replace("-", "/")}
+          </text>
+          {showValues && <text className="desktop-trend__value" x={centers[index] - p.x / ratio}
+            y={p.value < 0 && p.y < 138 ? p.y + 18 : p.y - 10}>{p.display}</text>}
+        </g>)}
+        {!mobile && active && <g className="desktop-trend__tooltip" transform={`scale(${ratio} 1) translate(${tipX} ${active.y - 10})`}>
+          <rect x={-tipWidth / 2} y="-28" width={tipWidth} height="28" rx="7" />
+          <text y="-10" aria-live="polite">{tip}</text>
+        </g>}
+      </svg>
+    </div>
+  </div>;
+}

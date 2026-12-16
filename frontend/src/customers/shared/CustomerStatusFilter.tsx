@@ -1,4 +1,4 @@
-import { ToolbarSelect } from "@/shared/ui/ToolbarSelect";
+import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import type { ComponentProps } from "react";
 
 type Props = Omit<ComponentProps<typeof ToolbarSelect>, "placeholder" | "allowClear" | "onChange"> & {

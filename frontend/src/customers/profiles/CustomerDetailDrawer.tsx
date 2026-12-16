@@ -1,6 +1,6 @@
 import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { IdcardOutlined } from "@ant-design/icons";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
@@ -21,7 +21,7 @@ import { useSession } from "../../shared/state/session";
 import { DataTable, MoneyText, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomerWechatUids } from "./CustomerWechatUids";
-import "@h5/customers/H5CustomerDetail.css";
+import "@h5/customers/shared/H5CustomerDetail.css";
 
 async function fetchDetail(id: number) {
   const data = await customersApi.detail(id);

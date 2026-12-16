@@ -1,11 +1,11 @@
 import { CloseCircleOutlined, EditOutlined, FileAddOutlined, PlusOutlined, SwapOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
-import { H5PartyList } from "@h5/customers/H5PartyList";
-import { H5LeadDetail } from "@h5/customers/H5LeadDetail";
+import { H5PartyList } from "@h5/customers/shared/H5PartyList";
+import { H5LeadDetail } from "@h5/customers/leads/H5LeadDetail";
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { columnKey } from "../../shared/lib/listColumns";
-import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
+import { useH5CustomerNavigation } from "@h5/customers/shared/useH5CustomerNavigation";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";

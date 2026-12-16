@@ -11,8 +11,8 @@ import {
   BusinessRegistrationForm,
   BusinessRegistrationGroup,
   BusinessRegistrationSection,
-} from "@/shared/ui/BusinessRegistrationForm";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+} from "@/shared/ui/modals/BusinessRegistrationForm";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { DataTable } from "@/shared/ui/DataTable";
 import { H5DetailContent } from "@h5/shared/ui/H5DetailPage";

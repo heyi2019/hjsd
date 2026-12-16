@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { OpenAINetworkSettings } from "@/settings/ai_configuration/OpenAINetworkSettings";
+import { OpenAINetworkSettings } from "@/settings/ai_configuration/artwork/OpenAINetworkSettings";
 import { api } from "@/shared/api/client";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({

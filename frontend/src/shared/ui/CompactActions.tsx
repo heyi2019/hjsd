@@ -1,7 +1,7 @@
 import { Button } from "antd";
 import type { ReactNode } from "react";
 import { useContext } from "react";
-import { ModalCancelContext } from "./BusinessActionModal";
+import { ModalCancelContext } from "./modals/BusinessActionModal";
 
 /**
  * 紧凑弹窗的「操作条」。

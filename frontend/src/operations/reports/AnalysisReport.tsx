@@ -1,5 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5AnalysisLabel } from "@h5/operations/H5AnalysisLabel";
+import { H5AnalysisLabel } from "@h5/operations/reports/H5AnalysisLabel";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { AnalysisDimension, AnalysisRow } from "@/shared/api/types/reporting";

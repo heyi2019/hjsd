@@ -1,8 +1,8 @@
 import { Drawer } from "antd";
 import type { ColumnsType, ColumnType } from "antd/es/table";
 import { useId, type ReactNode } from "react";
-import type { ContractAction } from "@/business/installments/ContractRowActions";
-import { ContractNumber } from "@/business/installments/ContractNumber";
+import type { ContractAction } from "@/business/installments/contracts/ContractRowActions";
+import { ContractNumber } from "@/business/installments/contracts/ContractNumber";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { generatePath, Link, useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";

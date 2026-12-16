@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { WechatMedia } from "@/customers/wechat/WechatMedia";
+import { WechatMedia } from "@/customers/wechat/media/WechatMedia";
 import { wechatApi } from "@/shared/api/wechat.api";
 vi.mock("@/shared/ui/PermissionButton", () => ({ PermissionButton: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button> }));
 vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { transcribe: vi.fn(), recognizeImage: vi.fn(), recognition: vi.fn(), voice: vi.fn(), image: vi.fn(), downloadVoice: vi.fn(), downloadImage: vi.fn() } }));

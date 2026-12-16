@@ -54,10 +54,10 @@ describe("只读按钮守卫", () => {
       mkdirSync(domain, { recursive: true });
       cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
       const files = [
-        "src/operations/reports/CommissionReport.tsx",
-        "src/operations/reports/OrderProfitReport.tsx",
+        "src/operations/reports/commission/CommissionReport.tsx",
+        "src/operations/reports/profit/OrderProfitReport.tsx",
         "src/settings/business_dictionary/BusinessDictionaryPanel.tsx",
-        "src/finance/reconciliation/ReconciliationModal.tsx",
+        "src/finance/reconciliation/modals/ReconciliationModal.tsx",
         "src/business/orders/ledger/OrdersLedgerExpandedRow.tsx",
         "src/finance/shared/FundsActionModal.tsx",
         "src/business/installments/InstallmentsPanel.tsx",

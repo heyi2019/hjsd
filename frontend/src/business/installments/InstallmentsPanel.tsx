@@ -1,5 +1,5 @@
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
-import { DesktopToolbar } from "../../shared/ui/DesktopToolbar";
+import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
 import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
@@ -24,10 +24,10 @@ import { formatDateTimeMinute } from "../../shared/lib/format";
 import { INSTALLMENT_STATUS_LABEL, INSTALLMENT_DISPOSITION_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, Select, StatRow } from "../../shared/ui";
-import { useContractTableController } from "./useContractTableController";
+import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
-import { PendingInstallmentPayments } from "./PendingInstallmentPayments";
-import { PendingInstallmentCancellations } from "./PendingInstallmentCancellations";
+import { PendingInstallmentPayments } from "./pending/PendingInstallmentPayments";
+import { PendingInstallmentCancellations } from "./pending/PendingInstallmentCancellations";
 
 function ContractTable({
   contractType,

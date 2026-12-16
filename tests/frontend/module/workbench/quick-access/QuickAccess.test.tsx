@@ -6,7 +6,7 @@ import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { ROLE_PERMISSIONS } from "@/shared/state/session";
 import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
-import { AiFinderConditions } from "@/workbench/quick-access/AiFinderConditions";
+import { AiFinderConditions } from "@/workbench/quick-access/ai_finder/AiFinderConditions";
 import { poolsApi } from "@/shared/api/pools.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";

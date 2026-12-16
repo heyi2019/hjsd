@@ -189,7 +189,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     const root = document.documentElement;
     expect(root.dataset.h5Period).toBeUndefined();
     expect(root.dataset.dayPeriod).toBe("morning");
-    expect(workbenchApi.dayImage).toHaveBeenCalledWith("morning", image);
+    expect(workbenchApi.dayImage).toHaveBeenCalledWith("morning", image, expect.any(AbortSignal));
     expect(root.style.getPropertyValue("--day-scene-image")).toContain("blob:morning");
     await ui.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "工作台" }));
     expect(await screen.findByRole("heading", { name: /^上午好，/ })).toBeVisible();

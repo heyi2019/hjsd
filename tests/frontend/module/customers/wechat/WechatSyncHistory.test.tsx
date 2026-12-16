@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { WechatSyncHistory } from "@/customers/wechat/WechatSyncHistory";
+import { WechatSyncHistory } from "@/customers/wechat/sync/WechatSyncHistory";
 import { wechatApi } from "@/shared/api/wechat.api";
 
 vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { syncTaskList: vi.fn() } }));

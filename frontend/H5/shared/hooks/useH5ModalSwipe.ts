@@ -1,4 +1,4 @@
-import { hasOpenPopup, isOverlayControlVisible, topOverlay } from "@/shared/ui/overlayStack";
+import { hasOpenPopup, isOverlayControlVisible, topOverlay } from "@/shared/ui/modals/overlayStack";
 import { useEffect } from "react";
 import { useH5Viewport } from "./useH5Viewport";
 

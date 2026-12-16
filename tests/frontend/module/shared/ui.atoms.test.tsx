@@ -19,7 +19,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { EntryCard, EntryRow } from "@/shared/ui/EntryCard";
 import { StatCard, StatRow } from "@/shared/ui/StatCard";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
-import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
+import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { ListFilterBar } from "@/shared/ui/ListPanelCard";

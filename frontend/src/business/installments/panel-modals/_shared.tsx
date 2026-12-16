@@ -14,7 +14,7 @@ import type { FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
 import type { NormalizedError } from "../../../shared/api/client";
 import type { Permission } from "../../../shared/state/session";
-import type { ContractTableController } from "../useContractTableController";
+import type { ContractTableController } from "../contracts/useContractTableController";
 
 export const Modal = BusinessActionModal;
 

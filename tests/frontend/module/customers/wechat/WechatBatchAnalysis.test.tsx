@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { WechatBatchAnalysis } from "@/customers/wechat/WechatBatchAnalysis";
+import { WechatBatchAnalysis } from "@/customers/wechat/analysis/WechatBatchAnalysis";
 import { wechatApi } from "@/shared/api/wechat.api";
 vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { batchList: vi.fn(), batchCreate: vi.fn(), batchProcess: vi.fn(), batchGet: vi.fn() } }));
 it("可以继续加载较早的分析任务并保留当前任务", async () => {

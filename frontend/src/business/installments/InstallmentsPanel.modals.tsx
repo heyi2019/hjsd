@@ -1,5 +1,5 @@
 /** 分期合约动作弹窗组合。 */
-import type { ContractTableController } from "./useContractTableController";
+import type { ContractTableController } from "./contracts/useContractTableController";
 import { PayModal, SettleModal, WaiveModal, ExtendModal } from "./panel-modals/payment-modals";
 import { RecoverModal, DeliverModal, CancelModal, DefaultModal } from "./panel-modals/contract-modals";
 

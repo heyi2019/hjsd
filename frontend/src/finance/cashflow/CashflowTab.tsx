@@ -1,12 +1,12 @@
-import { h5FinancePagination } from "@h5/finance/H5FinanceReport";
-import { H5CashflowList, h5CashflowLayout } from "@h5/finance/H5Cashflow";
+import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
+import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
 import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { studioCategories } from "../shared/studioCategories";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
+import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
 import { Descriptions, Typography } from "antd";
 import { Link, useLocation } from "react-router-dom";

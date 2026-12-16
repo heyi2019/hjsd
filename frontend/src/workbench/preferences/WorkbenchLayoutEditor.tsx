@@ -1,5 +1,5 @@
 import { moveAdjacent } from "@/shared/lib/moveAdjacent";
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ArrowDownOutlined, ArrowUpOutlined, SettingOutlined } from "@ant-design/icons";
 import { Alert, Checkbox, Drawer, Space, Typography } from "antd";
 import { ShortcutIcon } from "../quick-access/ShortcutIcon";

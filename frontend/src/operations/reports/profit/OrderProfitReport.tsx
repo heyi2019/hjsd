@@ -1,0 +1,84 @@
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useListDefaults } from "@/shared/lib/listColumns";
+import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
+import { validOrderProfit } from "../reportValidation";
+import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
+import { useState } from "react";
+import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
+/** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
+
+import { Button } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { reportsApi } from "../../../shared/api/reports.api";
+import type { OrderProfitReport, OrderProfitRow } from "../../../shared/api/types/reporting";
+import { ORDER_TYPE_LABEL } from "../../../shared/lib/labels";
+import { useListViewColumns } from "../../../shared/lib/listColumns";
+import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../../shared/ui";
+import { ReportEmpty, type ReportRange, useReport } from "../shared";
+import { ReportExportButton } from "../ReportExportButton";
+import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
+
+export function OrderProfit({ range }: { range: ReportRange }) {
+  const mobile = useH5Viewport();
+  const { params, picker } = range;
+  const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
+  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, sortDesc]), defaultPageSize);
+  const { data, loading, error, reload } = useReport<OrderProfitReport>(
+    () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
+    [params.from, params.to, page, pageSize, sortDesc],
+    validOrderProfit,
+  );
+  const count = data?.count ?? data?.items.length ?? 0;
+  const correctingPage = usePageCorrection(page, pageSize, data ? count : undefined,
+    next => onPageChange(next, pageSize), { includeMobile: true });
+  const { arrange: arrangeOrderProfit } = useListViewColumns("RPT_ORDER_PROFIT");
+  const columns: ColumnsType<OrderProfitRow> = [
+    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button> },
+    { title: "业务类型", dataIndex: "order_type", width: 90, render: (v: string) => ORDER_TYPE_LABEL[v] ?? v },
+    { title: "核算日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
+    { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },
+    { title: "收入", dataIndex: "income", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "其中：返点", dataIndex: "rebate", align: "right", render: (v: string) => <MoneyText value={v} />},
+    {
+      title: "净利",
+      dataIndex: "net_profit",
+      align: "right",
+      render: (v: string) => <MoneyText value={v} tone="auto" strong />,
+    },
+  ];
+  return (
+    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
+        ? [["wallet", "blue"], ["coins", "orange"], ["pie", "blue"], ["chart", "teal"]]
+        : ["wallet", "coins", "coins", "chart"]}
+        items={[
+          { label: "收入合计", amount: data?.total.income ?? "-" },
+          { label: "成本合计", amount: data?.total.cost ?? "-" },
+          { label: mobile ? "返点（其中项）" : "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
+          { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
+        ]}
+      />} title="订单利润明细" periodControl={picker}
+      sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+      exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
+      notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
+    >
+
+      {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
+      <DataTable<OrderProfitRow> loadFailed={Boolean(error)}
+        className="order-profit-records"
+        h5Summary={["order_no", "net_profit", "trade_date", "status"]}
+         columns={arrangeOrderProfit(columns)}
+         rows={data?.items ?? []}
+         loading={loading || correctingPage}
+         controlledPaging
+         page={page}
+         pageSize={pageSize}
+         total={count}
+         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无订单" range={range} />}
+         onPageChange={onPageChange}
+      />
+    </ListPanelCard>
+  );
+}

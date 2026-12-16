@@ -2,9 +2,9 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { OrderProfit } from "@/operations/reports/OrderProfitReport";
-import { Commission } from "@/operations/reports/CommissionReport";
-import { DailyPnl } from "@/operations/reports/DailyPnlReport";
+import { OrderProfit } from "@/operations/reports/profit/OrderProfitReport";
+import { Commission } from "@/operations/reports/commission/CommissionReport";
+import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";
 import { reportsApi } from "@/shared/api/reports.api";
 import { employeesApi } from "@/shared/api/org.api";
 

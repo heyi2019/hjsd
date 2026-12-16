@@ -12,9 +12,9 @@ vi.mock("antd", () => ({
 }));
 
 import { Select } from "@/shared/ui/Select";
-import { ToolbarSelect } from "@/shared/ui/ToolbarSelect";
-import { ToolbarMultiSelect } from "@/shared/ui/ToolbarMultiSelect";
-import { toolbarSelectionWidth } from "@/shared/ui/toolbarSelectionWidth";
+import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
+import { ToolbarMultiSelect } from "@/shared/ui/toolbar/ToolbarMultiSelect";
+import { toolbarSelectionWidth } from "@/shared/ui/toolbar/toolbarSelectionWidth";
 
 describe("工具栏多选宽度", () => {
   it("随已选姓名增长，清空后恢复，由容器限制可用宽度", () => {

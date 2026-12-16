@@ -4,7 +4,7 @@ import { InstallmentRefundFields } from "@/business/shared/cancellation/Installm
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { DateField, MoneyInput, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { cancelRefundIntro } from "@/business/shared/cancellation/cancellationCopy";
-import type { ContractTableController } from "../useContractTableController";
+import type { ContractTableController } from "../contracts/useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 
 export function RecoverModal({ controller }: { controller: ContractTableController }) {

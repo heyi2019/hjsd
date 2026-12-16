@@ -1,6 +1,6 @@
-import { H5FinanceList, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
-import { h5PayrollLayout } from "@h5/finance/H5Payroll";
-import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
+import { H5FinanceList, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/shared/H5FinanceReport";
+import { h5PayrollLayout } from "@h5/finance/payroll/H5Payroll";
+import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";

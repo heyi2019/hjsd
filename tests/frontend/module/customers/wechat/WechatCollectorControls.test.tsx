@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { WechatCollectorControls } from "@/customers/wechat/WechatCollectorControls";
+import { WechatCollectorControls } from "@/customers/wechat/sync/WechatCollectorControls";
 import { collectorBridge } from "@/shared/api/wechatCollector.api";
 
 vi.mock("@/shared/api/wechatCollector.api", () => ({ collectorBridge: { probe: vi.fn(), waitUntilAvailable: vi.fn(), launch: vi.fn(), connect: vi.fn(), command: vi.fn(), isOffline: (error: unknown) => error instanceof Error && error.message === "ERP offline", isExpired: () => false, isUnavailable: (error: unknown) => error instanceof TypeError } }));

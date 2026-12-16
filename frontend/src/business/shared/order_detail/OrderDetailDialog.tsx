@@ -1,4 +1,4 @@
-import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { FileTextOutlined } from "@ant-design/icons";
 import { Modal, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";

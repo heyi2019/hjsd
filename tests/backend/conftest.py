@@ -150,12 +150,12 @@ def pytest_xdist_make_scheduler(config: pytest.Config, log):
         def _split_scope(self, nodeid: str) -> str:
             path = nodeid.split("::", 1)[0]
             if path in {
-                "tests/backend/unit/system/test_deploy_migration_contract.py",
-                "tests/backend/unit/system/test_release_backup_contract.py",
-                "tests/backend/unit/system/test_release_local_contract.py",
-                "tests/backend/integration/system/test_migration.py",
-                "tests/backend/integration/system/test_migration_dictionary_forms.py",
-                "tests/backend/integration/system/test_migration_finance_profit.py",
+                "tests/backend/unit/system/release/test_deploy_migration_contract.py",
+                "tests/backend/unit/system/release/test_release_backup_contract.py",
+                "tests/backend/unit/system/release/test_release_local_contract.py",
+                "tests/backend/integration/system/migrations/test_migration.py",
+                "tests/backend/integration/system/migrations/test_migration_dictionary_forms.py",
+                "tests/backend/integration/system/migrations/test_migration_finance_profit.py",
             }:
                 return nodeid
             return super()._split_scope(nodeid)

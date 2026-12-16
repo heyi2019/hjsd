@@ -15,7 +15,7 @@
     "backend": {
       "root": "tests/backend",
       "featurePaths": {
-        "test_openai_network_authorization.py": { "feature": "A01", "path": "integration/settings/test_openai_network_authorization.py" },
+        "test_openai_network_authorization.py": { "feature": "A01", "path": "integration/settings/ai_configuration/test_openai_network_authorization.py" },
         "test_openai_network_transport.py": { "feature": "A01", "path": "integration/shared/test_openai_network_transport.py" }
       },
       "runner": "pytest",

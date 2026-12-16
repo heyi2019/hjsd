@@ -37,21 +37,21 @@ export const fastTests = [
   "tests/frontend/unit/business/orders/orderpage-helpers.test.ts",
   "tests/frontend/module/business/shared/order-create/submit-helpers.test.ts",
   "tests/frontend/module/finance/AccountingAttributeLabels.test.ts",
-  "tests/frontend/unit/settings/field_definitions/formScopes.test.ts",
+  "tests/frontend/unit/settings/config_center/field_configuration/form_fields/formScopes.test.ts",
   "tests/frontend/unit/settings/version_history/versionHistory.test.ts",
-  "tests/frontend/unit/shared/antdTheme.test.ts",
+  "tests/frontend/unit/shared/state/antdTheme.test.ts",
   "tests/frontend/unit/settings/business_reminders/businessReminderConfig.test.ts",
   // 共享层 API 客户端与工具函数
-  "tests/frontend/unit/shared/catalog.orders.test.ts",
-  "tests/frontend/unit/shared/catalog.test.ts",
-  "tests/frontend/unit/shared/client.cache.test.ts",
-  "tests/frontend/unit/shared/client.test.ts",
-  "tests/frontend/unit/shared/customers-all.test.ts",
+  "tests/frontend/unit/shared/api/catalog.orders.test.ts",
+  "tests/frontend/unit/shared/api/catalog.test.ts",
+  "tests/frontend/unit/shared/api/client.cache.test.ts",
+  "tests/frontend/unit/shared/api/client.test.ts",
+  "tests/frontend/unit/shared/api/customers-all.test.ts",
   "tests/frontend/unit/finance/shared/financeApiBoundaries.test.ts",
-  "tests/frontend/unit/shared/format.test.ts",
-  "tests/frontend/unit/shared/latestRequest.test.ts",
-  "tests/frontend/unit/shared/listColumns.test.ts",
-  "tests/frontend/unit/shared/money.test.ts",
+  "tests/frontend/unit/shared/lib/format.test.ts",
+  "tests/frontend/unit/shared/hooks/latestRequest.test.ts",
+  "tests/frontend/unit/shared/lib/listColumns.test.ts",
+  "tests/frontend/unit/shared/lib/money.test.ts",
 ];
 
 // 日常反馈层：覆盖登录、权限、主工作台、订单写路径、报表和设置等关键面，
@@ -63,12 +63,12 @@ export const quickTests = [
   "tests/frontend/module/settings/auth/LoginPage.test.tsx",
   "tests/frontend/module/settings/auth/UserCenterPage.test.tsx",
   "tests/frontend/module/settings/SettingsPage.test.tsx",
-  "tests/frontend/module/settings/ai_configuration/OpenAINetworkSettings.test.tsx",
+  "tests/frontend/module/settings/ai_configuration/artwork/OpenAINetworkSettings.test.tsx",
   "tests/frontend/module/settings/order-import/OrderImportPanel.test.tsx",
   "tests/frontend/module/business/shared/order-create/CreateBusinessModal.test.tsx",
   "tests/frontend/module/business/shared/order-create/CreateBusinessModal.submit.test.tsx",
   "tests/frontend/module/operations/reports/ReportsPage.test.tsx",
-  "tests/frontend/module/shared/session.test.tsx",
+  "tests/frontend/module/shared/state/session.test.tsx",
 ];
 
 /** 把 vitest include 风格的 glob（仅用到 * 与 **）转成正则。`*` 不跨目录段。 */

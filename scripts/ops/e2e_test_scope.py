@@ -41,7 +41,7 @@ SHARED_PREFIXES = (
 # 从关键业务源码选择现有的真实前后端联动规格。
 ORDER_SPECS = ("tests/e2e/cross/business-write.spec.ts", "tests/e2e/cross/orders-lifecycle.spec.ts")
 FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/other-integration.spec.ts")
-AUTH_SPECS = ("tests/e2e/system/auth-login.spec.ts", "tests/e2e/system/role-switch.spec.ts")
+AUTH_SPECS = ("tests/e2e/settings/auth/auth-login.spec.ts", "tests/e2e/settings/auth/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)

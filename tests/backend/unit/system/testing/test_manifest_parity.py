@@ -433,8 +433,8 @@ def test_case_library_grades_new_cases_without_annotations(tmp_path, monkeypatch
 
     frontend = "tests/frontend/module/customers/CustomersPage.test.tsx"
     sources = {
-        "tests/backend/unit/system/test_manifest_parity.py": "def test_profit_rounding(): assert True",
-        "tests/backend/integration/customers/test_parties_customer_lifecycle.py": "def test_create_customer(): assert True",
+        "tests/backend/unit/system/testing/test_manifest_parity.py": "def test_profit_rounding(): assert True",
+        "tests/backend/integration/customers/profiles/test_parties_customer_lifecycle.py": "def test_create_customer(): assert True",
         frontend: 'it("客户列表分页", () => { expect(true).toBe(true) })',
         "tests/e2e/system/visual.spec.ts": 'test("卡片间距", async () => { expect(true).toBe(true) })',
     }
@@ -487,7 +487,7 @@ def test_case_library_grades_new_cases_without_annotations(tmp_path, monkeypatch
     # 后端与 E2E 同样只复用未改写的复核结论。
     reviews = {}
     for rel, source, scanner in (
-        ("tests/backend/unit/system/test_manifest_parity.py", "def test_misc_flow(): assert True", generator.scan_py),
+        ("tests/backend/unit/system/testing/test_manifest_parity.py", "def test_misc_flow(): assert True", generator.scan_py),
         ("tests/e2e/system/visual.spec.ts", 'test("独立场景", async () => { expect(true).toBe(true) })', generator.scan_ts),
     ):
         target = tmp_path / rel

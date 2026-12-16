@@ -347,7 +347,7 @@ _STYLE = re.compile(
     r"|(gap|padding|margin|border-radius):\s*\d{1,2}px);\s*"
 )
 _TITLE = re.compile(r"(\s*<h[1-6]>)[\u4e00-\u9fff ，。]{1,40}(</h[1-6]>\s*)")
-_SMOKE = ('tests/e2e/system/auth-login.spec.ts', 'tests/e2e/cross/business-write.spec.ts',
+_SMOKE = ('tests/e2e/settings/auth/auth-login.spec.ts', 'tests/e2e/cross/business-write.spec.ts',
           'tests/e2e/cross/finance-write-ui.spec.ts')
 
 
@@ -509,7 +509,7 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     paths = [] if previous == commit else release_diff_paths(previous, commit)
     if paths is None:
         raise ValueError('无法确认复用提交至候选的完整差异')
-    harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/test_release_local_contract.py',
+    harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/release/test_release_local_contract.py',
                 'frontend/H5/operations/reports/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md'}
     if any(p not in harmless and not p.startswith('tests/e2e/') for p in paths):
         raise ValueError('复用基准后存在影响已通过阶段的变更')
@@ -626,7 +626,7 @@ def browser_resume_evidence(report: Path, log: Path, result: Path, commit: str, 
     paths = [] if previous == commit else release_diff_paths(previous, commit)
     if paths is None:
         raise ValueError('无法确认浏览器续跑后的完整差异')
-    harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/test_release_local_contract.py',
+    harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/release/test_release_local_contract.py',
                 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md'}
     if any(path not in harmless and not (path.startswith('tests/e2e/') and path.endswith('.spec.ts')) for path in paths):
         raise ValueError('浏览器续跑后存在无法复用的变更')

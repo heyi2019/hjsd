@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { NAV_LABELS, navItem } from "../support/api-stub";
+import { NAV_LABELS, navItem } from "../../support/api-stub";
 
 /**
  * 角色切换（DEV 态）：验证开发态角色入口存在，且预设 viewer 角色后

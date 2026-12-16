@@ -477,12 +477,12 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "tests/e2e/customers/wechat-association.spec.ts",
     ),
     (
-        "tests/e2e/system/auth-login.spec.ts,frontend/src/settings/auth/LoginPage.tsx",
-        "false", "selected", "tests/e2e/system/auth-login.spec.ts,tests/e2e/system/role-switch.spec.ts,tests/e2e/system/visual.spec.ts",
+        "tests/e2e/settings/auth/auth-login.spec.ts,frontend/src/settings/auth/LoginPage.tsx",
+        "false", "selected", "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     (
         "backend/app/settings/auth/service.py", "false", "selected",
-        "tests/e2e/system/auth-login.spec.ts,tests/e2e/system/role-switch.spec.ts",
+        "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts",
     ),
     ("backend/requirements-dev.lock.txt", "false", "all", ""),
     ("tests/e2e/system/fallback.spec.ts", "false", "selected", "tests/e2e/system/fallback.spec.ts"),
@@ -621,7 +621,7 @@ def test_shared_fixture_changes_use_structural_selection():
 def test_changed_shared_guard_can_run_as_a_single_file(monkeypatch, capsys):
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    target = "tests/backend/unit/system/test_db_channel.py"
+    target = "tests/backend/unit/system/testing/test_db_channel.py"
     selected = _list_changed_tests(monkeypatch, capsys, [target])
     assert [path for path in selected if path.startswith("tests/backend/")] == [target]
 
@@ -631,7 +631,7 @@ def test_changed_backend_test_keeps_shared_guards_in_ci(monkeypatch, capsys):
     target = "tests/backend/integration/finance/shared/test_finance_api.py"
     selected = _list_changed_tests(monkeypatch, capsys, [target])
     assert target in selected
-    assert "tests/backend/unit/system/test_group_coverage.py" in selected
+    assert "tests/backend/unit/system/testing/test_group_coverage.py" in selected
     assert "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py" not in selected
 
 
@@ -650,7 +650,7 @@ def test_changed_backend_source_and_other_domain_test_keep_both_scopes(monkeypat
 ])
 def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypatch, capsys, path):
     selected = _list_changed_tests(monkeypatch, capsys, [path])
-    assert "tests/backend/unit/system/test_group_coverage.py" in selected
+    assert "tests/backend/unit/system/testing/test_group_coverage.py" in selected
     assert "tests/backend/integration/finance/shared/test_finance_api.py" not in selected
 
 
@@ -919,15 +919,15 @@ def test_xdist_scheduler_splits_only_isolated_deploy_contracts(request, monkeypa
     monkeypatch.setattr(request.config.option, 'dist', 'loadfile')
     monkeypatch.setattr(request.config.option, 'tx', ['popen', 'popen'])
     scheduler = plugin.pytest_xdist_make_scheduler(request.config, None)
-    a = 'tests/backend/unit/system/test_deploy_migration_contract.py::test_example[first]'
-    b = 'tests/backend/unit/system/test_deploy_migration_contract.py::test_example[second]'
+    a = 'tests/backend/unit/system/release/test_deploy_migration_contract.py::test_example[first]'
+    b = 'tests/backend/unit/system/release/test_deploy_migration_contract.py::test_example[second]'
     assert scheduler._split_scope(a) != scheduler._split_scope(b)
-    backup = 'tests/backend/unit/system/test_release_backup_contract.py'
+    backup = 'tests/backend/unit/system/release/test_release_backup_contract.py'
     assert scheduler._split_scope(backup + '::test_first') != scheduler._split_scope(backup + '::test_second')
-    local = 'tests/backend/unit/system/test_release_local_contract.py'
+    local = 'tests/backend/unit/system/release/test_release_local_contract.py'
     assert scheduler._split_scope(local + '::test_first') != scheduler._split_scope(local + '::test_second')
     for name in ('test_migration.py', 'test_migration_dictionary_forms.py', 'test_migration_finance_profit.py'):
-        migration = 'tests/backend/integration/system/' + name
+        migration = 'tests/backend/integration/system/migrations/' + name
         assert scheduler._split_scope(migration + '::test_first') != scheduler._split_scope(migration + '::test_second')
     other = 'tests/backend/integration/business/orders/test_orders.py'
     assert scheduler._split_scope(other + '::test_first') == scheduler._split_scope(other + '::test_second') == other

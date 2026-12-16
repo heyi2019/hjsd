@@ -17,7 +17,7 @@ tests/
 ├── README.md                     本文件（唯一入口说明）
 ├── manifest.json                 三端测试根、区域映射和运行预算
 ├── backend/                      pytest
-│   ├── conftest.py               11 个共享夹具 + 测试库硬校验 + db 标记派生（唯一一份）
+│   ├── conftest.py               全局夹具、测试库校验与 db 标记派生
 │   ├── _repo.py                  仓库根定位（禁写 parents[N]，层数一变就错）
 │   ├── unit/<区域>/              不连库的纯逻辑与静态守卫
 │   ├── integration/<区域>/       连真实 PG 的接口与服务测试
@@ -26,7 +26,7 @@ tests/
 │   ├── unit/<区域>/              不挂载 React 的纯逻辑
 │   └── module/<区域>/            组件与页面测试（含 .deep 重型测试）
 ├── e2e/                          Playwright
-│   ├── <区域>/*.spec.ts          按功能分布；cross/ 集中放跨页面与端到端业务流程
+│   ├── <区域>/**/*.spec.ts          按功能分布；cross/ 集中放跨页面与端到端业务流程
 │   └── support/api-stub.ts       规格共用夹具
 ├── fixtures/                     测试基建：render/mock-api/桩/种子数据（`@fixtures` 别名）
 └── config/                       setup.ts、mock-specifier 基线
@@ -41,6 +41,13 @@ tests/
 **目录约定**：测试先按 `<层>/<区域>/` 归属，再按需要建立业务子模块目录，例如 `business/orders/`、`business/inventory/`、`operations/reports/` 和 `settings/lists/`；跨功能用例归入相应的 `shared/` 或区域根目录。区域轴用来定位失败范围（改资金中心就只跑
 `finance/`），分层轴用来定位执行成本（纯逻辑 vs 要 jsdom vs 要真实 PG）。两轴正交，
 任一轴写进另一轴都会让另一轴失效。
+
+### 功能目录与测试入口
+
+- 后端系统单测按 `system/contracts/`、`system/release/`、`system/testing/` 分开维护接口契约、发布流程与测试基础设施。迁移数据库夹具只在 `integration/system/migrations/` 生效。
+- 库存台账查询与导出归 `integration/business/inventory_ledger/`。订单创建、事件、编辑和查询归订单子目录，跨流程测试保留在订单根目录。
+- 前端共享层按 API、工具函数、Hook、状态、表单和 UI 归类。配置中心测试对应 `settings/config_center/` 下的业务分类、编号和字段配置。微信采集、分析和媒体跟随前端功能目录。
+- 浏览器登录和角色切换归 `e2e/settings/auth/`，仍沿用 SYS01 编号。跨页面流程保留在 `e2e/cross/`。
 
 **前端为什么能搬出包外**（此前结论是"搬不了"，已作废）：仓库根现在是 npm workspaces
 包根（根 `package.json` + 根 `package-lock.json` + 根 `node_modules`），vitest 的
@@ -329,7 +336,7 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 | FE-001 ~ FE-007 | 登录态、导航、首次加载、空态、弹窗基础行为 | `workbench/`、`shared/`、`system/` | `system/smoke.spec.ts`、`system/navigation-leaves.spec.ts`、`system/fallback.spec.ts`、`system/visual.spec.ts` | 模块自动化已有；异常路径仍以手工为主 |
 | FE-008 ~ FE-024 | 回收/提号/代挂建单、字段校验、费用、图片、库存 | `business/`、`shared/` | `cross/business-write.spec.ts`、`cross/integration.spec.ts` | 建单主路径已有；下拉、图片、重复提交需补逐用例关联 |
 | FE-025 ~ FE-037 | 售出、分期、寄售、返点、取消和重复操作 | `business/`、`finance/` | `cross/business-write.spec.ts`、`cross/finance-write-ui.spec.ts`、`cross/integration.spec.ts` | 业务模块已有；终态与跨页面一致性需补专项功能用例 |
-| FE-038 ~ FE-047 | 客户、合作方、用户、团队、密码和权限 | `customers/`、`settings/`、`system/` | `system/auth-login.spec.ts`、`system/role-switch.spec.ts` | 客户 CRUD 由后端集成测试覆盖；格式校验、重复编码和异常反馈需补关联 |
+| FE-038 ~ FE-047 | 客户、合作方、用户、团队、密码和权限 | `customers/`、`settings/`、`system/` | `settings/auth/auth-login.spec.ts`、`settings/auth/role-switch.spec.ts` | 客户 CRUD 由后端集成测试覆盖；格式校验、重复编码和异常反馈需补关联 |
 | FE-048 ~ FE-056 | 资金划转、冲销、报表、导出和审计 | `finance/`、`operations/`、`system/` | `cross/finance-write-ui.spec.ts`、`finance/other-integration.spec.ts`、`cross/integration.spec.ts` | 模块自动化已有；导出反馈和报表口径需补专项场景 |
 | FE-057 ~ FE-073 | 自定义字段、列配置、游戏渠道、资金池、导入、视觉 | `settings/`、`operations/`、`workbench/` | `system/visual.spec.ts`、`cross/integration.spec.ts` | 配置与视觉已有；导入异常和下拉完整性需补逐用例关联 |
 | FE-074 ~ FE-140 | 终态动作、附件、质量、需求、资金和权限扩展场景 | `business/`、`customers/`、`operations/`、`finance/`、`settings/` | `cross/finance-write-ui.spec.ts`、`finance/other-integration.spec.ts` | 组件级覆盖较多；组合流程与异常恢复以手工为主 |

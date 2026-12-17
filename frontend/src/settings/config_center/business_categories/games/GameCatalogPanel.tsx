@@ -133,12 +133,18 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const imageRow = imageEntry == null ? undefined : rows.find(r => r.id === imageEntry);
   const entries = groups.get(kind);
   const keyword = query.trim().toLowerCase();
-  const filtered = useMemo(() => {
-    if (!entries || !keyword) return entries ?? [];
-    return entries.filter(row =>
+  const searching = Boolean(keyword);
+  // 仅在搜索时整理当前页签，保留字段边界，避免名称与别名拼接后误匹配。
+  const searchFields = useMemo(() => {
+    if (!searching || !entries) return null;
+    return entries.map(row =>
       [row.name, ...row.aliases, row.rarity, row.value_grade, heroes.get(row.hero_id ?? 0)]
-        .some(value => value?.toLowerCase().includes(keyword)));
-  }, [entries, heroes, keyword]);
+        .map(value => value?.toLowerCase()));
+  }, [entries, heroes, searching]);
+  const filtered = useMemo(() => {
+    if (!entries || !searchFields) return entries ?? [];
+    return entries.filter((_, index) => searchFields[index].some(value => value?.includes(keyword)));
+  }, [entries, searchFields, keyword]);
   const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;

@@ -19,6 +19,33 @@ const pages = [
   { key: "teams", label: "团队管理", Panel: TeamsPanel },
 ];
 
+function menuGroup(key: string) {
+  if (["organization", "roles", "audit"].includes(key)) return "组织与安全";
+  if (["appearance", "version-history"].includes(key)) return "系统";
+  return "业务与工具";
+}
+
+function SettingsMenu({ items }: { items: TabItem[] }) {
+  const groups: Record<string, TabItem[]> = {};
+  for (const item of items) {
+    (groups[menuGroup(item.key)] ??= []).push(item);
+  }
+  return <div className="h5-settings-home">
+    <H5Menu label="设置项目">
+      {Object.entries(groups).map(([title, links]) => (
+        <section key={title}>
+          <h3>{title}</h3>
+          <div className="h5-settings-home__links">
+            {links.map(({ key, label }) => (
+              <H5NavLink key={key} code={key} to={`/settings/${key}`}>{label}</H5NavLink>
+            ))}
+          </div>
+        </section>
+      ))}
+    </H5Menu>
+  </div>;
+}
+
 export function H5Settings({ items }: { items: TabItem[] }) {
   const { can } = useSession();
   const organizationPages = pages.filter(page => page.key === "users"
@@ -30,11 +57,7 @@ export function H5Settings({ items }: { items: TabItem[] }) {
       <Routes>
         <Route path="/settings" element={<>
           <H5PageHeader title="设置" parent="/me" parentLabel="我的" />
-          <H5Menu label="设置项目">
-            {items.map((item) => <H5NavLink key={item.key} code={item.key} to={`/settings/${item.key}`}>
-              {item.label}
-            </H5NavLink>)}
-          </H5Menu>
+          <SettingsMenu items={items} />
         </>} />
         <Route path="/settings/config-center/*" element={<H5ConfigCenterPanel />} />
         {items.filter((item) => item.key !== "config-center" && item !== organization).map((item) => (

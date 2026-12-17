@@ -61,6 +61,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const fromWorkbench = readH5Parent(location.state) === "/workbench";
   const [topbarSlot, setTopbarSlot] = useState<HTMLDivElement | null>(null);
   const showCenterTitle = mobile && !hideH5Nav && ["business", "customers", "funds"].includes(active);
+  const showCenterHeader = showCenterTitle || (mobile && (active === "operations" || !!matchPath("/settings", location.pathname)));
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
@@ -156,7 +157,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         </div>
       </aside>
       <div className="main" data-workbench-hero={mobile && active === "workbench" && !toolTitle ? true : undefined}>
-        <header className="topbar view-head" data-center-header={showCenterTitle || (mobile && active === "operations") || undefined}>
+        <header className="topbar view-head" data-center-header={showCenterHeader || undefined}>
           {showCenterTitle && <div className="topbar__page"><h1 className="ui-page-header__title">{item?.label}</h1></div>}
           {hideH5Nav && <div className="topbar__page" ref={setTopbarSlot} />}
           <div className="topbar__title">

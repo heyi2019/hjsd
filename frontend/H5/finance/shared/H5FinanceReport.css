@@ -36,9 +36,9 @@
   & > .ant-card-body > :is(.h5-finance-list, .h5-account-check) { padding-block: 0 var(--space-2); }
 }
 
-/* 账户自动核对与资金对账各自成卡。 */
+/* 工具栏、汇总和记录同处一张卡片。账户自动核对与资金对账仍各自成卡。 */
 :root[data-h5-period] .page-content .h5-finance .ant-card.ui-list-card--h5:is(
-  .account-check-panel, .reconciliation-panel
+  .finance-cashflow, .payroll-panel, .account-check-panel, .reconciliation-panel
 ) {
   --report-pad: clamp(var(--space-2), 4vw, 15px);
   --report-line: var(--border-w) solid color-mix(in srgb, var(--funds-ink) 10%, transparent);
@@ -49,13 +49,18 @@
   & > .ant-card-body {
     gap: 0;
     padding: 0 var(--report-pad) var(--space-1) !important;
-    & > :is(.h5-finance-list, .h5-account-check) {
+    & > .ui-h5-list-query { margin-block-end: 0; }
+    & > .ui-filter-bar { margin-block-start: var(--space-2); }
+    & > :is(.ui-stat-row, .h5-finance-list, .h5-account-check) {
       padding: 0;
       background: transparent;
       box-shadow: none;
       border-radius: 0;
     }
-    & > .ant-alert { margin-block: var(--space-2); }
+    & > :is(.ant-alert, .payroll-projects) { margin-block: var(--space-2); }
+  }
+  &:is(.finance-cashflow, .payroll-panel) > .ant-card-body {
+    padding-block-start: var(--space-px14) !important;
   }
   &.account-check-panel + .reconciliation-panel { margin-top: var(--space-2-half); }
   & .h5-finance-heading {
@@ -118,7 +123,7 @@
   & .h5-record > .h5-record__summary:first-child { padding: 0; }
 }
 
-.h5-finance :is(.h5-payroll-list, .h5-deposit-list, .h5-reconciliation-list) {
+.h5-finance :is(.h5-payroll-list, .h5-reconciliation-list) {
   /* 两列等宽，较长的金额和标签一起换到整行。 */
   & .h5-record > .h5-record__summary:first-child, & .payroll-breakdown {
     display: flex;
@@ -133,31 +138,32 @@
   & .h5-record > .h5-record__summary:first-child {
     align-items: center;
     row-gap: var(--space-half);
-    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"], [data-field-key="pool"], [data-field-key="status"]) { flex-basis: calc(50% - var(--space-1)); }
-    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"], [data-field-key="pool"]) dd { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
+    & > :is([data-field-key="user_name"], [data-field-key="pool"], [data-field-key="status"]) { flex-basis: calc(50% - var(--space-1)); }
+    & > :is([data-field-key="user_name"], [data-field-key="pool"]) dd { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
     & > [data-field-key="status"] {
       justify-content: flex-end;
       /* 统一状态宽度，额外给常规标签的内边距留出空间。 */
       & .ui-status-tag { margin-inline-end: var(--space-1); width: calc(var(--status-width, 5em) + var(--space-4)); }
     }
-    & > :is([data-field-key="payable"], [data-field-key="paid_amount"], [data-field-key="remaining"], [data-field-key="difference"]) {
+    & > :is([data-field-key="payable"], [data-field-key="difference"]) {
       & dt { font: var(--font-caption); }
       & .ui-money { font-size: var(--fs-subheadline); }
     }
   }
 }
 
-/* 押金与对账采用同一行布局，动作表与操作按钮只在展开后出现。 */
+.h5-finance .h5-reconciliation-list .h5-record > .h5-record__summary:first-child {
+  & > [data-field-key="pool"] { flex: 1 1 50%; min-width: 0; }
+  & > [data-field-key="status"] { flex: 0 0 auto; min-width: 0; margin-inline-start: auto; align-self: flex-start; }
+}
+
+/* 押金与对账共用标题操作区及展开后的明细和动作表。 */
 .h5-finance :is(.h5-deposit-list, .h5-reconciliation-list) {
   --status-width: 4em;
   & .h5-finance-heading {
     flex-wrap: wrap;
     padding-block: var(--space-2);
     & > .ant-btn { margin-inline-start: auto; }
-  }
-  & .h5-record > .h5-record__summary:first-child {
-    & > :is([data-field-key="ledger_type"], [data-field-key="pool"]) { flex: 1 1 50%; min-width: 0; }
-    & > [data-field-key="status"] { flex: 0 0 auto; min-width: 0; margin-inline-start: auto; align-self: flex-start; }
   }
   & .h5-record > .h5-detail-panel.h5-record__fields {
     grid-column: 1 / -1;

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.schemas import RequestModel
-from app.core.security import CurrentUser, PERM_ARTWORK_CONFIGURE, PERM_ARTWORK_USAGE_READ, PERM_OPTION_SET_MANAGE
+from app.core.security import CurrentUser, PERM_ARTWORK_CONFIGURE, PERM_ARTWORK_USAGE_READ
 from app.core.time import now_second
 from app.domain.artwork import ArtworkCall, ArtworkConfig, ArtworkDevice, ArtworkJob
 from app.domain.options import OptionSet
@@ -29,8 +29,8 @@ from app.shared.audit import record_audit
 router = APIRouter(prefix="/artwork-settings", tags=["AI作图配置"])
 router.include_router(network_router)
 DB = Annotated[Session, Depends(get_db)]
-Manager = Annotated[CurrentUser, require_permissions(PERM_OPTION_SET_MANAGE, PERM_ARTWORK_CONFIGURE)]
-Reader = Annotated[CurrentUser, require_permissions(PERM_OPTION_SET_MANAGE, PERM_ARTWORK_USAGE_READ)]
+Manager = Annotated[CurrentUser, require_permissions(PERM_ARTWORK_CONFIGURE)]
+Reader = Annotated[CurrentUser, require_permissions(PERM_ARTWORK_USAGE_READ)]
 
 
 def bind_waiting_jobs(db, chosen):

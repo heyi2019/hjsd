@@ -9,9 +9,8 @@ from app.shared.audit import record_audit
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import (
-    PERM_FINANCE_READ,
-    PERM_ORDER_CREATE,
-    PERM_REPORT_EXPORT,
+    PERM_ORDER_READ,
+    PERM_ORDER_EXPORT,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -34,8 +33,8 @@ from .workbook import build_order_workbook
 
 
 export_router = APIRouter(tags=["ORD-01/02 订单与事件"])
-read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
-export_access = require_permissions(PERM_REPORT_EXPORT)
+read_orders = require_permissions(PERM_ORDER_READ)
+export_access = require_permissions(PERM_ORDER_EXPORT)
 
 
 @export_router.get("/orders/export.csv")

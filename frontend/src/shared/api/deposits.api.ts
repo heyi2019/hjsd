@@ -19,6 +19,7 @@ export interface DepositCustomerInput {
 }
 
 type DepositWrite = Partial<Deposit> & {
+  expected_revision?: string;
   pool_id: number;
   amount: string;
   paid_on: string;
@@ -36,9 +37,9 @@ export const depositsApi = {
     postWithConfirmation<Deposit>("/deposits", payload, key),
   update: (id: number, payload: DepositWrite, key?: string) =>
     api.put<Deposit>(`/deposits/${id}`, payload, key ? idempotencyConfig(key) : undefined).then((r) => r.data),
-  release: (id: number, payload: { amount: string; released_on: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+  release: (id: number, payload: { expected_revision?: string; amount: string; released_on: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     postWithConfirmation<Deposit>(`/deposits/${id}/returns`, payload, key),
-  loss: (id: number, payload: { amount: string; lost_on: string; category: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+  loss: (id: number, payload: { expected_revision?: string; amount: string; lost_on: string; category: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     postWithConfirmation<Cashflow>(`/deposits/${id}/losses`, payload, key),
 
 };

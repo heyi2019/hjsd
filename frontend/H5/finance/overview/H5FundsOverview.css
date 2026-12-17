@@ -1,65 +1,78 @@
-:root[data-h5-period] .page-content .h5-report-layout .funds-overview.ui-list-card--h5 {
-  & .h5-overview-list .h5-finance-heading {
-    flex-wrap: wrap;
-    & > .ant-btn-primary { margin-inline-start: auto; }
-  }
-  & > .ant-card-body > .h5-funds-period { padding-block-start: 0; }
+:root[data-h5-period] .page-content .h5-report-layout .ant-card.funds-overview.ui-list-card--h5 {
+  --report-pad: clamp(var(--space-2), 3.1vw, var(--space-4));
+  --funds-line: var(--border-w) solid color-mix(in srgb, var(--funds-ink) 14%, transparent);
+  --funds-muted: color-mix(in srgb, var(--funds-ink) 68%, var(--color-antd-bg-container));
 
-  & .h5-funds-period .h5-finance-heading {
-    flex-wrap: wrap;
-    gap: 0 var(--space-1);
-    padding-block: var(--space-2);
-    & > span { font: var(--font-caption-2); }
-  }
-  & :is(.h5-funds-pie, .h5-funds-period) .ui-stat-row {
-    display: grid;
-    gap: var(--space-2) 0;
-    padding-block: var(--space-2);
-    border-bottom: var(--report-line);
-    & > .ui-stat {
+  & > .ant-card-body {
+    gap: var(--space-px9);
+    & > section {
       container-type: inline-size;
-      display: grid;
-      grid-template-columns: auto 1fr;
+      border-radius: var(--space-2-half);
+      color: var(--funds-ink);
+    }
+    & > .h5-funds-capital { padding-block: var(--space-2) var(--space-2-half); }
+    & > .h5-funds-period { padding-block: 0 var(--space-2); }
+  }
+}
+
+.h5-finance .funds-overview :is(.h5-funds-pie, .h5-funds-period) {
+  font-variant-numeric: tabular-nums;
+  & .ui-stat-row {
+    display: grid;
+    gap: 0;
+    padding: 0;
+    border: 0;
+  }
+  & .ui-stat {
+    position: relative;
+    display: grid;
+    align-content: center;
+    align-items: center;
+    gap: var(--space-half) var(--space-2);
+    min-height: 55px;
+    @media (orientation: portrait) and (max-height: 850px) { min-height: 50px; }
+    padding: var(--space-1) var(--space-1-half);
+    border-radius: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none;
+    &:nth-child(even) {
+      padding-inline: var(--space-px20) 0;
+      border-inline-start: var(--funds-line);
+    }
+    &:nth-child(n+3) { border-block-start: var(--funds-line); }
+    @container (width < 335px) {
       gap: var(--space-half) var(--space-1);
-      align-items: center;
-      justify-items: start;
-      padding: 0;
-      background: transparent;
-      &:nth-child(even) {
-        padding-inline-start: var(--space-3);
-        border-inline-start: var(--report-line);
-        border-radius: 0;
-      }
+      padding-inline: 0;
+      &:nth-child(even) { padding-inline-start: var(--space-2); }
     }
-    @container (width < 300px) {
-      & > .ui-stat:nth-child(even) { padding-inline-start: var(--space-2); }
-    }
-    & .ui-stat__label {
-      grid-area: 1 / 1;
-      font: var(--font-caption);
-      white-space: nowrap;
-      @container (width < 145px) { font: var(--font-caption-2); }
-    }
-    & .ui-stat__value {
-      grid-column: 1 / -1;
-      font: 650 clamp(var(--fs-footnote), var(--finance-total-size, 12.5cqi), var(--fs-title-3))/1.2 var(--font-sans);
-      & .ui-money { font: inherit; white-space: normal; }
-    }
-    &.h5-finance-totals--stacked {
-      grid-template-columns: minmax(0, 1fr);
-      & > .ui-stat { border: 0; padding: 0; }
-    }
+  }
+  & .ui-stat__label {
+    font: 500 var(--fs-caption-1)/1.35 var(--font-sans);
+    color: var(--funds-ink);
+  }
+  & .ui-stat__value {
+    color: var(--funds-ink);
+    font: 700 clamp(var(--fs-footnote), var(--funds-amount-size, 6cqi), var(--fs-title-2))/1.16 var(--font-sans);
+    letter-spacing: var(--ls-tighter);
+    & .ui-money { display: inline-block; max-width: 100%; color: inherit; font: inherit; white-space: normal; overflow-wrap: anywhere; }
+    & .ui-money::first-letter { font-size: .84em; }
+  }
+  & .h5-finance-totals--compact { --funds-amount-size: 4.9cqi; }
+  & .h5-finance-totals--long { --funds-amount-size: 4.4cqi; }
+  & .h5-finance-totals--stacked {
+    grid-template-columns: minmax(0, 1fr);
+    & .ui-stat { border-inline-start: 0; padding-inline: 0; }
+    & .ui-stat + .ui-stat { border-block-start: var(--funds-line); }
   }
 }
 
 .h5-funds-inline, .h5-funds-open {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: baseline;
-  padding-block-start: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
   font: var(--font-caption-2);
-  color: var(--color-text-secondary);
+  color: var(--funds-ink);
   & > span {
     min-width: 0;
     display: flex;
@@ -67,50 +80,98 @@
     align-items: baseline;
     gap: var(--space-1);
   }
-  & .ui-money { color: var(--color-text-primary); font-size: var(--fs-footnote); white-space: normal; overflow-wrap: anywhere; }
-}
-.h5-funds-open {
-  column-gap: var(--space-1);
-  &[data-pending] { color: var(--warning-ink); }
-  & > strong { margin-inline-end: var(--space-1); }
+  & .ui-money { color: inherit; font: inherit; white-space: normal; overflow-wrap: anywhere; }
 }
 
-.h5-finance .h5-overview-list .h5-record > .h5-record__summary:first-child {
-  /* 按共享摘要中的可见字段依次排两列，状态独占右侧。 */
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  grid-auto-columns: max-content;
-  grid-template-rows: repeat(3, auto);
-  gap: var(--space-1);
-  & > div { gap: var(--space-half) var(--space-1); }
-  & > div dt { font: var(--font-caption-2) !important; }
-  & > div dd { font-size: var(--fs-14); }
-  & > div[data-field-key="pool_code"] {
-    grid-area: 1 / 1 / 2 / 3;
-    & dd { font: 650 var(--fs-callout)/1.4 var(--font-sans); }
+.h5-finance .funds-overview .h5-funds-period {
+  & .h5-finance-heading {
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
+    padding-block: var(--space-1);
+    min-height: var(--sz-40);
+    border: 0;
+    & h2 { font-weight: 700; color: var(--funds-ink); }
+    & > span { margin-inline-start: auto; font: var(--font-caption-2); white-space: nowrap; }
+    & .ant-btn { width: var(--sz-20); padding: 0; color: var(--funds-muted); }
   }
-  & > [data-field-key="status"] {
-    grid-area: 1 / 3 / -1 / 4;
-    align-self: center;
-    justify-content: flex-end;
+  & .h5-period-icon {
+    width: var(--space-px36);
+    height: var(--space-px36);
+    grid-area: 1 / 1 / 3;
+    color: var(--color-info);
+    padding: var(--space-2);
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    border-radius: var(--space-2);
   }
-  & > [data-field-key="available"] {
-    & dd:has(.muted) { display: contents; }
-    & .muted {
-      flex-basis: 100%;
-      font: var(--font-caption-2);
-      & .ui-money { font-weight: 500; }
+  & .h5-period-icon--heading {
+    width: var(--sz-20);
+    height: var(--sz-20);
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--funds-blue);
+    margin-inline-end: var(--space-1);
+  }
+  & .h5-period-icon--in { color: color-mix(in srgb, var(--color-success), var(--chart-4) 70%); }
+  & .h5-period-icon--out { color: color-mix(in srgb, var(--color-error) 48%, tomato); }
+  & .ui-stat {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    padding-inline-start: var(--space-1);
+    column-gap: var(--space-2-half);
+    &:nth-child(even) { padding-inline-start: var(--space-4); }
+  }
+  & .ui-stat__label { color: color-mix(in srgb, var(--funds-ink) 68%, var(--color-text-secondary)); font-weight: 450; }
+  & .ui-stat__value {
+    font-size: clamp(var(--fs-footnote), 5.1cqi, var(--fs-title-3));
+    & .ui-money { font-weight: 700; }
+  }
+  & .ui-stat:last-child .ui-stat__value { color: var(--funds-blue); }
+  &[data-net-positive] .ui-stat:last-child .ui-stat__value::before { content: "+"; }
+
+  & .finance-period-transfers {
+    min-height: var(--space-px36);
+    column-gap: clamp(var(--space-2), 100cqi - 275px, 8cqi);
+    padding-inline-start: var(--space-half);
+    border-top: var(--funds-line);
+    padding-block: var(--space-1);
+  }
+  @container (width < 345px) {
+    & .ui-stat {
+      column-gap: var(--space-1);
+      padding-inline-start: 0;
+      &:nth-child(even) { padding-inline-start: var(--space-2); }
     }
+    & .ui-stat .h5-period-icon { width: var(--sz-28); height: var(--sz-28); padding: var(--space-1); }
   }
-  @container (width < 310px) {
-    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
-    & > div dd, & > div .ui-money { font-size: var(--fs-footnote); }
+  @container (width < 15rem) {
+    & .ui-stat .h5-period-icon { grid-area: 1 / 1; width: var(--sz-20); height: var(--sz-20); padding: var(--space-half); }
+    & .ui-stat__value { grid-column: 1 / -1; }
   }
-  @container (width < 280px) {
-    & > div dd, & > div .ui-money { font-size: var(--fs-caption-1); }
+  /* 数字较长时图标退到标题左侧，金额使用本格整行。 */
+  & :is(.h5-finance-totals--compact, .h5-finance-totals--long, .h5-finance-totals--stacked) {
+    & .ui-stat .h5-period-icon {
+      grid-area: 1 / 1;
+      width: var(--sz-20);
+      height: var(--sz-20);
+      padding: var(--space-half);
+      border-radius: var(--space-1);
+    }
+    & .ui-stat__value { grid-column: 1 / -1; font-size: clamp(var(--fs-footnote), var(--funds-amount-size, 5.4cqi), var(--fs-title-3)); }
   }
-  /* 超长金额单列排，状态仍按整条记录居中。 */
-  &:has(.h5-account-long) {
-    grid-template-rows: repeat(5, auto);
-    & > :not([data-field-key="status"]) { grid-area: auto / 1 / auto / 3; }
-  }
+}
+
+.h5-funds-open {
+  --state-color: var(--color-success);
+  gap: var(--space-1);
+  min-height: var(--sz-30);
+  padding: var(--space-1) var(--space-2);
+  color: color-mix(in srgb, var(--state-color) 45%, var(--funds-ink));
+  background: color-mix(in srgb, var(--state-color) 9%, transparent);
+  border-radius: var(--radius-xs);
+  &[data-pending] { --state-color: var(--warning-ink); }
+  &:not([data-pending]) { --state-color: color-mix(in srgb, var(--color-success) 60%, springgreen); }
+  & .anticon, & strong { color: var(--state-color); font-size: var(--fs-subheadline); }
+  &:not([data-pending]) :is(.anticon, strong) { color: color-mix(in srgb, var(--state-color), var(--chart-4)); }
+  & .anticon { margin-inline-end: var(--space-1); }
 }

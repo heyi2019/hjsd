@@ -28,6 +28,8 @@ from .listing import collect_allocations
 from .notifications import notify_profit_recipients
 from .person import set_person_allocations
 from .remainder import complete_allocations
+from .view import get_allocations_view
+from app.core.write_revision import check_revision, write_revision
 from .rules import lock_rules, order_rule_context
 from .terms import (
     company_rate_for_order,
@@ -62,6 +64,7 @@ def set_allocations(
     order_id: int,
     *,
     items: list[dict[str, Any]],
+    expected_revision: str | None = None,
     actor: str = "system",
     form_extra: Mapping[str, Any] | None = None,
     remainder_recipient: Mapping[str, Any] | None = None,
@@ -86,6 +89,8 @@ def set_allocations(
         raise Validation(block_reason, details={"order_id": order_id})
     previous_rule_id = order.profit_rule_id
     lock_rules(session, shared=True)
+    if expected_revision is not None:
+        check_revision(expected_revision, write_revision(get_allocations_view(session, order_id, user=user)), "分润配置")
     _, order_profit, rule = order_rule_context(session, order)
     if rule is None:
         basis = "入库日期" if order_profit < 0 else "出库日期"

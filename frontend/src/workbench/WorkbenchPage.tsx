@@ -24,6 +24,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { currentReportPeriod, samePeriod } from "../shared/lib/reportPeriod";
+import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
 import { useSession } from "../shared/state/session";
 import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
@@ -60,6 +61,10 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const openWorkbenchPath = (path: string) => onWorkbenchNavigate?.(path);
   const openPendingProfitAllocation = async (notificationId?: number) => {
     if (!onWorkbenchNavigate || !active) return;
+    if (!canViewOrderAllocation(can)) {
+      appMessage.warning("当前角色没有查看订单分润的权限");
+      return;
+    }
     const token = pendingSession.start();
     try {
       const target = await notificationsApi.pendingOrder(notificationId);
@@ -85,7 +90,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const openInventoryDue = () => openWorkbenchPath("/business/inventory?age_gt_days=30");
   const openContractsDue = () => openWorkbenchPath("/business/collections?status=OVERDUE");
   const picker = <BusinessPeriodPicker state={periodState} />;
-  const messages = (
+  const messages = can("notification.read") && (
     <Notifications
       mobile={mobile}
       onPartyNavigate={onWorkbenchNavigate}

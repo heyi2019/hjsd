@@ -1,3 +1,4 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { formatWechatTime } from "./wechat-time";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
@@ -11,7 +12,7 @@ import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { ErrorBanner, HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
-import { Alert, Checkbox, type InputRef, Modal, Space, Tabs, Typography } from "antd";
+import { Alert, Checkbox, type InputRef, Space, Tabs, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
@@ -72,6 +73,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const [rulesError, setRulesError] = useState("");
   const [followupStatuses, setFollowupStatuses] = useState<OptionItem[] | null>(null);
   const [followupStatusError, setFollowupStatusError] = useState("");
+  const [followupDirty, setFollowupDirty] = useState(false);
   const followupPendingRef = useRef(false);
   const [followupPending, setFollowupPendingState] = useState(false);
   const setFollowupPending = useCallback((value: boolean) => { followupPendingRef.current = value; setFollowupPendingState(value); }, []);
@@ -240,6 +242,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const refreshFollowupStatuses = useCallback(async () => { if (statusesActive) await loadFollowupStatuses(); }, [statusesActive, loadFollowupStatuses]);
   useReferenceRefresh("optionSets", refreshFollowupStatuses);
   const open = (row: WechatConversation) => {
+    setFollowupDirty(false);
     const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(null); setTarget(row);
     if (can("customer.read")) {
       customerSearch.search("");
@@ -280,6 +283,9 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     setMessageKeyword(message.trim());
   }
   const selectedCustomerIds = useMemo(() => new Set(customerIds), [customerIds]);
+  const associationDirty = target != null && (target.customer_ids.length !== selectedCustomerIds.size
+    || target.customer_ids.some(id => !selectedCustomerIds.has(id)));
+  const chatBusy = action.pending || followupPending || replyAction.pending || exportAction.pending;
   const selectedMessageIds = useMemo(() => new Set(selectedIds), [selectedIds]);
   const moreFilterCount = [kind, ownerId, customerId, linked, businessType, followupState, followupStatus, messagePeriod].filter((value) => value !== undefined && value !== null).length;
 
@@ -338,7 +344,14 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       }))} />
     </div>
     </div>
-    <Modal className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<OverlayTitle icon={<WechatOutlined />}><div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div></OverlayTitle>} onCancel={close} footer={<Space><PermissionButton permission="wechat.read" disabled={followupPending} onClick={close}>关闭</PermissionButton>{target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending} loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}</Space>} destroyOnHidden>
+    <FeatureModal presentation="workspace" dirty={associationDirty || followupDirty} confirmLoading={chatBusy}
+      className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<OverlayTitle icon={<WechatOutlined />}><div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div></OverlayTitle>}
+      onCancel={close} cancelText="关闭" cancelButtonProps={{ disabled: chatBusy, "aria-label": "关闭" }}
+      footer={(_, { CancelBtn }) => <Space>
+        {can("wechat.read") && <CancelBtn />}
+        {target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending}
+          loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}
+      </Space>} destroyOnHidden>
       {action.error && <Alert ref={chatErrorRef} type="error" showIcon message={action.error.message} />}
       {recognitionError && <ErrorBanner error={{ message: recognitionError }} retryPermission="wechat.read" onRetry={() => void loadRecognition()} />}
       {replyAction.error && <Alert type="error" showIcon message={replyAction.error.message} />}
@@ -347,7 +360,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       <div className="wechat-chat-dialog__toolbar"><Space wrap>
         {assistantSession && target?.can_manage && <PermissionButton permission="wechat.manage" loading={replyAction.pending} onClick={openReply}>打开 AI 小窗</PermissionButton>}
         <PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton><HelpHint label="导出">导出不含附件原文件。</HelpHint></Space>
-        <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => selectedCustomerIds.has(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={customerSearch.search} onChange={(value) => {
+        <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage || action.pending || followupPending} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => selectedCustomerIds.has(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={customerSearch.search} onChange={(value) => {
           const ids = value as number[];
           const selected = new Set([...ids, ...(target?.customer_ids ?? [])]);
           setKnownCustomers(current => [...new Map([...current, ...options].filter(option => selected.has(option.id)).map(option => [option.id, option])).values()]);
@@ -365,7 +378,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
         { title: "内容", dataIndex: "content", render: (content: string, row) => <>{content}{(row.kind === "voice" || row.kind === "image") && <WechatMedia key={row.id} message={row} settings={recognition} canManage={Boolean(target?.can_manage)} onRecognitionChanged={() => void load()} />}{(row.kind === "file" || row.kind === "video") && <Typography.Text type="secondary">（附件不保存、不分析）</Typography.Text>}</> },
       ]} />
       {target && <WechatAnalysisPanel key={`analysis-${target.id}`} conversationId={target.id} selectedIds={selectedIds} canManage={target.can_manage} displaySender={displaySender} onConfirmed={() => void load()} />}
-      {target && <WechatFollowupPanel key={`followup-${target.id}`} conversationId={target.id} canManage={target.can_manage} canReadCustomers={can("customer.read")} customerIds={target.customer_ids} initialCustomerId={customerId} customers={knownCustomers} statuses={followupStatuses} statusesError={followupStatusError} onReloadStatuses={() => void loadFollowupStatuses()} onPendingChange={setFollowupPending} onSaved={() => void load()} />}
-    </Modal>
+      {target && <WechatFollowupPanel key={`followup-${target.id}`} conversationId={target.id} canManage={target.can_followup && can("wechat.followup")} canReadCustomers={can("customer.read")} customerIds={target.customer_ids} initialCustomerId={customerId} customers={knownCustomers} statuses={followupStatuses} statusesError={followupStatusError} onReloadStatuses={() => void loadFollowupStatuses()}
+        onDirtyChange={setFollowupDirty} onPendingChange={setFollowupPending} onSaved={() => void load()} />}
+    </FeatureModal>
   </section>;
 }

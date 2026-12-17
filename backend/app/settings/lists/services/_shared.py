@@ -26,14 +26,14 @@ _AUDIT_ENTITY_TYPE = "list_column_config"
 
 def _rows_for_scope(session: Session, scope: str) -> dict[str, ListColumnConfig]:
     rows = session.scalars(
-        select(ListColumnConfig).where(ListColumnConfig.scope == scope)
+        select(ListColumnConfig).where(ListColumnConfig.scope == scope).execution_options(populate_existing=True)
     ).all()
     return {row.column_key: row for row in rows}
 
 
 def _custom_rows_for_scope(session: Session, scope: str) -> dict[str, ListCustomColumn]:
     rows = session.scalars(
-        select(ListCustomColumn).where(ListCustomColumn.scope == scope)
+        select(ListCustomColumn).where(ListCustomColumn.scope == scope).execution_options(populate_existing=True)
     ).all()
     return {row.column_key: row for row in rows}
 

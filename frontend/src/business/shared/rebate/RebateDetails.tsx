@@ -25,10 +25,11 @@ type RebateDetailsProps = {
   formId: string;
   onSave: () => Promise<void>;
   onStartEdit: (target: Rebate) => void;
+  onChange: () => void;
   onCancelEdit: () => void;
 };
 
-export function RebateDetails({ mobile, rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit }: RebateDetailsProps) {
+export function RebateDetails({ mobile, rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit, onChange }: RebateDetailsProps) {
   const { can } = useSession();
   const editRegion = useRef<HTMLElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile, editTarget ? String(editTarget.id) : null, editSubmitting, editRegion);
@@ -68,7 +69,7 @@ export function RebateDetails({ mobile, rebates, employees, editTarget, editForm
     <section ref={editRegion} className="inventory-rebate-details ui-stack" aria-label="返点明细">
       {mobile ? <Typography.Text strong>返点明细</Typography.Text> : <h2 className="business-registration-section__title">返点明细</h2>}
       <ErrorBanner error={editError} />
-      <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting}>
+      <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting} onValuesChange={onChange}>
         <DataTable<Rebate>
           ariaLabel="返点明细表"
           className="inventory-rebate-table ui-editable-records"

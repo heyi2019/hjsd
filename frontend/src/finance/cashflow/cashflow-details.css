@@ -1,68 +1,5 @@
-.cashflow-form-grid {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3) var(--space-px20);
-}
-
-@container (min-width: 521px) {
-  .cashflow-modal.business-form-layout-1x5 .cashflow-form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-:is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@container (min-width: 761px) {
-  :is(.business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@container (min-width: 1041px) {
-  :is(.business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 520px) {
-  :is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.cashflow-form-grid > .ant-form-item {
-  min-width: 0;
-}
-
-.cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-row {
-  grid-template-columns: minmax(0, min(112px, 45%)) minmax(0, 260px);
-}
-
-.cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-label {
-  min-width: 0;
-  width: 100% !important;
-  max-width: 100%;
-  overflow: visible;
-}
-
-.cashflow-form-note {
-  grid-column: 1 / -1;
-}
-
-.cashflow-modal .cashflow-form-grid .cashflow-form-note .ant-form-item-row {
-  grid-template-columns: minmax(0, min(112px, 45%)) minmax(0, 1fr);
-}
-
-.desktop-form-dialog.cashflow-modal {
-  & .cashflow-form-grid .ant-form-item .ant-form-item-row {
-    grid-template-columns: minmax(0, min(112px, 45%)) minmax(0, 1fr);
-  }
-  & .cashflow-details-table {
-    margin-block-start: var(--space-3);
-  }
+.desktop-form-dialog.cashflow-modal .cashflow-details-table {
+  margin-block-start: var(--space-3);
 }
 
 .cashflow-details-table .ant-form-item {
@@ -75,14 +12,4 @@
 
 .cashflow-details-table:not(.h5-detail-table) .ant-table-cell {
   padding-inline: var(--space-2) !important;
-}
-
-@media (max-width: 520px) {
-  .cashflow-form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .cashflow-form-note {
-    grid-column: auto;
-  }
 }

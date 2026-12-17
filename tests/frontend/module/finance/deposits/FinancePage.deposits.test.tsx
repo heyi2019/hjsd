@@ -5,6 +5,7 @@ import { depositRows, deposits, pickSelect, ui } from "@fixtures/finance/finance
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
+import * as sessionState from "@/shared/state/session";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useDepositSettlementActions } from "@/finance/deposits/useDepositSettlementActions";
 import { useDepositActions } from "@/finance/deposits/useDepositActions";
@@ -890,12 +891,27 @@ describe("FinancePage：押金操作", () => {
     expect(row).toHaveTextContent(/损失 ZC00003.*管理员、财务/);
   });
 
-  it("押金释放按 deposit.post 门控：finance 可见、operator 不可见", async () => {
-    renderLight(<FinancePage />, { user: "finance" });
+  it("押金释放单独授权，只有登记权限时隐藏释放、编辑和损失入口", async () => {
+    const useRealSession = sessionState.useSession;
+    const session = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({
+      ...useRealSession(), can: code => ["finance.center", "deposit.read", "finance.overview.read"].includes(code) || code === "deposit.post",
+    }));
+    onTestFinished(() => session.mockRestore());
+    const view = renderLight(<FinancePage />, { user: "finance" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     await within(await screen.findByRole("table")).findByText("300.00");
-    expect(screen.getAllByRole("button", { name: /释\s*放/ }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: "新增占用" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /释\s*放|编\s*辑|登记损失|补关联/ })).toBeNull();
+    view.unmount();
+    session.mockImplementation(() => ({
+      ...useRealSession(), can: code => ["finance.center", "deposit.read", "finance.overview.read"].includes(code) || code === "deposit.release",
+    }));
+    renderLight(<FinancePage />, { user: "finance" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    expect(await screen.findByRole("button", { name: /释\s*放/ })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /新增占用|编\s*辑|登记损失|补关联/ })).toBeNull();
   });
 
   it("押金损失登记提交原金额、日期、分类和原因", async () => {

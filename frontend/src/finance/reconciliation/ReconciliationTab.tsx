@@ -86,22 +86,22 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
         if (!open && !correctable) return null;
         const disabled = reconciliationsLoading || !fundsReady || !activePoolIds.has(row.pool_id);
         return <Space wrap size={2}>
-          {correctable && <PermissionButton permission="deposit.post" size="small" disabled={disabled}
+          {correctable && <PermissionButton permission="reconciliation.correct" size="small" disabled={disabled}
             onClick={() => setCorrection(row)}>更正余额</PermissionButton>}
-          {open && !row.adjust_balance && <PermissionButton permission="deposit.post" size="small" disabled={disabled}
+          {open && !row.adjust_balance && <PermissionButton permission="reconciliation.calibrate" size="small" disabled={disabled}
             onClick={() => setConversion(row)}>转为校准</PermissionButton>}
           {open && (
-            <PermissionButton permission="deposit.post" size="small" onClick={() => ctrl.setResolveTarget(row)}>核销</PermissionButton>
+            <PermissionButton permission="reconciliation.resolve" size="small" onClick={() => ctrl.setResolveTarget(row)}>核销</PermissionButton>
           )}
         </Space>;
       },
     },
   ];
-  const columns = arrangeReconciliationColumns(reconciliationColumns).filter(column => column.key !== "actions" || can("deposit.post"));
+  const columns = arrangeReconciliationColumns(reconciliationColumns).filter(column => column.key !== "actions" || can("reconciliation.correct") || can("reconciliation.calibrate") || can("reconciliation.resolve"));
   const visible = mobile && visibleFieldKeys(columns);
   const { page, pageSize, total } = ctrl.reconciliationsPaging;
-  const create = <ListActionButton permission="deposit.post"
-    disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</ListActionButton>;
+  const create = <ListActionButton permission={can("reconciliation.create") ? "reconciliation.create" : "reconciliation.calibrate"}
+    disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>{can("reconciliation.create") ? "新增对账" : "校准余额"}</ListActionButton>;
   const table = <DataTable<Reconciliation>
     loadFailed={Boolean(reconciliationsError)}
     {...(mobile ? h5FinanceRecordLayout(columns, ["pool", "status", "difference", "reconciled_on"]) : { columns })}

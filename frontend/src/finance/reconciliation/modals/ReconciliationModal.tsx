@@ -1,6 +1,7 @@
 import { Alert, Button, Checkbox, Form, Input } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { useSession } from "../../../shared/state/session";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { money, today } from "../../../shared/lib/format";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
@@ -11,6 +12,9 @@ import "../reconciliation.css";
 
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
+  const { can } = useSession();
+  const canRecord = can("reconciliation.create");
+  const canCalibrate = can("reconciliation.calibrate");
   const defaultApplied = useRef(false);
   useEffect(() => {
     if (!reconciliationOpen) { defaultApplied.current = false; return; }
@@ -35,24 +39,28 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   const [approved, setApproved] = useState("");
   const key = JSON.stringify([reconciliationOpen, poolId, date, statement, balance]);
   useEffect(() => setApproved(""), [key]);
-  const adjust = approved === key;
+  const eligible = canCalibrate && showReason && difference !== undefined && Boolean(date && date <= today());
+  const adjust = eligible && approved === key;
   return (
     <FundsActionModal
-      title="新增资金对账" fieldCount={7} wrapClassName="reconciliation-modal" compactActions
+      title={canRecord ? "新增资金对账" : "校准余额"} fieldCount={7} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={(values) => {
+        if (!canRecord && !adjust) return;
         void submitReconciliation(adjust ? { ...values, adjust_balance: true, expected_system_balance: balance } : values, onSubmitReasonError());
       }}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ reconciled_on: today() }}
-      write={write} permission="deposit.post" submitLabel={adjust ? "确认校准余额" : "提交对账"} employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      write={write} permission={adjust || !canRecord ? "reconciliation.calibrate" : "reconciliation.create"}
+      submitDisabled={!canRecord && !adjust} submitLabel={adjust || !canRecord ? "确认校准余额" : "提交对账"} employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={poolOptions(pools)} /></CfgItem>
       <CfgItem name="reconciled_on" label="对账日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       <Form.Item label="系统余额"><span aria-live="polite">{balance !== undefined ? money(balance) : loadingMessage}</span></Form.Item>
       <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput placeholder="填写实际余额" /></CfgItem>
       <div className="reconciliation-modal__difference" aria-live="polite">差异（账面余额 − 系统余额）：<strong>{difference === undefined ? "—" : money(difference)}</strong><span>提交时按最新流水重新计算</span>
-        {showReason && difference !== undefined && date && date <= today() && <div>
+        {!canRecord && <p>请填写有差异的实际余额，核对后勾选“以此余额校准”。</p>}
+        {eligible && <div>
           <Checkbox checked={adjust} disabled={write.pending} onChange={event => setApproved(event.target.checked ? key : "")}>以此余额校准</Checkbox>
           {adjust && <p>将 {date} 的余额从 {money(balance)} 元调至 {money(statement)} 元。差额单独记录，后续收支从新余额继续计算。</p>}
         </div>}

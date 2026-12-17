@@ -1,7 +1,11 @@
 import { focusFirstModalField } from "./focusFirstModalField";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
-import "@h5/shared/ui/H5ActionCard.css";
-import { FormOutlined, InfoCircleOutlined } from "@ant-design/icons";
+import { h5Modal } from "@h5/shared/ui/modals/H5Modal";
+import { DesktopMaximize, desktopFooter, desktopModal, type DesktopPresentation, type DesktopWidth } from "./desktop/DesktopModal";
+import { DeviceLayoutContext } from "../../forms/configurable-field/deviceLayout";
+import { orderFormFieldsApi } from "../../api/orders-api/order-form-fields";
+import { useScopedReference } from "../../reload/useScopedReference";
+import { FormOutlined } from "@ant-design/icons";
 import { Modal, type ModalProps } from "antd";
 import {
   createContext,
@@ -10,6 +14,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -27,42 +32,16 @@ export const ModalCancelContext = createContext<(() => void) | undefined>(undefi
 export const H5ActionFooterContext = createContext(false);
 
 export type BusinessActionModalProps = ModalProps & {
-  size?: BusinessModalSize;
+  size?: "full" | "compact";
+  layoutScope?: string;
+  desktopMinWidth?: DesktopWidth;
+  h5Sheet?: boolean;
   fieldCount?: number;
   h5FooterAction?: ReactNode;
   h5Card?: boolean;
   /** 仅桌面登记弹窗使用，保留业务自定义按钮和 antd 默认按钮的行为。 */
-  desktopPresentation?: { icon: ReactNode; hint?: string; addCancel?: boolean };
+  desktopPresentation?: DesktopPresentation;
 };
-
-/**
- * 弹窗宽度优先按 fieldCount 取标准档位，无法统计字段数时再使用 size 默认值：
- *  - 1~5：520px；6~10：720px；11~15：900px；16~19：1080px；20+：1200px。
- *  - full（默认）：建单/售出/返点等完整表单。默认 1200 宽，PC 端操作靠右排列。
- *  - compact：只有 1~3 个字段的操作弹窗（重置密码、关闭工单、锁定账期 …）。
- *    520 宽，页脚按钮恢复语义宽度与标准控件高度——字段少的弹窗用满宽大按钮
- *    会出现「两个又长又高的按钮」，与表单体量严重不匹配。
- */
-export type BusinessModalSize = "full" | "compact";
-export type BusinessFieldLayout = "1x5" | "2x5" | "3x5" | "4x5" | "build-order";
-
-function getBusinessFieldLayout(fieldCount?: number): BusinessFieldLayout | undefined {
-  if (fieldCount === undefined || !Number.isFinite(fieldCount)) return undefined;
-  if (fieldCount >= 20) return "build-order";
-  if (fieldCount <= 5) return "1x5";
-  if (fieldCount <= 10) return "2x5";
-  if (fieldCount <= 15) return "3x5";
-  return "4x5";
-}
-
-function getBusinessModalWidth(fieldCount?: number): number {
-  if (fieldCount === undefined || !Number.isFinite(fieldCount)) return 1200;
-  if (fieldCount <= 5) return 520;
-  if (fieldCount <= 10) return 720;
-  if (fieldCount <= 15) return 900;
-  if (fieldCount < 20) return 1080;
-  return 1200;
-}
 
 /**
  * 业务操作弹窗统一外壳。
@@ -74,6 +53,9 @@ export function BusinessActionModal({
   title,
   size = "full",
   fieldCount,
+  desktopMinWidth,
+  layoutScope,
+  h5Sheet,
   width,
   wrapClassName,
   modalRender,
@@ -83,54 +65,34 @@ export function BusinessActionModal({
   footer,
   ...props
 }: BusinessActionModalProps) {
-  const { children, onCancel, ...restProps } = props;
+  const { children, onCancel: cancel, maskClosable = false, ...restProps } = props;
+  const busy = Boolean(props.confirmLoading || props.cancelButtonProps?.disabled);
+  const onCancel = busy ? undefined : cancel;
   const mobile = useH5Viewport();
-  const desktop = mobile ? undefined : desktopPresentation;
+  const open = props.open;
+  const { data: layouts } = useScopedReference("formSections", open ? layoutScope : undefined,
+    orderFormFieldsApi.deviceLayouts, undefined);
+  const pc = desktopModal(fieldCount, size === "compact", desktopMinWidth, layouts?.pc, width);
+  const [maximized, setMaximized] = useState(false);
+  const expandable = !mobile && pc.expandable && !modalRender;
+  useEffect(() => { if (!open || !expandable) setMaximized(false); }, [open, expandable]);
   const styleExistingFooter = useContext(H5ActionFooterContext);
-  let resolvedFooter = mobile && h5FooterAction != null ? h5FooterAction : footer;
-  if ((desktop?.hint || desktop?.addCancel) && footer !== null) {
-    resolvedFooter = (origin, controls) => (
-      <>
-        {desktop.hint && <span className="desktop-form-dialog__hint"><InfoCircleOutlined aria-hidden />{desktop.hint}</span>}
-        {desktop.addCancel && footer !== undefined && <controls.CancelBtn />}
-        {typeof footer === "function" ? footer(origin, controls) : footer ?? origin}
-      </>
-    );
-  }
-  const hasH5Footer = mobile && (h5FooterAction != null || ((styleExistingFooter || h5Card) && footer !== null));
-  // 每个实例一个稳定标记类，用于在 Esc 处理器里定位「本弹窗自己的 .ant-modal-wrap」。
-  // 不能用内容根 ref 反查：antd 的弹窗内容要等入场后才挂载，effect 首次执行时 ref 还是空的，
-  // 反查会拿到 undefined，最上层判定整段失效（表现为 Esc 把下面那层也关掉）。
+  const hasH5Footer = h5FooterAction != null || ((styleExistingFooter || h5Card) && footer !== null);
   const instanceClass = `business-action-modal--${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const fieldLayout = getBusinessFieldLayout(fieldCount);
-  const titleNode: ReactNode = typeof title === "string"
-    ? <span className="resizable-modal__drag-handle">{title}</span>
-    : title;
   const mergedWrapClassName = [
-    "adaptive-business-modal",
-    "business-registration-modal",
-    !mobile ? "desktop-business-modal desktop-form-dialog" : null,
-    hasH5Footer ? "h5-action-footer" : null,
-    mobile && h5Card ? "h5-action-card" : null,
-    instanceClass,
-    fieldLayout ? `business-form-layout-${fieldLayout}` : null,
-    size === "compact" ? "compact-form-modal" : null,
-    wrapClassName,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const resolvedWidth = width ?? (
-    fieldCount === undefined
-      ? size === "compact" ? 520 : 1200
-      : getBusinessModalWidth(fieldCount)
-  );
+    "adaptive-business-modal", "business-registration-modal", instanceClass, wrapClassName,
+    ...(mobile ? h5Modal(layouts?.h5, h5Sheet ?? size === "compact", h5Card, hasH5Footer) : pc.classes),
+    expandable && maximized && "pc-modal-expanded",
+  ].filter(Boolean).join(" ");
+  const resolvedWidth = mobile ? "100%" : pc.width;
+  // 端别切换保留同一个 React 子树，避免重挂载字段丢失未提交的状态。
   const renderModal = modalRender ?? ((modal: ReactNode) => (
-    <ResizableModal>
+    <ResizableModal disabled={mobile || maximized}>
       {modal}
+      {expandable && <DesktopMaximize expanded={maximized} toggle={() => setMaximized(value => !value)} />}
     </ResizableModal>
   ));
 
-  const open = props.open;
   const restoreFocus = useOverlayFocusReturn(Boolean(open));
   const contentRoot = useRef<HTMLDivElement | null>(null);
   const resetLayout = useCallback((content: HTMLDivElement | null) => {
@@ -145,7 +107,8 @@ export function BusinessActionModal({
     modal.style.removeProperty("--resizable-modal-height");
     // 建单外壳的宽度规则读取该变量并带有 !important；仅设置 Modal 的 width 属性会被
     // 默认宽度覆盖，因此打开时必须把字段数量计算出的宽度同步给变量。
-    modal.style.setProperty("--resizable-modal-width", `${resolvedWidth}px`);
+    if (typeof resolvedWidth === "number") modal.style.setProperty("--resizable-modal-width", `${resolvedWidth}px`);
+    else if (typeof resolvedWidth === "string" && resolvedWidth !== "100%") modal.style.setProperty("--resizable-modal-width", resolvedWidth);
     // 新弹窗始终从顶部开始：antd Modal 默认不销毁内容（destroyOnClose=false），
     // 上一弹窗滚动过的 .ant-modal-body 会被复用，导致新弹窗承接旧滚动位置（P2-194）。
     const modalBody = modal.querySelector<HTMLElement>(".ant-modal-body");
@@ -205,15 +168,21 @@ export function BusinessActionModal({
           if (visible) focusFirstModalField(contentRoot.current?.querySelector<HTMLElement>(".business-registration-form") ?? null);
         })}
         keyboard={false}
-        footer={resolvedFooter}
+        maskClosable={!busy && maskClosable}
+        closable={busy ? false : props.closable}
+        footer={mobile ? h5FooterAction ?? footer : desktopFooter(footer, desktopPresentation)}
         onCancel={onCancel}
-        title={titleNode == null ? titleNode : <OverlayTitle icon={desktop?.icon ?? <FormOutlined />}>{titleNode}</OverlayTitle>}
+        title={mobile || title == null ? title : <OverlayTitle icon={desktopPresentation?.icon ?? <FormOutlined />}>
+          <span className="resizable-modal__drag-handle">{title}</span>
+        </OverlayTitle>}
         width={resolvedWidth}
         wrapClassName={mergedWrapClassName}
         modalRender={renderModal}
       >
         <div ref={setContentRoot} className="business-action-modal__content">
-          {children}
+          <DeviceLayoutContext.Provider value={mobile ? layouts?.h5 : layouts?.pc}>
+            {children}
+          </DeviceLayoutContext.Provider>
         </div>
       </Modal>
     </ModalCancelContext.Provider>

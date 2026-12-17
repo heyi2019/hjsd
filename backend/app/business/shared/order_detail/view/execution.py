@@ -93,7 +93,8 @@ def assemble_order_execution_detail(
     context = preloaded.context if preloaded is not None else load_event_context(db, [order.id])
     all_events = context.events_by_order.get(order.id, [])
     def flow_visible(flow: Cashflow | None) -> bool:
-        return flow is not None and user.has(PERM_FINANCE_READ) and flow.pool_id is not None and user.can_see_pool(flow.pool_id)
+        return (flow is not None and user.has(PERM_FINANCE_READ) and user.has("finance.detail.read")
+                and flow.pool_id is not None and user.can_see_pool(flow.pool_id))
 
     complete = user.has(PERM_FINANCE_READ) and (user.is_admin or bool(user.pool_ids)) and all(
         flow_visible(flow) for flow in context.order_cashflows.get(order.id, [])
@@ -118,7 +119,7 @@ def assemble_order_execution_detail(
     }
     unrestricted = user.has(PERM_FINANCE_READ) and user.is_admin
     visible_rebates = {order.id: [rebate for rebate in relations.rebates_by_order.get(order.id, [])
-                                 if unrestricted or rebate.rebate_no in visible_rebate_nos]}
+                                 if user.has("rebate.read") and (unrestricted or rebate.rebate_no in visible_rebate_nos)]}
     rebate_nos = context.action_model_rebate_nos_by_order.get(order.id, set())
     event_ids = [event.id for rows in events.values() for event in rows]
     audit: list[AccountAuditOut] = []

@@ -346,6 +346,8 @@ def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded
                               json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "900"})
     assert paid.status_code == 201, paid.text
     flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "PAYROLL")))
+    # 和内部划转按同一顺序分配出、入流水号，避免两个事务各持一条编号序列。
+    assert [flow.direction for flow in sorted(flows, key=lambda x: x.id)] == ["OUT", "IN"]
     assert sorted((flow.direction, Decimal(flow.amount)) for flow in flows) == [("IN", Decimal("100")), ("OUT", Decimal("1000"))]
     detail = seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).json()
     payment = detail["payments"][0]
@@ -939,3 +941,27 @@ def test_late_confirmed_order_appears_once_after_employee_lock(seeded_client, se
                                   json={"pool_id": 1, "amount": "60", "occurred_on": "2026-12-16"})
     assert response.status_code == 201, response.text
     assert not period_commissions(seeded_db, "2027-01-16")["items"]
+
+
+def test_partial_pay_checks_confirmed_salary_revision(seeded_client, seeded_db, headers):
+    employee = "/api/payroll/periods/2026-11-16/employees/1"
+    project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": "补助", "kind": "BONUS"}).json()
+    added = seeded_client.post(employee + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
+                               json={"project_id": project["id"], "amount": "100"})
+    assert added.status_code == 201, added.text
+    before = seeded_client.get(employee, headers=headers).json()
+    draft = {"pool_id": 1, "occurred_on": "2026-12-01", "amount": "20", "expected_revision": before["revision"]}
+    submit = lambda: seeded_client.post(employee + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex}, json=draft)
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    first = seeded_client.post(employee + "/payments", headers=auth, json=draft)
+    assert first.status_code == 201, first.text
+    seeded_db.commit()
+    receipt = seeded_client.post(employee + "/payments/confirmation", headers=auth, json=draft)
+    assert receipt.json() == first.json()
+    stale = submit()
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+    current = seeded_client.get(employee, headers=headers).json()
+    assert Decimal(current["remaining"]) == 80
+    draft["expected_revision"] = current["revision"]
+    assert submit().status_code == 201

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, PermissionDenied, Validation
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_SCHEDULE_MANAGE
 from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
@@ -85,8 +85,8 @@ def read_login_background(db: Session) -> LoginBackgroundOut:
 
 
 def save_schedule(db: Session, user: CurrentUser, payload: DayScheduleUpdate) -> DayScheduleOut:
-    if not user.is_admin:
-        raise PermissionDenied("仅系统管理员可以修改工作台欢迎语与图片时间")
+    if not user.has(PERM_SCHEDULE_MANAGE):
+        raise PermissionDenied("没有管理欢迎语与背景的权限")
     row = ensure_locked(db, WORKBENCH_DAY_SCHEDULE_CODE, "工作台欢迎语与图片时间", user.username)
     if row.editable or row.group != "SYSTEM":
         raise Validation("工作台时段配置编码已被占用")

@@ -61,6 +61,10 @@ def snapshot_digest(value) -> str:
 
 def capture_before(session: Session, numbers: list[str]) -> dict:
     if numbers:
-        session.scalars(select(Order).where(Order.order_no.in_(numbers)).order_by(Order.id).with_for_update()).all()
+        orders = session.scalars(select(Order).where(Order.order_no.in_(numbers)).order_by(Order.id)
+                                 .with_for_update().execution_options(populate_existing=True)).all()
+        accounts = {order.account_id for order in orders if order.account_id is not None}
+        if accounts:
+            session.scalars(select(Account.id).where(Account.id.in_(accounts)).order_by(Account.id).with_for_update()).all()
     return snapshot_orders(session, numbers)
 

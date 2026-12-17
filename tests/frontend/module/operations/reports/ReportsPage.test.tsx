@@ -801,7 +801,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.getByRole("button", { name: "近30日趋势说明" })).toBeInTheDocument();
     const help = screen.getByRole("button", { name: "每日经营明细说明" });
     expect(help.closest("h3")).toHaveTextContent("每日经营明细");
-    const description = "入库资金占用为当日入库且目前仍在库订单的累计支出减收入；出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。";
+    const description = "入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。";
     expect(screen.queryByText(description)).not.toBeInTheDocument();
     await ui.hover(help);
     expect(await screen.findByText(description)).toBeVisible();

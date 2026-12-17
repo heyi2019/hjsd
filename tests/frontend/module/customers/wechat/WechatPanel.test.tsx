@@ -154,7 +154,7 @@ it("聊天发送人优先显示当前账号联系人备注，未知发送人显�
 });
 
 it("未关联客户时可记录会话人工跟进并与 AI 建议分开", async () => {
-  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "待关联群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "待关联群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: false, can_followup: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
   vi.mocked(wechatApi.createFollowup).mockResolvedValue({ id: 11, latest_id: 11, conversation_id: 7, customer_id: null, status_code: null, status_label: null, note: "已电话沟通", created_by: "admin", created_at: "2026-12-11T08:00:00" } as never);
   render(<WechatPanel active />);
@@ -222,7 +222,7 @@ it("微信会话按关联客户搜索并筛选会话", async () => {
 });
 
 it("交易群客户分别加载跟进并阻止旧客户请求覆盖当前结果", async () => {
-  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "交易群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, customer_ids: [1, 2] }], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "交易群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, can_followup: true, customer_ids: [1, 2] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
   vi.mocked(customersApi.options).mockResolvedValue([{ id: 1, customer_no: "KH1", display_name: "客户甲" }, { id: 2, customer_no: "KH2", display_name: "客户乙" }] as never);
   let finishOld!: (value: never) => void;
@@ -252,10 +252,11 @@ it("交易群客户分别加载跟进并阻止旧客户请求覆盖当前结果"
 
 it.each(["停用", "移除"])("跟进状态被%s后保留笔记，重新选择有效状态再提交", async (change) => {
   const selected = { value: "OPEN", label: "待跟进" };
+  const onDirtyChange = vi.fn();
   const panel = (options: Array<typeof selected & { disabled?: boolean }>) => (
     <WechatFollowupPanel conversationId={7} canManage canReadCustomers customerIds={[]} customers={[]}
       statuses={[...options, { value: "DONE", label: "已联系" }]} statusesError=""
-      onReloadStatuses={vi.fn()} onPendingChange={vi.fn()} onSaved={vi.fn()} />
+      onReloadStatuses={vi.fn()} onDirtyChange={onDirtyChange} onPendingChange={vi.fn()} onSaved={vi.fn()} />
   );
   const view = render(panel([selected]));
   const note = screen.getByRole("textbox", { name: "跟进内容" });
@@ -269,15 +270,17 @@ it.each(["停用", "移除"])("跟进状态被%s后保留笔记，重新选择�
   expect(wechatApi.createFollowup).not.toHaveBeenCalled();
   expect(screen.getByText("所选跟进状态已不可用，请重新选择")).toBeVisible();
   expect(note).toHaveValue("已电话沟通");
+  expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   fireEvent.mouseDown(select);
   fireEvent.click(await screen.findByText("已联系"));
   fireEvent.click(screen.getByRole("button", { name: "添加跟进" }));
   await waitFor(() => expect(wechatApi.createFollowup).toHaveBeenCalledWith(7,
     expect.objectContaining({ status_code: "DONE", note: "已电话沟通" }), expect.any(String)));
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
 });
 
 it("跟进失败重试复用幂等键，修改草稿后使用新键", async () => {
-  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "重试会话", kind: "PRIVATE", account: "wx", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "重试会话", kind: "PRIVATE", account: "wx", owner_id: 1, can_manage: true, can_followup: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
   vi.mocked(wechatApi.createFollowup).mockRejectedValue(new Error("网络失败"));
   render(<WechatPanel active />);
@@ -307,7 +310,7 @@ it("跟进失败重试复用幂等键，修改草稿后使用新键", async () =
 });
 
 it("跟进提交中防止重复写入和关闭当前对话", async () => {
-  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "提交中会话", kind: "PRIVATE", account: "wx", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "提交中会话", kind: "PRIVATE", account: "wx", owner_id: 1, can_manage: true, can_followup: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
   let finish!: (value: never) => void;
   vi.mocked(wechatApi.createFollowup).mockImplementation(() => new Promise((resolve) => { finish = resolve as (value: never) => void; }));
@@ -713,7 +716,7 @@ it("手动识别后刷新线索，提示分析需要核对", async () => {
 });
 
 it("从客户档案打开关联群时，默认查看和记录该客户的跟进", async () => {
-  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "关联交易群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, customer_ids: [1, 2] }], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "关联交易群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, can_followup: true, customer_ids: [1, 2] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
   vi.mocked(customersApi.optionsByIds).mockResolvedValue([{ id: 1, customer_no: "KH1", display_name: "客户甲" }, { id: 2, customer_no: "KH2", display_name: "客户乙" }] as never);
   vi.mocked(wechatApi.createFollowup).mockResolvedValue({ id: 23, latest_id: 23 } as never);

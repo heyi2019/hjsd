@@ -32,7 +32,6 @@ interface SettingsItemMeta {
   group: ConfigGroupCode;
   /** 需要的权限；为空表示所有进入设置页的人都能看到（与 SettingsPage 门控保持一致）。 */
   permission?: string;
-  adminOnly?: boolean;
   anyPermission?: string[];
   /** 只读项：后端无写入口，设置页里也不可改。 */
   readOnly?: boolean;
@@ -70,6 +69,7 @@ export const POOL_AUDIT_ENTITY_TYPES = ["Pool", "pool"];
 export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "version-history",
+    permission: "release.read",
     label: "版本记录",
     summary: "查看当前版本及已发布的更新记录",
     group: "OPS",
@@ -89,7 +89,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "AI 配置",
     summary: "配置 AI 接入、模型、专项训练与用量",
     group: "OPS",
-    permission: "option-set.manage",
+    anyPermission: ["option-set.manage", "artwork.configure", "artwork.usage.read"],
     entityTypes: [
       "ai_configuration", "ai_search_configuration", "ai_training_sample", "ai_finder_sample",
       "ai_model_selection", "openai_network", "artwork_config", "artwork_device",
@@ -115,7 +115,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "list-columns",
     label: "列表字段",
-    // 读开放（各列表页要用它决定显示哪些列），写需 field-definition.manage，故与表单字段不同不设 permission 门控。
+    // 各列表页共用列配置，新增列、指定来源及布局维护在面板内分别授权。
     summary: "台账 / 库存 / 分期 / 客户 / 返点 / 资金流水 / 报表 / 审计的列显示、顺序与固定列，可新增自定义列，改动即时生效",
     group: "FIELD",
     entityTypes: ["list_column_config"],
@@ -200,7 +200,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "欢迎语与背景",
     summary: "统一设置全系统顶栏背景、工作台欢迎语和切换时间",
     group: "PREFERENCES",
-    adminOnly: true,
+    permission: "schedule.manage",
     entityTypes: [],
     optionSetCodes: ["WORKBENCH_DAY_SCHEDULE"],
   },
@@ -210,7 +210,8 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "导入模板",
     summary: "导入范围、列映射和默认值",
     group: "PREFERENCES",
-    permission: "order.create",
+    permission: "order.import",
+    anyPermission: ["order.create"],
     entityTypes: [],
   },
   {
@@ -218,7 +219,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "导出模板",
     summary: "台账导出字段、顺序与文件名",
     group: "PREFERENCES",
-    permission: "report.export",
+    permission: "order.export",
     entityTypes: [],
   },
   {
@@ -262,7 +263,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "分润规则",
     summary: "按有效期设置分润规则和公司比例",
     group: "BUSINESS",
-    permission: "policy.manage",
+    permission: "policy.read",
     entityTypes: ["company_profit_settings", "profit_allocation_rule"],
   },
   {
@@ -270,7 +271,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "人员与团队",
     summary: "用户账号、角色权限、团队与资金可见范围",
     group: "ORG",
-    permission: "user.manage",
+    anyPermission: ["user.manage", "user.update", "user.reset-password", "user.status", "team.create", "team.status"],
     entityTypes: ["user", "team"],
   },
   {
@@ -278,7 +279,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "角色与权限",
     summary: "创建角色并配置操作权限",
     group: "ORG",
-    permission: "user.manage",
+    permission: "role.manage",
     entityTypes: ["role"],
   },
   {
@@ -312,7 +313,8 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "订单导入",
     summary: "下载订单导入模板，预检并导入台账与所选明细",
     group: "OPS",
-    permission: "order.create",
+    permission: "order.import",
+    anyPermission: ["order.create"],
     entityTypes: ["order_import_batch"],
   },
   {

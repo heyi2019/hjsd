@@ -9,7 +9,9 @@
 | V2.18 | 2026-12-18 | H5 资金总览的划转、工作室运营的记一笔沿用客户中心的圆形图标与文字样式 |
 | V2.17 | 2026-12-18 | H5 客户中心的搜索、筛选和新建入口合并为单行工具栏 |
 | V2.16 | 2026-12-18 | H5 对账页统一账户核对和对账记录的字号，突出未核销差异 |
+| V2.15 | 2026-12-18 | H5 押金页突出剩余占用，明细按两行排列，长金额自适应 |
 | V2.14 | 2026-12-18 | H5 业务中心采用胶囊页签，订单日期与参与方同行，分期列表展示回款进度 |
+| V2.13 | 2026-12-17 | 弹窗按端选择模板，表单配置可单独保存 PC、H5 布局 |
 | V2.12 | 2026-12-16 | 统一 H5 合约详情返回热区、筛选计数、空列表和加载失败提示 |
 | V2.11 | 2026-12-16 | H5 折叠详情默认收起，统一展开箭头和交互 |
 | V2.10 | 2026-12-16 | 统一 H5 二级页顶栏的透明返回箭头、标题、时段背景和透明商标 |
@@ -112,7 +114,7 @@
 - H5 组件共用 [视口订阅](../frontend/H5/shared/hooks/useH5Viewport.ts)、[返回来源状态](../frontend/H5/shared/ui/h5NavigationState.ts)和[页内编辑定位](../frontend/H5/shared/hooks/useH5EditorFocus.ts)。下拉刷新监听所属列表，弹层关闭前先检查子浮层和最上层弹层。
 - 记录摘要的金额、客户名称和读屏标签样式由 [H5RecordSummary.css](../frontend/H5/shared/ui/H5RecordSummary.css) 维护。内嵌面板在 [H5Panels.css](../frontend/H5/shared/ui/H5Panels.css) 统一沿用外层边界，页面按业务配置提供字段和列顺序。
 - H5 状态使用 [StatusTag](../frontend/src/shared/ui/StatusTag.tsx)，保留业务传色和字典文案。[H5StatusTag.css](../frontend/H5/shared/ui/H5StatusTag.css) 统一浅深色底、13px 半粗字、8px 圆角和 24px 最小高度。长标签允许换行，业务页只负责位置与列宽。
-- H5 弹窗与抽屉共用 [H5Overlay.css](../frontend/H5/shared/ui/H5Overlay.css) 的标题、关闭热区和内容间距。全屏弹窗与普通抽屉的关闭热区为 44×44px，抽屉正文内边距 12px。带二级顶栏的抽屉沿用返回按钮，紧凑弹窗保持居中。
+- H5 弹窗与抽屉共用 [H5Overlay.css](../frontend/H5/shared/ui/H5Overlay.css) 的标题、关闭热区和内容间距。全屏弹窗与普通抽屉的关闭热区为 44×44px，抽屉正文内边距 12px。带二级顶栏的抽屉沿用返回按钮，二次确认框保持居中，简易操作按 §0.3 使用底部弹窗。
 - H5 固定操作栏使用 [H5ActionBar](../frontend/H5/shared/ui/H5ActionBar.tsx)，正文底部预留 `--h5-action-bar-height`。业务弹窗继续使用 `BusinessActionModal` 的页脚，按钮布局和安全区由 [H5ActionBar.css](../frontend/H5/shared/ui/H5ActionBar.css) 统一处理，外壳和按钮栏避免重复留白。
 - H5 详情分组统一使用 [H5DetailGroup](../frontend/H5/shared/ui/H5DetailGroup.css) 的 `h5-detail-group`、`h5-detail-group__title` 和 `h5-detail-divider`。复用电脑端结构的详情在 H5 作用域内适配，保留表格内边距，避免嵌套卡片。
 - H5 全页详情使用 [H5DetailPage](../frontend/H5/shared/ui/H5DetailPage.tsx)，抽屉和独立加载的详情区使用同文件的 `H5DetailContent`。保留返回入口，页面负责核对记录身份，仅重试失败的数据请求；刷新失败时保留当前有效内容。
@@ -126,6 +128,22 @@
 - 1～3 项纵排。4 项及以上的卡片侧栏操作移到摘要下方，4 项排成 2＋2，5 项排成 3＋2，6 项排成 3＋3。业务页可按字段设置列宽、对齐和展开位置。新增列表需核对权限过滤后的数量、长文本、展开收起与窄屏触控。
 - `h5-row-actions` 检查 H5 页面 CSS 中针对行内操作按钮和按钮组的重复样式，包括嵌套选择器。尺寸、颜色和分行规则在共享层维护。
 - `npm run guard`、`check`、`build` 均执行 [H5 守卫](../frontend/scripts/ui/h5_ui_guard.mjs)。`h5-viewport` 检查导航媒体条件，`h5-layout` 检查底栏定位、安全区、横排等宽和禁止通过 CSS 改变入口顺序和两处默认双列声明。`h5-font-size`、`h5-font-token`、`h5-desktop-token` 分别阻断手机独立 CSS 的像素字号、错误字体简写和对 PC 专属变量的依赖。组件测试核对管理员和员工的实际入口顺序，真实布局和交互按 §8 验证。
+
+### 0.3 弹窗模板与职责（P0）
+
+登记用 [BusinessRegistrationModal](../frontend/src/shared/ui/modals/BusinessRegistrationModal.tsx)，组合操作用 [BusinessActionModal](../frontend/src/shared/ui/modals/BusinessActionModal.tsx)，独立详情、编辑和专用工具用 [FeatureModal](../frontend/src/shared/ui/modals/FeatureModal.tsx)。涉及危险操作按 §9。新页面直接引入 antd Modal 会被 UI 守卫拦截。
+
+| 端别 | 模板与行为 | 实现入口 |
+| --- | --- | --- |
+| PC | 确认框 420px，简易表单 520px，标准表单 720 或 900px，复杂表单 1080 或 1200px。功能窗口按内容定宽。登记弹窗可拖动与缩放，复杂表单及详情可最大化并还原，AI 找号与微信保留专用全屏按钮。 | [桌面模板](../frontend/src/shared/ui/modals/desktop/DesktopModal.tsx)、[桌面布局](../frontend/src/shared/ui/modals/desktop/DesktopModal.css) |
+| H5 | 确认居中，简易操作从底部弹出，常规登记使用全屏表单，详情与工具使用全屏功能窗口。沿用安全区、软键盘避让与右滑关闭。 | [手机模板](../frontend/H5/shared/ui/modals/H5Modal.ts)、[手机布局](../frontend/H5/shared/ui/modals/H5Modal.css)、[手机浮层](../frontend/H5/shared/ui/H5Overlay.css) |
+| Shared | 端别判断沿用 §0.2。共用表单实例、权限、字段定义、校验、提交、错误与草稿判断。跨端不能复制写入路径。登记表单手动修改后退出须确认放弃，建单沿用原有草稿比对。 | [登记表单](../frontend/src/shared/ui/modals/BusinessRegistrationForm.tsx)、[放弃确认](../frontend/src/shared/ui/modals/useModalDiscard.tsx) |
+
+**配置路径**　设置 → 配置中心 → 表单字段，选择表单后进入「通用配置」「PC 布局」或「H5 布局」。通用配置负责字段、校验和原有板块默认值。PC 选初始宽度和每行最多 1～4 列，H5 选全屏或底部弹出及每行最多 1～2 列，容器不足时降列。两端可单独调整补充板块的末尾顺序、默认折叠和板块内自定义字段顺序。固定业务分区、专用明细、凭证及依赖字段的先后关系由业务组件维护。恢复默认后须保存当前端。
+
+**配置边界**　按表单作用域读写 `/order-form-fields/device-layouts`。GET 返回已保存的端别，PUT 一次只写一个端别，要求 `field-definition.manage`。沿用板块布局 JSON，保留键 `@pc`、`@h5` 不进入板块清单。未配置的表单沿用现有默认值。共用同一表单作用域的入口共用该作用域的配置。没有表单作用域的通知、详情与独立工具由模板管理。
+
+**回归**　桌面检查拖拽、缩放、最大化、还原、焦点和固定页脚。手机检查短窗、全屏、键盘及安全区。640 与 641px 往返时同一草稿保留。配置验收保存两端不同值，刷新再打开原表单，并确认改一端不覆盖另一端。
 
 ## 1. 视觉方向
 
@@ -360,7 +378,9 @@ H5 业务中心的库存、订单和分期列表按[业务列表样式](../front
 
 订单台账的售出日期与参与方首行对齐，参与方可换行，缺少参与方时仍显示有效售出日期。未分润用橙色，亏损金额用错误色。分期列表先显示客户，再显示合约号。总应收和已收两列均可见时，PC 与 H5 共用[回款进度](../frontend/src/business/installments/contracts/ContractProgress.tsx)。已收除以总应收后四舍五入到整数百分比，未收足最高显示 99%，总应收不为正或数据不全时不显示百分比。
 
-H5 工作台的个人订单和收益卡优先突出本人数据，单据和硬币插画置于数值右侧。两卡的短数值按容器宽度放大至最高 28px 和 25px。长数字和待处理状态缩小或隐藏插画，保留完整数值及说明。除上述业务中心和工作台特例外，其他统计卡沿用 §0.2 的标题行图标布局。快捷入口的蓝、青和紫色只用于区分图标，卡片使用不透明渐变底。
+H5 工作台的个人订单和收益卡优先突出本人数据，单据和硬币插画置于数值右侧。两卡的短数值按容器宽度放大至最高 28px 和 25px。长数字和待处理状态缩小或隐藏插画，保留完整数值及说明。快捷入口的蓝、青和紫色只用于区分图标，卡片使用不透明渐变底。
+
+H5 [押金页](../frontend/H5/finance/deposits/H5Deposits.css)沿用资金通栏。为便于核对未退金额，剩余占用单独置顶，金额最高 26px，右侧配盾牌和硬币。下方并列显示押金总额、已释放、已损失，长金额可隐藏插画并逐行显示。明细首行显示押金性质、状态与剩余金额，次行显示合作方、客户与原占用金额。使用 14px 主文字、12px 状态与辅助文字，剩余金额靠右，归零时使用次要文字色。字段按后台配置显示，窄屏允许换行。除上述特例外，其他统计卡沿用 §0.2 的标题行图标布局。
 
 H5 [对账页](../frontend/H5/finance/reconciliation/H5Reconciliation.css)同屏展示账户自动核对和资金对账。卡片标题用 16px，账户名、余额与普通差异用 14px，日期、笔数与状态用 12px。未核销差异与逐笔绝对值合计用 16px 半粗字。状态可换行，折叠按钮保留原触控范围。
 

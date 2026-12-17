@@ -1,6 +1,6 @@
 import { encodeJsonBody, jsonBodyConfig } from "./jsonBody";
 import { api } from "./client";
-import { idempotencyConfig } from "./idempotency";
+import { idempotencyConfig, postWithConfirmation } from "./idempotency";
 import type { PageResponse } from "./types/common";
 import type { Installment, InstallmentCancelResult, InstallmentDisposition, InstallmentScheduleInput, InstallmentTotals, Schedule } from "./types/installments";
 import type { SaleCustomerInput } from "./orders-api/orders";
@@ -21,8 +21,8 @@ export const installmentsApi = {
   recover: (id: number, data: {occurred_on: string; recovery_cost: string; note: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>}, key: string) => api.post<InstallmentDisposition>(`/installments/${id}/recover`, data, idempotencyConfig(key)).then(r => r.data),
   page: (params: InstallmentListParams & { limit: number; offset: number; sort_desc: boolean }) =>
     api.get<PageResponse<Installment>>("/installments", { params }).then((r) => r.data),
-  updateOperationOperators: (id: number, operationKey: string, operator_user_ids: number[]) =>
-    api.put<Installment>(`/installments/${id}/operation-operators/${encodeURIComponent(operationKey)}`, { operator_user_ids }).then((r) => r.data),
+  updateOperationOperators: (id: number, operationKey: string, operator_user_ids: number[], expected_operator_user_ids: number[]) =>
+    api.put<Installment>(`/installments/${id}/operation-operators/${encodeURIComponent(operationKey)}`, { operator_user_ids, expected_operator_user_ids }).then((r) => r.data),
   /** 分期台合计：与 page 共用筛选参数，服务端 Decimal 聚合。 */
   totals: (params?: InstallmentListParams) =>
     api
@@ -41,20 +41,16 @@ export const installmentsApi = {
     api.post<Installment>("/installments/stock-sale", payload, idempotencyConfig(key)).then((r) => r.data),
   pay: (
     id: number,
-    payload: { amount: string; paid_on: string; period_no?: number; pool_id: number; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> },
+    payload: { expected_revision?: string; amount: string; paid_on: string; period_no?: number; pool_id: number; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> },
     key: string,
   ) =>
-    api
-      .post<{ installment: Installment; schedule: Schedule }>(
-        `/installments/${id}/payments`,
-        payload,
-        idempotencyConfig(key),
-      )
-      .then((r) => r.data),
-  cancel: (id: number, payload: { cancelled_on: string; reason?: string; refund_amount: string; refund_pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
-    api.post<InstallmentCancelResult>(`/installments/${id}/${origin === "ORDER" ? "order-cancel" : "cancel"}`, payload, idempotencyConfig(key)).then((r) => r.data),
-  settleEarly: (id: number, payload: { paid_on: string; pool_id?: number; confirm_recovery?: boolean; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
-    api.post<Installment>(`/installments/${id}/settle-early`, payload, idempotencyConfig(key)).then((r) => r.data),
+    postWithConfirmation<{ installment: Installment; schedule: Schedule }>(
+      `/installments/${id}/payments`, payload, key, result => result.installment?.id === id,
+    ),
+  cancel: (id: number, payload: { expected_revision?: string; cancelled_on: string; reason?: string; refund_amount: string; refund_pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
+    postWithConfirmation<InstallmentCancelResult>(`/installments/${id}/${origin === "ORDER" ? "order-cancel" : "cancel"}`, payload, key, result => result.installment?.id === id),
+  settleEarly: (id: number, payload: { expected_revision?: string; paid_on: string; pool_id?: number; confirm_recovery?: boolean; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+    postWithConfirmation<Installment>(`/installments/${id}/settle-early`, payload, key),
   markDefault: (id: number, payload: { reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
     api.post<Installment>(`/installments/${id}/default`, payload).then((r) => r.data),
   waiveSchedule: (id: number, periodNo: number, payload: { amount: string; waived_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>

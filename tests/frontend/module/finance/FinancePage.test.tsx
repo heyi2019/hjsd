@@ -60,7 +60,7 @@ describe("FinancePage：资金总览", () => {
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     expect(within(panel).getByRole("heading", { level: 2, name: "总览" })).toBeInTheDocument();
   });
-  it("手机资金账户直接展示余额、押金和收支，无需展开", async () => {
+  it("手机资金账户摘要展示余额和状态，展开可查看押金和收支", async () => {
     mobileOverview();
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
@@ -70,40 +70,52 @@ describe("FinancePage：资金总览", () => {
     expect(within(panel).getByText("分期资金占用", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("0.00");
     const record = name.closest(".h5-record") as HTMLElement;
     expect(record).not.toBeNull();
-    expect([...record.querySelectorAll("[data-field-key]")].map((field) => field.getAttribute("data-field-key")))
-      .toEqual(["pool_code", "status", "available", "deposit_held", "income", "expense"]);
-    expect(within(record).queryByRole("button", { name: "更多字段" })).toBeNull();
+    const fields = () => [...record.querySelectorAll("[data-field-key]")].map(field => field.getAttribute("data-field-key"));
+    expect(fields()).toEqual(["pool_code", "status", "available"]);
+    const accounts = within(panel).getByRole("heading", { name: "资金账户" }).closest("section")!;
+    expect(within(accounts).getByRole("button", { name: "划转" })).toBeVisible();
+    await ui.click(within(record).getByRole("button", { name: "更多字段" }));
+    expect(fields().sort()).toEqual(["available", "deposit_held", "expense", "income", "pool_code", "status"]);
+    await ui.click(within(record).getByRole("button", { name: "收起字段" }));
+    expect(fields()).toEqual(["pool_code", "status", "available"]);
   });
-  it("手机总览按扣重后的库存占用展示构成，跨月业务期与累计待核销差异分开", async () => {
+  it("手机总览按在途成本与押金分别展示构成，跨月业务期与累计待核销差异分开", async () => {
     mobileOverview();
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
-      ...overviewMetrics("400.00"), available: "7600.00", deposit_held: "1200.00", installment_occupied: "800.00",
-      deposit_overlap: "250.00", in_transit_cost: "650.00", total_funds: "10000.00",
-      period: { ...overviewMetrics().period, opening: "7510.00", inflow: "120.00", outflow: "30.00",
-        net: "90.00", transfer_in: "45.00", transfer_out: "45.00" },
+      ...overviewMetrics("3000.00"), available: "5700.00", deposit_held: "500.00", installment_occupied: "800.00",
+      total_funds: "10000.00",
+      period: { ...overviewMetrics().period, opening: "5609.99", inflow: "120.00", outflow: "30.00",
+        net: "90.00", transfer_in: "45.01", transfer_out: "45.00" },
       open_count: 2, open_difference: "16.00",
       items: [{ ...balance, pool_id: 1, pool_name: "经营主池", pool_code: "POOL-A", pool_type: "OPERATING",
-        is_default: true, note: null, status: "ACTIVE", available: "7600.00", deposit_held: "1200.00" }],
+        is_default: true, note: null, status: "ACTIVE", available: "5700.00", deposit_held: "500.00" }],
     });
     renderLight(<FinancePage />, { user: "admin" });
-    const ring = await screen.findByRole("img", { name: /资金构成，.*库存占用 4.0%/ });
+    const ring = await screen.findByRole("img", { name: /资金构成，.*在途成本 30.0%/ });
     const capital = ring.closest(".h5-funds-capital") as HTMLElement;
     expect(capital).toHaveTextContent("¥10,000.00");
-    expect(capital).toHaveTextContent("¥650.00");
-    expect(capital).toHaveTextContent("¥250.00");
-    expect(within(capital).getByText("库存占用").closest(".ui-stat")).toHaveTextContent("¥400.00");
+    expect([...capital.querySelectorAll(".h5-funds-pie__share")].map(node => node.textContent))
+      .toEqual(["57%", "30%", "5%", "8%"]);
+    expect(ring).toHaveTextContent("57%");
+    expect(within(capital).getByText("在途成本").closest(".ui-stat")).toHaveTextContent("¥3,000.00");
+    expect(within(capital).getByText("押金占用").closest(".ui-stat")).toHaveTextContent("¥500.00");
+    expect(capital).not.toHaveTextContent(/库存占用|在途净额|重复押金/);
+    await userEvent.click(within(capital).getByRole("button", { name: "资金构成说明" }));
+    const explanation = await screen.findByRole("tooltip");
+    expect(explanation).toHaveTextContent("在途成本不含押金收支");
+    expect(explanation).toHaveTextContent("押金占用为当前在押余额");
     const period = screen.getByRole("region", { name: "本期资金变化" });
     expect(period).toHaveTextContent("2026-11-21 至 2026-12-20");
     expect(screen.getByText(/截至 2026-12-15/)).toBeVisible();
     expect(period).toHaveTextContent("本期净流入¥90.00");
-    expect(period).toHaveTextContent(/转入\s*¥45.00/);
-    expect(period).toHaveTextContent(/转出\s*¥45.00/);
+    expect(period).toHaveTextContent(/转入\s*¥45\.01/);
+    expect(period).toHaveTextContent(/转出\s*¥45(?![\d.])/);
     expect(period).toHaveTextContent(/累计待核销.*2 笔.*¥16.00/);
   });
   it("手机总览负余额不绘制占比，保留实际金额且只读用户不可划转", async () => {
     mobileOverview();
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
-      ...overviewMetrics("150.00"), available: "-80.00", deposit_held: "0.00", in_transit_cost: "150.00",
+      ...overviewMetrics("150.00"), available: "-80.00", deposit_held: "0.00",
       total_funds: "70.00", items: [],
     });
     renderLight(<FinancePage />, { user: "viewer" });
@@ -131,34 +143,85 @@ describe("FinancePage：资金总览", () => {
     expect(preview).not.toHaveTextContent("当前可用");
     expect(preview.querySelector(".ui-money")).toBeNull();
   });
+  it("电脑端资金构成只列一次分项，小额分期保留占比，划转和余额对比归入账户表", async () => {
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({
+      items: pools.map(pool => ({ ...balance, pool_id: pool.id, pool_code: pool.code,
+        pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null })),
+      available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"),
+      installment_occupied: "0.01", total_funds: "1900.01",
+    });
+    renderLight(<FinancePage />, { user: "admin" });
+    const capital = await screen.findByRole("region", { name: "资金构成" });
+    expect(screen.getAllByText("在途成本")).toHaveLength(1);
+    expect(capital).toHaveTextContent("分期资金占用0.01<0.1%");
+    expect(capital).toHaveTextContent("截至 2026-12-15");
+    const accounts = screen.getByRole("region", { name: "资金账户" });
+    expect(within(accounts).getByRole("button", { name: "划转" })).toBeEnabled();
+    expect(within(accounts).getAllByRole("row")).toHaveLength(3);
+    expect(within(accounts).getAllByText("700.00")).toHaveLength(2);
+  });
+  it("电脑端隐藏账户余额后，余额图和表格同步隐藏，仍可查看合计", async () => {
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{
+      code: "FUND_POOLS", label: "资金账户",
+      columns: [{ key: "available", label: "可用余额", locked: false, is_visible: false, sort_order: 0 }],
+    }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: "经营主池" });
+    await waitFor(() => expect(screen.queryByRole("columnheader", { name: "可用余额" })).toBeNull());
+    expect(screen.queryByText("700.00")).toBeNull();
+    expect(screen.getByRole("region", { name: "资金构成" })).toHaveTextContent("1,400.00");
+  });
+  it.each(["PC", "H5"])("%s 总览和划转一致区分同名账户", async (platform) => {
+    if (platform === "H5") mobileOverview();
+    vi.mocked(poolsApi.list).mockResolvedValueOnce(pools.map(pool => ({ ...pool, name: "同名账户" })));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("region", { name: "资金构成" });
+    expect(screen.getByText("同名账户（POOL-A）")).toBeInTheDocument();
+    expect(screen.getByText("同名账户（POOL-B）")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "划转" }));
+    const modal = await screen.findByRole("dialog");
+    await pickSelect(modal, 0, /同名账户（POOL-A）/);
+    await pickSelect(modal, 1, /同名账户（POOL-B）/);
+    if (platform === "H5") expect(within(modal).getByRole("region", { name: "划转预览" }))
+      .toHaveTextContent(/转出.*同名账户（POOL-A）.*转入.*同名账户（POOL-B）/);
+  });
+  it.each(["PC", "H5"])("%s 只有一个启用账户时禁用划转并说明原因", async (platform) => {
+    if (platform === "H5") mobileOverview();
+    vi.mocked(poolsApi.list).mockResolvedValueOnce(pools.map(pool => ({ ...pool, status: pool.id === 1 ? "DISABLED" : "ACTIVE" })));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("region", { name: "资金构成" });
+    const transfer = screen.getByRole("button", { name: "划转" });
+    expect(transfer).toBeDisabled();
+    expect(transfer).toHaveAccessibleDescription("划转需要至少两个启用的资金账户");
+  });
   it("资金总览不分页并完整显示超过十个资金账户", async () => {
     const items = Array.from({ length: 12 }, (_, index) => ({
       ...balance, pool_id: index + 1, pool_code: `POOL-${index + 1}`,
       pool_name: `账户${index + 1}`, pool_type: "OPERATING", status: "ACTIVE", is_default: false, note: null,
     }));
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
-      items, available: "7600.00", deposit_held: "1200.00", ...overviewMetrics("400.00"), installment_occupied: "800.00", deposit_overlap: "250.00",
+      items, available: "5700.00", deposit_held: "500.00", ...overviewMetrics("3000.00"), installment_occupied: "800.00",
       open_count: 2, open_difference: "16.00",
-      period: { ...overviewMetrics().period, opening: "7510.00", inflow: "120.00", outflow: "30.00", net: "90.00", transfer_in: "45.00", transfer_out: "45.00" },
-      in_transit_cost: "650.00", total_funds: "10000.00",
+      period: { ...overviewMetrics().period, opening: "5610.00", inflow: "120.00", outflow: "30.00", net: "90.00", transfer_in: "45.00", transfer_out: "45.00" },
+      total_funds: "10000.00",
     });
     renderLight(<FinancePage />, { user: "admin" });
     expect(await screen.findByRole("cell", { name: "账户12" })).toBeInTheDocument();
     const overview = screen.getByRole("tabpanel", { name: "总览" });
     const ring = within(overview).getByRole("region", { name: "资金构成" });
     expect(ring).toHaveTextContent("10,000.00");
-    expect(within(overview).getByText("在途成本").closest(".ui-stat")).toHaveTextContent("650.00");
-    expect(ring).toHaveTextContent("库存占用400.004.0%");
+    expect(within(overview).getByText("在途成本", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("3,000.00");
+    expect(ring).toHaveTextContent("在途成本3,000.0030.0%");
     expect(ring).toHaveTextContent("分期资金占用800.008.0%");
     const period = within(overview).getByRole("region", { name: "本期资金变化" });
     expect(period).toHaveTextContent("2026-11-21 至 2026-12-20");
     expect(period).toHaveTextContent("本期净流入90.00");
     expect(period).toHaveTextContent("转入 45.00 元");
     expect(period).toHaveTextContent("2 笔，逐笔绝对值合计 16.00 元");
-    expect(ring).toHaveTextContent("押金占用1,200.0012.0%");
-    expect(ring).not.toHaveTextContent("已剔除重复计入的押金");
+    expect(ring).toHaveTextContent("押金占用500.005.0%");
+    expect(overview).not.toHaveTextContent(/库存占用|在途净额|重复押金/);
     await userEvent.click(within(ring).getByRole("button", { name: "资金构成说明" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("在途成本 650.00 元，库存占用已剔除重复计入的押金 250.00 元。");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("在途成本不含押金收支");
     expect(within(overview).getAllByRole("row")).toHaveLength(13);
     expect(overview.querySelector(".ant-pagination")).toBeNull();
   });
@@ -173,7 +236,7 @@ describe("FinancePage：资金总览", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
   it("资金总览卸载后旧刷新回调不再发起请求", async () => {
-    vi.mocked(poolsApi.overview).mockResolvedValue({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "0" });
+    vi.mocked(poolsApi.overview).mockResolvedValue({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" });
     const { result, unmount } = renderHook(() => usePoolResources());
     await act(async () => { await result.current.loadPools(); });
     const reload = result.current.loadPools;
@@ -260,10 +323,18 @@ describe("FinancePage：资金总览", () => {
     await act(async () => result.current.submitTransfer(values));
     expect(result.current.transferOpen).toBe(true);
     expect(load).not.toHaveBeenCalled();
-    await act(async () => result.current.submitTransfer(values));
-    expect(result.current.transferOpen).toBe(false);
-    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
-    act(() => result.current.openTransfer());
+    const closeNotice = vi.fn();
+    const success = vi.spyOn(appMessage, "success").mockReturnValueOnce(closeNotice as unknown as ReturnType<typeof appMessage.success>);
+    try {
+      await act(async () => result.current.submitTransfer(values));
+      expect(result.current.transferOpen).toBe(false);
+      expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+      expect(closeNotice).not.toHaveBeenCalled();
+      act(() => result.current.openTransfer());
+      expect(closeNotice).toHaveBeenCalledOnce();
+    } finally {
+      success.mockRestore();
+    }
     await act(async () => result.current.submitTransfer(values));
     expect(create.mock.calls[2][1]).not.toBe(create.mock.calls[0][1]);
     expect(load).toHaveBeenCalledTimes(2);
@@ -419,6 +490,8 @@ describe("FinancePage：资金总览", () => {
     const error = await screen.findByRole("alert");
     expect(screen.queryByRole("cell", { name: /经营主池/ })).not.toBeInTheDocument();
     expect(screen.queryByText("资金数据不可用，请点击重新加载")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "本期资金变化" })).toBeNull();
+    expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("不可用");
     await ui.click(within(error).getByRole("button", { name: "重新加载" }));
     expect(await screen.findByRole("cell", { name: /经营主池/ })).toBeInTheDocument();
   });
@@ -450,7 +523,7 @@ describe("FinancePage：资金总览", () => {
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
     await waitFor(() => expect(within(modal).getByRole("button", { name: "登记入账" })).toBeDisabled());
-    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "0" }); await pending; });
+    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" }); await pending; });
   });
   it("账户刷新后原账户不可见时不得继续登记", async () => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : code === "STUDIO_EXPENSE_ITEM" ? [{ value: "房租", label: "房租" }] : [] }) as never);
@@ -462,7 +535,7 @@ describe("FinancePage：资金总览", () => {
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /房租/);
     await ui.type(within(modal).getByLabelText("金额"), "100");
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "0" });
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" });
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(2));
@@ -487,7 +560,7 @@ describe("FinancePage：资金总览", () => {
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
     await waitFor(() => expect(within(modal).getByRole("button", { name: submit })).toBeDisabled());
-    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "0" }); await pending; });
+    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" }); await pending; });
     await waitFor(() => expect(within(modal).getByRole("button", { name: submit })).toBeEnabled());
   });
   it("划转账户刷新后不可见时不能提交旧账户", async () => {
@@ -498,7 +571,7 @@ describe("FinancePage：资金总览", () => {
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /押金池/);
     await ui.type(within(modal).getByLabelText("划转金额"), "100");
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "0" });
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" });
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(2));
@@ -546,7 +619,7 @@ describe("FinancePage：资金总览", () => {
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, kind === "划转" ? /押金池/ : /房租/);
     await ui.type(within(modal).getByLabelText(kind === "划转" ? "划转金额" : "金额"), "100");
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })), available: "1400", deposit_held: "200", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "1600" });
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })), available: "1400", deposit_held: "200", ...overviewMetrics("0"), total_funds: "1600" });
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(2));
@@ -558,7 +631,12 @@ describe("FinancePage：资金总览", () => {
   });
   it.each(["划转", "工作室"]) ("%s 表单中的停用账户不可选", async (kind) => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })), available: "1400", deposit_held: "200", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "1600" });
+    const choices = [...pools, { ...pools[0], id: 3, code: "POOL-C", name: "备用账户" }];
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({
+      items: choices.map(pool => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name,
+        pool_type: pool.pool_type, status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })),
+      available: "2100", deposit_held: "300", ...overviewMetrics("0"), total_funds: "2400",
+    });
     renderLight(<FinancePage />, { user: "admin" });
     expect(await screen.findByRole("cell", { name: /经营主池/ })).toBeInTheDocument();
     if (kind === "工作室") await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
@@ -569,8 +647,8 @@ describe("FinancePage：资金总览", () => {
     expect(option).toHaveClass("ant-select-item-option-disabled");
   });
   it("资金账户与总览汇总一起刷新", async () => {
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", status: "ACTIVE", is_default: false, note: null, available: "10.00" }], available: "10.00", deposit_held: "2.00", ...overviewMetrics("3.00"), in_transit_cost: "3.00", total_funds: "15.00" } as never)
-      .mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", status: "ACTIVE", is_default: false, note: null, available: "20.00" }], available: "20.00", deposit_held: "2.00", ...overviewMetrics("3.00"), in_transit_cost: "3.00", total_funds: "25.00" } as never);
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", status: "ACTIVE", is_default: false, note: null, available: "10.00" }], available: "10.00", deposit_held: "2.00", ...overviewMetrics("3.00"), total_funds: "15.00" } as never)
+      .mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", status: "ACTIVE", is_default: false, note: null, available: "20.00" }], available: "20.00", deposit_held: "2.00", ...overviewMetrics("3.00"), total_funds: "25.00" } as never);
     const { result } = renderHook(() => usePoolResources());
     await act(async () => { await result.current.loadPools(); });
     expect(result.current.balances[1].available).toBe("10.00");
@@ -744,7 +822,7 @@ describe("FinancePage：资金总览", () => {
     if (action === "删除") expect(await screen.findByText("没有符合条件的资金流水，请调整筛选条件")).toBeInTheDocument();
     else expect(await screen.findByText("UPDATED-FLOW")).toBeInTheDocument();
     await ui.click(screen.getByRole("tab", { name: "总览" }));
-    await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent(action === "删除" ? "1,700.00" : "1,500.00"));
+    await waitFor(() => expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent(action === "删除" ? "1,700.00" : "1,500.00"));
   });
   it("资金明细与工作室运营共享周期，全部展示所有流水", async () => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
@@ -826,7 +904,7 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("tab", { name: "总览" }));
 
     try {
-      await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00"));
+      await waitFor(() => expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1,400.00"));
       expect(screen.getByRole("cell", { name: "经营主池" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled();
     } finally {
@@ -846,7 +924,7 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("tab", { name: kind }));
     expect(await screen.findByRole("alert")).toHaveTextContent(`${kind}加载失败`);
     await ui.click(screen.getByRole("tab", { name: "总览" }));
-    expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
+    expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1,400.00");
     expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled();
   });
 
@@ -860,7 +938,7 @@ describe("FinancePage：资金总览", () => {
 
     try {
       await waitFor(() => expect(document.querySelector(".ant-alert")).toBeTruthy());
-      expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("不可用");
+      expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
       expect(screen.getByRole("button", { name: /^划转$/ })).toBeDisabled();
     } finally {
       await act(async () => { finishDeposits(deposits); await pendingDeposits; });
@@ -1002,7 +1080,7 @@ describe("FinancePage：资金总览", () => {
     });
     expect(screen.getByRole("cell", { name: "经营主池" })).toBeInTheDocument();
     expect(screen.queryByText("旧资金账户")).not.toBeInTheDocument();
-    expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
+    expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1,400.00");
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     expect(await screen.findByText("CP0016")).toBeInTheDocument();
     expect(screen.queryByText("CP0082")).not.toBeInTheDocument();
@@ -1088,7 +1166,7 @@ describe("FinancePage：资金总览", () => {
     expect(within(overview).getByText("总览", { exact: true })).toBeInTheDocument();
     expect(await screen.findByText("Network Error")).toBeInTheDocument();
     expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("不可用");
-    expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByRole("button", { name: /^划转$/ })).toBeDisabled();
   });
 });
@@ -1134,8 +1212,8 @@ describe("FinancePage：资金写路径", () => {
 
   it("划转完成后刷新总览指标和账户明细", async () => {
     vi.mocked(poolsApi.overview)
-      .mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null, income: "700.00", expense: "0.00", cash_balance: "700.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), in_transit_cost: "300.00", total_funds: "1900.00" })
-      .mockResolvedValue({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null, income: pool.id === 1 ? "700.00" : "800.00", expense: pool.id === 1 ? "100.00" : "0.00", cash_balance: pool.id === 1 ? "600.00" : "800.00", available: pool.id === 1 ? "600.00" : "800.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), in_transit_cost: "300.00", total_funds: "1900.00" });
+      .mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null, income: "700.00", expense: "0.00", cash_balance: "700.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" })
+      .mockResolvedValue({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null, income: pool.id === 1 ? "700.00" : "800.00", expense: pool.id === 1 ? "100.00" : "0.00", cash_balance: pool.id === 1 ? "600.00" : "800.00", available: pool.id === 1 ? "600.00" : "800.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" });
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-REFRESH" });
     renderLight(<FinancePage />, { user: "admin" });
     await waitFor(() => expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("1,900.00"));
@@ -1147,7 +1225,7 @@ describe("FinancePage：资金写路径", () => {
     await ui.click(within(modal).getByRole("button", { name: "确认划转" }));
     await waitFor(() => expect(within(screen.getByRole("row", { name: /经营主池/ })).getByText("600.00")).toBeInTheDocument());
     expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("1,900.00");
-    expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
+    expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1,400.00");
   });
 
   it("划转请求进行中不能关闭并重开表单", async () => {

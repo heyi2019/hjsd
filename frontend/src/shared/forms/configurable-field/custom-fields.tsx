@@ -8,6 +8,7 @@ import { DateField, dateValueFromEvent, dateValueProps, Select } from "../../ui"
 import type { OrderFormField, SectionLayout } from "../../api/types/forms";
 import { useFieldConfig, useSectionLabels, type FieldConfigMap } from "./context";
 import { useFieldCondition, type NestedFormRecord } from "./rules";
+import { DeviceLayoutContext } from "./deviceLayout";
 import { requiredTextRules } from "../../lib/validators";
 
 const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, string> = {
@@ -23,6 +24,23 @@ const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, strin
 type SectionGroups = Map<string, OrderFormField[]>;
 const emptyLayouts: Record<string, SectionLayout> = {};
 const SectionLayouts = createContext(emptyLayouts);
+function useSectionLayouts() {
+  const original = useContext(SectionLayouts);
+  const layout = useContext(DeviceLayoutContext);
+  return useMemo(() => {
+    if (!layout) return original;
+    const result = { ...original };
+    for (const [key, section] of Object.entries(layout.sections ?? {})) {
+      result[key] = {
+        columns: layout.columns ?? original[key]?.columns ?? 2,
+        position: section.position ?? original[key]?.position,
+        collapsed: section.collapsed ?? original[key]?.collapsed ?? false,
+      };
+    }
+    return result;
+  }, [original, layout]);
+}
+
 const CustomFieldSectionsContext = createContext<{ config: FieldConfigMap; groups: SectionGroups } | null>(null);
 
 function groupCustomFields(config: FieldConfigMap): SectionGroups {
@@ -54,7 +72,9 @@ export function CustomFieldSection(props: { testIdSuffix?: string; section?: Ord
   const cfg = useFieldConfig();
   const cached = useContext(CustomFieldSectionsContext);
   const section = props.section ?? "EXTRA";
-  const positioned = useContext(SectionLayouts)[section]?.position;
+  // 仅建单提供了末尾的占位区。独立补充字段区绝不能因排序配置被隐藏。
+  const layouts = useSectionLayouts();
+  const positioned = cached?.config === cfg && layouts[section]?.position;
   const defs = useMemo(() => {
     if (positioned) return [];
     if (cached?.config === cfg) return cached.groups.get(section) ?? [];
@@ -65,9 +85,16 @@ export function CustomFieldSection(props: { testIdSuffix?: string; section?: Ord
   return <CustomFieldSectionContent defs={defs} section={props.section ?? "EXTRA"} testIdSuffix={props.testIdSuffix} />;
 }
 
-function CustomFieldSectionContent({ defs, section, testIdSuffix, className }: { defs: OrderFormField[]; section: string; testIdSuffix?: string; className?: string }): ReactElement | null {
+function CustomFieldSectionContent({ defs, section, testIdSuffix, className, flat, showValueTitle }: { showValueTitle?: boolean; flat?: boolean; defs: OrderFormField[]; section: string; testIdSuffix?: string; className?: string }): ReactElement | null {
   const sectionLabels = useSectionLabels();
-  const layout = useContext(SectionLayouts)[section];
+  const device = useContext(DeviceLayoutContext);
+  const layout = useSectionLayouts()[section];
+  const order = device?.sections?.[section]?.field_order;
+  const sorted = useMemo(() => {
+    if (!order?.length) return defs;
+    const ranks = new Map(order.map((id, index) => [id, index]));
+    return [...defs].sort((a, b) => (ranks.get(a.id) ?? order.length) - (ranks.get(b.id) ?? order.length));
+  }, [defs, order]);
   const [expanded, setExpanded] = useState<boolean>();
   const collapsed = !(expanded ?? !layout?.collapsed);
   const root = useRef<HTMLElement>(null);
@@ -86,16 +113,28 @@ function CustomFieldSectionContent({ defs, section, testIdSuffix, className }: {
   if (defs.length === 0) return null;
   const title = sectionLabels[section] ?? CUSTOM_SECTION_LABEL[section] ?? section;
   return (
-    <section ref={root} className={["ui-stack", "custom-field-section", className].filter(Boolean).join(" ")} data-columns={layout?.columns}
+    <section ref={root} className={["ui-stack", "custom-field-section", className].filter(Boolean).join(" ")} data-columns={device?.columns ?? layout?.columns}
       data-collapsed={collapsed || undefined} data-testid={`custom-fields${testIdSuffix ? `-${testIdSuffix}` : ""}`}>
       {layout ? <button type="button" className="custom-field-section__toggle" aria-expanded={!collapsed}
         onClick={() => setExpanded(collapsed)}>{title}<span>{collapsed ? "展开" : "收起"}</span></button>
         : <Typography.Text type="secondary" strong>{title}</Typography.Text>}
-      {defs.map((def) => (
-        <CustomFormField key={def.id} def={def} />
+      {sorted.map((def) => (
+        <CustomFormField key={def.id} def={def} flat={flat} showValueTitle={showValueTitle} />
       ))}
     </section>
   );
+}
+
+/** 平铺值保留原来的字段路径，只有显式配置分组时才增加板块。 */
+export function FlatCustomFields({ fields, showValueTitle }: { fields: OrderFormField[]; showValueTitle?: boolean }) {
+  const device = useContext(DeviceLayoutContext);
+  if (!device || !Object.keys(device.sections ?? {}).length) {
+    return <>{fields.map(def => <CustomFormField key={def.field_key} def={def} flat showValueTitle={showValueTitle} />)}</>;
+  }
+  const groups = groupCustomFields(Object.fromEntries(fields.map(field => [field.field_key, field])));
+  const position = (key: string) => device.sections[key]?.position ?? 0;
+  return <>{[...groups].sort(([a], [b]) => position(a) - position(b)).map(([section, defs]) =>
+    <CustomFieldSectionContent key={section} defs={defs} section={section} flat showValueTitle={showValueTitle} />)}</>;
 }
 
 /** 在没有固定板块布局的表单中展示所有已配置的自定义字段。 */
@@ -104,7 +143,7 @@ export function CustomFieldSections({ testIdSuffix, excludeSections = [], classN
   const cached = useContext(CustomFieldSectionsContext);
   const excluded = new Set(excludeSections);
   const sections = cached?.config === cfg ? cached.groups : groupCustomFields(cfg);
-  const layouts = useContext(SectionLayouts);
+  const layouts = useSectionLayouts();
   const ordered = [...sections].filter(([section]) => !excluded.has(section) || layouts[section]?.position)
     .sort(([left], [right]) => (layouts[left]?.position ?? 0) - (layouts[right]?.position ?? 0));
   return <>{ordered.map(([section, defs]) => <CustomFieldSectionContent key={section} section={section}

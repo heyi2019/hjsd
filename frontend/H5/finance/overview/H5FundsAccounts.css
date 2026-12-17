@@ -1,0 +1,82 @@
+:root[data-h5-period] .page-content .h5-finance .funds-overview.ui-list-card--h5 > .ant-card-body > .h5-overview-list {
+  padding-block: 0 var(--space-half);
+
+  & .h5-finance-heading {
+    flex-wrap: wrap;
+    min-height: var(--sz-42);
+    padding-block: var(--space-compact);
+    border-bottom: 0;
+    color: var(--funds-muted);
+    & h2 { color: var(--funds-ink); font-weight: 700; }
+    & h2 + span { margin-inline-start: var(--space-1); font-size: var(--fs-footnote); }
+    & .ant-btn-icon-only { color: var(--color-text-tertiary); }
+    & .ant-btn-primary { margin-inline-start: auto; }
+  }
+
+  & .ui-datatable--records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record) {
+    padding: 0 !important;
+    &:is(tr:last-child > td) { border-bottom-color: transparent; }
+    &:has(.h5-record__toggle[aria-expanded="true"]) { padding-block-end: var(--space-2) !important; }
+  }
+}
+
+.h5-finance .h5-overview-list .h5-record {
+  /* 摘要只含静态字段，整行作为同一个展开按钮的触控区，明细仍可单独选中。 */
+  &:has(> .h5-record__toggle) {
+    grid-template-columns: minmax(0, 1fr);
+    & > .h5-record__toggle {
+      grid-area: 1 / 1;
+      justify-items: end;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: transparent;
+      &::after { width: var(--space-1-half); height: var(--space-1-half); margin-inline-end: var(--space-half); }
+    }
+    & > .h5-record__summary:first-child { padding-inline-end: var(--space-px14); }
+  }
+
+  & > .h5-record__summary:first-child {
+    grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-half) var(--space-2);
+    min-width: 0;
+    min-height: calc(var(--sz-40) - var(--space-half));
+    color: var(--funds-ink);
+    & > div { max-width: 100%; }
+    & [data-field-key="pool_code"] dd {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      padding-inline-start: var(--space-1);
+      font: 600 var(--fs-subheadline)/1.4 var(--font-sans);
+    }
+    & .h5-funds-wallet { flex: none; width: var(--sz-30); height: var(--sz-30); }
+    & [data-field-key="available"] {
+      margin-inline-start: auto;
+      text-align: end;
+      & dt { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+      & > dd > .ui-money { color: var(--funds-ink); }
+      & .ui-money { font-size: var(--fs-callout); }
+      & .muted, & .muted .ui-money { font: var(--font-caption-2); }
+    }
+    @container (width < 310px) {
+      column-gap: var(--space-1);
+      & [data-field-key="pool_code"] dd { gap: var(--space-1); padding-inline-start: 0; font-size: var(--fs-14); }
+      & .h5-funds-wallet { width: var(--sz-24); height: var(--sz-24); }
+      & [data-field-key="available"] .ui-money { font-size: var(--fs-14); }
+    }
+  }
+
+  & > .h5-record__fields:not(:first-child) {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 95px), 1fr));
+    & > div { display: block; }
+    & > div > dt { max-width: none; }
+    & .ui-money { font-size: var(--fs-14); }
+  }
+  & .h5-record__fields .ui-money { white-space: normal; overflow-wrap: anywhere; }
+  & .h5-record__fields:has(.h5-account-long) { grid-template-columns: minmax(0, 1fr); }
+}

@@ -29,7 +29,7 @@ function ProfileHome() {
         </div>
       </div>
       <H5Menu label="个人与业务入口">
-        <H5NavLink code="account" to="/me/account">{accountTitles.account}</H5NavLink>
+        {can("account.self") && <H5NavLink code="account" to="/me/account">{accountTitles.account}</H5NavLink>}
         {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} to={`/${entry.key}`}>
           {entry.label}
         </H5NavLink>)}
@@ -58,13 +58,16 @@ function AccountScreen({ section }: { section: keyof typeof accountTitles }) {
 }
 
 export function MyPage({ active }: { active?: boolean }) {
+  const { can } = useSession();
   if (active === false) return null;
   return (
     <Routes>
       <Route path="/me" element={<ProfileHome />} />
+      {can("account.self") && <>
       <Route path="/me/account" element={<AccountScreen section="account" />} />
       <Route path="/me/account/username" element={<AccountScreen section="username" />} />
       <Route path="/me/account/password" element={<AccountScreen section="password" />} />
+      </>}
       <Route path="*" element={<Navigate to="/me" replace />} />
     </Routes>
   );

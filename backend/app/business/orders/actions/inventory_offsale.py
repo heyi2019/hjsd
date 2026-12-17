@@ -1,5 +1,6 @@
 """库存出库：取消平台上架并处理订单、账户和退款。"""
 from sqlalchemy import select
+from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name as _actor
@@ -23,6 +24,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
     order = db.execute(
         select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
     ).scalar_one()
+    assert_orders_visible(db, [order], user)
     if order.account_id is None:
         raise Validation("订单未关联库存账号")
     if payload.unlisted_at.tzinfo is not None or payload.unlisted_at.date() != payload.occurred_on:

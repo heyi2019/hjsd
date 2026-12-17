@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { registerDuplicatePrompt } from "../api/writeDraft";
 import { App } from "antd";
 import { message as staticMessage } from "antd";
 
@@ -12,6 +14,7 @@ let ctx: ReturnType<typeof App.useApp> | null = null;
  */
 export function AppFeedbackBridge(): null {
   ctx = App.useApp();
+  useEffect(() => registerDuplicatePrompt(confirmDuplicatePayment), []);
   return null;
 }
 
@@ -36,3 +39,16 @@ export const appMessage: MsgFacade = {
   open: (...args: Parameters<Msg["open"]>) => resolveMsg().open(...args),
   destroy: (...args: Parameters<Msg["destroy"]>) => resolveMsg().destroy(...args),
 };
+
+
+/** 只有主动确认另一笔，才能用原草稿继续本次提交。 */
+async function confirmDuplicatePayment(message: string): Promise<boolean> {
+  if (!ctx) return false;
+  return await ctx.modal.confirm({
+    title: "可能重复登记",
+    content: message,
+    okText: "确认是另一笔",
+    cancelText: "返回核对",
+    autoFocusButton: "cancel",
+  });
+}

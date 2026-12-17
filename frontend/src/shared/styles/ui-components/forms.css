@@ -194,11 +194,7 @@
 
 /* 分润弹窗复用建单弹窗的可拖动/缩放尺寸变量。 */
 .allocation-modal .ant-modal {
-  /* BusinessActionModal 会把 fieldCount=21 的默认 1200px 写入内联变量；
-     分润是四行编辑表单，固定回收为中等宽度，避免被建单宽度撑满。 */
-  --resizable-modal-width: min(720px, calc(100vw - 48px)) !important;
   --resizable-modal-height: min(760px, calc(100dvh - (var(--space-4) * 6)));
-  width: min(720px, calc(100vw - 48px)) !important;
   max-width: calc(100vw - 48px);
   top: calc(var(--space-4) * 3);
   padding-bottom: var(--space-4);

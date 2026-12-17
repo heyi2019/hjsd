@@ -55,6 +55,8 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
     await ui.type(await screen.findByLabelText("自定义凭据"), "上一笔");
     await ui.click(within(modalContent()).getByRole("button", { name: "Close" }));
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
     expect(await screen.findByLabelText("自定义凭据")).toHaveValue("");
   });

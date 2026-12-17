@@ -4,7 +4,8 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
+from app.core.write_revision import write_revision
+from pydantic import computed_field, BaseModel, ConfigDict, Field
 from app.core.schemas import PageOut, RequestModel
 
 
@@ -31,6 +32,7 @@ class CounterpartyCreate(RequestModel):
 
 
 class CounterpartyUpdate(RequestModel):
+    expected_revision: str | None = None
     model_config = ConfigDict(str_strip_whitespace=True)
 
     display_name: str | None = Field(default=None, min_length=1, max_length=128)
@@ -69,6 +71,13 @@ class CounterpartyOrderOut(BaseModel):
 
 
 class CounterpartyOut(BaseModel):
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def revision(self) -> str:
+        return write_revision(self.id, self.display_name, self.type, self.contact_name, self.phone, self.wechat, self.qq,
+                              self.source, self.status, self.note, self.merged_into_id,
+                              self.extra_values)
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int

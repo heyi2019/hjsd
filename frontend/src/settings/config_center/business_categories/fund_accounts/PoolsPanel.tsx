@@ -241,7 +241,7 @@ export function PoolsPanel() {
         <Form.Item><PermissionButton permission="pool.manage" htmlType="button" disabled={creating} onClick={() => { form.resetFields(); setCreateError(null); setCreatingOpen(false); }}>取消</PermissionButton></Form.Item>
         </BusinessRegistrationForm></FieldConfigScope></div>}
       </PermissionGate>
-      <BusinessRegistrationModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存"
+      <BusinessRegistrationModal layoutScope="SYSPOOL" title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存"
         desktopPresentation={{ icon: <BankOutlined aria-hidden /> }}
         formProps={{
           form: editForm,

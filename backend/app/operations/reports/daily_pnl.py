@@ -5,17 +5,17 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import Date, case, cast, func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.business.orders.querying.filters import order_list_statement
 from app.business.inventory._common import INVENTORY_STATUSES
+from app.business.inventory.inventory import in_transit_cost_by_order_query
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.domain.parties import Customer, CustomerLead
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.shared.orders.order_amounts import business_cashflow_filter
 from app.shared.orders.order_filters import order_id_in
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import ZERO, _apply_order_scope
@@ -66,11 +66,8 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
             stock_days[order_id] = day
     inbound_occupied = defaultdict(lambda: ZERO)
     if stock_days:
-        signed = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
-        costs = session.execute(select(Cashflow.order_id, func.sum(signed)).where(
-            order_id_in(Cashflow.order_id, stock_days), business_cashflow_filter(),
-        ).group_by(Cashflow.order_id))
-        for order_id, amount in costs:
+        costs = in_transit_cost_by_order_query().where(order_id_in(Cashflow.order_id, stock_days))
+        for amount, order_id in session.execute(costs):
             inbound_occupied[stock_days[order_id]] += amount
     outbound_counts = report.outbound_counts
     recognized_counts = report.recognized_counts

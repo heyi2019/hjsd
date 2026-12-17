@@ -28,11 +28,11 @@ export function useContractTableController(params: { contractType: string; reloa
   const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INSTALLMENT");
   const [page, setPage] = useState(1);
   const [pageTotal, setPageTotal] = useState(0);
-  const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const { can } = useSession();
+  const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(["order.create", "report.read", "order.event.post", "finance.order.event.post"].some(code => can(code)));
   const { gameLabel } = useGameReferences();
   // 收款和提前结清：后端接受 order.event.post 或 finance.order.event.post 任一，取当前用户实际持有的码做门控。
-  const canCancel = can("order.cancel");
+  const canCancel = can("installment.cancel");
   const paymentPermission: Permission = can("order.event.post") ? "order.event.post" : "finance.order.event.post";
   const modal = useContractModalState(active);
   const {

@@ -4,14 +4,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
+from app.shared.orders.order_access import get_order
 from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
 from app.core.database import get_db
 from app.core.schemas import MAX_DATABASE_ID
 from app.core.errors import NotFound, Validation
 from app.core.security import (
-    PERM_DEPOSIT_POST,
-    PERM_FINANCE_READ,
-    PERM_ORDER_CREATE,
+    PERM_DEPOSIT_POST, PERM_DEPOSIT_LINK, PERM_COUNTERPARTY_READ,
+    PERM_DEPOSIT_UPDATE,
+    PERM_DEPOSIT_RELEASE,
+    PERM_DEPOSIT_LOSS,
+    PERM_DEPOSIT_READ,
+    PERM_DEPOSIT_READ_STUDIO,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -39,8 +43,11 @@ from app.finance.cashflow.output import cashflow_model_out
 from app.finance.deposits.output import _deposit_action_histories, _deposit_counterparty_numbers, _deposit_customer_numbers, _deposit_out, _deposit_replay_out
 
 router = APIRouter(tags=["商户押金"])
-read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)
+read_access = require_permissions(PERM_DEPOSIT_READ, PERM_DEPOSIT_READ_STUDIO, require_all=False)
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
+edit_deposit = require_permissions(PERM_DEPOSIT_UPDATE)
+release_access = require_permissions(PERM_DEPOSIT_RELEASE)
+loss_access = require_permissions(PERM_DEPOSIT_LOSS)
 
 @router.get("/deposits/page", response_model=DepositPage)
 def page_deposits(
@@ -67,6 +74,21 @@ def page_deposits(
 
 
 
+def _check_create_access(db: Session, payload: DepositCreate, user: CurrentUser) -> None:
+    if not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    if payload.source_order_id is not None and payload.ledger_type == "BUSINESS":
+        get_order(db, payload.source_order_id, user)
+
+
+def _check_deposit_access(db: Session, deposit_id: int, user: CurrentUser) -> None:
+    deposit = db.get(Deposit, deposit_id, populate_existing=True)
+    if deposit is None or not user.can_see_pool(deposit.pool_id):
+        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    if deposit.source_order_id is not None:
+        get_order(db, deposit.source_order_id, user)
+
+
 @router.post("/deposits/confirmation", response_model=DepositOut | None)
 def confirm_create_deposit(
     payload: DepositCreate,
@@ -74,16 +96,13 @@ def confirm_create_deposit(
     user: CurrentUser = post_deposit,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DepositOut | None:
-    if not user.can_see_pool(payload.pool_id):
-        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    _check_create_access(db, payload, user)
     saved = confirmed_response(
         db, user_id=user.id, scope="deposits", key=idempotency_key, payload=payload,
     )
     if saved is None:
         return None
-    current = db.get(Deposit, saved["id"])
-    if current is None or not user.can_see_pool(current.pool_id):
-        raise NotFound("押金不存在")
+    _check_deposit_access(db, saved["id"], user)
     return _deposit_replay_out(saved, db, user)
 
 
@@ -94,13 +113,10 @@ def create_deposit(
     user: CurrentUser = post_deposit,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DepositOut:
-    if not user.can_see_pool(payload.pool_id):
-        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    _check_create_access(db, payload, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope="deposits", key=idempotency_key, payload=payload)
     if replay is not None:
-        current = db.get(Deposit, replay["id"])
-        if current is None or not user.can_see_pool(current.pool_id):
-            raise NotFound("押金不存在")
+        _check_deposit_access(db, replay["id"], user)
         return _deposit_replay_out(replay, db, user)
     item = finance_create_deposit(
         db,
@@ -130,7 +146,7 @@ def update_deposit(
     deposit_id: int,
     payload: DepositUpdate,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = edit_deposit,
     *, idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> DepositOut:
     record = None
@@ -141,9 +157,7 @@ def update_deposit(
             db, user_id=user.id, scope=f"deposits/{deposit_id}/edit", key=idempotency_key, payload=payload,
         )
         if replay is not None:
-            current = db.get(Deposit, deposit_id)
-            if current is None or not user.can_see_pool(current.pool_id):
-                raise NotFound("押金不存在")
+            _check_deposit_access(db, deposit_id, user)
             return _deposit_replay_out(replay, db, user)
     elif any(draft and draft.resolution and draft.resolution.action == "NEW" for draft in (payload.counterparty_input, payload.customer_input)):
         raise Validation("另建同名档案时必须提供 Idempotency-Key")
@@ -153,6 +167,7 @@ def update_deposit(
         pool_id=payload.pool_id,
         amount=payload.amount,
         paid_on=payload.paid_on,
+        expected_revision=payload.expected_revision,
         actor=_actor(user),
         ledger_type=payload.ledger_type,
         counterparty_id=payload.counterparty_id,
@@ -174,7 +189,7 @@ def update_deposit(
 
 @router.patch("/deposits/{deposit_id}/counterparty", response_model=DepositOut)
 def link_deposit_counterparty(deposit_id: int, payload: DepositCounterpartyLink,
-                              db: Session = Depends(get_db), user: CurrentUser = post_deposit) -> DepositOut:
+                              db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_DEPOSIT_LINK, PERM_COUNTERPARTY_READ)) -> DepositOut:
     return _deposit_out(finance_link_deposit_counterparty(db, deposit_id, payload.counterparty_id,
                                                           actor=_actor(user), user=user), db, user=user)
 
@@ -183,7 +198,7 @@ def link_deposit_counterparty(deposit_id: int, payload: DepositCounterpartyLink,
 def delete_deposit(
     deposit_id: int,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = edit_deposit,
 ) -> None:
     finance_delete_deposit(db, deposit_id, actor=_actor(user), user=user)
 
@@ -194,12 +209,10 @@ def confirm_return_deposit(
     deposit_id: int,
     payload: DepositReturn,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = release_access,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DepositOut | None:
-    deposit = db.get(Deposit, deposit_id)
-    if deposit is None or not user.can_see_pool(deposit.pool_id):
-        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    _check_deposit_access(db, deposit_id, user)
     saved = confirmed_response(
         db, user_id=user.id, scope=f"deposits/{deposit_id}/returns", key=idempotency_key, payload=payload,
     )
@@ -213,12 +226,10 @@ def return_deposit(
     deposit_id: int,
     payload: DepositReturn,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = release_access,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DepositOut:
-    deposit = db.get(Deposit, deposit_id)
-    if deposit is None or not user.can_see_pool(deposit.pool_id):
-        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    _check_deposit_access(db, deposit_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"deposits/{deposit_id}/returns", key=idempotency_key, payload=payload)
     if replay is not None:
         return _deposit_replay_out(replay, db, user)
@@ -229,6 +240,7 @@ def return_deposit(
         released_on=payload.released_on,
         form_extra=payload.form_extra,
         operator_user_ids=payload.operator_user_ids,
+        expected_revision=payload.expected_revision,
         actor=_actor(user),
         user=user,
     )
@@ -242,12 +254,10 @@ def confirm_lose_deposit(
     deposit_id: int,
     payload: DepositLoss,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = loss_access,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> CashflowOut | None:
-    deposit = db.get(Deposit, deposit_id)
-    if deposit is None or not user.can_see_pool(deposit.pool_id):
-        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    _check_deposit_access(db, deposit_id, user)
     saved = confirmed_response(
         db, user_id=user.id, scope=f"deposits/{deposit_id}/losses", key=idempotency_key, payload=payload,
     )
@@ -261,12 +271,10 @@ def lose_deposit(
     deposit_id: int,
     payload: DepositLoss,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = loss_access,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> CashflowOut:
-    deposit = db.get(Deposit, deposit_id)
-    if deposit is None or not user.can_see_pool(deposit.pool_id):
-        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    _check_deposit_access(db, deposit_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"deposits/{deposit_id}/losses", key=idempotency_key, payload=payload)
     if replay is not None:
         return CashflowOut.model_validate(replay)
@@ -279,6 +287,7 @@ def lose_deposit(
         reason=payload.reason,
         form_extra=payload.form_extra,
         operator_user_ids=payload.operator_user_ids,
+        expected_revision=payload.expected_revision,
         actor=_actor(user),
         user=user,
     )

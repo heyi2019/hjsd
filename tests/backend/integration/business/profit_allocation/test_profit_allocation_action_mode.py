@@ -225,3 +225,20 @@ def test_action_amount_rows_keep_configured_company_share(seeded_db):
             {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "-100"},
             {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
         ])
+
+
+def test_old_allocation_form_cannot_overwrite_same_profit(seeded_db, seeded_client, headers):
+    url = f"/api/orders/{_order_with_profit(seeded_db)}/profit-allocations"
+    before = seeded_client.get(url, headers=headers).json()
+    draft = {"expected_revision": before["revision"], "amounts_changed": True, "items": [
+        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "275"},
+        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "25"},
+        {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", "allocation_amount": "0"},
+    ]}
+    saved = seeded_client.put(url, headers=headers, json=draft)
+    assert saved.status_code == 200, saved.text
+    assert before["order_profit"] == saved.json()["order_profit"]
+    draft["items"][0]["allocation_amount"] = "270"
+    stale = seeded_client.put(url, headers=headers, json=draft)
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"

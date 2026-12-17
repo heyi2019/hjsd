@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.core.errors import PermissionDenied, Validation
-from app.core.security import PERM_POLICY_MANAGE, CurrentUser
+from app.core.security import PERM_POLICY_START_DATE, CurrentUser
 from app.settings.field_definitions.catalog_seed import accounting_attribute_options
 from app.settings.options import schemas
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
@@ -76,7 +76,7 @@ def _validate_reminders(db: Session, user: CurrentUser, options: list[dict], pre
     def start_date(items: list[dict]) -> str | None:
         return next((item["label"] for item in items if item["value"] == "profit_start_date"), None)
 
-    if start_date(options) != start_date(previous) and not user.has(PERM_POLICY_MANAGE):
+    if start_date(options) != start_date(previous) and not user.has(PERM_POLICY_START_DATE):
         raise PermissionDenied("修改分润起算日期需要分润规则管理权限")
 
 

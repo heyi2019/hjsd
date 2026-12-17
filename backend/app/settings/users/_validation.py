@@ -1,14 +1,17 @@
 """settings.users._validation：用户和团队管理的权限与字段校验。"""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, PermissionDenied, Validation
+from app.core.errors import AuthError, Conflict, PermissionDenied, Validation
 from app.core.phone import assert_valid_phone, normalize_phone
-from app.core.security import CurrentUser
+from app.core.security import (
+    CurrentUser, ROLE_ADMIN, ROLE_PERMISSIONS, PERM_USER_RESET_PASSWORD, PERM_USER_UPDATE, effective_grants,
+)
 from app.domain.foundation import Pool
-from app.domain.users import Team, User
+from app.domain.users import CustomRole, Team, User
+from app.settings.auth.session import current_for_account
 
 _USER_MUTABLE_FIELDS = frozenset(
     {
@@ -19,9 +22,56 @@ _USER_MUTABLE_FIELDS = frozenset(
 _TEAM_MUTABLE_FIELDS = frozenset({"name", "description", "is_active"})
 
 
-def _admin(actor: CurrentUser) -> None:
-    if not actor.is_admin:
-        raise PermissionDenied("仅系统管理员可管理用户")
+def can_delegate_role(actor: CurrentUser, code: str, permissions: set[str] | frozenset[str]) -> bool:
+    """委派不能传递组织管理权，也不能通过新账号获得额外业务能力。"""
+    privileged = {"user.manage", "user.status", "role.manage", "team.create", "team.status",
+                  "user.reset-password", "user.update"}
+    return (code != ROLE_ADMIN and code not in actor.roles and not permissions.intersection(privileged)
+            and permissions <= actor.permissions)
+
+
+def check_account_creation(session: Session, actor: CurrentUser, payload) -> None:
+    if actor.is_admin:
+        return
+    if (not actor.has("user.manage") or payload.owner_scope != "SELF" or payload.team_ids or payload.pool_ids
+            or payload.phone or payload.note):
+        raise PermissionDenied("授权建号仅允许本人范围、无团队和资金账户的普通用户")
+    # 与角色维护及分配使用同一事务锁，校验后直到创建完成，角色权限不会被替换。
+    session.execute(select(func.pg_advisory_xact_lock(1212831575, 4)))
+    record = session.get(CustomRole, payload.role)
+    grants = effective_grants(record.permissions) if record else ROLE_PERMISSIONS.get(payload.role)
+    if grants is None or not can_delegate_role(actor, payload.role, grants):
+        raise PermissionDenied("所选角色超出可分配范围")
+
+
+def can_change_status(session: Session, actor: CurrentUser, target: User) -> bool:
+    if not actor.has("user.status") or actor.owner_scope != "ALL" or target.id == actor.id:
+        return False
+    try:
+        other = current_for_account(target, session)
+    except AuthError:
+        return False
+    return (can_delegate_role(actor, target.role, other.permissions) and other.pool_ids <= actor.pool_ids
+            and other.team_ids <= actor.team_ids)
+
+
+def delegated_user_access(session: Session, actor: CurrentUser, target: User) -> tuple[bool, bool]:
+    """资料编辑仅开放显示名。重置密码不能取得授权人没有的角色或账户范围。"""
+    if (actor.id == target.id or target.role == ROLE_ADMIN or not target.is_active
+            or (actor.owner_scope != "ALL" and not (
+                actor.owner_scope == "TEAM" and actor.team_ids.intersection(target.team_ids or [])
+            ))):
+        return False, False
+    edit = actor.has(PERM_USER_UPDATE)
+    if not actor.has(PERM_USER_RESET_PASSWORD) or actor.owner_scope != "ALL":
+        return edit, False
+    try:
+        other = current_for_account(target, session)
+    except AuthError:
+        return edit, False
+    reset = (other.permissions <= actor.permissions and other.pool_ids <= actor.pool_ids
+             and other.team_ids <= actor.team_ids)
+    return edit, reset
 
 
 def _required_bool(value: object, *, message: str) -> bool:

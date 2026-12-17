@@ -15,6 +15,7 @@ from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import (
     PERM_DEPOSIT_POST,
+    PERM_FINANCE_DETAIL_READ,
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
     PERM_ORDER_UPDATE,
@@ -163,14 +164,44 @@ def test_load_target_installment_success(seeded_db):
 # ---- _assert_permission 非 admin 各分支 ----
 
 def test_assert_permission_cashflow_requires_finance_read(seeded_db):
-    target = access.AttachmentTarget("cashflow", "x", pool_id=1)
-    with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
-        access.assert_permission(_user(), target, write=False)
-    read_only = _user(perms=(PERM_FINANCE_READ,))
+    target = access.AttachmentTarget("cashflow", "x", pool_id=1, cashflow=Cashflow(ledger_type="BUSINESS"))
+    for permissions in ((), (PERM_FINANCE_READ,), (PERM_FINANCE_READ, "cashflow.read.studio")):
+        with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
+            access.assert_permission(_user(perms=permissions), target, write=False)
+    read_only = _user(perms=(PERM_FINANCE_READ, "cashflow.read"))
     access.assert_permission(read_only, target, write=False)
     with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
         access.assert_permission(read_only, target, write=True)
-    access.assert_permission(_user(perms=(PERM_DEPOSIT_POST,)), target, write=True)
+    with pytest.raises(PermissionDenied):
+        access.assert_permission(_user(perms=(PERM_DEPOSIT_POST,)), target, write=True)
+
+
+def test_cashflow_attachment_write_respects_finance_action(seeded_db):
+    flow = Cashflow(flow_no="CF-SCOPE", pool_id=1, occurred_on=D, ledger_type="STUDIO",
+                    direction="OUT", amount=to_money("10"), category="其他费用",
+                    source_type="MANUAL", accounting_attribute="OTHER_EXPENSE")
+    seeded_db.add(flow)
+    seeded_db.flush()
+
+    def check(allowed, denied):
+        target = access.load_target(seeded_db, "cashflow", flow.flow_no)
+        for code in denied:
+            with pytest.raises(PermissionDenied):
+                access.assert_permission(_user(perms=(code,)), target, write=True)
+        access.assert_permission(_user(perms=allowed), target, write=True)
+
+    check(("studio.update",), ("deposit.post", "finance.transfer", "studio.delete"))
+    flow.source_type = "DEPOSIT"
+    flow.source_id = "1"
+    flow.category = "DEPOSIT_HOLD"
+    flow.accounting_attribute = "DEPOSIT"
+    check(("deposit.post",), ("studio.update", "deposit.release"))
+    flow.category = "DEPOSIT_RELEASE"
+    flow.direction = "IN"
+    check(("deposit.release",), ("deposit.post", "deposit.loss"))
+    flow.category = "违约扣费"
+    flow.direction = "OUT"
+    check(("deposit.loss",), ("deposit.post", "deposit.release"))
 
 
 def test_assert_permission_write_requires_update_or_event_post(seeded_db):
@@ -227,8 +258,11 @@ def test_order_detail_does_not_expose_cashflow_attachment_outside_pool_scope(see
         sha256="a" * 64, created_by="pytest", updated_by="pytest")
     seeded_db.add(attachment)
     seeded_db.flush()
-    hidden = _user(uid=2, perms=(PERM_FINANCE_READ,), pool_ids=())
-    visible = _user(uid=2, perms=(PERM_FINANCE_READ,), pool_ids=(1,))
+    detail = (PERM_FINANCE_READ, PERM_FINANCE_DETAIL_READ)
+    hidden = _user(uid=2, perms=detail, pool_ids=())
+    amounts_only = _user(uid=2, perms=(PERM_FINANCE_READ,), pool_ids=(1,))
+    visible = _user(uid=2, perms=detail, pool_ids=(1,))
+    assert not _order_details_output(seeded_db, [order], amounts_only)[0].attachments
     hidden_output = _order_details_output(seeded_db, [order], hidden)[0]
     visible_output = _order_details_output(seeded_db, [order], visible)[0]
     assert not any(item.id == attachment.id for item in hidden_output.attachments)
@@ -410,3 +444,33 @@ def test_event_attachment_requires_order_and_funding_scope(seeded_db):
         with pytest.raises(NotFound):
             access.assert_visible(seeded_db, reader, target)
     access.assert_visible(seeded_db, _user(perms=[PERM_FINANCE_READ], pool_ids=[5]), target)
+
+
+def test_repeat_delete_returns_original_attachment_and_one_audit(seeded_db, monkeypatch, tmp_path):
+    from sqlalchemy import select
+    from app.domain.foundation import AuditLog
+
+    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    item = _upload_for_transaction(seeded_db, _order(seeded_db))
+    first = svc.delete_attachment(seeded_db, item.id, user=ADMIN).deleted_at
+    assert svc.delete_attachment(seeded_db, item.id, user=ADMIN).deleted_at == first
+    assert len(seeded_db.scalars(select(AuditLog).where(AuditLog.action == "ATTACHMENT_DELETE")).all()) == 1
+
+
+def test_attachment_upload_rechecks_order_while_holding_reference(seeded_db, monkeypatch, tmp_path):
+    from sqlalchemy import delete
+    from app.domain.trade_models.order import Order
+
+    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    order = _order(seeded_db)
+    original = svc.load_target
+
+    def revert_after_read(*args, **kwargs):
+        target = original(*args, **kwargs)
+        seeded_db.execute(delete(Order).where(Order.id == order.id).execution_options(synchronize_session=False))
+        return target
+
+    monkeypatch.setattr(svc, "load_target", revert_after_read)
+    with pytest.raises(NotFound):
+        _upload_for_transaction(seeded_db, order)
+    assert not list(tmp_path.iterdir())

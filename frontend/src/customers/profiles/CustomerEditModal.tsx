@@ -6,7 +6,7 @@ import { Form, Input } from "antd";
 import type { FormInstance } from "antd";
 import type { Customer } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
-import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
+import { FlatCustomFields } from "../../shared/forms/configurable-field/custom-fields";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
@@ -100,9 +100,7 @@ export function CustomerEditModal({
             <CustomerWechatUids uids={editTarget?.wechat_uids} />
           </Form.Item>
         )} />
-        {activeDefs.map((def) => (
-          <CustomFormField key={def.field_key} def={def} flat showValueTitle />
-        ))}
+        <FlatCustomFields fields={activeDefs} showValueTitle />
         <Form.Item className="business-registration-section__field--full" name="note" label="客户备注">
           <Input readOnly={!can("customer.contact.write")} placeholder="可选填" />
         </Form.Item>

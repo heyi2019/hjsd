@@ -57,7 +57,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
     const original = labelsByKey.get(field.key) ?? "失效列";
     const input = <Input disabled={pending} prefix={mobile ? original : undefined} aria-label={original + "导出列名"} maxLength={64} value={field.label}
       onChange={e => change(fields.map(item => item.key === field.key ? { ...item, label: e.target.value } : item))} />;
-    const arrows = [-1, 1].map(delta => <PermissionButton key={delta} permission="report.export"
+    const arrows = [-1, 1].map(delta => <PermissionButton key={delta} permission="order.export"
       disabled={pending || !fields[index + delta]} aria-label={(delta < 0 ? "上移" : "下移") + original}
       onClick={() => move(index, delta)}>{mobile ? (delta < 0 ? "↑" : "↓") : (delta < 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />)}</PermissionButton>);
     return mobile ? <Space key={field.key} wrap>{input}{arrows}</Space> :
@@ -71,9 +71,9 @@ export function LedgerExportTemplate({ close, pending, download }: {
       }
     }}
     maskClosable={!pending} keyboard={!pending} footer={<Space wrap>
-      <PermissionButton permission="report.export" disabled={pending || !ready} onClick={() => change(available)}>全选</PermissionButton>
-      <PermissionButton permission="report.export" disabled={pending} onClick={() => change([])}>清空选择</PermissionButton>
-      {download && <PermissionButton permission="report.export" type="primary" disabled={!ready || pending} loading={pending}
+      <PermissionButton permission="order.export" disabled={pending || !ready} onClick={() => change(available)}>全选</PermissionButton>
+      <PermissionButton permission="order.export" disabled={pending} onClick={() => change([])}>清空选择</PermissionButton>
+      {download && <PermissionButton permission="order.export" type="primary" disabled={!ready || pending} loading={pending}
         onClick={async () => {
           const problem = validate(preset);
           if (problem) return setError(problem);

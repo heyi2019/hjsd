@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import or_, select
+from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_text
@@ -35,6 +36,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
+from app.business.inventory.identity import check_inventory_return
 from app.business.shared.cancellation.consignment_return_validation import can_offsale_after_returned_sales
 from app.shared.forms.form_field_rules import validate_form_extra
 
@@ -181,6 +183,7 @@ def apply_installment_cancellation_account_effect(
     account = session.get(Account, order.account_id)
     if account is None:
         raise NotFound("分期合约关联账号不存在", details={"account_id": order.account_id})
+    check_inventory_return(session, account)
     action = "CANCEL_STOCK"
     account.status = transition(ACCOUNT_TRANSITIONS, account.status, action, entity="账号")
     account.updated_by = actor
@@ -240,6 +243,9 @@ def cancel_order(
     reason = required_text(reason, field="reason", message="取消必须填写原因")
     order = get_order(session, order_id, user)
     order = session.scalar(select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True))
+    if order is None:
+        raise NotFound("订单不存在")
+    assert_orders_visible(session, [order], user)
     posted_events = list(
         session.scalars(
             select(OrderEvent).where(

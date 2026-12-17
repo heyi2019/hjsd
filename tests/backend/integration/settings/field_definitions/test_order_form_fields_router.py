@@ -741,3 +741,47 @@ def test_custom_field_options_generate_codes_and_preserve_them_on_rename(seeded_
         "options": [{"value": "service_kind_99", "label": "标准服务"}],
     })
     assert tampered.status_code == 422
+
+
+def test_device_layouts_isolate_forms_and_preserve_section_rename(seeded_client, headers, viewer_headers):
+    url = "/api/order-form-fields/device-layouts?order_type_code=HS"
+    labels = "/api/order-form-fields/section-labels"
+    pc = {"device": "pc", "width": 900, "columns": 3, "sections": {}}
+    h5 = {"device": "h5", "mode": "sheet", "columns": 1,
+          "sections": {"FIRST": {"position": 1, "collapsed": True, "field_order": [2, 1]}}}
+    assert seeded_client.put(url, headers=viewer_headers, json=pc).status_code == 403
+    for payload in (h5, pc):
+        assert seeded_client.put(url, headers=headers, json=payload).json() == payload
+    assert seeded_client.get(url, headers=viewer_headers).json() == {"pc": pc, "h5": h5}
+    assert seeded_client.get(url.replace("=HS", "=TH"), headers=headers).json() == {}
+    assert seeded_client.get(labels + "?order_type_code=HS", headers=headers).json() == {}
+    assert seeded_client.get(url.replace("device-layouts", "section-layouts"), headers=headers).json() == {}
+    data = {"order_type_code": "HS", "labels": {"FIRST": "补充"}}
+    assert seeded_client.put(labels, headers=headers, json=data).status_code == 200
+    renamed = {"order_type_code": "HS", "from_key": "FIRST", "to_key": "SECOND", "label": "其他"}
+    assert seeded_client.post(labels + "/rename", headers=headers, json=renamed).status_code == 200
+    h5["sections"]["SECOND"] = h5["sections"].pop("FIRST")
+    assert seeded_client.get(url, headers=headers).json() == {"pc": pc, "h5": h5}
+    for invalid in ({**h5, "width": 720}, {**h5, "columns": 3}, {**pc, "mode": "sheet"},
+                    {**pc, "sections": {"EXTRA": {"field_order": [1, 1]}}}):
+        assert seeded_client.put(url, headers=headers, json=invalid).status_code == 422
+
+
+def test_stale_form_field_and_layout_rejected(seeded_client, seeded_db, headers):
+    url = "/api/order-form-fields"
+    row = _seed_dependency(seeded_db)
+    saved = seeded_client.patch(f"{url}/{row.id}", headers=headers, json={"label": "选择来源渠道"})
+    assert saved.status_code == 200, saved.text
+    auth = {**headers, "If-Match": saved.json()["revision"]}
+    assert seeded_client.patch(f"{url}/{row.id}", headers=auth, json={"label": "渠道分类"}).status_code == 200
+    assert seeded_client.patch(f"{url}/{row.id}", headers=auth, json={"label": "来源渠道"}).status_code == 409
+    device = url + "/device-layouts?order_type_code=HS"
+    layout = {"device": "pc", "width": 900, "columns": 3, "sections": {}}
+    body = {"layout": layout, "expected": None}
+    assert seeded_client.put(device, headers=headers, json=body).status_code == 200
+    assert seeded_client.put(device, headers=headers, json=body).status_code == 409
+    body["expected"] = layout
+    assert seeded_client.put(device, headers=headers, json=body).status_code == 200
+    sections = {"order_type_code": "HS", "labels": {"FIRST": "补充"}, "expected_labels": {}, "expected_layouts": {}}
+    assert seeded_client.put(url + "/section-labels", headers=headers, json=sections).status_code == 200
+    assert seeded_client.put(url + "/section-labels", headers=headers, json=sections).status_code == 409

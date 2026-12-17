@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account
 
+from app.business.inventory.identity import overlaps_game
 from app.business.orders.importing.parsing.ledger_finance import historical_finance
 
 
@@ -38,14 +39,14 @@ def validate_inventory_duplicates(
     if unsold:
         for account in session.scalars(select(Account).where(
             Account.game_account.in_(unsold), Account.status == "WAITING",
-        )).all():
+        ).execution_options(populate_existing=True)).all():
             waiting_by_identifier.setdefault(account.game_account, []).append(account)
     for identifier, candidates in unsold.items():
         by_game = Counter(game for _result, game in candidates)
         missing_game = by_game.get(None, 0)
         for result, game in candidates:
             duplicated_file = (len(candidates) > 1 if game is None else by_game[game] > 1 or missing_game > 0)
-            duplicated_stock = any(game is None or account.game_type == game for account in waiting_by_identifier.get(identifier, []))
+            duplicated_stock = any(overlaps_game(game, account.game_type) for account in waiting_by_identifier.get(identifier, []))
             if duplicated_file or duplicated_stock:
                 result["errors"].append("游戏账号已在库或在文件中重复在库")
                 result["action"] = "error"

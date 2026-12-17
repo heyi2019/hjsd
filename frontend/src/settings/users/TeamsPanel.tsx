@@ -26,7 +26,7 @@ export function TeamsPanel() {
   const createInFlight = useRef(false);
   const [creating, setCreating] = useState(false);
   const { mobile, firstField, closeEditor, createButton, editorProps } = useOrganizationCreateEditor(
-    "新增团队", { loading, creating, unavailable: Boolean(error) },
+    "新增团队", { permission: "team.create", loading, creating, unavailable: Boolean(error) },
   );
   const submit = async (values: Record<string, string>) => {
     if (createInFlight.current || loading || error) return;
@@ -41,8 +41,8 @@ export function TeamsPanel() {
     } catch (err) { appMessage.error(normalizeError(err).message); }
     finally { createInFlight.current = false; setCreating(false); }
   };
-  const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
-  const { can } = useSession();
+  const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { expected_revision: team.revision, is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
+  const { can, role, teamIds } = useSession();
   const { arrange } = useListViewColumns("TEAMS", !mobile);
   const columns: ColumnsType<Team> = [
     { title: "编码", dataIndex: "code" },
@@ -50,9 +50,9 @@ export function TeamsPanel() {
     { title: "说明", dataIndex: "description" },
     { title: "状态", dataIndex: "is_active", render: (value: boolean) => <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} /> },
     { title: "操作", key: "actions", width: mobile ? undefined : actionGroupWidth([44]), render: (_: unknown, team: Team) => <ConfirmButton
-          permission="user.manage"
+          permission="team.status"
           size="small"
-          disabled={loading || Boolean(error)}
+          disabled={loading || Boolean(error) || (role !== "admin" && teamIds.includes(team.id))}
           title={team.is_active ? "停用该团队" : "启用该团队"}
           description={team.is_active ? "停用后团队成员的数据范围将受影响。" : "启用后恢复该团队的数据范围。"}
           danger={team.is_active}
@@ -70,13 +70,13 @@ export function TeamsPanel() {
       pagination={false}
       emptyText={error ? "团队数据不可用，请点击重新加载" : "暂无团队"}
       loading={loading}
-      columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can("user.manage")))}
+      columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can("team.status")))}
     />
     <div {...editorProps}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="name" label="团队名称" rules={[{ required: true, message: "请输入团队名称" }]}><Input ref={firstField} aria-label="团队名称" placeholder="团队名称" /></Form.Item>
       <Form.Item name="description" label="团队说明"><Input aria-label="团队说明" placeholder="说明（可选）" /></Form.Item>
-      <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>保存</PermissionButton>
-      <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
+      <PermissionButton permission="team.create" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>保存</PermissionButton>
+      <PermissionButton permission="team.create" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
   </ListCard>;
 }

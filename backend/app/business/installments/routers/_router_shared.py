@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
+from app.business.shared.installment_revision import installment_revision
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -126,6 +127,7 @@ def _installment_outputs(
     return [
         InstallmentOut.model_validate({
             **item.__dict__,
+            "revision": installment_revision(item, schedules.get(item.id, [])),
             "operator": creators.get(item.created_by, item.created_by),
             "is_overdue": item.id in overdue_ids,
             "order": order_context[item.order_id],

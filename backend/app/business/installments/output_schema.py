@@ -97,6 +97,7 @@ class NextPaymentOut(BaseModel):
 
 
 class InstallmentOut(BaseModel):
+    revision: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: int

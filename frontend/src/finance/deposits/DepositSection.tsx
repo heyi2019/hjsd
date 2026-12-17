@@ -1,5 +1,5 @@
-import { H5FinanceList, h5FinanceRecordLayout, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/shared/H5FinanceReport";
-import { H5DepositHistory } from "@h5/finance/deposits/H5Deposits";
+import { H5FinanceList, h5FinanceRecordLayout, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
+import { H5DepositHistory, H5DepositRemaining, H5DepositTotals } from "@h5/finance/deposits/H5Deposits";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
@@ -26,6 +26,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   const [linkTarget, setLinkTarget] = useState<number | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
+  const canLink = can("deposit.link") && can("counterparty.read");
   const mobile = useH5Viewport();
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns, isVisible } = useListViewColumns("DEPOSITS");
@@ -41,7 +42,8 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
       shouldCellUpdate: (row, previous) => row.returned_amount !== previous.returned_amount, align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "已损失", dataIndex: "lost_amount",
       shouldCellUpdate: (row, previous) => row.lost_amount !== previous.lost_amount, align: "right", render: (v: string | null | undefined) => <MoneyText value={v} /> },
-    { title: "剩余", key: "remaining", align: "right", render: (_v, row) => <MoneyText value={row.remaining_amount} yuan={mobile} /> },
+    { title: "剩余", key: "remaining", align: "right", render: (_v, row) => mobile
+      ? <H5DepositRemaining value={row.remaining_amount} /> : <MoneyText value={row.remaining_amount} /> },
     { title: "状态", dataIndex: "status", width: 110, render: (v: string) => <StatusTag status={v} optionSet="DEPOSIT_STATUS" /> },
     { title: "登记人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     {
@@ -74,14 +76,15 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     {
       title: "操作",
       width: mobile ? undefined : actionColumnWidth(deposits, row => [
-        row.counterparty_id == null && 58, 44, 44, 72,
+        canLink && row.counterparty_id == null && 58,
+        can("deposit.update") && 44, can("deposit.release") && 44, can("deposit.loss") && 72,
       ]),
       key: "actions",
       render: (_v, row) => (
         <Space size={mobile ? 2 : 8} wrap>
-          {row.counterparty_id == null && <PermissionButton permission="deposit.post" size="small" onClick={() => setLinkTarget(row.id)}>补关联</PermissionButton>}
+          {canLink && row.counterparty_id == null && <PermissionButton permission="deposit.link" size="small" onClick={() => setLinkTarget(row.id)}>补关联</PermissionButton>}
           <PermissionButton
-            permission="deposit.post"
+            permission="deposit.update"
             size="small"
             disabled={!row.available_actions?.includes("EDIT") || !fundsReady}
             onClick={() => openDepositEdit(row)}
@@ -89,7 +92,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
             编辑
           </PermissionButton>
           <PermissionButton
-            permission="deposit.post"
+            permission="deposit.release"
             size="small"
             disabled={!row.available_actions?.includes("RETURN")}
             onClick={() => openReturn(row)}
@@ -97,7 +100,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
             释放
           </PermissionButton>
           <PermissionButton
-            permission="deposit.post"
+            permission="deposit.loss"
             size="small"
             disabled={!row.available_actions?.includes("LOSS")}
             onClick={() => openLoss(row)}
@@ -109,8 +112,14 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     },
   ];
   const totals = depositsUnavailable ? undefined : ctrl.depositTotals;
+  const stats = [
+    { label: "剩余占用", amount: totals?.held },
+    { label: "押金总额", amount: totals?.paid },
+    { label: "已释放", amount: totals?.returned },
+    { label: "已损失", amount: totals?.lost },
+  ];
   const { page, pageSize, total } = ctrl.depositsPaging;
-  const columns = arrangeDepositColumns(depositColumns).filter(column => column.key !== "actions" || can("deposit.post"));
+  const columns = arrangeDepositColumns(depositColumns).filter(column => column.key !== "actions" || canLink || can("deposit.update") || can("deposit.release") || can("deposit.loss"));
   const create = <ListActionButton permission="deposit.post"
     disabled={depositsUnavailable || !fundsReady} onClick={() => openDepositCreate()}>
     新增占用
@@ -118,7 +127,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   const table = <DataTable<Deposit>
     loadFailed={Boolean(depositsError)}
     className="finance-deposit-records"
-    {...(mobile ? h5FinanceRecordLayout(columns, ["ledger_type", "status", "paid_amount", "remaining", "counterparty", "customer"]) : { columns })}
+    {...(mobile ? h5FinanceRecordLayout(columns, ["ledger_type", "status", "remaining", "counterparty", "customer", "paid_amount"]) : { columns })}
     rows={depositsUnavailable ? [] : deposits}
     controlledPaging page={page} pageSize={pageSize} total={depositsUnavailable ? 0 : total}
     pagination={mobile ? h5FinancePagination(page, pageSize, total) : undefined}
@@ -128,20 +137,15 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   />;
   return (
     <><ListPanelCard className="deposit-panel" desktopLayout="summary" title="押金占用" createAction={mobile ? undefined : create}
-      stats={<StatRow className={mobile ? h5FinanceTotalsClass(totals?.held, totals?.paid, totals?.returned, totals?.lost) : undefined}
-        illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} items={[
-          { label: "剩余占用", amount: totals?.held, yuan: mobile },
-          { label: "押金总额", amount: totals?.paid, yuan: mobile },
-          { label: "已释放", amount: totals?.returned, yuan: mobile },
-          { label: "已损失", amount: totals?.lost, yuan: mobile },
-        ]} />}
+      stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats}
+        illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} />}
     >
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       {mobile ? <H5FinanceList className="h5-deposit-list" title="押金明细" unit="笔"
         count={depositsUnavailable ? null : total} extra={create}>
         {table}
       </H5FinanceList> : table}
-    </ListPanelCard>{linkTarget !== null && <PartyLinkModal key={linkTarget} label="合作方"
+    </ListPanelCard>{canLink && linkTarget !== null && <PartyLinkModal key={linkTarget} label="合作方"
       save={(id) => depositsApi.linkCounterparty(linkTarget, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
   );
 }

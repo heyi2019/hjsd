@@ -46,7 +46,7 @@ const FIXED_OPTIONS = [
 export function ListColumnsPanel() {
   const mobile = useH5Viewport();
   const { can } = useSession();
-  const showControls = mobile || can("field-definition.manage");
+  const showControls = mobile || can("field-definition.manage") || can("list-column.source");
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useListColumnsController(mobile);
   const {
@@ -121,8 +121,7 @@ export function ListColumnsPanel() {
       render: (_v, row) => {
         const index = rows.findIndex((item) => item.key === row.key);
         return (
-          <PermissionGate permission="field-definition.manage">
-            <Space size={2} wrap>
+          <Space size={2} wrap>
               <PermissionButton
                 permission="field-definition.manage"
                 size="small"
@@ -151,7 +150,7 @@ export function ListColumnsPanel() {
                 下移
               </PermissionButton>
               {row.custom ? (
-                  <PermissionButton permission="field-definition.manage" size="small" disabled={actionsDisabled}
+                  <PermissionButton permission="list-column.source" size="small" disabled={actionsDisabled}
                     aria-label={`指定来源_${row.key}`} onClick={() => openAdd(row)}>
                     {row.source_scope == null ? "指定来源" : "更改来源"}
                   </PermissionButton>
@@ -172,8 +171,7 @@ export function ListColumnsPanel() {
                   删除
                 </ConfirmButton>
               ) : null}
-            </Space>
-          </PermissionGate>
+          </Space>
         );
       },
     },
@@ -238,7 +236,7 @@ export function ListColumnsPanel() {
         />
         {!paginationOnly && <>
           <PermissionButton
-            permission="field-definition.manage"
+            permission="list-column.create"
             size={mobile ? "small" : "middle"}
             aria-label="新增列"
             disabled={actionsDisabled}

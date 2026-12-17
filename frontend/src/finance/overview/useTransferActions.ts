@@ -1,5 +1,5 @@
 import { Form } from "antd";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -17,11 +17,15 @@ interface TransferActionsDeps {
 /** 资金账户划转写路径：登记池间资金转移。 */
 export function useTransferActions({ load, write }: TransferActionsDeps) {
   const draft = useIdempotencyDraft();
+  const lastNotice = useRef<ReturnType<typeof appMessage.success> | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const session = useRequestSession(transferOpen);
   const [transferForm] = Form.useForm();
 
   const openTransfer = () => {
+    // 再次登记时只收起上一笔成功提示，避免它与本次重复确认同时出现。
+    lastNotice.current?.();
+    lastNotice.current = null;
     draft.reset();
     transferForm.setFieldsValue({ occurred_on: today() });
     setTransferOpen(true);
@@ -46,7 +50,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       }, draft.get().key);
       if (!session.isCurrent(token)) return;
-      appMessage.success("资金账户划转已登记");
+      lastNotice.current = appMessage.success("资金账户划转已登记");
       closeTransfer();
       await refreshAfterFinanceWrite(load);
     });

@@ -1,4 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useSession } from "../../shared/state/session";
 import { Form, Input } from "antd";
 import { useEffect, useRef } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
@@ -15,6 +16,9 @@ import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/Part
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
   const mobile = useH5Viewport();
+  const { can } = useSession();
+  const allowLink = !depositEditTarget || depositEditTarget.counterparty_id != null || (can("deposit.link") && can("counterparty.read"));
+  const permission = depositEditTarget ? "deposit.update" : "deposit.post";
   const defaultApplied = useRef(false);
   useEffect(() => {
     if (!depositOpen) { defaultApplied.current = false; return; }
@@ -41,7 +45,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       intro={<><ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} /><ParticipantChoice choice={customerChoice} disabled={write.pending} /></>}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ paid_on: today(), ledger_type: "BUSINESS" }}
-      write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : mobile ? "提交" : "确认占用"}
+      write={write} permission={permission} submitLabel={depositEditTarget ? "保存修改" : mobile ? "提交" : "确认占用"}
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}>
@@ -58,8 +62,8 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       <CfgItem name="amount" label="占用金额" rules={requiredPositiveMoneyRules("占用金额")}>
         <MoneyInput />
       </CfgItem>
-      {depositOpen && <CounterpartyField permission="deposit.post" requiredMessage="工作室运营押金必须选择合作方" key={depositEditTarget?.id ?? "create"} required={!businessDeposit} selectedId={depositEditTarget?.counterparty_id} selectedLabel={depositEditTarget?.counterparty_no ?? undefined} />}
-      {depositOpen && <CustomerField permission="deposit.post" key={`customer-${depositEditTarget?.id ?? "create"}`} selectedId={depositEditTarget?.customer_id} selectedLabel={[depositEditTarget?.customer_no, depositEditTarget?.customer_name].filter(Boolean).join(" · ")} />}
+      {depositOpen && allowLink && <CounterpartyField permission={permission} requiredMessage="工作室运营押金必须选择合作方" key={depositEditTarget?.id ?? "create"} required={!businessDeposit} selectedId={depositEditTarget?.counterparty_id} selectedLabel={depositEditTarget?.counterparty_no ?? undefined} />}
+      {depositOpen && <CustomerField permission={permission} key={`customer-${depositEditTarget?.id ?? "create"}`} selectedId={depositEditTarget?.customer_id} selectedLabel={[depositEditTarget?.customer_no, depositEditTarget?.customer_name].filter(Boolean).join(" · ")} />}
       {depositOpen && businessDeposit && <DepositSourceOrderField key={`source-order-${depositEditTarget?.id ?? "create"}`} />}
       <CfgItem name="paid_on" label="占用日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />

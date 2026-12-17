@@ -15,6 +15,22 @@ export interface RequiredWhen {
   values?: string[] | null;
 }
 
+export interface DeviceSection {
+  position?: number;
+  collapsed?: boolean;
+  field_order?: number[];
+}
+
+interface FormLayout {
+  columns?: number;
+  sections: Record<string, DeviceSection>;
+}
+
+export type DesktopLayout = FormLayout & { device: "pc"; width?: 520 | 720 | 900 | 1080 | 1200 };
+export type MobileLayout = FormLayout & { device: "h5"; mode?: "sheet" | "full" };
+export type DeviceLayout = DesktopLayout | MobileLayout;
+export type DeviceLayouts = { pc?: DesktopLayout; h5?: MobileLayout };
+
 export interface SectionLayout {
   columns: number;
   position?: number | null;
@@ -28,6 +44,7 @@ export interface FormScope {
 }
 
 export interface OrderFormField {
+  revision?: string;
   id: number;
   order_type_code: string;
   field_key: string;
@@ -89,6 +106,7 @@ export interface ListViewSettings {
 }
 
 export interface ListScopeConfig {
+  revision?: string;
   desktop_only?: boolean;
   view?: ListViewSettings | null;
   code: string;

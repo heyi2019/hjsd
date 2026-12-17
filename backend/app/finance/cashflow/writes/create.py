@@ -84,11 +84,11 @@ def create_cashflow(
         raise Validation("核算属性无效", details={"field": "accounting_attribute"})
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
-    pool = assert_pool_usable(session, pool_id)
     if order_id is not None:
-        order = get_order(session, order_id, user)
+        order = get_order(session, order_id, user, for_update=user is not None)
         # 成本科目白名单：回收成本只归 HS、提号成本只归 TH，DG 两者皆禁（其余科目不设限）。
         assert_order_cost_attribute(order.order_type, accounting_attribute)
+    pool = assert_pool_usable(session, pool_id)
     try:
         normalized_ledger_type = CashflowLedgerType(ledger_type).value
     except ValueError as exc:

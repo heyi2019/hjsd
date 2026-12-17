@@ -8,6 +8,8 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser
 
 from ..number_reservations import preview_token
+from ..history.snapshot import snapshot_orders
+from app.core.write_revision import write_revision
 from app.business.orders.importing.parsing.parser import ImportTable, parse_order_import
 from app.business.orders.importing.templates.template_choices import active_template_options, main_choices
 from app.business.orders.importing.templates.template_mapping import MAIN_FIELDS, map_main_table
@@ -110,6 +112,8 @@ def preview_edited_orders(
     sections: set[str], user: CurrentUser, pool_id: int | None = None,
 ) -> dict:
     main = tables["main"]
+    numbers = [dict(zip(main.headers, row.values)).get("订单号", "").strip().upper() for row in main.rows]
+    before = snapshot_orders(session, [n for n in numbers if n])
     fields = editable_fields(main) if editable and existing != "inventory" else []
     details = tables.get("details") if fields and "details" in sections else None
     try:
@@ -151,6 +155,8 @@ def preview_edited_orders(
                 result[f"editable_{section}"] = _voucher_rows(section, table, result["rows"])
         if result.get("editable_events") or result.get("editable_cashflows"):
             result.setdefault("choices", {})["操作人"] = active_template_options(session)[0]
+    if not result["detail_errors"] and not any(row["errors"] for row in result["rows"]):
+        result["revision"] = write_revision(preview_token(tables, sections, existing, pool_id), before)
     return result
 
 

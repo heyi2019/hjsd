@@ -13,10 +13,10 @@ import { matchPath, Navigate, useLocation } from "react-router-dom";
 const SignedInShell = lazyPage(() => import("./SignedInShell").then(module => ({ default: module.SignedInShell })));
 
 export function AppShell() {
-  const { authenticated, mustChangePassword, dataOwnerKey } = useSession();
+  const { authenticated, mustChangePassword, dataOwnerKey, permissionsReady, sessionError } = useSession();
   const { pathname, search } = useLocation();
   const mobile = useH5Viewport();
-  const signedIn = authenticated && !mustChangePassword;
+  const signedIn = authenticated && !mustChangePassword && permissionsReady !== false;
   const schedule = useSystemDaySchedule(signedIn ? dataOwnerKey : null);
   const { period } = useDayPeriod(signedIn || mobile, schedule);
   const image = useDayImage(period, signedIn ? schedule[period].image : undefined);
@@ -42,6 +42,9 @@ export function AppShell() {
   }
   if (!authenticated) return <LoginPage />;
   if (mustChangePassword) return <ChangePasswordPage />;
+  if (permissionsReady === false) return <div className="page-loading" role="status">
+    {sessionError ? <>{sessionError}<button type="button" onClick={() => window.location.reload()}>重新加载</button></> : "正在读取权限…"}
+  </div>;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   if (pathname === "/collector/authorize") return <CollectorAuthorizePage />;
   return <DayScheduleContext.Provider value={schedule}>

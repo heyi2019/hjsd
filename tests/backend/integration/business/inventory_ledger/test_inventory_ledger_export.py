@@ -157,6 +157,33 @@ def test_inventory_and_order_exports_require_export_permission(seeded_client, ro
         assert response.status_code == (200 if allowed else 403), (role, path, response.text[:200])
 
 
+def test_inventory_export_masks_incomplete_finance_for_restricted_pool(seeded_client, seeded_db, monkeypatch):
+    from app.settings.auth.session import get_current_user
+
+    account = create_account(seeded_db, game_account="limited-funds", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="123.45", occurred_on=date(2026, 10, 1), actor="pytest")
+    reader = CurrentUser.build(id=2, username="limited", roles=["OPERATOR"], owner_scope="ALL", pool_ids=frozenset({2}))
+    monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: reader)
+
+    for extension in ("csv", "xlsx"):
+        response = seeded_client.get(f"/api/stocks/inventory/ledger/export.{extension}", params={"mode": "full"})
+        assert response.status_code == 200
+        assert response.headers["X-Inventory-Detail-Failures"] == "0"
+        if extension == "csv":
+            rows = csv.DictReader(io.StringIO(response.text.lstrip("\ufeff")))
+            row = next(item for item in rows if item["订单号"] == order.order_no)
+            assert not row["资金明细"]
+        else:
+            workbook = load_workbook(io.BytesIO(response.content), data_only=True)
+            sheet = iter(workbook["库存台账"].values)
+            columns = next(sheet)
+            row = next(dict(zip(columns, item)) for item in sheet if item[0] == order.order_no)
+            assert all(item[0] != order.order_no for item in workbook["资金明细"].values)
+        for field in ("支出笔数", "收入笔数", "总支出", "总收入"):
+            assert row[field] == "不可用"
+
+
 def test_export_recovers_when_batch_loading_fails(seeded_client, headers, seeded_db, monkeypatch):
     account = create_account(seeded_db, game_account="export-no-batch-loader", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

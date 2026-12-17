@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
-from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_MANAGE, PERM_WECHAT_READ
+from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_FOLLOWUP, PERM_WECHAT_READ
 from app.customers.profiles.customer_merge import assert_customer_usable
 from app.customers.profiles.customer_ops.queries import get_customer
 from app.customers.wechat.analysis.ai_common import _owner
@@ -99,7 +99,7 @@ def _status_options(db: Session, *, lock: bool = False) -> list[dict]:
 def list_followups(conversation_id: int, customer_id: int | None = Query(default=None, gt=0),
                    limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0),
                    db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
-    get_conversation(db, conversation_id)
+    get_conversation(db, conversation_id, user)
     if customer_id is not None:
         _customer_access(db, customer_id, user)
         customer_ids = _visible_merged_customers(db, customer_id, user)
@@ -120,9 +120,9 @@ def list_followups(conversation_id: int, customer_id: int | None = Query(default
 
 @router.post('/wechat/conversations/{conversation_id}/followups', status_code=201, response_model=FollowupCreated, response_model_exclude_unset=True)
 def create_followup(conversation_id: int, payload: FollowupInput, db: Session = Depends(get_db),
-                    user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE),
+                    user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_FOLLOWUP),
                     idempotency_key: str = Header(alias='Idempotency-Key')):
-    conversation = get_conversation(db, conversation_id)
+    conversation = get_conversation(db, conversation_id, user)
     _owner(conversation, user)
     if payload.customer_id is not None:
         _customer_access(db, payload.customer_id, user)

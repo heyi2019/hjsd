@@ -14,13 +14,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uuid import uuid4
 
 from app.core.database import describe_engine, get_engine
 from app.core.errors import AppError, ErrorCode
 from app.core.settings import Settings, get_settings
-from app.core.request_context import reset_request_id, set_request_id
+from app.core.request_context import duplicate_confirmation, reset_request_id, set_request_id
 from app.core.schemas import EngineInfoOut, HealthOut
 from app.settings.field_definitions.router import router as foundation_router
 from app.business.inventory_ledger.inventory_ledger_router import router as stocks_router
@@ -99,6 +100,17 @@ def install_exception_handlers(app: FastAPI) -> None:
             content={"code": code, "message": message, "details": details},
         )
 
+    @app.exception_handler(OperationalError)
+    async def _database_conflict(_request: Request, exc: OperationalError) -> JSONResponse:
+        # 仅数据库明确中止的死锁和序列化冲突可重试。连接丢失时提交结果仍未知。
+        state = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+        if state not in {"40P01", "40001"}:
+            raise exc
+        return JSONResponse(status_code=409, content={
+            "code": ErrorCode.TRANSACTION_ROLLED_BACK,
+            "message": "并发操作冲突，事务已回滚，请刷新后重试。", "details": {},
+        })
+
     @app.exception_handler(AppError)
     async def _handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(status_code=exc.http_status, content=exc.to_payload())
@@ -175,11 +187,13 @@ def create_app(settings: Settings | None = None, *, lifespan=None) -> FastAPI:
             else uuid4().hex
         )
         token = set_request_id(request_id)
+        confirmation = duplicate_confirmation.set(request.headers.get("X-Duplicate-Confirmation"))
         try:
             response = await call_next(request)
             response.headers["X-Request-ID"] = request_id
             return response
         finally:
+            duplicate_confirmation.reset(confirmation)
             reset_request_id(token)
 
     app.include_router(foundation_router, prefix=settings.api_prefix)

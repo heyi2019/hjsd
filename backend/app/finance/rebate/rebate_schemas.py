@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import computed_field, BaseModel, ConfigDict, Field
+from app.finance.write_revisions import rebate_revision
 from app.core.schemas import DatabaseId, RequestModel
 
 
@@ -20,6 +21,7 @@ class RebateCreate(RequestModel):
 
 
 class RebateUpdate(RequestModel):
+    expected_revision: str | None = None
     amount: Decimal | None = None
     collected_on: date | None = None
     collected_at: datetime | None = None
@@ -29,6 +31,11 @@ class RebateUpdate(RequestModel):
 
 
 class RebateOut(BaseModel):
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def revision(self) -> str:
+        return rebate_revision(self, self.collected_at)
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int

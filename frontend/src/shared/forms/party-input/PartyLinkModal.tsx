@@ -1,8 +1,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { LinkOutlined } from "@ant-design/icons";
 import { customerLabel, counterpartyLabel } from "./partyLabels";
-import { Form, Modal } from "antd";
+import { Form } from "antd";
 import { usePartySelectSearchInput } from "./usePartySelectSearchInput";
 import { customersApi, counterpartiesApi } from "../../api/customers.api";
 import { usePartyOptionSearch } from "./usePartyOptionSearch";
@@ -62,9 +61,6 @@ export function PartyLinkModal({ label, orderNo, save, onClose, onSaved }: Party
       <Select showSearch placeholder={mobile ? undefined : `搜索并选择${label}`} filterOption={false} loading={loading} disabled={write.pending} {...selectSearch}
         options={rows} />
     </Form.Item>;
-  if (mobile) return <Modal {...modal} title={<OverlayTitle icon={<LinkOutlined />}>{title}</OverlayTitle>}>
-    {notices}<Form form={form} layout="vertical">{field}</Form>
-  </Modal>;
   return <BusinessRegistrationModal {...modal} size="compact" title={title} fieldCount={1}
     desktopPresentation={{ icon: <LinkOutlined aria-hidden /> }} formProps={{ form }}
     renderContent={(content) => <>{notices}{content}</>}>

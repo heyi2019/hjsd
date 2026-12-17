@@ -1,10 +1,40 @@
 import type { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
-import type { PayrollRow } from "@/shared/api/payroll.api";
+import { ClockCircleOutlined, ExclamationCircleFilled } from "@ant-design/icons";
+import type { PayrollMonth, PayrollRow } from "@/shared/api/payroll.api";
+import { MetricArt } from "@/shared/ui/MetricArt";
+import { StatRow } from "@/shared/ui";
+import { H5Disclosure } from "../../shared/ui/H5Disclosure";
+import { h5FinanceTotalsClass } from "../shared/H5FinanceReport";
 import { fieldsOf, isActionColumn, RecordFields, summaryFields } from "../../shared/ui/H5TableRecord";
 import "./H5Payroll.css";
 
 const summaryKeys = ["user_name", "status", "payable", "remaining"];
+
+export function H5PayrollTotals({ summary }: { summary: PayrollMonth["summary"] }) {
+  const { payable, paid, remaining, payment_due } = summary;
+  return <div className="payroll-totals">
+    <StatRow className={h5FinanceTotalsClass(payable, paid, remaining)} items={[
+      { label: "应发", amount: payable, yuan: true },
+      { label: "已发", amount: paid, yuan: true },
+      { label: "待发工资", amount: remaining, yuan: true, icon: payment_due &&
+        <span className="payroll-due" role="status"><ClockCircleOutlined aria-hidden />已到发薪日</span> },
+    ]} />
+    <div className="payroll-art">
+      <MetricArt illustration={["wallet", "blue"]} />
+      <MetricArt illustration={["coins", "orange"]} />
+    </div>
+  </div>;
+}
+
+export function H5PayrollPending({ count, children }: { count: number; children: ReactNode }) {
+  return <H5Disclosure className="payroll-pending-warning" summary={<>
+    <ExclamationCircleFilled aria-hidden />
+    <span><strong>{count} 笔</strong>订单分润人员未确定，请先处理再结算</span>
+  </>}>
+    {children}
+  </H5Disclosure>;
+}
 
 /** 操作沿用工资表的权限和禁用条件，仅在展开后放到明细末尾。 */
 export function h5PayrollLayout<T extends PayrollRow>(columns: ColumnsType<T>, history: (row: T) => ReactNode) {

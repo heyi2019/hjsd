@@ -335,3 +335,11 @@ def test_disabling_team_revokes_peer_scope_without_erasing_membership(seeded_db)
     team.is_active = True
     seeded_db.flush()
     assert peer.id in owner_scope_ids(seeded_db, user)
+
+
+def test_stale_team_status_rejected(client, headers):
+    created = client.post("/api/teams", headers=headers, json={"name": "测试组"}).json()
+    url = f"/api/teams/{created['id']}"
+    data = {"is_active": False, "expected_revision": created["revision"]}
+    assert client.patch(url, headers=headers, json=data).status_code == 200
+    assert client.patch(url, headers=headers, json={**data, "is_active": True}).status_code == 409

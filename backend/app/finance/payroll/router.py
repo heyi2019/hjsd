@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM, PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROLL_READ, CurrentUser
 from app.settings.auth.session import require_permissions
-from app.shared.idempotency import complete_idempotency, reserve_idempotency
+from app.shared.idempotency import confirmed_response, complete_idempotency, reserve_idempotency
 
 from .reading import payroll_overview, period_commissions
 from .periods import payroll_period
@@ -47,7 +47,11 @@ class ProjectEdit(BaseModel):
     active: bool
 
 
-class PaymentIn(BaseModel):
+class SettlementIn(BaseModel):
+    expected_revision: str | None = None
+
+
+class PaymentIn(SettlementIn):
     pool_id: int
     occurred_on: date
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
@@ -200,8 +204,9 @@ def add_payroll_item(month: str, user_id: int, payload: ItemIn,
 
 @router.post("/payroll/periods/{month}/employees/{user_id}/settle", response_model=PayrollRowOut)
 def settle_payroll(month: str, user_id: int, db: Session = Depends(get_db),
-                   user: CurrentUser = payroll_confirm):
-    return settle_nonpositive(db, month=month, user_id=user_id, actor=user.username)
+                   user: CurrentUser = payroll_confirm, payload: SettlementIn | None = None):
+    return settle_nonpositive(db, month=month, user_id=user_id, actor=user.username,
+                              expected_revision=payload.expected_revision if payload else None)
 
 
 @router.post("/payroll/periods/{month}/employees/{user_id}/payments", status_code=201, response_model=PaymentOut)
@@ -211,14 +216,27 @@ def pay_salary(month: str, user_id: int, payload: PaymentIn,
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"payroll/{month}/{user_id}",
                                          key=idempotency_key, payload=payload)
     if replay is not None:
-        payment = db.get(PayrollPayment, replay["id"], populate_existing=True)
-        flow = db.get(Cashflow, replay["cashflow_id"], populate_existing=True)
-        if payment is None or flow is None or not user.can_see_pool(flow.pool_id):
-            raise NotFound("工资发放记录不存在")
-        if payment.voided_at is not None:
-            raise Conflict("工资发放记录已撤销，请重新登记", code=ErrorCode.VERSION_CONFLICT)
-        return PaymentOut.model_validate(replay)
+        return _visible_payment(db, replay, user)
     result = PaymentOut(**pay(db, month=month, user_id=user_id, **payload.model_dump(),
                               actor=user.username, user=user))
     complete_idempotency(record, result)
     return result
+
+
+def _visible_payment(db: Session, replay: dict, user: CurrentUser) -> PaymentOut:
+    payment = db.get(PayrollPayment, replay["id"], populate_existing=True)
+    flow = db.get(Cashflow, replay["cashflow_id"], populate_existing=True)
+    if payment is None or flow is None or not user.can_see_pool(flow.pool_id):
+        raise NotFound("工资发放记录不存在")
+    if payment.voided_at is not None:
+        raise Conflict("工资发放记录已撤销，请重新登记", code=ErrorCode.VERSION_CONFLICT)
+    return PaymentOut.model_validate(replay)
+
+
+@router.post("/payroll/periods/{month}/employees/{user_id}/payments/confirmation", response_model=PaymentOut | None)
+def confirm_salary(month: str, user_id: int, payload: PaymentIn,
+                   idempotency_key: str = Header(alias="Idempotency-Key"),
+                   db: Session = Depends(get_db), user: CurrentUser = payroll_pay):
+    replay = confirmed_response(db, user_id=user.id, scope=f"payroll/{month}/{user_id}",
+                                key=idempotency_key, payload=payload)
+    return _visible_payment(db, replay, user) if replay else None

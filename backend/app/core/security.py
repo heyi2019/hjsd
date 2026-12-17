@@ -46,6 +46,7 @@ PERM_ARTWORK_USAGE_READ = "artwork.usage.read"
 PERM_WECHAT_READ = "wechat.read"
 PERM_WECHAT_EXPORT = "wechat.export"
 PERM_WECHAT_MANAGE = "wechat.manage"
+PERM_WECHAT_FOLLOWUP = "wechat.followup"
 PERM_CUSTOMER_READ = "customer.read"
 PERM_CUSTOMER_EXPORT = "customer.export"
 PERM_CUSTOMER_CREATE = "customer.create"
@@ -66,6 +67,16 @@ PERM_FINANCE_READ = "finance.read"
 PERM_CASHFLOW_EXPORT = "cashflow.export"
 PERM_INSTALLMENT_EXPORT = "installment.export"
 PERM_DEPOSIT_POST = "deposit.post"
+PERM_STUDIO_CREATE = "studio.create"
+PERM_STUDIO_UPDATE = "studio.update"
+PERM_STUDIO_DELETE = "studio.delete"
+PERM_DEPOSIT_UPDATE = "deposit.update"
+PERM_DEPOSIT_RELEASE = "deposit.release"
+PERM_DEPOSIT_LOSS = "deposit.loss"
+PERM_RECONCILIATION_CREATE = "reconciliation.create"
+PERM_RECONCILIATION_RESOLVE = "reconciliation.resolve"
+PERM_RECONCILIATION_CALIBRATE = "reconciliation.calibrate"
+PERM_RECONCILIATION_CORRECT = "reconciliation.correct"
 PERM_TRANSFER_POST = "finance.transfer"
 PERM_POLICY_MANAGE = "policy.manage"
 PERM_FIELD_DEFINITION_MANAGE = "field-definition.manage"
@@ -74,6 +85,33 @@ PERM_POOL_MANAGE = "pool.manage"
 PERM_ORDER_TYPE_MANAGE = "order-type.manage"
 PERM_REPORT_READ = "report.read"
 PERM_REPORT_EXPORT = "report.export"
+PERM_ORDER_READ = "order.read"
+PERM_INVENTORY_READ = "inventory.read"
+PERM_INSTALLMENT_READ = "installment.read"
+PERM_ORDER_EXPORT = "order.export"
+PERM_INVENTORY_EXPORT = "inventory.export"
+PERM_INVENTORY_SALE = "inventory.sale"
+PERM_INVENTORY_CANCEL = "inventory.cancel"
+PERM_INSTALLMENT_CANCEL = "installment.cancel"
+PERM_WECHAT_READ_TEAM = "wechat.read.team"
+PERM_WECHAT_READ_ALL = "wechat.read.all"
+PERM_FINANCE_CENTER = "finance.center"
+PERM_FINANCE_OVERVIEW_READ = "finance.overview.read"
+PERM_CASHFLOW_READ = "cashflow.read"
+PERM_CASHFLOW_READ_STUDIO = "cashflow.read.studio"
+PERM_DEPOSIT_READ = "deposit.read"
+PERM_DEPOSIT_READ_STUDIO = "deposit.read.studio"
+PERM_REBATE_READ = "rebate.read"
+PERM_STUDIO_READ = "studio.read"
+PERM_RECONCILIATION_READ = "reconciliation.read"
+PERM_FINANCE_DETAIL_READ = "finance.detail.read"
+PERM_POLICY_READ = "policy.read"
+PERM_POLICY_START_DATE = "policy.start-date"
+PERM_SCHEDULE_MANAGE = "schedule.manage"
+PERM_ROLE_MANAGE = "role.manage"
+PERM_TEAM_CREATE = "team.create"
+PERM_TEAM_STATUS = "team.status"
+PERM_USER_STATUS = "user.status"
 PERM_USER_MANAGE = "user.manage"
 PERM_PAYROLL_READ = "payroll.read"
 PERM_PAYROLL_READ_ALL = "payroll.read.all"
@@ -81,6 +119,30 @@ PERM_PAYROLL_MANAGE = "payroll.manage"
 PERM_PAYROLL_CONFIRM = "payroll.confirm"
 PERM_PAYROLL_PAY = "payroll.pay"
 PERM_OPTION_SET_MANAGE = "option-set.manage"
+
+PERM_COUNTERPARTY_CREATE = "counterparty.create"
+PERM_COUNTERPARTY_UPDATE = "counterparty.update"
+PERM_COUNTERPARTY_MERGE = "counterparty.merge"
+PERM_LEAD_CREATE = "lead.create"
+PERM_LEAD_UPDATE = "lead.update"
+PERM_LEAD_CLOSE = "lead.close"
+PERM_LEAD_CONVERT = "lead.convert"
+PERM_DICTIONARY_UPDATE = "dictionary.update"
+PERM_LIST_COLUMN_CREATE = "list-column.create"
+PERM_LIST_COLUMN_SOURCE = "list-column.source"
+PERM_ORDER_IMPORT = "order.import"
+PERM_ORDER_IMPORT_EDIT = "order.import.edit"
+PERM_ORDER_IMPORT_REVERT = "order.import.revert"
+PERM_USER_UPDATE = "user.update"
+PERM_USER_RESET_PASSWORD = "user.reset-password"
+PERM_NOTIFICATION_READ = "notification.read"
+PERM_NOTIFICATION_PROFIT = "notification.profit"
+PERM_AI_FINDER_USE = "ai-finder.use"
+PERM_ACCOUNT_SELF = "account.self"
+PERM_RELEASE_READ = "release.read"
+PERM_ORDER_LINK_CUSTOMER = "order.link.customer"
+PERM_ORDER_LINK_COUNTERPARTY = "order.link.counterparty"
+PERM_DEPOSIT_LINK = "deposit.link"
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(
     {
@@ -91,6 +153,7 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_WECHAT_READ,
         PERM_WECHAT_EXPORT,
         PERM_WECHAT_MANAGE,
+        PERM_WECHAT_FOLLOWUP,
         PERM_CUSTOMER_READ,
         PERM_CUSTOMER_EXPORT,
         PERM_CUSTOMER_CREATE,
@@ -111,6 +174,16 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_CASHFLOW_EXPORT,
         PERM_INSTALLMENT_EXPORT,
         PERM_DEPOSIT_POST,
+        PERM_STUDIO_CREATE,
+        PERM_STUDIO_UPDATE,
+        PERM_STUDIO_DELETE,
+        PERM_DEPOSIT_UPDATE,
+        PERM_DEPOSIT_RELEASE,
+        PERM_DEPOSIT_LOSS,
+        PERM_RECONCILIATION_CREATE,
+        PERM_RECONCILIATION_RESOLVE,
+        PERM_RECONCILIATION_CALIBRATE,
+        PERM_RECONCILIATION_CORRECT,
         PERM_TRANSFER_POST,
         PERM_POLICY_MANAGE,
         PERM_FIELD_DEFINITION_MANAGE,
@@ -119,7 +192,57 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_ORDER_TYPE_MANAGE,
         PERM_REPORT_READ,
         PERM_REPORT_EXPORT,
+        PERM_ORDER_READ,
+        PERM_INVENTORY_READ,
+        PERM_INSTALLMENT_READ,
+        PERM_ORDER_EXPORT,
+        PERM_INVENTORY_EXPORT,
+        PERM_INVENTORY_SALE,
+        PERM_INVENTORY_CANCEL,
+        PERM_INSTALLMENT_CANCEL,
+        PERM_WECHAT_READ_TEAM,
+        PERM_WECHAT_READ_ALL,
+        PERM_FINANCE_CENTER,
+        PERM_FINANCE_OVERVIEW_READ,
+        PERM_CASHFLOW_READ,
+        PERM_CASHFLOW_READ_STUDIO,
+        PERM_DEPOSIT_READ,
+        PERM_DEPOSIT_READ_STUDIO,
+        PERM_REBATE_READ,
+        PERM_STUDIO_READ,
+        PERM_RECONCILIATION_READ,
+        PERM_FINANCE_DETAIL_READ,
+        PERM_POLICY_READ,
+        PERM_POLICY_START_DATE,
+        PERM_SCHEDULE_MANAGE,
+        PERM_ROLE_MANAGE,
+        PERM_TEAM_CREATE,
+        PERM_TEAM_STATUS,
+        PERM_USER_STATUS,
         PERM_USER_MANAGE,
+        PERM_COUNTERPARTY_CREATE,
+        PERM_COUNTERPARTY_UPDATE,
+        PERM_COUNTERPARTY_MERGE,
+        PERM_LEAD_CREATE,
+        PERM_LEAD_UPDATE,
+        PERM_LEAD_CLOSE,
+        PERM_LEAD_CONVERT,
+        PERM_DICTIONARY_UPDATE,
+        PERM_LIST_COLUMN_CREATE,
+        PERM_LIST_COLUMN_SOURCE,
+        PERM_ORDER_IMPORT,
+        PERM_ORDER_IMPORT_EDIT,
+        PERM_ORDER_IMPORT_REVERT,
+        PERM_USER_UPDATE,
+        PERM_USER_RESET_PASSWORD,
+        PERM_NOTIFICATION_READ,
+        PERM_NOTIFICATION_PROFIT,
+        PERM_AI_FINDER_USE,
+        PERM_ACCOUNT_SELF,
+        PERM_RELEASE_READ,
+        PERM_ORDER_LINK_CUSTOMER,
+        PERM_ORDER_LINK_COUNTERPARTY,
+        PERM_DEPOSIT_LINK,
         PERM_PAYROLL_READ,
         PERM_PAYROLL_READ_ALL,
         PERM_PAYROLL_MANAGE,
@@ -161,6 +284,16 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             PERM_CASHFLOW_EXPORT,
             PERM_INSTALLMENT_EXPORT,
             PERM_DEPOSIT_POST,
+            PERM_STUDIO_CREATE,
+            PERM_STUDIO_UPDATE,
+            PERM_STUDIO_DELETE,
+            PERM_DEPOSIT_UPDATE,
+            PERM_DEPOSIT_RELEASE,
+            PERM_DEPOSIT_LOSS,
+            PERM_RECONCILIATION_CREATE,
+            PERM_RECONCILIATION_RESOLVE,
+            PERM_RECONCILIATION_CALIBRATE,
+            PERM_RECONCILIATION_CORRECT,
             PERM_TRANSFER_POST,
             PERM_FINANCE_ORDER_EVENT_POST,
             PERM_ORDER_SALE,
@@ -200,10 +333,61 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 
 
 # 所有内置岗位默认可查看与导出微信资料；自定义岗位由配置决定。
+# 版本标记只保存在 JSON 列中，不是权限点。旧记录只读兼容，明确撤销后不再推导。
+_EXPLICIT_GRANTS = "@independent-v1"
+
+
+def stored_grants(permissions: Iterable[str]) -> list[str]:
+    return [_EXPLICIT_GRANTS, *sorted(set(permissions))]
+
+
+def effective_grants(permissions: Iterable[str]) -> frozenset[str]:
+    raw = frozenset(permissions)
+    granted = raw & ALL_PERMISSIONS
+    if _EXPLICIT_GRANTS in raw:
+        return granted
+    if granted & {PERM_ORDER_CREATE, PERM_FINANCE_READ}:
+        granted |= {PERM_ORDER_READ, PERM_INVENTORY_READ, PERM_INSTALLMENT_READ,
+                    PERM_CASHFLOW_READ, PERM_DEPOSIT_READ, PERM_REBATE_READ}
+        if PERM_REPORT_EXPORT in granted:
+            granted |= {PERM_ORDER_EXPORT, PERM_INVENTORY_EXPORT}
+    if PERM_FINANCE_READ in granted:
+        granted |= {PERM_FINANCE_CENTER, PERM_FINANCE_OVERVIEW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_DEPOSIT_READ_STUDIO,
+                    PERM_STUDIO_READ, PERM_RECONCILIATION_READ, PERM_FINANCE_DETAIL_READ}
+    if PERM_WECHAT_READ in granted:
+        granted |= {PERM_WECHAT_READ_ALL}
+    if PERM_POLICY_MANAGE in granted:
+        granted |= {PERM_POLICY_READ, PERM_POLICY_START_DATE}
+    if {PERM_ORDER_CREATE, PERM_ORDER_SALE} <= granted:
+        granted |= {PERM_INVENTORY_SALE}
+    if {PERM_ORDER_UPDATE, PERM_ORDER_CANCEL} <= granted:
+        granted |= {PERM_INVENTORY_CANCEL}
+    if PERM_ORDER_CANCEL in granted:
+        granted |= {PERM_INSTALLMENT_CANCEL}
+    return granted
+
+
 for _role in ROLE_PERMISSIONS:
     ROLE_PERMISSIONS[_role] = ROLE_PERMISSIONS[_role] | frozenset({PERM_WECHAT_READ, PERM_WECHAT_EXPORT})
+    ROLE_PERMISSIONS[_role] |= frozenset({PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT, PERM_ACCOUNT_SELF, PERM_RELEASE_READ})
+ROLE_PERMISSIONS[ROLE_OPERATOR] |= frozenset({
+    PERM_LEAD_CREATE,
+    PERM_LEAD_UPDATE,
+    PERM_LEAD_CLOSE,
+    PERM_LEAD_CONVERT,
+    PERM_ORDER_LINK_CUSTOMER,
+    PERM_ORDER_LINK_COUNTERPARTY,
+})
+ROLE_PERMISSIONS[ROLE_FINANCE] |= frozenset({PERM_DEPOSIT_LINK})
 for _role in (ROLE_OPERATOR, ROLE_EMPLOYEE):
-    ROLE_PERMISSIONS[_role] = ROLE_PERMISSIONS[_role] | frozenset({PERM_WECHAT_MANAGE})
+    ROLE_PERMISSIONS[_role] |= frozenset({
+        PERM_ORDER_IMPORT, PERM_ORDER_IMPORT_EDIT, PERM_ORDER_IMPORT_REVERT, PERM_AI_FINDER_USE,
+    })
+    ROLE_PERMISSIONS[_role] = ROLE_PERMISSIONS[_role] | frozenset({PERM_WECHAT_MANAGE, PERM_WECHAT_FOLLOWUP})
+
+
+for _role, _grants in ROLE_PERMISSIONS.items():
+    ROLE_PERMISSIONS[_role] = effective_grants(_grants)
 
 
 @dataclass(frozen=True)
@@ -245,7 +429,7 @@ class CurrentUser:
         return any(code in self.permissions for code in codes)
 
     def can_view_order_allocation(self) -> bool:
-        return self.has(PERM_ORDER_ALLOCATION_READ) and self.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ))
+        return self.has(PERM_ORDER_ALLOCATION_READ) and self.has(PERM_ORDER_READ)
 
     def can_change_action(self, category: str) -> bool:
         if category in ("CANCEL", "REFUND"):

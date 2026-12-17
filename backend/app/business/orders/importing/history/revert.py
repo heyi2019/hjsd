@@ -108,7 +108,7 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
         if not data.get("reversible"):
             raise Validation(data.get("reason") or "该批次不能自动撤回")
         numbers = data["numbers"]
-        orders = session.scalars(select(Order).where(Order.order_no.in_(numbers)).order_by(Order.id).with_for_update()).all()
+        orders = session.scalars(select(Order).where(Order.order_no.in_(numbers)).order_by(Order.id).with_for_update().execution_options(populate_existing=True)).all()
         assert_orders_visible(session, orders, user)
         created, changed = data["created_rows"], data["changed_rows"]
         cash_ids = created["cashflow"] + [int(key) for key in changed["cashflow"]]

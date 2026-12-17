@@ -156,6 +156,30 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
             assert "join stocks " not in sql
 
 
+def test_in_transit_cost_excludes_order_deposit_across_reports(seeded_db):
+    """在库订单关联押金只计入押金占用，经营分析、每日经营、数据中心使用同一库存成本。"""
+    from integration.shared.deposit_test_data import deposit_counterparty
+    from app.finance.deposits.writes import create_deposit
+
+    today = date.today()
+    account = create_account(seeded_db, game_account="stock-deposit", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=today, account_id=account.id, actor="pytest")
+    account.inventory_entry_at = datetime.combine(today, datetime.min.time())
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="3000", occurred_on=today, actor="pytest")
+    create_deposit(seeded_db, source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db),
+                   pool_id=1, amount="500", paid_on=today, actor="pytest")
+    seeded_db.flush()
+
+    day, = daily_pnl_report(seeded_db, from_date=today, to_date=today, user=None)["items"]
+    assert day["inbound_occupied"] == Decimal("3000")
+    center = data_center_summary(seeded_db, from_date=today, to_date=today)
+    assert (center["in_transit_cost"], center["deposit_held"]) == (Decimal("3000"), Decimal("500"))
+    for dimension in ("stock", "age"):
+        row, = analysis_report(seeded_db, dimension, today, today, None)
+        assert row["cost"] == Decimal("3000")
+
+
 def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):
     buy_date, sale_date = date(2026, 9, 20), date(2026, 10, 2)
     account = create_account(seeded_db, game_account="cross-month-sale", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")

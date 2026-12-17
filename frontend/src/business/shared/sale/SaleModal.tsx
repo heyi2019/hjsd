@@ -230,7 +230,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       cancelText="取消"
       cancelButtonProps={{ disabled: submitting }}
       footer={
-        <PermissionButton permission="order.create" type="primary" loading={submitting} disabled={choice.needsChoice} onClick={() => form.submit()}>
+        <PermissionButton permission="order.sale" type="primary" loading={submitting} disabled={choice.needsChoice} onClick={() => form.submit()}>
           确认售出
         </PermissionButton>
       }

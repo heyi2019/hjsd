@@ -4,7 +4,7 @@ from typing import Literal
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import PERM_FINANCE_READ, PERM_ORDER_EVENT_POST, CurrentUser
+from app.core.security import PERM_FINANCE_DETAIL_READ, PERM_ORDER_EVENT_POST, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.finance.cashflow.reads.order_details import detail_summary, list_details
 from app.finance.cashflow.cashflow_schemas import OrderCashflowDetailOut, OrderCashflowDetailsOut, OrderCashflowDetailUpdate
@@ -12,8 +12,8 @@ from app.finance.order_details.order_cashflow_edit import update_detail
 from app.core.actor import actor_name as _actor
 
 router = APIRouter(tags=["资金流水"])
-read_order_cashflow_detail = require_permissions(PERM_FINANCE_READ)
-edit_order_cashflow_detail = require_permissions(PERM_FINANCE_READ, PERM_ORDER_EVENT_POST)
+read_order_cashflow_detail = require_permissions(PERM_FINANCE_DETAIL_READ)
+edit_order_cashflow_detail = require_permissions(PERM_FINANCE_DETAIL_READ, PERM_ORDER_EVENT_POST)
 
 
 @router.get("/orders/{order_id}/cashflow-details", response_model=OrderCashflowDetailsOut | list[OrderCashflowDetailOut])

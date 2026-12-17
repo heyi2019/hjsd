@@ -16,6 +16,7 @@ import { CashflowTab } from "./cashflow/CashflowTab";
 import { DepositSection } from "./deposits/DepositSection";
 import { ReconciliationTab } from "./reconciliation/ReconciliationTab";
 import { lazyPage } from "../shared/reload/moduleRecovery";
+import { visibleFundsTabs } from "../app/navigation";
 import { useSession } from "../shared/state/session";
 import { DepositModal } from "./deposits/DepositModal";
 import { LossModal, ReleaseModal } from "./deposits/DepositSettlementModals";
@@ -32,15 +33,18 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
   const mobile = useH5Viewport();
   const { can } = useSession();
   const periodState = useBusinessPeriod();
-  const [activeTab, setActiveTab] = useState(initialFundsTab ?? "overview");
+  const allowed = visibleFundsTabs(can);
+  const [requestedTab, setActiveTab] = useState(initialFundsTab ?? "overview");
+  const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
   // keep-alive 下资金页不重挂载，URL 深链参数变化须同步进本地 state（审计「处理」列二次跳转场景）。
   // 只在传值非空时覆盖：普通导航回资金页（无 tab 参数）保留用户当前所在页签。
   useEffect(() => {
     if (initialFundsTab) setActiveTab(initialFundsTab);
   }, [initialFundsTab]);
-  const ctrl = useFinancePageController(active, periodState, activeTab, initialCashflowKeyword);
+  const ctrl = useFinancePageController(active && Boolean(activeTab), periodState, activeTab, initialCashflowKeyword);
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
+  if (!activeTab) return <p role="status">暂无可查看的资金页面</p>;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
     <section className={mobile ? "ui-stack h5-finance h5-report-layout" : "ui-stack desktop-center finance-desktop"}>
@@ -68,7 +72,7 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
           </Suspense> }] : []),
           { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} /> },
           { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
-        ]}
+        ].filter(item => allowed.includes(item.key))}
       />
       <DepositModal ctrl={ctrl} />
       <TransferModal ctrl={ctrl} />

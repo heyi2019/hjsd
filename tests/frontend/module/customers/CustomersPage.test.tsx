@@ -834,7 +834,8 @@ describe("CustomersPage：权限门控与写操作", () => {
 
   it("viewer 无 customer.create 权限 → 新建入口不渲染", async () => {
     renderLight(<CustomersPage />, { user: "viewer" });
-    await screen.findByText("CUS-0001");
+    await screen.findByText("暂无可查看的客户资料");
+    expect(screen.queryByText("CUS-0001")).toBeNull();
     expect(screen.queryByRole("button", { name: /新建/ })).toBeNull();
   });
 
@@ -877,6 +878,8 @@ describe("CustomersPage：权限门控与写操作", () => {
     await ui.click(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(dialog).getByLabelText("合并原因"), "重复建档，保留李四");
     await ui.click(dialog.querySelector(".ant-modal-close") as Element);
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
     await ui.click(await screen.findByRole("button", { name: "合并" }));
     await waitFor(() => {

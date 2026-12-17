@@ -43,6 +43,7 @@ export function useDepositSettlementActions({ load, write }: {
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
       await depositsApi.release(targetId, {
+        expected_revision: returnTarget.revision,
         amount: values.amount as string,
         released_on: values.released_on as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
@@ -63,6 +64,7 @@ export function useDepositSettlementActions({ load, write }: {
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
       await depositsApi.loss(targetId, {
+        expected_revision: lossTarget.revision,
         amount: values.amount as string,
         lost_on: values.lost_on as string,
         category: values.category as string,

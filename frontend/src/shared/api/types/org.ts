@@ -15,6 +15,9 @@ export interface GameTypeOption {
 export interface EmployeeOption { id: number; username: string; employee_code?: string | null; display_name: string; is_active: boolean }
 
 export interface ManagedUser extends EmployeeOption {
+  revision?: string;
+  can_change_status?: boolean | null;
+  can_reset_password?: boolean | null;
   role: string;
   owner_scope: string;
   pool_ids: number[];
@@ -25,6 +28,7 @@ export interface ManagedUser extends EmployeeOption {
 }
 
 export interface Team {
+  revision?: string;
   id: number;
   code: string;
   name: string;

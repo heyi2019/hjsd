@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_serializer
 from app.business.orders.participant_schema import CounterpartyIdentityInput, CustomerDraftInput, ParticipantResolution
 from app.core.money import ZERO
+from app.finance.write_revisions import deposit_revision
 from app.core.schemas import DatabaseId, PageOut, RequestModel
 from app.domain.enums import CashflowLedgerType
 from app.finance.deposits._shared import deposit_available_actions
@@ -64,6 +65,7 @@ class DepositCreate(RequestModel):
 
 class DepositUpdate(DepositCreate):
     """未发生释放/损失的押金允许整体修正，保持占用流水同步。"""
+    expected_revision: str | None = None
 
 
 class DepositCounterpartyLink(RequestModel):
@@ -71,6 +73,7 @@ class DepositCounterpartyLink(RequestModel):
 
 
 class DepositReturn(RequestModel):
+    expected_revision: str | None = None
     amount: Decimal
     released_on: date
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -78,6 +81,7 @@ class DepositReturn(RequestModel):
 
 
 class DepositLoss(RequestModel):
+    expected_revision: str | None = None
     amount: Decimal
     lost_on: date
     category: str
@@ -96,6 +100,11 @@ class DepositActionOut(BaseModel):
 
 
 class DepositOut(BaseModel):
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def revision(self) -> str:
+        return deposit_revision(self, self.operation_operators)
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int

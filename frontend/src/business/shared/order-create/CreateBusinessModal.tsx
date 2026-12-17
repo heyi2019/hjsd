@@ -258,7 +258,7 @@ export function CreateBusinessModal(props: {
           {submitting ? "创建中…" : "创建订单"}
         </PermissionButton>
       )}
-      width={1200}
+      ownDiscardCheck
       formProps={{
         scope: orderType,
         form,

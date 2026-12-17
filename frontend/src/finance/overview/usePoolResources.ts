@@ -7,7 +7,7 @@ import type { FinanceOverview, Pool, PoolBalance } from "../../shared/api/types/
 import { isDecimalString } from "../../shared/lib/money";
 
 /** 资金账户读取域：资金账户主数据、余额明细与服务端汇总。 */
-export function usePoolResources(active = true) {
+export function usePoolResources(active = true, overviewAllowed = true, needsOptions = false) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [balances, setBalances] = useState<Record<number, PoolBalance>>({});
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
@@ -25,6 +25,15 @@ export function usePoolResources(active = true) {
     setFundsLoading(true);
     setFundsError(null);
     try {
+      if (!overviewAllowed) {
+        const options = needsOptions ? await poolsApi.list() : [];
+        if (!isCurrent()) return;
+        setPools(options);
+        setOverview(null);
+        setBalances({});
+        setFundsReady(true);
+        return;
+      }
       const result = await poolsApi.overview();
       const period = result?.period;
       if (!result || !Array.isArray(result.items) || !period
@@ -32,7 +41,7 @@ export function usePoolResources(active = true) {
         || period.start > period.as_of || period.as_of > period.end
         || !Number.isSafeInteger(result.open_count) || result.open_count < 0
         || ![result.available, result.deposit_held, result.in_transit_cost, result.total_funds,
-          result.installment_occupied, result.inventory_occupied, result.deposit_overlap, result.open_difference,
+          result.installment_occupied, result.open_difference,
           period.opening, period.inflow, period.outflow, period.net, period.adjustment, period.transfer_in, period.transfer_out].every(isDecimalString)
         || new Set(result.items.map((item) => item?.pool_id)).size !== result.items.length
         || !result.items.every((item) => item && Number.isSafeInteger(item.pool_id) && item.pool_id > 0
@@ -58,7 +67,7 @@ export function usePoolResources(active = true) {
     } finally {
       if (isCurrent()) setFundsLoading(false);
     }
-  }, [mounted, request]);
+  }, [mounted, request, overviewAllowed, needsOptions]);
 
   return { pools, balances, overview, fundsReady, fundsLoading, fundsError, loadPools };
 }

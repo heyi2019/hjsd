@@ -12,7 +12,9 @@ import { distinguishFieldLabels } from "../../shared/fieldOptionLabels";
 export function useListColumnsController(mobile: boolean) {
   const [scopes, setScopes] = useState<ListScopeConfig[]>([]);
   const [activeScope, setActiveScope] = useState<string>("");
-  const rows = scopes.find((item) => item.code === activeScope)?.columns ?? [];
+  const current = scopes.find((item) => item.code === activeScope);
+  const rows = current?.columns ?? [];
+  const revision = current?.revision;
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
@@ -126,7 +128,7 @@ export function useListColumnsController(mobile: boolean) {
           is_visible: column.is_visible,
           sort_order: index * 10,
           fixed: column.fixed ?? null,
-        }))),
+        })), revision),
         successText,
         next,
       );
@@ -202,7 +204,7 @@ export function useListColumnsController(mobile: boolean) {
   const saveView = async (view: ListViewSettings) => {
     setMutationError(null);
     try {
-      return await saveScope((scope) => listColumnsApi.saveView(scope, view), "列表偏好已保存");
+      return await saveScope((scope) => listColumnsApi.saveView(scope, view, revision), "列表偏好已保存");
     } catch (err) {
       if (activeScopeRef.current === activeScope) setMutationError(normalizeError(err));
       return false;
@@ -210,7 +212,7 @@ export function useListColumnsController(mobile: boolean) {
   };
 
   const resetAll = async () => {
-    await saveScope((scope) => listColumnsApi.reset(scope), "已恢复默认列配置");
+    await saveScope((scope) => listColumnsApi.reset(scope, revision), "已恢复默认列配置");
   };
 
   /** 打开新增弹窗时才拉候选字段（全部启用中的表单自定义字段）。 */
@@ -239,8 +241,8 @@ export function useListColumnsController(mobile: boolean) {
     try {
       const saved = await saveScope(
         (scope) => bindingColumn
-          ? listColumnsApi.bindSource(scope, bindingColumn.key, selected.scope)
-          : listColumnsApi.addCustom(scope, selected.field_key, selected.scope, customLabel),
+          ? listColumnsApi.bindSource(scope, bindingColumn.key, selected.scope, revision)
+          : listColumnsApi.addCustom(scope, selected.field_key, selected.scope, customLabel, revision),
         bindingColumn ? "字段来源已指定" : "自定义列已新增",
       );
       if (saved && addSession.isCurrent(token)) setAddOpen(false);
@@ -251,7 +253,7 @@ export function useListColumnsController(mobile: boolean) {
 
   const removeCustom = async (key: string) => {
     try {
-      await saveScope((scope) => listColumnsApi.removeCustom(scope, key), "自定义列已删除");
+      await saveScope((scope) => listColumnsApi.removeCustom(scope, key, revision), "自定义列已删除");
     } catch (err) {
       appMessage.error(normalizeError(err).message);
     }

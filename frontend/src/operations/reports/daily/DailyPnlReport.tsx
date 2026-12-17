@@ -49,7 +49,7 @@ export function DailyPnl({ range, teamId, teamFilter, teamFocus, onClearTeam, on
     </>}>
     <DailyTrendChart trend={trend} />
     <section className="daily-report__details" aria-label="每日经营明细">
-      <h3>每日经营明细<HelpHint label="每日经营明细">入库资金占用为当日入库且目前仍在库订单的累计支出减收入；出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
+      <h3>每日经营明细<HelpHint label="每日经营明细">入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
       <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records" columns={arrange(columns)} rows={rows} loading={loading} rowKey="date"
         h5Summary={["date", "inbound_order_count", "inbound_occupied", "outbound_order_count", "outbound_profit"]}
         pageSize={view?.page_size ?? 10} resetKey={JSON.stringify([range.params, teamId])}

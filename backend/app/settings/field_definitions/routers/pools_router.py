@@ -16,7 +16,14 @@ from app.settings.field_definitions.pools import (
     set_pool_status as foundation_set_pool_status,
     update_pool as foundation_update_pool,
 )
-from ._router_shared import manage_pools, read_access
+from app.settings.auth.session import require_permissions
+from ._router_shared import manage_pools
+
+# 各独立页签只取已授权账户的选项，余额与总览另行鉴权。
+read_access = require_permissions(
+    "pool.manage", "finance.read", "finance.overview.read", "finance.center",
+    "studio.read", "reconciliation.read", "payroll.pay", "inventory.sale", require_all=False,
+)
 
 router = APIRouter(tags=["BAS-02/03 业务与资金主数据"])
 

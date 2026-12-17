@@ -107,7 +107,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
         extra={
           detailData && detailTarget && detailTarget.status === "ACTIVE" ? (
             <PermissionButton
-              permission="counterparty.manage"
+              permission="counterparty.update"
               size="small"
               onClick={() => { clearDetail(); onRequestEdit(detailTarget); }}
             >

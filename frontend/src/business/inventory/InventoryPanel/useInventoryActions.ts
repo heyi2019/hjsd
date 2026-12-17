@@ -27,7 +27,6 @@ export function useInventoryActions(params: {
   load: () => Promise<void>;
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
   // cache 域注入
-  loadExecution: (row: Account, force?: boolean) => Promise<void>;
   loadOrderExecution: (orderId: number, accountId: number, force?: boolean) => Promise<AccountExecutionDetail | null>;
   loadActionExecution: (row: Account, isActive: () => boolean, options?: { fresh?: boolean }) => Promise<ActionExecution | null>;
   loadEditorExecution: (row: Account, orderId: number) => Promise<AccountExecutionDetail | null>;
@@ -46,7 +45,7 @@ export function useInventoryActions(params: {
   const mobile = useH5Viewport();
   const {
     load, setError,
-    loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, removeFromInventory,
+    loadOrderExecution, loadActionExecution, loadEditorExecution, removeFromInventory,
     expandTo,
     editorOpenEditor, editorCancelInlineEdit, editorCancelPendingOpen, editorIsSaving, editorSaveInline, inlineEditId,
     onNavigate,
@@ -59,7 +58,6 @@ export function useInventoryActions(params: {
   const [cashflowPools, setCashflowPools] = useState<Pool[]>([]);
   const [cashflowUsers, setCashflowUsers] = useState<EmployeeOption[]>([]);
   const [profileTarget, setProfileTarget] = useState<OrderProfileTarget | null>(null);
-  const [detailTarget, setDetailTarget] = useState<Account | null>(null);
   const [platformOffsaleTarget, setPlatformOffsaleTarget] = useState<{ account: Account; records: ConsignmentListing[] } | null>(null);
   const editIntent = useLatestRequest();
   const editRequestsRef = useRef<Record<string, Promise<AccountExecutionDetail | null>>>({});
@@ -115,18 +113,12 @@ export function useInventoryActions(params: {
     }
     editIntent.invalidate();
     editorCancelInlineEdit();
-    setDetailTarget(null);
   }
   async function saveInline() {
     if (editorIsSaving()) return;
     editIntent.invalidate();
     editorCancelPendingOpen();
     await editorSaveInline();
-  }
-  async function openDetail(account: Account) {
-    const request = actionRequest.start();
-    await loadExecution(account);
-    if (actionRequest.isCurrent(request)) setDetailTarget(account);
   }
   async function withActionDetail<T>(
     account: Account,
@@ -233,8 +225,6 @@ export function useInventoryActions(params: {
     cashflowUsers,
     profileTarget,
     setProfileTarget,
-    detailTarget,
-    setDetailTarget,
     voidTarget,
     voidError,
     closeVoid,
@@ -248,7 +238,6 @@ export function useInventoryActions(params: {
     openEditor,
     cancelInlineEdit,
     saveInline,
-    openDetail,
     openVoid,
     openPlatformOffsale,
     handleInventoryAction,

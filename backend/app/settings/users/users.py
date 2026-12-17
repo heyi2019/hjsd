@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
+from app.core.write_revision import check_revision, write_revision
 from app.core.errors import Validation
 from app.core.security import ALL_ROLES, OWNER_SCOPES, ROLE_ADMIN
 from app.core.tokens import hash_password
@@ -97,11 +98,22 @@ def update_user(
     user_id: int,
     *,
     changes: Mapping[str, object],
+    expected_revision: str | None = None,
     actor: str,
 ) -> User:
-    user = session.get(User, user_id)
+    # 与建单的负责人共享锁互斥。双向交接按同一顺序锁人，避免互相等待。
+    ids = {user_id}
+    recipient = changes.get("handover_user_id")
+    if isinstance(recipient, int) and not isinstance(recipient, bool) and 0 < recipient <= 2147483647:
+        ids.add(recipient)
+    users = {row.id: row for row in session.scalars(
+        select(User).where(User.id.in_(ids)).order_by(User.id)
+        .with_for_update(key_share=True).execution_options(populate_existing=True)
+    )}
+    user = users.get(user_id)
     if user is None:
         raise Validation("用户不存在")
+    check_revision(expected_revision, write_revision(user.id, user_snapshot(user)), "用户资料")
     unsupported = sorted(set(changes) - _USER_MUTABLE_FIELDS)
     if unsupported:
         raise Validation("用户更新字段不受支持", details={"fields": unsupported})
@@ -153,7 +165,7 @@ def update_user(
                     OrderStatus.ACTIVE.value,
                     OrderStatus.INSTALLMENT.value,
                 ]),
-            )
+            ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)
         ).all()
         has_handover = normalized_changes.get("handover_user_id") is not None
         has_retention_note = bool(normalized_changes.get("handover_note"))

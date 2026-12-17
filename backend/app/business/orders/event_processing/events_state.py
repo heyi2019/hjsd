@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.shared.recovered_sale import link_recovered_sale, reconcile_resale
+from app.business.inventory.identity import check_inventory_return
 from app.business.shared.cancellation.cancellation_model import apply_cancellation_account_effect
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.money import to_money
@@ -46,10 +47,14 @@ def _apply_account_effect(
         # 不再把“信用买入”伪装成账号状态动作。
         target = ACCOUNT_TRANSITIONS.get(account.status, {}).get("BUY_STOCK")
         if target is not None:
+            if account.status != target and target == "WAITING":
+                check_inventory_return(session, account)
             account.status = target
     elif event_type == EventType.SELL.value:
         account.status = transition(ACCOUNT_TRANSITIONS, account.status, "SELL", entity="账号")
     elif event_type == EventType.CANCEL.value:
+        if cancel_fully_consumed and offset_event is not None and offset_event.event_type == EventType.SELL.value:
+            check_inventory_return(session, account)
         apply_cancellation_account_effect(
             account,
             amount,

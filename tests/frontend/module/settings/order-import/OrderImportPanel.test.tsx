@@ -618,6 +618,7 @@ it("订单编辑重检失败时保留草稿，取消后不能提交旧预览，�
   expect(await first.findByText("重新预检失败")).toBeVisible();
   expect(first.getByLabelText("回收价")).toHaveValue("200");
   await ui.click(first.getByRole("button", { name: "取消" }));
+  await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
   expect(confirm).toBeDisabled();
   await ui.click(edit);
   const retry = within(await screen.findByRole("dialog"));

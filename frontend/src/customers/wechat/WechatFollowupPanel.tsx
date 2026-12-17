@@ -15,7 +15,8 @@ import { formatDateTimeMinute } from "../../shared/lib/format";
 const KEEP = "__KEEP__";
 const CLEAR = "__CLEAR__";
 
-export function WechatFollowupPanel({ conversationId, canManage, canReadCustomers, customerIds, customers, statuses, statusesError, onReloadStatuses, onPendingChange, onSaved, initialCustomerId }: {
+export function WechatFollowupPanel({ conversationId, canManage, canReadCustomers, customerIds, customers, statuses, statusesError, onReloadStatuses, onDirtyChange, onPendingChange, onSaved, initialCustomerId }: {
+  onDirtyChange: (dirty: boolean) => void;
   conversationId: number; canManage: boolean; canReadCustomers: boolean; customerIds: number[]; initialCustomerId?: number;
   customers: CustomerOption[]; statuses: OptionItem[] | null; statusesError: string; onReloadStatuses: () => void; onPendingChange: (pending: boolean) => void; onSaved: () => void;
 }) {
@@ -105,6 +106,8 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   };
   const currentStatus = history?.current_status_label ?? history?.current_status_code ?? "未设置";
   const changed = status !== KEEP && (status === CLEAR ? null : status) !== (history?.current_status_code ?? null);
+  const dirty = changed || note.trim().length > 0;
+  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   return <section aria-label="人工跟进" className={mobile ? "ui-stack" : "ui-stack wechat-followup"}>
     <Space><Typography.Text strong>人工跟进</Typography.Text><HelpHint label="人工跟进">人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
     {!mobile && <label htmlFor={canReadCustomers && customerIds.length ? fieldId + "-target" : undefined}>跟进对象</label>}
@@ -123,7 +126,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
       {unavailableStatus && statuses && <Alert type="warning" showIcon message="所选跟进状态已不可用，请重新选择" />}
       {!mobile && <label htmlFor={fieldId + "-note"}>跟进内容</label>}
       <Input.TextArea id={fieldId + "-note"} aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || action.pending} onChange={(event) => { draft.reset(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
-      <PermissionButton permission="wechat.manage" type="primary" loading={action.pending} disabled={!history || loading || unavailableStatus || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
+      <PermissionButton permission="wechat.followup" type="primary" loading={action.pending} disabled={!history || loading || unavailableStatus || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
     </div>}
     <DataTable<WechatFollowup> rowKey="id" rows={history?.items ?? []} loading={loading} page={page} pageSize={pageSize} total={history?.total ?? 0}
       onPageChange={(value, size) => {

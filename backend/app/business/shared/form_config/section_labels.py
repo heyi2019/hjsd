@@ -18,6 +18,14 @@ from app.shared.forms.form_field_rules import (
     reject_retired_form_config_access,
 )
 from app.domain.form_scopes import SCOPE_CODES
+from .device_layouts import LAYOUT_KEYS, rename_layout_section
+
+def _sections(code: str):
+    return select(OrderFormSectionLabel).where(
+        OrderFormSectionLabel.order_type_code == code,
+        OrderFormSectionLabel.section_key.not_in(LAYOUT_KEYS.values()),
+    ).execution_options(populate_existing=True)
+
 
 def get_section_labels(session: Session, *, order_type_code: str) -> dict[str, str]:
     """返回该业务类型下已自定义（落库）的板块标题映射：section_key -> 显示标题。
@@ -32,9 +40,7 @@ def get_section_labels(session: Session, *, order_type_code: str) -> dict[str, s
             "表单作用域 code 必须为 2-16 位大写字母或数字",
             details={"field": "order_type_code", "value": order_type_code},
         )
-    rows = session.scalars(
-        select(OrderFormSectionLabel).where(OrderFormSectionLabel.order_type_code == code)
-    )
+    rows = session.scalars(_sections(code))
     return {row.section_key: row.label for row in rows}
 
 
@@ -42,7 +48,7 @@ def get_section_layouts(session: Session, *, order_type_code: str) -> dict[str, 
     code = order_type_code.strip().upper()
     if code not in {"HS", "TH", "DG"}:
         raise Validation("仅建单表单支持板块布局")
-    rows = session.scalars(select(OrderFormSectionLabel).where(OrderFormSectionLabel.order_type_code == code))
+    rows = session.scalars(_sections(code))
     return {row.section_key: row.layout for row in rows if row.layout}
 
 
@@ -88,9 +94,7 @@ def save_section_labels(
         raise Validation("布局必须对应本次保存的建单板块")
     existing = {
         row.section_key: row
-        for row in session.scalars(
-            select(OrderFormSectionLabel).where(OrderFormSectionLabel.order_type_code == code)
-        )
+        for row in session.scalars(_sections(code))
     }
 
     previous = {key: existing[key].layout for key in normalized if key in existing and existing[key].layout}
@@ -172,6 +176,7 @@ def rename_form_section(
             entity_id=f"{code}.{field.field_key}", actor=actor,
             before={"section": source}, after={"section": target},
         )
+    rename_layout_section(session, code, source, target, actor)
     return save_section_labels(
         session, order_type_code=code, labels={source: "", target: label}, actor=actor, layouts=layouts,
     )

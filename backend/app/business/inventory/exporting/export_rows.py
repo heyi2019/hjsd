@@ -28,6 +28,8 @@ def _minute(value: Any) -> str:
 def _detail_text(detail: Any, source_order_id: int | None) -> dict[str, Any]:
     orders = detail.orders if detail is not None else []
     detail_view = detail.detail_view if detail is not None else None
+    # 资金账户只覆盖部分流水时，保留可见明细，不能把局部笔数或金额当作完整汇总。
+    summary = detail.finance_summary if detail is not None else None
     finance_rows = detail_view.finance_rows if detail_view is not None else []
     expense_rows = [row for row in finance_rows if row.direction == "支出"]
     income_rows = [row for row in finance_rows if row.direction == "收入"]
@@ -71,10 +73,10 @@ def _detail_text(detail: Any, source_order_id: int | None) -> dict[str, Any]:
         "consignment_platforms": consignment.content if consignment is not None else "-",
         "execution": execution,
         "finance": finance,
-        "expense_count": len(expense_rows) if detail is not None else "不可用",
-        "income_count": len(income_rows) if detail is not None else "不可用",
-        "total_expense": str(detail.finance_summary.total_expense) if detail is not None else "不可用",
-        "total_income": str(detail.finance_summary.total_income) if detail is not None else "不可用",
+        "expense_count": len(expense_rows) if summary is not None else "不可用",
+        "income_count": len(income_rows) if summary is not None else "不可用",
+        "total_expense": str(summary.total_expense) if summary is not None else "不可用",
+        "total_income": str(summary.total_income) if summary is not None else "不可用",
     }
 
 

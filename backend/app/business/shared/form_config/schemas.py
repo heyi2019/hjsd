@@ -1,9 +1,10 @@
 """业务表单配置的请求与响应模型。"""
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
+from app.core.write_revision import write_revision
+from pydantic import computed_field, BaseModel, ConfigDict, Field, model_serializer, model_validator
 from app.domain.form_scopes import REQUIRED_CORE_FIELDS
 
 FlowDirection = Literal["BASE", "IN", "OUT"]
@@ -111,6 +112,11 @@ class OrderFormFieldOut(BaseModel):
             self.required_locked = True
         return self
 
+    @computed_field
+    @property
+    def revision(self) -> str:
+        return write_revision(self.model_dump(mode="json", exclude={"revision"}))
+
 
 class FormScopeOut(BaseModel):
     """表单作用域（设置页「表单」下拉清单，来自 form_scopes 注册表）。"""
@@ -142,6 +148,47 @@ class OrderFormFieldCreate(BaseModel):
     note: str | None = None
 
 
+class DeviceSection(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    position: int | None = Field(default=None, ge=1)
+    collapsed: bool | None = None
+    field_order: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def unique_fields(self):
+        if len(self.field_order) != len(set(self.field_order)):
+            raise ValueError("字段排序不能重复")
+        return self
+
+
+class FormLayout(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    sections: dict[Annotated[str, Field(pattern="^[A-Z][A-Z0-9_]{0,31}$")], DeviceSection] = Field(
+        default_factory=dict, max_length=100,
+    )
+
+
+class DesktopLayout(FormLayout):
+    device: Literal["pc"]
+    width: Literal[520, 720, 900, 1080, 1200] | None = None
+    columns: int | None = Field(default=None, ge=1, le=4)
+
+
+class MobileLayout(FormLayout):
+    device: Literal["h5"]
+    mode: Literal["sheet", "full"] | None = None
+    columns: int | None = Field(default=None, ge=1, le=2)
+
+
+DeviceLayout = Annotated[DesktopLayout | MobileLayout, Field(discriminator="device")]
+
+
+class DeviceLayoutChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    layout: DeviceLayout
+    expected: DeviceLayout | None
+
+
 class SectionLayout(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     columns: int = Field(default=2, ge=1, le=4)
@@ -149,7 +196,12 @@ class SectionLayout(BaseModel):
     collapsed: bool = False
 
 
-class SectionLabelsSaveIn(BaseModel):
+class SectionSnapshot(BaseModel):
+    expected_labels: dict[str, str] | None = None
+    expected_layouts: dict[str, SectionLayout] | None = None
+
+
+class SectionLabelsSaveIn(SectionSnapshot):
     """保存某业务类型的板块标题：order_type_code 须为已注册作用域，labels 为板块键→标题。"""
 
     model_config = ConfigDict(extra="forbid")
@@ -159,7 +211,7 @@ class SectionLabelsSaveIn(BaseModel):
     layouts: dict[str, SectionLayout] | None = None
 
 
-class SectionRenameIn(BaseModel):
+class SectionRenameIn(SectionSnapshot):
     model_config = ConfigDict(extra="forbid")
 
     order_type_code: str = Field(min_length=2, max_length=16)

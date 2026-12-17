@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import MAX_DATABASE_ID
-from app.core.security import PERM_CASHFLOW_EXPORT, PERM_FINANCE_READ, PERM_ORDER_CREATE, CurrentUser
+from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_STUDIO_READ, CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
 from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
@@ -30,7 +30,7 @@ from app.settings.lists.file_response import CSV_MEDIA_TYPE
 from app.shared.audit import record_audit
 
 router = APIRouter(tags=["资金流水"])
-read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)
+read_access = require_permissions(PERM_CASHFLOW_READ, PERM_CASHFLOW_READ_STUDIO, require_all=False)
 CASHFLOW_EXPORT_BATCH_SIZE = 2000
 
 
@@ -42,10 +42,14 @@ def _cashflow_filters(values: dict) -> dict:
     for key in ("ledger_type", "accounting_attribute"):
         value = filters[key]
         filters[key] = value.strip().upper() if value else None
-    if not filters["user"].has(PERM_FINANCE_READ):
+    if not filters["user"].has(PERM_CASHFLOW_READ_STUDIO):
         if filters["ledger_type"] not in {None, "BUSINESS"}:
-            raise PermissionDenied("查看工作室收支需要资金查看权限")
+            raise PermissionDenied("无权查看工作室资金流水")
         filters["ledger_type"] = "BUSINESS"
+    if not filters["user"].has(PERM_CASHFLOW_READ):
+        if filters["ledger_type"] not in {None, "STUDIO"}:
+            raise PermissionDenied("无权查看业务资金流水")
+        filters["ledger_type"] = "STUDIO"
     if filters["category"]:
         filters["category"] = normalize_cashflow_category(filters["category"])
     return filters
@@ -64,7 +68,7 @@ def studio_summary(
     limit: int = Query(default=200, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    user: CurrentUser = require_permissions(PERM_FINANCE_READ),
+    user: CurrentUser = require_permissions(PERM_STUDIO_READ),
 ) -> StudioSummaryOut:
     """工作室收支面板：一次返回明细与已入账汇总。
 
@@ -125,10 +129,10 @@ def list_cashflows(
     empty = CashflowListOut(
         items=[], total=0, total_in=Decimal("0"), total_out=Decimal("0"), count_in=0, count_out=0,
     )
+    filters = _cashflow_filters(locals())
     if visible_pool_ids(user, pool_id=pool_id) == []:
         return empty
 
-    filters = _cashflow_filters(locals())
     page = cashflow_page(db, sort_desc=sort_desc, limit=limit, offset=offset, **filters)
     return CashflowListOut(
         items=_cashflow_outputs(db, page["items"], user=user), total=page["count"],
@@ -153,9 +157,10 @@ def list_cashflow_totals(
     user: CurrentUser = read_access,
 ) -> CashflowTotalsOut:
     """只返回流水合计，供筛选变更时刷新统计卡，不下载分页明细。"""
+    filters = _cashflow_filters(locals())
     if visible_pool_ids(user, pool_id=pool_id) == []:
         return CashflowTotalsOut()
-    total_in, total_out = cashflow_totals(db, **_cashflow_filters(locals()))
+    total_in, total_out = cashflow_totals(db, **filters)
     return CashflowTotalsOut(total_in=total_in, total_out=total_out)
 
 

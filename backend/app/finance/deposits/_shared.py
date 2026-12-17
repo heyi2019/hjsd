@@ -105,7 +105,7 @@ def _locked_deposit(session: Session, deposit_id: int, user: CurrentUser | None)
     if current is None or not _can_see_pool(user, current.pool_id):
         raise _deposit_not_found(deposit_id)
     if current.source_order_id is not None:
-        lock_order_reference(session, current.source_order_id)
+        lock_order_reference(session, current.source_order_id, user)
     deposit = session.get(Deposit, deposit_id, with_for_update=True, populate_existing=True)
     if deposit is None or not _can_see_pool(user, deposit.pool_id):
         raise _deposit_not_found(deposit_id)

@@ -48,8 +48,6 @@ export interface FinanceOverview {
     transfer_out: string;
   };
   installment_occupied: string;
-  inventory_occupied: string;
-  deposit_overlap: string;
   open_count: number;
   open_difference: string;
   items: FinanceOverviewItem[];
@@ -68,6 +66,7 @@ export interface PoolBalanceTotals {
 }
 
 export interface Deposit {
+  revision?: string;
   id: number;
   pool_id: number;
   /** 押金所属账簿：BUSINESS 业务押金 / STUDIO 工作室运营押金。 */
@@ -122,6 +121,7 @@ export interface TransferResult {
 }
 
 export interface Cashflow {
+  revision?: string;
   is_reclassification?: boolean;
   id: number;
   flow_no: string;
@@ -152,6 +152,7 @@ export interface Cashflow {
 }
 
 export interface Rebate {
+  revision?: string;
   id: number;
   rebate_no: string;
   source_order_id?: number | null;

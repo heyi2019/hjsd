@@ -5,6 +5,7 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import select
+from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.core.money import ZERO
@@ -53,6 +54,7 @@ def create_installment(
     order = session.execute(
         select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
     ).scalar_one()
+    assert_orders_visible(session, [order], user)
     account = validate_contract_order(session, order, contract_type)
 
     plan = build_installment_plan(

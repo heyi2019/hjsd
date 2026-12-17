@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from app.core.write_revision import check_revision
+from app.shared.idempotency import reserve_idempotency
+from fastapi import APIRouter, Header, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,7 +18,7 @@ from app.domain.trade_models.order import Order
 from app.core.actor import actor_name as _actor
 from app.core.database import get_db
 from app.core.security import (
-    PERM_COUNTERPARTY_MANAGE,
+    PERM_COUNTERPARTY_MANAGE, PERM_COUNTERPARTY_CREATE, PERM_COUNTERPARTY_UPDATE, PERM_COUNTERPARTY_MERGE,
     PERM_COUNTERPARTY_READ,
     CurrentUser,
 )
@@ -109,21 +111,31 @@ def get_counterparty(
 def create_counterparty(
     payload: CounterpartyCreate,
     db: Session = Depends(get_db),
-    user: CurrentUser = manage_counterparties,
+    user: CurrentUser = require_permissions(PERM_COUNTERPARTY_CREATE),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> CounterpartyOut:
-    item = parties_create_counterparty(
-        db,
-        display_name=payload.display_name,
-        type=payload.type,
-        actor=_actor(user),
-        contact_name=payload.contact_name,
-        phone=payload.phone,
-        wechat=payload.wechat,
-        qq=payload.qq,
-        source=payload.source,
-        note=payload.note,
-        extra_values=payload.extra_values,
-    )
+    record = replay = None
+    if idempotency_key:
+        record, replay = reserve_idempotency(db, user_id=user.id, scope="counterparties/create",
+                                             key=idempotency_key, payload=payload)
+    if replay is not None:
+        item = parties_get_counterparty(db, replay["id"])
+    else:
+        item = parties_create_counterparty(
+            db,
+            display_name=payload.display_name,
+            type=payload.type,
+            actor=_actor(user),
+            contact_name=payload.contact_name,
+            phone=payload.phone,
+            wechat=payload.wechat,
+            qq=payload.qq,
+            source=payload.source,
+            note=payload.note,
+            extra_values=payload.extra_values,
+        )
+        if record is not None:
+            record.response = {"id": item.id}
     return _counterparty_output(db, item)
 
 
@@ -132,10 +144,13 @@ def update_counterparty(
     counterparty_id: int,
     payload: CounterpartyUpdate,
     db: Session = Depends(get_db),
-    user: CurrentUser = manage_counterparties,
+    user: CurrentUser = require_permissions(PERM_COUNTERPARTY_UPDATE),
 ) -> CounterpartyOut:
+    if payload.expected_revision is not None:
+        current = parties_get_counterparty(db, counterparty_id, for_update=True)
+        check_revision(payload.expected_revision, _counterparty_output(db, current).revision, "合作方资料")
     item = parties_update_counterparty(
-        db, counterparty_id, actor=_actor(user), **payload.model_dump(exclude_unset=True)
+        db, counterparty_id, actor=_actor(user), **payload.model_dump(exclude_unset=True, exclude={"expected_revision"})
     )
     return _counterparty_output(db, item)
 
@@ -145,7 +160,7 @@ def merge_counterparty(
     counterparty_id: int,
     payload: CounterpartyMergeRequest,
     db: Session = Depends(get_db),
-    user: CurrentUser = manage_counterparties,
+    user: CurrentUser = require_permissions(PERM_COUNTERPARTY_MERGE),
 ) -> CounterpartyOut:
     target = merge_counterparties(db, counterparty_id, payload.target_counterparty_id,
                                   reason=payload.reason, actor=_actor(user))

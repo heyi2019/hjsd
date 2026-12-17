@@ -1,6 +1,28 @@
+import { money } from "@/shared/lib/format";
+import { compareMoney } from "@/shared/lib/money";
+import { MetricArt } from "@/shared/ui/MetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
+import { StatRow } from "@/shared/ui/StatCard";
 import { H5DetailTable } from "../../shared/ui/H5Detail/H5DetailTable";
 import "./H5Deposits.css";
+
+export function H5DepositTotals({ items }: { items: { label: string; amount?: string }[] }) {
+  const longest = Math.max(...items.map(item => money(item.amount).length));
+  return <section className="h5-deposit-totals" aria-label="押金汇总"
+    data-size={longest > 10 ? "long" : longest > 8 ? "compact" : undefined}>
+    <StatRow items={items.map(item => ({ ...item, yuan: true }))} />
+    <span className="h5-deposit-art" aria-hidden>
+      <MetricArt illustration={["shield", "blue"]} />
+      <MetricArt illustration={["coins", "orange"]} />
+    </span>
+  </section>;
+}
+
+export function H5DepositRemaining({ value }: { value: string }) {
+  return <span data-zero={compareMoney(value ?? "", "0") === 0 || undefined}>
+    <MoneyText value={value} yuan />
+  </span>;
+}
 
 type HistoryRow = {
   key: string;

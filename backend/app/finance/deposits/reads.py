@@ -7,10 +7,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.core.security import PERM_FINANCE_READ, CurrentUser
+from app.core.security import PERM_DEPOSIT_READ, PERM_DEPOSIT_READ_STUDIO, CurrentUser
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.overview.balances import deposit_totals_query
 from app.shared.scope import visible_pool_ids
+
+
+def _visible_ledgers(user: CurrentUser) -> tuple[str, ...]:
+    return tuple(ledger for ledger, permission in (
+        ("BUSINESS", PERM_DEPOSIT_READ), ("STUDIO", PERM_DEPOSIT_READ_STUDIO),
+    ) if user.has(permission))
 
 
 def list_deposits(
@@ -25,8 +31,8 @@ def list_deposits(
     if visible == []:
         return [], 0
     stmt = select(Deposit)
-    if user is not None and not user.has(PERM_FINANCE_READ):
-        stmt = stmt.where(Deposit.ledger_type == "BUSINESS")
+    if user is not None:
+        stmt = stmt.where(Deposit.ledger_type.in_(_visible_ledgers(user)))
     if visible is not None:
         stmt = stmt.where(Deposit.pool_id.in_(visible))
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
@@ -54,9 +60,6 @@ def deposit_summary(session: Session, *, pool_id: int | None, user: CurrentUser)
     visible = visible_pool_ids(user, pool_id=pool_id)
     if visible == []:
         return dict.fromkeys(keys, Decimal("0.00"))
-    query = deposit_totals_query(visible, breakdown=True)
-    if not user.has(PERM_FINANCE_READ):
-        query = query.where(Deposit.ledger_type == "BUSINESS")
-    totals = query.subquery()
+    totals = deposit_totals_query(visible, breakdown=True, ledger_types=_visible_ledgers(user)).subquery()
     row = session.execute(select(*(func.sum(totals.c[key]).label(key) for key in keys))).mappings().one()
     return {key: to_money(row[key] or 0) for key in keys}

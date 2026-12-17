@@ -43,7 +43,7 @@ def get_config(session: Session, scope_code: str) -> dict[str, Any]:
     customs = _custom_rows_for_scope(session, scope_code)
     result = _merge(scope, _rows_for_scope(session, scope_code), customs,
                     _current_field_option_labels(session, customs.values()))
-    view = session.get(ListViewPreference, scope_code)
+    view = session.get(ListViewPreference, scope_code, populate_existing=True)
     result["view"] = view.settings if view else None
     return result
 
@@ -60,7 +60,7 @@ def reset_config(session: Session, scope_code: str, *, actor: str) -> dict[str, 
 
     rows = _rows_for_scope(session, scope_code)
     customs = _custom_rows_for_scope(session, scope_code)
-    view = session.get(ListViewPreference, scope_code)
+    view = session.get(ListViewPreference, scope_code, populate_existing=True)
     if rows or view:
         if view:
             session.delete(view)
@@ -184,7 +184,7 @@ def save_view(session: Session, scope_code: str, settings: dict[str, Any], *, ac
     if keywords and scope_code not in {"LEDGER", "INVENTORY", "LEAD", "CUSTOMER", "COUNTERPARTY"}:
         raise Validation("该列表不支持快捷关键词")
     settings["keywords"] = keywords
-    row = session.get(ListViewPreference, scope_code)
+    row = session.get(ListViewPreference, scope_code, populate_existing=True)
     if row is None:
         row = ListViewPreference(scope=scope_code, created_by=actor)
         session.add(row)

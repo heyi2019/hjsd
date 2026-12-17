@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.finance.write_revisions import check_deposit_revision
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, Validation
@@ -48,8 +49,10 @@ def return_deposit(
     actor: str,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Deposit:
     deposit = _locked_deposit(session, deposit_id, user)
+    check_deposit_revision(session, deposit, expected_revision)
     _validate_action_date(deposit, released_on, "released_on")
     _assert_returnable(deposit, "退还")
     money = positive_amount(amount, field="amount")
@@ -133,9 +136,11 @@ def lose_deposit(
     actor: str,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Cashflow:
     """把未释放押金转为受控运营费用，押金占用同步减少。"""
     deposit = _locked_deposit(session, deposit_id, user)
+    check_deposit_revision(session, deposit, expected_revision)
     _validate_action_date(deposit, lost_on, "lost_on")
     _assert_returnable(deposit, "登记损失")
     text_reason = _text(

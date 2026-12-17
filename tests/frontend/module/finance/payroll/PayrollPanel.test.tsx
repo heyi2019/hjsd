@@ -107,10 +107,15 @@ describe("工资发放", () => {
       };
       vi.mocked(payrollApi.month).mockImplementation(async month => ({
         month, period_start: month, period_end: month === "2026-10-16" ? "2026-11-15" : "2026-12-15",
-        summary: payrollSummary(row), items: [row], unidentified_pending_orders: [],
+        summary: { ...payrollSummary(row), payment_due: true }, items: [row], unidentified_pending_orders: [],
       }));
       renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
       expect(await screen.findByText("部分发放")).toBeVisible();
+      const totals = screen.getByText("待发工资").closest(".payroll-totals");
+      expect(totals).toHaveTextContent("已到发薪日");
+      expect(totals).toHaveTextContent(/待发工资\s*¥90\.00/);
+      expect(totals).toHaveTextContent(/应发\s*¥120\.00/);
+      expect(totals).toHaveTextContent(/已发\s*¥30\.00/);
       expect(payrollApi.period).toHaveBeenLastCalledWith(undefined, true);
       expect(screen.getByText("2026-10-16 至 2026-11-15")).toBeVisible();
       expect(screen.queryByRole("button", { name: "下一期" })).toBeNull();

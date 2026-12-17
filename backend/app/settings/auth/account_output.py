@@ -1,5 +1,6 @@
 """账号的公开字段和审计快照分别按白名单输出。"""
 from app.domain.users import User
+from app.core.write_revision import write_revision
 
 _USER_FIELDS = (
     "username", "display_name", "role", "owner_scope", "pool_ids", "team_ids",
@@ -9,6 +10,7 @@ _USER_FIELDS = (
 
 def public_user(user: User) -> dict:
     return {
+        "revision": write_revision(user.id, user_snapshot(user)),
         "id": user.id, "username": user.username, "employee_code": user.employee_code, "display_name": user.display_name,
         "role": user.role, "owner_scope": user.owner_scope, "phone": user.phone,
         "pool_ids": user.pool_ids or [], "team_ids": user.team_ids or [],

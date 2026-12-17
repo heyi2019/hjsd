@@ -101,7 +101,7 @@
 .settings-desktop .order-import-file { border: 1px dashed var(--desk-blue); padding: 16px; border-radius: 10px; background: var(--desk-fill); }
 .settings-desktop .roles-permission-group { background: var(--desk-fill); border-radius: 12px; padding: 14px; }
 @media (min-width: 1280px) {
-  .settings-desktop .roles-split > .ant-card-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); gap: 20px; }
+  .settings-desktop .roles-split > .ant-card-body { display: grid; grid-template-columns: minmax(min(620px, 58%), 1fr) minmax(0, 1.2fr); gap: 20px; }
   .settings-desktop .roles-split > .ant-card-body > :not(section,.ui-datatable) { grid-column: 1/-1; }
   .settings-desktop .roles-split > .ant-card-body > * { min-width: 0; }
 }

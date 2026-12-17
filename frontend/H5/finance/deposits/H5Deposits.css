@@ -1,17 +1,217 @@
-.h5-finance .h5-deposit-list {
-  & .h5-record > .h5-record__summary:first-child {
-    & > [data-field-key="paid_amount"] .ui-money { font-weight: 600; }
-    & > [data-field-key="remaining"] .ui-money { color: var(--color-primary-text); }
-    & > :is([data-field-key="counterparty"], [data-field-key="customer"]) {
-      flex: 0 1 auto;
-      min-width: 0;
-      color: var(--color-text-secondary);
-      & :is(dt, dd) { font: var(--font-caption); }
-      & dt { flex: none; }
+:root[data-h5-period] .page-content .h5-finance .deposit-panel.ant-card.ui-list-card--h5 {
+  --report-pad: clamp(var(--space-2), 4vw, 15px);
+  --report-line: var(--border-w) solid color-mix(in srgb, var(--funds-muted) 14%, transparent);
+  --deposit-blue: color-mix(in srgb, var(--color-primary) 85%, var(--funds-blue));
+  --deposit-text: color-mix(in srgb, var(--funds-ink) 50%, var(--h5-brand-ink));
+  --funds-muted: color-mix(in srgb, var(--h5-brand-ink) 70%, var(--color-antd-bg-container));
+  & > .ant-card-body {
+    gap: var(--space-2-half);
+    & > section { border-radius: var(--radius-15); color: var(--deposit-text); }
+    & > .h5-deposit-list { padding-block: 0 3px; }
+    & > .h5-deposit-totals {
+      container-type: inline-size;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      padding: 0;
+      background: linear-gradient(120deg, var(--h5-accent-soft) 5%,
+        color-mix(in srgb, var(--chart-2) 15%, var(--color-antd-bg-container)));
     }
-    & > [data-field-key="customer"] { flex: 1 1 max-content; flex-wrap: nowrap; }
+  }
+}
+
+:root[data-h5-period] .h5-finance .deposit-panel .h5-deposit-totals {
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: 430px;
+    height: 126px;
+    inset: 54px auto auto 78px;
+    transform: rotate(-19deg);
+    border: var(--border-w) solid color-mix(in srgb, var(--color-antd-bg-container) 66%, transparent);
+    border-radius: 100%;
+  }
+  &::after {
+    inset: 69px auto auto 88px;
+    background: color-mix(in srgb, var(--color-antd-bg-container) 25%, transparent);
+  }
+  & .ui-stat-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    padding: 0;
+    border: 0;
+    & > .ui-stat {
+      position: relative;
+      min-height: 61px;
+      padding: var(--space-1) var(--space-1) var(--space-1) clamp(var(--space-2), 4.3cqi, var(--space-4));
+      justify-content: center;
+      gap: 3px;
+      border-radius: 0;
+      backdrop-filter: none;
+      background: color-mix(in srgb, var(--color-antd-bg-container) 72%, transparent);
+    }
+    & .ui-stat__label { font: 400 var(--fs-caption-1)/1.5 var(--font-sans); color: var(--funds-muted); }
+    & .ui-stat__value {
+      color: inherit;
+      font-size: clamp(var(--fs-footnote), var(--deposit-sub-size, 4.7cqi), var(--fs-callout));
+      font-weight: 570;
+      line-height: 1.25;
+      letter-spacing: -.01em;
+    }
+    & .ui-money { color: inherit; font: inherit; overflow-wrap: anywhere; }
+    & > .ui-stat:first-child {
+      grid-column: 1 / -1;
+      min-height: 77px;
+      padding-inline-end: 108px;
+      background: transparent;
+      & .ui-stat__label { color: inherit; font-size: var(--fs-14); font-weight: 500; line-height: 1.43; }
+      & .ui-stat__value {
+        color: var(--deposit-blue);
+        font-size: clamp(var(--fs-headline), var(--deposit-main-size, 7cqi), calc(2 * var(--fs-footnote)));
+        font-weight: 650;
+        letter-spacing: -.02em;
+      }
+    }
+    & > .ui-stat:not(:first-child) + .ui-stat::before {
+      content: "";
+      position: absolute;
+      inset: 15px auto 15px 0;
+      border-inline-start: var(--report-line);
+    }
+  }
+
+  & .h5-deposit-art {
+    pointer-events: none;
+    & .metric-art {
+      display: block;
+      position: absolute;
+      inset: -2px 27px auto auto;
+      width: 79px;
+      height: 79px;
+      transform: rotate(-8deg);
+      color: var(--chart-2);
+      filter: drop-shadow(0 5px 4px color-mix(in srgb, currentColor 17%, transparent));
+    }
+    & [data-kind="coins"] {
+      width: var(--sz-42);
+      height: var(--sz-42);
+      inset: 31px var(--space-4) auto auto;
+      transform: rotate(3deg);
+      color: var(--chart-amber);
+    }
+  }
+
+  /* 金额过长时优先保留小数，插画让位，三项改成逐行显示。 */
+  &[data-size="compact"] {
+    --deposit-main-size: 6cqi;
+    --deposit-sub-size: 3.6cqi;
+    & .ui-stat-row > .ui-stat { padding-inline-start: var(--space-2); }
+  }
+  &[data-size="long"] {
+    --deposit-main-size: 5.8cqi;
+    & .h5-deposit-art { display: none; }
+    & .ui-stat-row {
+      grid-template-columns: minmax(0, 1fr);
+      & > .ui-stat { padding-inline: var(--space-3); }
+      & > .ui-stat:not(:first-child) {
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: space-between;
+        min-height: var(--ui-control-height);
+        &::before { display: none; }
+      }
+    }
+  }
+  @container (width < 300px) {
+    & .h5-deposit-art { display: none; }
+    & .ui-stat-row > .ui-stat:first-child { padding-inline-end: var(--space-2); }
+  }
+}
+
+:root[data-h5-period] .h5-finance .h5-deposit-list {
+  & .h5-finance-heading {
+    min-height: 52px;
+    padding-block: 7px;
+    gap: 7px;
+    color: var(--funds-muted);
+    font-size: var(--fs-caption-1);
+    & h2 { color: var(--deposit-text); font-size: var(--fs-callout); font-weight: 600; }
+  }
+  & > .ui-datatable:has(.h5-record__toggle) {
+    --arrow-inset: min(var(--space-3), var(--report-pad));
+    max-width: none;
+    margin-inline-end: calc(-1 * var(--arrow-inset));
+    & .ant-pagination { margin-inline-end: var(--arrow-inset); }
+    & .h5-record__toggle::after { width: 7px; height: 7px; border-width: 0 1.5px 1.5px 0; }
+  }
+  & .ui-datatable--records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record) {
+    padding: 0 !important;
+    border-color: color-mix(in srgb, var(--funds-muted) 12%, transparent);
+  }
+  & .h5-record > .h5-record__summary:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 63px;
+    gap: var(--space-half) 7px;
+    color: var(--deposit-text);
+    padding-block: var(--space-1-half);
+    & > div { max-width: 100%; align-items: center; }
+    & > div > :is(dt, dd) { font: 400 var(--fs-caption-1)/1.5 var(--font-sans); color: var(--funds-muted); }
+    & > [data-field-key="ledger_type"] dd { font: 520 var(--fs-14)/1.57 var(--font-sans); color: inherit; }
+    & .ui-status-tag {
+      min-height: var(--sz-20);
+      padding-inline: 7px;
+      font: 480 var(--fs-caption-1)/1.5 var(--font-sans);
+      border-radius: var(--radius-2xs);
+    }
+
+    /* 只在两行均有可见字段时换行。长名称、长金额可继续自然换行。 */
+    &:has(> :is([data-field-key="ledger_type"], [data-field-key="status"], [data-field-key="remaining"])):has(
+      > :is([data-field-key="counterparty"], [data-field-key="customer"], [data-field-key="paid_amount"])
+    )::after {
+      content: "";
+      flex-basis: 100%;
+      order: 1;
+    }
+    & > :is([data-field-key="counterparty"], [data-field-key="customer"], [data-field-key="paid_amount"]) { order: 2; }
+    & > :is([data-field-key="counterparty"], [data-field-key="customer"]) {
+      flex-wrap: nowrap;
+      align-items: baseline;
+      & dt { flex-shrink: 0; }
+    }
+    & > [data-field-key="counterparty"] + [data-field-key="customer"]::before { content: "·"; margin-inline-end: 3px; color: var(--funds-muted); }
+    & > :is([data-field-key="paid_amount"], [data-field-key="remaining"]) {
+      margin-inline-start: auto;
+      align-items: baseline;
+      justify-content: flex-end;
+      & dd { line-height: 1; text-align: end; }
+    }
+    & > [data-field-key="paid_amount"] .ui-money { font-size: var(--fs-caption-1); font-weight: 400; line-height: 1.5; }
+    & > [data-field-key="remaining"] .ui-money {
+      font-size: var(--fs-callout);
+      font-weight: 600;
+      line-height: 1.375;
+      color: var(--deposit-blue);
+    }
+    & > [data-field-key="remaining"] [data-zero] .ui-money { color: var(--funds-muted); font-weight: 450; }
+    @container (width < 310px) {
+      column-gap: var(--space-1);
+      & > [data-field-key="ledger_type"] dd { font-size: var(--fs-footnote); }
+      & .ui-status-tag { padding-inline: var(--space-1); }
+      & > [data-field-key="remaining"] .ui-money { font-size: var(--fs-subheadline); }
+    }
   }
   & .h5-record > .h5-detail-panel.h5-record__fields {
+    margin: 0 var(--arrow-inset, 0px) var(--space-2-half) 0;
+    padding: var(--space-2-half) var(--space-3);
+    background: var(--h5-record-detail-fill, color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container)));
+    border-radius: var(--radius-preview);
+    row-gap: 7px;
+    & > div > :is(dt, dd) { font-size: var(--fs-caption-1) !important; }
+    & .h5-deposit-history { font-size: var(--fs-caption-1); }
     @container (width < 300px) {
       grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
       column-gap: var(--space-1);

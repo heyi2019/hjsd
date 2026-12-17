@@ -12,13 +12,18 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, Validation
 from app.domain.foundation import IdempotencyRecord
+from app.shared.duplicate_payment import check_recent_payment
 
 
 def _payload_digest(key: str, payload: BaseModel) -> str:
     if not re.fullmatch(r"[!-~]{1,128}", key):
         raise Validation("Idempotency-Key 必须为 1 至 128 个可见 ASCII 字符")
+    data = payload.model_dump(mode="json")
+    # 新的并发校验字段未提供时沿用原草稿摘要，历史回执仍可核单。
+    if isinstance(data, dict) and data.get("expected_revision") is None:
+        data.pop("expected_revision", None)
     body = json.dumps(
-        payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        data, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
     )
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
@@ -45,6 +50,7 @@ def reserve_idempotency(
         .returning(IdempotencyRecord)
     ).scalar_one_or_none()
     if inserted is not None:
+        check_recent_payment(db, inserted, payload)
         return inserted, None
     record = db.scalars(
         select(IdempotencyRecord).where(

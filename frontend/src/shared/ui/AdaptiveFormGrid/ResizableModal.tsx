@@ -5,6 +5,7 @@ type ResizeDirection = "n" | "e" | "s" | "w" | "nw" | "ne" | "sw" | "se";
 
 type ResizableModalProps = {
   children: ReactNode;
+  disabled?: boolean;
   /** 根据当前弹窗宽度返回布局标识，例如 single/double/three/four。 */
   getLayout?: (width: number) => string;
   /** 布局标识写入的属性名，默认是 data-modal-layout。 */
@@ -17,6 +18,7 @@ type ResizableModalProps = {
 /** 可拖动、可四边/四角缩放的通用弹窗外壳。 */
 export function ResizableModal({
   children,
+  disabled = false,
   getLayout,
   layoutAttribute = "data-modal-layout",
   h5Breakpoint = 640,
@@ -47,7 +49,7 @@ export function ResizableModal({
   const isH5 = () => window.matchMedia(`(max-width: ${h5Breakpoint}px)`).matches;
 
   const release = useRef<(() => void) | null>(null);
-  useEffect(() => () => release.current?.(), []);
+  useEffect(() => () => release.current?.(), [disabled]);
 
   // 第一次移动立即响应。同帧只保留最后一次后续移动，松手时补齐末次坐标。
   const trackPointer = (id: number, apply: (event: globalThis.PointerEvent) => void) => {
@@ -154,9 +156,9 @@ export function ResizableModal({
   };
 
   return (
-    <div ref={shellRef} className="resizable-modal__drag-shell" onPointerDown={startDrag}>
+    <div ref={shellRef} className={disabled ? undefined : "resizable-modal__drag-shell"} onPointerDown={disabled ? undefined : startDrag}>
       {children}
-      {(["n", "e", "s", "w", "nw", "ne", "sw", "se"] as ResizeDirection[]).map((direction) => (
+      {!disabled && (["n", "e", "s", "w", "nw", "ne", "sw", "se"] as ResizeDirection[]).map((direction) => (
         <span
           key={direction}
           aria-hidden="true"

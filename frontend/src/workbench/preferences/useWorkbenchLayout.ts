@@ -25,13 +25,13 @@ export function useWorkbenchLayout(dataOwnerKey: string, mobile: boolean) {
     removeLegacySchedule("workbench.layout.v1.mobile." + dataOwnerKey);
     removeLegacySchedule("workbench.layout.v1.desktop." + dataOwnerKey);
   }, [dataOwnerKey]);
-  const [saved, setSaved] = useState(() => ({ key: layoutKey, layout: readWorkbenchLayout(layoutKey) }));
+  const [saved, setSaved] = useState(() => ({ key: layoutKey, layout: readWorkbenchLayout(layoutKey, mobile) }));
   useEffect(() => layoutChanges.subscribe(() => {
-    setSaved({ key: layoutKey, layout: readWorkbenchLayout(layoutKey) });
-  }), [layoutKey]);
-  const layout = saved.key === layoutKey ? saved.layout : readWorkbenchLayout(layoutKey);
+    setSaved({ key: layoutKey, layout: readWorkbenchLayout(layoutKey, mobile) });
+  }), [layoutKey, mobile]);
+  const layout = saved.key === layoutKey ? saved.layout : readWorkbenchLayout(layoutKey, mobile);
   const saveLayout = (next: WorkbenchLayout) => {
-    localStorage.setItem(layoutKey, JSON.stringify(next));
+    localStorage.setItem(layoutKey, JSON.stringify(mobile ? { ...next, financeShortcutsConfigured: true } : next));
     layoutChanges.notify();
   };
   return { layoutKey, layout, saveLayout };

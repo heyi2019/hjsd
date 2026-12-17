@@ -4,6 +4,13 @@
 :root[data-h5-period] :is(.order-cancellation-modal, .inventory-void-modal).business-registration-modal {
   & .business-registration-section { padding: var(--space-3); }
   & .business-registration-form > .ant-typography { margin-block-end: 0; }
+  @container (max-width: 300px) {
+    & .business-registration-section { padding-inline: var(--space-1); }
+    /* 放大后退款标签会换行，按输入框居中，避免把说明文字算进控件高度。 */
+    & .ant-form-item:has(.ant-form-item-extra) > .ant-form-item-row > .ant-form-item-label {
+      height: var(--ui-control-height);
+    }
+  }
   @container (max-width: 520px) {
     @supports (grid-template-columns: subgrid) {
       & .business-registration-section__fields:has(.inventory-void-fields),
@@ -25,6 +32,17 @@
 }
 
 .h5-action-card .inventory-rebate-details { margin-block-start: var(--space-3); }
+
+/* 已上架记录可在表格内横滚，避免表格最小宽度撑大整个寄售表单。 */
+:root[data-h5-period] .consignment-compact-form > section {
+  min-width: 0;
+}
+:root[data-h5-period] .inventory-consignment-records-table:has(.ant-form-item) {
+  & :is(.ant-table-content, .ant-table-body) { overflow-x: auto !important; }
+  & .ant-table-content > table { table-layout: auto !important; }
+  & .ant-form-item { min-width: var(--col-w-120); }
+  & .ant-form-item:has(.ant-picker) { min-width: var(--col-w-200); }
+}
 
 @media (max-width: 640px) {
   :root[data-h5-period] .inventory-account-summary {

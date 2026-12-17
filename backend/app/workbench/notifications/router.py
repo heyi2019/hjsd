@@ -10,11 +10,9 @@ from app.core.database import get_db
 from app.core.errors import PermissionDenied
 from app.core.security import (
     CurrentUser,
-    PERM_FINANCE_READ,
-    PERM_ORDER_CREATE,
+    PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT,
 )
 from app.settings.auth.session import (
-    get_current_user,
     require_permissions,
 )
 from app.domain.notifications import Notification
@@ -35,7 +33,7 @@ router = APIRouter(tags=["SYS-01-04 系统通知"])
 @router.post("/notifications/sync-reminders")
 def sync_reminders(
     db: Session = Depends(get_db),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
 ) -> dict[str, int]:
     created = sync_inventory_notifications_for_user(db, user)
     created += sync_overdue_installment_notifications_for_user(db, user)
@@ -47,7 +45,7 @@ def sync_reminders(
 def pending_profit_order(
     notification_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db),
-    user: CurrentUser = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False),
+    user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT),
 ) -> schemas.PendingProfitOrderOut:
     if not user.can_view_order_allocation():
         raise PermissionDenied("当前角色无权查看订单分润")
@@ -80,7 +78,7 @@ def pending_profit_order(
 def profit_notification_details(
     ids: list[int] = Query(..., max_length=10),
     db: Session = Depends(get_db),
-    user: CurrentUser = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False),
+    user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT),
 ) -> list[schemas.ProfitNotificationDetailOut]:
     # 个人分润通知保留，未获订单分润查看权限时不返回整单的成本或利润。
     if not user.can_view_order_allocation():
@@ -98,7 +96,7 @@ def notification_inbox(
     cursor: str | None = Query(default=None, max_length=1024),
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
 ) -> schemas.NotificationInboxOut:
     items, next_cursor = query.inbox_page(db, recipient_user_id=user.id, category=category, cursor=cursor, limit=limit, user=user)
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
@@ -113,7 +111,7 @@ def notification_inbox(
 def mark_notifications_read(
     payload: schemas.NotificationReadRequest,
     db: Session = Depends(get_db),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
 ) -> schemas.NotificationReadOut:
     # 同一接收人的并发已读操作按事务排序，保证返回的位置包含先提交的消息。
     db.scalar(select(User.id).where(User.id == user.id).with_for_update())

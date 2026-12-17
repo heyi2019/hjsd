@@ -1,10 +1,9 @@
 import { AuditOutlined, CheckCircleOutlined, MinusCircleOutlined, SafetyCertificateOutlined, SwapOutlined, UnlockOutlined, WalletOutlined } from "@ant-design/icons";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { countCustomFields } from "@/shared/lib/formExtra";
-import { Button, type FormInstance } from "antd";
+import type { FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
-import { BusinessRegistrationModal, BusinessRegistrationGroup, BusinessRegistrationSection, InlineError, PermissionButton } from "../../shared/ui";
+import { CompactActions, BusinessRegistrationModal, BusinessRegistrationGroup, BusinessRegistrationSection, InlineError, PermissionButton } from "../../shared/ui";
 import type { NormalizedError } from "../../shared/api/client";
 import type { Permission } from "../../shared/state/session";
 import type { EmployeeOption } from "../../shared/api/types/org";
@@ -82,14 +81,13 @@ export function FundsActionModal({
   accounts,
   compactActions = false,
 }: FundsActionModalProps) {
-  const mobile = useH5Viewport();
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const submitButton = <PermissionButton
-    permission={permission} type="primary" danger={danger} htmlType="submit" form={mobile ? undefined : formId}
+    permission={permission} type="primary" danger={danger} htmlType="submit" form={formId}
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
@@ -98,7 +96,9 @@ export function FundsActionModal({
       closable={!write.pending} maskClosable={!write.pending}
       cancelButtonProps={{ disabled: write.pending }}
       onCancel={() => { if (!write.isPending()) onCancel(); }}
-      footer={!mobile && fieldConfig.ready ? submitButton : null}
+      footer={fieldConfig.ready ? submitButton : null}
+      h5FooterAction={fieldConfig.ready && compactActions
+        ? <CompactActions divider={false} cancelDisabled={write.pending}>{submitButton}</CompactActions> : undefined}
       formProps={{
         id: formId,
         name: formId,
@@ -135,10 +135,6 @@ export function FundsActionModal({
       </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
       <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
-      {mobile && (compactActions ? <div className="funds-modal-actions--compact">
-        <Button disabled={write.pending} onClick={() => { if (!write.isPending()) onCancel(); }}>取消</Button>
-        {submitButton}
-      </div> : submitButton)}
     </BusinessRegistrationModal>
   );
 }

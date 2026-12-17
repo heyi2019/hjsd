@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, captureApiSession, normalizeError } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 
@@ -49,6 +49,7 @@ export interface ImportPreview {
   editable_events?: EditableEvent[];
   editable_details?: EditableDetail[];
   choices?: Record<string, string[]>;
+  revision?: string;
   numbering_token?: string | null;
   rows: ImportRow[];
   available_sections: Record<string, number>;
@@ -115,6 +116,19 @@ export const orderImportApi = {
   },
   preview: (file: File | string, existing: ExistingOrderAction, sections: ImportSection[], edits: ImportEdits = {}, mapping?: string, poolId?: number) =>
     api.post<ImportPreview>("/order-imports/preview", importForm(file, existing, sections, edits, undefined, mapping, poolId), { readOnlyPost: true } as CacheAwareRequestConfig).then((response) => response.data),
-  execute: (file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null, edits: ImportEdits = {}, mapping?: string, poolId?: number) =>
-    api.post<ImportResult>("/order-imports/execute", importForm(file, existing, sections, edits, numberingToken ?? null, mapping, poolId), { timeout: 120_000 }).then((response) => response.data),
+  execute: async (file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null, edits: ImportEdits = {}, mapping?: string, poolId?: number, revision?: string, key?: string) => {
+    const form = importForm(file, existing, sections, edits, numberingToken ?? null, mapping, poolId);
+    if (revision) form.append("expected_revision", revision);
+    const config = { timeout: 120_000, headers: key ? { "Idempotency-Key": key } : undefined };
+    const sameSession = captureApiSession();
+    try {
+      return (await api.post<ImportResult>("/order-imports/execute", form, config)).data;
+    } catch (error) {
+      if (!key || !sameSession() || normalizeError(error).code !== "WRITE_RESULT_UNKNOWN") throw error;
+      const result = await api.post<ImportResult | null>("/order-imports/execute/confirmation", form,
+        { ...config, readOnlyPost: true } as CacheAwareRequestConfig).catch(() => null);
+      if (!sameSession() || !result?.data?.batch_id) throw error;
+      return result.data;
+    }
+  },
 };

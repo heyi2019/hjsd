@@ -487,3 +487,27 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE "{database}"'))
         admin.dispose()
+
+
+def test_waiting_installment_action_rechecks_handover_after_order_lock(seeded_db):
+    from app.business.installments._shared import get_installment
+    from app.core.errors import NotFound
+    from app.core.security import CurrentUser
+
+    day = date(2026, 11, 1)
+    order = create_order(seeded_db, order_type="TH", trade_date=day, actor="pytest", owner_id=2)
+    contract = create_installment(seeded_db, order_id=order.id, contract_type="PICKUP_SALE", principal="100",
+                                  down_payment="0", periods=1, per_period="100", first_due_on=day, actor="pytest")
+    viewer = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"], owner_scope="SELF")
+    connection = seeded_db.connection()
+
+    def handover(conn, _cursor, statement, _params, _ctx, _many):
+        if _locks_order(statement):
+            conn.execute(text("UPDATE orders SET owner_id = 3 WHERE id = :id"), {"id": order.id})
+
+    event.listen(connection, "before_cursor_execute", handover)
+    try:
+        with pytest.raises(NotFound):
+            get_installment(seeded_db, contract.id, viewer, for_update=True)
+    finally:
+        event.remove(connection, "before_cursor_execute", handover)

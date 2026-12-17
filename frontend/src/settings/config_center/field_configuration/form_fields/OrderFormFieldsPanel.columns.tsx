@@ -147,7 +147,7 @@ export function buildOrderFormFieldColumns(params: {
               danger={row.is_active}
               onConfirm={async () => {
                 if (!isRowsReady()) return;
-                await orderFormFieldsApi.setActive(row.id, !row.is_active);
+                await orderFormFieldsApi.setActive(row.id, !row.is_active, row.revision);
                 await load(activeType);
               }}
             >
@@ -165,7 +165,7 @@ export function buildOrderFormFieldColumns(params: {
                     okText="确认删除"
                     onConfirm={async () => {
                       if (!isRowsReady()) return;
-                      await orderFormFieldsApi.remove(row.id);
+                      await orderFormFieldsApi.remove(row.id, row.revision);
                       appMessage.success("字段已删除");
                       await load(activeType);
                     }}

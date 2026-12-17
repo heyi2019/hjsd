@@ -15,6 +15,7 @@ def test_contract_inbox_honors_scope_and_read_order(seeded_db, seeded_client):
     assert account is not None
     account.role = "OPERATOR"
     account.owner_scope = "SELF"
+    seeded_db.flush()  # 建单会加锁重读负责人，先保存测试账号的范围。
 
     def schedule(owner: int, suffix: str):
         order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=owner,
@@ -45,6 +46,8 @@ def test_contract_inbox_honors_scope_and_read_order(seeded_db, seeded_client):
     user = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"], owner_scope="SELF")
     auth = {"Authorization": f"Bearer {build_access_token(user)}"}
 
+    identity = seeded_client.get("/api/auth/me", headers=auth).json()
+    assert (identity["role"], identity["owner_scope"]) == ("OPERATOR", "SELF")
     response = seeded_client.get("/api/notifications/inbox", params={"category": "contract", "limit": 1}, headers=auth)
     assert response.status_code == 200, response.text
     assert [item["id"] for item in response.json()["items"]] == [newer.id]

@@ -1,6 +1,7 @@
 import { connectionFailed, connectionFailureKind, isTransientGateway } from "../reload/recoveryPolicy";
 import axios, { type AxiosResponse } from "axios";
 import { installGetCache, type CacheAwareRequestConfig } from "./getCache";
+import { confirmDuplicatePayment, finishWrite, prepareWrite, type DraftRequest } from "./writeDraft";
 import { trackPageLoadRequest } from "../lib/pageLoadTiming";
 
 /** 后端基址：本地联调 8123（8000 被 Docker 占用）；后端绑 0.0.0.0，局域网可直连。 */
@@ -28,6 +29,7 @@ api.interceptors.request.use((config) => {
     if (token) config.headers.Authorization = `Bearer ${token}`;
     else config.headers["X-Dev-User"] = currentDevUser();
   }
+  prepareWrite(config, captureApiSession());
   return config;
 });
 
@@ -165,6 +167,7 @@ api.interceptors.response.use(
     const config = response.config as CacheAwareRequestConfig;
     const method = config?.method?.toUpperCase() ?? "GET";
     const isRead = method === "GET" || (method === "POST" && config.readOnlyPost);
+    if (!config?.readOnlyPost || response.data) finishWrite(response.config);
     if (!isRead && response.status >= 200 && response.status < 300) {
       clearApiCache();
     }
@@ -172,6 +175,25 @@ api.interceptors.response.use(
   },
   async (error) => {
     const data = axios.isAxiosError(error) ? error.response?.data : null;
+    const request = axios.isAxiosError(error) ? error.config as DraftRequest | undefined : undefined;
+    if (request?.draftSlot && request.draftSession?.() && error.response?.status === 409) {
+      if (data?.code === "TRANSACTION_ROLLED_BACK" && !request.retryAfterRollback
+          && !request.url?.startsWith("/wechat/") && !request.url?.startsWith("/artwork/")) {
+        return api.request({ ...request, retryAfterRollback: true } as DraftRequest);
+      }
+      if (data?.code === "POSSIBLE_DUPLICATE" && typeof data.details?.confirmation === "string"
+          && !request.headers.has("X-Duplicate-Confirmation")) {
+        if (await confirmDuplicatePayment(data.message) && request.draftSession()) {
+          request.headers.set("X-Duplicate-Confirmation", data.details.confirmation);
+          return api.request(request);
+        }
+      }
+    }
+    // 已记录失败的模型请求有明确终态。断连及无业务码的网关错误仍须保留草稿。
+    const analysisFailed = error.response?.status === 502 && data?.code === "WECHAT_ANALYSIS_FAILED";
+    if (request && (error.response?.status < 500 || analysisFailed) && !request.url?.endsWith("/confirmation")) {
+      finishWrite(request);
+    }
     if (data instanceof Blob && data.type.toLowerCase().includes("json")) {
       try {
         const text = await new Promise<string>((resolve, reject) => {
@@ -255,7 +277,10 @@ export function normalizeError(error: unknown): NormalizedError {
     }
 
     // 已知的服务依赖错误有明确业务提示；未知 5xx 仍用兜底，避免暴露堆栈。
-    if (error.response?.status === 503 && data?.code === "RATE_LIMIT_STORE_UNAVAILABLE" && data.message) {
+    if (data?.message && (
+      (error.response?.status === 503 && data.code === "RATE_LIMIT_STORE_UNAVAILABLE") ||
+      (error.response?.status === 502 && data.code === "WECHAT_ANALYSIS_FAILED")
+    )) {
       return { message: data.message, code: data.code };
     }
     if (error.response && error.response.status >= 500) {

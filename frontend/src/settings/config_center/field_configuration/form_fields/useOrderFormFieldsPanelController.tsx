@@ -49,6 +49,7 @@ export function useOrderFormFieldsPanelController({
   const rowsReadyRef = useRef(false);
   const rowsReady = !rowsLoading && !rowsError;
   const { gameTypeNames, games, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames } = useFieldReferenceNames();
+  const [editingRevision, setEditingRevision] = useState<string>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [sectionFilter, setSectionFilter] = useState<string>("ALL");
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
@@ -189,13 +190,14 @@ export function useOrderFormFieldsPanelController({
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 
   const { submit, addPreset, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
-    scope: activeType, editingId, form, needsOptions, managedOptionField, load, setError,
+    scope: activeType, editingId, editingRevision, form, needsOptions, managedOptionField, load, setError,
     onSaved: () => { if (!mobile) setCreateOpen(false); setEditingId(null); form.resetFields(); },
   });
 
   const startEditing = (row: OrderFormField) => {
     invalidateEditor();
     if (!mobile) setCreateOpen(false);
+    setEditingRevision(row.revision);
     setEditingId(row.id);
     form.setFieldsValue({
       label: row.label,
@@ -255,7 +257,7 @@ export function useOrderFormFieldsPanelController({
 
   return {
     createOpen, setCreateOpen, triggerId,
-    addPreset, configuredKeys: new Set(rows.map(row => row.field_key)),
+    rows, addPreset, configuredKeys: new Set(rows.map(row => row.field_key)),
     layoutEnabled, layoutDraft, setLayoutDraft,
     groupedScopeOptions,
     activeType,

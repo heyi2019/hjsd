@@ -75,12 +75,14 @@ def test_new_unlisting_requires_valid_active_listing_and_stores_event_id(seeded_
     account = create_account(seeded_db, game_account="select-active-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
-    def submit(extra):
-        return seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [], "new_events": [{"operation_type": "UNLIST", "occurred_at": "2026-10-02T11:00:00", "form_extra": extra}]})
+    def submit(extra, key=None):
+        auth = {**headers, "Idempotency-Key": key} if key else headers
+        return seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=auth, json={"events": [], "new_events": [{"operation_type": "UNLIST", "occurred_at": "2026-10-02T11:00:00", "form_extra": extra}]})
     assert submit({"platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"]}).status_code == 422
     assert submit({"platform_unlist_scope": "PLATFORM", "consignment_event_id": listing.id, "consignment_platforms": ["平台乙"]}).status_code == 422
     valid = {"platform_unlist_scope": "PLATFORM", "consignment_event_id": listing.id, "consignment_platforms": ["平台甲"]}
-    assert submit(valid).status_code == 200
+    assert submit(valid, "same-event").status_code == 200
+    assert submit(valid, "same-event").status_code == 200
     assert submit(valid).status_code == 422
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     assert sum((e.form_extra or {}).get("operation_type") == "UNLIST" for e in events) == 1

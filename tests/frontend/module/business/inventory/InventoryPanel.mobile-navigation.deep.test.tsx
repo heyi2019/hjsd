@@ -119,7 +119,9 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     renderInventory("employee", { initialAgeGtDays: 7 });
 
     fireEvent.change(screen.getByRole("searchbox", { name: "搜索库存账号" }), { target: { value: "acc" } });
-    await waitFor(() => expect(ledger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, keyword: "acc", offset: 0 })));
+    await waitFor(() => expect(ledger).toHaveBeenLastCalledWith(
+      expect.objectContaining({ age_gt_days: 7, keyword: "acc", offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    ));
     const next = document.querySelector(".ant-pagination-next");
     expect(next).not.toBeNull();
     await ui.click(next!);
@@ -131,7 +133,9 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(await screen.findByRole("button", { name: /KU_00002.*HS0022/ })).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "搜索库存账号" })).toHaveValue("acc");
     expect(screen.getByRole("button", { name: "筛选 · 1" })).toBeVisible();
-    expect(ledger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, keyword: "acc", offset: 10 }));
+    expect(ledger).toHaveBeenLastCalledWith(
+      expect.objectContaining({ age_gt_days: 7, keyword: "acc", offset: 10 }), expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 
   it("手机库存售出后按当前浏览位置返回列表或继续查看订单", () => {
@@ -202,8 +206,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
       { user: "operator" },
     );
     await screen.findByRole("heading", { name: "库存详情" });
+    expect(screen.getByLabelText("正在加载库存详情")).toBeVisible();
     await act(async () => finish(execution));
     expect(screen.getByText("未找到这条库存")).toBeVisible();
+    expect(screen.queryByLabelText("正在加载库存详情")).toBeNull();
     expect(screen.queryByRole("button", { name: "操作" })).toBeNull();
   });
 
@@ -226,7 +232,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     fireEvent.change(search, { target: { value: "查无此号" } });
     await waitFor(() => expect(ledger).toHaveBeenLastCalledWith(expect.objectContaining({
       age_gt_days: 30, keyword: "查无此号", sort_desc: false,
-    })));
+    }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(await screen.findByText("没有符合条件的库存")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "清空查询条件" }));
 

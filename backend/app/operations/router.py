@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,10 +14,12 @@ from app.core.schemas import PageOut
 from app.core.errors import NotFound, PermissionDenied
 from app.shared.audit import record_audit
 from app.core.security import (
+    PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT,
     PERM_REPORT_EXPORT,
     PERM_REPORT_READ,
     PERM_ORDER_CREATE,
     PERM_FINANCE_READ,
+    PERM_FINANCE_OVERVIEW_READ,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -48,13 +51,22 @@ from app.operations.schemas import (
     OrderProfitOut,
 )
 
-router = APIRouter(tags=["reporting"])
+
+def _report_snapshot(db: Annotated[Session, Depends(get_db)]) -> None:
+    """鉴权及报表各次读取共用同一事务快照，保留导出审计写入。"""
+    bind = db.get_bind()
+    # 调用方已经启动外部事务时沿用其隔离级别，禁止中途修改。
+    if not db.in_transaction() and not (isinstance(bind, Connection) and bind.in_transaction()):
+        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+
+
+router = APIRouter(tags=["reporting"], dependencies=[Depends(_report_snapshot)])
 read_access = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ)
 export_access = require_permissions(PERM_REPORT_READ, PERM_REPORT_EXPORT)
 
 
 @router.get("/finance/overview", response_model=FinanceOverviewOut)
-def finance_overview(db: Annotated[Session, Depends(get_db)], user: CurrentUser = require_permissions(PERM_FINANCE_READ)):
+def finance_overview(db: Annotated[Session, Depends(get_db)], user: CurrentUser = require_permissions(PERM_FINANCE_OVERVIEW_READ)):
     """按用户可见账户和库存汇总资金总额。"""
     return finance_overview_summary(db, user=user)
 
@@ -98,6 +110,8 @@ def commission(
 ) -> CommissionOut:
     """分润对账：默认按权限范围汇总；全量数据范围用户可显式查看全员并按人员筛选。"""
     if notification_id is not None:
+        if not user.has(PERM_NOTIFICATION_READ) or not user.has(PERM_NOTIFICATION_PROFIT):
+            raise PermissionDenied("当前角色无权查看分润通知")
         if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ, PERM_REPORT_READ)):
             raise PermissionDenied("当前角色无权查看分润通知")
         stmt = select(Order.id).join(

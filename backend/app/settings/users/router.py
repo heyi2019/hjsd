@@ -4,14 +4,19 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import PermissionDenied
-from app.core.security import PERM_ORDER_CREATE, PERM_REPORT_READ, CurrentUser
+from app.core.security import (
+    PERM_LEAD_CREATE, PERM_LEAD_UPDATE, PERM_LEAD_CLOSE, PERM_LEAD_CONVERT,
+    PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE, PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE,
+    PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS, PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST,
+    PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST, PERM_ORDER_CREATE, PERM_REPORT_READ, PERM_USER_UPDATE, PERM_USER_RESET_PASSWORD, CurrentUser,
+)
 from app.domain.users import User
 from app.settings.auth import credentials
 from app.settings.auth.account_output import public_user
 from app.settings.auth.schemas import OkOut, PublicUserOut
 from app.settings.auth.session import get_current_user
 from app.settings.users import users as user_writes
-from app.settings.users._validation import _admin
+from app.settings.users._validation import can_change_status, check_account_creation, delegated_user_access
 from app.settings.users.schemas import EmployeeOption, PasswordResetRequest, UserCreate, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -19,22 +24,48 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("", response_model=list[PublicUserOut])
 def list_users(actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> list[PublicUserOut]:
-    _admin(actor)
-    return [public_user(item) for item in db.scalars(select(User).order_by(User.id)).all()]
+    if not actor.is_admin and not actor.has_any((PERM_USER_UPDATE, PERM_USER_RESET_PASSWORD, "user.manage", "user.status")):
+        raise PermissionDenied("当前角色无权管理用户")
+    users = db.scalars(select(User).order_by(User.id)).all()
+    if actor.is_admin:
+        return [public_user(item) for item in users]
+    result = []
+    for item in users:
+        edit, reset = delegated_user_access(db, actor, item)
+        status = can_change_status(db, actor, item)
+        if edit or reset or status:
+            result.append({**_delegated_output(item, reset), "can_change_status": status})
+    return result
+
+
+def _delegated_output(item: User, reset: bool) -> dict:
+    return {"revision": public_user(item)["revision"], "id": item.id, "username": item.username, "display_name": item.display_name,
+            "role": item.role, "is_active": item.is_active, "can_reset_password": reset}
+
+
+def _check_delegated_write(db: Session, actor: CurrentUser, user_id: int, *, reset: bool) -> bool:
+    target = db.get(User, user_id, with_for_update=True, populate_existing=True)
+    edit, can_reset = delegated_user_access(db, actor, target) if target else (False, False)
+    if not (can_reset if reset else edit):
+        raise PermissionDenied("当前角色无权操作该用户")
+    return can_reset
 
 
 @router.get("/options", response_model=list[EmployeeOption])
 def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> list[EmployeeOption]:
-    """建单交付操作人选择器：允许可建单员工读取在职员工花名册。"""
-    if not actor.has(PERM_ORDER_CREATE) and not actor.has(PERM_REPORT_READ):
-        raise PermissionDenied("无权选择交付操作人")
+    """只提供业务、资金、报表或需求经办所需的在职员工选项。"""
+    if not (actor.has(PERM_PAYROLL_READ) and actor.has(PERM_PAYROLL_READ_ALL)) and not actor.has_any((PERM_ORDER_CREATE, PERM_REPORT_READ, PERM_LEAD_CREATE, PERM_LEAD_UPDATE,
+                          PERM_LEAD_CLOSE, PERM_LEAD_CONVERT, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
+                          PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS,
+                          PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST)):
+        raise PermissionDenied("无权选择操作人")
     return [EmployeeOption.model_validate(item, from_attributes=True) for item in
             db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id))]
 
 
 @router.post("", response_model=PublicUserOut, status_code=201)
 def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PublicUserOut:
-    _admin(actor)
+    check_account_creation(db, actor, payload)
     item = user_writes.create_user(
         db,
         username=payload.username,
@@ -53,19 +84,30 @@ def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_us
 
 @router.patch("/{user_id}", response_model=PublicUserOut)
 def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PublicUserOut:
-    _admin(actor)
+    can_reset = False
+    if not actor.is_admin:
+        if payload.model_fields_set - {"expected_revision"} == {"is_active"}:
+            target = db.get(User, user_id, with_for_update=True, populate_existing=True)
+            if not target or not can_change_status(db, actor, target):
+                raise PermissionDenied("没有启停该账号的权限")
+        elif payload.model_fields_set - {"expected_revision"} != {"display_name"}:
+            raise PermissionDenied("授权编辑仅允许修改显示名称")
+        else:
+            can_reset = _check_delegated_write(db, actor, user_id, reset=False)
     item = user_writes.update_user(
         db,
         user_id,
-        changes=payload.model_dump(exclude_unset=True),
+        changes=payload.model_dump(exclude_unset=True, exclude={"expected_revision"}),
+        expected_revision=payload.expected_revision,
         actor=actor.username,
     )
-    return public_user(item)
+    return public_user(item) if actor.is_admin else _delegated_output(item, can_reset)
 
 
 @router.post("/{user_id}/reset-password", response_model=OkOut)
 def reset_password(user_id: int, payload: PasswordResetRequest, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> OkOut:
-    _admin(actor)
+    if not actor.is_admin:
+        _check_delegated_write(db, actor, user_id, reset=True)
     credentials.reset_password(db, user_id, password=payload.password, actor=actor.username)
     return {"ok": True}
 

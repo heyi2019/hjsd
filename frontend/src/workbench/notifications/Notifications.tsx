@@ -1,6 +1,7 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
-import { List, Modal, Spin, Tabs, Typography } from "antd";
+import { List, Spin, Tabs, Typography } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";
 import { useOptionSet } from "@/shared/lib/optionSets";
 import { useMemo, useState } from "react";
@@ -33,11 +34,11 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       ? item.message.replace(/^(订单 .+? · )([^·]+)( · 成本 )/, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
       : item.message;
   const expanded = !props.mobile || h5Open;
-  const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
+  const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
   const inbox = expanded && (
       <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
-        <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={[{ key: "latest", label: "最新消息" }, { key: "sale", label: "售出消息" }, { key: "inventory", label: "库存消息" }, { key: "contract", label: "合约消息" }, { key: "deposit", label: "押金消息" }]} />
+        <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={categories} />
         <div ref={scrollRef} className="notifications__scroll" onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
         {reminderSyncError && category !== "sale" ? <div><Typography.Text type="warning">提醒同步失败。</Typography.Text> <button type="button" onClick={retryReminders}>重试</button></div> : null}
         {notificationError ? <div><Typography.Text type="warning">{notificationError}</Typography.Text> <button type="button" onClick={() => { if (retryItem) void openNotification(retryItem); else if (notifications.length) void loadMore(); else setReload((n) => n + 1); }}>重试</button></div> : null}
@@ -92,11 +93,11 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         onClose={() => setSelected(null)}
         onPartyNavigate={props.onPartyNavigate ? (path) => { setSelected(null); props.onPartyNavigate?.(path); } : undefined}
       />}
-      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open wrapClassName={props.mobile ? undefined : "desktop-notification-detail"} title={<OverlayTitle icon={<BellOutlined />}>{selected.title}</OverlayTitle>} onCancel={() => setSelected(null)} footer={null}>
+      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <FeatureModal presentation="detail" open wrapClassName={props.mobile ? undefined : "desktop-notification-detail"} title={<OverlayTitle icon={<BellOutlined />}>{selected.title}</OverlayTitle>} onCancel={() => setSelected(null)} footer={null}>
         {!props.mobile && <div className="notification-meta">通知时间 {formatDateTimeMinute(selected.created_at)}</div>}
         {displayMessage(selected)}
         {historicalReminder(selected.notification_type) && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}
-      </Modal>}
+      </FeatureModal>}
     </section>
   );
 }

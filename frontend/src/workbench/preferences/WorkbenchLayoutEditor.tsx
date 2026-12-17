@@ -5,7 +5,7 @@ import { Alert, Checkbox, Drawer, Space, Typography } from "antd";
 import { ShortcutIcon } from "../quick-access/ShortcutIcon";
 import { useState, type ReactNode } from "react";
 import { useSession } from "../../shared/state/session";
-import { defaultLayout, orderedMetrics, shortcutGroups, type WorkbenchLayout } from "./workbenchLayout";
+import { defaultLayout, defaultMobileLayout, orderedMetrics, shortcutGroups, type WorkbenchLayout } from "./workbenchLayout";
 import "./WorkbenchLayoutEditor.css";
 
 export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
@@ -16,7 +16,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
   const [error, setError] = useState("");
   const current = draft ?? layout;
   const metrics = orderedMetrics(current, mobile, can("report.read"));
-  const groups = shortcutGroups(can, mobile);
+  const groups = shortcutGroups(can);
   const visibleCount = (items: { id: string }[]) => items.filter(item => !current.hidden.includes(item.id)).length;
   const shortcuts = groups.flatMap(group => group.items);
   const move = (index: number, delta: -1 | 1) => {
@@ -45,7 +45,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
     <Drawer title={<OverlayTitle icon={<SettingOutlined />}>自定义工作台</OverlayTitle>} rootClassName={mobile ? undefined : "desktop-layout-editor"}
       width={mobile ? undefined : 480} open={!!draft} onClose={() => setDraft(null)} destroyOnClose
       footer={<div className="workbench-layout-line">
-        <button type="button" className="workbench-layout-button" onClick={() => setDraft(defaultLayout)}>恢复默认</button>
+        <button type="button" className="workbench-layout-button" onClick={() => setDraft(mobile ? defaultMobileLayout : defaultLayout)}>恢复默认</button>
         <Space>
           <button type="button" className="workbench-layout-button" onClick={() => setDraft(null)}>取消</button>
           <button type="button" className="workbench-layout-button workbench-layout-save" onClick={save}>保存布局</button>

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from app.core.database import get_db
-from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
+from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.business.shared.order_detail.funding_access import can_change_funding
 from app.core.security import (
     PERM_ORDER_UPDATE,
@@ -100,6 +100,8 @@ def update_installment_operation_operators(
     )
     if existing is None:
         raise NotFound("业务动作操作人记录不存在")
+    if payload.expected_operator_user_ids is not None and list(existing.operator_user_ids) != payload.expected_operator_user_ids:
+        raise Conflict("动作操作人已变化，请刷新后核对", code=ErrorCode.VERSION_CONFLICT)
     flow = _operation_flow(db, item, operation_key, user)
     snapshot = {"order_id": item.order_id, "inst_no": item.inst_no, "operation_key": operation_key,
                 "occurred_at": existing.occurred_at.isoformat()}

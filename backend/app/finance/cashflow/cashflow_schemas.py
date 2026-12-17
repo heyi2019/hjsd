@@ -3,12 +3,18 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import computed_field, BaseModel, Field
+from app.finance.write_revisions import studio_revision
 from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CashflowLedgerType
 
 
 class CashflowOut(BaseModel):
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def revision(self) -> str:
+        return studio_revision(self)
+
     id: int
     flow_no: str
     pool_id: int
@@ -86,6 +92,7 @@ class CashflowCreate(RequestModel):
 
 class CashflowUpdate(RequestModel):
     """工作室手工收支直接编辑，不进入审批态。"""
+    expected_revision: str | None = None
 
     pool_id: DatabaseId
     occurred_on: date

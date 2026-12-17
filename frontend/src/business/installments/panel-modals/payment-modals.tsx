@@ -80,7 +80,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : "剩余应收将逐期记入本次选择的账户。"}
+          {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : <>本次收款金额 ¥<MoneyText value={settleTarget?.remaining_receivable ?? "0.00"} />，逐期记入所选账户。</>}
         </Typography.Paragraph>
       }
       testIdSuffix="installment-settle"

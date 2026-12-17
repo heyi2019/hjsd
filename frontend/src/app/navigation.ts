@@ -9,7 +9,19 @@ function page<Key extends string>(key: Key, label: string, requiredPermission?: 
 const workbench = page("workbench", "工作台");
 const business = page("business", "业务中心");
 const customers = page("customers", "客户中心");
-const funds = page("funds", "资金中心", "finance.read");
+const funds = page("funds", "资金中心");
+
+/** 资金明细和押金也供业务页面引用，保留员工原有的资金中心入口边界。 */
+export function visibleFundsTabs(can: (code: string) => boolean) {
+  const tabs: string[] = [];
+  if (can("finance.overview.read")) tabs.push("overview");
+  if (can("finance.center") && (can("cashflow.read") || can("cashflow.read.studio"))) tabs.push("cashflows");
+  if (can("studio.read")) tabs.push("studio-operations");
+  if (can("payroll.read")) tabs.push("payroll");
+  if (can("finance.center") && (can("deposit.read") || can("deposit.read.studio"))) tabs.push("deposits");
+  if (can("reconciliation.read")) tabs.push("reconciliations");
+  return tabs;
+}
 const operations = page("operations", "经营中心", "report.read");
 const settings = page("settings", "设置");
 const me = page("me", "我的");

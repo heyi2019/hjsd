@@ -171,6 +171,7 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
     account = seeded_db.get(User, 2)
     account.role = "OPERATOR"
     account.owner_scope = "SELF"
+    seeded_db.flush()  # 建单会加锁重读负责人，先保存测试账号的范围。
     visible = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=2, account_snapshot={"game_account": "visible-aging"})
     hidden = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
     pending = _make_unread(seeded_db, recipient_user_id=2, notification_type="PROFIT_PENDING", entity_type="order", entity_id=visible.order_no)

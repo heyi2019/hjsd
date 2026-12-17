@@ -1,6 +1,6 @@
 """订单日期联动与明细编辑共用的资金权限判定。"""
 from app.core.security import (
-    CurrentUser, PERM_DEPOSIT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_FINANCE_READ,
+    CurrentUser, PERM_DEPOSIT_UPDATE, PERM_FINANCE_ORDER_EVENT_POST, PERM_FINANCE_READ,
     PERM_ORDER_EVENT_POST,
 )
 
@@ -11,7 +11,7 @@ def can_change_funding(user: CurrentUser, source: str, pool_id: int | None, cate
     if source in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(category):
         return False
     if source == "DEPOSIT":
-        return user.has(PERM_DEPOSIT_POST)
+        return user.has(PERM_DEPOSIT_UPDATE)
     if source == "INSTALLMENT":
         return user.has_any((PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST))
     if source == "MANUAL" and not user.has(PERM_FINANCE_READ):

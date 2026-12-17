@@ -19,7 +19,7 @@
   }
 
   /* 标准业务弹窗和订单详情共用全屏外壳。紧凑表单保留居中布局。 */
-  & .ant-modal-wrap:is(.adaptive-business-modal:not(.compact-form-modal), .h5-order-detail) {
+  & .ant-modal-wrap:is(.adaptive-business-modal:not(.compact-form-modal), .h5-order-detail, .h5-modal-feature) {
     top: var(--h5-modal-top, 0px);
 
     & .ant-modal {

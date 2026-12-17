@@ -1,0 +1,60 @@
+:root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.business-registration-modal.h5-modal-sheet {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  height: var(--h5-modal-height, 100dvh);
+  bottom: auto;
+  & .ant-modal, & .ant-modal-content {
+    height: auto;
+    min-height: 0;
+    max-height: calc(var(--h5-modal-height, 100dvh) - var(--space-4));
+  }
+  & .ant-modal-content { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  & .ant-modal-body { overflow-y: auto; }
+}
+
+:root[data-h5-period] .adaptive-business-modal:is(.h5-modal-full, .h5-modal-sheet) {
+  &.h5-modal-columns-1 { --h5-column-limit: 1; }
+  &.h5-modal-columns-2 { --h5-column-limit: 2; }
+  & .ant-modal-content, & .ant-modal-body { container-type: inline-size; }
+  &:is(.h5-modal-columns-1, .h5-modal-columns-2) :is(.business-registration-section__fields,
+    .business-registration-group__fields, .adaptive-form-grid, .custom-field-section) {
+    /* 窄容器沿用 H5FormFields 的标签子网格，超过 520px 才允许双列。 */
+    @container (width > 520px) {
+      --custom-columns: var(--h5-column-limit);
+      grid-template-columns: repeat(var(--custom-columns), minmax(0, 1fr));
+    }
+  }
+}
+
+/* 触屏横置时宽度可以超过 640px，沿用与竖屏相同的表单行。 */
+:where(:root[data-h5-period]) {
+  .business-registration-section { padding: var(--space-4); }
+
+  .business-registration-modal .ant-modal-body { touch-action: pan-y; }
+  .business-registration-modal .ant-form-item-row {
+    display: grid;
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+    align-items: center !important;
+    column-gap: var(--space-2);
+  }
+  .business-registration-modal .ant-form-item-label {
+    width: auto !important;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 0 auto !important;
+    padding-block: 0 !important;
+    padding-inline-end: 0 !important;
+    overflow: visible;
+  }
+  .business-registration-modal .ant-form-item-label > label {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .business-registration-modal .ant-form-item-control {
+    min-width: 0;
+    width: auto !important;
+  }
+}

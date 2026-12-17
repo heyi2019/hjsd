@@ -35,6 +35,7 @@ export interface ProfitAllocationTypeTotal {
 }
 
 export interface ProfitAllocationList {
+  revision?: string;
   items: ProfitAllocation[];
   total: number;
   order_profit: string;

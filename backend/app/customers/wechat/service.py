@@ -11,11 +11,13 @@ from app.customers.profiles.customer_merge import assert_customer_usable
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatMessage
 from app.shared.audit import record_audit
+from app.shared.scope import wechat_owner_ids
 
 
-def get_conversation(db: Session, conversation_id: int) -> WechatConversation:
+def get_conversation(db: Session, conversation_id: int, user: CurrentUser) -> WechatConversation:
     item = db.get(WechatConversation, conversation_id)
-    if item is None:
+    owners = wechat_owner_ids(db, user)
+    if item is None or (owners is not None and item.owner_id not in owners):
         raise NotFound("微信会话不存在")
     return item
 

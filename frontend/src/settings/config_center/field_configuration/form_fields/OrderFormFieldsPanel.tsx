@@ -11,6 +11,7 @@ import { DataTable, ErrorBanner, PermissionButton, PermissionGate, Select } from
 import "../../shared/SettingsSubpanel.css";
 import "./OrderFormFieldsPanel.css";
 import { useOrderFormFieldsPanelController } from "./useOrderFormFieldsPanelController";
+import { DeviceLayoutEditor } from "./DeviceLayoutEditor";
 import { SectionManagementCard } from "./OrderFormFieldsPanel.sections";
 import { operationPresets, ORDER_SCOPE_CODES, ORDER_SCOPE_OPTIONS, type OrderFormFieldsPanelProps } from "./OrderFormFieldsPanel.fragments";
 export type { OrderFormFieldsPanelProps };
@@ -24,6 +25,7 @@ export function OrderFormFieldsPanel({
 }: OrderFormFieldsPanelProps = {}) {
   const statusRef = useRef<ElementRef<typeof Select>>(null);
   const mobile = useH5Viewport();
+  const [tab, setTab] = useState<"common" | "pc" | "h5">("common");
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useOrderFormFieldsPanelController({
     initialScope,
@@ -57,13 +59,15 @@ export function OrderFormFieldsPanel({
     visibleRows,
   } = controller;
 
+  const supportsLayout = !["SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSPERIOD", "FUNDCANCEL", "STUDIOREV"].includes(activeType);
+  const common = !supportsLayout || tab === "common";
   return (
     <section className="order-form-fields-panel">
       <ErrorBanner error={error} onRetry={() => void load(activeType)} />
       <ErrorBanner error={rowsError} onRetry={() => void load(activeType)} retrying={rowsLoading} />
       <ErrorBanner error={sectionError} onRetry={() => void loadSectionLabels(activeType)} retrying={sectionLoading} />
       <div className="settings-subpanel order-form-fields__container">
-        <div className="settings-list-header">
+        {common && <div className="settings-list-header">
           <Typography.Text strong>已配置字段</Typography.Text>
           {operationPresets(activeType).filter(item => !controller.configuredKeys.has(item.key)).map(item => (
             <PermissionButton key={item.key} permission="field-definition.manage" htmlType="button"
@@ -74,7 +78,7 @@ export function OrderFormFieldsPanel({
             <PermissionGate permission="field-definition.manage">
               <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={rowsLoading || Boolean(rowsError) || (!mobile && editingId !== null)} id={triggerId("create")} aria-label="新增自定义字段" onClick={() => setCreateOpen(true)}>新增</PermissionButton>
             </PermissionGate>}
-        </div>
+        </div>}
         <div className="order-form-fields__toolbar">
           <Typography.Text strong>表单</Typography.Text>
           <Select
@@ -93,6 +97,7 @@ export function OrderFormFieldsPanel({
             value={ORDER_SCOPE_CODES.has(activeType) ? activeType : undefined}
             onChange={(value) => changeScope(String(value))}
           />
+          {common && <>
           <Typography.Text strong>板块筛选</Typography.Text>
           <Select
             aria-label="字段板块筛选"
@@ -118,8 +123,15 @@ export function OrderFormFieldsPanel({
           <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
             查看字段键
           </Checkbox>
+          </>}
         </div>
-        {(!rowsError || visibleRows.length > 0) && <DataTable<OrderFormField>
+        {supportsLayout && <Segmented aria-label="表单配置类型" value={tab}
+          options={[{ value: "common", label: "通用配置" }, { value: "pc", label: "PC 布局" }, { value: "h5", label: "H5 布局" }]}
+          disabled={saving || controller.sectionSaving || !!controller.editingSectionValue || controller.addingSection || editingId !== null || createOpen}
+          onChange={value => setTab(value as typeof tab)} />}
+        {!common && !rowsLoading && !rowsError && !sectionError &&
+          <DeviceLayoutEditor key={activeType} scope={activeType} device={tab} fields={controller.rows} sections={controller.sectionManagementRows} />}
+        {common && (!rowsError || visibleRows.length > 0) && <DataTable<OrderFormField>
           className="settings-summary-records"
           h5Summary={["label", "field_key", "section", "is_active"]}
           key={activeType}
@@ -155,7 +167,7 @@ export function OrderFormFieldsPanel({
           <PermissionButton permission="field-definition.manage" htmlType="button" disabled={saving} onClick={() => setCreateOpen(false)}>取消新增</PermissionButton>
         </div>
       ) : null}
-      <SectionManagementCard controller={controller} />
+      {common && <SectionManagementCard controller={controller} />}
     </section>
   );
 }

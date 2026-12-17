@@ -29,6 +29,7 @@ import { renderLight } from "@fixtures/shared/render";
 import { ListColumnsPanel } from "@/settings/config_center/field_configuration/list_columns/ListColumnsPanel";
 
 const ledger: ListScopeConfig = {
+  revision: "list-revision",
   code: "LEDGER",
   label: "订单台账",
   columns: [
@@ -212,7 +213,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
     await userEvent.type(screen.getByLabelText("列宽（像素）"), "160");
     await userEvent.click(screen.getByRole("button", { name: "保存列表偏好" }));
-    await waitFor(() => expect(listColumnsApi.saveView).toHaveBeenCalledWith("LEDGER", { ...view, widths: { order_no: 160 } }));
+    await waitFor(() => expect(listColumnsApi.saveView).toHaveBeenCalledWith("LEDGER", { ...view, widths: { order_no: 160 } }, "list-revision"));
     expect(await screen.findByText("20条升序")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "微信" }));
     expect(onChange).toHaveBeenCalledWith("微信");
@@ -401,7 +402,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "恢复默认列配置" }));
     await userEvent.click(await screen.findByText("确认恢复"));
 
-    await waitFor(() => expect(listColumnsApi.reset).toHaveBeenCalledWith("LEDGER"));
+    await waitFor(() => expect(listColumnsApi.reset).toHaveBeenCalledWith("LEDGER", "list-revision"));
     // 恢复尚未完成时不能同时发起另一次修改，避免后返回的结果覆盖新配置。
     expect(screen.getByRole("button", { name: "新增列" })).toBeDisabled();
     await act(async () => { finishReset(ledger); });
@@ -421,7 +422,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
 
     await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", ""),
+      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "", "list-revision"),
     );
     await waitFor(() => expect(screen.getByText("VIP 标签")).toBeInTheDocument());
     expect(screen.getAllByText("自定义").length).toBeGreaterThan(0);
@@ -462,7 +463,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(dialog.getByRole("combobox", { name: "自定义列来源字段" }));
     await userEvent.click(await screen.findByTitle("VIP 标签"));
     await userEvent.click(dialog.getByRole("button", { name: "确认新增" }));
-    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", ""));
+    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "", "list-revision"));
   });
 
   it("重新打开弹窗后不接受上次候选字段请求的结果", async () => {
@@ -502,7 +503,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
 
     await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "会员等级"),
+      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "会员等级", "list-revision"),
     );
   });
 
@@ -520,7 +521,7 @@ describe("ListColumnsPanel", () => {
     expect(screen.getByTitle("会员标签（回收） · old_vip_tag")).toBeInTheDocument();
     await userEvent.click(await screen.findByTitle("会员标签（提号）"));
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
-    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "TH", ""));
+    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "TH", "", "list-revision"));
   });
 
   it("历史列可指定来源且保留列配置", async () => {
@@ -537,7 +538,7 @@ describe("ListColumnsPanel", () => {
     expect(screen.queryByTitle("不匹配的文本")).not.toBeInTheDocument();
     await userEvent.click(await screen.findByTitle("VIP 标签"));
     await userEvent.click(screen.getByRole("button", { name: /确认来源/ }));
-    await waitFor(() => expect(listColumnsApi.bindSource).toHaveBeenCalledWith("LEDGER", historical.key, "CUSTOMER"));
+    await waitFor(() => expect(listColumnsApi.bindSource).toHaveBeenCalledWith("LEDGER", historical.key, "CUSTOMER", "list-revision"));
   });
 
   it("新增列：「数据中已有值」分组按来源与行数展示并可选", async () => {
@@ -554,7 +555,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(option);
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
     await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "qa500_note", "DATA", ""),
+      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "qa500_note", "DATA", "", "list-revision"),
     );
   });
 
@@ -571,6 +572,7 @@ describe("ListColumnsPanel", () => {
       expect(listColumnsApi.removeCustom).toHaveBeenCalledWith(
         "LEDGER",
         "extra:vip_tag",
+        "list-revision",
       ),
     );
     await waitFor(() => expect(screen.queryByText("VIP 标签")).not.toBeInTheDocument());

@@ -10,7 +10,7 @@ import type { InventoryController } from "./useInventoryController";
 import { inventoryRowKey, type InventoryOrderRow } from "./types";
 import { InventoryToolbar } from "./InventoryToolbar";
 import { InventoryMetricArt } from "./InventoryMetricArt";
-import { visibleInventoryIdentifiers } from "./InventoryDetailIdentifiers";
+import { visibleInventoryIdentifiers } from "./inventoryIdentifiers";
 import { DesktopLedger } from "../../shared/DesktopLedger";
 import { visibleColumnKeys } from "@/shared/lib/listColumns";
 import "./InventoryLedger.css";
@@ -69,7 +69,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         onClick: ({ key }) => void handleExport(key === "visible" ? "visible" : key === "xlsx" ? "xlsx" : "full"),
       }}
     >
-      <ExportButton permission="report.export" aria-label="导出" loading={exporting} />
+      <ExportButton permission="inventory.export" aria-label="导出" loading={exporting} />
     </Dropdown>
   );
   const filterSummary = (list.activeFilterCount > 0 || list.keyword.trim()) && (

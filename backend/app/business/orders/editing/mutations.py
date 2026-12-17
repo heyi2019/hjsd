@@ -11,7 +11,6 @@ from app.shared.options.option_snapshots import update_option_label_snapshot
 from app.core.security import CurrentUser
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.shared.orders.order_access import get_order
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.trade_models.order import Order
@@ -53,11 +52,7 @@ def update_order(
     并按新成交日重取返点/提成规则快照，保证账期与规则口径一致。
     账号快照、订单编号、业务类型、库存账号关联和状态仍属不可编辑字段。
     """
-    order = get_order(session, order_id, user)
-    if trade_date is not _UNSET:
-        order = session.execute(
-            select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
-        ).scalar_one()
+    order = get_order(session, order_id, user, for_update=True)
     if trade_date is not _UNSET and trade_date is None:
         raise Validation("订单日期不能清空", details={"field": "trade_date"})
     if form_extra is not _UNSET and form_extra:

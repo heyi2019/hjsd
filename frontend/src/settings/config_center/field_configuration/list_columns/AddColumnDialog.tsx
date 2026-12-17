@@ -1,8 +1,9 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { TableOutlined } from "@ant-design/icons";
-import { Input, Modal, Typography } from "antd";
+import { Input, Typography } from "antd";
 import { ErrorBanner, Select } from "../../../../shared/ui";
 import type { useListColumnsController } from "./useListColumnsController";
 
@@ -29,7 +30,7 @@ export function AddColumnDialog({
     root.querySelector<HTMLInputElement>("input:not(:disabled):not([type=hidden])")?.focus();
   }, [addOpen, awaitingFocus, fieldsLoading, mobile]);
   return (
-      <Modal
+      <FeatureModal presentation="editor" dirty={Boolean(selectedField || customLabel)}
         wrapClassName={mobile ? undefined : "settings-overlay"}
         title={<OverlayTitle icon={<TableOutlined />}>{bindingColumn ? "指定字段来源" : "新增自定义列"}</OverlayTitle>}
         open={addOpen}
@@ -76,6 +77,6 @@ export function AddColumnDialog({
           />
           </>}
         </div>
-      </Modal>
+      </FeatureModal>
   );
 }

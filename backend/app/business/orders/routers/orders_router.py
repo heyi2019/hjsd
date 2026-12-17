@@ -9,10 +9,9 @@ from app.shared.idempotency import confirmed_response, reserve_idempotency
 from app.core.database import get_db
 from app.core.schemas import PageOut
 from app.core.security import (
-    PERM_FINANCE_READ,
+    PERM_ORDER_READ,
     PERM_ORDER_CREATE,
-    PERM_ORDER_CANCEL,
-    PERM_ORDER_UPDATE,
+    PERM_INVENTORY_CANCEL,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -36,7 +35,7 @@ from ..router_outputs.list_payload import order_list_payload
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
 
 
-read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
+read_orders = require_permissions(PERM_ORDER_READ)
 create_orders = require_permissions(PERM_ORDER_CREATE)
 
 @router.get("/orders")
@@ -126,7 +125,7 @@ def cancel_order(
     order_id: int,
     payload: OrderCancelIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = require_permissions(PERM_ORDER_UPDATE, PERM_ORDER_CANCEL),
+    user: CurrentUser = require_permissions(PERM_INVENTORY_CANCEL),
 ) -> OrderOut:
     order = orders_cancel_order(
         db,

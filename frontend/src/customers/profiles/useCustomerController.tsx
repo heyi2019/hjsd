@@ -64,6 +64,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
     await write.run(async () => {
       const extraValues = collectExtras(values, activeDefs, { includeEmpty: true });
       await customersApi.patch(editTarget.id, {
+        expected_revision: editTarget.revision,
         display_name: values.display_name as string,
         ...(can("customer.contact.write") ? { ...partyContactsFromForm(values), note: (values.note as string) || null } : {}),
         source: (values.source as string) || null,

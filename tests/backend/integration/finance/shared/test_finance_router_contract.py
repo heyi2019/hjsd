@@ -14,7 +14,7 @@ import pytest
 
 from app.business.inventory.account_create import create_account
 from app.core.errors import NotFound
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_CASHFLOW_READ
 from app.finance.deposits.writes import create_deposit
 from app.finance.rebate.rebate_create import create_rebate
 from app.finance.deposits.deposit_schemas import DepositLoss, DepositReturn, DepositUpdate
@@ -60,7 +60,7 @@ def _restricted_user() -> CurrentUser:
         id=999,
         username="restricted",
         roles=(),
-        permissions=frozenset(),
+        permissions=frozenset({PERM_CASHFLOW_READ, "reconciliation.create"}),
         pool_ids=frozenset(),
         owner_scope="SELF",
     )
@@ -72,7 +72,8 @@ def _all_scope_user() -> CurrentUser:
         username="allscope",
         roles=(),
         owner_scope="ALL",
-        pool_ids=frozenset(),
+        permissions=frozenset({PERM_CASHFLOW_READ, "finance.read", "reconciliation.create", "reconciliation.resolve"}),
+        pool_ids=frozenset({1}),
     )
 
 
@@ -105,13 +106,15 @@ def _order_with_buy(seeded_db) -> int:
 
 # ----------------------------------------------------- list_cashflows 可见性
 def test_router_list_cashflows_pool_id_not_visible(seeded_db):
-    result = list_cashflows(pool_id=1, db=seeded_db, user=_restricted_user())
+    result = list_cashflows(pool_id=1, ledger_type=None, accounting_attribute=None, category=None,
+                            db=seeded_db, user=_restricted_user())
     assert result.items == []
     assert result.total == 0
 
 
 def test_router_list_cashflows_empty_pool_ids(seeded_db):
-    result = list_cashflows(pool_id=None, db=seeded_db, user=_restricted_user())
+    result = list_cashflows(pool_id=None, ledger_type=None, accounting_attribute=None, category=None,
+                            db=seeded_db, user=_restricted_user())
     assert result.items == []
     assert result.total == 0
 
@@ -236,20 +239,22 @@ def _pool1_user() -> CurrentUser:
         id=888,
         username="pool1only",
         roles=(),
-        permissions=frozenset(),
+        permissions=frozenset({PERM_CASHFLOW_READ}),
         pool_ids=frozenset({1}),
         owner_scope="SELF",
     )
 
 
 def test_router_list_cashflow_totals_pool_not_visible(seeded_db):
-    totals = list_cashflow_totals(pool_id=1, db=seeded_db, user=_restricted_user())
+    totals = list_cashflow_totals(pool_id=1, ledger_type=None, accounting_attribute=None, category=None,
+                                  db=seeded_db, user=_restricted_user())
     assert totals.total_in == Decimal("0")
     assert totals.total_out == Decimal("0")
 
 
 def test_router_list_cashflow_totals_empty_pool_ids(seeded_db):
-    totals = list_cashflow_totals(pool_id=None, db=seeded_db, user=_restricted_user())
+    totals = list_cashflow_totals(pool_id=None, ledger_type=None, accounting_attribute=None, category=None,
+                                  db=seeded_db, user=_restricted_user())
     assert totals.total_in == Decimal("0")
     assert totals.total_out == Decimal("0")
 

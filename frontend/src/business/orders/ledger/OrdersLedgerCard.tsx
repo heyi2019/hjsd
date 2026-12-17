@@ -149,7 +149,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
         },
       }}
     >
-      <ExportButton permission="report.export" loading={ledgerExporting} />
+      <ExportButton permission="order.export" loading={ledgerExporting} />
     </Dropdown>
   );
   const statusFilter = orderStatusFilter !== "all" && (

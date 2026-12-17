@@ -188,6 +188,12 @@ def test_followup_permissions_require_owner_and_visible_customer(followup_contex
     hidden = post_followup(client, headers, own_conv, 'hidden-admin', customer_id=hidden_id,
                            expected_latest_id=None, change_status=True, status_code=code, note='不公开的客户跟进')
     assert hidden.status_code == 201
+    assert post_followup(client, auth, own_conv, 'manage-only', expected_latest_id=None,
+                         change_status=False, note='只有管理权限').status_code == 403
+    role.permissions = ['wechat.read', 'wechat.followup', 'customer.read']
+    db.commit()
+    row = next(item for item in client.get('/api/wechat/conversations', headers=auth).json()['items'] if item['id'] == own_conv)
+    assert row['can_followup'] and not row['can_manage']
     assert post_followup(client, auth, own_conv, 'own', customer_id=own_id, expected_latest_id=None,
                          change_status=False, note='本客户').status_code == 201
     assert post_followup(client, auth, own_conv, 'hidden', customer_id=hidden_id, expected_latest_id=None,
@@ -391,3 +397,45 @@ def test_local_followup_patch_stops_on_conflict_without_modification(followup_co
         if problem == 'schema': assert [column['name'] for column in inspect(connection).get_columns('wechat_followups')] == ['id']
         else: assert not inspect(connection).has_table('wechat_followups')
         if problem == 'reserved': assert connection.scalar(text("SELECT options FROM option_sets WHERE code='WECHAT_FOLLOWUP_STATUS'")) == [{'value':'__KEEP__','label':'旧配置'}]
+
+
+def test_wechat_scope_applies_to_list_messages_followups_and_exports(followup_context):
+    client, _, admin, cid, *_ = followup_context
+    viewer = {"X-Dev-User": "viewer"}
+    path = "/api/wechat/conversations"
+    for extra, allowed in [([], False), (["wechat.read.team"], False), (["wechat.read.all"], True), ([], False)]:
+        configured = client.put("/api/roles/VIEWER", headers=admin, json={
+            "name": "会话范围验收", "permissions": ["wechat.read", "wechat.export", *extra],
+        })
+        assert configured.status_code == 200, configured.text
+        page = client.get(path, headers=viewer, params={"conversation_id": cid})
+        assert page.status_code == 200, page.text
+        assert bool(page.json()["items"]) is allowed
+        for action in ("messages", "followups", "export"):
+            result = client.get(f"{path}/{cid}/{action}", headers=viewer)
+            assert result.status_code == (200 if allowed else 404), (action, result.text[:128])
+
+
+def test_team_wechat_read_follows_active_membership_on_existing_session(followup_context):
+    from app.core.security import CurrentUser, stored_grants
+    from app.core.tokens import build_access_token
+    from app.domain.users import CustomRole, User
+    from app.domain.wechat import WechatConversation
+
+    client, db, admin, cid, *_ = followup_context
+    team = client.post("/api/teams", headers=admin, json={"name": "微信小组"}).json()
+    owner = db.get(User, db.get(WechatConversation, cid).owner_id)
+    owner.team_ids = [team["id"]]
+    role = CustomRole(code="CUSTOM_WECHAT_TEAM", name="团队会话", permissions=stored_grants(
+        ["wechat.read", "wechat.read.team"]))
+    user = User(username="wechat_team_member", display_name="同团队成员", password_hash="x", role=role.code,
+                owner_scope="ALL", team_ids=[team["id"]], pool_ids=[], is_active=True)
+    db.add_all([role, user])
+    db.commit()
+    actor = CurrentUser(id=user.id, username=user.username, roles=(role.code,))
+    auth = {"Authorization": "Bearer " + build_access_token(actor)}
+    url = f"/api/wechat/conversations/{cid}"
+    assert client.get(url + "/messages", headers=auth).status_code == 200
+    assert client.get(url + "/export", headers=auth).status_code == 403
+    assert client.patch("/api/teams/" + str(team["id"]), headers=admin, json={"is_active": False}).status_code == 200
+    assert client.get(url + "/messages", headers=auth).status_code == 404

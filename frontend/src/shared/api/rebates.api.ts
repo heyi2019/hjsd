@@ -17,6 +17,6 @@ export const rebatesApi = {
     form_extra?: Record<string, unknown>;
   }, key: string) =>
     postWithConfirmation<Rebate>("/rebates", payload, key),
-  update: (id: number, payload: { amount?: string; collected_on?: string; collected_at?: string; note?: string | null; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
+  update: (id: number, payload: { expected_revision?: string; amount?: string; collected_on?: string; collected_at?: string; note?: string | null; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
     api.patch<Rebate>(`/rebates/${id}`, payload).then((r) => r.data),
 };

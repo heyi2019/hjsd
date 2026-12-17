@@ -43,6 +43,7 @@ REGISTRY: dict[str, str] = {
     "games.game_references": "游戏与渠道编码、历史名称映射，business/settings 共用",
     "games.game_knowledge": "游戏知识、皮肤价值和参考图索引，settings 维护、workbench 和 customers 读取",
     "orders.installment_overdue": "分期逾期判断和展示状态，business、customers、workbench 共用",
+    "duplicate_payment": "订单及资金登记共用的短时重复识别和确认，依赖幂等记录事务",
     "idempotency": "写入幂等提交键，business 与 finance 共用",
     "orders.installment_amounts": "分期应收款口径，business/customers 共用",
     "notification_writes": "business 分润通知和 workbench 库存、分期、押金提醒共用的批量编号与写入",

@@ -77,7 +77,7 @@ export interface Order {
   cashflows?: OrderCashflow[];
   rebates?: OrderRebate[];
   installment?: OrderInstallment | null;
-  installment_cancel_target?: Pick<OrderInstallment, "id" | "inst_no" | "order_id" | "paid_amount"> | null;
+  installment_cancel_target?: (Pick<OrderInstallment, "id" | "inst_no" | "order_id" | "paid_amount"> & { revision?: string }) | null;
   installment_cancel_block_reason?: string | null;
   installment_schedule?: OrderScheduleRow[];
   audit?: OrderAuditEntry[];

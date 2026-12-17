@@ -9,10 +9,13 @@ from sqlalchemy.orm import Session
 from app.shared.idempotency import reserve_idempotency, complete_idempotency, confirmed_response
 from app.core.database import get_db
 from app.core.schemas import MAX_DATABASE_ID, PageOut
-from app.core.errors import NotFound
+from app.core.errors import NotFound, PermissionDenied
 from app.core.security import (
-    PERM_DEPOSIT_POST,
-    PERM_FINANCE_READ,
+    PERM_RECONCILIATION_CREATE,
+    PERM_RECONCILIATION_RESOLVE,
+    PERM_RECONCILIATION_CALIBRATE,
+    PERM_RECONCILIATION_CORRECT,
+    PERM_RECONCILIATION_READ,
     PERM_TRANSFER_POST,
     CurrentUser,
 )
@@ -42,9 +45,11 @@ from app.finance.reconciliation.output import _reconciliation_out
 from app.finance.transfers.transfer_output import _transfer_out
 
 router = APIRouter(tags=["资金对账与划转"])
-read_access = require_permissions(PERM_FINANCE_READ)
-post_deposit = require_permissions(PERM_DEPOSIT_POST)
-calibration_access = require_permissions(PERM_FINANCE_READ, PERM_DEPOSIT_POST)
+read_access = require_permissions(PERM_RECONCILIATION_READ)
+record_access = require_permissions(PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE, require_all=False)
+resolve_access = require_permissions(PERM_RECONCILIATION_RESOLVE)
+calibration_access = require_permissions(PERM_RECONCILIATION_READ, PERM_RECONCILIATION_CALIBRATE)
+correction_access = require_permissions(PERM_RECONCILIATION_CORRECT)
 post_transfer = require_permissions(PERM_TRANSFER_POST)
 
 
@@ -98,8 +103,11 @@ def list_balance_snapshots(
 def create_reconciliation(
     payload: ReconciliationCreate,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = record_access,
 ) -> ReconciliationOut:
+    required = PERM_RECONCILIATION_CALIBRATE if payload.adjust_balance else PERM_RECONCILIATION_CREATE
+    if not user.has(required):
+        raise PermissionDenied("当前角色无权执行该操作", details={"required": [required]})
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     item = finance_create_reconciliation(
@@ -128,7 +136,7 @@ def resolve_reconciliation(
     reconciliation_id: int,
     payload: ReconciliationResolve,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = resolve_access,
 ) -> ReconciliationOut:
     item = finance_resolve_reconciliation(
         db,
@@ -167,7 +175,7 @@ def correct_reconciliation_balance(
     reconciliation_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)],
     payload: CalibrationCorrectionCreate,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = correction_access,
 ) -> ReconciliationOut:
     item = correct_calibration(
         db, reconciliation_id, actor=_actor(user), user=user,

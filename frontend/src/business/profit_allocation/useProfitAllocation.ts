@@ -18,6 +18,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
   const [allocationForm] = Form.useForm();
   /** 扣除公司配置比例后的可分配利润，负数表示可分配的亏损分担额。 */
   const [allocationProfit, setAllocationProfit] = useState<string>("0");
+  const [allocationRevision, setAllocationRevision] = useState<string>();
   const [allocationOrderProfit, setAllocationOrderProfit] = useState<string>("0");
   const [companyRateEditable, setCompanyRateEditable] = useState(false);
   const [companyRateConfigured, setCompanyRateConfigured] = useState(true);
@@ -40,7 +41,8 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
       if (!target) return;
       const orderId = typeof target === "number" ? target : target.id;
       const [order, result, userResult] = await Promise.all([
-        sourceOrder ? ordersApi.get(orderId) : Promise.resolve(target as Order),
+        // 分润摘要需要台账的游戏、账号和成本。通知直达和列表入口都按订单 ID 读取。
+        sourceOrder ? ordersApi.ledgerRow(orderId) : Promise.resolve(target as Order),
         profitAllocationApi.allocations(orderId),
         employeesApi.list(),
       ]);
@@ -56,6 +58,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
       allocationForm.setFieldsValue({
         allocations: result.form_rows,
       });
+      setAllocationRevision(result.revision);
       setActionOrder(order);
       setUsers(activeEmployeeList(userResult));
       setAllocationCandidates(candidates);
@@ -84,7 +87,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
 
   return {
     actionOrder, allocationCandidates, allocationForm, allocationIsLoss, companyRateEditable, companyRateConfigured, ruleConfigured, needsAdjustment, allocationBlockReason, savedRemainderRecipient,
-    allocationOpen, allocationSaved, allocationProfit, allocationOrderProfit, closeAllocations,
+    allocationOpen, allocationSaved, allocationProfit, allocationOrderProfit, allocationRevision, closeAllocations,
     getAllocationSession, employeeOptions, openAllocations, allocationOverrideFlags,
   };
 }

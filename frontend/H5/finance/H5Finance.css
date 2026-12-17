@@ -27,6 +27,25 @@
   }
 }
 
+/* 浏览器放大后，避免工资日期和金额被多层内边距挤掉。保留两侧安全区。 */
+@media (max-width: 260px) {
+  :root[data-h5-period] .ant-modal-wrap.payroll-modal.adaptive-business-modal {
+    & .ant-modal-content { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+    & .ant-modal-body, & .business-registration-form .business-registration-section, & .ant-picker {
+      padding-inline: var(--space-1);
+    }
+    & .business-registration-form { --h5-label-limit: 30%; }
+  }
+}
+
+/* 工作室登记的图标和重复说明在极窄窗口让位给标题与正文。 */
+@container (max-width: 260px) {
+  .h5-action-card.studio-ledger-modal .studio-ledger-head {
+    & .studio-ledger-head__icon, & .studio-ledger-head__sub { display: none; }
+    & .studio-ledger-head__title { font-size: var(--fs-headline); text-wrap: balance; }
+  }
+}
+
 /* 工作室登记沿用紧凑弹窗，提交键与整个表单对齐。 */
 .h5-action-card.studio-ledger-modal .studio-ledger-form {
   /* 分区的 grid 已提供行距。 */

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
+from app.core.write_revision import check_revision, write_revision
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.users import Team
@@ -47,11 +48,13 @@ def update_team(
     team_id: int,
     *,
     changes: Mapping[str, object],
+    expected_revision: str | None = None,
     actor: str,
 ) -> Team:
-    team = session.get(Team, team_id)
+    team = session.get(Team, team_id, with_for_update=True, populate_existing=True)
     if team is None:
         raise Validation("团队不存在")
+    check_revision(expected_revision, write_revision(team.id, team.code, team.name, team.description, team.is_active), "团队")
     unsupported = sorted(set(changes) - _TEAM_MUTABLE_FIELDS)
     if unsupported:
         raise Validation("团队更新字段不受支持", details={"fields": unsupported})

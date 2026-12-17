@@ -538,7 +538,8 @@ def test_sale_import_rechecks_grants_on_preview_and_revert(seeded_client, seeded
                "KU_00956,HS0956,回收,admin,2026-07-30,100,,2026-08-03,150\n").encode()
     request = {"data": {"pool_id": 1, "existing": "skip"}, "files": {"file": ("历史订单.csv", content, "text/csv")}}
     limited = CurrentUser(id=1, username="admin", roles=(), owner_scope="ALL", pool_ids=frozenset({1}),
-                          permissions=frozenset({"order.create", "order.event.post", "order.update"}))
+                          permissions=frozenset({"order.create", "order.event.post", "order.update",
+                                                 "order.import", "order.import.revert"}))
     overrides = seeded_client.app.dependency_overrides
     overrides[get_current_user] = lambda: limited
     try:
@@ -555,3 +556,56 @@ def test_sale_import_rechecks_grants_on_preview_and_revert(seeded_client, seeded
     finally:
         overrides.pop(get_current_user)
     assert seeded_client.post(path, headers=headers).status_code == 200
+
+
+def test_import_preview_stale_note_and_batch_receipt(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade_models.order import Order
+
+    base = "/api/order-imports"
+    initial = "订单号,业务类型,入库操作人,入库时间,回收价,订单备注\nHS0981,回收,admin,2026-07-30,100,原备注\n".encode()
+    request = {"data": {"pool_id": 1, "existing": "skip"}, "files": {"file": ("订单.csv", initial, "text/csv")}}
+    preview = seeded_client.post(base + "/preview", headers=headers, **request).json()
+    request["data"]["expected_revision"] = preview["revision"]
+    key = {**headers, "Idempotency-Key": "import-new"}
+    result = seeded_client.post(base + "/execute", headers=key, **request)
+    assert result.status_code == 200, result.text
+    seeded_db.commit()
+    assert seeded_client.post(base + "/execute", headers=key, **request).json() == result.json()
+    assert seeded_client.post(base + "/execute/confirmation", headers=key, **request).json() == result.json()
+    update = "订单号,业务类型,订单备注\nHS0981,回收,导入备注\n".encode()
+    request = {"data": {"pool_id": 1, "existing": "update"}, "files": {"file": ("修改.csv", update, "text/csv")}}
+    preview = seeded_client.post(base + "/preview", headers=headers, **request).json()
+    request["data"]["expected_revision"] = preview["revision"]
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0981"))
+    order.note = "预检后人工修正"
+    seeded_db.commit()
+    assert seeded_client.post(base + "/execute", headers=key, **request).status_code == 409
+    stale = seeded_client.post(base + "/execute", headers={**headers, "Idempotency-Key": "import-edit"}, **request)
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+    seeded_db.refresh(order)
+    assert order.note == "预检后人工修正"
+
+
+def test_import_rejects_number_taken_after_snapshot(seeded_client, headers, monkeypatch):
+    """抢占编号发生在锁定已有行之后时，不得把新增变成覆盖或跳过。"""
+    from datetime import date
+    from app.business.orders.importing import execute
+    from app.business.orders.creation.create import create_order
+
+    initial = "订单号,业务类型,入库操作人,入库时间,回收价,订单备注\nHS0982,回收,admin,2026-07-30,100,文件备注\n".encode()
+    request = {"data": {"pool_id": 1, "existing": "skip"}, "files": {"file": ("订单.csv", initial, "text/csv")}}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, **request).json()
+    request["data"]["expected_revision"] = preview["revision"]
+    reserve = execute.reserve_order_numbers
+
+    def occupy_number(session, numbers):
+        create_order(session, order_type="HS", imported_order_no="HS0982", bind_inventory=False,
+                     trade_date=date(2026, 7, 30), actor="pytest", note="并发录入")
+        reserve(session, numbers)
+
+    monkeypatch.setattr(execute, "reserve_order_numbers", occupy_number)
+    result = seeded_client.post("/api/order-imports/execute", headers={**headers, "Idempotency-Key": "race-create"}, **request)
+    assert result.status_code == 409, result.text
+    assert result.json()["code"] == "VERSION_CONFLICT"

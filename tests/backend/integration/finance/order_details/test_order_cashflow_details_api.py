@@ -545,7 +545,8 @@ class TestOrderCashflowApi:
 
             for direction, attribute in [("OUT", "OTHER_EXPENSE"), ("IN", "OTHER_INCOME")]:
                 created = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-                    **payload, **order_link, "direction": direction, "form_extra": {"receipt": "凭据1"},
+                    **payload, **order_link, "direction": direction, "amount": "26.00" if order_link else "25.00",
+                    "form_extra": {"receipt": "凭据1"},
                 })
                 assert created.status_code == 201, created.text
                 assert created.json()["form_extra"] == {"receipt": "凭据1"}

@@ -1,4 +1,5 @@
 import type { ProfitRuleDirection } from "./types/profitAllocation";
+import { postWithConfirmation } from "./idempotency";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 
@@ -7,6 +8,7 @@ export type PayrollItem = { id: number; name: string; kind: "BONUS" | "DEDUCTION
 export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string; gross_amount?: string;
   deduction_cashflow_id?: number | null; deduction_flow_no?: string | null; deduction_amount?: string; pool_id: number; occurred_on: string; amount: string; operator: string; note: string | null; voided_at: string | null };
 export type PayrollRow = {
+  revision?: string;
   user_id: number; user_name: string; profit: string; bonus: string; deduction: string; carry: string; gross: string;
   result: string; payable: string; next_carry: string; paid: string; remaining: string;
   status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED"; locked_at: string | null;
@@ -39,6 +41,6 @@ export const payrollApi = {
   updateProject: (id: number, name: string, active: boolean) => api.patch(`/payroll/projects/${id}`, { name, active }),
   addItem: (month: string, userId: number, data: { project_id: number; amount: string; note?: string }, key: string) => api.post(`/payroll/periods/${month}/employees/${userId}/items`, data, { headers: { "Idempotency-Key": key } }),
   removeItem: (id: number) => api.delete(`/payroll/items/${id}`),
-  settle: (month: string, userId: number) => api.post(`/payroll/periods/${month}/employees/${userId}/settle`),
-  pay: (month: string, userId: number, data: { pool_id: number; occurred_on: string; amount: string; note?: string }, key: string) => api.post(`/payroll/periods/${month}/employees/${userId}/payments`, data, { headers: { "Idempotency-Key": key } }),
+  settle: (month: string, userId: number, expectedRevision?: string) => api.post(`/payroll/periods/${month}/employees/${userId}/settle`, { expected_revision: expectedRevision }),
+  pay: (month: string, userId: number, data: { expected_revision?: string; pool_id: number; occurred_on: string; amount: string; note?: string }, key: string) => postWithConfirmation<{ id: number }>(`/payroll/periods/${month}/employees/${userId}/payments`, data, key),
 };

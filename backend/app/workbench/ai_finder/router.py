@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.schemas import MAX_DATABASE_ID
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE, PERM_ORDER_TYPE_MANAGE
+from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_AI_FINDER_USE, PERM_ORDER_TYPE_MANAGE
 from app.shared.ai.ai_usage import finder_usage
 from app.settings.auth.session import require_permissions
 from app.workbench.ai_finder import catalog_suggestions, client, glossary, image_proxy, requirements, samples, service
@@ -20,7 +20,7 @@ from app.workbench.ai_finder.schemas import (
 from app.workbench.ai_finder.website_configuration import load_website_url
 
 router = APIRouter(tags=["AI 找号"])
-access = require_permissions(PERM_ORDER_CREATE)
+access = require_permissions(PERM_AI_FINDER_USE)
 sample_access = require_permissions(PERM_OPTION_SET_MANAGE)
 
 

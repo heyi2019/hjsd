@@ -62,7 +62,7 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
       onClose();
       if (retry) void refreshAfterFinanceWrite(load, "对账记录刷新失败，请重试");
     }}
-    footer={<PermissionButton permission="deposit.post" type="primary" loading={write.pending}
+    footer={<PermissionButton permission="reconciliation.calibrate" type="primary" loading={write.pending}
       disabled={!retry && (!preview || unchanged)} onClick={submit}>{retry ? "重新预览" : "确认转为校准"}</PermissionButton>}>
     <Flex vertical gap="middle">
       <strong>{row.account_label} · {row.reconciled_on}</strong>

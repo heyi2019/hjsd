@@ -33,7 +33,7 @@ def lock_rebate_links(
     # 与订单日期平移和详情编辑统一锁顺序：订单 → 账户 → 返点 → 事件 → 流水。
     visible = get_rebate(session, rebate_id, user=user)
     source_order_id = visible.source_order_id
-    lock_order_reference(session, source_order_id)
+    lock_order_reference(session, source_order_id, user)
     audited = rebate_audit_evidence(session, {visible.rebate_no: source_order_id}).verified.get(visible.rebate_no)
     direct_events = list(session.scalars(select(OrderEvent).where(
         OrderEvent.order_id == source_order_id, OrderEvent.event_type == "REBATE",

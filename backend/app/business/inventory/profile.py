@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, defer
 
+from app.business.inventory.identity import check_inventory_identity
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
@@ -91,8 +92,10 @@ def update_account_profile(
         identifier = game_account.strip() if isinstance(game_account, str) else ""
         if not identifier:
             raise Validation("库存编号必填", details={"field": "game_account"})
-        # 2026-10-28 口径：game_account 不唯一（支持复购），改名不做查重。
         next_game_account = identifier
+    next_game_type = account.game_type if game_type is _UNSET else game_type
+    if account.status == "WAITING" and (next_game_account, next_game_type) != (account.game_account, account.game_type):
+        check_inventory_identity(session, next_game_account, next_game_type, exclude_id=account.id)
     validated_images = validate_account_images(account_images) if account_images is not _UNSET else _UNSET
     validate_account_profile_scope(account.inventory_type, account_description, validated_images)
     normalized_secondary = (

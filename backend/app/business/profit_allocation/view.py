@@ -31,7 +31,7 @@ def get_allocations_view(
     order = get_order(session, order_id, user)
     sale_date, profit, rule = order_rule_context(session, order)
     use_remainder = rule is not None
-    stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
+    stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id).execution_options(populate_existing=True)).all())
     terms = allocation_terms(profit, rule=rule, allocations=stored)
     rows, amounts, rates, needs_adjustment = distribution_for_rule(
         stored, profit, terms["company_rate"], rule,

@@ -435,7 +435,7 @@ class TestFinanceApi:
             seeded_db, other_order.id, pool_id=1, event_type="BUY", amount=Decimal("20"),
             occurred_on=TODAY, actor="pytest",
         )
-        create_rebate(
+        visible = create_rebate(
             seeded_db, pool_id=1, source_order_id=own_order.id, rebate_type="BUY", amount=Decimal("10"),
             collected_on=TODAY, actor="pytest"
         )
@@ -452,6 +452,16 @@ class TestFinanceApi:
         rebates = seeded_client.get("/api/rebates", headers=scoped_headers)
         assert rebates.status_code == 200, rebates.text
         assert [row["source_order_id"] for row in rebates.json()] == [own_order.id]
+        assert seeded_client.get(f"/api/rebates/{visible.id}", headers=scoped_headers).status_code == 200
+        audit = seeded_client.get("/api/audit-logs", params={"entity_id": visible.rebate_no}, headers=scoped_headers)
+        assert audit.status_code == 200, audit.text
+        assert "REBATE_CREATE" in {row["action"] for row in audit.json()["items"]}
+        other = CurrentUser.build(id=9, username="scoped-finance", roles=["FINANCE"],
+                                  owner_scope="SELF", pool_ids=frozenset({2}))
+        other_headers = {"Authorization": f"Bearer {build_access_token(other)}"}
+        assert seeded_client.get(f"/api/rebates/{visible.id}", headers=other_headers).status_code == 404
+        hidden = seeded_client.get("/api/audit-logs", params={"entity_id": visible.rebate_no}, headers=other_headers)
+        assert hidden.status_code == 200 and hidden.json()["items"] == []
 
         create_other_pool = seeded_client.post(
             "/api/deposits",
@@ -587,7 +597,18 @@ def test_retry_funding_draft_books_once(seeded_client, seeded_db, headers, endpo
     assert retry.status_code == first.status_code and retry.json() == first.json()
     assert seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all() == flows
     assert seeded_client.post(url, headers=keyed, json={**payload, "amount": "11"}).status_code == 409
-    again = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    another_key = {**headers, "Idempotency-Key": uuid4().hex}
+    # seeded_client 共用事务，按真实请求边界回滚未确认的登记。
+    with seeded_db.begin_nested() as request:
+        again = seeded_client.post(url, headers=another_key, json=payload)
+        if endpoint in {"transfers", "deposits"}:
+            assert again.status_code == 409 and again.json()["code"] == "POSSIBLE_DUPLICATE"
+            request.rollback()
+    if endpoint in {"transfers", "deposits"}:
+        assert seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all() == flows
+        again = seeded_client.post(url, headers={
+            **another_key, "X-Duplicate-Confirmation": again.json()["details"]["confirmation"],
+        }, json=payload)
     assert again.is_success and again.json() != first.json()
 
 

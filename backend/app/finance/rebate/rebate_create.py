@@ -41,7 +41,7 @@ def create_rebate(
     返点金额由登记人明确提供。
     """
     try:
-        order = get_order(session, source_order_id, user)
+        order = get_order(session, source_order_id, user, for_update=True)
     except NotFound as exc:
         if user is not None:
             raise

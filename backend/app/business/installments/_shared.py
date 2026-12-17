@@ -10,6 +10,7 @@ from typing import Any
 from app.core.security import CurrentUser
 from app.shared.orders.installment_overdue import period_is_overdue
 from app.shared.scope import owner_scope_filter
+from app.shared.orders.order_access import assert_orders_visible
 from app.shared.forms.form_field_rules import validate_form_extra
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -137,6 +138,7 @@ def get_installment(
                                 .execution_options(populate_existing=True))
         if parent is None:
             raise MissingInstallmentOrder("分期合约所属订单不存在")
+        assert_orders_visible(session, [parent], user)
         item = session.execute(
             select(Installment).where(Installment.id == installment_id)
             .with_for_update().execution_options(populate_existing=True)

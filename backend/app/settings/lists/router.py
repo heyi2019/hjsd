@@ -5,12 +5,14 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
+from app.core.write_revision import check_revision, write_revision
+from fastapi import Header, APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
-    PERM_FIELD_DEFINITION_MANAGE,
+    PERM_FIELD_DEFINITION_MANAGE, PERM_LIST_COLUMN_CREATE, PERM_LIST_COLUMN_SOURCE,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -46,12 +48,22 @@ def list_custom_field_options(
     ]
 
 
-@router.post("/list-columns/{scope}/custom", response_model=schemas.ListScopeOut)
+def _lock_scope(scope: str, db: Session = Depends(get_db),
+                expected: str | None = Header(default=None, alias="If-Match")) -> None:
+    # 作用域可能尚无列配置和偏好行，先串行化相同作用域的整表保存、重置和增删列。
+    key = int(write_revision("list-columns", scope)[:15], 16)
+    db.execute(select(func.pg_advisory_xact_lock(key)))
+    if expected is not None:
+        current = schemas.ListScopeOut.model_validate(configs.get_config(db, scope))
+        check_revision(expected, current.revision, "列表配置")
+
+
+@router.post("/list-columns/{scope}/custom", dependencies=[Depends(_lock_scope)], response_model=schemas.ListScopeOut)
 def add_custom_column(
     scope: str,
     payload: schemas.ListCustomColumnCreate,
     db: Session = Depends(get_db),
-    _user: CurrentUser = manage_list_columns,
+    _user: CurrentUser = require_permissions(PERM_LIST_COLUMN_CREATE),
 ) -> schemas.ListScopeOut:
     """为某列表新增一列（绑定表单自定义字段）；重复列返回 409。"""
     result = custom_columns.add_custom_column(
@@ -65,16 +77,16 @@ def add_custom_column(
     return schemas.ListScopeOut.model_validate(result)
 
 
-@router.put("/list-columns/{scope}/custom/{column_key}/source", response_model=schemas.ListScopeOut)
+@router.put("/list-columns/{scope}/custom/{column_key}/source", dependencies=[Depends(_lock_scope)], response_model=schemas.ListScopeOut)
 def bind_custom_column_source(
     scope: str, column_key: str, payload: schemas.ListCustomColumnSource,
-    db: Session = Depends(get_db), _user: CurrentUser = manage_list_columns,
+    db: Session = Depends(get_db), _user: CurrentUser = require_permissions(PERM_LIST_COLUMN_SOURCE),
 ) -> schemas.ListScopeOut:
     result = custom_columns.bind_custom_column_source(db, scope, column_key, source_scope=payload.source_scope, actor=_user.username)
     return schemas.ListScopeOut.model_validate(result)
 
 
-@router.delete("/list-columns/{scope}/custom/{column_key}", response_model=schemas.ListScopeOut)
+@router.delete("/list-columns/{scope}/custom/{column_key}", dependencies=[Depends(_lock_scope)], response_model=schemas.ListScopeOut)
 def remove_custom_column(
     scope: str,
     column_key: str,
@@ -86,7 +98,7 @@ def remove_custom_column(
     return schemas.ListScopeOut.model_validate(result)
 
 
-@router.put("/list-columns/{scope}/view", response_model=schemas.ListScopeOut)
+@router.put("/list-columns/{scope}/view", dependencies=[Depends(_lock_scope)], response_model=schemas.ListScopeOut)
 def save_list_view(
     scope: str, payload: schemas.ListViewSettings, db: Session = Depends(get_db),
     user: CurrentUser = manage_list_columns,
@@ -95,7 +107,7 @@ def save_list_view(
     return schemas.ListScopeOut.model_validate(result)
 
 
-@router.put("/list-columns/{scope}", response_model=schemas.ListScopeOut)
+@router.put("/list-columns/{scope}", dependencies=[Depends(_lock_scope)], response_model=schemas.ListScopeOut)
 def save_column_config(
     scope: str,
     payload: schemas.ListColumnSave,
@@ -112,7 +124,7 @@ def save_column_config(
     return schemas.ListScopeOut.model_validate(result)
 
 
-@router.delete("/list-columns/{scope}", response_model=schemas.ListScopeOut)
+@router.delete("/list-columns/{scope}", dependencies=[Depends(_lock_scope)], response_model=schemas.ListScopeOut)
 def reset_column_config(
     scope: str,
     db: Session = Depends(get_db),

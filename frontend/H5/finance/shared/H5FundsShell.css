@@ -1,5 +1,5 @@
 /* 缓存页仍在 DOM 内，通栏只随当前打开的资金页签生效。 */
-:root[data-h5-period] .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active .reconciliation-panel) {
+:root[data-h5-period] .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active :is(.funds-overview, .finance-cashflow, .payroll-panel, .deposit-panel, .reconciliation-panel)) {
   --funds-blue: var(--color-primary);
   --funds-ink: var(--color-text-primary);
   --funds-muted: var(--color-text-secondary);
@@ -24,9 +24,9 @@
     }
     & .h5-finance-title {
       padding-inline-start: 0;
-      font-size: var(--fs-title-3);
-      font-weight: 630;
-      letter-spacing: .02em;
+      font-size: var(--fs-title-2);
+      font-weight: 700;
+      letter-spacing: .04em;
       color: var(--funds-ink);
     }
     & .topbar__title { align-self: start; }
@@ -48,18 +48,26 @@
     &:not(:has(.ant-tabs-tab:nth-child(6))) { padding-inline: var(--space-2); }
     & .ant-tabs-tab {
       min-height: var(--sz-42);
-      font-size: var(--fs-14);
-      font-weight: 450;
+      font-size: clamp(var(--fs-footnote), 4vw, var(--fs-callout));
+      font-weight: 500;
     }
     & .ant-tabs-tab:not(.ant-tabs-tab-disabled) { color: var(--funds-ink); }
     & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn {
       color: var(--funds-blue);
-      font-weight: 600;
+      font-weight: 700;
     }
     & .ant-tabs-tab-active::after {
       width: var(--space-px36);
       background: var(--funds-blue);
       border-radius: 0;
+    }
+  }
+
+  &:has(.page-enter .h5-finance .ant-tabs-tabpane-active :is(.deposit-panel, .reconciliation-panel)) {
+    & .topbar.view-head .h5-finance-title { font-size: var(--fs-title-3); font-weight: 630; letter-spacing: .02em; }
+    & .h5-finance > .ui-center-tabs > .ant-tabs-nav {
+      & .ant-tabs-tab { font-size: var(--fs-14); font-weight: 450; }
+      & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn { font-weight: 600; }
     }
   }
 
@@ -75,7 +83,7 @@
   }
 }
 
-:root[data-h5-period]:not([data-theme="dark"]) .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active .reconciliation-panel) {
+:root[data-h5-period]:not([data-theme="dark"]) .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active :is(.funds-overview, .finance-cashflow, .payroll-panel, .deposit-panel, .reconciliation-panel)) {
   --funds-blue: color-mix(in srgb, var(--color-primary) 60%, blue);
   --funds-ink: color-mix(in srgb, var(--h5-brand-ink) 52%, color-mix(in srgb, midnightblue 32%, black));
   --funds-muted: color-mix(in srgb, var(--funds-ink) 68%, var(--color-antd-bg-container));
@@ -83,7 +91,7 @@
 }
 
 /* AppShell 仅在配置了自选图时写入行内 --day-scene-image。飞鸟、雾色只叠加在默认日景。 */
-:root:is([data-h5-period="morning"], [data-h5-period="noon"]):not([data-theme="dark"], [style*="--day-scene-image"]) .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active .reconciliation-panel) .topbar.view-head {
+:root:is([data-h5-period="morning"], [data-h5-period="noon"]):not([data-theme="dark"], [style*="--day-scene-image"]) .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active :is(.funds-overview, .finance-cashflow, .payroll-panel, .deposit-panel, .reconciliation-panel)) .topbar.view-head {
   &::before {
     content: "";
     position: absolute;

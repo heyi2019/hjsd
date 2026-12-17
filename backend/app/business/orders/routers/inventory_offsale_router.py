@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import PermissionDenied
-from app.core.security import PERM_ORDER_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentUser
+from app.core.security import PERM_INVENTORY_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from app.shared.orders.order_access import get_order as orders_get_order
@@ -14,7 +14,7 @@ from app.business.orders.actions.inventory_offsale_schema import InventoryOffsal
 from app.business.orders.actions.inventory_offsale import execute_inventory_offsale
 
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
-update_orders = require_permissions(PERM_ORDER_UPDATE)
+update_orders = require_permissions(PERM_ORDER_UPDATE, PERM_INVENTORY_CANCEL, require_all=False)
 
 
 @router.post("/orders/{order_id}/inventory-offsale")
@@ -27,7 +27,9 @@ def inventory_offsale(
 ) -> dict[str, bool]:
     """平台下架与库存出库共用一次请求事务。"""
     order = orders_get_order(db, order_id, user)
-    if order.order_type != "DG" and not user.has(PERM_ORDER_CANCEL):
+    if order.order_type == "DG" and not user.has(PERM_ORDER_UPDATE):
+        raise PermissionDenied("当前角色无权编辑代挂订单")
+    if order.order_type != "DG" and not user.has(PERM_INVENTORY_CANCEL):
         raise PermissionDenied("当前角色无权取消入库及退款")
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记库存下架事件")

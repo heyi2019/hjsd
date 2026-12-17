@@ -318,7 +318,6 @@
 .order-detail__party-create { border-top: 1px solid var(--color-border, #eee); padding: var(--space-1) var(--space-2); }
 
 /* 详情弹窗由弹窗正文滚动，展开行仍保留自身的滚动区域。 */
-.desktop-form-dialog .inventory-detail-modal .order-detail,
 .order-detail-dialog:not(.h5-order-detail) .order-detail {
   width: 100%;
   min-width: 0;
@@ -333,7 +332,6 @@
 
 /* 订单、库存展开与独立详情共用分区层级，保留编辑表格原有列宽。 */
 .desktop-ledger .order-detail,
-.desktop-form-dialog .inventory-detail-modal .order-detail,
 .order-detail-dialog:not(.h5-order-detail) .order-detail {
   grid-template-columns: minmax(0, 1fr);
   background: var(--color-antd-bg-container);

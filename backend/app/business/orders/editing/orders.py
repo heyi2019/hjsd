@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
+from app.shared.orders.order_access import assert_orders_visible
 from app.shared.options.option_snapshots import update_option_label_snapshot
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
@@ -25,6 +26,7 @@ def apply_order_edits(db: Session, account: Account, target_order_id: int, items
         order = db.scalar(select(Order).where(Order.id == item.order_id).with_for_update().execution_options(populate_existing=True))
         if order is None or order.account_id != account.id:
             raise NotFound("订单不存在")
+        assert_orders_visible(db, [order], user)
         changed = item.model_fields_set & {"note", "occurred_at", "form_extra"}
         if set(item.expected) != changed:
             raise Validation("订单资料的并发检查字段不完整")

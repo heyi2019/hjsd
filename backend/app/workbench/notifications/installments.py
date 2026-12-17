@@ -7,7 +7,7 @@ from sqlalchemy import String, cast, exists, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE
+from app.core.security import CurrentUser, PERM_INSTALLMENT_READ
 from app.domain.enums import InstallmentContractType
 from app.domain.notifications import Notification
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
@@ -23,7 +23,7 @@ def sync_overdue_installment_notifications_for_user(
     db: Session, user: CurrentUser, *, as_of: date | None = None,
 ) -> int:
     """每个未偿期次在到期窗口和逾期阶段各提醒一次，保留已有通知。"""
-    if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
+    if not user.has(PERM_INSTALLMENT_READ):
         return 0
 
     # 与同用户同步和已读操作串行，允许通知外键的 KEY SHARE 锁。

@@ -628,7 +628,9 @@ def test_order_detail_only_targets_the_cancellable_contract(seeded_client, seede
     seeded_db.commit()
     url = f"/api/orders/{order.id}"
     detail = seeded_client.get(url, headers=headers).json()
+    from app.business.shared.installment_revision import installment_revision
     assert detail["installment_cancel_target"] == {
+        "revision": installment_revision(contract),
         "id": contract.id, "order_id": order.id, "inst_no": contract.inst_no, "paid_amount": "30.00",
     }
     assert detail["installment_cancel_block_reason"] is None
@@ -943,3 +945,36 @@ def test_recovered_resale_return_and_resell_tracks_current_sale(seeded_db):
     later = TODAY + timedelta(days=2)
     post_event(seeded_db, child_id, event_type="SELL", pool_id=1, amount="80", occurred_on=later, actor="pytest")
     assert seeded_db.scalars(resale).one().occurred_on == later
+
+
+@pytest.mark.parametrize("action", ["payments", "settle-early", "cancel"])
+def test_stale_installment_confirmation_cannot_change_the_next_period(seeded_client, seeded_db, headers, action):
+    from uuid import uuid4
+
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="100")
+    base = f"/api/installments/{contract.id}"
+    before = seeded_client.get("/api/installments", params={"order_id": contract.order_id}, headers=headers).json()["items"][0]
+    payment = {"paid_on": TODAY.isoformat(), "pool_id": 1, "amount": "100"}
+    key = {**headers, "Idempotency-Key": uuid4().hex}
+    payment["expected_revision"] = before["revision"]
+    first = seeded_client.post(f"{base}/payments", headers=key, json=payment)
+    assert first.status_code == 200, first.text
+    seeded_db.commit()
+    receipt = seeded_client.post(f"{base}/payments/confirmation", headers=key, json=payment)
+    assert receipt.status_code == 200 and receipt.json() == first.json()
+    assert seeded_client.post(f"{base}/payments/confirmation", headers=key, json={**payment, "amount": "90"}).json() is None
+    payload = {"payments": payment, "settle-early": {"paid_on": TODAY.isoformat(), "pool_id": 1},
+               "cancel": {"cancelled_on": TODAY.isoformat(), "refund_amount": "0", "reason": "重复确认"}}[action]
+    stale = seeded_client.post(f"{base}/{action}", headers={**headers, "Idempotency-Key": uuid4().hex},
+                               json={**payload, "expected_revision": before["revision"]})
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+    assert contract.paid_amount == Decimal("100")
+    assert seeded_client.post(f"{base}/payments", headers=key, json=payment).json() == first.json()
+
+
+def test_installment_operator_rejects_stale_selection(seeded_client, seeded_db, headers):
+    contract = _contract(seeded_db, _order(seeded_db).id)
+    response = seeded_client.put(f"/api/installments/{contract.id}/operation-operators/CREATE",
+                                 headers=headers, json={"operator_user_ids": [2], "expected_operator_user_ids": [8]})
+    assert response.status_code == 409, response.text

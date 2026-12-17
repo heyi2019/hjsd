@@ -3,9 +3,10 @@ from sqlalchemy import Select, and_, case, cast, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
+from app.shared.scope import wechat_owner_ids
 from app.core.errors import PermissionDenied, Validation
 from app.core.like_pattern import like_contains
-from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_MANAGE
+from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_FOLLOWUP, PERM_WECHAT_MANAGE
 from app.customers.profiles.customer_ops.queries import get_customer
 from app.customers.wechat.schemas import MAX_BATCH_CONVERSATIONS, ConversationFilters, ConversationPage
 from app.domain.options import OptionSet
@@ -32,6 +33,9 @@ def _conversation_ids(
                        'filehelper', 'weixin', 'fmessage', 'newsapp', 'medianote', 'floatbottle',
                        'qmessage', 'tmessage', 'qqmail', 'mphelper', 'cmb4008205555')),
     ]
+    owners = wechat_owner_ids(db, user)
+    if owners is not None:
+        filters.append(WechatConversation.owner_id.in_(owners))
     if params.conversation_id is not None:
         filters.append(WechatConversation.id == params.conversation_id)
     if params.last_message_from is not None and params.last_message_to is not None and params.last_message_from > params.last_message_to:
@@ -173,6 +177,7 @@ def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) 
         items.append({
             "id": row.id, "source_id": row.source_id, "name": row.name, "kind": row.kind,
             "account": row.account, "owner_id": row.owner_id, "can_manage": can_manage,
+            "can_followup": user.has(PERM_WECHAT_FOLLOWUP) and (user.is_admin or row.owner_id == user.id),
             "customer_ids": sorted(grouped[row.id]), "last_message_at": last_at,
             "latest_analysis": None if analysis is None else {
                 "id": analysis.id, "summary": analysis.summary,

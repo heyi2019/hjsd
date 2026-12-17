@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from sqlalchemy import String, cast, exists, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE
+from app.core.security import CurrentUser, PERM_DEPOSIT_READ
 from app.domain.enums import DepositStatus
 from app.domain.notifications import Notification
 from app.domain.trade_models.deposit_rebate import Deposit
@@ -17,12 +17,13 @@ from .service import DEPOSIT_OUTSTANDING
 
 def visible_deposits(user: CurrentUser):
     pools = visible_pool_ids(user)
-    stmt = select(Deposit)
+    ledgers = [kind for kind, code in (("BUSINESS", PERM_DEPOSIT_READ), ("STUDIO", "deposit.read.studio")) if user.has(code)]
+    stmt = select(Deposit).where(Deposit.ledger_type.in_(ledgers))
     return stmt if pools is None else stmt.where(Deposit.pool_id.in_(pools))
 
 
 def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of: date | None = None) -> int:
-    if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
+    if not user.has_any((PERM_DEPOSIT_READ, "deposit.read.studio")):
         return 0
     config = read_reminder_config(db)
     today = as_of or date.today()

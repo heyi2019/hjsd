@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextvars import ContextVar, Token
 
 
+duplicate_confirmation: ContextVar[str | None] = ContextVar("duplicate_confirmation", default=None)
 _request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 
@@ -19,4 +20,4 @@ def get_request_id() -> str | None:
     return _request_id.get()
 
 
-__all__ = ["get_request_id", "reset_request_id", "set_request_id"]
+__all__ = ["duplicate_confirmation", "get_request_id", "reset_request_id", "set_request_id"]

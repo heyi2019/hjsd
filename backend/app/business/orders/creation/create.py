@@ -131,7 +131,7 @@ def create_order(
             raise Validation(
                 "订单负责人 ID 必须为正整数", details={"field": "owner_id", "value": owner_id}
             )
-        owner = session.get(User, owner_id)
+        owner = session.get(User, owner_id, with_for_update={"read": True}, populate_existing=True)
         if owner is None:
             raise Validation(
                 "订单负责人不存在", details={"field": "owner_id", "owner_id": owner_id}

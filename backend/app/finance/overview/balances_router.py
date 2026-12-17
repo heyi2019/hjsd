@@ -8,13 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import NotFound
-from app.core.security import PERM_FINANCE_READ, CurrentUser
+from app.core.security import PERM_FINANCE_OVERVIEW_READ, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.finance.overview.balance_schemas import PoolBalanceListOut, PoolBalanceOut, PoolBalanceTotalsOut
 from app.finance.overview.balances import pool_balance, pool_balance_summary
 
 router = APIRouter(tags=["资金账户余额"])
-read_finance = require_permissions(PERM_FINANCE_READ)
+read_finance = require_permissions(PERM_FINANCE_OVERVIEW_READ)
 
 
 @router.get("/pools/balances", response_model=PoolBalanceListOut)

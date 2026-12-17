@@ -14,7 +14,29 @@
   & .h5-detail-panel > [data-field-key="source"] { grid-column: 1 / -1; }
 }
 
-.h5-finance .finance-cashflow .ui-h5-list-query { gap: var(--space-2-half); }
+:root[data-h5-period] .page-content .h5-finance .finance-cashflow.ui-list-card--h5 > .ant-card-body {
+  & > .ui-h5-list-query { gap: var(--space-2-half); }
+  & > .ui-stat-row {
+    margin-top: var(--space-px14);
+    gap: var(--space-2-half);
+    &.h5-finance-totals--stacked > .ui-stat:not(:first-child)::before { display: none; }
+    & > .ui-stat {
+      padding: var(--space-1) var(--space-3) var(--space-2-half);
+      gap: var(--space-half);
+      background: linear-gradient(115deg, color-mix(in srgb, var(--stat-accent) 3%, transparent),
+        color-mix(in srgb, var(--stat-accent) 12%, transparent)) !important;
+      &:nth-child(even)::after { display: none; }
+      & > svg[data-kind] { width: var(--sz-40); height: var(--sz-40); }
+      & .ui-stat__label { color: var(--funds-ink, var(--color-text-primary)); font-weight: 600; }
+      & .ui-stat__value {
+        font-weight: 700;
+        letter-spacing: var(--ls-tight);
+        & .ui-money { font: inherit; }
+      }
+      @media (max-width: 360px) { padding-inline: var(--space-2); }
+    }
+  }
+}
 
 .h5-finance .h5-cashflow-list {
   /* 收支和金额以内容宽度并排，账户、订单与日期从下一行开始。 */
@@ -72,5 +94,46 @@
     & > :is([data-field-key="occurred_at"], [data-field-key="note"]) { grid-column: 1 / -1; order: 1; }
     & .ui-copyable-value--inline, & .ui-copyable-value__button { color: var(--color-primary-text); }
     & .ui-copyable-value--inline { gap: 0; font-weight: 550; }
+  }
+}
+
+/* 方向图沿用已配置的有符号金额，隐藏方向和押金损失重分类时不生成。 */
+.h5-finance .finance-cashflow .h5-cashflow-list .h5-record > .h5-record__summary:first-child {
+  position: relative;
+  min-height: 49px;
+  & > :is([data-field-key="amount"], [data-field-key="occurred_on"]) {
+    margin-inline-start: auto;
+    text-align: end;
+  }
+  & > [data-field-key="occurred_on"]::before { content: none; }
+  & > [data-field-key="amount"] dd { font-weight: 700; }
+  & > :is([data-field-key="pool_name"], [data-field-key="order_no"], [data-field-key="occurred_on"]) {
+    padding-block-start: var(--space-half);
+    color: var(--funds-muted, var(--color-text-secondary));
+    & dd { color: inherit; }
+  }
+  &:has(> [data-field-key="amount"] :is(.ui-money--income, .ui-money--expense)) {
+    --flow-icon: var(--space-6);
+    padding-inline-start: calc(var(--flow-icon) + var(--space-px9));
+    @container (width < 300px) { --flow-icon: var(--sz-24); }
+  }
+  & > [data-field-key="amount"] dd > :is(.ui-money--income, .ui-money--expense) {
+    &::before, &::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      inset-inline-start: 0;
+      inset-block: 0;
+      margin-block: auto;
+      width: var(--flow-icon);
+      height: var(--flow-icon);
+      border-radius: var(--radius-control);
+      background: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    &::after {
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 18 18 6M8 6h10v10' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / var(--sz-20) no-repeat;
+    }
+    &.ui-money--income::after { rotate: 180deg; }
   }
 }

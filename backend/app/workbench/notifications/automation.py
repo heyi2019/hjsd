@@ -2,7 +2,7 @@
 from sqlalchemy import String, and_, cast, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE
+from app.core.security import CurrentUser, PERM_INVENTORY_READ, PERM_DEPOSIT_READ, PERM_INSTALLMENT_READ
 from app.domain.enums import InventoryStatus
 from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
@@ -16,7 +16,7 @@ from .service import DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, 
 
 
 def resolve_completed_reminders(db: Session, user: CurrentUser) -> int:
-    if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
+    if not user.has_any((PERM_INVENTORY_READ, PERM_DEPOSIT_READ, "deposit.read.studio", PERM_INSTALLMENT_READ)):
         return 0
     rules = read_reminder_config(db)
     matches = []

@@ -46,7 +46,7 @@ function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }:
   if (!items) return <Alert type="error" message="本地模板数据格式异常，已暂停写入以保留原数据。" />;
   const key = name.trim();
   const exists = items.some(item => item.name === key);
-  const permission = kind === "导入" ? "order.create" : "report.export";
+  const permission = kind === "导入" ? "order.create" : "order.export";
   const persist = (remove: boolean) => {
     try {
       const message = remove ? undefined : validate(value);

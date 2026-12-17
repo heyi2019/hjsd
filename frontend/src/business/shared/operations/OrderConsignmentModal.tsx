@@ -226,7 +226,7 @@ export function OrderConsignmentModal(props: {
     <BusinessRegistrationModal
       wrapClassName="inventory-operation-modal"
       fieldCount={4 + customFieldCount}
-      width={900}
+      desktopMinWidth={900}
       h5Card
       title="登记寄售"
       desktopPresentation={{ icon: <TagOutlined aria-hidden />, addCancel: !editTarget }}

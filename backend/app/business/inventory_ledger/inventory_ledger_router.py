@@ -10,9 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
-    PERM_FINANCE_READ,
-    PERM_ORDER_CREATE,
-    PERM_REPORT_EXPORT,
+    PERM_INVENTORY_READ,
+    PERM_INVENTORY_EXPORT,
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
@@ -34,8 +33,8 @@ from app.shared.audit import record_audit
 
 router = APIRouter(tags=["ACC-01 账号台账"])
 
-read_access = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
-export_access = require_permissions(PERM_REPORT_EXPORT)
+read_access = require_permissions(PERM_INVENTORY_READ)
+export_access = require_permissions(PERM_INVENTORY_EXPORT)
 
 
 @router.get("/stocks/export.csv")

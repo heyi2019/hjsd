@@ -59,16 +59,19 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     index,
   }));
 
+  const originalSections = useRef<typeof sectionConfig>(null);
   const editSection = (value: string) => {
     const option = orderedSectionOptions.find((item) => item.value === value);
     if (!option) return;
     setAddingSection(false);
+    originalSections.current = sectionConfig;
     setLayoutDraft(layouts[value] ?? { columns: 2, collapsed: false });
     setEditingSectionValue(value);
     setSectionDraft({ value, label: sectionLabels[value] ?? option.label });
   };
 
   const beginAddSection = () => {
+    originalSections.current = sectionConfig;
     setEditingSectionValue(null);
     setLayoutDraft({ columns: 2, collapsed: false });
     setAddingSection(true);
@@ -102,9 +105,11 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
         || layoutDraft.collapsed !== (original?.collapsed ?? false)
         || (layoutDraft.position ?? null) !== (original?.position ?? null);
       const layout = layoutEnabled && changed ? layoutDraft : undefined;
+      const before = originalSections.current;
+      const expected = { expected_labels: before?.labels ?? sectionLabels, expected_layouts: before?.layouts ?? layouts };
       const labels = previousKey && key !== previousKey
-        ? await orderFormFieldsApi.renameSection({ order_type_code: scope, from_key: previousKey, to_key: key, label: value, ...(layout ? { layout } : {}) })
-        : await orderFormFieldsApi.saveSectionLabels({ order_type_code: scope, labels: { [key]: value }, ...(layout ? { layouts: { [key]: layout } } : {}) });
+        ? await orderFormFieldsApi.renameSection({ ...expected, order_type_code: scope, from_key: previousKey, to_key: key, label: value, ...(layout ? { layout } : {}) })
+        : await orderFormFieldsApi.saveSectionLabels({ ...expected, order_type_code: scope, labels: { [key]: value }, ...(layout ? { layouts: { [key]: layout } } : {}) });
       if (!sectionSession.isCurrent(token)) {
         if (mountedRef.current && activeTypeRef.current === scope) {
           void load(scope);

@@ -579,6 +579,31 @@ class TestDepositQueries:
 
 
 class TestDepositLedgerType:
+    @pytest.mark.parametrize(("permissions", "held", "paid", "returned", "count"), [
+        (["deposit.read"], "130", "150", "20", 2),
+        (["deposit.read.studio"], "200", "200", "0", 1),
+        (["deposit.read", "deposit.read.studio"], "330", "350", "20", 3),
+        ([], "0", "0", "0", 0),
+    ])
+    def test_deposit_totals_follow_ledger_and_pool_scope(self, seeded_db, permissions, held, paid, returned, count):
+        from app.core.security import CurrentUser
+        from app.finance.deposits.reads import deposit_summary
+
+        pool = _pool(seeded_db, "pool_01")
+        other = _pool(seeded_db, "pool_02")
+        user = CurrentUser(id=99, username="scoped", permissions=frozenset(permissions), pool_ids=frozenset({pool.id}))
+        for p, kind, amount in [(pool, "BUSINESS", "100"), (pool, "BUSINESS", "50"), (pool, "STUDIO", "200"),
+                                (other, "BUSINESS", "900")]:
+            row = create_deposit(seeded_db, pool_id=p.id, amount=Decimal(amount), paid_on=TODAY, actor="pytest",
+                                 ledger_type=kind, counterparty_id=deposit_counterparty(seeded_db))
+            if amount == "100":
+                return_deposit(seeded_db, row.id, amount=Decimal("20"), released_on=TODAY, actor="pytest")
+        _, total = list_deposits(seeded_db, user=user, limit=1)
+        assert total == count
+        assert deposit_summary(seeded_db, pool_id=None, user=user) == {
+            "held": Decimal(held), "paid": Decimal(paid), "returned": Decimal(returned), "lost": Decimal("0"),
+        }
+
     def test_optional_counterparty_can_be_linked_after_full_return(self, seeded_client, seeded_db, headers):
         from app.domain.trade_models.form_config import OrderFormField
         seeded_db.add(OrderFormField(order_type_code="FUNDDEPOSIT", field_key="counterparty_id", label="合作方", field_type="SELECT", required=False, is_active=True, locked=True, is_custom=False, created_by="pytest", updated_by="pytest"))
@@ -1079,3 +1104,24 @@ def test_paid_deposit_actions_allow_return_but_not_reversal():
     actions = deposit_available_actions("PAID", Decimal("100"), Decimal("0"), Decimal("0"))
     assert "RETURN" in actions
     assert "CANCEL" not in actions
+
+
+def test_deposit_receipts_and_duplicate_prompt_recheck_order_owner(seeded_db, seeded_client):
+    from app.business.orders.creation.create import create_order
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=1)
+    user = CurrentUser.build(id=1, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+    payload = {"source_order_id": order.id, "pool_id": 1, "amount": "10", "paid_on": TODAY.isoformat(),
+               "operator_user_ids": [1]}
+    key = {"Idempotency-Key": uuid4().hex}
+    url = "/api/deposits"
+    posted = seeded_client.post(url, headers=key, json=payload)
+    assert posted.status_code == 201, posted.text
+    order.owner_id = 2
+    seeded_db.flush()
+    for path, headers in [(url + "/confirmation", key), (url, key), (url, {"Idempotency-Key": uuid4().hex})]:
+        response = seeded_client.post(path, headers=headers, json=payload)
+        assert response.status_code == 404, response.text

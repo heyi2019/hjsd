@@ -291,7 +291,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalled(), { timeout: 15_000 });
     expect(await screen.findByRole("columnheader", { name: "资金账户" }, { timeout: 15_000 })).toBeVisible();
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
-    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "0" }); await pending; });
+    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" }); await pending; });
   });
 
   it("资金明细等待周期配置时显示表头和加载状态", async () => {

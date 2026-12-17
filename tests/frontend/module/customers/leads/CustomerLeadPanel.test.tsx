@@ -847,6 +847,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(await within(modal).findByText(/操作未完成/)).toBeVisible();
     expect(within(modal).getByLabelText(field)).toHaveValue(value);
     await ui.click(within(modal).getByRole("button", { name: "Close" }));
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
     await ui.click(within(row).getByRole("button", { name: action }));
     const reopened = screen.getByText(title).closest(".ant-modal-content") as HTMLElement;
     expect(within(reopened).queryByText(/操作未完成/)).toBeNull();
@@ -870,6 +871,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     let modal = screen.getByText("关闭客户需求").closest(".ant-modal-content") as HTMLElement;
     await ui.type(within(modal).getByLabelText("关闭原因"), "草稿");
     await ui.click(within(modal).getByRole("button", { name: "取消" }));
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
     await ui.click(within(row).getByRole("button", { name: "关闭" }));
     modal = screen.getByText("关闭客户需求").closest(".ant-modal-content") as HTMLElement;
     await ui.type(within(modal).getByLabelText("关闭原因"), "重新填写");

@@ -56,6 +56,17 @@ const fail = (rule, detail) => {
   target.push(`  [${rule}] ${detail}`);
 };
 
+// 弹窗必须通过共享入口分派端别，避免新业务窗口直接使用 antd Modal。
+const modalOwners = new Set(["BusinessActionModal", "FeatureModal", "ConfirmDialog"]
+  .map(name => join(SRC, "shared", "ui", "modals", name + ".tsx")));
+for (const file of ALL_FILES) {
+  if (!file.endsWith(".tsx") || file.endsWith(".test.tsx") || modalOwners.has(file)) continue;
+  const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  if (/import\s*\{[^}]*\bModal\b[^}]*\}\s*from\s*["']antd["']/.test(code)) {
+    fail("shared-modal", relative(process.cwd(), file) + " → 使用 BusinessRegistrationModal、BusinessActionModal、FeatureModal 或 ConfirmDialog");
+  }
+}
+
 // 规则 1：计数型指标必须显式 kind: "count"
 for (const file of pages()) {
   const text = readFileSync(file, "utf8");

@@ -29,8 +29,12 @@ export function useOrdersPageController(params: {
   const { username, can, permissionsReady } = useSession();
   const canViewAllocation = permissionsReady && canViewOrderAllocation(can);
 
-  const normalizedInitialTab: BusinessCenterTab = initialTab ?? DEFAULT_BUSINESS_CENTER_TAB;
-  const [activeTab, setActiveTab] = useState<BusinessCenterTab>(normalizedInitialTab);
+  const allowedTabs = (["inventory", "ledger", "collections"] as const).filter(key =>
+    can({ inventory: "inventory.read", ledger: "order.read", collections: "installment.read" }[key]));
+  const preferred = initialTab ?? DEFAULT_BUSINESS_CENTER_TAB;
+  const normalizedInitialTab = allowedTabs.includes(preferred) ? preferred : allowedTabs[0];
+  const [requestedTab, setActiveTab] = useState<BusinessCenterTab>(normalizedInitialTab);
+  const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : normalizedInitialTab;
   useEffect(() => {
     setActiveTab(normalizedInitialTab);
   }, [normalizedInitialTab]);
@@ -57,7 +61,7 @@ export function useOrdersPageController(params: {
   });
   const { loadLedgerDetail, openLedgerEditor, ensureEmployees } = inlineEdit;
   useEffect(() => {
-    if (active && activeTab === "ledger") void ensureEmployees();
+    if (active && activeTab === "ledger" && ["order.create", "report.read", "order.event.post", "finance.order.event.post", "inventory.sale"].some(code => can(code))) void ensureEmployees();
   }, [active, activeTab]);
 
   // —— 冲销 / 取消域：分笔冲销、原路退款、分期合约取消 ——
@@ -141,6 +145,7 @@ export function useOrdersPageController(params: {
   };
   return {
     activeTab,
+    allowedTabs,
     installmentRefreshKey,
     inventoryRefreshKey,
     ledger: { list, editor: { ...inlineEdit, editorRegion }, ...ledgerColumns, operatorUsername: username },

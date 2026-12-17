@@ -487,3 +487,16 @@ def test_login_background_exposes_only_current_configured_images_and_periods(cli
         **defaults, "morning": {"start": "06:20"},
     }}
     assert client.get(second_path).status_code == 404
+
+
+def test_delegated_schedule_write_independent_of_dictionary_and_revoked(client, headers, viewer_headers):
+    body = {"schedule": {**_DEFAULT_SCHEDULE, "noon": {"start": "11:20", "greeting": "午安"}},
+            "expected_schedule": _DEFAULT_SCHEDULE}
+    for grants, status in [(["schedule.manage"], 200), ([], 403)]:
+        role = client.put("/api/roles/VIEWER", headers=headers, json={"name": "时段维护", "permissions": grants})
+        assert role.status_code == 200, role.text
+        result = client.put(_SCHEDULE_URL, headers=viewer_headers, json=body)
+        assert result.status_code == status, result.text
+        assert client.post("/api/option-sets", headers=viewer_headers,
+                           json={"code": "NO_DICTIONARY", "label": "未授权"}).status_code == 403
+    assert client.get(_SCHEDULE_URL, headers=viewer_headers).json()["schedule"] == body["schedule"]

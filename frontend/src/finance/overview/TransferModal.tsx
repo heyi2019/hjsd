@@ -6,14 +6,16 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
+import { useOverviewPools } from "./useOverviewPools";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
 export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady" | "balances"> }) {
   const mobile = useH5Viewport();
   const { transferOpen, closeTransfer, transferForm, submitTransfer, write, pools, employees } = ctrl;
+  const { rows } = useOverviewPools(pools);
   const source = Form.useWatch<number>("source_pool_id", transferForm);
   const target = Form.useWatch<number>("target_pool_id", transferForm);
-  const choices = (other?: number) => poolOptions(pools).map((option) => ({
+  const choices = (other?: number) => poolOptions(rows).map((option) => ({
     ...option, disabled: option.disabled || option.value === other,
   }));
   return (
@@ -24,7 +26,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["source_pool_id", "target_pool_id"] }}
       initialValues={{ occurred_on: today() }}
       intro={mobile && transferOpen && ctrl.fundsReady && (source != null || target != null) &&
-        <H5TransferPreview source={source} target={target} pools={pools} balances={ctrl.balances} />}
+        <H5TransferPreview source={source} target={target} pools={rows} balances={ctrl.balances} />}
       write={write} permission="finance.transfer" submitLabel="确认划转" employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="source_pool_id" fixedLabel="转出资金账户" rules={[{ required: true }]}><Select placeholder={mobile ? "选择转出账户" : undefined} options={choices(target)} /></CfgItem>

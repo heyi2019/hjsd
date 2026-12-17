@@ -9,6 +9,7 @@ from app.core.errors import Validation
 from typing import Any
 
 from sqlalchemy import select
+from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
@@ -105,6 +106,7 @@ def post_event(
     order = session.execute(
         select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
     ).scalar_one()
+    assert_orders_visible(session, [order], user)
     can_reopen_for_buy = _assert_event_context(
         session,
         order,

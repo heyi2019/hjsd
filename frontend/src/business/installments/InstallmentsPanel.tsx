@@ -172,7 +172,7 @@ function ContractTable({
                 disabled={!can("order.update") || (Boolean(operation.flow_no) && !can("order.event.post") && !can("finance.order.event.post"))
                   || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
                 options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
+                onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[], ids); }}
               />
             </div>
           ),

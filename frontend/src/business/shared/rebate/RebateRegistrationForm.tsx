@@ -20,7 +20,8 @@ export type RebateValues = {
   form_extra?: Record<string, unknown>;
 };
 
-export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, unavailableMessage, employees, labels, onSubmit, submitting }: {
+export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, unavailableMessage, employees, labels, onSubmit, submitting, onChange }: {
+  onChange: () => void;
   config: ReturnType<typeof useOrderFormConfig>["config"];
   configReady: boolean;
   configError: ReturnType<typeof useOrderFormConfig>["error"];
@@ -48,6 +49,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
       disabled={submitting || !availableKinds.length}
       className="inventory-rebate-form ui-form-spaced"
       onFinish={onSubmit}
+      onValuesChange={onChange}
     >
       <FieldConfigStatus scope="INVREBATE" ready={configReady} error={configError} retry={retryConfig} />
       <BusinessRegistrationSection title="返点信息">

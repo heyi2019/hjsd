@@ -25,7 +25,7 @@ from app.core.security import (
     DEV_USERS,
     CurrentUser,
     ROLE_ADMIN,
-    ALL_PERMISSIONS,
+    effective_grants,
     user_from_payload,
 )
 from app.core.settings import Settings, get_settings
@@ -33,8 +33,9 @@ from app.core.tokens import credential_stamp, decode_token
 from app.domain.users import CustomRole, RevokedToken, User
 
 
-def current_for_account(account: User, db: Session) -> CurrentUser:
-    custom = db.get(CustomRole, account.role) if account.role != ROLE_ADMIN else None
+def current_for_account(account: User, db: Session, *, lock_grants: bool = False) -> CurrentUser:
+    custom = db.get(CustomRole, account.role, with_for_update={"read": True} if lock_grants else None,
+                    populate_existing=lock_grants) if account.role != ROLE_ADMIN else None
     if account.role.startswith("CUSTOM_") and custom is None:
         raise AuthError("角色不存在，请联系管理员")
     if custom is not None and (custom.is_deleted or not custom.is_active):
@@ -45,7 +46,7 @@ def current_for_account(account: User, db: Session) -> CurrentUser:
         team_ids=frozenset(account.team_ids or []), owner_scope=account.owner_scope,
         custom_permissions=frozenset(custom.permissions) if custom and account.role.startswith("CUSTOM_") else None,
     )
-    return replace(current, permissions=frozenset(custom.permissions) & ALL_PERMISSIONS) if custom else current
+    return replace(current, permissions=effective_grants(custom.permissions)) if custom else current
 
 
 def get_current_user(
@@ -78,7 +79,12 @@ def get_current_user(
             user_id = int(payload.get("sub", 0))
         except (TypeError, ValueError) as error:
             raise AuthError("登录凭证内容无效") from error
-        account = db.get(User, user_id)
+        # 业务写入期间固定登录人的权限、团队和资金范围。组织维护按目标编号排序加锁，避免自锁升级。
+        path = request.url.path.removeprefix(settings.api_prefix)
+        lock_grants = request.method in {"POST", "PUT", "PATCH", "DELETE"} and not path.startswith(
+            ("/auth/", "/users", "/teams", "/roles", "/wechat/", "/artwork/"))
+        account = db.get(User, user_id, with_for_update={"read": True} if lock_grants else None,
+                         populate_existing=lock_grants)
         if account is not None and account.username == payload.get("username"):
             if not account.is_active:
                 raise AuthError("账号已停用，请联系管理员")
@@ -92,7 +98,7 @@ def get_current_user(
                 raise PermissionDenied("请先修改初始密码", code=ErrorCode.PASSWORD_CHANGE_REQUIRED)
             # JWT 只证明 token 曾由服务签发；角色、数据范围和池授权以当前
             # 数据库记录为准，使停用/改权在旧 token 未过期时也立即生效。
-            return current_for_account(account, db)
+            return current_for_account(account, db, lock_grants=lock_grants)
         if account is not None and payload.get("credential_stamp") is not None:
             raise AuthError("登录用户名已变更，请重新登录", code=ErrorCode.SESSION_INVALIDATED)
         if settings.is_development:
@@ -108,7 +114,7 @@ def get_current_user(
         if role is not None:
             if role.is_deleted or not role.is_active:
                 raise AuthError("角色已停用，请联系管理员")
-            return replace(user, permissions=frozenset(role.permissions) & ALL_PERMISSIONS)
+            return replace(user, permissions=effective_grants(role.permissions))
         return user
 
     raise AuthError("未登录或凭证已失效")

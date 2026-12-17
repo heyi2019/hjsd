@@ -49,6 +49,8 @@ type CashflowDetailsProps = {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
   scope: "all" | "manual";
   onBusyChange?: (busy: boolean) => void; refreshKey?: unknown; showTitle?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  editDisabled?: boolean;
   h5DetailTable?: boolean;
   /** 详情页由外层统一切换查看和编辑，独立弹窗仍逐行保存。 */
   orderEditor?: "view" | ((row: OrderCashflowDetail) => CashflowEditCells | undefined);
@@ -59,11 +61,11 @@ export function CashflowDetails(props: CashflowDetailsProps) {
   return <OrderCashflowTable key={`${props.orderId}:${props.scope}`} {...props} />;
 }
 
-function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, h5DetailTable = false, orderEditor }: CashflowDetailsProps) {
+function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyChange, editDisabled, refreshKey, scope, showTitle = true, h5DetailTable = false, orderEditor }: CashflowDetailsProps) {
   const { can } = useSession();
   const mobile = useH5Viewport();
   const showDetailTable = h5DetailTable && mobile;
-  const canRead = can("finance.read");
+  const canRead = can("finance.detail.read");
   const [details, setDetails] = useState<OrderCashflowDetails | null>(null);
   const [summaryStale, setSummaryStale] = useState(false);
   const rows = details?.items ?? [];
@@ -90,6 +92,8 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
   }, [refreshKey, target, write.pending]);
   useEffect(() => { onBusyChange?.(write.pending); }, [onBusyChange, write.pending]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+  // 取消、保存成功或切换订单时只清理明细草稿，保留上方登记表的修改。
+  useEffect(() => () => onDirtyChange?.(false), [target, onDirtyChange]);
 
   useEffect(() => {
     const token = request.start();
@@ -118,7 +122,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     ));
   };
   const save = async () => {
-    if (!target || write.pending) return;
+    if (!target || write.pending || editDisabled) return;
     const token = request.current();
     let values: { amount: string; created_at: string; operator_user_ids?: number[]; note?: string };
     try { values = await form.validateFields(); } catch { return; }
@@ -182,7 +186,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     ...(showDetailTable ? [noteColumn] : []),
     { title: "操作", key: "actions", width: 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
       ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
-      : <Space><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
+      : <Space><PermissionButton permission="order.event.post" size="small" disabled={editDisabled || write.pending || Boolean(target)} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
   ];
 
   const loadFailed = !details && Boolean(error);
@@ -203,7 +207,8 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     ]} /> : null}
     {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
-    {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={orderEditor ? undefined : write.pending}>
+    {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
+      disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
       {showDetailTable ? <H5DetailTable {...table} compact className="cashflow-details-table" />
         : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
           h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}

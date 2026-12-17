@@ -180,3 +180,32 @@ def test_unsold_account_without_game_blocks_later_typed_order(seeded_db):
     with pytest.raises(Validation) as blocked:
         _create(seeded_db, "legacy-stock", confirm_repurchase=True)
     assert blocked.value.code == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
+
+
+def test_inventory_edit_and_return_recheck_active_identity(seeded_db):
+    from app.business.inventory.profile import update_account_profile
+    from app.business.shared.cancellation.cancellation_model import apply_installment_cancellation_account_effect
+
+    sold = _create(seeded_db, "dup-return")
+    _sell(seeded_db, sold)
+    _create(seeded_db, "dup-return", confirm_repurchase=True)
+    other = _create(seeded_db, "edit-other")
+    with pytest.raises(Validation) as edit:
+        update_account_profile(seeded_db, other.account_id, actor="pytest", game_account="dup-return")
+    assert edit.value.code == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
+    with pytest.raises(Validation) as returned:
+        apply_installment_cancellation_account_effect(seeded_db, sold, actor="pytest")
+    assert returned.value.code == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
+
+
+def test_import_typed_stock_detects_untyped_existing_inventory(seeded_db):
+    from app.business.orders.importing.preview.inventory import validate_inventory_duplicates
+
+    create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest",
+                 account_snapshot={"game_account": "import-blank-game"})
+    row = {"action": "inventory", "order_no": "HS0001", "errors": []}
+    validate_inventory_duplicates(seeded_db, [row], [
+        {"游戏账号/产品": "import-blank-game", "游戏/产品类型": "王者荣耀"},
+    ], lambda name, _channel: (name, None))
+    assert row["action"] == "error"
+    assert row["errors"]

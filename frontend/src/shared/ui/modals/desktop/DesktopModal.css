@@ -1,0 +1,155 @@
+.desktop-form-dialog .ant-modal {
+  --resizable-modal-width: min(1200px, calc(100vw - 48px));
+  --resizable-modal-height: min(860px, calc(100dvh - (var(--space-4) * 6)));
+  width: var(--resizable-modal-width) !important;
+  max-width: calc(100vw - 48px);
+  top: calc(var(--space-4) * 3);
+  padding-bottom: var(--space-4);
+}
+.desktop-form-dialog .ant-modal-content {
+  container-type: inline-size;
+  height: auto;
+  max-height: var(--resizable-modal-height);
+  display: flex;
+  flex-direction: column;
+}
+.desktop-form-dialog .ant-modal-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  max-height: calc(var(--resizable-modal-height) - 132px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 桌面业务操作共用标题层级，字段字号仍由所在分区决定。 */
+.business-registration-modal.desktop-business-modal:is(
+  .order-create-modal, .inventory-rebate-modal, .inventory-operation-modal,
+  .allocation-modal, .installment-action-modal, .order-cancellation-modal,
+  .cashflow-modal, .inventory-void-modal, .customer-form-modal, :has(.inventory-sale-modal),
+  .funds-action-modal, .studio-ledger-modal, .studio-delete-modal, .payroll-modal
+) {
+  & .ant-modal-title {
+    font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+  }
+  & .business-registration-section__title { font: var(--font-card-title); }
+  & .business-registration-group__title {
+    font: 600 var(--fs-subheadline)/1.4 var(--font-sans);
+  }
+  & .ant-modal-body :is(.muted, .business-registration-section__description) {
+    font: var(--font-caption);
+  }
+  & .ant-modal-footer .ant-btn,
+  & .business-registration-form > .ant-btn[type="submit"],
+  & .funds-modal-actions--compact .ant-btn {
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+  }
+  & .business-registration-form :is(.ant-select-selection-search-input, .ant-radio-wrapper, .ant-radio-label) {
+    font-size: var(--field-font-size, var(--fs-subheadline));
+  }
+}
+
+/* PC 业务弹窗按字段所在容器的内容宽度排版。字段数量仅决定打开时的弹窗宽度。 */
+:root .desktop-form-dialog.business-registration-modal {
+  & :is(.ant-modal-body, .business-registration-section, .business-registration-group:not(.finance-card-with-expense-action)) {
+    container-type: inline-size;
+  }
+
+  & :is(
+    .business-registration-form:where(:not(.order-registration-modal *)),
+    .business-registration-section__fields,
+    .business-registration-group__fields,
+    .adaptive-form-grid,
+    .inventory-sale-installment-fields--grid,
+    .installment-schedule-list,
+    .custom-field-section,
+    .order-cancel-meta,
+    .rebate-core-fields
+  ) {
+    --available-columns: 1;
+    @container (width > 520px) { --available-columns: 2; }
+    @container (width >= 760px) { --available-columns: 3; }
+    @container (width >= 1040px) { --available-columns: 4; }
+
+    /* 同宽分区共用列宽，末行留空。只有备注输入可跨满普通字段网格。 */
+    grid-template-columns: repeat(min(var(--pc-column-limit, 4), var(--available-columns)), minmax(0, 1fr));
+    column-gap: var(--space-3);
+    /* 四列时为密码框和金额后缀保留可用宽度。 */
+    @container (width >= 1040px) { column-gap: var(--space-2); }
+    & > .ant-form-item:has(input:not([type=checkbox], [type=radio], [type=file], [type=hidden]), textarea) { grid-column: auto; }
+    & > .ant-form-item:has(:is(input, textarea):is([id$="note"], [id$="remark"], [id$="memo"])) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container (width >= 760px) {
+    & .business-registration-form .ant-form-item .ant-form-item-row {
+      grid-template-columns: minmax(0, min(96px, 42%)) minmax(0, 1fr);
+    }
+  }
+
+  /* 标签和输入间已有 8px 网格间距，避免再叠加通用表单的右内边距。 */
+  &.order-cancellation-modal .business-registration-section__fields,
+  & .inventory-sale-cashflow {
+    & .ant-form-item-label { padding-inline-end: 0 !important; }
+    & .ant-form-item-label > label::after { margin-inline: 0; }
+  }
+
+  & .custom-field-section {
+    --custom-columns: min(var(--pc-column-limit, 4), var(--available-columns), var(--configured-columns, 4));
+    grid-template-columns: repeat(var(--custom-columns), minmax(0, 1fr));
+    &[data-columns="1"] { --configured-columns: 1; }
+    &[data-columns="2"] { --configured-columns: 2; }
+    &[data-columns="3"] { --configured-columns: 3; }
+  }
+}
+
+:root .desktop-form-dialog {
+  &.pc-modal-columns-1 { --pc-column-limit: 1; }
+  &.pc-modal-columns-2 { --pc-column-limit: 2; }
+  &.pc-modal-columns-3 { --pc-column-limit: 3; }
+  &.pc-modal-columns-4 { --pc-column-limit: 4; }
+  & .ant-modal-content:has(.desktop-overlay-icon) {
+    border-radius: var(--radius-md);
+    & > .ant-modal-header { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+    & > .ant-modal-body { padding: var(--space-5) var(--space-px20); }
+  }
+  & .business-registration-form { row-gap: var(--space-5); }
+  & .business-registration-section__fields { row-gap: var(--space-4); }
+  & .business-registration-section__title { font: var(--font-card-title); }
+}
+
+.pc-modal-maximize {
+  position: absolute;
+  inset: 16px 54px auto auto;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  pointer-events: auto;
+  cursor: pointer;
+  &:hover, &:focus-visible { background: var(--color-antd-bg-container); color: var(--color-primary); }
+  &:focus-visible { outline: 2px solid var(--color-primary); }
+}
+
+:root .ant-modal-wrap:has(.pc-modal-maximize) .ant-modal-header { padding-inline-end: 96px; }
+:root .ant-modal-wrap.pc-modal-expanded .ant-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  width: 100vw !important;
+  max-width: none;
+  padding: 0;
+  & .ant-modal-content {
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  & .ant-modal-body { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
+}

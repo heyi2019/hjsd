@@ -67,8 +67,8 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
       key: "edit", label: "编辑", permission: "order.update", disabled: context.editingAccount !== null,
       run: () => void context.openEditor(account, row.id),
     });
-    if (can("order.cancel") && can("order.update") && can("order.event.post") && row.order_type !== "DG") otherActions.push({
-      key: "void", label: "取消", permission: "order.cancel", danger: true,
+    if (can("inventory.cancel") && can("order.event.post") && row.order_type !== "DG") otherActions.push({
+      key: "void", label: "取消", permission: "inventory.cancel", danger: true,
       disabled: account.status === "SOLD" || account.status === "VOID", run: () => context.handleInventoryAction("void", account),
     });
   }

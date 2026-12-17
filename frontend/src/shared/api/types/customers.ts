@@ -9,6 +9,7 @@ export type ParticipantResolution =
   | { action: "UPDATE"; record_id: number; expected_contacts: PartyContacts };
 
 export interface Customer extends PartyContacts {
+  revision?: string;
   cumulative_profit?: string | null;
   id: number;
   customer_no: string;
@@ -102,6 +103,7 @@ export interface CustomerDetail {
 }
 
 export interface Counterparty extends PartyContacts {
+  revision?: string;
   merged_into_id?: number | null;
   merged_into_no?: string | null;
   cumulative_profit?: string | null;
@@ -140,6 +142,7 @@ export interface CounterpartyOrder {
 }
 
 export interface Lead {
+  revision?: string;
   converted_order_id?: number | null;
   pending_conversion?: boolean;
   note?: string | null;

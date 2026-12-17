@@ -85,7 +85,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     run: () => context.openLedgerEditor(order),
   });
   const needsInventoryRefund = hasAccount && order.account_status === "WAITING" && !hasInstallment;
-  if (!systemOffsale && can("order.cancel") && (!needsInventoryRefund || can("order.update"))) last.push({
+  if (!systemOffsale && can(hasInstallment ? "installment.cancel" : needsInventoryRefund ? "inventory.cancel" : "order.cancel")) last.push({
     key: "cancel", label: "取消", permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",
     danger: true, disabled: !acceptsEvents || Boolean(order.installment_cancel_block_reason),
     run: () => context.openCancelTransaction(order),

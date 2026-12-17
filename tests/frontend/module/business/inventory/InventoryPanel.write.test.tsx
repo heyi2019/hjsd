@@ -118,7 +118,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const actions = useInventoryActions({
         load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,
-        loadExecution: async () => undefined, loadOrderExecution: async () => null, loadEditorExecution,
+        loadOrderExecution: async () => null, loadEditorExecution,
         removeFromInventory: () => undefined, expandTo: setExpanded,
         editorOpenEditor: async (account) => { setEditing(account.id); return true; },
         editorCancelInlineEdit: () => setEditing(null), inlineEditId: editing,
@@ -150,7 +150,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const actions = useInventoryActions({
         load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,
-        loadExecution: async () => undefined, loadOrderExecution: async () => null, loadEditorExecution,
+        loadOrderExecution: async () => null, loadEditorExecution,
         removeFromInventory: () => undefined, expandTo: setExpanded,
         editorOpenEditor: async (account) => { setEditing(account.id); return true; },
         editorCancelInlineEdit: () => setEditing(null), inlineEditId: editing,

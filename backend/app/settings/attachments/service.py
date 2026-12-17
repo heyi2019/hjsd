@@ -20,6 +20,7 @@ from app.core.time import now_second
 from app.core.security import CurrentUser, PERM_ORDER_CREATE
 from app.core.settings import get_settings
 from app.domain.attachments import Attachment
+from app.domain.trade_models.order import Order
 from app.domain.enums import AuditAction
 from app.settings.attachments.access import assert_permission, assert_visible, load_target
 from app.settings.attachments.storage import track_file
@@ -132,6 +133,16 @@ def create_attachment(
     validate_proof_media: bool = False,
 ) -> Attachment:
     target = load_target(session, entity_type, entity_id)
+    if target.order is not None:
+        # 导入撤回先锁订单再检查凭证。上传方持共享锁直至附件和审计提交。
+        locked = session.scalar(select(Order).where(Order.id == target.order.id)
+                                .with_for_update(read=True).execution_options(populate_existing=True))
+        if locked is None:
+            raise NotFound("附件关联的订单不存在")
+        if target.entity_type != "order":
+            target = load_target(session, entity_type, entity_id)
+            if target.order is None or target.order.id != locked.id:
+                raise Conflict("附件关联对象已变化，请刷新后重试")
     if creation_proof:
         if target.entity_type != "order" or not (user.is_admin or user.has(PERM_ORDER_CREATE)):
             raise PermissionDenied("无权登记建单凭证")
@@ -235,9 +246,15 @@ def attachment_path(item: Attachment) -> Path:
 def delete_attachment(
     session: Session, attachment_id: int, *, user: CurrentUser
 ) -> Attachment:
-    item = get_attachment(session, attachment_id, user)
+    item = session.get(Attachment, attachment_id, with_for_update=True, populate_existing=True)
+    if item is None:
+        raise NotFound("附件不存在", details={"attachment_id": attachment_id})
     target = load_target(session, item.entity_type, item.entity_id)
+    assert_permission(user, target, write=False)
+    assert_visible(session, user, target)
     assert_permission(user, target, write=True)
+    if item.deleted_at is not None:
+        return item
     item.deleted_at = now_second()
     item.updated_by = user.username
     session.flush()

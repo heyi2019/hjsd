@@ -158,6 +158,7 @@ describe("OrderFormFieldsPanel", () => {
     const saveButton = screen.getByRole("button", { name: "保存板块" });
     await ui.click(saveButton);
     await waitFor(() => expect(renameSection).toHaveBeenCalledWith({
+      expected_labels: {}, expected_layouts: {},
       order_type_code: "HS", from_key: "OPERATION", to_key: "OP_NEW", label: "新运营",
     }));
     expect(orderFormFieldsApi.update).not.toHaveBeenCalled();
@@ -266,4 +267,24 @@ describe("OrderFormFieldsPanel", () => {
     expect(await screen.findByText("其他人更新的财务标题")).toBeInTheDocument();
   });
 
+});
+
+it("表单配置分别保存 PC 宽度和 H5 底部弹出，切换页签保留未保存的布局", async () => {
+  const user = userEvent.setup();
+  vi.mocked(orderFormFieldsApi.deviceLayouts).mockResolvedValue({
+    pc: { device: "pc", width: 900, sections: {} },
+    h5: { device: "h5", mode: "full", sections: {} },
+  });
+  vi.mocked(orderFormFieldsApi.saveDeviceLayout).mockImplementation(async (_, layout) => layout);
+  renderLight(<OrderFormFieldsPanel initialScope="HS" />, { user: "admin" });
+  await user.click(await screen.findByText("PC 布局"));
+  expect(await screen.findByText("标准 · 900px")).toBeInTheDocument();
+  await user.click(screen.getByText("3"));
+  await user.click(screen.getByText("H5 布局"));
+  await user.click(screen.getByText("底部弹出"));
+  await user.click(screen.getByRole("button", { name: "保存H5布局" }));
+  expect(orderFormFieldsApi.saveDeviceLayout).toHaveBeenCalledWith("HS", { device: "h5", mode: "sheet", sections: {} }, { device: "h5", mode: "full", sections: {} });
+  await user.click(screen.getByText("PC 布局"));
+  await user.click(screen.getByRole("button", { name: "保存PC布局" }));
+  expect(orderFormFieldsApi.saveDeviceLayout).toHaveBeenLastCalledWith("HS", { device: "pc", width: 900, columns: 3, sections: {} }, { device: "pc", width: 900, sections: {} });
 });

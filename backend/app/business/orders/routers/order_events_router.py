@@ -11,8 +11,8 @@ from app.core.errors import NotFound, PermissionDenied
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
     PERM_ORDER_EVENT_POST,
-    PERM_ORDER_CREATE,
-    PERM_ORDER_UPDATE,
+    PERM_INVENTORY_SALE,
+    PERM_ORDER_LINK_CUSTOMER, PERM_ORDER_LINK_COUNTERPARTY, PERM_CUSTOMER_READ, PERM_COUNTERPARTY_READ,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -46,7 +46,6 @@ router = APIRouter(tags=["ORD-01/02 订单与事件"])
 post_events = require_permissions(
     PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, require_all=False
 )
-update_orders = require_permissions(PERM_ORDER_UPDATE)
 
 
 def _assert_event_replay_pool_access(db: Session, replay: dict, user: CurrentUser) -> None:
@@ -77,8 +76,8 @@ def stock_sale(
     user: CurrentUser = post_events,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> EventPostResult:
-    if not user.has(PERM_ORDER_CREATE):
-        raise PermissionDenied("库存售出需要新建订单权限")
+    if not user.has(PERM_INVENTORY_SALE):
+        raise PermissionDenied("没有库存售出权限")
     require_order_action(user, "SELL")
     orders_get_order(db, order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/stock-sale", key=idempotency_key, payload=payload)
@@ -125,7 +124,7 @@ def add_order_customer_role(
     order_id: int,
     payload: CustomerRoleInput,
     db: Session = Depends(get_db),
-    user: CurrentUser = update_orders,
+    user: CurrentUser = require_permissions(PERM_ORDER_LINK_CUSTOMER, PERM_CUSTOMER_READ),
 ) -> OrderOut:
     """向已有订单追加客户角色（如库存售出时把买家挂到来源单）。"""
     add_customer_role(
@@ -141,7 +140,7 @@ def add_order_counterparty_role(
     order_id: int,
     payload: CounterpartyRoleInput,
     db: Session = Depends(get_db),
-    user: CurrentUser = update_orders,
+    user: CurrentUser = require_permissions(PERM_ORDER_LINK_COUNTERPARTY, PERM_COUNTERPARTY_READ),
 ) -> OrderOut:
     add_counterparty_role(db, order_id, payload.counterparty_id, payload.role, actor=_actor(user), user=user)
     return _order_output(orders_get_order(db, order_id, user))

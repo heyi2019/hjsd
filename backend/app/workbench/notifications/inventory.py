@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.time import now_second
-from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE
+from app.core.security import CurrentUser, PERM_INVENTORY_READ
 from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
@@ -18,7 +18,7 @@ from ._writes import add_numbered_notifications, lock_recipient
 
 def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int:
     """为当前用户可见的超期库存生成提醒，未读或仍在已读间隔内时不重发。"""
-    if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
+    if not user.has(PERM_INVENTORY_READ):
         return 0
     from app.business.inventory.inventory import inventory_aging_filter, inventory_ledger_query
     from app.shared.reminder_config import read_reminder_config

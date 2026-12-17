@@ -58,7 +58,7 @@ def list_messages(
     db: Session = Depends(get_db),
     user: CurrentUser = read_wechat,
 ) -> dict:
-    item = get_conversation(db, conversation_id)
+    item = get_conversation(db, conversation_id, user)
     where = WechatMessage.conversation_id == item.id
     total = db.scalar(select(func.count()).select_from(WechatMessage).where(where)) or 0
     ordering = (WechatMessage.sent_at.desc(), WechatMessage.id.desc()) if order == 'desc' else (WechatMessage.sent_at.asc(), WechatMessage.id.asc())
@@ -73,7 +73,7 @@ def list_messages(
 
 @router.get("/wechat/conversations/{conversation_id}/messages/{message_id}")
 def get_message(conversation_id: int, message_id: int, db: Session = Depends(get_db), user: CurrentUser = read_wechat) -> dict:
-    item = get_conversation(db, conversation_id)
+    item = get_conversation(db, conversation_id, user)
     row = db.scalar(select(WechatMessage).where(WechatMessage.id == message_id, WechatMessage.conversation_id == item.id))
     if row is None:
         raise NotFound("微信消息不存在")
@@ -83,7 +83,7 @@ def get_message(conversation_id: int, message_id: int, db: Session = Depends(get
 
 @router.get("/wechat/conversations/{conversation_id}/export", response_model=ConversationExport, response_model_exclude_unset=True)
 def export_messages(conversation_id: int, db: Session = Depends(get_db), user: CurrentUser = export_wechat) -> JSONResponse:
-    item = get_conversation(db, conversation_id)
+    item = get_conversation(db, conversation_id, user)
     rows = db.scalars(select(WechatMessage).where(WechatMessage.conversation_id == item.id).order_by(WechatMessage.sent_at, WechatMessage.id)).all()
     record_audit(db, action=AuditAction.WECHAT_EXPORT, entity_type="wechat_conversation", entity_id=item.id, actor=user.username, after={"export": True, "count": len(rows)})
     return JSONResponse(content={"conversation": output(db, item), "messages": [{"id": r.id, "source_id": r.source_id, "sent_at": r.sent_at, "sender": r.sender, "kind": r.kind, "content": r.content} for r in rows]}, headers={"Content-Disposition": f"attachment; filename=wechat-{item.id}.json", "Cache-Control": "no-store"})
@@ -144,7 +144,7 @@ def preview_contact(payload: ContactPreview, db: Session = Depends(get_db),
 @router.get("/wechat/conversations/{conversation_id}/customer-cards")
 def customer_cards(conversation_id: int, db: Session = Depends(get_db),
                    user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_CUSTOMER_READ)) -> dict:
-    item = get_conversation(db, conversation_id)
+    item = get_conversation(db, conversation_id, user)
     if not user.is_admin and item.owner_id != user.id:
         raise PermissionDenied("只能查看自己的会话档案")
     ids = db.scalars(select(WechatConversationCustomer.customer_id).where(
@@ -165,7 +165,7 @@ def customer_cards(conversation_id: int, db: Session = Depends(get_db),
 def register_customer_card(conversation_id: int, db: Session = Depends(get_db),
                            user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE,
                                                                    PERM_CUSTOMER_READ, PERM_CUSTOMER_CREATE)) -> dict:
-    item = get_conversation(db, conversation_id)
+    item = get_conversation(db, conversation_id, user)
     if not eligible_contact(item, user):
         raise PermissionDenied("仅支持本人已同步的微信好友私信")
     register_private_contact(db, item, user, manual=True)
@@ -177,7 +177,7 @@ def register_customer_card(conversation_id: int, db: Session = Depends(get_db),
 
 @router.put("/wechat/conversations/{conversation_id}/customers")
 def set_customers(conversation_id: int, payload: CustomerLinks, db: Session = Depends(get_db), user: CurrentUser = manage_wechat) -> dict:
-    item = get_conversation(db, conversation_id)
+    item = get_conversation(db, conversation_id, user)
     if not user.is_admin and item.owner_id != user.id:
         raise PermissionDenied("只能维护自己的会话")
     link_customers(db, item, payload.customer_ids, payload.expected_customer_ids, user)

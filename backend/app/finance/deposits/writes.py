@@ -9,13 +9,14 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.finance.write_revisions import check_deposit_revision
 from app.business.orders.participants import resolve_counterparty, resolve_customer_role
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.money import to_money
 from app.shared.operation_operators import get_operation_operators, upsert_operation_operators
-from app.core.security import CurrentUser
+from app.core.security import PERM_COUNTERPARTY_READ, PERM_DEPOSIT_LINK, CurrentUser
 from app.domain.enums import (
     AuditAction,
     CashflowLedgerType,
@@ -120,12 +121,12 @@ def _validate_deposit_input(
     )
     if not _can_see_pool(user, pool_id):
         raise _out_of_scope_error(pool_id)
-    pool = assert_pool_usable(session, pool_id)
     if source_order_id is not None:
         try:
-            get_order(session, source_order_id, user)
+            get_order(session, source_order_id, user, for_update=True)
         except NotFound as exc:
             raise _source_order_not_found(source_order_id) from exc
+    pool = assert_pool_usable(session, pool_id)
     resolved_id = _deposit_counterparty_id(session, normalized_ledger_type, counterparty_id, counterparty_input, user, context)
     return money, normalized_ledger_type, pool, resolved_id
 
@@ -258,8 +259,13 @@ def update_deposit(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Deposit:
     deposit = _editable_deposit(session, deposit_id, user=user)
+    check_deposit_revision(session, deposit, expected_revision)
+    if user is not None and deposit.counterparty_id is None and (counterparty_id is not None or counterparty_input is not None):
+        if not user.has(PERM_DEPOSIT_LINK) or not user.has(PERM_COUNTERPARTY_READ):
+            raise PermissionDenied("无权补关联押金合作方")
     if customer_input is not None:
         if customer_id is not _CUSTOMER_UNSET and customer_id is not None:
             raise Validation("客户只能选择已有档案或填写新建资料", details={"field": "customer_id"})
@@ -276,14 +282,21 @@ def update_deposit(
                  "operator_user_ids": operator_user_ids},
     )
 
-    hold = session.scalar(
+    holds = session.scalars(
         select(Cashflow).where(
             Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
             Cashflow.source_id == str(deposit.id),
             Cashflow.category == "DEPOSIT_HOLD",
             Cashflow.direction == Direction.OUT.value,
-        )
-    )
+            Cashflow.deleted_at.is_(None),
+        ).with_for_update().execution_options(populate_existing=True)
+    ).all()
+    if len(holds) > 1:
+        raise Conflict("存在多笔押金占用流水，请先核对")
+    hold = holds[0] if holds else None
+    if hold is not None and (hold.pool_id, hold.amount, hold.order_id, hold.ledger_type, hold.occurred_on) != (
+            deposit.pool_id, deposit.paid_amount, deposit.source_order_id, deposit.ledger_type, deposit.paid_on):
+        raise Conflict("押金与占用流水不一致，请先核对")
     if hold is None:
         raise Validation("押金占用对应流水不存在，无法编辑", details={"deposit_id": deposit.id})
 

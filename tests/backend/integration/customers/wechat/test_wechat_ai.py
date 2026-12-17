@@ -232,7 +232,10 @@ def test_analysis_history_confirmation_and_voice(seeded_client, seeded_db, heade
     assert seeded_client.post(f'/api/wechat/messages/{mid}/transcriptions',headers=headers).status_code == 422
     assert seeded_client.get(f'/api/wechat/messages/{mid}/recognition',headers=headers).json()['voice']['text'] == '语音预算五千'
     assert transcription_calls == ['voice']
-    result=seeded_client.post(f'/api/wechat/conversations/{cid}/analyses',json={'message_ids':[mid]},headers=headers)
+    key = {**headers, "Idempotency-Key": "same-analysis"}
+    result = seeded_client.post(f'/api/wechat/conversations/{cid}/analyses', json={'message_ids': [mid]}, headers=key)
+    retry = seeded_client.post(f'/api/wechat/conversations/{cid}/analyses', json={'message_ids': [mid]}, headers=key)
+    assert retry.json() == result.json()
     assert result.status_code == 201, result.text
     first=result.json()
     assert first['summary'] == '语音预算五千' and first['evidence_ids'] == [mid]

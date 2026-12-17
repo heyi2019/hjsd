@@ -45,6 +45,7 @@ const makeField = (over: Partial<Field> = {}): Field => ({
   id: 1,
   order_type_code: "HS",
   field_key: "k",
+  revision: "field-revision",
   label: "字段",
   field_type: "TEXT",
   options: null,
@@ -110,7 +111,7 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(screen.getByRole("button", { name: "保存字段" }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(2, expect.objectContaining({
       required_when: { field: "intermediary_type", op: "eq", values: ["type_01", "type_02"] },
-    })));
+    }), "field-revision"));
   });
 
   it("游戏和区服作为条件时显示对应名称", async () => {
@@ -380,7 +381,7 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(screen.getByRole("button", { name: "保存字段" }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(88, expect.objectContaining({
       options: [{ value: "service_kind_01", label: "标准服务" }, { value: "", label: "高级服务", is_default: true }],
-    })));
+    }), "field-revision"));
   });
 
   it("清空静态选择字段选项时提示并保留草稿", async () => {
@@ -485,7 +486,7 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
 
     await waitFor(() =>
-      expect(vi.mocked(orderFormFieldsApi).setActive).toHaveBeenCalledWith(20, false),
+      expect(vi.mocked(orderFormFieldsApi).setActive).toHaveBeenCalledWith(20, false, "field-revision"),
     );
   });
 
@@ -659,6 +660,7 @@ describe("OrderFormFieldsPanel", () => {
         section: "BUSINESS",
         sort_order: 20,
       }),
+      "field-revision",
     ));
     expect(vi.mocked(orderFormFieldsApi).list.mock.calls.filter(([scope]) => scope === "HS")).toHaveLength(2);
   });
@@ -680,6 +682,7 @@ describe("OrderFormFieldsPanel", () => {
     await waitFor(() => expect(vi.mocked(orderFormFieldsApi.update)).toHaveBeenCalledWith(
       63,
       expect.objectContaining({ section: "OPERATION" }),
+      "field-revision",
     ));
   });
 
@@ -708,6 +711,7 @@ describe("OrderFormFieldsPanel", () => {
       await waitFor(() => expect(vi.mocked(orderFormFieldsApi).update).toHaveBeenCalledWith(
         field.id,
         expect.objectContaining({ label: `${fieldType}编辑后` }),
+        "field-revision",
       ));
       const payload = vi.mocked(orderFormFieldsApi).update.mock.calls[0][1] as Partial<Field>;
       if (fieldType === "SELECT" || fieldType === "MULTI_SELECT") {
@@ -728,7 +732,7 @@ describe("OrderFormFieldsPanel", () => {
     await screen.findByText("游戏类型");
     await ui.click(screen.getByRole("button", { name: "编辑游戏类型" }));
     await ui.click(screen.getByRole("button", { name: /保存字段/ }));
-    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(131, expect.objectContaining({ options: undefined })));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(131, expect.objectContaining({ options: undefined }), "field-revision"));
   });
 
   it("行内必填开关切换调用 update 并刷新", async () => {
@@ -743,7 +747,7 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(toggle);
 
     await waitFor(() =>
-      expect(vi.mocked(orderFormFieldsApi).update).toHaveBeenCalledWith(50, { required: true }),
+      expect(vi.mocked(orderFormFieldsApi).update).toHaveBeenCalledWith(50, { required: true }, "field-revision"),
     );
     expect(vi.mocked(orderFormFieldsApi).list.mock.calls.filter(([scope]) => scope === "HS")).toHaveLength(2);
   });
@@ -760,7 +764,7 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(toggle);
 
     await waitFor(() =>
-      expect(vi.mocked(orderFormFieldsApi).update).toHaveBeenCalledWith(51, { required: false }),
+      expect(vi.mocked(orderFormFieldsApi).update).toHaveBeenCalledWith(51, { required: false }, "field-revision"),
     );
   });
 
@@ -775,7 +779,7 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(await screen.findByRole("button", { name: /确认删除/ }));
 
     await waitFor(() =>
-      expect(vi.mocked(orderFormFieldsApi).remove).toHaveBeenCalledWith(40),
+      expect(vi.mocked(orderFormFieldsApi).remove).toHaveBeenCalledWith(40, "field-revision"),
     );
   });
 });

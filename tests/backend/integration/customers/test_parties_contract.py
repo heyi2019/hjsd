@@ -234,3 +234,27 @@ def test_customer_list_enforces_budget_from_another_worker(seeded_client, header
         assert response.status_code == 429
     finally:
         Redis.from_url(url).delete(f"heijin:customer-rate:v1:{key}")
+
+
+@pytest.mark.parametrize(("endpoint", "values"), [
+    ("customers", {"display_name": "建档重试"}),
+    ("counterparties", {"display_name": "合作方重试", "type": "PLATFORM"}),
+    ("leads", {"customer_input": {"display_name": "需求客户", "source": "INTRO"}, "request_type": "FIND_ACCOUNT", "target": "找号"}),
+])
+def test_party_retry_and_stale_patch(seeded_client, headers, endpoint, values):
+    url = "/api/" + endpoint
+    key = {**headers, "Idempotency-Key": "registration-retry"}
+    response = seeded_client.post(url, headers=key, json=values)
+    assert response.status_code == 201, response.text
+    retry = seeded_client.post(url, headers=key, json=values)
+    assert retry.json() == response.json()
+    assert seeded_client.post(url, headers=key, json={**values, "note": "不同内容"}).status_code == 409
+    before = response.json().get("customer", response.json())
+    edit = url + "/" + str(before["id"])
+    payload = {"note": "先保存", "expected_revision": before["revision"]}
+    first = seeded_client.patch(edit, headers=headers, json=payload)
+    assert first.status_code == 200, first.text
+    assert first.json()["revision"] != before["revision"]
+    stale = seeded_client.patch(edit, headers=headers, json={**payload, "note": "另一终端"})
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"

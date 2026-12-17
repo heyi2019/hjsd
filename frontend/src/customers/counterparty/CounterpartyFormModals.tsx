@@ -89,6 +89,7 @@ export function CounterpartyFormModals({
     const token = session.current();
     await write.run(async () => {
       await counterpartiesApi.patch(editTarget.id, {
+        expected_revision: editTarget.revision,
         display_name: values.display_name as string,
         ...partyContactsFromForm(values),
         source: (values.source as string) || null,
@@ -104,13 +105,13 @@ export function CounterpartyFormModals({
   };
 
   const createAction = (
-    <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
+    <PermissionButton permission="counterparty.create" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
       建档
     </PermissionButton>
   );
 
   const saveAction = (
-    <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" form={editFormId} loading={write.pending} disabled={!fieldConfigReady}>
+    <PermissionButton permission="counterparty.update" type="primary" htmlType="submit" form={editFormId} loading={write.pending} disabled={!fieldConfigReady}>
       保存
     </PermissionButton>
   );

@@ -5,12 +5,25 @@ const mint = ["#d0fff5", "#76ead8", "#32cdbf"];
 const violet = ["#eee5ff", "#b79bff", "#9066f5"];
 const colors = {
   sell: blue, HS: mint, TH: blue, DG: mint,
+  studio: blue, deposit: mint,
   finder: ["#e1deff", "#aba4ff", "#8172fb"], acquisition: violet, artwork: violet, describe: violet,
 };
 type Shortcut = keyof typeof colors;
 
 function Glyph({ id, edge, highlight }: { id: Shortcut; edge: string; highlight: string }) {
   switch (id) {
+    case "studio":
+      return <>
+        <path fill={edge} d="M7 20Q7 13 15 12L45 5Q51 4 51 11V29H7Z" />
+        <rect x="6" y="16" width="53" height="41" rx="9" />
+        <path fill={edge} d="M59 29H43A8 8 0 0 0 43 45H59Z" />
+        <circle cx="44" cy="37" r="3" fill={highlight} />
+      </>;
+    case "deposit":
+      return <>
+        <path d="M32 4Q43 12 56 13V28Q56 49 32 60Q8 49 8 28V13Q21 12 32 4Z" />
+        <path d="M23 22L32 31L41 22M22 31H42M22 38H42M32 31V46" stroke={highlight} strokeWidth="4" fill="none" />
+      </>;
     case "sell":
       return <>
         <path d="M13 14H56Q64 14 62 21L58 36Q57 41 51 41H18Z" />

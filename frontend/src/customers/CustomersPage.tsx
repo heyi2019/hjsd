@@ -6,6 +6,7 @@ import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
 import "./CustomersPage.css";
 import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/customers/shared/H5CustomerLists.css";
+import { useSession } from "../shared/state/session";
 import "@h5/customers/shared/H5CustomerForms.css";
 import { CustomerPanel } from "./profiles/CustomerPanel";
 import { CounterpartyPanel } from "./counterparty/CounterpartyPanel";
@@ -50,7 +51,10 @@ function CustomersPageContent({
   const clearCreatedPeriod = () => { selectCreatedPeriod(); periodState.useAllPeriods(); };
   const createdPicker = <BusinessPeriodPicker label="客户中心创建日期区间"
     state={{ ...periodState, period: createdPeriod }} onSelect={selectCreatedPeriod} />;
-  const [activeTab, setActiveTab] = useState(mobile && leadDetail ? "leads" : mobile && counterpartyDetail || focusedCounterpartyId ? "counterparties" : "customers");
+  const { can } = useSession();
+  const allowed = ["customers", "counterparties", "leads"].filter(key => can(key === "counterparties" ? "counterparty.read" : "customer.read"));
+  const [requestedTab, setActiveTab] = useState(mobile && leadDetail ? "leads" : mobile && counterpartyDetail || focusedCounterpartyId ? "counterparties" : "customers");
+  const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0];
   useEffect(() => {
     if (focusedCounterpartyId) setActiveTab("counterparties");
     else if (focusedCustomerId || customerOrderFilter) setActiveTab("customers");
@@ -67,6 +71,7 @@ function CustomersPageContent({
     <DataTableLoadingProvider preparing={waitingForPeriod}>
     <section className={mobile ? `ui-stack h5-customers${showingList ? " h5-report-layout" : ""}` : "ui-stack desktop-center customers-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
+      {!allowed.length && <p role="status">暂无可查看的客户资料</p>}
       <Tabs
         className="ui-center-tabs"
         activeKey={activeTab}
@@ -75,7 +80,7 @@ function CustomersPageContent({
           { key: "customers", label: "客户档案", children: <CustomerPanel active={active && periodState.ready && activeTab === "customers"} waitingForPeriod={waitingForPeriod && activeTab === "customers"} focusId={focusedCustomerId} orderFilter={customerOrderFilter} onClearOrderFilter={onClearCustomerOrderFilter} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
           { key: "counterparties", label: mobile ? "合作方" : "合作方（同行/供货方/平台）", children: <CounterpartyPanel active={active && periodState.ready && activeTab === "counterparties"} focusId={focusedCounterpartyId} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
           { key: "leads", label: "客户需求池", children: <CustomerLeadPanel active={active && periodState.ready && activeTab === "leads"} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
-        ]}
+        ].filter(item => allowed.includes(item.key))}
       />
     </section>
     </DataTableLoadingProvider>

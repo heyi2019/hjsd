@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
+from app.core.write_revision import write_revision
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased, load_only
@@ -141,4 +142,7 @@ def period_commissions(session: Session, period: str, *, employee_id: int | None
             {**detail, "direction": shares.directions.get(detail["order_id"], detail.get("direction"))}
             for detail in item.get("orders", [])
         ]
+        # 工资摘要会裁剪明细，受限账户也会隐藏凭据。版本在裁剪前按业务金额和明细生成。
+        item["revision"] = write_revision(period, {key: value for key, value in item.items()
+                                                 if key not in {"payments", "revision", "user_name"}})
     return {"month": period, "period_start": start.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(), "items": items, "unidentified_pending_orders": [] if personal else shares.unidentified}

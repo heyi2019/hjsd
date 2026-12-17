@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import PERM_OPTION_SET_MANAGE, CurrentUser
+from app.core.security import PERM_DICTIONARY_UPDATE, CurrentUser
 from app.settings.auth.session import get_current_user, require_permissions
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import (
@@ -14,7 +14,7 @@ from app.settings.options.business_dictionary import (
 )
 router = APIRouter(tags=["option-sets"])
 _read_access = Depends(get_current_user)
-_write_access = require_permissions(PERM_OPTION_SET_MANAGE)
+_write_access = require_permissions(PERM_DICTIONARY_UPDATE)
 
 
 @router.get("/business-dictionary", response_model=schemas.BusinessDictionaryOut)

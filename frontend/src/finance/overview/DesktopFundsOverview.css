@@ -1,0 +1,206 @@
+.finance-desktop .funds-dashboard {
+  container: funds-dashboard / inline-size;
+
+  & .funds-screen-heading {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  & .desktop-visuals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    @container funds-dashboard (width < 1020px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  & .visual-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    container-type: inline-size;
+  }
+  & .visual-panel header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    justify-content: space-between;
+    & h3 { margin-block-end: 0 !important; }
+    & > span { font: var(--font-caption); color: var(--color-text-secondary); }
+  }
+  & .visual-panel .ui-stat {
+    display: grid;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  & .visual-panel .ui-stat__label { font: var(--font-body-s); color: var(--color-text-primary); }
+  & .ui-stat__value, & .visual-panel .ui-money {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    white-space: normal;
+  }
+  & .ui-stat__value .ui-money { font: inherit; color: inherit; }
+
+  & .funds-composition {
+    flex: 1;
+    display: grid;
+    grid-template-columns: min(40%, 234px) minmax(0, 1fr);
+    align-items: center;
+    gap: 4%;
+  }
+  & .funds-total {
+    display: grid;
+    place-items: center;
+    container-type: inline-size;
+    aspect-ratio: 1;
+    & > svg, & .funds-total-content { grid-area: 1 / 1; }
+    & > svg { width: 100%; }
+    & .funds-total-content {
+      width: 62%;
+      text-align: center;
+      position: relative;
+      & .ui-stat { justify-items: center; }
+      & .ui-stat__label { padding-left: 15cqi; }
+    }
+    & .metric-art {
+      top: 0;
+      right: calc(50% + 7 * var(--space-1) - 6cqi);
+      display: block;
+      transform: translateY(-12%);
+      width: 13cqi;
+      color: var(--desk-blue);
+    }
+    & .ui-stat__label { font-weight: 500; }
+    & .ui-stat__value {
+      font-size: min(9.1cqi, var(--fs-large-title));
+      color: var(--color-primary-text);
+      font-weight: 700;
+    }
+    &[data-long] .ui-stat__value { font-size: min(8cqi, var(--fs-headline)); }
+    &[data-long] .funds-total-content { width: 58%; }
+  }
+  & .funds-composition[data-shares="false"] .funds-total {
+    border-radius: 50%;
+    background: var(--desk-fill);
+    & .funds-total-content { width: 88%; }
+  }
+  & .funds-legend {
+    min-width: 0;
+    & .ui-stat + .ui-stat { border-top: var(--border-w) solid var(--desk-line); }
+    & .ui-stat {
+      grid-template-columns: auto auto minmax(0, 1fr);
+      column-gap: var(--space-2);
+      padding-block: var(--space-3);
+    }
+    & .ui-stat__value { min-width: 0; font-size: var(--fs-headline); }
+    & .funds-share {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-2);
+      text-align: right;
+    }
+    & .funds-share > span:last-child:not(.ui-money) {
+      flex: none;
+      min-width: 3.6em;
+      font: var(--font-caption);
+      color: var(--color-text-secondary);
+    }
+    @container (width < 520px) {
+      & .ui-stat { column-gap: var(--space-1); }
+      & .ui-stat__value { font-size: var(--fs-callout); }
+    }
+    &[data-long] .ui-stat {
+      grid-template-columns: auto minmax(0, 1fr);
+      & .ui-stat__value { grid-column: 2; }
+      & .funds-share { justify-content: space-between; }
+    }
+  }
+  & .funds-period .ui-stat-row {
+    flex: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    & .ui-stat {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-content: center;
+      padding: var(--space-3) var(--space-2);
+      gap: var(--space-1) var(--space-3);
+      --movement: var(--desk-blue);
+    }
+    & .ui-stat:nth-child(even) { padding-inline-start: var(--space-5); border-left: var(--border-w) solid var(--desk-line); }
+    & .ui-stat:nth-child(n+3) { border-top: var(--border-w) solid var(--desk-line); }
+    & .ui-stat:nth-child(2) { --movement: var(--color-success); }
+    & .ui-stat:nth-child(3) { --movement: var(--color-error); }
+    & .ui-stat:last-child .ui-stat__value { color: var(--color-primary-text); }
+    & .ui-stat > .anticon {
+      grid-row: span 2;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-control);
+      background: color-mix(in srgb, var(--movement) 10%, transparent);
+      color: var(--movement);
+      font-size: var(--fs-title-2);
+    }
+  }
+  & .funds-period[data-long] .ui-stat-row {
+    & .ui-stat > .anticon { grid-row: auto; width: 28px; height: 28px; font-size: var(--fs-headline); }
+    & .ui-stat__value { grid-column: 1 / -1; font-size: var(--fs-headline); }
+  }
+  & .finance-period-transfers, & .funds-difference {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font: var(--font-caption);
+  }
+  & .finance-period-transfers {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    color: var(--color-text-secondary);
+    & .ui-money { font-weight: 600; color: var(--color-text-primary); }
+  }
+  & .funds-difference {
+    --status-ink: var(--color-success);
+    color: var(--status-ink);
+    background: color-mix(in srgb, var(--status-ink) 9%, transparent);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    &[data-pending] { --status-ink: var(--color-warning); }
+    & .anticon, & strong { font-size: var(--fs-subheadline); }
+    & .ui-money { color: inherit; }
+  }
+  & .ant-card-head-title { display: flex; align-items: center; }
+  & .funds-account-name {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+    & .metric-art {
+      position: static;
+      transform: none;
+      flex: none;
+      width: 28px;
+      color: var(--desk-blue);
+      &[data-tint="teal"] { color: var(--desk-mint); }
+    }
+    & > span { overflow-wrap: anywhere; white-space: normal; }
+  }
+  & .funds-balance-bar {
+    display: block;
+    height: 4px;
+    width: min(100%, 132px);
+    margin: var(--space-1) 0 0 auto;
+    border-radius: var(--radius-control);
+    background: var(--desk-fill);
+    & svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
+  }
+}

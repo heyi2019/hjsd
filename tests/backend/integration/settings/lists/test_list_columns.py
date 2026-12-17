@@ -301,3 +301,14 @@ def test_reset_restores_registry_default(seeded_client, headers, seeded_db):
 def test_reset_unknown_scope_and_permission(seeded_client, headers, viewer_headers):
     assert seeded_client.delete("/api/list-columns/NOT_A_LIST", headers=headers).status_code == 404
     assert seeded_client.delete("/api/list-columns/LEDGER", headers=viewer_headers).status_code == 403
+
+
+def test_stale_list_view_and_reset_rejected(seeded_client, headers):
+    url = "/api/list-columns/LEDGER"
+    original = _scope(seeded_client, headers, "LEDGER")
+    auth = {**headers, "If-Match": original["revision"]}
+    saved = seeded_client.put(url + "/view", headers=auth, json={"page_size": 50})
+    assert saved.status_code == 200, saved.text
+    assert seeded_client.put(url + "/view", headers=auth, json={"page_size": 10}).status_code == 409
+    assert seeded_client.delete(url, headers=auth).status_code == 409
+    assert _scope(seeded_client, headers, "LEDGER")["view"]["page_size"] == 50

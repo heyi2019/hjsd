@@ -55,6 +55,12 @@ it("人员与团队、角色与权限页提供二级标题", async () => {
   expect(screen.getByRole("heading", { name: "角色与权限", level: 2 })).toBeInTheDocument();
 });
 
+it("未授予版本更新权限时设置里不出现版本记录", () => {
+  renderLight(<SettingsPage />, { user: "restricted" });
+  expect(screen.getByRole("tab", { name: "配置中心" })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "版本记录" })).toBeNull();
+});
+
 it("电脑设置可查看 ERP 和 H5 版本记录", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   renderLight(<SettingsPage />, { user: "employee" });

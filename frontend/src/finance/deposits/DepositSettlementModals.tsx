@@ -34,7 +34,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       title="押金释放" fieldCount={3}
       open={Boolean(returnTarget)} onCancel={() => { setReturnTarget(null); returnForm.resetFields(); }}
       scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
-      write={write} permission="deposit.post" submitLabel="确认释放"
+      write={write} permission="deposit.release" submitLabel="确认释放"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={
         <>
@@ -70,7 +70,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       title="登记押金损失" fieldCount={5}
       open={Boolean(lossTarget)} onCancel={() => { setLossTarget(null); lossForm.resetFields(); }}
       scope="FUNDLOSS" form={lossForm} onFinish={submitLoss}
-      write={write} permission="deposit.post" submitLabel="确认损失"
+      write={write} permission="deposit.loss" submitLabel="确认损失"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={
         <>

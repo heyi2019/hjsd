@@ -11,6 +11,7 @@ import { normalizeOptionItems } from "./OrderFormFieldsPanel.fragments";
 type FieldSaveOptions = {
   scope: string;
   editingId: number | null;
+  editingRevision?: string;
   form: FormInstance;
   needsOptions: boolean;
   managedOptionField: boolean;
@@ -20,7 +21,7 @@ type FieldSaveOptions = {
 };
 
 /** 单个字段草稿的保存、防重与作用域切换保护。 */
-export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, managedOptionField, load, onSaved, setError }: FieldSaveOptions) {
+export function useOrderFormFieldSave({ scope, editingId, editingRevision, form, needsOptions, managedOptionField, load, onSaved, setError }: FieldSaveOptions) {
   const session = useRequestSession(`${scope}:${editingId ?? "new"}`);
   const write = useAsyncAction();
   const addPreset = async (field_key: string, label: string) => {
@@ -92,7 +93,7 @@ export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, ma
             ...common,
           });
         } else {
-          await orderFormFieldsApi.update(editingId, common);
+          await orderFormFieldsApi.update(editingId, common, editingRevision);
         }
         const successMessage = editingId === null ? "字段已创建" : "字段已更新";
         if (!session.isCurrent(token)) {

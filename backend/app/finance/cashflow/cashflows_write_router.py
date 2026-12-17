@@ -6,8 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name as _actor
 from app.core.database import get_db
-from app.core.errors import NotFound, Validation
-from app.core.security import PERM_DEPOSIT_POST, PERM_ORDER_EVENT_POST, CurrentUser
+from app.core.errors import NotFound, PermissionDenied, Validation
+from app.core.security import (
+    PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_STUDIO_CREATE,
+    PERM_STUDIO_DELETE, PERM_STUDIO_UPDATE, CurrentUser,
+)
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.cashflow_schemas import CashflowCreate, CashflowOut, CashflowUpdate, StudioCashflowDelete
 from app.finance.cashflow.output import cashflow_model_out
@@ -18,8 +21,17 @@ from app.shared.idempotency import confirmed_response, reserve_idempotency, comp
 from app.shared.orders.order_access import get_order
 
 router = APIRouter(tags=["资金流水"])
-post_deposit = require_permissions(PERM_DEPOSIT_POST)
+post_cashflow = require_permissions(PERM_STUDIO_CREATE, PERM_FINANCE_ORDER_EVENT_POST, require_all=False)
+edit_studio = require_permissions(PERM_STUDIO_UPDATE)
+delete_studio = require_permissions(PERM_STUDIO_DELETE)
 post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
+
+
+def _assert_entry_access(payload: CashflowCreate, user: CurrentUser) -> None:
+    studio = payload.ledger_type.strip().upper() == "STUDIO" and payload.order_id is None
+    required = PERM_STUDIO_CREATE if studio else PERM_FINANCE_ORDER_EVENT_POST
+    if not user.has(required):
+        raise PermissionDenied("当前角色无权登记该类流水", details={"required": [required]})
 
 
 def _assert_replay_access(db: Session, replay: dict, user: CurrentUser) -> None:
@@ -67,8 +79,9 @@ def confirm_create_cashflow(
     payload: CashflowCreate,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = post_cashflow,
 ) -> CashflowOut | None:
+    _assert_entry_access(payload, user)
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     if payload.order_id is not None:
@@ -87,8 +100,9 @@ def create_cashflow(
     payload: CashflowCreate,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = post_cashflow,
 ) -> CashflowOut:
+    _assert_entry_access(payload, user)
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     if payload.order_id is not None:
@@ -150,7 +164,7 @@ def update_cashflow(
     cashflow_id: int,
     payload: CashflowUpdate,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = edit_studio,
 ) -> CashflowOut:
     flow = finance_update_cashflow(
         db,
@@ -164,6 +178,7 @@ def update_cashflow(
         note=payload.note,
         operator_user_ids=payload.operator_user_ids,
         form_extra=payload.form_extra,
+        expected_revision=payload.expected_revision,
         actor=_actor(user),
         user=user,
     )
@@ -175,6 +190,6 @@ def delete_cashflow(
     cashflow_id: int,
     payload: StudioCashflowDelete,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
+    user: CurrentUser = delete_studio,
 ) -> None:
     finance_delete_cashflow(db, cashflow_id, expected=payload.expected, actor=_actor(user), user=user)

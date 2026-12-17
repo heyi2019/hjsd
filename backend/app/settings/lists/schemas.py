@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from app.core.write_revision import write_revision
+from pydantic import computed_field, BaseModel, ConfigDict, Field
 
 
 class ListColumnOut(BaseModel):
@@ -47,6 +48,11 @@ class ListScopeOut(BaseModel):
     code: str
     label: str
     columns: list[ListColumnOut]
+
+    @computed_field
+    @property
+    def revision(self) -> str:
+        return write_revision(self.model_dump(mode="json", exclude={"revision"}))
 
 
 class ListColumnItem(BaseModel):

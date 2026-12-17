@@ -71,6 +71,7 @@ export function useContractActions(params: {
     if (!payTarget) return;
     await runAction(payTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.pay(payTarget.id, {
+          expected_revision: payTarget.revision,
           amount: values.amount as string,
           pool_id: Number(values.pool_id),
           paid_on: values.paid_on as string,
@@ -143,6 +144,7 @@ export function useContractActions(params: {
     if (!cancelTarget) return;
     await runAction(cancelTarget.inst_no, async (isCurrent, success) => {
         const result = await installmentsApi.cancel(cancelTarget.id, {
+          expected_revision: cancelTarget.revision,
           cancelled_on: values.cancelled_on as string,
           reason: values.reason as string,
           refund_amount: values.refund_amount as string,
@@ -164,6 +166,7 @@ export function useContractActions(params: {
     await runAction(settleTarget.inst_no, async (isCurrent, success) => {
         const recovered = settleTarget.status === "DEFAULTED";
         await installmentsApi.settleEarly(settleTarget.id, {
+          expected_revision: settleTarget.revision,
           paid_on: values.paid_on as string,
           ...(recovered ? { confirm_recovery: true } : { pool_id: Number(values.pool_id) }),
           note: values.note as string | undefined,
@@ -231,14 +234,14 @@ export function useContractActions(params: {
     });
   };
 
-  const updateOperationOperators = async (installmentId: number, operationKey: string, operatorUserIds: number[]) => {
+  const updateOperationOperators = async (installmentId: number, operationKey: string, operatorUserIds: number[], original: number[]) => {
     const key = operatorKey(installmentId, operationKey);
     if (pendingOperatorRef.current.has(key)) return;
     pendingOperatorRef.current.add(key);
     setOperatorErrors((current) => ({ ...current, [key]: null }));
     setPendingOperators(new Set(pendingOperatorRef.current));
     try {
-      await installmentsApi.updateOperationOperators(installmentId, operationKey, operatorUserIds);
+      await installmentsApi.updateOperationOperators(installmentId, operationKey, operatorUserIds, original);
       appMessage.success("操作人已更新");
       await load();
     } catch (err) {

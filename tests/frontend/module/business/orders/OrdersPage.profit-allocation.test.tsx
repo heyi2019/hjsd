@@ -1,6 +1,6 @@
 import { ui, order1, order2, order3, actionAllocationRows, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/business/orders/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/shared/render";
 import { OrdersPage } from "@/business/OrdersPage";
@@ -109,7 +109,18 @@ vi.mock("rc-motion", async () => {
 });
 
 
+// 保存期间弹窗不能主动关闭，但用户可以从工作台的另一条消息切换订单。
+function renderAllocationLink() {
+  const view = (orderId?: number) => <OrdersPage initialTab="ledger" initialAllocationOrderId={orderId} />;
+  const { rerender } = renderLight(view(order1.id), { user: "admin", syncDevUser: true });
+  return (orderId?: number) => rerender(view(orderId));
+}
+
 describe("OrdersPage：订单分润", () => {
+  beforeEach(() => {
+    vi.mocked(ordersApi.ledgerRow).mockImplementation(async id => id === order2.id ? order2 : order1);
+  });
+
   it("经办人查看分润时不可编辑，表单直接提交也不会写入", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([]));
     await openLedger("operator");
@@ -127,6 +138,8 @@ describe("OrdersPage：订单分润", () => {
     await openLedger();
     await openRowMenu("HS-2026-0001", "分润配置");
     const first = await modalOf(/分润 · HS-2026-0001/);
+    expect(ordersApi.ledgerRow).toHaveBeenCalledWith(order1.id);
+    expect(within(first).getByLabelText("账号操作摘要")).toHaveTextContent("seller-001");
     expect(within(first).queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
     expect(within(first).getByRole("button", { name: "确定" })).toBeVisible();
     fireEvent.click(first.querySelector(".ant-modal-close") as HTMLElement);
@@ -205,9 +218,9 @@ describe("OrdersPage：订单分润", () => {
   it("分润消息直接打开不在当前页的订单，弹窗打开后才标记已读", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order1]));
     let finish!: (order: Order) => void;
-    vi.mocked(ordersApi.get).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(ordersApi.ledgerRow).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     renderLight(<OrdersPage initialTab="ledger" initialAllocationOrderId={order2.id} initialAllocationNotificationId={12} />, { user: "admin", syncDevUser: true });
-    await waitFor(() => expect(ordersApi.get).toHaveBeenCalledWith(order2.id));
+    await waitFor(() => expect(ordersApi.ledgerRow).toHaveBeenCalledWith(order2.id));
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
     await act(async () => { finish(order2); });
     await modalOf(/分润 · DG-2026-0002/);
@@ -230,12 +243,13 @@ describe("OrdersPage：订单分润", () => {
   });
 
   it("分润消息目标加载失败时保持未读", async () => {
-    vi.mocked(ordersApi.get).mockRejectedValueOnce(new Error("订单不可见"));
+    vi.mocked(ordersApi.ledgerRow).mockRejectedValueOnce(new Error("订单不可见"));
     renderLight(<OrdersPage initialTab="ledger" initialAllocationOrderId={order2.id} initialAllocationNotificationId={12} />, { user: "admin", syncDevUser: true });
     await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("订单不可见")));
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
   });
   it("分润弹窗复用不残留 form_extra：取消后打开另一单，自定义字段清空", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([]));
     // 注入一个 ALLOCATION scope 的自定义字段：CustomFieldSection 只渲染 is_custom && is_active。
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
       ...allFormFields(),
@@ -257,15 +271,14 @@ describe("OrdersPage：订单分润", () => {
     ] as never);
 
     await openLedger();
-    // openAllocations 会按 id 重拉订单；默认桩恒返回 order1，这里按 id 分流才能拿到第二单的标题。
-    vi.mocked(ordersApi.get).mockImplementation(async (id) => (id === 2 ? order2 : order1));
     // 第一单：填自定义字段后取消（不 reset 会留在被复用的 allocationForm store 里）。
     await openRowMenu("HS-2026-0001", "分润配置");
     const first = await modalOf(/分润 · HS-2026-0001/);
     // 字段配置按 scope 异步加载，必须等自定义字段渲染出来。
     await ui.type(await within(first).findByLabelText("分润备注"), "上一单的残留值");
-    // 默认 Modal 的取消文案受 ConfigProvider locale 影响，按结构取 X 关闭按钮。
+    expect(within(first).getByLabelText("分润备注")).toHaveValue("上一单的残留值");
     fireEvent.click(first.querySelector(".ant-modal-close") as HTMLElement);
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
     // antd Modal 默认不销毁内容，关闭后 DOM 仍隐藏保留；等它隐藏后再开第二单。
     await waitFor(() => expect(first).not.toBeVisible());
 
@@ -410,7 +423,6 @@ describe("OrdersPage：订单分润", () => {
   it("连续打开不同订单的分润配置，较晚返回的汇总不能覆盖当前订单", async () => {
     let finishFirst!: (result: Awaited<ReturnType<typeof profitAllocationApi.allocations>>) => void;
     const first = new Promise<Awaited<ReturnType<typeof profitAllocationApi.allocations>>>((resolve) => { finishFirst = resolve; });
-    vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? order1 : order2);
     vi.mocked(profitAllocationApi.allocations).mockImplementation((id) => id === 1 ? first : Promise.resolve(profitAllocationResponse([], {
       totals_by_type: { BUY: { allocation_amount: "200.00", allocation_rate: "20.00" } },
     })));
@@ -526,7 +538,6 @@ describe("OrdersPage：订单分润", () => {
   });
 
   it("关闭分润弹窗后，新订单按自己的利润换算", async () => {
-    vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? order1 : order2);
     vi.mocked(profitAllocationApi.allocations).mockImplementation(async (id) => profitAllocationResponse([], {
       order_profit: id === 1 ? "500.00" : "1000.00",
       totals_by_type: id === 1 ? {} : { BUY: { allocation_amount: "200.00", allocation_rate: "20.00" } },
@@ -538,6 +549,7 @@ describe("OrdersPage：订单分润", () => {
     await act(async () => { fireEvent.change(amount, { target: { value: "100.00" } }); });
     expect(within(first).getAllByLabelText("比例")[0]).toHaveValue("20.00");
     fireEvent.click(first.querySelector(".ant-modal-close") as HTMLElement);
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
     await waitFor(() => expect(first).not.toBeVisible());
     await openRowMenu("DG-2026-0002", "分润配置");
     const second = await modalOf(/分润 · DG-2026-0002/);
@@ -551,15 +563,13 @@ describe("OrdersPage：订单分润", () => {
     const saving = new Promise<Awaited<ReturnType<typeof profitAllocationApi.set>>>((resolve) => { finishSave = resolve; });
     vi.mocked(profitAllocationApi.set).mockReturnValueOnce(saving);
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([]));
-    vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? order1 : order2);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
+    const navigate = renderAllocationLink();
     const first = await modalOf(/分润 · HS-2026-0001/);
     await clickModalOk(first);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(first).not.toBeVisible());
-    await openRowMenu("DG-2026-0002", "分润配置");
+    expect(first).toBeVisible();
+    navigate(order2.id);
     const second = await modalOf(/分润 · DG-2026-0002/);
     fireEvent.change(within(second).getAllByLabelText("金额")[0], { target: { value: "200.00" } });
     await act(async () => finishSave(profitAllocationResponse([])));
@@ -572,15 +582,13 @@ describe("OrdersPage：订单分润", () => {
     const saving = new Promise<Awaited<ReturnType<typeof profitAllocationApi.set>>>((_resolve, reject) => { failSave = reject; });
     vi.mocked(profitAllocationApi.set).mockReturnValueOnce(saving);
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([]));
-    vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? order1 : order2);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
+    const navigate = renderAllocationLink();
     const first = await modalOf(/分润 · HS-2026-0001/);
     await clickModalOk(first);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(first).not.toBeVisible());
-    await openRowMenu("DG-2026-0002", "分润配置");
+    expect(first).toBeVisible();
+    navigate(order2.id);
     const second = await modalOf(/分润 · DG-2026-0002/);
     await act(async () => failSave(new Error("上一单保存失败")));
     expect(second).toBeVisible();
@@ -609,22 +617,18 @@ describe("OrdersPage：订单分润", () => {
     const pending = new Promise<Awaited<ReturnType<typeof profitAllocationApi.set>>>((resolve) => { finish = resolve; });
     vi.mocked(profitAllocationApi.set).mockReturnValueOnce(pending).mockResolvedValueOnce(profitAllocationResponse([]));
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([]));
-    vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? order1 : order2);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
+    const navigate = renderAllocationLink();
     const first = await modalOf(/分润 · HS-2026-0001/);
     await clickModalOk(first);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
     try {
       expect(within(first).getAllByLabelText("金额")[0]).toBeDisabled();
-      fireEvent.keyDown(document, { key: "Escape" });
+      navigate();
       await waitFor(() => expect(first).not.toBeVisible());
-      await openRowMenu("HS-2026-0001", "分润配置");
+      navigate(order1.id);
       const reopened = await modalOf(/分润 · HS-2026-0001/);
       expect(within(reopened).getAllByLabelText("金额")[0]).toBeDisabled();
-      fireEvent.keyDown(document, { key: "Escape" });
-      await waitFor(() => expect(reopened).not.toBeVisible());
-      await openRowMenu("DG-2026-0002", "分润配置");
+      navigate(order2.id);
       const second = await modalOf(/分润 · DG-2026-0002/);
       expect(within(second).getAllByLabelText("金额")[0]).toBeEnabled();
       await clickModalOk(second);
@@ -637,7 +641,7 @@ describe("OrdersPage：订单分润", () => {
   it("分润：只展示可分配动作，公司比例由规则配置补入", async () => {
     // 空分润 → 只展示入库、售出、运营；公司 40% 隐藏并由规则配置自动补入。
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], { order_profit: "5000.00", allocatable_profit: "3000.00", company_rate: "40.00", action_candidates: { BUY: [11], SELL: [22], OPERATION: [33], COMPANY: [] } }));
-    vi.mocked(ordersApi.get).mockResolvedValue({
+    vi.mocked(ordersApi.ledgerRow).mockResolvedValue({
       ...order1,
       form_extra: {
         business_responsible_ids: [11],
@@ -684,7 +688,7 @@ describe("OrdersPage：订单分润", () => {
   it("分润：一个动作多人时提交动作合计，均分由后端处理", async () => {
     // 前端只提交动作合计和人员名单；按人数均分由后端保存服务统一处理。
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], { order_profit: "5000.00", action_candidates: { BUY: [11, 22], SELL: [22], OPERATION: [33], COMPANY: [] } }));
-    vi.mocked(ordersApi.get).mockResolvedValue({
+    vi.mocked(ordersApi.ledgerRow).mockResolvedValue({
       ...order1,
       form_extra: {
         business_responsible_ids: [11, 22],

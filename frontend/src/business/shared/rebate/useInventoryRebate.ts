@@ -1,6 +1,7 @@
 import { Form } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useId, useRef, useState } from "react";
+import { useSession } from "../../../shared/state/session";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { configurableLabel } from "../../../shared/lib/optionSets";
 import { employeesApi } from "../../../shared/api/org.api";
@@ -36,7 +37,9 @@ export type InventoryRebateProps = {
   onCreated: (account: Account) => void | Promise<void>;
 };
 
+
 export function useInventoryRebate(props: InventoryRebateProps) {
+  const readRebates = useSession().can("rebate.read");
   const [loadedOrder, setLoadedOrder] = useState<SourceOrder>();
   const [loading, setLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<{ message: string; code?: string } | null>(null);
@@ -89,7 +92,7 @@ export function useInventoryRebate(props: InventoryRebateProps) {
     void ordersApi.executionDetail(sourceOrderId, { action: "rebate" })
       .then(async (value) => {
         if (!detailsRequest.isCurrent(request)) return;
-        const items = await rebatesApi.list({ source_order_id: sourceOrderId });
+        const items = readRebates ? await rebatesApi.list({ source_order_id: sourceOrderId }) : [];
         if (!detailsRequest.isCurrent(request)) return;
         const source = value.orders.find((item) => item.order_id === sourceOrderId);
         setLoadedOrder(source);
@@ -108,7 +111,7 @@ export function useInventoryRebate(props: InventoryRebateProps) {
     return () => {
       detailsRequest.invalidate();
     };
-  }, [accountKey, detailsAttempt, detailsRequest, editForm, form, open, sourceOrderId]);
+  }, [accountKey, detailsAttempt, detailsRequest, editForm, form, open, readRebates, sourceOrderId]);
 
   useEffect(() => {
     if (!open) return;
@@ -200,6 +203,7 @@ export function useInventoryRebate(props: InventoryRebateProps) {
       setEditError(null);
       try {
         const updated = await rebatesApi.update(target.id, {
+          expected_revision: target.revision,
           amount: values.amount,
           collected_at: values.collected_at,
           operator_user_ids: values.operator_user_ids,

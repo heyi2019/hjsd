@@ -41,6 +41,11 @@
 
 /* 五项资金指标放不下一行时，总额单列，其余四项成组换行。 */
 .finance-desktop .finance-capital-panel { container: finance-capital / inline-size; }
+/* 大额数字换行时均分两行，避免小数末位单独占行。 */
+.finance-desktop :is(.finance-capital, .funds-overview) .ui-stat__value {
+  word-break: break-all;
+  text-wrap: balance;
+}
 .finance-desktop .finance-capital-panel .ui-stat-row.finance-capital {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   @container finance-capital (width < 1031px) {

@@ -62,7 +62,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
     { title: "处理结果", key: "result", render: (_, row) => `新建 ${row.created} · 更新 ${row.updated} · 跳过 ${row.skipped}` },
     { title: "状态", key: "status", render: (_, row) => row.status === "reverted" ? "已撤回" : "已导入" },
     { title: "操作", key: "actions", render: (_, row) => row.reversible ? <ConfirmButton
-      permission="order.create"
+      permission="order.import.revert"
       title="确认撤回本次导入？"
       description="本次导入生成的数据将撤回；后续发生变更的记录不能直接撤回。"
       okText="确认撤回"
@@ -122,7 +122,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           {Boolean(pools.error) && <Typography.Link onClick={() => void pools.reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link>}
         </div>
         <Space wrap>
-          <PermissionButton permission="order.create" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
+          <PermissionButton permission="order.import" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
           <label>
             <span className="order-import-file ui-file-picker">
               <span className="order-import-file__button" aria-hidden="true">选择文件</span>
@@ -130,8 +130,8 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
               <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} />
             </span>
           </label>
-          <PermissionButton permission="order.create" onClick={check} loading={previewing} disabled={!file || pools.loading || executing || revertingId !== null}>预检文件</PermissionButton>
-          <PermissionButton permission="order.create" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
+          <PermissionButton permission="order.import" onClick={check} loading={previewing} disabled={!file || pools.loading || executing || revertingId !== null}>预检文件</PermissionButton>
+          <PermissionButton permission="order.import" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
         </Space>
         {error && <Alert type="error" showIcon message={error} />}
         </div>

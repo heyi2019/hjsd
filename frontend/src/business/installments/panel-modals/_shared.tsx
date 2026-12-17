@@ -90,6 +90,7 @@ export function InstallmentActionModal({
   return (
     <BusinessRegistrationModal
       title={title}
+      h5Sheet={scope === "INSTWAIVE" || scope === "INSTEXTEND" || scope === "INSTDEFAULT"}
       desktopPresentation={{ icon: contractActions[scope].icon, addCancel: true }}
       cancelText="取消"
       cancelButtonProps={{ disabled: write.pending }}

@@ -94,9 +94,8 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
   const customFieldCount = countCustomFields(fieldConfig.config);
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
-  const width = fieldCount <= 10 ? (props.summary ? 900 : 720) : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   return (
-    <BusinessRegistrationModal width={width} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
+    <BusinessRegistrationModal desktopMinWidth={props.summary ? 900 : 720} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
       desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
       title={props.title}
       open={props.open}

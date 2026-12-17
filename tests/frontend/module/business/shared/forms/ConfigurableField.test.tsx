@@ -14,6 +14,7 @@ import { Select } from "@/shared/ui";
 import { renderLight } from "@fixtures/shared/render";
 import { splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
 import { CfgItem, CfgNestedItem, injectOptionsIfMissing } from "@/shared/forms/configurable-field/items";
+import { DeviceLayoutContext } from "@/shared/forms/configurable-field/deviceLayout";
 import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, CustomFormField } from "@/shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, type FieldConfigMap } from "@/shared/forms/configurable-field/context";
 import { fieldLabel, useConditionFieldValue } from "@/shared/forms/configurable-field/rules";
@@ -172,6 +173,31 @@ describe("CustomFormField", () => {
     await ui.type(screen.getByLabelText("补充说明"), "说明");
     await ui.click(screen.getByRole("button", { name: "提交" }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  });
+
+  it("切换端别独立排列补充字段并保留输入和通用配置", async () => {
+    const config = {
+      first: makeField({ id: 31, field_key: "first", label: "首项", section: "EXTRA", is_custom: true }),
+      next: makeField({ id: 32, field_key: "next", label: "次项", section: "EXTRA", is_custom: true }),
+    };
+    const original = { EXTRA: { columns: 3, collapsed: false } };
+    const form = (mobile: boolean) => <Form><FieldConfigContext.Provider value={config}>
+      <DeviceLayoutContext.Provider value={mobile ? { device: "h5", columns: 1,
+        sections: { EXTRA: { field_order: [32, 31], collapsed: true } } } : undefined}>
+        <CustomFieldSectionsProvider layouts={original}><CustomFieldSection /></CustomFieldSectionsProvider>
+      </DeviceLayoutContext.Provider>
+    </FieldConfigContext.Provider></Form>;
+    const { rerender } = renderLight(form(false));
+    const first = () => screen.getByLabelText("首项");
+    await ui.type(first(), "保留");
+    rerender(form(true));
+    expect(first().closest("section")).toHaveAttribute("data-columns", "1");
+    expect(first().closest("section")).toHaveAttribute("data-collapsed", "true");
+    expect(first().compareDocumentPosition(screen.getByLabelText("次项")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    rerender(form(false));
+    expect(first()).toHaveValue("保留");
+    expect(first().closest("section")).not.toHaveAttribute("data-collapsed");
+    expect(first().closest("section")).toHaveAttribute("data-columns", "3");
   });
 
   it("建单板块按顺位移动且不重复，折叠的必填项出错自动展开", async () => {

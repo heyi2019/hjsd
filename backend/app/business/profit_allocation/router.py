@@ -12,12 +12,13 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import PermissionDenied
 from app.core.security import (
-    PERM_ORDER_ALLOCATION_MANAGE, PERM_POLICY_MANAGE, CurrentUser,
+    PERM_ORDER_ALLOCATION_MANAGE, PERM_POLICY_MANAGE, PERM_POLICY_READ, PERM_POLICY_START_DATE, CurrentUser,
 )
 from app.settings.auth.session import get_current_user, require_permissions
 from . import schemas
 from .write import prepare_form_allocations, set_allocations as save_allocations
 from .view import get_allocations_view
+from app.core.write_revision import write_revision
 from .terms import convert_action_allocation
 from .rule_write import save_rule
 from .rules import list_rules
@@ -40,18 +41,18 @@ def allocation_editor(user: CurrentUser = Depends(allocation_reader)) -> Current
 
 
 @router.get("/profit-allocation/start-date", response_model=schemas.ProfitStartDateOut)
-def get_profit_start_date(db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+def get_profit_start_date(db: Annotated[Session, Depends(get_db)], user: CurrentUser = require_permissions(PERM_POLICY_READ)):
     del user
     return {"start_date": read_start_date(db)}
 
 
 @router.put("/profit-allocation/start-date", response_model=schemas.ProfitStartDateOut)
-def put_profit_start_date(payload: schemas.ProfitStartDateUpdate, db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+def put_profit_start_date(payload: schemas.ProfitStartDateUpdate, db: Annotated[Session, Depends(get_db)], user: CurrentUser = require_permissions(PERM_POLICY_START_DATE)):
     return {"start_date": update_start_date(db, payload.start_date, payload.expected_start_date, user.username)}
 
 
 @router.get("/profit-allocation/rules", response_model=list[schemas.ProfitRuleOut])
-def get_profit_rules(db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+def get_profit_rules(db: Annotated[Session, Depends(get_db)], user: CurrentUser = require_permissions(PERM_POLICY_READ)):
     del user
     return list_rules(db)
 
@@ -68,6 +69,7 @@ def update_profit_rule(rule_id: int, payload: schemas.ProfitRuleUpdateIn, db: An
 
 def _allocation_response(view: dict) -> schemas.ProfitAllocationListOut:
     return schemas.ProfitAllocationListOut(
+        revision=write_revision(view),
         items=[schemas.ProfitAllocationOut.model_validate(item) for item in view["items"]],
         total=view["total"],
         order_profit=view["order_profit"],
@@ -134,6 +136,7 @@ def set_allocations(
     save_allocations(
         db,
         order_id,
+        expected_revision=payload.expected_revision,
         items=items,
         actor=user.username,
         form_extra=payload.form_extra,

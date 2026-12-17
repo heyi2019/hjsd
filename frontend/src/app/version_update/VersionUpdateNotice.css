@@ -16,7 +16,21 @@
   pointer-events: none;
 }
 .version-update-notice .anticon { color: var(--color-primary); margin-right: 8px; }
-.release-prompt .ant-modal-content { padding: 24px; border-radius: var(--radius-lg); }
+.release-prompt .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  border-radius: var(--radius-lg);
+}
+.release-prompt .ant-modal-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(52dvh, 440px);
+  margin-block: 14px;
+}
+.release-prompt :is(.ant-modal-header, .ant-modal-footer, .ant-alert) { flex: none; }
 .release-prompt .release-prompt__heading {
   display: flex;
   align-items: center;
@@ -27,9 +41,7 @@
 .release-prompt__heading .anticon { color: var(--color-primary); font-size: var(--fs-title-2); }
 .release-prompt__content {
   overflow-y: auto;
-  max-height: min(52dvh, 440px);
   overflow-wrap: anywhere;
-  margin-block: 14px;
   line-height: 1.65;
 }
 .release-prompt__meta {
@@ -62,7 +74,6 @@
   flex-wrap: wrap;
   border-top: 1px solid var(--color-border);
   padding-top: 16px;
-  margin-top: 16px;
 }
 .release-prompt__actions .ant-btn-link { padding-inline: 0; }
 .release-prompt__actions .ant-btn-primary { margin-inline-start: auto; min-width: 110px; }

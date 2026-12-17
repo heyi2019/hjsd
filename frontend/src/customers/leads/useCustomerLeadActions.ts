@@ -81,7 +81,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
         payload.conversion = { order_no: orderNo, expected_order_id: editTarget.converted_order_id,
           ...(editConfirmationOrder === orderNo && values.confirm_cross === true ? { confirmed_order_no: orderNo } : {}) };
       }
-      if (editTarget) await leadsApi.update(editTarget.id, payload);
+      if (editTarget) await leadsApi.update(editTarget.id, { ...payload, expected_revision: editTarget.revision });
       else await leadsApi.create(payload);
       appMessage.success(editTarget ? "客户需求已更新" : "客户需求已创建"); customerSearch.close(); setCreateOpen(false); setEditTarget(null); createForm.resetFields(); await load();
     });

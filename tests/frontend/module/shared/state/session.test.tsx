@@ -133,6 +133,17 @@ describe("开发版免密登录", () => {
     expect(client.currentUser).not.toHaveBeenCalled();
   });
 
+  it("同步身份期间不提前授予开发角色的默认权限", async () => {
+    vi.mocked(client.currentUser).mockResolvedValueOnce({
+      id: 7, username: "tester", role: "CUSTOM", display_name: "查看人", permissions: ["order.read"],
+    });
+    renderLight(<Probe />, { user: "admin", syncDevUser: true });
+    expect(screen.getByTestId("perm-count").textContent).toBe("0");
+    await waitFor(() => expect(screen.getByTestId("username")).toHaveTextContent("tester"));
+    expect(screen.getByTestId("perm-count").textContent).toBe("1");
+    expect(screen.getByTestId("can-read-finance")).toHaveTextContent("false");
+  });
+
   it("dev 启动忽略残留 token，不进入首次改密流程", async () => {
     localStorage.setItem(ACCESS_TOKEN_KEY, "stale-token");
     vi.mocked(client.currentUser).mockResolvedValue({ id: 1, username: "19873133890", role: "ADMIN", display_name: "何一", must_change_password: true });

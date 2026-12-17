@@ -10,6 +10,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
+import { useModalDiscard } from "../../../shared/ui/modals/useModalDiscard";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import { useFileReadSignal } from "../../../shared/hooks/useFileReadSignal";
@@ -54,9 +55,18 @@ export function OrderProfileModal({
   const employeesReadyRef = useRef(employeesReady);
   employeesReadyRef.current = employeesReady;
   const [form] = Form.useForm();
+  const operatorChanged = useRef(false);
+  const { requestClose, confirmation } = useModalDiscard(Boolean(target), saving, close, () => {
+    if (!editing || !target) return false;
+    if (operatorChanged.current) return true;
+    if (target.mode === "description") return description !== (initialProfile.current.description ?? "");
+    const original = initialProfile.current.images ?? [];
+    return images.length !== original.length || images.some((image, index) => image.url !== original[index]);
+  }, targetKey);
 
   useLayoutEffect(() => {
     if (!target) return;
+    operatorChanged.current = false;
     const { account } = target;
     const existing = target.mode === "images" ? Boolean(account.account_images?.length) : Boolean(account.account_description?.trim());
     setHasExisting(existing);
@@ -77,6 +87,7 @@ export function OrderProfileModal({
   }, [form, targetKey]);
 
   function cancelEdit() {
+    operatorChanged.current = false;
     setDescription(initialProfile.current.description ?? "");
     setImages((initialProfile.current.images ?? []).slice(0, 9).map((url, index) => ({
       uid: `${target?.account.id}-${index}`, name: `作图${index + 1}`, status: "done", url,
@@ -150,11 +161,12 @@ export function OrderProfileModal({
 
   if (!target) return null;
 
-  return (
+  const dialog = (
     <BusinessRegistrationModal
+      ownDiscardCheck
       wrapClassName="inventory-operation-modal"
       fieldCount={target.mode === "images" ? 1 : 2}
-      width={900}
+      desktopMinWidth={720} layoutScope="INVEDIT"
       h5Card
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}
@@ -171,10 +183,11 @@ export function OrderProfileModal({
       </>}
       confirmLoading={saving}
       okButtonProps={{ disabled: saving || (editing && !employeesReady) }}
-      onCancel={close}
+      onCancel={requestClose}
       onOk={() => { if (hasExisting && !editing) setEditing(true); else void save(); }}
       formProps={{
         form,
+        onValuesChange: () => { operatorChanged.current = true; },
         disabled: saving || !editing,
       }}
       renderContent={(registrationForm) => (
@@ -223,4 +236,5 @@ export function OrderProfileModal({
         </BusinessRegistrationSection>
     </BusinessRegistrationModal>
   );
+  return <>{dialog}{confirmation}</>;
 }

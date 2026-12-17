@@ -29,7 +29,7 @@ from decimal import Decimal
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.security import CurrentUser, PERM_DEPOSIT_POST, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST
+from app.core.security import CurrentUser, PERM_DEPOSIT_UPDATE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST
 from app.core.money import to_money, to_money_or_zero
 from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
 from app.domain.enums import (
@@ -59,7 +59,7 @@ def can_correct_linked_amount(flow: Cashflow, user: CurrentUser) -> bool:
     if not flow.source_id or flow.deleted_at or flow.ledger_type != "BUSINESS":
         return False
     if flow.source_type == "DEPOSIT":
-        return (user.has(PERM_DEPOSIT_POST) and flow.accounting_attribute == "DEPOSIT"
+        return (user.has(PERM_DEPOSIT_UPDATE) and flow.accounting_attribute == "DEPOSIT"
                 and (flow.category, flow.direction) in {("DEPOSIT_HOLD", "OUT"), ("DEPOSIT_RELEASE", "IN")})
     if flow.source_type == "INSTALLMENT":
         return (user.has_any((PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST))

@@ -359,12 +359,14 @@ describe("OrdersPage：操作与筛选分支", () => {
     await openLedger();
     let finish!: (order: Order) => void;
     const pending = new Promise<Order>((resolve) => { finish = resolve; });
-    vi.mocked(ordersApi.get).mockReturnValueOnce(pending);
+    const fetchOrder = action === "分润配置" ? ordersApi.ledgerRow : ordersApi.get;
+    vi.mocked(fetchOrder).mockReturnValueOnce(pending);
     vi.mocked(employeesApi.list).mockClear();
     vi.mocked(profitAllocationApi.allocations).mockClear();
     vi.mocked(poolsApi.list).mockClear();
     await openRowMenu("HS-2026-0001", action);
     await waitFor(() => expect(employeesApi.list).toHaveBeenCalled());
+    expect(fetchOrder).toHaveBeenCalledWith(1);
     if (action === "分润配置") expect(profitAllocationApi.allocations).toHaveBeenCalledWith(1);
     else expect(poolsApi.list).toHaveBeenCalled();
     await act(async () => finish(order1));
@@ -391,6 +393,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     fireEvent.change(within(second).getByLabelText("收支备注"), { target: { value: "第二单" } });
     if (action === "关闭") {
       fireEvent.click(second.querySelector(".ant-modal-close") as HTMLElement);
+      await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
       await waitFor(() => expect(second).not.toBeVisible());
     }
     await act(async () => finishFirst(order1));
@@ -419,7 +422,8 @@ describe("OrdersPage：操作与筛选分支", () => {
     await clickModalOk(first);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(first).not.toBeVisible());
+    expect(first).toBeVisible();
+    // 提交中不能关闭，直接触发台账切单，验证旧响应不会写入新单。
     await openRowMenu("DG-2026-0002", "资金收支");
     let second = await modalOf(/资金收支 · DG-2026-0002/);
     expect(second.querySelector(".ant-modal-footer .ant-btn-primary")).not.toHaveClass("ant-btn-loading");
@@ -429,7 +433,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const firstAgain = await modalOf(/资金收支 · HS-2026-0001/);
     expect(firstAgain.querySelector(".ant-modal-footer .ant-btn-primary")).toHaveClass("ant-btn-loading");
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(firstAgain).not.toBeVisible());
+    expect(firstAgain).toBeVisible();
     await openRowMenu("DG-2026-0002", "资金收支");
     second = await modalOf(/资金收支 · DG-2026-0002/);
     fireEvent.change(within(second).getByLabelText("金额"), { target: { value: "200" } });
@@ -526,13 +530,18 @@ describe("OrdersPage：操作与筛选分支", () => {
   });
 
   it("取消：存在买入流水时按实际金额取消入库", async () => {
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([{ ...order1, cost_amount: "997.00" }]));
     vi.mocked(ordersApi.get).mockResolvedValue({
-      ...order1,
+      ...order1, account_game_type: undefined, account_game_account: undefined,
       events: [{ id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "1000.00" }],
     });
     await openLedger();
     await openRowMenu("HS-2026-0001", "取消");
     const modal = await modalOf(/取消 · HS-2026-0001/);
+    const summary = within(within(modal).getByLabelText("账号操作摘要"));
+    expect(summary.getByText("seller-001")).toBeInTheDocument();
+    expect(summary.getByText("原神")).toBeInTheDocument();
+    expect(summary.getByText("997.00")).toBeInTheDocument();
     expect(within(modal).getByLabelText("退回金额")).toBeInTheDocument();
     await ui.type(screen.getByLabelText("取消原因"), "重复登记");
     await clickModalOk(modal);
@@ -542,6 +551,21 @@ describe("OrdersPage：操作与筛选分支", () => {
         expect.objectContaining({ offset_event_id: 101, amount: "1000.00" }),
        expect.stringMatching(/^[0-9a-f]{32}$/))
     );
+  });
+
+  it("取消订单时账号已变更，摘要不沿用旧账号和成本", async () => {
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([{ ...order1, cost_amount: "997.00" }]));
+    vi.mocked(ordersApi.get).mockResolvedValue({
+      ...order1, account_id: 88, account_game_type: undefined, account_game_account: undefined,
+      events: [{ id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "100.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "100.00" }],
+    });
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    const summary = within(modal).getByLabelText("账号操作摘要");
+    expect(summary).toHaveTextContent(order1.order_no);
+    expect(summary).not.toHaveTextContent(/seller-001|原神|997\.00/);
+    expect(within(modal).getByLabelText("退回金额")).toHaveValue("100.00");
   });
 
   it("重开买入业务日期较早时仍按售出前取消处理", async () => {
@@ -719,7 +743,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await clickModalOk(first);
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(first).not.toBeVisible());
+    expect(first).toBeVisible();
     await openRowMenu("HS-2026-0002", "取消");
     const second = await modalOf(/取消 · HS-2026-0002/);
     fireEvent.change(within(second).getByLabelText("取消原因"), { target: { value: "第二单" } });

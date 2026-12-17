@@ -5,9 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import AuthError, RateLimited
+from app.core.errors import AuthError, PermissionDenied, RateLimited
 from app.core.ratelimit import login_limiter
-from app.core.security import CurrentUser, configured_role_name
+from app.core.security import CurrentUser, PERM_ACCOUNT_SELF, PERM_RELEASE_READ, configured_role_name
 from app.core.settings import get_settings
 from app.core.tokens import build_access_token, decode_token, verify_password
 from app.domain.users import CustomRole, User
@@ -18,7 +18,7 @@ from app.settings.auth.schemas import (
     LoginOut, LoginRequest, OkOut, PasswordChange, PasswordChangeOut, PublicUserOut,
     ReleaseAcknowledgement, ReleasePlatform, ReleaseStatus, UsernameChange,
 )
-from app.settings.auth.session import current_for_account, get_current_user
+from app.settings.auth.session import current_for_account, get_current_user, require_permissions
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -84,8 +84,16 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
     return payload
 
 
+def _password_access(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> CurrentUser:
+    if not user.has(PERM_ACCOUNT_SELF):
+        current = db.get(User, user.id)
+        if not current or not current.must_change_password:
+            raise PermissionDenied("当前角色无权修改个人资料")
+    return user
+
+
 @router.post("/change-password", response_model=PasswordChangeOut)
-def change_password(payload: PasswordChange, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PasswordChangeOut:
+def change_password(payload: PasswordChange, user: CurrentUser = Depends(_password_access), db: Session = Depends(get_db)) -> PasswordChangeOut:
     credentials.change_password(
         db,
         user.id,
@@ -100,7 +108,7 @@ def change_password(payload: PasswordChange, user: CurrentUser = Depends(get_cur
 @router.post("/change-username", response_model=LoginOut)
 def change_username(
     payload: UsernameChange,
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = require_permissions(PERM_ACCOUNT_SELF),
     db: Session = Depends(get_db),
 ) -> LoginOut:
     account = credentials.change_username(
@@ -128,13 +136,13 @@ def logout(authorization: str | None = Header(default=None, alias="Authorization
 
 
 @router.get("/release-acknowledgement", response_model=ReleaseStatus)
-def release_status(version: str, platform: ReleasePlatform, user: CurrentUser = Depends(get_current_user),
+def release_status(version: str, platform: ReleasePlatform, user: CurrentUser = require_permissions(PERM_RELEASE_READ),
                    db: Session = Depends(get_db)) -> ReleaseStatus:
     return ReleaseStatus(acknowledged=release_acknowledgements.acknowledged(db, user, version, platform))
 
 
 @router.post("/release-acknowledgement", response_model=ReleaseStatus)
-def acknowledge_release(payload: ReleaseAcknowledgement, user: CurrentUser = Depends(get_current_user),
+def acknowledge_release(payload: ReleaseAcknowledgement, user: CurrentUser = require_permissions(PERM_RELEASE_READ),
                         db: Session = Depends(get_db)) -> ReleaseStatus:
     release_acknowledgements.acknowledge(db, user, payload.version, payload.platform)
     return ReleaseStatus(acknowledged=True)

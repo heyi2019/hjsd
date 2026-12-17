@@ -334,7 +334,7 @@ def test_export_accepts_keyword_instead_of_leaking_query_object(committed_financ
     from app.core.security import CurrentUser
     from app.finance.cashflow.cashflows_read_router import read_access
 
-    scoped = CurrentUser(id=1, username="admin", roles=(), permissions=frozenset(),
+    scoped = CurrentUser(id=1, username="admin", roles=(), permissions=frozenset({"cashflow.read"}),
                          pool_ids=frozenset({2}), owner_scope="SELF")
     seeded_client.app.dependency_overrides[read_access.dependency] = lambda: scoped
     try:
@@ -405,7 +405,7 @@ def test_export_has_no_row_cap_and_respects_date_range(committed_finance_client,
     seeded_client, engine = committed_finance_client
     monkeypatch.setattr(cashflows_router, "CASHFLOW_EXPORT_BATCH_SIZE", 3)
     for index in range(3):
-        _create(seeded_client, headers, direction="IN", amount="10", note=f"导出测试{index}\n第二行")
+        _create(seeded_client, headers, direction="IN", amount=str(10 + index), note=f"导出测试{index}\n第二行")
     _create(seeded_client, headers, direction="IN", amount="10", note="范围外流水", occurred_on=date(2026, 10, 5))
     totals_queries = []
 
@@ -442,7 +442,7 @@ def test_export_uses_one_snapshot_when_rows_change_between_batches(committed_fin
 
     seeded_client, engine = committed_finance_client
     original_numbers = [
-        _create(seeded_client, headers, direction="IN", amount="10", note=f"导出快照-{index}")["flow_no"]
+        _create(seeded_client, headers, direction="IN", amount=str(10 + index), note=f"导出快照-{index}")["flow_no"]
         for index in range(4)
     ]
     monkeypatch.setattr(cashflows_router, "CASHFLOW_EXPORT_BATCH_SIZE", 2)
@@ -506,7 +506,13 @@ def test_cashflow_idempotency_conflict_distinct_keys_and_missing_key(committed_f
     confirmed = client.post("/api/cashflows/confirmation", json=payload, headers=one)
     assert confirmed.status_code == 200 and confirmed.json() == first.json()
     conflict = client.post("/api/cashflows", json={**payload, "amount": "18"}, headers=one)
-    other = client.post("/api/cashflows", json=payload, headers={**headers, "Idempotency-Key": "submission-two"})
+    two = {**headers, "Idempotency-Key": "submission-two"}
+    equivalent = {**payload, "direction": " in ", "amount": "17.250"}
+    warning = client.post("/api/cashflows", json=equivalent, headers=two)
+    assert warning.status_code == 409 and warning.json()["code"] == "POSSIBLE_DUPLICATE"
+    other = client.post("/api/cashflows", json=equivalent, headers={
+        **two, "X-Duplicate-Confirmation": warning.json()["details"]["confirmation"],
+    })
     missing = client.post("/api/cashflows", json=payload, headers=headers)
     assert first.status_code == other.status_code == 201
     assert missing.status_code == 422
@@ -542,7 +548,8 @@ def test_cashflow_concurrent_retries_commit_once(committed_finance_client, heade
     barrier = Barrier(2, timeout=10)
 
     def synchronize_inserts(_conn, _cursor, statement, _params, _context, _many):
-        if statement.startswith("INSERT INTO idempotency_records"):
+        # 仅同步两次业务提交。保存最近收款摘要的系统记录只由成功获得幂等键的请求写入。
+        if statement.startswith("INSERT INTO idempotency_records") and _params.get("key") == "concurrent-submission":
             barrier.wait()
 
     event.listen(engine, "before_cursor_execute", synchronize_inserts)

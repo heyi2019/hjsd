@@ -27,7 +27,7 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
   onWorkbenchNavigate?: (path: string) => void;
 }) {
   const { can } = useSession();
-  const groups = shortcutGroups(can, mobile)
+  const groups = shortcutGroups(can)
     .map(group => ({ ...group, items: group.items.filter(item => !hidden.includes(item.id)) }))
     .filter(group => group.items.length);
   const [createOpen, setCreateOpen] = useState(false);

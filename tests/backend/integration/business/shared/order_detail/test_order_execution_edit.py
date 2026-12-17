@@ -43,8 +43,11 @@ def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
     from app.business.orders.editing.events import validate_event_edits
     from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
-    from app.domain.users import User
+    from app.domain.users import Team, User
 
+    team = Team(code="EVENT_SCOPE", name="事件编辑范围校验")
+    seeded_db.add(team)
+    seeded_db.flush()
     owner = seeded_db.scalar(select(User).order_by(User.id))
     account = create_account(seeded_db, game_account="event-batch-scope", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, owner_id=owner.id)
@@ -53,7 +56,7 @@ def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
     seeded_db.add_all(events)
     seeded_db.flush()
     payload = ExecutionEditRequest(events=[{"id": item.id, "amount": "0", "expected_amount": "0"} for item in events])
-    user = CurrentUser.build(id=owner.id, username=owner.username, roles=["OPERATOR"], owner_scope="TEAM", team_ids=[42])
+    user = CurrentUser.build(id=owner.id, username=owner.username, roles=["OPERATOR"], owner_scope="TEAM", team_ids=[team.id])
     reads = []
 
     def count_team_reads(conn, cursor, statement, parameters, context, executemany):

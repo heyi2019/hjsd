@@ -625,7 +625,7 @@ it("工作台旧建单完成后刷新数据但不关闭新表单", async () => {
   let finish!: (value: Awaited<ReturnType<typeof ordersApi.create>>) => void;
   vi.mocked(ordersApi.create).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   const onCreated = vi.fn();
-  renderLight(<QuickAccess onCreated={onCreated} />, { user: "admin" });
+  const workbench = renderLight(<QuickAccess onCreated={onCreated} />, { user: "admin" });
   await ui.click(screen.getByRole("button", { name: "提号" }));
   await pickGame();
   await ui.type(screen.getByLabelText("游戏账号"), "first-account");
@@ -636,8 +636,9 @@ it("工作台旧建单完成后刷新数据但不关闭新表单", async () => {
   await pickMainPool();
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
   await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(1));
-  await ui.click(document.querySelector(".ant-modal-close") as Element);
-  await ui.click(await screen.findByRole("button", { name: "放弃" }));
+  // 提交期间弹窗禁止主动关闭。模拟离开工作台后重新进入，旧请求此时仍在途。
+  workbench.unmount();
+  renderLight(<QuickAccess onCreated={onCreated} />, { user: "admin" });
   await ui.click(screen.getByRole("button", { name: /自营·回收/ }));
   const nextAccount = await screen.findByLabelText("游戏账号");
   fireEvent.change(nextAccount, { target: { value: "second-account" } });

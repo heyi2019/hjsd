@@ -25,12 +25,16 @@ from app.shared.scope import owner_scope_ids
 from app.domain.trade_models.order import Order
 
 
-def get_order(session: Session, order_id: int, user: CurrentUser | None = None) -> Order:
+def get_order(session: Session, order_id: int, user: CurrentUser | None = None, *, for_update: bool = False) -> Order:
     """按 ID 读取订单，并校验当前用户对其的可见范围。
 
     不可见时抛 NotFound（不暴露「存在但无权查看」）。
     """
-    order = session.get(Order, order_id)
+    if for_update:
+        order = session.scalar(select(Order).where(Order.id == order_id).with_for_update()
+                               .execution_options(populate_existing=True))
+    else:
+        order = session.get(Order, order_id)
     if order is None:
         raise NotFound(f"订单 {order_id} 不存在", details={"order_id": order_id})
     assert_orders_visible(session, [order], user)
@@ -47,14 +51,16 @@ def assert_orders_visible(session: Session, orders: Sequence[Order], user: Curre
             raise NotFound(f"订单 {order.id} 不存在", details={"order_id": order.id})
 
 
-def lock_order_reference(session: Session, order_id: int) -> None:
-    """在修改关联记录前锁住订单引用，与订单日期平移保持一致的锁顺序。"""
-    found = session.execute(
-        select(Order.id).where(Order.id == order_id).with_for_update(read=True, key_share=True)
-    ).scalar_one_or_none()
-    if found is None:
+def lock_order_reference(session: Session, order_id: int, user: CurrentUser | None = None) -> None:
+    """关联写入与日期平移、交接按同一顺序锁订单，再按锁后归属核查权限。"""
+    # 只引用订单的写入可以并行，交接、日期平移、分润和结算仍须等它们结束。
+    order = session.scalar(
+        select(Order).where(Order.id == order_id).with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    if order is None:
         raise NotFound(f"订单 {order_id} 不存在", details={"order_id": order_id})
-
+    assert_orders_visible(session, [order], user)
 
 
 __all__ = ["get_order", "assert_orders_visible", "lock_order_reference"]

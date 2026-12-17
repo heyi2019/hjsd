@@ -259,12 +259,13 @@ def validate_form_extra(
                 raise Validation("选项已停用，请重新选择", details={"field": key})
     effective_values = {**(existing or {}), **normalized}
     condition_values = {**effective_values, **(context or {})}
+    # 与表单字段列表的显示顺序一致，多项同时缺失时提示稳定。
     active_custom = list(session.scalars(
         select(OrderFormField).where(
             OrderFormField.order_type_code == scope,
             OrderFormField.is_custom.is_(True),
             OrderFormField.is_active.is_(True),
-        )
+        ).order_by(OrderFormField.sort_order, OrderFormField.id)
     ))
     definitions = {field.field_key: field for field in active_custom}
     for field_key, value in normalized.items():
@@ -292,7 +293,7 @@ def validate_form_extra(
             OrderFormField.order_type_code == scope,
             OrderFormField.is_custom.is_(False),
             OrderFormField.is_active.is_(True),
-        )
+        ).order_by(OrderFormField.sort_order, OrderFormField.id)
     ))
     for definition in preset_conditional:
         if scope == "TH" and definition.field_key == "supplier_source" and (context or {}).get("_existing_supplier"):

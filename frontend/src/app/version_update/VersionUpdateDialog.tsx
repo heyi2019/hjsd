@@ -1,6 +1,7 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { BellOutlined, CheckCircleFilled, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Modal, Segmented } from "antd";
+import { Alert, Segmented } from "antd";
 import { useState } from "react";
 import { releaseLines, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
 import type { ReleasePlatform } from "../../shared/api/versionHistory.api";
@@ -23,10 +24,11 @@ export function VersionUpdateDialog({ release, history, pending, error, onConfir
   const previous = history.filter(row => row.version !== version && (!h5 || row.h5Version));
   const showHistory = installed && previous.length > 0;
   const updates = h5Version ? releaseLines(highlights, h5) : highlights;
-  return <Modal open centered width={512} closable={false} maskClosable={false} keyboard={false}
+  const confirmLabel = installed ? "我知道了" : "立即刷新";
+  return <FeatureModal presentation="notice" open centered width={512} closable={false} maskClosable={false} keyboard={false}
     zIndex={2100} wrapClassName="release-prompt"
-    okText={installed ? "我知道了" : "立即刷新"}
-    okButtonProps={{ icon: installed ? undefined : <ReloadOutlined aria-hidden /> }}
+    okText={confirmLabel}
+    okButtonProps={{ "aria-label": confirmLabel, icon: installed ? undefined : <ReloadOutlined aria-hidden /> }}
     confirmLoading={pending} onOk={onConfirm}
     cancelText={expanded ? "收起历史记录" : "查看完整更新记录"}
     cancelButtonProps={{ type: "link", "aria-expanded": expanded }}
@@ -58,5 +60,5 @@ export function VersionUpdateDialog({ release, history, pending, error, onConfir
       </> : <p>新版本已发布。刷新后将加载最新页面，并显示本次更新说明。</p>}
     </div>
     {error && <Alert type="error" message={error} />}
-  </Modal>;
+  </FeatureModal>;
 }

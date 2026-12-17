@@ -46,7 +46,7 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
   useEffect(() => { if (active) void reload(); }, [active, reload]);
   const loading = !active || (!data && !error);
   const period = active && data && `${data.start} 至 ${data.as_of}`;
-  const check = <PermissionButton permission="finance.read" type={mobile ? "link" : "default"}
+  const check = <PermissionButton permission="reconciliation.read" type={mobile ? "link" : "default"}
     icon={<ReloadOutlined aria-hidden />} loading={loading} onClick={reload}>重新核对</PermissionButton>;
   const content = <>
     <ErrorBanner error={error} />

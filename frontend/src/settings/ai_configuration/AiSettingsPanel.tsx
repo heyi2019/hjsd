@@ -25,7 +25,7 @@ function AiAccess() {
     {can("artwork.configure") && <AiModelSelection version={version} />}
     <Card className="glass settings-record-card" title="模型管理">
       <div className="ui-stack">
-        <AiConfigurationPanel onSaved={model => { setDeepseekModel(model); refresh(); }} />
+        {can("option-set.manage") && <AiConfigurationPanel onSaved={model => { setDeepseekModel(model); refresh(); }} />}
         {can("artwork.configure") && <ArtworkSettings deepseekModel={deepseekModel} onChanged={refresh} />}
       </div>
     </Card>
@@ -34,6 +34,10 @@ function AiAccess() {
 
 export function AiSettingsPanel() {
   const { can, dataOwnerKey } = useSession();
+  const manage = can("option-set.manage");
+  const visible = (key: string) => manage
+    || (key === "access" && can("artwork.configure"))
+    || (key === "usage" && can("artwork.usage.read"));
   return <Tabs className="ai-settings-tabs" destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiAccess key={dataOwnerKey} /> },
     { key: "acquisition", label: "AI 获客", children: <div className="ui-stack">
@@ -50,8 +54,8 @@ export function AiSettingsPanel() {
     { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
     { key: "training", label: "专项训练", children: <TrainingTabs /> },
     { key: "usage", label: "AI 用量", children: <div className="ui-stack" key={dataOwnerKey}>
-      <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>
+      {manage && <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>}
       {can("artwork.usage.read") && <ListCard className="settings-record-card" title="AI 作图与描述用量"><ArtworkUsage /></ListCard>}
     </div> },
-  ]} />;
+  ].filter(item => visible(item.key))} />;
 }

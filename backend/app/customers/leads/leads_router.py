@@ -1,7 +1,9 @@
 """客户需求池 API（CUS-02）。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from app.core.write_revision import check_revision
+from app.shared.idempotency import reserve_idempotency
+from fastapi import APIRouter, Header, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,9 +17,8 @@ from app.core.database import get_db
 from app.core.errors import PermissionDenied
 from app.core.schemas import PageOut
 from app.core.security import (
-    PERM_CUSTOMER_CREATE,
+    PERM_LEAD_CREATE, PERM_LEAD_UPDATE, PERM_LEAD_CLOSE, PERM_LEAD_CONVERT,
     PERM_CUSTOMER_READ,
-    PERM_CUSTOMER_UPDATE,
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
@@ -38,8 +39,6 @@ from .._filters import created_date_filter
 router = APIRouter(tags=["CUS-01 客户与合作方"])
 
 read_customers = require_permissions(PERM_CUSTOMER_READ)
-create_customers = require_permissions(PERM_CUSTOMER_CREATE)
-update_customers = require_permissions(PERM_CUSTOMER_UPDATE)
 
 
 @router.get("/leads/page", response_model=PageOut[LeadListOut])
@@ -99,27 +98,37 @@ def get_lead(
 def create_lead(
     payload: LeadCreate,
     db: Session = Depends(get_db),
-    user: CurrentUser = create_customers,
+    user: CurrentUser = require_permissions(PERM_LEAD_CREATE),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> LeadOut:
     owner_id = (
         payload.owner_id
         if user.is_admin or user.owner_scope == "ALL"
         else user.id
     )
-    item = create_lead_with_customer(
-        db,
-        customer_id=payload.customer_id,
-        customer_input=payload.customer_input.model_dump() if payload.customer_input else None,
-        request_type=payload.request_type,
-        budget=payload.budget,
-        target=payload.target,
-        owner_id=owner_id,
-        note=payload.note,
-        actor=_actor(user),
-        user=user,
-        extra_values=payload.extra_values,
-        operator_user_ids=payload.operator_user_ids,
-    )
+    record = replay = None
+    if idempotency_key:
+        record, replay = reserve_idempotency(db, user_id=user.id, scope="leads/create",
+                                             key=idempotency_key, payload=payload)
+    if replay is not None:
+        item = parties_get_lead(db, replay["id"], user)
+    else:
+        item = create_lead_with_customer(
+            db,
+            customer_id=payload.customer_id,
+            customer_input=payload.customer_input.model_dump() if payload.customer_input else None,
+            request_type=payload.request_type,
+            budget=payload.budget,
+            target=payload.target,
+            owner_id=owner_id,
+            note=payload.note,
+            actor=_actor(user),
+            user=user,
+            extra_values=payload.extra_values,
+            operator_user_ids=payload.operator_user_ids,
+        )
+        if record is not None:
+            record.response = {"id": item.id}
     return _lead_output(db, item)
 
 
@@ -128,9 +137,12 @@ def update_lead(
     lead_id: int,
     payload: LeadUpdate,
     db: Session = Depends(get_db),
-    user: CurrentUser = update_customers,
+    user: CurrentUser = require_permissions(PERM_LEAD_UPDATE),
 ) -> LeadOut:
-    changes = payload.model_dump(exclude_unset=True)
+    if payload.expected_revision is not None:
+        current = parties_get_lead(db, lead_id, user, for_update=True)
+        check_revision(payload.expected_revision, _lead_output(db, current).revision, "需求资料")
+    changes = payload.model_dump(exclude_unset=True, exclude={"expected_revision"})
     operator_user_ids = changes.pop("operator_user_ids", None)
     customer_input = changes.pop("customer_input", None)
     conversion = changes.pop("conversion", None)
@@ -154,7 +166,7 @@ def lead_order_options(
     lead_id: int,
     keyword: str = Query(default="", max_length=32),
     db: Session = Depends(get_db),
-    user: CurrentUser = require_permissions(PERM_CUSTOMER_CREATE, PERM_CUSTOMER_UPDATE, require_all=False),
+    user: CurrentUser = require_permissions(PERM_LEAD_CONVERT),
 ) -> list[str]:
     return list_lead_order_options(db, lead_id, user, keyword)
 
@@ -164,7 +176,7 @@ def convert_lead(
     lead_id: int,
     payload: LeadConvert,
     db: Session = Depends(get_db),
-    user: CurrentUser = create_customers,
+    user: CurrentUser = require_permissions(PERM_LEAD_CONVERT),
 ) -> LeadOut:
     item = parties_convert_lead(
         db,
@@ -185,7 +197,7 @@ def close_lead(
     lead_id: int,
     payload: LeadClose,
     db: Session = Depends(get_db),
-    user: CurrentUser = update_customers,
+    user: CurrentUser = require_permissions(PERM_LEAD_CLOSE),
 ) -> LeadOut:
     item = parties_close_lead(
         db,

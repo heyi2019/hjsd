@@ -1,4 +1,5 @@
 import axios from "axios";
+import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { poolsApi } from "@/shared/api/pools.api";
 import { useReferenceList } from "@/shared/hooks/useReferenceList";
 import { activePoolList } from "@/shared/lib/referenceOptions";
@@ -57,6 +58,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const edits = useRef<ImportEdits>({});
   const workbookRef = useRef<string>();
+  const importDraft = useIdempotencyDraft();
   const busy = useRef(false);
   const checking = useRef(false);
   const downloadRequest = useLatestRequest();
@@ -139,6 +141,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
       workbookRef.current = data.workbook_ref;
       if (draft) edits.current = draft;
       setPreviousPreview(null);
+      importDraft.reset();
       setPreview(data);
     } catch (cause) {
       if (!request.isCurrent(token)) return;
@@ -171,7 +174,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
     setExecuting(true);
     setError("");
     try {
-      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current, rules, poolId);
+      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current, rules, poolId, preview.revision, importDraft.get().key);
       if (!mounted.current) return;
       setResult(data);
       setPreview(null);
@@ -180,7 +183,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
       if (!mounted.current) return;
       const failure = importError(cause);
       setError(failure.message);
-      if (preview.numbering_token && axios.isAxiosError(cause) && cause.response?.status === 422) {
+      if (axios.isAxiosError(cause) && (cause.response?.status === 409 || (preview.numbering_token && cause.response?.status === 422))) {
         setPreview(null);
       } else if (failure.preview) {
         setPreview(failure.preview);

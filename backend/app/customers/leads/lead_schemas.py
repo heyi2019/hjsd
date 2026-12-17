@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
+from app.core.write_revision import write_revision
+from pydantic import computed_field, BaseModel, ConfigDict, Field
 from app.core.schemas import RequestModel
 
 
@@ -32,6 +33,7 @@ class LeadConversionUpdate(RequestModel):
 
 
 class LeadUpdate(RequestModel):
+    expected_revision: str | None = None
     customer_id: int | None = Field(default=None, gt=0)
     customer_input: LeadCustomerInput | None = None
     conversion: LeadConversionUpdate | None = None
@@ -69,6 +71,14 @@ class LeadOperationOperatorOut(BaseModel):
 
 
 class LeadOut(BaseModel):
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def revision(self) -> str:
+        return write_revision(self.id, self.customer_id, self.request_type, self.budget, self.target, self.status,
+                              self.owner_id, self.converted_order_id,
+                              self.pending_conversion, self.closed_reason, self.note,
+                              self.extra_values, self.operation_operators)
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int

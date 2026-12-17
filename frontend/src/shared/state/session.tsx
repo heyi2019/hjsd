@@ -6,12 +6,36 @@ import type { ReactNode } from "react";
 import { ACCESS_TOKEN_KEY, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
 
 export const ALL_PERMISSIONS = [
+  "order.read",
+  "inventory.read",
+  "installment.read",
+  "order.export",
+  "inventory.export",
+  "inventory.sale",
+  "inventory.cancel",
+  "installment.cancel",
+  "wechat.read.team",
+  "wechat.read.all",
+  "finance.overview.read",
+  "cashflow.read",
+  "cashflow.read.studio",
+  "deposit.read",
+  "deposit.read.studio",
+  "rebate.read",
+  "studio.read",
+  "reconciliation.read",
+  "finance.detail.read",
+  "finance.center",
+  "policy.read",
+  "policy.start-date",
+  "schedule.manage",
   "artwork.use",
   "artwork.value.manage",
   "artwork.configure",
   "artwork.usage.read",
   "wechat.read",
   "wechat.manage",
+  "wechat.followup",
   "wechat.export",
   "customer.read",
   "customer.export",
@@ -32,6 +56,16 @@ export const ALL_PERMISSIONS = [
   "cashflow.export",
   "installment.export",
   "deposit.post",
+  "studio.create",
+  "studio.update",
+  "studio.delete",
+  "deposit.update",
+  "deposit.release",
+  "deposit.loss",
+  "reconciliation.create",
+  "reconciliation.resolve",
+  "reconciliation.calibrate",
+  "reconciliation.correct",
   "finance.transfer",
   "finance.order.event.post",
   "policy.manage",
@@ -42,12 +76,39 @@ export const ALL_PERMISSIONS = [
   "option-set.manage",
   "report.read",
   "report.export",
+  "role.manage",
+  "team.create",
+  "team.status",
+  "user.status",
   "user.manage",
   "payroll.read",
   "payroll.read.all",
   "payroll.manage",
   "payroll.confirm",
   "payroll.pay",
+  "counterparty.create",
+  "counterparty.update",
+  "counterparty.merge",
+  "lead.create",
+  "lead.update",
+  "lead.close",
+  "lead.convert",
+  "dictionary.update",
+  "list-column.create",
+  "list-column.source",
+  "order.import",
+  "order.import.edit",
+  "order.import.revert",
+  "user.update",
+  "user.reset-password",
+  "notification.read",
+  "notification.profit",
+  "ai-finder.use",
+  "account.self",
+  "release.read",
+  "order.link.customer",
+  "order.link.counterparty",
+  "deposit.link",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -56,7 +117,10 @@ export type Permission = (typeof ALL_PERMISSIONS)[number];
 export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   admin: [...ALL_PERMISSIONS],
   operator: [
-    "wechat.read", "wechat.manage", "wechat.export",
+    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale", "inventory.cancel", "installment.cancel", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
+    "lead.create", "lead.update", "lead.close", "lead.convert", "order.import", "order.import.edit", "order.import.revert", "notification.read", "notification.profit", "ai-finder.use", "account.self", "release.read", "order.link.customer", "order.link.counterparty",
+
+    "wechat.read", "wechat.manage", "wechat.followup", "wechat.export",
     "customer.read",
     "customer.export",
     "customer.create",
@@ -76,11 +140,24 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "report.export",
   ],
   finance: [
+    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "installment.cancel", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
+    "notification.read", "notification.profit", "account.self", "release.read", "deposit.link",
+
     "wechat.read", "wechat.export",
     "finance.read",
     "cashflow.export",
     "installment.export",
     "deposit.post",
+    "studio.create",
+    "studio.update",
+    "studio.delete",
+    "deposit.update",
+    "deposit.release",
+    "deposit.loss",
+    "reconciliation.create",
+    "reconciliation.resolve",
+    "reconciliation.calibrate",
+    "reconciliation.correct",
     "finance.transfer",
     "finance.order.event.post",
     "order.sale",
@@ -93,6 +170,9 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "report.export",
   ],
   auditor: [
+    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center", "policy.read", "policy.start-date",
+    "notification.read", "notification.profit", "account.self", "release.read",
+
     "wechat.read", "wechat.export",
     "finance.read",
     "cashflow.export",
@@ -105,9 +185,15 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "report.read",
     "report.export",
   ],
-  viewer: ["wechat.read", "wechat.export", "finance.read", "report.read", "cashflow.export", "installment.export"],
+  viewer: [
+    "order.read", "inventory.read", "installment.read", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
+    "notification.read", "notification.profit", "account.self", "release.read",
+    "wechat.read", "wechat.export", "finance.read", "report.read", "cashflow.export", "installment.export"],
   // 普通员工保留业务录入及原有数据导出能力，不含资金、报表查看及管理权限。
-  employee: ["wechat.read", "wechat.manage", "wechat.export", "order.create", "order.allocation.read", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
+  employee: [
+    "order.read", "inventory.read", "installment.read", "wechat.read.all", "cashflow.read", "deposit.read", "rebate.read",
+    "order.import", "order.import.edit", "order.import.revert", "notification.read", "notification.profit", "ai-finder.use", "account.self", "release.read",
+    "wechat.read", "wechat.manage", "wechat.followup", "wechat.export", "order.create", "order.allocation.read", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
 };
 
 export const DEV_ROLES: { value: string; label: string }[] = [
@@ -212,6 +298,7 @@ export function SessionProvider({
       try {
         const current = await currentUserApi();
         if (!isCurrent()) return;
+        setSessionError(null);
         if (token && !isDev) setRole(current.role.toLowerCase());
         setRoleName(current.role_name ?? null);
         setServerPermissions(current.permissions ?? (isDev ? ROLE_PERMISSIONS[currentDevUser()] ?? [] : null));
@@ -223,7 +310,10 @@ export function SessionProvider({
         if (!isDev) setMustChangePassword(Boolean(current.must_change_password));
       } catch (error) {
         // 只恢复当前会话的读取。401 仍由客户端统一失效通知处理。
-        if (isCurrent()) recovery.wait(error, loadProfile);
+        if (isCurrent()) {
+          setSessionError("无法读取当前账号权限，请重试。");
+          recovery.wait(error, loadProfile);
+        }
       }
     };
     void loadProfile();
@@ -375,8 +465,10 @@ export function SessionProvider({
     }
   }, [endSession]);
   const value = useMemo<SessionValue>(() => {
-    const permissionsReady = !syncDevProfile || serverPermissions !== null;
-    const permissions = new Set<string>(serverPermissions ?? ROLE_PERMISSIONS[role] ?? []);
+    // /auth/me 返回前，开发身份和本地令牌都不能用于推断当前人的可用入口。
+    const permissionsReady = !authenticated || serverPermissions !== null
+      || (import.meta.env.DEV ? !syncDevProfile : Boolean(role));
+    const permissions = new Set<string>(permissionsReady ? serverPermissions ?? ROLE_PERMISSIONS[role] ?? [] : []);
     const dataOwnerKey = import.meta.env.DEV ? currentDevUser() : username;
     return { role, roleName, username, employeeCode, displayName, teamIds, ownerScope, dataOwnerKey, permissions, permissionsReady, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
   }, [role, roleName, serverPermissions, syncDevProfile, username, employeeCode, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);

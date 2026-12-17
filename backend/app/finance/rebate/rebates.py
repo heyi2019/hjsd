@@ -6,6 +6,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.write_revision import check_revision
+from app.finance.write_revisions import rebate_revision
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import Validation
@@ -42,9 +44,10 @@ def update_rebate(
     operator_user_ids: list[int] | None = None,
     form_extra: dict[str, Any] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> RebateRecord:
     locked = lock_rebate_links(session, rebate_id, user=user)
-    return update_locked_rebate(session, locked, actor=actor, amount=amount, collected_on=collected_on,
+    return update_locked_rebate(session, locked, expected_revision=expected_revision, actor=actor, amount=amount, collected_on=collected_on,
                                 collected_at=collected_at, note=note, operator_user_ids=operator_user_ids, form_extra=form_extra)
 
 
@@ -53,6 +56,7 @@ def update_locked_rebate(
     collected_on: date | None = None, collected_at: datetime | None = None,
     note: str | None = None, operator_user_ids: list[int] | None = None,
     form_extra: dict[str, Any] | None = None,
+    expected_revision: str | None = None,
 ) -> RebateRecord:
     """更新已锁定并核验的返点、事件和流水。"""
     record, action_event, flow = locked
@@ -65,6 +69,7 @@ def update_locked_rebate(
     new_amount = positive_amount(amount, field="amount") if amount is not None else record.amount
     previous_at = (action_event.posted_at or action_event.created_at).replace(
         year=record.collected_on.year, month=record.collected_on.month, day=record.collected_on.day)
+    check_revision(expected_revision, rebate_revision(record, previous_at), "返点记录")
     before = {"amount": str(record.amount), "collected_on": str(record.collected_on), "note": record.note,
               "collected_at": previous_at.isoformat(),
               "operator_user_ids": record.operator_user_ids, "form_extra": record.form_extra,

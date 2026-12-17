@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import (
-    PERM_DEPOSIT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_FINANCE_READ,
+    PERM_DEPOSIT_LOSS, PERM_DEPOSIT_POST, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_UPDATE,
+    PERM_FINANCE_ORDER_EVENT_POST, PERM_FINANCE_READ,
+    PERM_PAYROLL_PAY, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
     PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, PERM_REPORT_READ,
     PERM_ORDER_TYPE_MANAGE, PERM_TRANSFER_POST, CurrentUser,
 )
@@ -28,6 +30,7 @@ class AttachmentTarget:
     entity_id: str
     order: Order | None = None
     pool_id: int | None = None
+    cashflow: Cashflow | None = None
 
 
 def validate_entity_type(entity_type: str) -> str:
@@ -73,7 +76,7 @@ def load_target(session: Session, entity_type: str, entity_id: str) -> Attachmen
         if flow is None:
             raise NotFound("附件关联的资金流水不存在", details={"flow_no": identifier})
         order = session.get(Order, flow.order_id) if flow.order_id is not None else None
-        return AttachmentTarget(entity_type, identifier, order=order, pool_id=flow.pool_id)
+        return AttachmentTarget(entity_type, identifier, order=order, pool_id=flow.pool_id, cashflow=flow)
 
     if entity_type == "installment":
         installment = session.scalar(
@@ -86,24 +89,44 @@ def load_target(session: Session, entity_type: str, entity_id: str) -> Attachmen
     raise Validation("附件关联对象类型无效", details={"field": "entity_type", "value": entity_type})
 
 
+def _can_write_cashflow_attachment(user: CurrentUser, flow: Cashflow | None) -> bool:
+    if flow is None or flow.deleted_at is not None:
+        return False
+    if flow.source_type == "TRANSFER":
+        return user.has(PERM_TRANSFER_POST)
+    if flow.source_type == "DEPOSIT":
+        if flow.category == "DEPOSIT_HOLD":
+            return user.has_any((PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE))
+        if flow.direction == "IN":
+            return user.has(PERM_DEPOSIT_RELEASE)
+        return user.has(PERM_DEPOSIT_LOSS)
+    if flow.entry_source == "PAYROLL":
+        return all(user.has(code) for code in (PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY))
+    if flow.ledger_type == "STUDIO" and flow.source_type == "MANUAL":
+        return user.has_any((PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE))
+    return user.has(PERM_FINANCE_ORDER_EVENT_POST)
+
+
 def assert_permission(user: CurrentUser, target: AttachmentTarget, *, write: bool) -> None:
     if user.is_admin:
         return
     if target.entity_type == CATALOG_IMAGE:
         allowed = user.has(PERM_ORDER_TYPE_MANAGE)
     elif target.entity_type == "cashflow":
-        # 资金流水附件「写」不得只凭读权限放行：须持任一资金写权限，
-        # 否则 finance.read 的只读角色也能给流水挂/改附件（越权）。
         if write:
-            allowed = user.has_any((
-                PERM_DEPOSIT_POST, PERM_TRANSFER_POST, PERM_FINANCE_ORDER_EVENT_POST,
-            ))
+            allowed = _can_write_cashflow_attachment(user, target.cashflow)
         else:
-            allowed = user.has(PERM_FINANCE_READ)
+            flow = target.cashflow
+            allowed = flow is not None and user.has(PERM_FINANCE_READ) and (
+                user.has("cashflow.read.studio" if flow.ledger_type == "STUDIO" else "cashflow.read")
+                or (flow.order_id is not None and user.has("finance.detail.read"))
+            )
     elif write:
         allowed = user.has_any((PERM_ORDER_UPDATE, PERM_ORDER_EVENT_POST))
     else:
-        allowed = user.has_any((PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_FINANCE_READ, PERM_REPORT_READ))
+        allowed = user.has_any(("order.read", PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_REPORT_READ))
+        if target.entity_type == "installment":
+            allowed = allowed and user.has("installment.read")
     if not allowed:
         raise PermissionDenied("当前角色无权访问该附件", details={"entity_type": target.entity_type})
 

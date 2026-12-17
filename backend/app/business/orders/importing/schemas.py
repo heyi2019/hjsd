@@ -46,6 +46,7 @@ class ImportEditableFinanceOut(ImportEditableDetailOut):
 
 
 class ImportPreviewOut(BaseModel):
+    revision: str | None = None
     workbook_ref: str | None = None
     editable_cashflows: list[ImportEditableFinanceOut] | None = None
     editable_rebates: list[ImportEditableFinanceOut] | None = None

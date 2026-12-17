@@ -176,7 +176,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const actions = useInventoryActions({
         load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,
-        loadExecution: async () => undefined, loadOrderExecution: async () => null, loadEditorExecution: async () => null,
+        loadOrderExecution: async () => null, loadEditorExecution: async () => null,
         removeFromInventory: () => undefined, expandTo: setExpanded,
         editorOpenEditor: async () => true,
         editorCancelInlineEdit: () => undefined, editorCancelPendingOpen: () => undefined,

@@ -6,7 +6,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, Response
+from app.core.write_revision import check_revision
+from app.shared.idempotency import reserve_idempotency
+from fastapi import APIRouter, Header, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -187,25 +189,35 @@ def create_customer(
     payload: CustomerCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = create_customers,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> CustomerWithCandidates:
-    customer = parties_create_customer(
-        db,
-        display_name=payload.display_name,
-        actor=_actor(user),
-        contact_name=payload.contact_name,
-        phone=payload.phone,
-        wechat=payload.wechat,
-        qq=payload.qq,
-        source=payload.source,
-        owner_id=(
-            user.id
-            if not user.is_admin and user.owner_scope != "ALL"
-            else payload.owner_id
-        ),
-        tags=payload.tags,
-        note=payload.note,
-        extra_values=payload.extra_values,
-    )
+    record = replay = None
+    if idempotency_key:
+        record, replay = reserve_idempotency(db, user_id=user.id, scope="customers/create",
+                                             key=idempotency_key, payload=payload)
+    if replay is not None:
+        customer = parties_get_customer(db, replay["id"], user)
+    else:
+        customer = parties_create_customer(
+            db,
+            display_name=payload.display_name,
+            actor=_actor(user),
+            contact_name=payload.contact_name,
+            phone=payload.phone,
+            wechat=payload.wechat,
+            qq=payload.qq,
+            source=payload.source,
+            owner_id=(
+                user.id
+                if not user.is_admin and user.owner_scope != "ALL"
+                else payload.owner_id
+            ),
+            tags=payload.tags,
+            note=payload.note,
+            extra_values=payload.extra_values,
+        )
+        if record is not None:
+            record.response = {"id": customer.id}
     candidates = duplicate_candidates(
         db,
         phone=payload.phone,
@@ -252,12 +264,15 @@ def update_customer(
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
 ) -> CustomerOut:
+    if payload.expected_revision is not None:
+        current = parties_get_customer(db, customer_id, user, for_update=True)
+        check_revision(payload.expected_revision, CustomerOut.model_validate(_customer_output(db, current, user)).revision, "客户资料")
     customer = parties_update_customer(
         db,
         customer_id,
         actor=_actor(user),
         user=user,
-        **payload.model_dump(exclude_unset=True),
+        **payload.model_dump(exclude_unset=True, exclude={"expected_revision"}),
     )
     return _customer_output(db, customer, user)
 

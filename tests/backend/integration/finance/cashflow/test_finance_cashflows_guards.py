@@ -136,7 +136,7 @@ def _pool1_user() -> CurrentUser:
         id=888,
         username="pool1only",
         roles=(),
-        permissions=frozenset(),
+        permissions=frozenset({"deposit.read", "reconciliation.read"}),
         pool_ids=frozenset({1}),
         owner_scope="SELF",
     )
@@ -449,7 +449,7 @@ def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_
         assert listing(seeded_db, user=_restricted_user(), limit=1) == ([], 0)
         from dataclasses import replace
         assert listing(seeded_db, user=_all_scope_user(), pool_id=2, limit=10) == ([], 0)
-        authorized = replace(_all_scope_user(), pool_ids=frozenset({2}))
+        authorized = replace(_all_scope_user(), pool_ids=frozenset({2}), permissions=user.permissions)
         assert listing(seeded_db, user=authorized, pool_id=2, limit=10) == (
             [deposits[1] if listing is list_deposits else reconciliations[1]], 1
         )

@@ -21,6 +21,14 @@
   font: var(--font-caption);
 }
 .desktop-user-center .user-center__form .ant-form-item-row { grid-template-columns: 100px minmax(0, 1fr); }
-.desktop-user-center .user-center__form .ant-form-item-label { text-align: end; }
+.desktop-user-center .user-center__form .ant-form-item-label {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  align-self: start;
+  min-height: var(--ui-control-height);
+  padding: 0;
+  padding-inline-end: 0 !important;
+}
 .desktop-user-center .user-center__form > .ant-btn-primary { display: block; margin: var(--space-2) 0 0 auto; }
 .desktop-user-center .user-center__form .ant-form-item-extra { font: var(--font-caption); padding-top: 4px; }

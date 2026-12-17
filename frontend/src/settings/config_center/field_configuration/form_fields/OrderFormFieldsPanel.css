@@ -150,3 +150,13 @@
   overflow-wrap: anywhere;
   overflow: visible !important;
 }
+
+.device-layout-editor__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  & > label { display: grid; gap: var(--space-2); min-width: 0; }
+  & .ant-select { min-width: min(200px, 100%); }
+  & > span { min-width: 0; overflow-wrap: anywhere; }
+}

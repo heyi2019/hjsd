@@ -329,7 +329,8 @@ def test_list_cashflows_by_pool_id_visible(seeded_db):
         direction="IN", category="客户收款",
         amount=Decimal("50"), actor="pytest", note="列表可见性测试",
     )
-    items, total = list_cashflows(seeded_db, pool_id=1, user=_all_scope_user())
+    assert list_cashflows(seeded_db, pool_id=1, user=_all_scope_user()) == ([], 0)
+    items, total = list_cashflows(seeded_db, pool_id=1, user=_pool1_user())
     assert total >= 1
     assert all(item["pool_id"] == 1 for item in items)
 

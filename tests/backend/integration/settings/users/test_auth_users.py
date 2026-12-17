@@ -52,7 +52,7 @@ def test_order_action_permissions_apply_to_existing_session(client: TestClient):
     assert changed.status_code == 200, changed.text
     auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
     endpoint = "/api/orders/999999/profit-allocations"
-    base = ["order.create", "order.update", "order.event.post"]
+    base = ["order.read", "order.create", "order.update", "order.event.post"]
 
     def configure(*codes):
         response = client.put("/api/roles/OPERATOR", headers=admin, json={
@@ -73,6 +73,8 @@ def test_order_action_permissions_apply_to_existing_session(client: TestClient):
     configure()
     assert client.get(endpoint, headers=auth).status_code == 403
     assert client.get("/api/notifications/pending-order", headers=auth).status_code == 403
+    assert client.get("/api/notifications/profit-details?ids=1", headers=auth).status_code == 403
+    configure("notification.read", "notification.profit")
     assert client.get("/api/notifications/profit-details?ids=1", headers=auth).json() == []
     assert client.post("/api/orders/999999/stock-sale", headers={**auth, "Idempotency-Key": "no-sale"},
                        json={"amount": "100", "occurred_on": "2026-10-17", "pool_id": 1}).status_code == 403
@@ -89,6 +91,106 @@ def test_order_action_permissions_apply_to_existing_session(client: TestClient):
                              json={"event_type": event, "amount": "10", "occurred_on": "2026-10-17",
                                    "operator_user_ids": [1], "pool_id": 1, "reason": "撤权验证", "offset_event_id": 1})
         assert result.status_code == 403, result.text
+
+
+def test_finance_action_permissions_apply_to_existing_session(seeded_client: TestClient):
+    client = seeded_client
+    admin = {"X-Dev-User": "admin"}
+    user = _create_user(client, username="fund-permissions", role="FINANCE")
+    pool = client.post("/api/pools", headers=admin, json={"name": "资金权限验证"}).json()["id"]
+    assigned = client.patch(f"/api/users/{user['id']}", headers=admin, json={"pool_ids": [pool]})
+    assert assigned.status_code == 200, assigned.text
+    token = _login(client, "fund-permissions", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"},
+                          json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}", "Idempotency-Key": "fund-grant"}
+    cash = {"pool_id": pool, "occurred_on": "2026-10-17", "direction": "IN", "amount": "25",
+            "ledger_type": "STUDIO", "category": "其他收入", "operator_user_ids": [user["id"]]}
+    recon = {"pool_id": pool, "reconciled_on": "2026-10-17", "statement_balance": "30",
+             "expected_system_balance": "25", "reason": "实盘", "operator_user_ids": [user["id"]]}
+
+    def configure(*codes):
+        response = client.put("/api/roles/FINANCE", headers=admin, json={
+            "name": "资金经办人", "permissions": ["finance.read", *codes],
+        })
+        assert response.status_code == 200, response.text
+        assert set(client.get("/api/auth/me", headers=auth).json()["permissions"]) == {"finance.read", *codes}
+
+    configure("deposit.post", "payroll.read", "payroll.read.all", "payroll.manage")
+    # 老权限不能越权操作其他业务。鉴权失败先于单据查询、参数校验和幂等回放。
+    for method, path in [
+        ("POST", "cashflows"), ("POST", "cashflows/confirmation"), ("PUT", "cashflows/99"),
+        ("DELETE", "cashflows/99"), ("PUT", "deposits/99"), ("PATCH", "deposits/99/counterparty"),
+        ("POST", "deposits/99/returns"), ("POST", "deposits/99/losses"),
+        ("POST", "deposits/99/returns/confirmation"), ("POST", "deposits/99/losses/confirmation"),
+        ("POST", "reconciliations"), ("POST", "reconciliations/99/resolve"),
+        ("GET", "reconciliations/99/calibration-preview"), ("POST", "reconciliations/99/calibrate"),
+        ("POST", "reconciliations/99/corrections"), ("POST", "transfers"),
+        ("POST", "payroll/periods/2026-10/employees/99/settle"),
+        ("POST", "payroll/periods/2026-10/employees/99/payments"),
+    ]:
+        result = client.request(method, f"/api/{path}", headers=auth, json={})
+        assert result.status_code == 403, (path, result.text)
+
+    configure("studio.create")
+    created = client.post("/api/cashflows", headers=auth, json=cash)
+    assert created.status_code == 201, created.text
+    assert client.post("/api/cashflows", headers=auth, json=cash).json()["id"] == created.json()["id"]
+    other = {**auth, "Idempotency-Key": "fund-wrong-ledger"}
+    assert client.post("/api/cashflows", headers=other, json={**cash, "ledger_type": "BUSINESS"}).status_code == 403
+    path = f"/api/cashflows/{created.json()['id']}"
+    assert client.put(path, headers=auth, json=cash).status_code == 403
+    configure("studio.update")
+    assert client.post("/api/cashflows", headers=auth, json=cash).status_code == 403
+    assert client.post("/api/cashflows/confirmation", headers=auth, json=cash).status_code == 403
+    edited = client.put(path, headers=auth, json={**cash, "note": "仅修改备注"})
+    assert edited.status_code == 200, edited.text
+    assert client.request("DELETE", path, headers=auth, json={}).status_code == 403
+    configure("reconciliation.create")
+    assert client.post("/api/reconciliations", headers=auth, json={**recon, "adjust_balance": True}).status_code == 403
+    recorded = client.post("/api/reconciliations", headers=auth, json=recon)
+    assert recorded.status_code == 201, recorded.text
+    base = f"/api/reconciliations/{recorded.json()['id']}"
+    assert client.post(f"{base}/resolve", headers=auth, json={"reason": "核销"}).status_code == 403
+    assert client.get(f"{base}/calibration-preview", headers=auth).status_code == 403
+    configure("reconciliation.read", "reconciliation.calibrate")
+    assert client.post("/api/reconciliations", headers=auth, json=recon).status_code == 403
+    assert client.get(f"{base}/calibration-preview", headers=auth).status_code == 200
+    assert client.post(f"{base}/corrections", headers=auth, json={}).status_code == 403
+    configure("reconciliation.resolve")
+    resolved = client.post(f"{base}/resolve", headers=auth, json={"reason": "核对完成", "operator_user_ids": [user["id"]]})
+    assert resolved.status_code == 200, resolved.text
+    configure("studio.delete")
+    snapshot = {key: cash[key] for key in ("amount", "pool_id", "direction", "occurred_on")}
+    deleted = client.request("DELETE", path, headers=auth, json={"expected": snapshot})
+    assert deleted.status_code == 204, deleted.text
+
+    configure("deposit.post")
+    draft = {"amount": "15", "pool_id": pool, "paid_on": "2026-10-17", "operator_user_ids": [user["id"]]}
+    deposit = client.post("/api/deposits", headers=auth, json=draft)
+    assert deposit.status_code == 201, deposit.text
+    path = f"/api/deposits/{deposit.json()['id']}"
+    configure("deposit.update")
+    edited = client.put(path, headers=auth, json={**draft, "amount": "20"})
+    assert edited.status_code == 200, edited.text
+    assert client.post(path + "/returns", headers=auth, json={}).status_code == 403
+    configure("deposit.release")
+    release = {"released_on": "2026-10-18", "amount": "17", "operator_user_ids": [user["id"]]}
+    released = client.post(path + "/returns", headers=auth, json=release)
+    assert released.status_code == 200 and released.json()["remaining_amount"] == "3.00", released.text
+    assert client.post(path + "/losses", headers=auth, json={}).status_code == 403
+    configure("deposit.loss")
+    assert client.post(path + "/returns/confirmation", headers=auth, json=release).status_code == 403
+    loss = client.post(path + "/losses", headers=auth, json={
+        "amount": "3", "lost_on": "2026-10-19", "category": "押金扣减", "reason": "平台扣款",
+        "operator_user_ids": [user["id"]],
+    })
+    assert loss.status_code == 200, loss.text
+    configure("payroll.read", "payroll.confirm", "payroll.pay")
+    payroll = f"/api/payroll/periods/2026-10-16/employees/{user['id']}"
+    assert client.post(payroll + "/settle", headers=auth).status_code == 403
+    assert client.post(payroll + "/payments", headers=auth, json={}).status_code == 403
 
 
 def test_pool_scope_update_applies_to_existing_session(client: TestClient):
@@ -198,7 +300,7 @@ def test_report_export_role_also_requires_report_read(client: TestClient):
     for path in ("/api/orders/export.csv?mode=visible", "/api/stocks/export.csv", "/api/stocks/inventory/ledger/export.csv?mode=visible"):
         assert client.get(path, headers=auth).status_code == 403, path
     order_export_role = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={
-        "name": "订单导出", "permissions": ["report.export", "order.create"],
+        "name": "订单导出", "permissions": ["order.read", "order.export", "inventory.read", "inventory.export"],
     })
     assert order_export_role.status_code == 200, order_export_role.text
     assert client.get("/api/orders/export.csv?mode=visible", headers=auth).status_code == 200
@@ -216,7 +318,7 @@ def test_report_export_role_also_requires_report_read(client: TestClient):
 
 def test_custom_role_can_control_installment_and_cashflow_exports_independently(client: TestClient):
     admin = {"X-Dev-User": "admin"}
-    role = client.post("/api/roles", headers=admin, json={"name": "查看资金", "permissions": ["finance.read"]})
+    role = client.post("/api/roles", headers=admin, json={"name": "查看资金", "permissions": ["cashflow.read", "installment.read"]})
     assert role.status_code == 201, role.text
     created = client.post("/api/users", headers=admin, json={"username": "read-only-export", "display_name": "只读测试", "password": "password123", "role": role.json()["code"], "owner_scope": "ALL"})
     assert created.status_code == 201, created.text
@@ -232,7 +334,7 @@ def test_custom_role_can_control_installment_and_cashflow_exports_independently(
     assert export_only.status_code == 200, export_only.text
     for path in ("/api/installments/export.csv", "/api/installments/export.xlsx", "/api/cashflows/export.csv"):
         assert client.get(path, headers=auth).status_code == 403, path
-    updated = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={"name": "可导出资金", "permissions": ["finance.read", "installment.export", "cashflow.export"]})
+    updated = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={"name": "可导出资金", "permissions": ["cashflow.read", "installment.read", "installment.export", "cashflow.export"]})
     assert updated.status_code == 200, updated.text
     for path in ("/api/installments/export.csv", "/api/installments/export.xlsx", "/api/cashflows/export.csv"):
         assert client.get(path, headers=auth).status_code == 200, path
@@ -698,3 +800,255 @@ def test_employee_picker_and_studio_reads_are_scoped(seeded_client):
     assert set(response.json()[0]) == {"id", "employee_code", "username", "display_name", "is_active"}
     assert seeded_client.get("/api/cashflows/studio-summary", headers=employee).status_code == 403
     assert seeded_client.get("/api/cashflows/export.csv?ledger_type=STUDIO", headers=employee).status_code == 403
+
+
+def test_modal_permissions_are_independent_and_revoked_in_existing_session(seeded_client: TestClient):
+    client = seeded_client
+    admin = {"X-Dev-User": "admin"}
+    operator = _create_user(client, username="modal-user", role="OPERATOR")
+    assert client.patch(f"/api/users/{operator['id']}", headers=admin, json={"pool_ids": [1]}).status_code == 200
+    auth = {"Authorization": "Bearer " + _login(client, "modal-user", "password123")}
+
+    def configure(*codes):
+        result = client.put("/api/roles/OPERATOR", headers=admin, json={"name": "弹窗经办", "permissions": list(codes)})
+        assert result.status_code == 200, result.text
+        assert set(client.get("/api/auth/me", headers=auth).json()["permissions"]) == set(codes)
+
+    configure("order.create", "order.update", "customer.create", "customer.update", "deposit.update",
+              "counterparty.manage", "option-set.manage", "field-definition.manage", "finance.read")
+    password = client.post("/api/auth/change-password", headers=auth,
+                           json={"old_password": "password123", "new_password": "newpassword45"})
+    assert password.status_code == 200
+    auth = {"Authorization": "Bearer " + password.json()["access_token"]}
+    denied = [
+        ("POST", "counterparties"), ("PATCH", "counterparties/9"), ("POST", "counterparties/9/merge"),
+        ("POST", "leads"), ("PATCH", "leads/9"), ("POST", "leads/9/close"), ("POST", "leads/9/convert"),
+        ("GET", "leads/9/order-options"), ("GET", "notifications/inbox"), ("POST", "notifications/read"),
+        ("POST", "notifications/sync-reminders"), ("GET", "notifications/profit-details"), ("GET", "reports/commission?notification_id=1"),
+        ("POST", "ai-finder/search"), ("PUT", "business-dictionary"), ("POST", "list-columns/ORDERS/custom"),
+        ("PUT", "list-columns/ORDERS/custom/sample/source"), ("GET", "order-imports/history"),
+        ("POST", "order-imports/preview"), ("POST", "order-imports/execute"),
+        ("POST", "orders/9/customer-roles"), ("POST", "orders/9/counterparty-roles"),
+        ("PATCH", "deposits/9/counterparty"), ("GET", "auth/release-acknowledgement"),
+        ("POST", "auth/release-acknowledgement"), ("POST", "auth/change-username"),
+        ("POST", "auth/change-password"),
+    ]
+    for method, path in denied:
+        response = client.request(method, "/api/" + path, headers=auth, json={})
+        assert response.status_code == 403, (path, response.text)
+    configure("order.create", "order.import", "notification.read")
+    assert client.get("/api/notifications/inbox", headers=auth).status_code == 200
+    assert client.get("/api/notifications/profit-details", headers=auth).status_code == 403
+    assert client.get("/api/order-imports/history", headers=auth).status_code == 200
+    assert client.post("/api/order-imports/history/9/revert", headers=auth).status_code == 403
+    for path in ("preview", "execute"):
+        result = client.post("/api/order-imports/" + path, headers=auth, data={"edits": "[{}]", "existing": "skip"},
+                             files={"file": ("book.xlsx", b"invalid")})
+        assert result.status_code == 403
+    configure("counterparty.create",
+              "counterparty.update",
+              "counterparty.merge",
+              "lead.create",
+              "lead.update",
+              "lead.close",
+              "lead.convert",
+              "wechat.followup",
+              "dictionary.update",
+              "list-column.create",
+              "list-column.source",
+              "order.import",
+              "order.import.edit",
+              "order.import.revert",
+              "user.update",
+              "user.reset-password",
+              "notification.read",
+              "notification.profit",
+              "ai-finder.use",
+              "account.self",
+              "release.read",
+              "order.link.customer",
+              "order.link.counterparty",
+              "deposit.link")
+    assert client.get("/api/notifications/inbox", headers=auth).status_code == 200
+    deposit_data = {"pool_id": 1, "amount": "10", "paid_on": "2026-10-17", "operator_user_ids": [1]}
+    created = client.post("/api/deposits", headers={**admin, "Idempotency-Key": "modal-deposit-001"}, json=deposit_data)
+    assert created.status_code == 201, created.text
+    path = f"/api/deposits/{created.json()['id']}"
+    party = client.post("/api/counterparties", headers=admin, json={"display_name": "补关联同行", "type": "PEER", "source": "E2E"})
+    link = {"counterparty_id": party.json()["id"]}
+    configure("finance.read", "deposit.update", "counterparty.read")
+    assert client.put(path, headers=auth, json={**deposit_data, **link}).status_code == 403
+    configure("finance.read", "deposit.link", "counterparty.read")
+    assert client.patch(path + "/counterparty", headers=auth, json=link).status_code == 200
+    configure("customer.read", "lead.close")
+    assert client.get("/api/users/options", headers=auth).status_code == 200
+    assert client.get("/api/users", headers=auth).status_code == 403
+    configure("customer.read")
+    assert client.get("/api/notifications/inbox", headers=auth).status_code == 403
+
+
+def test_delegated_user_edit_and_reset_protect_privileged_accounts(seeded_client: TestClient):
+    client = seeded_client
+    admin = {"X-Dev-User": "admin"}
+    operator = _create_user(client, username="deskops", role="OPERATOR")
+    assert client.patch(f"/api/users/{operator['id']}", headers=admin, json={"owner_scope": "ALL"}).status_code == 200
+    normal = _create_user(client, username="trainee", role="VIEWER")
+    privileged = _create_user(client, username="boss", role="ADMIN")
+    original = _login(client, "trainee", "password123")
+    auth = {"Authorization": "Bearer " + _login(client, "deskops", "password123")}
+    changed = client.post("/api/auth/change-password", headers=auth,
+                          json={"old_password": "password123", "new_password": "password456"})
+    auth = {"Authorization": "Bearer " + changed.json()["access_token"]}
+
+    def configure(role, permissions):
+        result = client.put("/api/roles/" + role, headers=admin, json={"name": role + "岗位", "permissions": permissions})
+        assert result.status_code == 200, result.text
+
+    path = f"/api/users/{normal['id']}"
+    reset = {"password": "new-password-123"}
+    configure("OPERATOR", ["user.update"])
+    assert client.patch(path, headers=auth, json={"display_name": "更新姓名"}).status_code == 200
+    for fields in ({"role": "ADMIN"}, {"pool_ids": [1]}, {"is_active": False}, {"phone": "13912345678"}):
+        assert client.patch(path, headers=auth, json=fields).status_code == 403
+    assert client.post(path + "/reset-password", headers=auth, json=reset).status_code == 403
+    configure("OPERATOR", ["user.reset-password"])
+    assert client.patch(path, headers=auth, json={"display_name": "拒绝"}).status_code == 403
+    for target in (privileged, operator, normal):
+        assert client.post(f"/api/users/{target['id']}/reset-password", headers=auth, json=reset).status_code == 403
+    configure("VIEWER", [])
+    visible = client.get("/api/users", headers=auth)
+    assert visible.status_code == 200
+    assert [row["id"] for row in visible.json() if row["username"] in {"trainee", "boss", "deskops"}] == [normal["id"]]
+    assert client.post(path + "/reset-password", headers=auth, json=reset).status_code == 200
+    assert client.get("/api/auth/me", headers={"Authorization": "Bearer " + original}).status_code == 401
+    assert _login(client, "trainee", reset["password"])
+    assert client.get("/api/roles", headers=auth).status_code == 403
+
+
+def test_handover_rechecks_recipient_before_moving_orders(seeded_db):
+    import pytest
+    from sqlalchemy import update
+    from app.core.errors import Validation
+    from app.domain.users import User
+    from app.settings.users.users import update_user
+
+    cached = seeded_db.get(User, 3)
+    assert cached.is_active
+    seeded_db.execute(update(User).where(User.id == 3).values(is_active=False).execution_options(synchronize_session=False))
+    with pytest.raises(Validation, match="交接目标必须是启用用户"):
+        update_user(seeded_db, 2, changes={"is_active": False, "handover_user_id": 3}, actor="pytest")
+    assert seeded_db.get(User, 2).is_active
+
+
+def test_independent_role_grants_preserve_legacy_and_honor_explicit_revocation(client: TestClient, db):
+    from app.domain.users import CustomRole
+
+    admin = {"X-Dev-User": "admin"}
+    auth = {"X-Dev-User": "viewer"}
+    legacy = ["order.create", "report.export", "wechat.read", "policy.manage"]
+    db.add(CustomRole(code="VIEWER", name="旧查看岗", permissions=legacy))
+    db.commit()
+    effective = set(client.get("/api/auth/me", headers=auth).json()["permissions"])
+    assert {"order.read", "inventory.read", "order.export", "inventory.export", "installment.read",
+            "wechat.read.all", "policy.start-date", "policy.read"} <= effective
+    assert db.get(CustomRole, "VIEWER").permissions == legacy
+    for grants in (legacy, ["order.read"], ["inventory.read"], ["installment.read"], ["finance.read"],
+                   ["finance.overview.read"], ["cashflow.read"], ["deposit.read"], ["studio.read"],
+                   ["policy.read"], ["deposit.post"], ["studio.create"], ["payroll.read"],
+                   ["artwork.configure"], ["artwork.usage.read"], ["option-set.manage"], []):
+        result = client.put("/api/roles/VIEWER", headers=admin, json={"name": "旧查看岗", "permissions": grants})
+        assert result.status_code == 200, result.text
+        assert set(result.json()["permissions"]) == set(grants)
+        assert set(client.get("/api/auth/me", headers=auth).json()["permissions"]) == set(grants)
+        for code, path in {
+            "order.read": "/orders", "inventory.read": "/stocks/inventory/ledger",
+            "installment.read": "/installments", "finance.overview.read": "/pools/balances",
+            "cashflow.read": "/cashflows?ledger_type=BUSINESS", "deposit.read": "/deposits/page",
+            "studio.read": "/cashflows/studio-summary", "policy.read": "/profit-allocation/rules",
+            "artwork.configure": "/artwork-settings/configuration", "artwork.usage.read": "/artwork-settings/usage",
+            "option-set.manage": "/ai-configuration",
+        }.items():
+            response = client.get("/api" + path, headers=auth)
+            assert response.status_code == (200 if code in grants else 403), (grants, path, response.text[:120])
+        if "deposit.post" in grants or "studio.create" in grants:
+            assert client.get("/api/users/options", headers=auth).status_code == 200
+            assert client.get("/api/users", headers=auth).status_code == 403
+
+
+@pytest.mark.parametrize("permission", ["order.export", "inventory.export", "wechat.read.team", "wechat.read.all"])
+def test_role_rejects_new_scope_or_export_without_read(client: TestClient, permission):
+    result = client.post("/api/roles", headers={"X-Dev-User": "admin"},
+                         json={"name": "缺少读取权限", "permissions": [permission]})
+    assert result.status_code in (400, 422), result.text
+    assert "需要" in result.text
+
+
+def test_organization_delegation_cannot_grant_self_or_manage_assigned_roles(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    delegated = {"X-Dev-User": "viewer"}
+
+    def configure(*codes):
+        result = client.put("/api/roles/VIEWER", headers=admin, json={"name": "委派岗", "permissions": list(codes)})
+        assert result.status_code == 200, result.text
+
+    configure("role.manage", "release.read")
+    path = "/api/roles"
+    grant = {"name": "发布记录", "permissions": ["release.read"]}
+    assert client.post(path, headers=delegated, json={**grant, "permissions": ["order.read"]}).status_code == 403
+    assert client.put(path + "/VIEWER", headers=delegated, json=grant).status_code == 403
+    role = client.post(path, headers=delegated, json=grant)
+    assert role.status_code == 201, role.text
+    code = role.json()["code"]
+    account = dict(username="delegated-limited", display_name="委派创建", password="password123", role=code)
+    assert client.post("/api/users", headers=delegated, json=account).status_code == 403
+    configure("user.manage", "release.read")
+    assert client.post(path, headers=delegated, json=grant).status_code == 403
+    assert client.post("/api/teams", headers=delegated, json={"name": "不可建团队"}).status_code == 403
+    for change in (dict(role="ADMIN"), dict(role="VIEWER"), dict(owner_scope="ALL"), dict(pool_ids=[1]), dict(team_ids=[1])):
+        assert client.post("/api/users", headers=delegated, json={**account, **change}).status_code == 403
+    user = client.post("/api/users", headers=delegated, json=account)
+    assert user.status_code == 201, user.text
+    configure("role.manage", "release.read")
+    assert client.put(path + "/" + code, headers=delegated, json=grant).status_code == 403
+    assert client.patch(path + "/" + code + "/status", headers=delegated, json={"is_active": False}).status_code == 403
+    assert client.delete(path + "/" + code, headers=delegated).status_code == 403
+    configure("team.create")
+    team = client.post("/api/teams", headers=delegated, json={"name": "仅新增"})
+    assert team.status_code == 201, team.text
+    team_path = "/api/teams/" + str(team.json()["id"])
+    assert client.patch(team_path, headers=delegated, json={"is_active": False}).status_code == 403
+    configure("team.status")
+    assert client.patch(team_path, headers=delegated, json={"is_active": False}).status_code == 200
+    assert client.patch(team_path, headers=delegated, json={"name": "禁止改名"}).status_code == 403
+
+
+def test_stale_user_and_role_permissions_are_rejected(client, headers):
+    user = _create_user(client)
+    url = f"/api/users/{user['id']}"
+    change = {"display_name": "首次修改", "expected_revision": user["revision"]}
+    first = client.patch(url, headers=headers, json=change)
+    assert first.status_code == 200, first.text
+    stale = client.patch(url, headers=headers, json={**change, "display_name": "另一位管理员"})
+    assert stale.status_code == 409, stale.text
+    role = client.post("/api/roles", headers=headers, json={"name": "查看资料", "permissions": []}).json()
+    url = "/api/roles/" + role["code"]
+    grant = {"name": role["name"], "permissions": ["customer.read"], "expected_revision": role["revision"]}
+    assert client.put(url, headers=headers, json=grant).status_code == 200
+    assert client.put(url, headers=headers, json={**grant, "permissions": []}).status_code == 409
+    assert client.delete(url, headers={**headers, "If-Match": role["revision"]}).status_code == 409
+
+
+def test_all_permissions_round_trip_without_implicit_grants(client: TestClient):
+    from app.core.security import ALL_PERMISSIONS
+    admin = {"X-Dev-User": "admin"}
+    viewer = {"X-Dev-User": "viewer"}
+    dependencies = {"order.export": "order.read", "inventory.export": "inventory.read",
+                    "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read"}
+    for code in sorted(ALL_PERMISSIONS):
+        grants = [code, dependencies[code]] if code in dependencies else [code]
+        saved = client.put("/api/roles/VIEWER", headers=admin, json={"name": "逐项验证", "permissions": grants})
+        assert saved.status_code == 200, (code, saved.text)
+        assert saved.json()["permissions"] == sorted(grants)
+        assert set(client.get("/api/auth/me", headers=viewer).json()["permissions"]) == set(grants)
+    invalid = client.put("/api/roles/VIEWER", headers=admin, json={"name": "拒绝内部标记", "permissions": ["@independent-v1"]})
+    assert invalid.status_code == 422

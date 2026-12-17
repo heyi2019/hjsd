@@ -92,7 +92,7 @@ def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_
             order_id, event_id, pool_id = order.id, action.id, flow.pool_id
             session.commit()
 
-        user = CurrentUser(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
+        user = CurrentUser.build(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
         payload = ExecutionEditRequest.model_validate({"events": [{"id": event_id, "expected_amount": "100", "amount": "200"}]})
         reached, proceed, first_locked_pool = Event(), Event(), Event()
 
@@ -132,7 +132,7 @@ def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_
                     session.rollback()
                     return "rejected"
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             def first_after(_conn, _cursor, statement, _parameters, _context, _many):
                 sql = statement.lower()
                 if "from pools" in sql and "for no key update" in sql:
@@ -208,7 +208,7 @@ def test_concurrent_rebate_edits_keep_record_event_and_flow_consistent(v1_engine
                 update_rebate(second, rebate_id, collected_on=date(2026, 11, 2), actor="second")
                 second.commit()
 
-            with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
                 update_rebate(first, rebate_id, amount="200", actor="first")
                 future = executor.submit(edit_date)
                 try:
@@ -268,7 +268,7 @@ def test_concurrent_reconciliation_creation_keeps_one_snapshot(v1_engine, concur
                     session.rollback()
                     return "rejected"
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             create_reconciliation(first, pool_id=pool_id, reconciled_on=day,
                                   statement_balance="0", actor="pytest")
             future = executor.submit(second)
@@ -348,7 +348,7 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
                     session.rollback()
                     return "rejected"
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             if action == "resolve":
                 resolve_reconciliation(first, row_id, actor="pytest", reason="首次核销")
             elif action == "cancel_first":
@@ -383,3 +383,89 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
         with admin.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE "{database}"')
         admin.dispose()
+
+
+@pytest.mark.parametrize("resource", ["cashflows", "rebates", "deposits"])
+def test_finance_edit_checks_version_after_lock(seeded_client, seeded_db, headers, resource):
+    day = date(2026, 11, 1)
+    base = f"/api/{resource}"
+    values = {"pool_id": 1, "amount": "100", "operator_user_ids": [1]}
+    if resource == "rebates":
+        account = create_account(seeded_db, game_account="rebate-version", business_mode="SELF",
+                                 inventory_type="RECOVERY", actor="pytest")
+        order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+        values.update(source_order_id=order.id, rebate_type="BUY", collected_on=day.isoformat())
+    elif resource == "cashflows":
+        values.update(ledger_type="STUDIO", direction="IN", category="货款", occurred_on=day.isoformat())
+    else:
+        values.update(paid_on=day.isoformat())
+    created = seeded_client.post(base, json=values, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert created.status_code == 201, created.text
+    row = created.json()
+    url = f"{base}/{row['id']}"
+    edit = {} if resource == "rebates" else values
+    draft = {**edit, "amount": "110", "expected_revision": row["revision"]}
+    submit = seeded_client.patch if resource == "rebates" else seeded_client.put
+    saved = submit(url, json=draft, headers=headers)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["revision"] != row["revision"]
+    stale = submit(url, json={**draft, "amount": "90"}, headers=headers)
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+    if resource == "deposits":
+        released = seeded_client.post(url + "/returns", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                     json={"amount": "10", "released_on": day.isoformat(), "expected_revision": row["revision"]})
+        assert released.status_code == 409, released.text
+
+
+def test_repeated_transfer_needs_confirmation_for_another_draft(seeded_client, seeded_db, headers):
+    from app.core.database import get_db
+
+    def transaction():
+        with seeded_db.begin_nested():
+            yield seeded_db
+
+    seeded_client.app.dependency_overrides[get_db] = transaction
+    body = {"source_pool_id": 1, "target_pool_id": 2, "amount": "12.00", "occurred_on": "2026-11-01"}
+    def post(key, **extra):
+        return seeded_client.post("/api/transfers", json=body, headers={**headers, **extra, "Idempotency-Key": key})
+    first = post("transfer-one")
+    assert first.status_code == 201, first.text
+    assert post("transfer-one").json() == first.json()
+    warning = post("transfer-two")
+    assert warning.status_code == 409, warning.text
+    assert warning.json()["code"] == "POSSIBLE_DUPLICATE"
+    token = warning.json()["details"]["confirmation"]
+    second = post("transfer-two", **{"X-Duplicate-Confirmation": token})
+    assert second.status_code == 201, second.text
+    assert second.json() != first.json()
+    assert post("transfer-two").json() == second.json()
+    assert post("transfer-three", **{"X-Duplicate-Confirmation": token}).status_code == 409
+
+
+@pytest.mark.parametrize("operation", ["rebate", "cashflow", "deposit", "order"])
+def test_write_rechecks_fresh_order_owner(seeded_db, operation):
+    from sqlalchemy import update
+    from app.core.errors import NotFound
+    from app.core.security import CurrentUser
+    from app.domain.trade_models.order import Order
+    from app.business.orders.editing.mutations import update_order
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    day = date(2026, 11, 1)
+    account = create_account(seeded_db, game_account="scope-before-write", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, owner_id=1, actor="pytest", account_id=account.id)
+    actor = CurrentUser.build(id=1, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({1}))
+    seeded_db.execute(update(Order).where(Order.id == order.id).values(owner_id=2).execution_options(synchronize_session=False))
+    assert order.owner_id == 1
+    common = {"actor": "pytest", "user": actor}
+    with pytest.raises(NotFound):
+        if operation == "rebate":
+            create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="1", collected_on=day, **common)
+        elif operation == "cashflow":
+            create_cashflow(seeded_db, pool_id=1, order_id=order.id, direction="OUT", category="OTHER", amount="1", occurred_on=day, **common)
+        elif operation == "deposit":
+            create_deposit(seeded_db, pool_id=1, source_order_id=order.id, paid_on=day, amount="1", **common)
+        else:
+            update_order(seeded_db, order.id, note="旧会话保存", **common)

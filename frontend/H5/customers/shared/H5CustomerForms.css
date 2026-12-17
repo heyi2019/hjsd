@@ -13,6 +13,12 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+@container (max-width: 260px) {
+  .h5-action-card.customer-merge-modal .business-registration-form {
+    --h5-label-limit: 42%;
+  }
+}
+
 @media (max-width: 640px) {
   .ant-popover.customer-status-confirm {
     box-sizing: border-box;

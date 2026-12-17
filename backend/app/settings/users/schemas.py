@@ -1,4 +1,5 @@
-from pydantic import BaseModel, ConfigDict, Field
+from app.core.write_revision import write_revision
+from pydantic import computed_field, BaseModel, ConfigDict, Field
 
 from app.core.schemas import RequestModel
 
@@ -30,6 +31,7 @@ class UserCreate(RequestModel):
 
 
 class UserUpdate(RequestModel):
+    expected_revision: str | None = None
     display_name: str | None = None
     role: str | None = None
     owner_scope: str | None = None
@@ -48,12 +50,18 @@ class TeamCreate(RequestModel):
 
 
 class TeamUpdate(RequestModel):
+    expected_revision: str | None = None
     name: str | None = None
     description: str | None = None
     is_active: bool | None = None
 
 
 class TeamOut(BaseModel):
+    @computed_field
+    @property
+    def revision(self) -> str:
+        return write_revision(self.id, self.code, self.name, self.description, self.is_active)
+
     model_config = ConfigDict(extra="forbid")
 
     id: int

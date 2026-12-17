@@ -86,10 +86,10 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
             详情
           </PermissionButton>}
           {row.status !== "MERGED" && <>
-            <PermissionButton permission="counterparty.manage" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
+            <PermissionButton permission="counterparty.update" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
               编辑
             </PermissionButton>
-            <PermissionButton permission="counterparty.manage" size="small" onClick={() => setMergeSource(row)}>
+            <PermissionButton permission="counterparty.merge" size="small" onClick={() => setMergeSource(row)}>
               合并
             </PermissionButton>
             <ConfirmButton
@@ -159,10 +159,10 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       <div hidden={Boolean(h5Selection)}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
         title={mobile ? "合作方" : "合作方列表"}
         filterClassName="counterparty-filter-bar"
-        activeFilterCount={activeFilterCount}
         h5CreateInToolbar
+        activeFilterCount={activeFilterCount}
         createAction={
-          <ListActionButton permission="counterparty.manage" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
+          <ListActionButton permission="counterparty.create" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
             {mobile ? "新建" : "新建合作方"}
           </ListActionButton>
         }

@@ -134,7 +134,10 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
     return stmt
 
 
-def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_ids=None, breakdown: bool = False):
+def deposit_totals_query(
+    pool_ids, *, as_of: date | None = None, breakdown: bool = False,
+    ledger_types: tuple[str, ...] | None = None,
+):
     """按实缴及后续动作的业务日期，汇总截止日仍在押的金额。"""
     cutoff = as_of or date.today()
     returned = and_(Cashflow.direction == Direction.IN.value,
@@ -150,7 +153,7 @@ def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_
                                   case((Deposit.lost_on > cutoff, Deposit.lost_amount), else_=0))
     outstanding = Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount + future_returns + future_losses
     per_deposit = (
-        select(Deposit.pool_id, Deposit.source_order_id, outstanding.label("held"))
+        select(Deposit.pool_id, outstanding.label("held"))
         .outerjoin(Cashflow, and_(
             Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
             Cashflow.source_id == cast(Deposit.id, String),
@@ -167,21 +170,13 @@ def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_
         )
     if pool_ids is not None:
         per_deposit = per_deposit.where(Deposit.pool_id.in_(pool_ids))
-    if in_stock_order_ids is not None:
-        # 在途成本含全部日期的净付款。提前登记退回时，计入成本的部分可能小于今日在押额。
-        net_paid = case((Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=-Cashflow.amount)
-        order_cost = func.sum(net_paid).filter(
-            Cashflow.order_id == Deposit.source_order_id, business_cashflow_filter(),
-        )
-        per_deposit = per_deposit.add_columns(func.coalesce(order_cost, 0).label("order_cost"))
+    if ledger_types is not None:
+        # 在按账户汇总前过滤原始押金，外层不再引入押金表。
+        per_deposit = per_deposit.where(Deposit.ledger_type.in_(ledger_types))
     deposits = per_deposit.subquery()
     columns = [deposits.c.pool_id, func.sum(deposits.c.held).label("held")]
     if breakdown:
         columns.extend(func.sum(deposits.c[key]).label(key) for key in ("paid", "returned", "lost"))
-    if in_stock_order_ids is not None:
-        overlap = func.least(deposits.c.held, func.greatest(deposits.c.order_cost, 0))
-        held_in_stock = func.sum(overlap).filter(deposits.c.source_order_id.in_(in_stock_order_ids))
-        columns.append(func.coalesce(held_in_stock, 0).label("held_in_stock"))
     return select(*columns).group_by(deposits.c.pool_id)
 
 

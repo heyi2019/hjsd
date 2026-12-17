@@ -8,10 +8,12 @@ from app.core.schemas import DatabaseId, RequestModel
 
 
 class OperationOperatorsUpdateIn(RequestModel):
+    expected_operator_user_ids: list[int] | None = Field(default=None, max_length=30)
     operator_user_ids: list[int] = Field(min_length=1, max_length=30)
 
 
 class PaymentIn(RequestModel):
+    expected_revision: str | None = Field(default=None, max_length=64)
     amount: Decimal
     paid_on: date
     period_no: int | None = None
@@ -22,6 +24,7 @@ class PaymentIn(RequestModel):
 
 
 class EarlySettlementIn(RequestModel):
+    expected_revision: str | None = Field(default=None, max_length=64)
     paid_on: date
     pool_id: DatabaseId | None = None
     confirm_recovery: bool = False
@@ -46,6 +49,7 @@ class DefaultIn(RequestModel):
 
 
 class CancelIn(RequestModel):
+    expected_revision: str | None = Field(default=None, max_length=64)
     cancelled_on: date
     reason: str | None = None
     refund_amount: Decimal = Field(ge=0, max_digits=18, decimal_places=2)

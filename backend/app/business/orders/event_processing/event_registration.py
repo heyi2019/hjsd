@@ -12,6 +12,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
+from app.shared.orders.order_access import assert_orders_visible
 from app.business.orders.event_processing.event_schema import EventCreate
 from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.orders.event_processing.consignment import post_consignment_operation
@@ -29,8 +30,9 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
         raise Validation("返点请通过返点登记，确保同时生成收入流水")
     if payload.finalize_sale_cancel:
         order = db.execute(select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)).scalar_one()
-        offset = db.get(OrderEvent, payload.offset_event_id) if payload.offset_event_id else None
-        account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update()) if order.account_id else None
+        assert_orders_visible(db, [order], user)
+        offset = db.get(OrderEvent, payload.offset_event_id, populate_existing=True) if payload.offset_event_id else None
+        account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update().execution_options(populate_existing=True)) if order.account_id else None
         latest_sell_id = db.scalar(select(OrderEvent.id).where(
             OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
         ).order_by(OrderEvent.id.desc()).limit(1))
@@ -56,7 +58,7 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
     else:
         form_scope = None
         if event_type == "CANCEL":
-            offset = db.get(OrderEvent, payload.offset_event_id) if payload.offset_event_id else None
+            offset = db.get(OrderEvent, payload.offset_event_id, populate_existing=True) if payload.offset_event_id else None
             form_scope = "INVREFUND" if offset is not None and offset.event_type == "BUY" else "ORDERCANC"
         event, flow = orders_post_event(
             db,

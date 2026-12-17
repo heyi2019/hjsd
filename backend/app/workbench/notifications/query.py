@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.notifications import Notification
-from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE, PERM_REPORT_READ
+from app.core.security import CurrentUser, PERM_NOTIFICATION_PROFIT, PERM_INVENTORY_READ, PERM_ORDER_READ, PERM_INSTALLMENT_READ, PERM_DEPOSIT_READ, PERM_REPORT_READ
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
@@ -43,8 +43,8 @@ def visibility_filter(session: Session, user: CurrentUser):
         Notification.entity_id.in_(visible_orders),
         or_(Notification.notification_type != PROFIT_PENDING,
             Notification.entity_id.in_(pending_orders) if user.can_view_order_allocation() else False),
-    ) if user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ, PERM_REPORT_READ)) else False
-    if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
+    ) if user.has(PERM_NOTIFICATION_PROFIT) and user.has_any((PERM_ORDER_READ, PERM_REPORT_READ)) else False
+    if not user.has_any((PERM_INVENTORY_READ, PERM_INSTALLMENT_READ, PERM_DEPOSIT_READ, "deposit.read.studio")):
         return or_(other, profit_visible)
     from app.business.inventory.visibility import account_visibility_filter
     visible_accounts = select(cast(Account.id, String))
@@ -59,8 +59,8 @@ def visibility_filter(session: Session, user: CurrentUser):
     deposits = visible_deposits(user).with_only_columns(cast(Deposit.id, String))
     return or_(other, profit_visible,
         and_(Notification.notification_type == DEPOSIT_OUTSTANDING, Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)),
-        and_(Notification.notification_type == INVENTORY_AGING, Notification.entity_type == "account", Notification.entity_id.in_(visible_accounts)),
-        and_(Notification.notification_type.in_((INSTALLMENT_OVERDUE, INSTALLMENT_DUE)), Notification.entity_type == "installment_schedule", Notification.entity_id.in_(visible_schedules)),
+        and_(user.has(PERM_INVENTORY_READ), Notification.notification_type == INVENTORY_AGING, Notification.entity_type == "account", Notification.entity_id.in_(visible_accounts)),
+        and_(user.has(PERM_INSTALLMENT_READ), Notification.notification_type.in_((INSTALLMENT_OVERDUE, INSTALLMENT_DUE)), Notification.entity_type == "installment_schedule", Notification.entity_id.in_(visible_schedules)),
     )
 
 

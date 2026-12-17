@@ -71,7 +71,7 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
     { title: "在手时间", key: "in_hand_time", width: "var(--col-w-120)", ellipsis: true, render: (_v, order) => order.in_hand_time ?? "-" },
     { title: "库存状态", dataIndex: "account_status", width: "var(--col-w-80)", className: "ledger-status", align: "center", ellipsis: true, render: (v: string | null) => v ? <StatusTag status={v} label={ACCOUNT_STATUS_LABEL[v] ?? v} /> : "-" },
   ];
-  const columns = arrangeLedgerColumns(mobile || canActOnInventory(can) || canViewOrderAllocation(can) || (can("order.cancel") && can("finance.order.event.post")) ? ledgerColumns : ledgerColumns.filter(column => column.key !== "actions"));
+  const columns = arrangeLedgerColumns(mobile || canActOnInventory(can) || canViewOrderAllocation(can) || (can("installment.cancel") && can("finance.order.event.post")) ? ledgerColumns : ledgerColumns.filter(column => column.key !== "actions"));
   // 按已授权、已配置的可见列生成临时视图，不恢复隐藏列，不修改共享的排序或固定位置。
   const commonColumns = ledgerColumns.slice(0, ledgerColumns.findIndex(column => columnKey(column) === "actions") + 1);
   const rank = new Map(commonColumns.map((column, index) => [columnKey(column), index]));

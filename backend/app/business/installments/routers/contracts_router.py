@@ -14,7 +14,7 @@ from app.core.schemas import PageOut
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
-    PERM_ORDER_CREATE,
+    PERM_ORDER_CREATE, PERM_INVENTORY_SALE,
     PERM_ORDER_EVENT_POST,
     PERM_ORDER_SALE,
     CurrentUser,
@@ -72,7 +72,7 @@ def installment_totals(
 @router.post("/installments/plan", response_model=SaleInstallmentPlanOut)
 def preview_sale_installment_plan(
     payload: SaleInstallmentPlanIn,
-    _user: CurrentUser = manage,
+    _user: CurrentUser = require_permissions(PERM_ORDER_CREATE, PERM_INVENTORY_SALE, require_all=False),
 ) -> SaleInstallmentPlanOut:
     """计算库存售出的分期金额；前端只展示该服务端结果。"""
     return SaleInstallmentPlanOut.model_validate(
@@ -83,7 +83,7 @@ def preview_sale_installment_plan(
 def create_stock_sale(
     payload: StockSaleIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = manage,
+    user: CurrentUser = require_permissions(PERM_INVENTORY_SALE),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut:
     """售出、建立合约与首付款在同一个请求事务中完成。"""

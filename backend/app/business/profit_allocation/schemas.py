@@ -25,6 +25,7 @@ class RemainderRecipient(RequestModel):
 
 
 class ProfitAllocationSet(RequestModel):
+    expected_revision: str | None = None
     items: list[ProfitAllocationItem] = Field(default_factory=list)
     form_extra: dict[str, object] | None = None
     amounts_changed: bool | None = None
@@ -123,6 +124,7 @@ class AllocationFormRowOut(BaseModel):
 
 
 class ProfitAllocationListOut(BaseModel):
+    revision: str
     model_config = ConfigDict(extra="forbid")
 
     items: list[ProfitAllocationOut]

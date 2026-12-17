@@ -59,10 +59,8 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
         permitted_pools, as_of=cutoff, period_start=start, include_details=True,
     ).cte("pool_flows")
     pool_ids = select(flows.c.pool_id)
-    stock_orders = stock_ids.cte("in_stock_orders")
-    stock_order_ids = select(stock_orders.c.id)
-    deposits = deposit_totals_query(permitted_pools, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
-    inventory = in_transit_cost_query(stock_order_ids, pool_ids=permitted_pools)
+    deposits = deposit_totals_query(permitted_pools, as_of=cutoff).cte("pool_deposits")
+    inventory = in_transit_cost_query(stock_ids, pool_ids=permitted_pools)
     installments = _installment_occupied_query(permitted_pools, cutoff, order_scope)
 
     # 无可见资金账户时仍返回一行零值汇总。
@@ -82,7 +80,7 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
             flows.c.transfer_period_income, flows.c.transfer_period_expense,
             flows.c.status, flows.c.is_default, flows.c.note,
             flows.c.income, flows.c.expense, flows.c.transfer_in,
-            flows.c.transfer_out, deposits.c.held, deposits.c.held_in_stock,
+            flows.c.transfer_out, deposits.c.held,
             installments.scalar_subquery().label("installment_occupied"),
             inventory.scalar_subquery().label("in_transit_cost"),
         )
@@ -115,7 +113,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     rows = session.execute(stmt).all()
     items = []
     zero = Decimal("0.00")
-    available = held = overlap = adjustment = transfer_in = transfer_out = income = expense = zero
+    available = held = adjustment = transfer_in = transfer_out = income = expense = zero
     for row in rows:
         if row.id is None:
             continue
@@ -128,8 +126,6 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         })
         available += items[-1]["available"]
         held += items[-1]["deposit_held"]
-        # 在库订单的在押余额已经包含在 OUT − IN 中。
-        overlap += row.held_in_stock or zero
         adjustment += row.period_adjustment
         transfer_in += row.transfer_period_income
         transfer_out += row.transfer_period_expense
@@ -153,11 +149,9 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         "open_count": rows[0].open_count,
         "open_difference": to_money(rows[0].open_difference or zero),
         "installment_occupied": installment_occupied,
-        "inventory_occupied": cost - overlap,
-        "deposit_overlap": overlap,
         "items": items,
         "available": available,
         "deposit_held": held,
         "in_transit_cost": cost,
-        "total_funds": available + held + cost - overlap + installment_occupied,
+        "total_funds": available + held + cost + installment_occupied,
     }

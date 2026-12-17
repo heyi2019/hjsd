@@ -1,13 +1,21 @@
 """CALC-01 库存台账统计：金额、库龄和筛选口径。"""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from app.business.inventory.inventory import inventory_ledger
+from integration.shared.deposit_test_data import deposit_counterparty
+from integration.shared.historical_reversal import historical_reversal
+
 from app.business.inventory.account_create import create_account
+from app.business.inventory.inventory import dashboard_inventory_summary, inventory_ledger
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
+from app.core.security import DEV_USERS
+from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.deposits.lifecycle import lose_deposit, return_deposit
+from app.finance.deposits.writes import create_deposit
 from app.finance.rebate.rebate_create import create_rebate
 
 
@@ -50,6 +58,53 @@ def test_filter_nonzero_transit_cost_preserves_keyword_and_age(seeded_db):
     assert {order.id for _, order in result["items"]} == {positive.id, negative.id}
     assert result["total"] == 2
     assert result["stats"]["in_transit_cost"] == Decimal("90.00")
+
+
+def test_in_transit_cost_and_nonzero_filter_exclude_linked_deposits(seeded_db):
+    """买号和在押金额分列，押金的交付、退回和损失不改变在途成本。"""
+    bought = _account(seeded_db, "stock-bought", cost="3000")
+    deposit_only = _account(seeded_db, "stock-deposit-only")
+    party_id = deposit_counterparty(seeded_db)
+    today = date.today()
+    create_deposit(seeded_db, pool_id=1, source_order_id=bought.id, counterparty_id=party_id,
+                   amount="500", paid_on=today, actor="pytest")
+    deposit = create_deposit(seeded_db, pool_id=1, source_order_id=deposit_only.id, counterparty_id=party_id,
+                             amount="500", paid_on=today, actor="pytest")
+
+    def check_stock():
+        assert inventory_ledger(seeded_db)["stats"]["in_transit_cost"] == Decimal("3000")
+        filtered = inventory_ledger(seeded_db, nonzero_transit_cost=True)
+        assert [order.id for _, order in filtered["items"]] == [bought.id]
+        assert filtered["stats"]["in_transit_cost"] == Decimal("3000")
+        assert "cost_alert" not in dashboard_inventory_summary(seeded_db, reminder_days=None, cost_limit=Decimal("3000"))
+
+    check_stock()
+    return_deposit(seeded_db, deposit.id, amount="300", released_on=today, actor="pytest")
+    lose_deposit(seeded_db, deposit.id, amount="200", lost_on=today, category="OTHER", reason="部分损失", actor="pytest")
+    check_stock()
+
+
+def test_in_transit_cost_excludes_reversed_deposit_but_offsets_regular_income(seeded_db):
+    """旧手工流水的冲销按原流水属性判断，普通订单收入仍能冲平。"""
+    order = _account(seeded_db, "stock-reversal", cost="3000")
+    for attribute, amount in (("DEPOSIT", "500"), ("OTHER_INCOME", "10")):
+        original = create_cashflow(seeded_db, pool_id=1, order_id=order.id, occurred_on=date.today(),
+                                   direction="IN", accounting_attribute=attribute, category="OTHER",
+                                   amount=amount, actor="pytest")
+        historical_reversal(seeded_db, original.id, reversed_on=date.today(), actor="pytest", reason="历史冲销")
+    assert inventory_ledger(seeded_db)["stats"]["in_transit_cost"] == Decimal("3000")
+
+
+def test_nonzero_transit_cost_only_matches_visible_pool_payments(seeded_db):
+    """不能从在途明细判断不可见账户是否有付款。"""
+    order = _account(seeded_db, "stock-private", cost="100")
+    viewer = replace(DEV_USERS["viewer"], owner_scope="ALL")
+    assert inventory_ledger(seeded_db, user=viewer)["total"] == 1
+    assert inventory_ledger(seeded_db, user=viewer, nonzero_transit_cost=True)["total"] == 0
+    allowed = replace(viewer, pool_ids=frozenset({1}))
+    result = inventory_ledger(seeded_db, user=allowed, nonzero_transit_cost=True)
+    assert [item.id for _, item in result["items"]] == [order.id]
+    assert result["stats"]["in_transit_cost"] == Decimal("100")
 
 
 def test_ledger_stats_age_buckets_are_strictly_greater_than_7_and_30_days(seeded_db):

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.schemas import RequestModel
-from app.core.security import CurrentUser, PERM_ARTWORK_CONFIGURE, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ
+from app.core.security import CurrentUser, PERM_ARTWORK_CONFIGURE, PERM_WECHAT_READ
 from app.domain.options import OptionSet
 from app.settings.auth.session import require_permissions
 import app.shared.ai.openai_channel as openai_channel
@@ -22,7 +22,7 @@ from app.shared.ai.openai_network import CODE, policy
 router = APIRouter(prefix="/openai-network")
 assistant_router = APIRouter(prefix="/wechat/openai-network")
 DB = Annotated[Session, Depends(get_db)]
-Manager = Annotated[CurrentUser, require_permissions(PERM_OPTION_SET_MANAGE, PERM_ARTWORK_CONFIGURE)]
+Manager = Annotated[CurrentUser, require_permissions(PERM_ARTWORK_CONFIGURE)]
 Assistant = Annotated[CurrentUser, require_permissions(PERM_WECHAT_READ)]
 
 

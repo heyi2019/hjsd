@@ -8,6 +8,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.write_revision import check_revision
+from app.finance.write_revisions import studio_revision
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
@@ -141,8 +143,10 @@ def update_cashflow(
     form_extra: Mapping[str, Any] | None = None,
     actor: str,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Cashflow:
     flow = _assert_editable_studio_cashflow(session, cashflow_id, user, action="编辑")
+    check_revision(expected_revision, studio_revision(flow), "工作室收支")
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = assert_pool_usable(session, pool_id)

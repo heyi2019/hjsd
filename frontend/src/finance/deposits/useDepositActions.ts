@@ -73,6 +73,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
       const customerDraft = values.customer_mode === "new" ? values.customer_input as DepositCustomerInput : undefined;
       const decision = choice.decision;
       const payload = {
+        ...(editing && { expected_revision: editing.revision }),
         pool_id: Number(values.pool_id),
         amount: values.amount as string,
         paid_on: values.paid_on as string,

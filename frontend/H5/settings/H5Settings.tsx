@@ -1,3 +1,4 @@
+import { useSession } from "@/shared/state/session";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { TeamsPanel } from "@/settings/users/TeamsPanel";
@@ -13,12 +14,16 @@ interface TabItem {
 }
 
 const organizationPath = "/settings/organization";
-const organizationPages = [
+const pages = [
   { key: "users", label: "用户管理", Panel: UsersPanel },
   { key: "teams", label: "团队管理", Panel: TeamsPanel },
 ];
 
 export function H5Settings({ items }: { items: TabItem[] }) {
+  const { can } = useSession();
+  const organizationPages = pages.filter(page => page.key === "users"
+    ? ["user.manage", "user.update", "user.reset-password", "user.status"].some(code => can(code))
+    : can("team.create") || can("team.status"));
   const organization = items.find((item) => item.key === "organization");
   return (
     <section className="ui-stack h5-drilldown-page h5-settings">

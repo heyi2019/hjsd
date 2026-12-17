@@ -108,7 +108,17 @@
 /* 发送人和正文是一条消息。仅首屏摘要按行显示，详情仍可展开勾选和查看时间。 */
 :root[data-h5-period] .wechat-chat-dialog {
   & .ant-modal-content { padding-inline: var(--space-3); }
+  & .wechat-chat-dialog__title { padding-inline-end: 0; }
+  & .wechat-chat-dialog__fullscreen { display: none; }
+  & .wechat-chat-dialog__title > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   & .wechat-chat-dialog__customers { flex: 1 1 100%; }
+  /* 放大后允许每页条数另起一行，覆盖通用分页的强制单行。 */
+  & .ant-pagination { flex-wrap: wrap !important; }
   & .h5-record > dl > :is([data-field-key="note"], [data-field-key="customer"]) {
     grid-column: 1 / -1;
   }

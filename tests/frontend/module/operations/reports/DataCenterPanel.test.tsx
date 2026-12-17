@@ -64,7 +64,7 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText(/净利润包含符合条件的其他独立收支/)).toBeVisible();
     await ui.unhover(screen.getByRole("button", { name: "利润构成说明" }));
     await ui.hover(screen.getByRole("button", { name: "押金占用说明" }));
-    expect(await screen.findByText(/部分押金可能已包含在在途成本中/)).toBeVisible();
+    expect(await screen.findByText(/在押余额单独统计，不计入在途成本/)).toBeVisible();
     const period = screen.getByRole("region", { name: "期间经营" });
     const position = screen.getByRole("region", { name: "库存与押金" });
     expect(within(period).getByText("净利润")).toBeInTheDocument();
@@ -73,7 +73,7 @@ describe("DataCenterPanel：经营指标", () => {
     expect(within(position).getByText("在途成本")).toBeInTheDocument();
     await ui.unhover(screen.getByRole("button", { name: "押金占用说明" }));
     await ui.hover(within(position).getByRole("button", { name: "在途成本说明" }));
-    expect(await screen.findByText("所选期间入库、当前仍在库")).toBeVisible();
+    expect(await screen.findByText("所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支")).toBeVisible();
   });
 
   it("手机经营概况区分净利润和经营利润，仅保留按期间查看订单的入口", async () => {

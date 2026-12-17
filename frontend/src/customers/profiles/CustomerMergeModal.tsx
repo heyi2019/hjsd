@@ -5,6 +5,7 @@ import { Form, Input } from "antd";
 import { useEffect } from "react";
 import { customersApi } from "../../shared/api/customers.api";
 import type { Customer } from "../../shared/api/types/customers";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { usePartySelectSearchInput } from "../../shared/forms/party-input/usePartySelectSearchInput";
 import { usePartyOptionSearch } from "../../shared/forms/party-input/usePartyOptionSearch";
@@ -26,6 +27,7 @@ export function CustomerMergeModal({
 }) {
   const mobile = useH5Viewport();
   const [mergeForm] = Form.useForm();
+  const session = useRequestSession(mergeTarget?.id ?? null);
   const { rows, error, loading, search, retry } = usePartyOptionSearch(findMergeCustomers, Boolean(mergeTarget), "客户选项数据不完整，请重新加载");
   const { selectSearch, resetSearchInput } = usePartySelectSearchInput(search);
   useEffect(() => {
@@ -44,7 +46,9 @@ export function CustomerMergeModal({
   const submit = async (values: Record<string, unknown>) => {
     if (!mergeTarget) return;
     await write.run(async () => {
+      const token = session.start();
       await customersApi.merge(mergeTarget.id, Number(values.target_customer_id), values.reason as string);
+      if (!session.isCurrent(token)) return;
       appMessage.success("来源客户已合并，关联关系已迁移");
       cancel();
       await onMerged();

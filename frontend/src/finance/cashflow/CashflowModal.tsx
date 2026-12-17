@@ -1,7 +1,8 @@
 import { TransactionOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { Form, Input } from "antd";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useModalDiscard } from "../../shared/ui/modals/useModalDiscard";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
@@ -34,6 +35,10 @@ export function CashflowModal({
   const write = useKeyedAsyncAction("cashflow-create", String(target?.orderId ?? "closed"));
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
+  const [detailSaving, setDetailSaving] = useState(false);
+  const [detailDirty, setDetailDirty] = useState(false);
+  const entryDirty = useRef(false);
+  useLayoutEffect(() => { entryDirty.current = false; }, [target?.orderId]);
   // 弹窗会复用表单；关闭或切换目标后，旧请求不能改动新的表单。
   const session = useRequestSession(target?.orderId);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -42,11 +47,10 @@ export function CashflowModal({
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config, "EXTRA");
   const fieldCount = 4 + Number(showOperator) + customFieldCount;
-  const modalWidth = fieldCount <= 10 ? (summary ? 900 : 760) : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   useCashflowDefaults({ form, target, pools, users, setError });
 
   const submit = async (values: CashflowFormValues) => {
-    if (!target || !fieldConfig.ready) return;
+    if (!target || !fieldConfig.ready || detailDirty || detailSaving) return;
     const submittedTarget = target;
     const submittedSession = session.current();
     await write.run(async () => {
@@ -77,25 +81,31 @@ export function CashflowModal({
     onClose();
   };
 
-  return (
+  const busy = submitting || detailSaving;
+  const { requestClose, confirmation } = useModalDiscard(open, busy, close,
+    () => entryDirty.current || detailDirty, target?.orderId);
+
+  const dialog = (
     <BusinessRegistrationModal
+      ownDiscardCheck
       h5Card
       desktopPresentation={{ icon: <TransactionOutlined aria-hidden />, addCancel: true }}
       title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"
-      width={modalWidth}
+      desktopMinWidth={summary ? 900 : 720}
       fieldCount={fieldCount}
       open={open}
       confirmLoading={submitting}
       cancelText="取消"
-      cancelButtonProps={{ disabled: submitting }}
+      cancelButtonProps={{ disabled: busy }}
+      closable={!busy}
       footer={(_, { OkBtn }) => <OkBtn />}
-      okButtonProps={{ disabled: !fieldConfig.ready }}
-      okText="保存"
-      onCancel={close}
+      okButtonProps={{ disabled: !fieldConfig.ready || detailDirty || detailSaving }}
+      okText={detailDirty ? "请先保存或取消明细" : "保存"}
+      onCancel={requestClose}
       onOk={() => void form.submit()}
       formProps={{
-        labelCol: { flex: "84px" },
+        onValuesChange: () => { entryDirty.current = true; },
         scope,
         form,
         disabled: submitting,
@@ -106,13 +116,14 @@ export function CashflowModal({
           <ErrorBanner error={error} />
           {summary}
           {registrationForm}
-          {showDetails && target ? <CashflowDetails orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
+          {showDetails && target ? <CashflowDetails orderId={target.orderId} scope="manual" users={users}
+            editDisabled={submitting} onBusyChange={setDetailSaving} onDirtyChange={setDetailDirty}
+            onChanged={() => onCreated(target)} /> : null}
         </>
       )}
     >
       <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels} keepMounted>
         <BusinessRegistrationSection title="收支信息">
-        <div className="cashflow-form-grid ui-wrap-form-labels">
         <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
           <UiSelect
             aria-label="资金流向"
@@ -131,13 +142,13 @@ export function CashflowModal({
             notFoundContent="暂无可用资金账户"
           />
         </CfgItem>
-        <CfgItem className="cashflow-form-note" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
+        <CfgItem className="business-registration-section__field--full" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
           <Input placeholder="请输入收支备注" />
         </CfgItem>
-        </div>
         </BusinessRegistrationSection>
         <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );
+  return <>{dialog}{confirmation}</>;
 }

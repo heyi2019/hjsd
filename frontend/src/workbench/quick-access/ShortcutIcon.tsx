@@ -10,7 +10,7 @@ const shortcutIcons = {
 };
 
 export function ShortcutIcon({ id, mobile = false }: { id: keyof typeof shortcutIcons; mobile?: boolean }) {
-  if (mobile && id !== "studio" && id !== "deposit") return <H5ShortcutIcon id={id} />;
+  if (mobile) return <H5ShortcutIcon id={id} />;
   const Icon = shortcutIcons[id];
   return <Icon className={`dock-icon dock-icon--${id}`} aria-hidden />;
 }

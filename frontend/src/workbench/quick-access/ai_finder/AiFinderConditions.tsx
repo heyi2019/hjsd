@@ -46,6 +46,6 @@ export function AiFinderConditions({ initial, pending, onConfirm }: {
       <label><span>需要包含</span><Input aria-label="需要包含" value={keywords} onChange={(event) => setKeywords(event.target.value)} disabled={pending} /></label>
       <label><span>需要排除</span><Input aria-label="需要排除" value={exclude} onChange={(event) => setExclude(event.target.value)} disabled={pending} /></label>
     </div>
-    <PermissionButton permission="order.create" type="primary" loading={pending} onClick={submit}>按修改条件重新找号</PermissionButton>
+    <PermissionButton permission="ai-finder.use" type="primary" loading={pending} onClick={submit}>按修改条件重新找号</PermissionButton>
   </div>;
 }

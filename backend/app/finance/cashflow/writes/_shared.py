@@ -19,7 +19,7 @@ def _get_cashflow(session: Session, cashflow_id: int, user: CurrentUser | None =
     if current.order_id is not None:
         if user is not None:
             get_order(session, current.order_id, user)
-        lock_order_reference(session, current.order_id)
+        lock_order_reference(session, current.order_id, user)
     # 锁定原流水并刷新会话缓存，再检查冲销状态，避免并发写入基于旧快照。
     flow = session.get(Cashflow, cashflow_id, with_for_update=True, populate_existing=True)
     if flow is not None and flow.order_id != current.order_id:

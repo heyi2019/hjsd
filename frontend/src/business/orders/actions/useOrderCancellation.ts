@@ -110,7 +110,16 @@ export function useOrderCancellation(params: {
           operator_user_ids: defaultEmployee ? [defaultEmployee.id] : undefined,
         });
         setCancelScope(nextScope);
-        setCancelOrderTarget(order);
+        // 订单详情不含台账的账号投影。只补同一账号的显示字段，退款和可取消事件仍取最新详情。
+        const row = sourceOrder && order.id === sourceOrder.id && order.account_id != null
+          && order.account_id === sourceOrder.account_id ? sourceOrder : undefined;
+        setCancelOrderTarget(row ? {
+          ...order,
+          account_game_type: order.account_game_type ?? row.account_game_type,
+          account_game_type_label: order.account_game_type_label ?? row.account_game_type_label,
+          account_game_account: order.account_game_account ?? row.account_game_account,
+          cost_amount: order.cost_amount ?? row.cost_amount,
+        } : order);
         setCancelInstallmentTarget(null);
       }
     } catch (error) {
@@ -150,7 +159,7 @@ export function useOrderCancellation(params: {
       try {
         if (installment) {
           if (!values.refund_amount) throw new Error("请填写实际退款金额");
-          const result = await installmentsApi.cancel(installment.id, { ...values, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
+          const result = await installmentsApi.cancel(installment.id, { ...values, expected_revision: installment.revision, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
           success(cancelRefundSuccess(result.refund_amount, result.account_status));
           complete();
         } else {

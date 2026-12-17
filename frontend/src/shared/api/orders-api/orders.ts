@@ -1,4 +1,5 @@
 import { api } from "../client";
+import { newDraftKey } from "../writeDraft";
 import type { CacheAwareRequestConfig } from "../getCache";
 import { encodeJsonBody, jsonBodyConfig } from "../jsonBody";
 import { idempotencyConfig, postWithConfirmation } from "../idempotency";
@@ -143,7 +144,10 @@ export const ordersApi = {
     api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version } } as CacheAwareRequestConfig).then((r) => r.data.image),
   updateExecution: async (orderId: number, payload: OrderExecutionEditPayload) => {
     const body = encodeOrderBody(payload, payload.profile, payload.expected_profile);
-    return api.patch<{ ok: boolean }>(`/orders/${orderId}/execution-edit`, body, jsonBodyConfig).then((r) => r.data);
+    const config = payload.new_events?.length
+      ? { ...jsonBodyConfig, headers: { ...jsonBodyConfig.headers, ...idempotencyConfig(newDraftKey()).headers } }
+      : jsonBodyConfig;
+    return api.patch<{ ok: boolean }>(`/orders/${orderId}/execution-edit`, body, config).then((r) => r.data);
   },
   cancel: (orderId: number, payload: { reason: string; form_extra?: Record<string, unknown> }) =>
     api.post<Order>(`/orders/${orderId}/cancel`, payload).then((r) => r.data),

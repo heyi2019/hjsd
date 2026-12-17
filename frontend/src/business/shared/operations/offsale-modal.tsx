@@ -159,7 +159,7 @@ export function OrderPlatformOffsaleModal(props: {
   return (
     <BusinessRegistrationModal
       wrapClassName="inventory-operation-modal"
-      fieldCount={4 + customFieldCount} width={customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
+      fieldCount={4 + customFieldCount} desktopMinWidth={900}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
       desktopPresentation={{ icon: selectedMode === "SYSTEM" ? <ExportOutlined aria-hidden /> : <StopOutlined aria-hidden />, addCancel: true }}
       cancelText="取消"

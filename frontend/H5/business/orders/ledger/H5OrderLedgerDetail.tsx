@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import type { Order } from "@/shared/api/types/orders";
-import { inventoryIdentifierValues } from "@/business/inventory/InventoryPanel/InventoryDetailIdentifiers";
+import { inventoryIdentifierValues } from "@/business/inventory/InventoryPanel/inventoryIdentifiers";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { H5DetailContent, H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";

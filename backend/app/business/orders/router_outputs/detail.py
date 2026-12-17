@@ -7,6 +7,8 @@ import json
 
 from sqlalchemy.orm import Session
 
+from app.business.shared.installment_revision import installment_revision
+
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.shared.orders.rebate_links import REBATE_CORRECTION_REASON
 from app.domain.trade_models.cashflow import Cashflow
@@ -49,12 +51,12 @@ def _assemble_order_detail(
             "import_source_id": event.source_id,
         }) for event in events
         if event.event_type not in {"REBATE", "CANCEL"} or (
-            user.has(PERM_FINANCE_READ) and (user.is_admin or (
+            user.has(PERM_FINANCE_READ) and (event.event_type != "REBATE" or user.has("rebate.read")) and (user.is_admin or (
                 event.pool_id is not None and user.can_see_pool(event.pool_id)
             ) or (event.event_type == "CANCEL" and event.amount == 0))
         )
     ]
-    if user.has(PERM_FINANCE_READ):
+    if user.has(PERM_FINANCE_READ) and user.has("finance.detail.read"):
         cashflows = data.cashflows.get(order.id, [])
         pool_codes = data.pool_codes
         rebate_event_times = {event.event_no: event.posted_at or event.created_at
@@ -91,7 +93,7 @@ def _assemble_order_detail(
             )
             for item in cashflows if user.can_see_pool(item.pool_id)
         ]
-        rebates = data.rebates.get(order.id, [])
+        rebates = data.rebates.get(order.id, []) if user.has("rebate.read") else []
         rebate_times = data.rebate_times
         flows_by_event: dict[str, list[Cashflow]] = defaultdict(list)
         for flow in cashflows:
@@ -131,14 +133,16 @@ def _assemble_order_detail(
             )
             for item in rebates if unrestricted or item.rebate_no in visible_rebate_numbers
         ]
-    installments = data.installments.get(order.id, [])
+    installments = data.installments.get(order.id, []) if user.has("installment.read") else []
     # 详情展示保留最新历史。取消操作只认该订单唯一的未取消合约。
     current = next((item for item in installments if item.status != InstallmentStatus.CANCELLED.value), None)
     output.installment_cancel_block_reason = installment_cancel_block_reason(
         order.status, current.status if current else None, current.inst_no if current else None,
     )
     if current is not None and not output.installment_cancel_block_reason:
-        output.installment_cancel_target = OrderInstallmentCancelTarget.model_validate(current)
+        output.installment_cancel_target = OrderInstallmentCancelTarget.model_validate(current).model_copy(
+            update={"revision": installment_revision(current)},
+        )
     installment = installments[0] if installments else None
     if installment is not None:
         output.installment = OrderInstallmentOut.model_validate(installment)
@@ -150,7 +154,7 @@ def _assemble_order_detail(
     attachment_refs.extend(("order_event", event.event_no) for event in events
                            if event.pool_id is None or (user.has(PERM_FINANCE_READ) and user.can_see_pool(event.pool_id)))
     attachment_refs.extend(("installment", item.inst_no) for item in installments)
-    if user.has(PERM_FINANCE_READ):
+    if user.has(PERM_FINANCE_READ) and user.has("finance.detail.read"):
         attachment_refs.extend(
             ("cashflow", item.flow_no) for item in cashflows
             if item.pool_id is not None and user.can_see_pool(item.pool_id)

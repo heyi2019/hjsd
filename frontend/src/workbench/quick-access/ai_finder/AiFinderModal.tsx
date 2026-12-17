@@ -1,9 +1,10 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { FileSearchOutlined } from "@ant-design/icons";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
-import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
+import { Alert, Empty, Input, Spin, Typography } from "antd";
 import { useCallback, useEffect, useId, useState } from "react";
 import { aiFinderApi, type AiFinderItem, type AiFinderDetail as Detail, type AiFinderFilters, type AiFinderResult } from "../../../shared/api/aiFinder.api";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
@@ -80,7 +81,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
   const hasPending = matches.some((item) => item.match_score === null);
 
   return (
-    <Modal
+    <FeatureModal presentation="workspace"
       wrapClassName={mobile ? undefined : "desktop-ai-finder"}
       title={
         <OverlayTitle icon={<FileSearchOutlined />}>
@@ -137,7 +138,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
             }}
           />
           <PermissionButton
-            permission="order.create"
+            permission="ai-finder.use"
             type="primary"
             loading={action.pending}
             disabled={!requirement.trim()}
@@ -247,6 +248,6 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
           </>
         )}
       </div>
-    </Modal>
+    </FeatureModal>
   );
 }

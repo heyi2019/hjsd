@@ -109,8 +109,8 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
         <StatRow illustrations={mobile ? undefined : ["wallet", "shield"]} items={[
-          { label: "在途成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库、当前仍在库" },
-          { label: "押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日；部分押金可能已包含在在途成本中" },
+          { label: "在途成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
+          { label: "押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日的在押余额单独统计，不计入在途成本" },
         ]} />
       </section>
 

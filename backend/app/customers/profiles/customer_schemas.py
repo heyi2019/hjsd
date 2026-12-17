@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
+from app.core.write_revision import write_revision
+from pydantic import computed_field, BaseModel, ConfigDict, Field
 from app.core.schemas import RequestModel
 from app.domain.enums import CustomerStatus
 
@@ -26,6 +27,7 @@ class CustomerCreate(RequestModel):
 
 
 class CustomerUpdate(RequestModel):
+    expected_revision: str | None = None
     model_config = ConfigDict(str_strip_whitespace=True)
 
     display_name: str | None = Field(default=None, min_length=1, max_length=128)
@@ -64,6 +66,13 @@ class CustomerOptionOut(BaseModel):
 
 
 class CustomerOut(BaseModel):
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def revision(self) -> str:
+        return write_revision(self.id, self.display_name, self.contact_name, self.phone, self.wechat, self.qq, self.source,
+                              self.owner_id, self.status, self.tags, self.note,
+                              self.merged_into_id, self.extra_values)
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int

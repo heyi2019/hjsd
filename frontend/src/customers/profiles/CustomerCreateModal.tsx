@@ -4,7 +4,7 @@ import { Input } from "antd";
 import type { FormInstance } from "antd";
 import { useEffect, useRef } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
-import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
+import { FlatCustomFields } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
@@ -97,9 +97,7 @@ export function CustomerCreateModal({
             />
           </CfgItem>
           <PartyContactFields configured contactLabel="联系人姓名" />
-          {activeDefs.map((def) => (
-            <CustomFormField key={def.field_key} def={def} flat />
-          ))}
+          <FlatCustomFields fields={activeDefs} />
           <CfgItem className="business-registration-section__field--full" name="note" fixedLabel="客户备注">
             <Input placeholder="可选填" />
           </CfgItem>

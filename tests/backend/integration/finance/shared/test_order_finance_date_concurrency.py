@@ -87,7 +87,7 @@ def test_rebate_service_and_order_date_edit_keep_latest_data(v1_engine, concurre
                     if ("from orders" in sql and "for update" in sql) or ("from pools" in sql and "for no key update" in sql):
                         reached.set()
                 event.listen(session.connection(), "before_cursor_execute", before)
-                user = CurrentUser(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
+                user = CurrentUser.build(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
                 payload = ExecutionEditRequest.model_validate({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": "2026-11-02T12:00:00", "expected": event_original(session, event_id, 'occurred_at')}]})
                 edit_execution_detail(session, order_id, payload, user)
                 session.commit()
@@ -326,17 +326,36 @@ def test_reconciliation_sees_one_committed_order_date_shift(v1_engine, concurren
             order_id, pool_id = order.id, pool.id
             session.commit()
 
-        with factory() as shifting, factory() as reconciling:
+        locking = Event()
+
+        def reconcile():
+            with factory() as reconciling:
+                def before(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "FROM pools" in statement and "FOR NO KEY UPDATE" in statement:
+                        locking.set()
+
+                connection = reconciling.connection()
+                connection.exec_driver_sql("SET LOCAL lock_timeout = '10s'")
+                event.listen(connection, "before_cursor_execute", before)
+                # 普通查询仍能看到事务前的完整收支，写快照则必须等账户锁。
+                assert _system_balance_as_of(reconciling, pool_id, cutoff) == -50
+                recon = create_reconciliation(reconciling, pool_id=pool_id, reconciled_on=cutoff,
+                                              statement_balance="0", reason="核对", actor="pytest")
+                recon_id = recon.id
+                reconciling.commit()
+                return recon_id
+
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as shifting:
             update_order(shifting, order_id, trade_date=new_day, actor="pytest")
-            recon = create_reconciliation(reconciling, pool_id=pool_id, reconciled_on=cutoff,
-                                          statement_balance="0", reason="核对", actor="pytest")
-            assert recon.system_balance == -50
-            recon_id = recon.id
+            pending = executor.submit(reconcile)
+            assert locking.wait(5), "对账没有请求资金账户锁"
+            with pytest.raises(FutureTimeout):
+                pending.result(timeout=0.2)
             shifting.commit()
-            reconciling.commit()
+            recon_id = pending.result(timeout=10)
         with factory() as session:
             snapshot = session.scalar(select(BalanceSnapshot).where(BalanceSnapshot.reconciliation_id == recon_id))
-            assert snapshot.balance == session.get(Reconciliation, recon_id).system_balance == -50
+            assert snapshot.balance == session.get(Reconciliation, recon_id).system_balance == 0
             assert _system_balance_as_of(session, pool_id, cutoff) == 0
     finally:
         engine.dispose()

@@ -1,5 +1,3 @@
-import { EditOutlined, FileSearchOutlined } from "@ant-design/icons";
-import { BusinessActionModal } from "../../../shared/ui";
 import { money } from "../../../shared/lib/format";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
@@ -11,51 +9,20 @@ import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
 import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../shared/sale/SaleModal";
-import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { InventoryController } from "./useInventoryController";
 import { mergeInventoryAccount } from "./types";
-import { InventoryDetailIdentifiers } from "./InventoryDetailIdentifiers";
 
 type InventoryModalProps = {
-  list: Pick<InventoryController["list"], "load" | "setRows" | "mobile" | "displayColumns">;
-  detail: Pick<InventoryController["detail"],
-    | "cancelInlineEdit" | "editingAccount" | "employees" | "operatorUsername"
-    | "eventDrafts" | "executionDetails" | "executionLoading" | "inlineEditId"
-    | "invEditExtraForm" | "refreshExecution" | "saveInline" | "savingAccount" | "saveError"
-    | "setExecutionDetails" | "updateEventDraft" | "updateEditingAccount"
-    | "orderDrafts" | "updateOrderDraft" | "partyDrafts" | "updatePartyDraft"
-  >;
+  list: Pick<InventoryController["list"], "load" | "setRows">;
+  detail: Pick<InventoryController["detail"], "refreshExecution" | "setExecutionDetails">;
   actions: Omit<InventoryController["actions"], "handleExpand" | "openEditor">;
 };
 
 export function InventoryModals({ list, detail, actions }: InventoryModalProps) {
-  const {
-    load,
-  } = list;
-  const {
-    cancelInlineEdit,
-    editingAccount,
-    employees,
-    operatorUsername,
-    eventDrafts,
-    executionDetails,
-    executionLoading,
-    inlineEditId,
-    invEditExtraForm,
-    refreshExecution,
-    saveInline,
-    savingAccount,
-    setExecutionDetails,
-    updateEventDraft,
-    updateEditingAccount,
-    orderDrafts,
-    updateOrderDraft,
-    partyDrafts,
-    updatePartyDraft,
-  } = detail;
+  const { load } = list;
+  const { refreshExecution, setExecutionDetails } = detail;
   const {
     consignmentTarget,
-    detailTarget,
     platformOffsaleTarget,
     profileTarget,
     rebateTarget,
@@ -165,43 +132,6 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
           await load();
         }}
       />
-      <BusinessActionModal
-        className="inventory-detail-modal"
-        title={inlineEditId === detailTarget?.id ? "编辑详情" : "库存详情"}
-        desktopPresentation={{ icon: inlineEditId === detailTarget?.id ? <EditOutlined aria-hidden /> : <FileSearchOutlined aria-hidden /> }}
-        open={Boolean(detailTarget)}
-        footer={null}
-        width="min(1200px, calc(100vw - 24px))"
-        onCancel={() => cancelInlineEdit()}
-      >
-        {detailTarget ? <>
-          {!list.mobile && inlineEditId !== detailTarget.id && <InventoryDetailIdentifiers columns={list.displayColumns}
-            stockNo={detailTarget.stock_no} orderNo={detailTarget.source_order_no} />}
-          <OrderDetail
-            row={detailTarget}
-            detail={executionDetails[detailTarget.id]}
-            loading={Boolean(executionLoading[detailTarget.id])}
-            onCashflowChanged={async () => { refreshExecution(detailTarget); await load(); }}
-            onPartyClick={actions.openPartyCard}
-            editing={inlineEditId === detailTarget.id ? editingAccount : undefined}
-            eventDrafts={eventDrafts}
-            onEventEdit={updateEventDraft}
-            onProfileChange={updateEditingAccount}
-            orderDrafts={orderDrafts}
-            onOrderEdit={updateOrderDraft}
-            onOrderExtraChange={(orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } })}
-            partyDrafts={partyDrafts}
-            onPartyEdit={updatePartyDraft}
-            employees={employees}
-            operatorUsername={operatorUsername}
-            extraForm={invEditExtraForm}
-            onSave={saveInline}
-            onCancel={cancelInlineEdit}
-            saving={savingAccount}
-            saveError={detail.saveError}
-          />
-        </> : null}
-      </BusinessActionModal>
       <OrderProfileModal
         target={profileTarget}
         onClose={() => setProfileTarget(null)}

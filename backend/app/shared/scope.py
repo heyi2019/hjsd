@@ -43,6 +43,17 @@ def owner_scope_filter(
     return None if ids is None else column.in_(ids)
 
 
+def wechat_owner_ids(session: Session, user: CurrentUser) -> set[int] | None:
+    """微信独立范围。明确授权全量时保留旧行为，团队只包含有效团队及本人。"""
+    if user.is_admin or user.has("wechat.read.all"):
+        return None
+    owners = {user.id}
+    if user.has("wechat.read.team"):
+        for team_id in user.team_ids:
+            owners.update(team_member_ids(session, team_id))
+    return owners
+
+
 def team_member_ids(session: Session, team_id: int) -> set[int]:
     """按当前团队成员关系查找人员，包含停用人员的历史记录。"""
     if not session.scalar(select(Team.is_active).where(Team.id == team_id)):
@@ -63,4 +74,4 @@ def visible_pool_ids(
     return sorted(user.pool_ids)
 
 
-__all__ = ["owner_scope_filter", "owner_scope_ids", "team_member_ids", "visible_pool_ids"]
+__all__ = ["owner_scope_filter", "owner_scope_ids", "team_member_ids", "wechat_owner_ids", "visible_pool_ids"]

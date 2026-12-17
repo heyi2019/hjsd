@@ -1,11 +1,12 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, UserOutlined } from "@ant-design/icons";
-import { Modal, Space } from "antd";
+import { Space } from "antd";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
-import { desktopNavigation, mobileNavigation, navigation } from "./navigation";
+import { desktopNavigation, mobileNavigation, navigation, visibleFundsTabs } from "./navigation";
 import { useTheme } from "../shared/state/theme";
 import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
 import { ListConfigNotice } from "../shared/ui/ListConfigNotice";
@@ -100,7 +101,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const [collapsed, setCollapsed] = useState(false);
   const navRef = useNavigationScrollEdges(!mobile);
   const navItems = (mobile ? mobileNavigation : desktopNavigation)
-    .filter(({ requiredPermission }) => !requiredPermission || can(requiredPermission));
+    .filter(({ key, requiredPermission }) => key === "funds" ? visibleFundsTabs(can).length > 0 : !requiredPermission || can(requiredPermission));
   const warmPages = navItems.map(entry => entry.key).join(",");
   useEffect(() => prefetchAllPages(warmPages.split(",")), [warmPages]);
   return (
@@ -179,16 +180,16 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 ))}
               </div>
             </div>
-            {!mobile && active === "workbench" && !toolTitle &&
+            {!mobile && active === "workbench" && !toolTitle && can("notification.read") &&
               <button className="topbar-action inbox-link" type="button" aria-label="查看我的消息"
                 onClick={() => document.getElementById("workbench-inbox")?.focus()}><BellOutlined /></button>}
             {/* 用户中心入口：DEV 与生产态都可从顶栏进入（改密码、看角色权限）。
                 以 Modal 弹出挂载 UserCenterPage，不占用侧栏 nav 计数与一级路由。
                 用 .topbar-action 紧凑幽灵按钮（36px，11-12 令牌回退后与分段控件/选择器/.nav-item 同高），
                 不再复用 .nav-item 的透明底+15px 标签观感（改用它是为观感，非高度）。 */}
-            <button type="button" className="topbar-action" data-user-center-open={userCenterOpen} onClick={() => setUserCenterOpen(true)}>
+            {can("account.self") && <button type="button" className="topbar-action" data-user-center-open={userCenterOpen} onClick={() => setUserCenterOpen(true)}>
               {!mobile && <span className="profile-avatar" aria-hidden>{(displayName?.trim() || username).slice(0, 2)}</span>}<span className="profile-label">用户中心</span>
-            </button>
+            </button>}
             {/* 顶栏只展示登录人姓名（display_name，缺失时回退 username）：角色权限仍可在用户中心查看，
                 顶栏不再重复展示。纯文本状态，无 chevron/无 hover，和操作按钮区分。 */}
             <span className="topbar-role">
@@ -197,7 +198,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
             <LogoutButton className="topbar-action topbar-action--logout" />
           </Space>
         </header>
-        {username && <VersionUpdateNotice key={JSON.stringify([dataOwnerKey, mobile])} platform={mobile ? "h5" : "pc"}
+        {username && can("release.read") && <VersionUpdateNotice key={JSON.stringify([dataOwnerKey, mobile])} platform={mobile ? "h5" : "pc"}
           currentVersion={projectVersion} onRefresh={() => window.location.reload()} />}
         <BusinessPeriodProvider key={dataOwnerKey}><main
           ref={timingRootRef}
@@ -261,8 +262,8 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
           })}
         </main></BusinessPeriodProvider>
       </div>
-      <Modal
-        open={userCenterOpen}
+      <FeatureModal presentation="detail"
+        open={can("account.self") && userCenterOpen}
         title={<OverlayTitle icon={<UserOutlined />}>用户中心</OverlayTitle>}
         footer={null}
         destroyOnHidden
@@ -273,7 +274,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         className="user-center-modal"
       >
         <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}><UserCenterPage /></Suspense>
-      </Modal>
+      </FeatureModal>
     </div>
   );
 }

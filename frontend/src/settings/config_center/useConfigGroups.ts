@@ -12,11 +12,12 @@ export function filterConfigGroups(groups: ReturnType<typeof useConfigGroups>, q
 }
 
 export function useConfigGroups() {
-  const { can, role } = useSession();
+  const { can } = useSession();
   return CONFIG_CENTER_GROUP_ORDER.map((code) => ({
     code,
     label: CONFIG_GROUP_LABEL[code],
     items: SETTINGS_ITEMS.filter((item) => item.group === code
-      && (!item.adminOnly || role === "admin") && (!item.permission || can(item.permission))),
+      && (!item.permission || can(item.permission))
+      && (!item.anyPermission || item.anyPermission.some(permission => can(permission)))),
   })).filter((group) => group.items.length > 0);
 }

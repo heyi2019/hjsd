@@ -99,24 +99,24 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     {
       title: "操作",
       key: "actions",
-      width: 150,
+      width: can("studio.update") && can("studio.delete") ? 150 : 86,
       render: (_v, row) => (
         row.source_type !== "MANUAL" || row.entry_source === "PAYROLL" || row.is_reversed ? null : (
           <Space size={2}>
-            <PermissionButton permission="deposit.post" size="small" disabled={ctrl ? !ctrl.fundsReady : false} onClick={() => openEdit(row)}>
+            <PermissionButton permission="studio.update" size="small" disabled={ctrl ? !ctrl.fundsReady : false} onClick={() => openEdit(row)}>
               编辑
             </PermissionButton>
-            <PermissionButton permission="deposit.post" size="small" danger onClick={() => openDelete(row)}>删除</PermissionButton>
+            <PermissionButton permission="studio.delete" size="small" danger onClick={() => openDelete(row)}>删除</PermissionButton>
           </Space>
         )
       ),
     },
   ];
 
-  const visibleColumns = arrange(columns.filter(column => column.key !== "actions" || can("deposit.post")));
+  const visibleColumns = arrange(columns.filter(column => column.key !== "actions" || can("studio.update") || can("studio.delete")));
   const register = (
     <ListActionButton
-      permission="deposit.post"
+      permission="studio.create"
       disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
       onClick={() => {
         openRegister();

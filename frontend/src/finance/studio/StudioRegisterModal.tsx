@@ -61,7 +61,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const { labels } = useOrderFormSectionLabels(registerOpen ? "STUDIOEXP" : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const submitButton = (
-    <PermissionButton permission="deposit.post" type="primary" htmlType="submit" form={mobile ? undefined : formId}
+    <PermissionButton permission={editTarget ? "studio.update" : "studio.create"} type="primary" htmlType="submit" form={formId}
       loading={write.pending} disabled={!employeesReady || !fundsReady}>
       {editTarget ? "保存修改" : "登记入账"}
     </PermissionButton>
@@ -70,7 +70,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
       <BusinessRegistrationModal
         h5Card
         desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
-        size={mobile ? "compact" : "full"}
+        h5Sheet
         fieldCount={7 + customFieldCount}
         wrapClassName="studio-ledger-modal"
         title={editTarget ? "编辑工作室收支" : REGISTER_TITLE}
@@ -79,9 +79,9 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         maskClosable={!write.pending}
         onCancel={() => { if (!write.isPending()) { closeRegister(); onClose?.(); } }}
         cancelButtonProps={{ disabled: write.pending }}
-        footer={mobile ? null : submitButton}
+        footer={fieldConfig.ready ? submitButton : null}
         formProps={{
-          id: mobile ? undefined : formId,
+          id: formId,
           className: mobile ? "studio-ledger-form" : undefined,
           labelAlign: "right",
           labelCol: { flex: "76px" },
@@ -138,7 +138,6 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix="studio-expense" />
-        {mobile && submitButton}
         </FieldConfigBoundary>
       </BusinessRegistrationModal>
   );

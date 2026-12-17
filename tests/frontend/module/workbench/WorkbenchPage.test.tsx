@@ -44,6 +44,37 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
+  it("手机可按个人偏好启用工作室和押金快捷登记，保留原隐藏项并支持恢复默认", async ({ onTestFinished }) => {
+    const key = "workbench.layout.v1.mobile.admin";
+    localStorage.setItem(key, JSON.stringify({ hidden: ["TH"], metrics: [] }));
+    onTestFinished(() => localStorage.removeItem(key));
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const mount = () => renderLight(<WorkbenchPage />, { user: "admin" });
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const first = mount();
+    expect(screen.queryByRole("button", { name: "工作室收支" })).toBeNull();
+    click("自定义工作台");
+    for (const name of ["工作室收支", "押金"]) {
+      const option = await screen.findByRole("checkbox", { name });
+      expect(option).not.toBeChecked();
+      fireEvent.click(option);
+    }
+    click("保存布局");
+    first.unmount();
+    mount();
+    expect(screen.getByRole("button", { name: "工作室收支" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "押金" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "提号" })).toBeNull();
+    click("自定义工作台");
+    click("恢复默认");
+    click("保存布局");
+    expect(screen.queryByRole("button", { name: "押金" })).toBeNull();
+    expect(screen.getByRole("button", { name: "提号" })).toBeVisible();
+  });
+
   it("工作台个性化保存指标排序和快捷入口，支持取消与恢复默认", async () => {
     const mount = () => renderLight(<WorkbenchPage />, { user: "admin" });
     const open = () => fireEvent.click(screen.getByRole("button", { name: "自定义工作台" }));

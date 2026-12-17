@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useRef, useLayoutEffect, type ReactNode } from "react";
+import { useModalDiscard } from "./useModalDiscard";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BusinessActionModal, type BusinessActionModalProps } from "./BusinessActionModal";
 import { BusinessRegistrationForm, type BusinessRegistrationFormProps } from "./BusinessRegistrationForm";
@@ -9,6 +10,8 @@ export type BusinessRegistrationModalProps<Values = Record<string, unknown>> = B
   /** 在原有字段配置上下文中放置表单，保留表单外的提示和明细。 */
   renderContent?: (form: ReactNode) => ReactNode;
   children?: ReactNode;
+  /** 建单有业务草稿快照及独立的放弃流程。 */
+  ownDiscardCheck?: boolean;
 };
 
 /**
@@ -20,9 +23,17 @@ export function BusinessRegistrationModal<Values = Record<string, unknown>>({
   formProps,
   renderContent,
   children,
+  ownDiscardCheck = false,
   ...modalProps
 }: BusinessRegistrationModalProps<Values>) {
   const mobile = useH5Viewport();
+  const dirty = useRef(false);
+  useLayoutEffect(() => {
+    dirty.current = false;
+  }, [modalProps.open, formProps?.scope, formProps?.form]);
+  const busy = Boolean(modalProps.confirmLoading || modalProps.cancelButtonProps?.disabled);
+  const { requestClose, confirmation } = useModalDiscard(modalProps.open, busy, modalProps.onCancel,
+    () => !ownDiscardCheck && dirty.current, formProps?.scope);
   // 默认只判断输入框是否可见，短窗下方的校验文案仍可能被页脚挡住。
   const form = (
     <BusinessRegistrationForm
@@ -32,13 +43,19 @@ export function BusinessRegistrationModal<Values = Record<string, unknown>>({
         boundary: (parent) => !parent.classList.contains("ant-modal-content"),
       }}
       {...formProps}
+      onValuesChange={(changed, values) => {
+        dirty.current = true;
+        formProps?.onValuesChange?.(changed, values);
+      }}
     >
       {children}
     </BusinessRegistrationForm>
   );
-  return (
-    <BusinessActionModal {...modalProps}>
+  return <>
+    <BusinessActionModal {...modalProps} layoutScope={modalProps.layoutScope ?? formProps?.scope}
+      maskClosable={false} onCancel={requestClose}>
       {renderContent ? renderContent(form) : form}
     </BusinessActionModal>
-  );
+    {confirmation}
+  </>;
 }

@@ -55,6 +55,7 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
     });
   };
   return <BusinessRegistrationModal<CorrectionValues> open h5Card title="更正校准余额" fieldCount={4}
+    wrapClassName="funds-action-modal"
     desktopPresentation={{ icon: <EditOutlined aria-hidden />, addCancel: true }}
     closable={!write.pending} maskClosable={!write.pending} cancelButtonProps={{ disabled: write.pending }}
     onCancel={() => {
@@ -62,7 +63,7 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
       onClose();
       if (stale) void refreshAfterFinanceWrite(load, "对账记录刷新失败，请重试");
     }}
-    footer={<PermissionButton permission="deposit.post" type="primary" loading={write.pending}
+    footer={<PermissionButton permission="reconciliation.correct" type="primary" loading={write.pending}
       disabled={stale || !change || change === "0.00"} onClick={() => form.submit()}>确认更正</PermissionButton>}
     formProps={{ form, disabled: write.pending, onFinish: submit }}>
     <InlineError error={write.error} />

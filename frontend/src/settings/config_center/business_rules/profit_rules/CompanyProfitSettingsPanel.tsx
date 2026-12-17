@@ -103,7 +103,7 @@ export function CompanyProfitSettingsPanel() {
   };
   return <ListCard className="company-profit-settings" headingLevel={3} title={<>已配置分润规则<HelpHint label="分润规则">亏损按入库日期匹配分润比例，盈利或持平按出库日期匹配。利润报表和工资仍按出库日期归期。有效期包含起止当天。两个日期都留空时，规则适用于所有日期。盈利和亏损分别设置有效期，同一方向内不能重叠。</HelpHint></>} extra={<PermissionButton permission="policy.manage" id={triggerId("new")} type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={editorDisabled}>新增</PermissionButton>}>
     <ErrorBanner error={mutationError ?? loadError} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
-    <PermissionGate permission="policy.manage">
+    <PermissionGate permission="policy.read">
       <ProfitStartDateSettings />
       <Segmented<ProfitRuleDirection>
         className="company-profit-settings__direction" block aria-label="分配方向" value={direction} disabled={editorDisabled}

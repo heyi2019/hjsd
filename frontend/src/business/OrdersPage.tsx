@@ -42,6 +42,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   const controller = useOrdersPageController({ initialTab, initialMine, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, active });
   const {
     activeTab,
+    allowedTabs,
     installmentRefreshKey,
     inventoryRefreshKey,
     ledger,
@@ -94,6 +95,8 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   return (
     <section className={mobile ? "ui-stack orders-page h5-business" : "ui-stack orders-page"}>
       {activeTab === "ledger" ? <ErrorBanner error={loadError ?? summaryError} onRetry={() => void (loadError ? load() : loadSummary())} retrying={loadError ? loading : summaryLoading} /> : null}
+      {!allowedTabs.length && createOrderAction}
+      {!allowedTabs.length && <p role="status">暂无可查看的业务台账</p>}
       <Tabs
         className="ui-center-tabs"
         activeKey={activeTab}
@@ -128,7 +131,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
               </Suspense>
             ),
           },
-        ]}
+        ].filter(item => allowedTabs.some(key => key === item.key))}
       />
       <OrderModals onAllocationExit={modals.actionOrder?.id === initialAllocationOrderId ? onAllocationExit : undefined} controller={modals} onNavigate={onNavigate} />
     </section>

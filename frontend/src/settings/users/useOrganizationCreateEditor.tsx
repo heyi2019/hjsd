@@ -22,7 +22,8 @@ export function useOrganizationCreateTrigger(mobile: boolean, open: boolean, des
   return mobile ? id : desktopId;
 }
 
-export function useOrganizationCreateEditor(label: string, { loading, creating, unavailable }: {
+export function useOrganizationCreateEditor(label: string, { loading, creating, unavailable, permission = "user.manage" }: {
+  permission?: "team.create" | "user.manage";
   loading: boolean; creating: boolean; unavailable: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -34,7 +35,7 @@ export function useOrganizationCreateEditor(label: string, { loading, creating, 
     mobile,
     firstField,
     closeEditor: () => setOpen(false),
-    createButton: !open && <ListActionButton permission="user.manage" disabled={loading || unavailable}
+    createButton: !open && <ListActionButton permission={permission} disabled={loading || unavailable}
       id={createId} onClick={() => { setOpen(true); focusEditor(); }}>新增</ListActionButton>,
     editorProps: {
       hidden: !open,

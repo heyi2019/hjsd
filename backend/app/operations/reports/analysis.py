@@ -6,7 +6,7 @@ from typing import Literal
 
 from sqlalchemy import func, select
 
-from app.business.inventory.inventory import in_stock_order_ids_query, in_transit_cost_query
+from app.business.inventory.inventory import in_stock_order_ids_query, in_transit_cost_by_order_query
 from app.core.money import to_money
 from app.domain.foundation import OrderTypeDef
 from app.domain.parties import OrderCustomerRole
@@ -23,8 +23,7 @@ Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age",
 
 def _inventory(session, ids, dimension):
     amounts = {}
-    for amount, order_id in session.execute(in_transit_cost_query(ids).add_columns(Cashflow.order_id)
-                                             .group_by(Cashflow.order_id)):
+    for amount, order_id in session.execute(in_transit_cost_by_order_query().where(Cashflow.order_id.in_(ids))):
         amounts[order_id] = amount
     groups = defaultdict(list)
     today = date.today()

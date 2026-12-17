@@ -7,7 +7,7 @@ import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { mergeInventoryAccount, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
-import { inventoryIdentifierValues } from "@/business/inventory/InventoryPanel/InventoryDetailIdentifiers";
+import { inventoryIdentifierValues } from "@/business/inventory/InventoryPanel/inventoryIdentifiers";
 
 function resolveInventoryRow(orderId: number, accountId: number, listedRow?: InventoryOrderRow, execution?: AccountExecutionDetail) {
   if (!execution) return listedRow;
@@ -42,7 +42,8 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
   const back = useH5Back(parent);
   const valid = Number.isSafeInteger(orderId) && orderId > 0 && Number.isSafeInteger(accountId) && accountId > 0;
   const listedRow = list.rows.find((item) => item.id === orderId && item.account.id === accountId);
-  const row = resolveInventoryRow(orderId, accountId, listedRow, detail.orderExecutionDetails[orderId]);
+  const execution = detail.orderExecutionDetails[orderId];
+  const row = resolveInventoryRow(orderId, accountId, listedRow, execution);
   const hadListedRow = useRef(false);
   const latest = useRef({ detail, row, listedRow, onLeave });
   latest.current = { detail, row, listedRow, onLeave };
@@ -72,7 +73,7 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
   return (
     <H5DetailPage className="inventory-h5-detail h5-order-detail h5-detail-flow" title={detail.inlineEditId === accountId ? "编辑库存" : "库存详情"}
       parent={parent} parentLabel="库存列表" action={renderLedgerActions(columns, row)}
-      loading={valid && !row && detail.orderExecutionLoading[orderId] !== false && !list.error}
+      loading={valid && !row && !list.error && (!execution || !!detail.orderExecutionLoading[orderId])}
       error={list.error} onRetry={retry} emptyText="未找到这条库存">
       {row && <>
         <H5LedgerSummary columns={columns} row={row} exclude={["account_game_type", "account_game_account"]}

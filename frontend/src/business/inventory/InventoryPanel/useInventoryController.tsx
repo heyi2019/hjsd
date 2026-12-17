@@ -10,7 +10,7 @@ import { useInventoryActions } from "./useInventoryActions";
 import { useInventoryColumns } from "./useInventoryColumns";
 
 export function useInventoryController({ refreshKey = 0, active = true, initialAgeGtDays, initialKeyword, onNavigate }: { refreshKey?: number; active?: boolean; initialAgeGtDays?: number; initialKeyword?: string; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void }) {
-  const { username } = useSession();
+  const { username, can } = useSession();
   const mobile = useH5Viewport();
 
   const { markLocallyRemoved, ...list } = useInventoryList({
@@ -36,17 +36,16 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
     },
     onRefreshFailed: (accountId, orderId) => {
       clearAccountDetails(accountId, orderId);
-      actions.setDetailTarget(null);
       void load();
     },
   });
   useEffect(() => {
-    if (active) void ensureEmployees();
+    if (active && ["order.create", "report.read", "order.event.post", "finance.order.event.post", "inventory.sale"].some(code => can(code))) void ensureEmployees();
   }, [active]);
 
   const { editingAccount, inlineEditId, savingAccount } = editor;
   const actions = useInventoryActions({
-    load, setError, loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution,
+    load, setError, loadOrderExecution, loadActionExecution, loadEditorExecution,
     removeFromInventory, expandTo, editorOpenEditor, editorCancelInlineEdit,
     editorCancelPendingOpen, editorIsSaving, editorSaveInline, inlineEditId, onNavigate,
   });
@@ -83,7 +82,6 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       cashflowPools: actions.cashflowPools, cashflowUsers: actions.cashflowUsers,
       cashflowTarget: actions.cashflowTarget, closeCashflow: actions.closeCashflow,
       consignmentTarget: actions.consignmentTarget, setConsignmentTarget: actions.setConsignmentTarget,
-      detailTarget: actions.detailTarget,
       platformOffsaleTarget: actions.platformOffsaleTarget, setPlatformOffsaleTarget: actions.setPlatformOffsaleTarget,
       profileTarget: actions.profileTarget, setProfileTarget: actions.setProfileTarget,
       rebateTarget: actions.rebateTarget, setRebateTarget: actions.setRebateTarget,

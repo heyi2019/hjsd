@@ -44,6 +44,7 @@ const makeField = (over: Partial<Field> = {}): Field => ({
   id: 1,
   order_type_code: "HS",
   field_key: "k",
+  revision: "field-revision",
   label: "字段",
   field_type: "TEXT",
   options: null,
@@ -128,7 +129,7 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     await ui.click(screen.getByRole("button", { name: /保存字段/ }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(84, expect.objectContaining({
       input_rules: { confirm_on_create: true, copy_from: "origin", max_length: 20 }, required_when: condition,
-    })));
+    }), "field-revision"));
   });
 
   it("保存建单数字提示和零下限，条件只读替换隐藏", async () => {
@@ -148,7 +149,7 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(81, expect.objectContaining({
       input_rules: { hint: "请打分", minimum: 0, maximum: 10 },
       required_when: { field: "source", op: "filled", values: null, readonly_when_unmet: true },
-    })));
+    }), "field-revision"));
   });
 
   it("保存条件必填时提交 required_when 并把 required 置为 false", async () => {
@@ -214,7 +215,7 @@ describe("OrderFormFieldsPanel 依赖防护", () => {
     await waitFor(() =>
       expect(message.error).toHaveBeenCalledWith(expect.stringContaining("无法删除")),
     );
-    expect(vi.mocked(orderFormFieldsApi).remove).toHaveBeenCalledWith(91);
+    expect(vi.mocked(orderFormFieldsApi).remove).toHaveBeenCalledWith(91, "field-revision");
   });
 });
 

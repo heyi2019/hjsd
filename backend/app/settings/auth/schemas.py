@@ -21,6 +21,7 @@ class UsernameChange(RequestModel):
 
 
 class PublicUserOut(BaseModel):
+    revision: str | None = None
     model_config = ConfigDict(extra="forbid")
 
     id: int
@@ -35,6 +36,8 @@ class PublicUserOut(BaseModel):
     pool_ids: list[int] = Field(default_factory=list)
     team_ids: list[int] = Field(default_factory=list)
     is_active: bool = True
+    can_reset_password: bool | None = None
+    can_change_status: bool | None = None
     must_change_password: bool = False
     hired_on: str | None = None
     deactivated_on: str | None = None

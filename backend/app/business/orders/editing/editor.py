@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
+from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, Validation
@@ -57,6 +58,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update().execution_options(populate_existing=True))
     if order is None or order.account_id is None:
         raise Validation("订单未关联库存账号", details={"order_id": order_id})
+    assert_orders_visible(db, [order], user)
     account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update().execution_options(populate_existing=True))
     if account is None:
         raise Validation("订单未关联库存账号", details={"order_id": order_id})

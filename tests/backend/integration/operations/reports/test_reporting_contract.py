@@ -345,3 +345,28 @@ def _pool1_user(seeded_db) -> CurrentUser:
 def test_router_business_pnl_endpoint(seeded_db):
     out = business_pnl(db=seeded_db, user=None, from_date=None, to_date=None)
     assert "items" in out
+
+
+def test_report_reads_use_one_transaction_snapshot(app, v1_engine):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+    from app.core.database import get_db
+    from app.settings.auth.session import get_current_user
+
+    levels = []
+    def session():
+        with Session(v1_engine) as db:
+            event.listen(db, "after_begin", lambda _db, _tx, conn: levels.append(conn.get_isolation_level()))
+            yield db
+
+    app.dependency_overrides[get_db] = session
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    try:
+        with TestClient(app) as client:
+            result = client.get("/api/reports/monthly-pnl")
+        assert result.status_code == 200, result.text
+        assert levels == ["REPEATABLE READ"]
+    finally:
+        app.dependency_overrides.pop(get_db)
+        app.dependency_overrides.pop(get_current_user)

@@ -66,7 +66,7 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
           : formExtraOrUndefined(values.form_extra),
       };
       if (editing) {
-        await cashflowsApi.update(editing.id, payload);
+        await cashflowsApi.update(editing.id, { ...payload, expected_revision: editing.revision });
       } else {
         await cashflowsApi.create(payload, idempotency.get().key);
       }

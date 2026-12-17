@@ -7,7 +7,10 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
+from sqlalchemy import select, func
+from app.core.write_revision import check_revision, write_revision
+from app.domain.trade_models.form_config import OrderFormField
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -32,6 +35,26 @@ router = APIRouter(tags=["ORD-01/02 建单表单配置"])
 # 口径与 options / lists 两个 router 一致：读=登录即可，写=field-definition.manage。
 read_form_config = Depends(get_current_user)
 manage_form_fields = require_permissions(PERM_FIELD_DEFINITION_MANAGE)
+
+def _check_sections(db: Session, payload: schemas.SectionLabelsSaveIn | schemas.SectionRenameIn) -> None:
+    from .section_labels import get_section_labels, get_section_layouts
+
+    scope = payload.order_type_code.strip().upper()
+    db.execute(select(func.pg_advisory_xact_lock(int(write_revision("form-sections", scope)[:15], 16))))
+    if payload.expected_labels is not None:
+        current = get_section_labels(db, order_type_code=scope)
+        check_revision(write_revision(payload.expected_labels), write_revision(current), "板块标题")
+    if payload.expected_layouts is not None and scope in {"HS", "TH", "DG"}:
+        current = get_section_layouts(db, order_type_code=scope)
+        layouts = {name: item.model_dump() for name, item in payload.expected_layouts.items()}
+        check_revision(write_revision(layouts), write_revision(current), "板块布局")
+
+
+def _check_field(db: Session, field_id: int, expected: str | None) -> None:
+    row = db.get(OrderFormField, field_id, with_for_update=True, populate_existing=True)
+    if row is not None and expected is not None:
+        check_revision(expected, schemas.OrderFormFieldOut.model_validate(row).revision, "表单字段")
+
 
 @router.get(
     "/order-form-fields/scopes",
@@ -65,6 +88,27 @@ def list_order_form_fields(
             db, order_type_code=order_type_code, include_inactive=include_inactive
         )
     ]
+
+
+@router.get("/order-form-fields/device-layouts", response_model=dict[str, schemas.DeviceLayout],
+            response_model_exclude_none=True)
+def list_device_layouts(order_type_code: str, db: Session = Depends(get_db), _user: CurrentUser = read_form_config):
+    from .device_layouts import read_layouts
+
+    return read_layouts(db, order_type_code)
+
+
+@router.put("/order-form-fields/device-layouts", response_model=schemas.DeviceLayout, response_model_exclude_none=True)
+def save_device_layout(
+    order_type_code: str, payload: schemas.DeviceLayout | schemas.DeviceLayoutChange,
+    db: Session = Depends(get_db), _user: CurrentUser = manage_form_fields,
+):
+    from .device_layouts import save_layout
+
+    if isinstance(payload, schemas.DeviceLayoutChange):
+        expected = payload.expected.model_dump(exclude_none=True) if payload.expected else None
+        return save_layout(db, order_type_code, payload.layout, _user.username, expected=expected)
+    return save_layout(db, order_type_code, payload, _user.username)
 
 
 @router.get("/order-form-fields/section-layouts", response_model=dict[str, schemas.SectionLayout])
@@ -103,6 +147,7 @@ def save_section_labels(
     """覆盖保存某业务类型的板块标题（按板块键 upsert）。板块键须合法、作用域须已注册。"""
     import app.business.shared.form_config.section_labels as sections
 
+    _check_sections(db, payload)
     return sections.save_section_labels(
         db, order_type_code=payload.order_type_code, labels=payload.labels, actor=_user.username,
         layouts={key: value.model_dump() for key, value in (payload.layouts or {}).items()},
@@ -117,6 +162,7 @@ def rename_form_section(
 ) -> dict[str, str]:
     import app.business.shared.form_config.section_labels as sections
 
+    _check_sections(db, payload)
     return sections.rename_form_section(
         db, order_type_code=payload.order_type_code, from_key=payload.from_key,
         to_key=payload.to_key, label=payload.label, actor=_user.username,
@@ -170,9 +216,12 @@ def update_order_form_field(
     payload: schemas.OrderFormFieldUpdate,
     db: Session = Depends(get_db),
     _user: CurrentUser = manage_form_fields,
+    expected: str | None = Header(default=None, alias="If-Match"),
 ) -> schemas.OrderFormFieldOut:
     """编辑建单表单字段（label/类型/选项/必填态/排序/备注）。"""
     import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
+
+    _check_field(db, field_id, expected)
 
     extra: dict[str, object] = {}
     # required_when 三态：未传=保持不变；显式 null=清除条件；对象=设为条件必填。
@@ -216,9 +265,12 @@ def set_order_form_field_active(
     active: bool,
     db: Session = Depends(get_db),
     _user: CurrentUser = manage_form_fields,
+    expected: str | None = Header(default=None, alias="If-Match"),
 ) -> schemas.OrderFormFieldOut:
     """启用/停用建单表单字段（核心字段亦允许，由前端提示风险）。"""
     import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
+
+    _check_field(db, field_id, expected)
 
     return schemas.OrderFormFieldOut.model_validate(
         field_lifecycle.set_order_form_field_active(db, field_id, active, actor=_user.username)
@@ -234,9 +286,12 @@ def delete_order_form_field(
     field_id: int,
     db: Session = Depends(get_db),
     _user: CurrentUser = manage_form_fields,
+    expected: str | None = Header(default=None, alias="If-Match"),
 ) -> None:
     """删除建单表单字段：核心字段(locked)禁止删除。"""
     import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
+
+    _check_field(db, field_id, expected)
 
     field_lifecycle.delete_order_form_field(db, field_id, actor=_user.username)
 

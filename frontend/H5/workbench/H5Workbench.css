@@ -93,10 +93,6 @@
   gap: var(--space-2);
 }
 
-.h5-workbench .workbench-entry-group--studio {
-  display: none;
-}
-
 .h5-workbench .workbench-entry-group .ui-entry-card {
   min-width: 0;
   min-height: 46px;
@@ -255,6 +251,22 @@
     gap: var(--space-2);
     padding-block: var(--space-2);
   }
+}
+
+:root[data-h5-period] .notifications-detail .ant-descriptions-view {
+  & .ant-descriptions-row > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+    padding: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 575px) {
+    & .ant-descriptions-item-label { width: min(8em, 40%); }
+  }
+}
+
+/* 手机功能窗已占满视口，标题只需为关闭按钮留位。 */
+:root[data-h5-period] .h5-modal-feature .ai-finder__title {
+  width: auto;
+  & .ai-finder__fullscreen { display: none; }
 }
 
 :root[data-h5-period] .ai-finder {

@@ -1,9 +1,10 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { EditOutlined } from "@ant-design/icons";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { InlineError, Select } from "@/shared/ui";
 import { useState } from "react";
-import { Alert, Input, Modal } from "antd";
+import { Alert, Input } from "antd";
 import type { EditKey, ImportRow } from "../../shared/api/orderImport.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -38,8 +39,8 @@ export function OrderImportRowEditor({ index, row, values, choices, disabled, on
   });
 
   return <>
-    <PermissionButton permission="order.create" type="link" size="small" disabled={disabled} onClick={() => { action.clearError(); setPatch({}); }}>{label === "订单" ? "编辑" : `编辑${label}`}</PermissionButton>
-    {patch && <Modal open rootClassName="settings-compact-dialog" title={<OverlayTitle icon={<EditOutlined />}>{`编辑${label} · 第 ${row.row} 行`}</OverlayTitle>} width={680}
+    <PermissionButton permission="order.import.edit" type="link" size="small" disabled={disabled} onClick={() => { action.clearError(); setPatch({}); }}>{label === "订单" ? "编辑" : `编辑${label}`}</PermissionButton>
+    {patch && <FeatureModal presentation="editor" dirty={Object.keys(patch).length > 0} open rootClassName="settings-compact-dialog" title={<OverlayTitle icon={<EditOutlined />}>{`编辑${label} · 第 ${row.row} 行`}</OverlayTitle>} width={720}
       onCancel={() => { if (!action.isPending()) setPatch(null); }} okText="保存并重新预检" cancelText="取消"
       confirmLoading={action.pending} cancelButtonProps={{ disabled: action.pending }}
       closable={!action.pending} maskClosable={!action.pending} keyboard={!action.pending}
@@ -64,6 +65,6 @@ export function OrderImportRowEditor({ index, row, values, choices, disabled, on
         })}
       </div>
       修改仅用于本次导入，原文件保持不变。
-    </Modal>}
+    </FeatureModal>}
   </>;
 }

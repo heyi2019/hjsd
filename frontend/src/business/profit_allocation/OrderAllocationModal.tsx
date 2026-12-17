@@ -48,6 +48,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     allocationSaved,
     allocationProfit,
     allocationOrderProfit,
+    allocationRevision,
     companyRateEditable,
     companyRateConfigured,
     ruleConfigured,
@@ -169,7 +170,9 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
             break;
           }
         }
-        if (last) {
+        if (allocationRevision) {
+          await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged, last, allocationRevision);
+        } else if (last) {
           await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged, last);
         } else {
           await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged);
@@ -202,7 +205,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       desktopPresentation={{ icon: <PartitionOutlined aria-hidden />, addCancel: !readOnly && !(allocationSaved && editingSaved) }}
       cancelText="关闭"
       cancelButtonProps={{ disabled: write.pending }}
-      fieldCount={21}
+      fieldCount={8}
       open={allocationOpen}
       confirmLoading={write.pending}
       okText={allocationSaved ? editingSaved ? "保存" : "编辑" : "确定"}

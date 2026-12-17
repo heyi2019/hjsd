@@ -18,8 +18,8 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import "./WorkbenchSchedulePanel.css";
 
 export function WorkbenchSchedulePanel() {
-  const { role, dataOwnerKey } = useSession();
-  return role === "admin" ? <ScheduleSettings key={dataOwnerKey} /> : null;
+  const { can, dataOwnerKey } = useSession();
+  return can("schedule.manage") ? <ScheduleSettings key={dataOwnerKey} /> : null;
 }
 
 function ScheduleSettings() {
@@ -112,10 +112,10 @@ function ScheduleSettings() {
       <ErrorBanner error={upload.error} />
       <ErrorBanner error={write.error} onRetry={conflict ? refresh : undefined} retrying={loading} />
       <div ref={actions} className="workbench-schedule-actions">
-        <PermissionButton permission="option-set.manage" disabled={busy || loading} onClick={() => reset(true)}>恢复默认</PermissionButton>
+        <PermissionButton permission="schedule.manage" disabled={busy || loading} onClick={() => reset(true)}>恢复默认</PermissionButton>
         <Space>
-          <PermissionButton permission="option-set.manage" disabled={busy || loading} onClick={conflict ? refresh : () => reset()}>取消</PermissionButton>
-          <PermissionButton permission="option-set.manage" type="primary" aria-label="保存设置" aria-busy={write.pending}
+          <PermissionButton permission="schedule.manage" disabled={busy || loading} onClick={conflict ? refresh : () => reset()}>取消</PermissionButton>
+          <PermissionButton permission="schedule.manage" type="primary" aria-label="保存设置" aria-busy={write.pending}
             loading={write.pending} onClick={save}
             disabled={!changed || !!issue || !!error || conflict || upload.pending || loading}>保存设置</PermissionButton>
         </Space>
@@ -168,8 +168,8 @@ function ScheduleEditor({ schedule, images, name, issue, busy, reading, onChange
             event.target.value = "";
             if (file) onUpload(selected, file);
           }} />
-        <PermissionButton permission="option-set.manage" icon={<PictureOutlined />} onClick={() => input.current?.click()} loading={reading} disabled={busy}>替换图片</PermissionButton>
-        <PermissionButton permission="option-set.manage" type="link" disabled={busy || (!picked && !digest)} onClick={() => onRestore(selected)}>恢复原图</PermissionButton>
+        <PermissionButton permission="schedule.manage" icon={<PictureOutlined />} onClick={() => input.current?.click()} loading={reading} disabled={busy}>替换图片</PermissionButton>
+        <PermissionButton permission="schedule.manage" type="link" disabled={busy || (!picked && !digest)} onClick={() => onRestore(selected)}>恢复原图</PermissionButton>
       </div>
       <p>{stored && !stored.url ? "自定义图片暂时无法加载，当前显示默认图。" : "建议横图 3∶1，居中裁剪。支持 JPG、PNG、WebP，单张不超过 5 MB。"}</p>
     </div>

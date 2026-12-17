@@ -22,13 +22,21 @@ export function useNotifications({
   active?: boolean;
   preview?: boolean;
 }) {
-  const { dataOwnerKey } = useSession();
+  const { dataOwnerKey, can } = useSession();
   const [dataOwner, setDataOwner] = useState(dataOwnerKey);
   const [selected, setSelected] = useState<NotificationItem | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationLoading, setNotificationLoading] = useState(true);
-  const [category, setCategory] = useState<NotificationCategory>("latest");
+  const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
+  const categories = [
+    { key: "latest", label: "最新消息", allowed: true },
+    { key: "sale", label: "售出消息", allowed: can("notification.profit") },
+    { key: "inventory", label: "库存消息", allowed: can("inventory.read") },
+    { key: "contract", label: "合约消息", allowed: can("installment.read") },
+    { key: "deposit", label: "押金消息", allowed: can("deposit.read") || can("deposit.read.studio") },
+  ].filter(item => item.allowed).map(({ key, label }) => ({ key, label }));
+  const category = categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -183,5 +191,5 @@ export function useNotifications({
   const ordered = ownerIsCurrent ? notifications : [];
   const retryDetails = () => detailState.retry(cursor.current.generation);
   const retryReminders = reminderSync.retry;
-  return { ownerIsCurrent, selected, setSelected, notifications, notificationDetails: detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
+  return { ownerIsCurrent, selected, setSelected, notifications, notificationDetails: detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
 }

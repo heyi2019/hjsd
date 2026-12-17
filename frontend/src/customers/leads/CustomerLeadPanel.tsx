@@ -44,14 +44,14 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const { mobile, openH5, h5Id, parent } = useH5CustomerNavigation("leads");
   const [detailRevision, setDetailRevision] = useState(0);
   const { can } = useSession();
-  const canActOnLead = can("customer.create") || can("customer.update");
+  const canActOnLead = can("lead.convert") || can("lead.close") || can("lead.update");
   const leadTypes = useOptionSetResource("LEAD_TYPE", active);
   const leadTypesReady = Boolean(leadTypes.options?.some((option) => !option.disabled));
   const leadStatuses = useOptionSet("LEAD_STATUS");
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     keyword, setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
-  const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
+  const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && (canActOnLead || can("lead.create")));
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
   const {
@@ -70,13 +70,13 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
 
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
-    {(row.status !== "OPEN" || !row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="customer.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" ? "补资料" : "编辑"}</PermissionButton>}
+    {(row.status !== "OPEN" || !row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" ? "补资料" : "编辑"}</PermissionButton>}
     {row.status === "OPEN" && <>
-      <PermissionButton permission="customer.create" size="small" type={mobile ? "primary" : "default"}
+      <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
         onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>
         {row.pending_conversion ? "补关联" : "转单"}
       </PermissionButton>
-      <PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton>
+      <PermissionButton permission="lead.close" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton>
     </>}
   </Space>;
   // 转单中的关联进度优先，普通需求沿用业务字典。OPEN 在资金域有不同含义。
@@ -98,18 +98,18 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   ];
 
   const createAction = (
-    <PermissionButton permission={editTarget ? "customer.update" : "customer.create"} type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
+    <PermissionButton permission={editTarget ? "lead.update" : "lead.create"} type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
   );
 
   const closeActions = (
     <CompactActions cancelDisabled={write.pending}>
-      <PermissionButton permission="customer.update" type="primary" htmlType="submit" form={closeFormId} loading={write.pending} disabled={!employeesReady}>确认关闭</PermissionButton>
+      <PermissionButton permission="lead.close" type="primary" htmlType="submit" form={closeFormId} loading={write.pending} disabled={!employeesReady}>确认关闭</PermissionButton>
     </CompactActions>
   );
 
   const convertActions = (
     <CompactActions cancelDisabled={write.pending}>
-      <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
+      <PermissionButton permission="lead.convert" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
   const emptyText = <CustomerListEmpty subject="需求" unavailable={Boolean(error)}
@@ -138,10 +138,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       title="客户需求池"
       className="customer-lead-shell"
       filterClassName="customer-list-filters"
-      activeFilterCount={Number(Boolean(createdPeriod))}
       h5CreateInToolbar
+      activeFilterCount={Number(Boolean(createdPeriod))}
       createAction={
-        <ListActionButton permission="customer.create" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</ListActionButton>
+        <ListActionButton permission="lead.create" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</ListActionButton>
       }
       notices={
         <>

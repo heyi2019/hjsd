@@ -22,8 +22,9 @@
   line-height: 1.55;
 }
 
-@media (max-width: 640px) {
-  .order-profile-description-field {
-    grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr);
+/* 拖宽后跟随同分区的操作人标签，两个输入区保持等宽。 */
+@container (width >= 760px) {
+  .desktop-form-dialog .order-profile-description-field {
+    grid-template-columns: minmax(0, min(96px, 42%)) minmax(0, 1fr);
   }
 }

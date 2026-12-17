@@ -8,8 +8,7 @@ from app.core.database import get_db
 from app.core.errors import NotFound
 from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import (
-    PERM_FINANCE_READ,
-    PERM_ORDER_CREATE,
+    PERM_REBATE_READ,
     PERM_ORDER_EVENT_POST,
     CurrentUser,
 )
@@ -43,7 +42,7 @@ def _rebate_outputs(db: Session, items: list[RebateRecord]) -> list[RebateOut]:
 
 
 router = APIRouter(tags=["返点"])
-read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)
+read_access = require_permissions(PERM_REBATE_READ)
 post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
 
 @router.get("/rebates", response_model=list[RebateOut])

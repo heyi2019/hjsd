@@ -305,7 +305,7 @@ def test_pool_disable_and_order_cashflow_edit_do_not_deadlock(v1_engine, concurr
                         row_locked.set()
                         assert resume_edit.wait(10)
                 event.listen(session.connection(), "after_cursor_execute", after)
-                user = CurrentUser(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
+                user = CurrentUser.build(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
                 payload = ExecutionEditRequest.model_validate({"events": [], "cashflows": [{
                     "flow_no": flow_no, "pool_id": pool_id, "note": "并发更正", "expected": {"pool_id": pool_id, "note": ""},
                 }]})
@@ -396,7 +396,7 @@ def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, conc
             with factory() as session:
                 def before(_conn, _cursor, statement, _parameters, _context, _many):
                     sql = statement.lower()
-                    if "pg_advisory_xact_lock_shared" in sql or ("from orders" in sql and "for key share" in sql):
+                    if "pg_advisory_xact_lock_shared" in sql or ("from orders" in sql and "for update" in sql):
                         writer_started.set()
                 def after(_conn, _cursor, statement, _parameters, _context, _many):
                     if "pg_advisory_xact_lock_shared" in statement.lower():

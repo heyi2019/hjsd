@@ -344,7 +344,8 @@ it("划转响应丢失只核单，不重发划转，查无结果仍待确认", a
   try {
     await expect(transfersApi.create(data, "draft")).resolves.toEqual({ transfer_id: "confirmed" });
     expect(post.mock.calls.map(call => call[0])).toEqual(["/transfers", "/transfers/confirmation"]);
-    expect(post.mock.calls[1][1]).toEqual(data);
+    expect(post.mock.calls[0][1]).toBe(JSON.stringify(data));
+    expect(post.mock.calls[1][1]).toBe(post.mock.calls[0][1]);
     expect(post.mock.calls[1][2]?.headers?.["Idempotency-Key"]).toBe("draft");
     post.mockRejectedValueOnce(error).mockResolvedValueOnce({ data: null });
     await expect(transfersApi.create(data, "draft")).rejects.toBe(error);
@@ -416,7 +417,8 @@ it("核单仅使用已发送的请求快照，等待期间修改表单不会改�
     data.amount = "20";
     data.form_extra.memo = "新内容";
     await pending;
-    expect(post.mock.calls[1][1]).toEqual(JSON.parse(sent));
+    expect(post.mock.calls[0][1]).toBe(sent);
+    expect(post.mock.calls[1][1]).toBe(sent);
   } finally {
     post.mockRestore();
   }
@@ -443,4 +445,100 @@ it("生产划转响应中断后记录最终核单结果，不把已入账记成�
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   }
+});
+
+
+it("断网关闭后重开同一表单复用键，完成后允许另建，存储不保留业务原文", async () => {
+  const keys: unknown[] = [];
+  const adapter: AxiosAdapter = async config => {
+    keys.push(config.headers.get("Idempotency-Key"));
+    if (keys.length === 1) throw new axios.AxiosError("timeout", "ECONNABORTED", config);
+    return { data: { id: 2 }, status: 201, statusText: "OK", headers: {}, config };
+  };
+  const body = { display_name: "仅用于测试的客户资料" };
+  await expect(api.post("/customers", body, { adapter })).rejects.toThrow("timeout");
+  expect(JSON.stringify(localStorage)).not.toContain(body.display_name);
+  await api.post("/customers", body, { adapter });
+  await api.post("/customers", body, { adapter });
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
+it("服务端明确事务已回滚时只按原键重试一次", async () => {
+  const keys: unknown[] = [];
+  const adapter: AxiosAdapter = async config => {
+    keys.push(config.headers.get("Idempotency-Key"));
+    throw new axios.AxiosError("冲突", "ERR_BAD_REQUEST", config, undefined,
+      { status: 409, statusText: "", headers: {}, data: { code: "TRANSACTION_ROLLED_BACK" }, config });
+  };
+  await expect(api.post("/transfers", { amount: "11" }, { adapter, headers: { "Idempotency-Key": "same" } })).rejects.toThrow();
+  expect(keys).toEqual(["same", "same"]);
+});
+
+
+it("导入未收到回执后重开同一预检复用请求键，新预检使用新键", async () => {
+  const keys: unknown[] = [];
+  const adapter: AxiosAdapter = async config => {
+    keys.push(config.headers.get("Idempotency-Key"));
+    if (keys.length === 1) throw new axios.AxiosError("timeout", "ECONNABORTED", config);
+    return { data: { batch_id: 7 }, status: 200, statusText: "OK", headers: {}, config };
+  };
+  const submit = (key: string, revision: string) => {
+    const data = new FormData();
+    data.append("file", new File(["订单隐私内容"], "订单隐私文件名.csv"));
+    data.append("expected_revision", revision);
+    return api.post("/order-imports/execute", data, { adapter, headers: { "Idempotency-Key": key } });
+  };
+  await expect(submit("original", "first")).rejects.toThrow("timeout");
+  expect(JSON.stringify(localStorage)).not.toContain("订单隐私");
+  await submit("reopened", "first");
+  await submit("new", "second");
+  expect(keys).toEqual(["original", "original", "new"]);
+});
+
+it("新增订单动作重试沿用原键，普通编辑不自动添加请求键", async () => {
+  const original = api.defaults.adapter;
+  const keys: unknown[] = [];
+  api.defaults.adapter = async config => {
+    keys.push(config.headers.get("Idempotency-Key"));
+    if (keys.length === 1) throw new axios.AxiosError("timeout", "ECONNABORTED", config);
+    return { data: { ok: true }, status: 200, statusText: "OK", headers: {}, config };
+  };
+  try {
+    const form = { profile: {}, expected_profile: {}, events: [] };
+    const append = () => ordersApi.updateExecution(8, { ...form, new_events: [
+      { operation_type: "IMAGE", occurred_at: "2026-12-01T10:00:00" },
+    ] });
+    await expect(append()).rejects.toThrow("timeout");
+    await append();
+    await ordersApi.updateExecution(8, form);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).toBeUndefined();
+  } finally {
+    api.defaults.adapter = original;
+  }
+});
+
+it("微信分析断连后沿用原键，服务端明确记录失败后只允许人工发起新一轮", async () => {
+  const keys: unknown[] = [];
+  const adapter: AxiosAdapter = async config => {
+    keys.push(config.headers.get("Idempotency-Key"));
+    if (keys.length === 1) throw new axios.AxiosError("timeout", "ECONNABORTED", config);
+    if (keys.length === 2) throw new axios.AxiosError("分析失败", "ERR_BAD_RESPONSE", config, undefined,
+      { status: 502, statusText: "", headers: {}, data: {
+        code: "WECHAT_ANALYSIS_FAILED", message: "分析失败，请检查模型配置后重试", details: { analysis_id: 3 },
+      }, config });
+    return { data: { id: 4 }, status: 201, statusText: "OK", headers: {}, config };
+  };
+  const run = () => api.post("/wechat/conversations/27/analyses", { message_ids: [11] }, { adapter });
+  await expect(run()).rejects.toThrow("timeout");
+  const failure = await run().catch(normalizeError);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  await run();
+  expect(keys[2]).not.toBe(keys[0]);
+  expect(failure).toMatchObject({ code: "WECHAT_ANALYSIS_FAILED" });
 });

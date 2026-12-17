@@ -1,3 +1,5 @@
+import { Form, Input } from "antd";
+import userEvent from "@testing-library/user-event";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
@@ -78,4 +80,20 @@ describe("BusinessRegistrationModal", () => {
       media.mockRestore();
     }
   });
+});
+
+it("登记弹窗关闭前保护手动填写的内容，继续编辑保留输入，明确放弃才退出", async () => {
+  const user = userEvent.setup();
+  const cancel = vi.fn();
+  renderLight(<BusinessRegistrationModal open title="编辑登记" onCancel={cancel} cancelText="取消">
+    <Form.Item label="登记名称" name="name"><Input /></Form.Item>
+  </BusinessRegistrationModal>);
+  await user.type(screen.getByLabelText("登记名称"), "订单");
+  await user.keyboard("{Escape}");
+  expect(cancel).not.toHaveBeenCalled();
+  await user.click(await screen.findByRole("button", { name: "继续编辑" }));
+  expect(screen.getByLabelText("登记名称")).toHaveValue("订单");
+  await user.click(screen.getByRole("button", { name: "取消" }));
+  await user.click(await screen.findByRole("button", { name: "放弃修改" }));
+  expect(cancel).toHaveBeenCalledTimes(1);
 });

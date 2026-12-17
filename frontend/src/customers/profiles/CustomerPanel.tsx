@@ -44,7 +44,8 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     error || summaryError ? "不可用" : summaryLoading || waitingForPeriod ? null : value ?? null;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
-  const h5Columns = visibleFieldKeys(arrangeColumns(columns));
+  const visible = arrangeColumns(columns);
+  const h5Columns = mobile ? visibleFieldKeys(visible) : null;
   const activeFilterCount = [createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length;
   const emptyText = <CustomerListEmpty subject="客户" unavailable={Boolean(error) || rows === null}
     filtered={Boolean(keyword.trim() || activeFilterCount)}
@@ -132,7 +133,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         }
         stats={stats}
       >
-        {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
+        {h5Columns ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
           status={h5Columns.has("status") ? row => <StatusTag status={row.status} optionSet="CUSTOMER_STATUS" /> : undefined}
           profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={tableLoading} emptyText={emptyText}
@@ -141,8 +142,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           onOpen={(row) => openH5(partyDetailPath("customer", row.id, true))} /> : (
         <DataTable<Customer>
           loadFailed={Boolean(error)}
-          h5Summary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}
-          columns={arrangeColumns(columns)}
+          columns={visible}
           rows={error ? [] : rows ?? []}
           loading={tableLoading}
           showHeaderWhileLoading

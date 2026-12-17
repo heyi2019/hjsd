@@ -121,9 +121,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     } : undefined}
   />;
   const visible = arrangeColumns(columns);
-  const h5Columns = visibleFieldKeys(visible);
+  const visibleKeys = visibleFieldKeys(visible);
   const desktopColumns: typeof columns = [];
-  for (const column of visible) {
+  for (const column of mobile ? [] : visible) {
     const key = columnKey(column);
     if (key === "actions" && !canActOnLead) continue;
     desktopColumns.push(column);
@@ -163,9 +163,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
-      {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
-        number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}
-        status={h5Columns.has("status") ? leadStatus : undefined} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
+      {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
+        number={(row) => visibleKeys.has("lead_no") ? row.lead_no : ""}
+        status={visibleKeys.has("status") ? leadStatus : undefined} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
         emptyText={emptyText} page={page} pageSize={pageSize} total={error ? 0 : total}
         onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
@@ -178,7 +178,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         pageSize={pageSize}
         total={error ? 0 : total}
         controlledPaging
-        expandable={h5Columns.has("lead_no") ? {
+        expandable={visibleKeys.has("lead_no") ? {
           rowExpandable: row => Boolean(row.lead_no),
           expandedRowRender: row => <Descriptions size="small" colon={false} items={[
             { key: "lead_no", label: "需求编号", children: <CopyableValue inline label="需求编号" value={row.lead_no} /> },

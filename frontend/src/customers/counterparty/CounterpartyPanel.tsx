@@ -128,11 +128,12 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
     } : undefined}
   />;
   const visible = arrangeColumns(columns);
-  const h5Columns = visibleFieldKeys(visible);
+  const visibleKeys = visibleFieldKeys(visible);
+  const combineIdentity = visibleKeys.has("counterparty_no") && visibleKeys.has("display_name");
   const desktopColumns: typeof columns = [];
-  for (const column of visible) {
+  for (const column of mobile ? [] : visible) {
     const key = columnKey(column);
-    if (h5Columns.has("counterparty_no") && h5Columns.has("display_name")) {
+    if (combineIdentity) {
       if (key === "display_name") continue;
       if (key === "counterparty_no") {
         desktopColumns.push({ ...column, title: "合作方", render: (_, row) => (
@@ -146,11 +147,11 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         continue;
       }
     }
-    desktopColumns.push(column);
-    if (key === "status") desktopColumns.splice(desktopColumns.length - 1, 0, {
+    if (key === "status") desktopColumns.push({
       title: "累计利润", key: "list_profit", align: "right", fixed: column.fixed,
       render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />,
     });
+    desktopColumns.push(column);
   }
   return (
     <>
@@ -188,8 +189,8 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           </>
         }
       >
-        {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "合作方详情"} number={(row) => h5Columns.has("counterparty_no") ? row.counterparty_no : ""}
-          status={h5Columns.has("status") ? row => <StatusTag status={row.status} optionSet="COUNTERPARTY_STATUS" /> : undefined}
+        {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => visibleKeys.has("display_name") ? row.display_name : "合作方详情"} number={(row) => visibleKeys.has("counterparty_no") ? row.counterparty_no : ""}
+          status={visibleKeys.has("status") ? row => <StatusTag status={row.status} optionSet="COUNTERPARTY_STATUS" /> : undefined}
           profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={loading || (rows === null && !error)} emptyText={emptyText}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}

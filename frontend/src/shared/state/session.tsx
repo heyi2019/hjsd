@@ -142,6 +142,12 @@ function accessKey(username: string, role: string, scope: string, teams: number[
   return JSON.stringify([username, role, scope, [...teams].sort(), [...(permissions ?? ROLE_PERMISSIONS[role] ?? [])].sort()]);
 }
 
+// 轮询返回的是新数组。内容和顺序未变时保留引用，避免通知所有会话消费者。
+function retainList<T extends string | number>(previous: T[], next: T[]) {
+  return previous.length === next.length && previous.every((item, index) => item === next[index])
+    ? previous : next;
+}
+
 export function SessionProvider({
   children,
   syncDevUser = true,
@@ -165,7 +171,10 @@ export function SessionProvider({
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [accessRevision, setAccessRevision] = useState(0);
-  const currentAccess = accessKey(username, role, ownerScope, teamIds, serverPermissions);
+  const currentAccess = useMemo(
+    () => accessKey(username, role, ownerScope, teamIds, serverPermissions),
+    [username, role, ownerScope, teamIds, serverPermissions],
+  );
   const sessionGeneration = useRef(0);
   const userRefreshVersion = useRef(0);
   const syncDevProfile = import.meta.env.DEV && syncDevUser && authenticated;
@@ -265,11 +274,12 @@ export function SessionProvider({
         }
         setRole(nextRole);
         setRoleName(current.role_name ?? null);
-        setServerPermissions(current.permissions ?? null);
+        const permissions = current.permissions ?? null;
+        setServerPermissions(previous => previous && permissions ? retainList(previous, permissions) : permissions);
         setUsername(current.username);
         setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);
-        setTeamIds(current.team_ids ?? []);
+        setTeamIds(previous => retainList(previous, current.team_ids ?? []));
         setOwnerScope(nextScope);
         setMustChangePassword(Boolean(current.must_change_password));
       } catch (error) {

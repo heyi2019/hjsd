@@ -79,6 +79,25 @@ class ActiveConsignmentOut(BaseModel):
     listed_at: datetime
 
 
+class ActionListingEventOut(BaseModel):
+    id: int
+    operator: str
+
+
+class ActionOrderOut(BaseModel):
+    order_id: int
+    order_no: str
+    order_type: str
+    status: str
+    active_consignments: list[ActiveConsignmentOut] = Field(default_factory=list)
+    events: list[ActionListingEventOut] = Field(default_factory=list)
+
+
+class OrderExecutionActionOut(BaseModel):
+    account: AccountOut | None = None
+    orders: list[ActionOrderOut]
+
+
 class AccountExecutionOrderOut(BaseModel):
     order_id: int
     order_no: str

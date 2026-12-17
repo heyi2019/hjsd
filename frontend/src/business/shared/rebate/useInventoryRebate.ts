@@ -23,7 +23,7 @@ const REBATE_KIND_LABEL: Record<RebateKind, string> = {
   SELL: "卖号返点（对应售出）",
 };
 
-type SourceOrder = AccountExecutionDetail["orders"][number];
+type SourceOrder = Pick<AccountExecutionDetail["orders"][number], "order_id" | "status" | "order_type">;
 
 function rebateKinds(order: SourceOrder | undefined): RebateKind[] {
   if (!order || !["ACTIVE", "INSTALLMENT", "COMPLETED"].includes(order.status)) return [];
@@ -86,7 +86,7 @@ export function useInventoryRebate(props: InventoryRebateProps) {
     }
     const request = detailsRequest.start();
     setLoading(true);
-    void ordersApi.executionDetail(sourceOrderId)
+    void ordersApi.executionDetail(sourceOrderId, { action: "rebate" })
       .then(async (value) => {
         if (!detailsRequest.isCurrent(request)) return;
         const items = await rebatesApi.list({ source_order_id: sourceOrderId });

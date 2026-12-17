@@ -1,4 +1,6 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useFilterPagination } from "../../shared/hooks/useFilterPagination";
+import { usePageCorrection } from "../../shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AnalysisLabel } from "@h5/operations/reports/H5AnalysisLabel";
 import type { ColumnsType } from "antd/es/table";
@@ -39,8 +41,20 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
   const mobile = useH5Viewport();
   const { can } = useSession();
   const { params, picker } = range;
-  const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, params),
-    [dimension, params.from, params.to], Array.isArray);
+  const resetKey = JSON.stringify([dimension, params]);
+  const { page, pageSize, onPageChange } = useFilterPagination(resetKey, 20);
+  const offset = (page - 1) * pageSize;
+  const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
+    [dimension, params.from, params.to, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
+  const paged = !Array.isArray(data);
+  const rows = Array.isArray(data) ? data : data?.items;
+  const resultTotal = Array.isArray(data) ? data.length : data?.total;
+  const [lastTotal, setLastTotal] = useState<{ key: string; count: number }>();
+  useEffect(() => {
+    if (resultTotal !== undefined) setLastTotal({ key: resetKey, count: resultTotal });
+  }, [resetKey, resultTotal]);
+  const total = resultTotal ?? (lastTotal?.key === resetKey ? lastTotal.count : undefined);
+  const correcting = usePageCorrection(page, pageSize, paged ? resultTotal : undefined, next => onPageChange(next, pageSize), { includeMobile: true });
   const { gameLabel, channelLabel } = useGameReferences();
   const [title, heading, help, metrics] = descriptions[dimension];
   const { arrange } = useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`, !mobile);
@@ -57,7 +71,7 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
       tone={key === "profit" ? "auto" : "plain"}
       strong={key === "profit" || (inventory && key === "cost")} />,
   });
-  const ranks = useMemo(() => dimension === "ranking" ? new Map(data?.map((row, index) => [row.key, index + 1])) : null, [dimension, data]);
+  const ranks = useMemo(() => dimension === "ranking" ? new Map(rows?.map((row, index) => [row.key, (paged ? offset : 0) + index + 1])) : null, [dimension, rows, paged, offset]);
   const numericAlign = mobile ? undefined : "right";
   const columns: ColumnsType<AnalysisRow> = [
     { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => mobile
@@ -77,14 +91,14 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
     }
   }
   return <ListPanelCard desktopLayout="report" title={title} help={mobile ? undefined : help}
-    titleExtra={!mobile && data && <span className="desk-count">共 {data.length} {dimension === "ranking" ? "人" : "项"}</span>}
+    titleExtra={!mobile && data && <span className="desk-count">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
     periodControl={picker} primaryControl={mobile ? <HelpHint label={title}>{help}</HelpHint> : undefined}
     exportAction={can("report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
-    <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={data ?? []} rowKey="key" loading={loading}
-      h5Summary={columns.map(col => String(col.key))} resetKey={JSON.stringify([dimension, params])}
-      pageSize={20}
-      pagination={(data?.length ?? 0) > 20 ? undefined : false}
+    <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
+      h5Summary={columns.map(col => String(col.key))} resetKey={resetKey}
+      {...(paged ? { controlledPaging: true as const, page, total: total ?? 0, pageSize, onPageChange } : { controlledPaging: false as const, pageSize })}
+      pagination={(total ?? 0) > 20 ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
   </ListPanelCard>;
 }

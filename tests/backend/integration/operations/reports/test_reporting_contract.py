@@ -228,6 +228,21 @@ class TestReportsApiDateParams:
         funds = seeded_client.get("/api/reports/daily-funds", headers=finance_headers)
         assert funds.status_code == 404
 
+    def test_analysis_page_matches_the_full_ranking_order(self, seeded_client, seeded_db, headers):
+        for uid, amount in ((1, "150"), (2, "100")):
+            order = create_order(seeded_db, order_type="HS", owner_id=uid, trade_date=D, actor="pytest")
+            post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("20"), occurred_on=D, actor="pytest")
+            post_event(seeded_db, order.id, event_type="SELL", amount=Decimal(amount), occurred_on=D, actor="pytest")
+        url = "/api/reports/analysis"
+        params = {"dimension": "ranking", "from": D.isoformat(), "to": D.isoformat()}
+        whole = seeded_client.get(url, params=params, headers=headers)
+        page = seeded_client.get(url, params={**params, "limit": 1, "offset": 1}, headers=headers)
+        assert page.status_code == 200, page.text
+        assert whole.status_code == 200, whole.text
+        assert len(whole.json()) >= 2
+        assert page.json()["items"] == whole.json()[1:2]
+        assert page.json()["total"] == len(whole.json())
+
     @pytest.mark.parametrize(("path", "first_column"), [
         ("/api/reports/order-profit/export.csv", "行类型"),
         ("/api/reports/analysis/customer/export.csv", "购买频次"),

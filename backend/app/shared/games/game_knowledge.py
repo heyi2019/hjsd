@@ -43,7 +43,7 @@ def industry_terms(details: dict[int, dict], game_id: int | None) -> list[dict]:
             and (game_id is None or item["game_id"] == game_id)]
 
 
-def image_ids(db: Session, game_id: int | None) -> dict[int, list[int]]:
+def image_ids(db: Session, game_id: int | None, entry_ids: list[int] | None = None) -> dict[int, list[int]]:
     stmt = (
         select(Entry.id, Attachment.id)
         .join(Attachment, Attachment.entity_id == cast(Entry.id, String))
@@ -52,6 +52,8 @@ def image_ids(db: Session, game_id: int | None) -> dict[int, list[int]]:
     )
     if game_id is not None:
         stmt = stmt.where(Entry.game_id == game_id)
+    if entry_ids is not None:
+        stmt = stmt.where(Entry.id.in_(entry_ids))
     result = defaultdict(list)
     for entry_id, attachment_id in db.execute(stmt):
         result[entry_id].append(attachment_id)

@@ -14,6 +14,19 @@ from ..timestamps import business_timestamp
 from .execution_schemas import AccountExecutionOrderOut
 
 
+def active_consignment_outputs(events, status: str) -> list[dict]:
+    if status == "CANCELLED":
+        return []
+    by_id = {event.id: event for event in events}
+    return [{
+        "event_id": event_id,
+        "platform": platform,
+        "platform_label": ((by_id[event_id].form_extra or {}).get("consignment_platform_labels") or {}).get(platform),
+        "price": (by_id[event_id].form_extra or {}).get("consignment_price"),
+        "listed_at": by_id[event_id].occurred_at,
+    } for event_id, platform in sorted(active_listings_from_events(events))]
+
+
 def build_order_outputs(
     orders: list[Any],
     *,
@@ -29,8 +42,6 @@ def build_order_outputs(
     for order in orders:
         events = events_by_order.get(order.id, [])
         sale = latest_sale_event(order.order_type, events)
-        events_by_id = {event.id: event for event in events}
-        active = active_listings_from_events(events) if order.status != "CANCELLED" else set()
         extra_values = order_extra_values.get(order.id, {})
         outputs.append(
             AccountExecutionOrderOut(
@@ -54,13 +65,7 @@ def build_order_outputs(
                 rebates=rebates_by_order.get(order.id, []),
                 events=events,
                 latest_sale_event_id=sale.id if sale else None,
-                active_consignments=[{
-                    "event_id": event_id,
-                    "platform": platform,
-                    "platform_label": ((events_by_id[event_id].form_extra or {}).get("consignment_platform_labels") or {}).get(platform),
-                    "price": (events_by_id[event_id].form_extra or {}).get("consignment_price"),
-                    "listed_at": events_by_id[event_id].occurred_at,
-                } for event_id, platform in sorted(active)],
+                active_consignments=active_consignment_outputs(events, order.status),
                 operator="、".join((operator_names_by_order or {}).get(order.id, [])) or "-",
                 operator_user_ids=(
                     list(extra_values["business_responsible_ids"])

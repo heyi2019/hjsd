@@ -106,8 +106,14 @@ def delete_game_type(
     return Response(status_code=204)
 
 
-@router.get("/game-types/{game_type_id}/catalog", response_model=list[game_catalog.CatalogEntryOut])
-def game_catalog_list(game_type_id: int, db: Session = Depends(get_db), _user: CurrentUser = manage_game_types):
+@router.get("/game-types/{game_type_id}/catalog", response_model=list[game_catalog.CatalogEntryOut] | game_catalog.CatalogPageOut)
+def game_catalog_list(
+    game_type_id: int, kind: game_catalog.Kind | None = None, limit: int = Query(default=12, ge=1, le=100),
+    offset: int = Query(default=0, ge=0), keyword: str = Query(default="", max_length=200),
+    db: Session = Depends(get_db), _user: CurrentUser = manage_game_types,
+):
+    if kind is not None:
+        return game_catalog.catalog_page(db, game_type_id, kind, limit, offset, keyword)
     return game_catalog.list_entries(db, game_type_id)
 
 

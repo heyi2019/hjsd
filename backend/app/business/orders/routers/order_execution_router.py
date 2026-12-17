@@ -20,8 +20,8 @@ from app.settings.auth.session import (
 from app.shared.orders.order_access import get_order as orders_get_order
 from app.business.orders.editing.editor import edit_execution_detail
 from app.business.orders.editing.schemas import ExecutionEditRequest
-from app.business.shared.order_detail.view.execution import load_order_execution_detail
-from app.business.shared.order_detail.view.execution_schemas import AccountExecutionDetailOut
+from app.business.shared.order_detail.view.execution import load_order_execution_action, load_order_execution_detail
+from app.business.shared.order_detail.view.execution_schemas import AccountExecutionDetailOut, OrderExecutionActionOut
 from app.business.shared.order_detail.view.image_previews import account_image_versions, image_version, preview_account_images
 from app.business.inventory.profile import get_account
 
@@ -32,14 +32,17 @@ router = APIRouter(tags=["ORD-01/02 订单与事件"])
 read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
 edit_order_detail = require_permissions(PERM_ORDER_UPDATE)
 
-@router.get("/orders/{order_id}/execution-detail", response_model=AccountExecutionDetailOut)
+@router.get("/orders/{order_id}/execution-detail", response_model=AccountExecutionDetailOut | OrderExecutionActionOut)
 def order_execution_detail(
     order_id: int,
     image_previews: bool = Query(default=False),
+    action: Literal["rebate", "offsale"] | None = Query(default=None),
     db: Session = Depends(get_db),
     user: CurrentUser = read_orders,
-) -> AccountExecutionDetailOut:
-    """查询一个订单及其强绑定账号的执行详情。"""
+) -> AccountExecutionDetailOut | OrderExecutionActionOut:
+    """查询一个订单及其强绑定账号的执行详情，动作入口可请求最小数据。"""
+    if action is not None:
+        return load_order_execution_action(db, order_id, user, consignment=action == "offsale")
     detail = load_order_execution_detail(db, order_id, user)
     if image_previews:
         return detail.model_copy(update={

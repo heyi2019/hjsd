@@ -32,6 +32,11 @@ def test_detail_normalizes_mixed_operation_timestamps_before_sorting(seeded_clie
     event = next(item for item in body["orders"][0]["events"] if item["id"] == first.id)
     assert event["occurred_at"] == "2026-10-01T10:00:00"
     assert event["form_extra"]["listed_at"] == "2026-10-01T10:00:00"
+    light = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers, params={"action": "offsale"})
+    assert light.status_code == 200, light.text
+    assert "detail_view" not in light.json()
+    assert light.json()["orders"][0]["active_consignments"] == body["orders"][0]["active_consignments"]
+    assert light.json()["orders"][0]["events"][0]["operator"] == event["operator"]
 
 
 @pytest.mark.parametrize(("kind", "key"), [

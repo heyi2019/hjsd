@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
@@ -28,8 +28,11 @@ from ._common import (
 )
 
 
-def get_account(session: Session, account_id: int, user: CurrentUser | None = None) -> Account:
-    account = session.get(Account, account_id)
+def get_account(session: Session, account_id: int, user: CurrentUser | None = None, *, include_images: bool = True) -> Account:
+    options = () if include_images else (
+        defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),
+    )
+    account = session.get(Account, account_id, options=options) if options else session.get(Account, account_id)
     if account is None or (user is not None and not account_is_visible(session, account, user)):
         raise NotFound(f"账号 {account_id} 不存在", details={"account_id": account_id})
     return account

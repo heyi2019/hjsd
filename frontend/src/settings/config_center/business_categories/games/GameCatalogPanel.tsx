@@ -1,6 +1,9 @@
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
+import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
+import { assertPageResponse, isValidFacetCounts } from "@/shared/lib/pageResponse";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
 import { SearchField } from "@/shared/ui/SearchInput";
@@ -15,7 +18,7 @@ import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { Checkbox, Drawer, Dropdown, Input, type InputRef, Space, Tabs, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
+import { gameCatalogApi, type CatalogEntry, type CatalogKind, type CatalogPage } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { DataTable, ErrorBanner, FormField, HelpHint, PermissionButton, Select, StatusTag } from "../../../../shared/ui";
@@ -30,10 +33,13 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [priority, setPriority] = useState<CatalogEntry>();
   const [imageEntry, setImageEntry] = useState<number>();
   const session = useRequestSession(game.id);
+  const listSession = useRequestSession(game.id);
   const [suggest, setSuggest] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<CatalogEntry[]>([]);
   const [kind, setKind] = useState<CatalogKind>("hero");
+  const [pageInfo, setPageInfo] = useState<Pick<CatalogPage, "counts" | "heroes" | "total">>();
+  const legacyLoad = useRef<{ game: number; refresh: number }>();
   const [adding, setAdding] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [editing, setEditing] = useState<CatalogEntry>();
@@ -45,6 +51,14 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [heroQuery, setHeroQuery] = useState("");
   const [hero, setHero] = useState<number>();
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 180);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const { arrange, view: listView } = useListViewColumns("GAME_CATALOG", !mobile);
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([game.id, kind, debouncedQuery]), mobile ? 12 : listView?.page_size ?? 12);
+  const correcting = usePageCorrection(page, pageSize, pageInfo?.total, next => onPageChange(next, pageSize), { includeMobile: true });
   const [error, setError] = useState<NormalizedError | null>(null);
   const [loadError, setLoadError] = useState<NormalizedError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,18 +77,34 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     saving || loading, detail);
 
   useEffect(() => {
-    const token = session.start();
-    gameCatalogApi.list(game.id).then(data => {
-      if (!session.isCurrent(token)) return;
+    if (legacyLoad.current?.game === game.id && legacyLoad.current.refresh === refresh) return;
+    if (query.trim().toLowerCase() !== debouncedQuery) return;
+    const { token, signal } = listSession.startRead();
+    setLoading(true);
+    gameCatalogApi.list(game.id, { kind, limit: pageSize, offset: (page - 1) * pageSize,
+      ...(debouncedQuery ? { keyword: debouncedQuery } : {}),
+    }, signal).then(data => {
+      if (!listSession.isCurrent(token)) return;
+      if (Array.isArray(data)) {
+        legacyLoad.current = { game: game.id, refresh };
+        setPageInfo(undefined);
+        setRows(data);
+      } else {
+        assertPageResponse(data, "游戏资料分页数据不完整");
+        if (!Array.isArray(data.heroes) || !isValidFacetCounts(data.total, data.counts)) {
+          throw new Error("游戏资料分页数据不完整");
+        }
+        setPageInfo({ counts: data.counts, heroes: data.heroes, total: data.total });
+        setRows(data.items);
+      }
       setLoadError(null);
-      setRows(data);
     }).catch(reason => {
-      if (!session.isCurrent(token)) return;
+      if (!listSession.isCurrent(token)) return;
       setLoadError(normalizeError(reason));
     }).finally(() => {
-      if (session.isCurrent(token)) setLoading(false);
+      if (listSession.isCurrent(token)) setLoading(false);
     });
-  }, [game.id, session, refresh]);
+  }, [game.id, listSession, refresh, kind, page, pageSize, query, debouncedQuery]);
 
   function edit(row?: CatalogEntry) {
     setAdding(false);
@@ -107,6 +137,12 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       if (!session.isCurrent(token)) return;
       setRows(old => editing ? old.map(r => r.id === saved.id ? saved : r) : [saved, ...old]);
       edit();
+      if (pageInfo) {
+        listSession.invalidate();
+        if (!editing && !query.trim()) onPageChange(Math.ceil((pageInfo.total + 1) / pageSize), pageSize);
+        setLoading(true);
+        setRefresh(n => n + 1);
+      }
     } catch (reason) {
       if (session.isCurrent(token)) setError(normalizeError(reason));
     } finally {
@@ -123,14 +159,14 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       const group = groups.get(row.kind);
       if (group) group.push(row);
       else groups.set(row.kind, [row]);
-      if (row.kind === "hero") {
-        heroes.set(row.id, row.name);
-        if (row.is_active === false) inactiveHeroes.add(row.id);
-      }
+    }
+    for (const row of pageInfo?.heroes ?? groups.get("hero") ?? []) {
+      heroes.set(row.id, row.name);
+      if (row.is_active === false) inactiveHeroes.add(row.id);
     }
     const heroOptions = Array.from(heroes, ([value, label]) => ({ value, label }));
     return { heroes, inactiveHeroes, heroOptions, groups };
-  }, [rows]);
+  }, [rows, pageInfo]);
   const fullName = (row: CatalogEntry) => row.hero_id ? heroes.get(row.hero_id) + "·" + row.name : row.name;
   const imageRow = imageEntry == null ? undefined : rows.find(r => r.id === imageEntry);
   const entries = groups.get(kind);
@@ -138,11 +174,11 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const searching = Boolean(keyword);
   // 仅在搜索时整理当前页签，保留字段边界，避免名称与别名拼接后误匹配。
   const searchFields = useMemo(() => {
-    if (!searching || !entries) return null;
+    if (pageInfo || !searching || !entries) return null;
     return entries.map(row =>
       [row.name, ...row.aliases, row.rarity, row.value_grade, heroes.get(row.hero_id ?? 0)]
         .map(value => value?.toLowerCase()));
-  }, [entries, heroes, searching]);
+  }, [entries, heroes, searching, pageInfo]);
   const filtered = useMemo(() => {
     if (!entries || !searchFields) return entries ?? [];
     return entries.filter((_, index) => searchFields[index].some(value => value?.includes(keyword)));
@@ -150,7 +186,6 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
-  const { arrange, view: listView } = useListViewColumns("GAME_CATALOG", !mobile);
   const editorOpen = adding || drafting;
   useEffect(() => {
     if (mobile && editorOpen && !suggest) editor.current?.scrollIntoView?.({ block: "nearest" });
@@ -269,7 +304,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       </div>
       <Tabs tabBarGutter={mobile ? 12 : undefined} activeKey={kind} onChange={k => { setKind(k as CatalogKind); setQuery(""); edit(); }}
         items={Object.entries(labels).map(([key, label]) => ({
-          key, disabled: saving, label: label + (mobile ? "(" : " (") + (groups.get(key)?.length ?? 0) + ")",
+          key, disabled: saving, label: label + (mobile ? "(" : " (") + (pageInfo?.counts[key as CatalogKind] ?? groups.get(key)?.length ?? 0) + ")",
         }))} />
       <ErrorBanner error={loadError} retrying={loading} onRetry={saving ? undefined : () => {
         setLoading(true);
@@ -305,7 +340,9 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         <div className="game-record-editor__actions">{enabled}<Space wrap>{actions}</Space></div>
       </div>}
       {!mobile && search}
-      {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} pageSize={listView?.page_size ?? 12} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
+      {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading || correcting} rows={filtered}
+        {...(pageInfo ? { controlledPaging: true as const, page, total: pageInfo.total, pageSize, onPageChange } : { controlledPaging: false as const, pageSize })}
+        pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
         resetKey={JSON.stringify([kind, query])}
         emptyText={query.trim() && !error ? <FilteredListEmpty
           subject="资料" shortHint compact={mobile} clearLabel={mobile ? "清空搜索" : "清空筛选"} focusTarget={searchRef} onClear={() => setQuery("")} /> : "暂无" + labels[kind] + "资料"}

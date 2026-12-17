@@ -2,11 +2,11 @@
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, Validation
-from app.core.schemas import RequestModel
+from app.core.schemas import PageOut, RequestModel
 from app.domain.foundation import GameCatalogEntry as Entry
 from app.shared.audit import record_audit
 from app.shared.options.fixed_option_codes import GAME_KNOWLEDGE_CODE
@@ -44,6 +44,17 @@ class CatalogEntryOut(BaseModel):
     reference_images: list[int]
 
 
+class CatalogHeroOut(BaseModel):
+    id: int
+    name: str
+    is_active: bool
+
+
+class CatalogPageOut(PageOut[CatalogEntryOut]):
+    counts: dict[str, int]
+    heroes: list[CatalogHeroOut]
+
+
 def snapshot(row: Entry, details: dict, images: list[int]) -> dict:
     base = {key: getattr(row, key) for key in ("id", "game_id", "kind", "name", "hero_id", "aliases", "revision")}
     return dict(base, rarity=details.get("rarity", ""), value_grade=details.get("value_grade", ""),
@@ -56,6 +67,41 @@ def list_entries(db: Session, game_id: int) -> list[dict]:
     rows = db.scalars(select(Entry).where(Entry.game_id == game_id).order_by(Entry.id))
     records = [snapshot(row, details.get(row.id, {}), images.get(row.id, [])) for row in rows]
     return records + industry_terms(details, game_id)
+
+
+def catalog_page(db: Session, game_id: int, kind: Kind, limit: int, offset: int, keyword: str) -> dict:
+    _get_game_type_or_404(db, game_id)
+    details = attributes(db)
+    terms = industry_terms(details, game_id)
+    game_rows = Entry.game_id == game_id
+    counts = dict(db.execute(select(Entry.kind, func.count()).where(game_rows).group_by(Entry.kind)).all())
+    counts["term"] = len(terms)
+    heroes = [{"id": row.id, "name": row.name, "is_active": details.get(row.id, {}).get("is_active", True)}
+              for row in db.execute(select(Entry.id, Entry.name).where(game_rows, Entry.kind == "hero").order_by(Entry.id))]
+    names = {hero["id"]: hero["name"] for hero in heroes}
+    needle = keyword.strip().lower()
+    if kind == "term":
+        matched = [row for row in terms if not needle or any(needle in text.lower() for text in [row["name"], *row["aliases"]])]
+        items, total = matched[offset:offset + limit], len(matched)
+    else:
+        stmt = select(Entry).where(game_rows, Entry.kind == kind).order_by(Entry.id)
+        if needle:
+            selected = []
+            total = 0
+            for row in db.scalars(stmt.execution_options(yield_per=200)):
+                attrs = details.get(row.id, {})
+                fields = (row.name, *(row.aliases or []), attrs.get("rarity"), attrs.get("value_grade"), names.get(row.hero_id))
+                if not any(isinstance(text, str) and needle in text.lower() for text in fields):
+                    continue
+                if offset <= total < offset + limit:
+                    selected.append(row)
+                total += 1
+        else:
+            selected = list(db.scalars(stmt.offset(offset).limit(limit)))
+            total = counts.get(kind, 0)
+        images = image_ids(db, game_id, [row.id for row in selected]) if selected else {}
+        items = [snapshot(row, details.get(row.id, {}), images.get(row.id, [])) for row in selected]
+    return dict(items=items, total=total, offset=offset, limit=limit, counts=counts, heroes=heroes)
 
 
 def _save_term(db: Session, game_id: int, draft: CatalogDraft, name: str, aliases: list[str], actor: str) -> dict:

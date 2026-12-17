@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.schemas import PageOut
 from app.core.errors import NotFound, PermissionDenied
 from app.shared.audit import record_audit
 from app.core.security import (
@@ -147,15 +148,20 @@ def data_center(
     return data_center_summary(db, from_date=from_date, to_date=to_date, user=user)
 
 
-@router.get("/reports/analysis", response_model=list[AnalysisRow])
+@router.get("/reports/analysis", response_model=list[AnalysisRow] | PageOut[AnalysisRow])
 def analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ):
-    return analysis_report(db, dimension, from_date, to_date, user)
+    rows = analysis_report(db, dimension, from_date, to_date, user)
+    if limit is None:
+        return rows
+    return PageOut[AnalysisRow](items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
 
 
 @router.get("/reports/order-profit", response_model=OrderProfitOut)

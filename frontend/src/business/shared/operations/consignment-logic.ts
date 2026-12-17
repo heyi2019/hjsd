@@ -21,7 +21,10 @@ export function availableConsignmentPlatforms<T extends { value: string }>(optio
 }
 
 /** 展示服务端返回的当前上架记录，未加载到状态时不推测。 */
-export function activeConsignmentListings(order: AccountExecutionOrder): ConsignmentListing[] {
+type ListingOrder = Pick<AccountExecutionOrder, "order_id" | "order_no" | "active_consignments">
+  & { events: Pick<AccountExecutionOrder["events"][number], "id" | "operator">[] };
+
+export function activeConsignmentListings(order: ListingOrder): ConsignmentListing[] {
   return listingsFor(order, false);
 }
 
@@ -29,8 +32,8 @@ export function editableConsignmentListings(order: AccountExecutionOrder) {
   return listingsFor(order, true);
 }
 
-function listingsFor(order: AccountExecutionOrder, includeEvent: boolean) {
-  const events = order.active_consignments.length > 1 ? new Map<number, AccountExecutionOrder["events"][number]>() : null;
+function listingsFor<Event extends ListingOrder["events"][number]>(order: Omit<ListingOrder, "events"> & { events: Event[] }, includeEvent: boolean) {
+  const events = order.active_consignments.length > 1 ? new Map<number, Event>() : null;
   if (events) {
     for (const event of order.events) {
       if (!events.has(event.id)) events.set(event.id, event);
@@ -53,7 +56,7 @@ function listingsFor(order: AccountExecutionOrder, includeEvent: boolean) {
   });
 }
 
-export function consignmentListings(orders: AccountExecutionOrder[]): ConsignmentListing[] {
+export function consignmentListings(orders: ListingOrder[]): ConsignmentListing[] {
   return orders.flatMap(activeConsignmentListings);
 }
 

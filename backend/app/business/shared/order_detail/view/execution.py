@@ -2,27 +2,30 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
+from app.core.errors import NotFound
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
+from app.shared.operator_display import OperatorDisplay
 from app.shared.orders.order_access import get_order
 from app.shared.orders.order_noncash import NoncashTotals
 from app.business.inventory.profile import get_account
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
-from .execution_schemas import AccountAuditOut, AccountExecutionDetailOut
+from .execution_schemas import AccountAuditOut, AccountExecutionDetailOut, ActionOrderOut, OrderExecutionActionOut
 
 from .audit_refs import order_detail_audit_refs
-from .assembler import build_order_outputs
+from .assembler import active_consignment_outputs, build_order_outputs
 from .derived import build_detail_view
-from .events import DetailEventContext, load_event_context
+from .events import DetailEventContext, _event_occurrence, load_event_context
 from .finance import build_finance_summary
 from .relations import DetailRelations, load_relations
 
@@ -43,10 +46,39 @@ def load_order_execution_detail(
     """读取一个订单及其强绑定账号的全部详情数据。"""
     order = get_order(db, order_id, user)
     if order.account_id is None:
-        from app.core.errors import NotFound
         raise NotFound("订单未关联库存账号")
     account = get_account(db, order.account_id, user)
     return assemble_order_execution_detail(db, order, account, user)
+
+
+def load_order_execution_action(db: Session, order_id: int, user: CurrentUser, *, consignment: bool) -> OrderExecutionActionOut:
+    order = get_order(db, order_id, user)
+    if order.account_id is None:
+        raise NotFound("订单未关联库存账号")
+    account = get_account(db, order.account_id, user, include_images=False)
+    action = ActionOrderOut(order_id=order.id, order_no=order.order_no, order_type=order.order_type, status=order.status)
+    if not consignment:
+        return OrderExecutionActionOut(orders=[action])
+
+    events = list(db.scalars(select(OrderEvent).where(
+        OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
+        OrderEvent.event_type == "OPERATE",
+    )))
+    normalized = []
+    for event in events:
+        occurred_at, extra = _event_occurrence(event)
+        normalized.append(SimpleNamespace(id=event.id, event_type=event.event_type, is_posted=True,
+                                          occurred_at=occurred_at, form_extra=extra))
+    listings = active_consignment_outputs(normalized, order.status)
+    active_ids = {row["event_id"] for row in listings}
+    active_events = [event for event in events if event.id in active_ids]
+    labels = OperatorDisplay.load(db, ((event.operator_user_ids, None) for event in active_events))
+    values = action.model_dump()
+    values.update(active_consignments=listings, events=[
+        {"id": event.id, "operator": labels.label(event.operator_user_ids) or "-"} for event in active_events
+    ])
+    account_out = _account_outputs(db, [account], user, loaded_orders=[order], include_images=False)[0]
+    return OrderExecutionActionOut(account=account_out, orders=[ActionOrderOut.model_validate(values)])
 
 
 def assemble_order_execution_detail(

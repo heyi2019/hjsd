@@ -75,6 +75,30 @@ export type SaleCustomerInput = {
   note?: string;
 };
 
+type ExecutionActionOptions = { action: "rebate" | "offsale"; fresh?: boolean };
+type ExecutionDetailOptions = { fresh?: boolean; imagePreviews?: boolean; action?: undefined };
+type ExecutionActionOrder = Pick<AccountExecutionDetail["orders"][number], "order_id" | "order_no" | "order_type" | "status" | "active_consignments">
+  & { events: Pick<AccountExecutionDetail["orders"][number]["events"][number], "id" | "operator">[] };
+type ExecutionActionTarget = { account: AccountExecutionDetail["account"] | null; orders: ExecutionActionOrder[] };
+
+function executionDetail(orderId: number, options: ExecutionActionOptions): Promise<ExecutionActionTarget>;
+function executionDetail(orderId: number, options?: ExecutionDetailOptions): Promise<AccountExecutionDetail>;
+function executionDetail(orderId: number, options?: ExecutionDetailOptions | ExecutionActionOptions) {
+  return api.get<AccountExecutionDetail | ExecutionActionTarget>(`/orders/${orderId}/execution-detail`, options ? {
+    ...(options.fresh ? { refreshCache: true } : {}),
+    params: options.action ? { action: options.action } : "imagePreviews" in options && options.imagePreviews ? { image_previews: true } : undefined,
+  } as CacheAwareRequestConfig : undefined).then((r) => {
+    if (!r.data || !Array.isArray(r.data.orders) || r.data.orders.some((order) =>
+      !order || !Array.isArray(order.active_consignments) || order.active_consignments.some((item) =>
+        !item || !Number.isSafeInteger(item.event_id) || item.event_id <= 0
+        || typeof item.platform !== "string" || !item.platform.trim()
+        || typeof item.listed_at !== "string" || !item.listed_at.trim()))) {
+      throw new Error("上架状态不可用，请重新加载");
+    }
+    return r.data;
+  });
+}
+
 export const ordersApi = {
   stockSale: (orderId: number, payload: {
     amount: string; occurred_on: string; pool_id?: number; operator_user_ids?: number[];
@@ -114,20 +138,7 @@ export const ordersApi = {
     api.post<Order>(`/orders/${orderId}/customer-roles`, { customer_id, role }).then((r) => r.data),
   addCounterpartyRole: (orderId: number, counterparty_id: number) =>
     api.post<Order>(`/orders/${orderId}/counterparty-roles`, { counterparty_id, role: "PEER" }).then((r) => r.data),
-  executionDetail: (orderId: number, options?: { fresh?: boolean; imagePreviews?: boolean }) =>
-    api.get<AccountExecutionDetail>(`/orders/${orderId}/execution-detail`, options ? {
-      ...(options.fresh ? { refreshCache: true } : {}),
-      ...(options.imagePreviews ? { params: { image_previews: true } } : {}),
-    } as CacheAwareRequestConfig : undefined).then((r) => {
-      if (!r.data || !Array.isArray(r.data.orders) || r.data.orders.some((order) =>
-        !order || !Array.isArray(order.active_consignments) || order.active_consignments.some((item) =>
-          !item || !Number.isSafeInteger(item.event_id) || item.event_id <= 0
-          || typeof item.platform !== "string" || !item.platform.trim()
-          || typeof item.listed_at !== "string" || !item.listed_at.trim()))) {
-        throw new Error("上架状态不可用，请重新加载");
-      }
-      return r.data;
-    }),
+  executionDetail,
   executionImage: (orderId: number, field: "secondary_images" | "wallet_realname_images" | "account_images", index: number, version?: string) =>
     api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version } } as CacheAwareRequestConfig).then((r) => r.data.image),
   updateExecution: async (orderId: number, payload: OrderExecutionEditPayload) => {

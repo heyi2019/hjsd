@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { OrderProfit } from "@/operations/reports/profit/OrderProfitReport";
+import { AnalysisReport } from "@/operations/reports/AnalysisReport";
 import { Commission } from "@/operations/reports/commission/CommissionReport";
 import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";
 import { reportsApi } from "@/shared/api/reports.api";
@@ -21,6 +22,25 @@ beforeEach(() => {
 });
 
 describe("经营报表服务端分页", () => {
+  it("人员排名翻到第二页仍使用全局名次和服务端总数", async () => {
+    vi.mocked(reportsApi.analysis).mockImplementation(async (_dimension, { offset = 0, limit = 20 }) => ({
+      items: Array.from({ length: Math.min(limit, 21 - offset) }, (_, i) => {
+        const rank = offset + i + 1;
+        return { key: String(rank), name: "第 " + rank + " 位员工", kind: null, count: 1, cost: "1.00", days: "0",
+          overdue: null, income: "2.00", profit: "1.00", losses: null, average: "1.00", rate: null };
+      }),
+      total: 21, offset, limit,
+    }));
+    const view = renderLight(<AnalysisReport dimension="ranking" range={{ params: {}, picker: null }} />, { user: "admin" });
+    expect(await screen.findByText("第 1 位员工")).toBeVisible();
+    expect(screen.queryByText("第 21 位员工")).toBeNull();
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(view.container.querySelector(".ant-pagination-next")!);
+    await waitFor(() => expect(reportsApi.analysis).toHaveBeenLastCalledWith("ranking", { limit: 20, offset: 20 }));
+    const employee = await screen.findByText("第 21 位员工");
+    expect(employee.closest("td")?.querySelector(".analysis-rank")).toHaveTextContent("21");
+  });
+
   it("订单利润翻页和改变时序时请求对应数据，合计保持全范围", async () => {
     vi.mocked(reportsApi.orderProfit).mockImplementation(async (params) => ({
       count: 11,

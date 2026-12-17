@@ -23,9 +23,10 @@ export function useOrderOffsale(
         appMessage.warning("该订单未关联库存账号，无法下架");
         return;
       }
-      const detail = await ordersApi.executionDetail(sourceOrder.id);
+      const detail = await ordersApi.executionDetail(sourceOrder.id, { action: "offsale", fresh: true });
       if (!actionRequest.isCurrent(request)) return;
-      assertExecutionAccount(detail, sourceOrder.account_id, "订单");
+      if (!detail.account) throw new Error("订单未关联库存账号");
+      assertExecutionAccount({ account: detail.account }, sourceOrder.account_id, "订单");
       const records = consignmentListings(detail.orders);
       if (!records.length && detail.account.inventory_type !== "CONSIGNMENT") {
         appMessage.warning("当前账号没有仍在平台上的寄售记录");

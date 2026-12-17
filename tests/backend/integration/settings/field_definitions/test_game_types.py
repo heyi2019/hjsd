@@ -379,6 +379,12 @@ def test_game_catalog_ownership_and_revision(seeded_db):
     assert save("hero", "吕布", id=a["id"], revision=1, aliases=["奉先"])["revision"] == 2
     assert len(list_entries(seeded_db, game.id)) == 5
     assert not list_entries(seeded_db, other.id)
+    from app.settings.field_definitions.game_catalog import catalog_page
+
+    result = catalog_page(seeded_db, game.id, "skin", limit=1, offset=1, keyword="末日")
+    assert result["total"] == result["counts"]["skin"] == 2
+    assert [row["hero_id"] for row in result["items"]] == [b["id"]]
+    assert catalog_page(seeded_db, game.id, "skin", limit=10, offset=0, keyword="吕布")["total"] == 1
 
 
 def test_game_knowledge_scopes_attributes_owner_and_skin_values(seeded_db):

@@ -23,7 +23,7 @@ def cashflow_page(
     if sum_amount is None:
         sum_amount = ledger_total_amount()
     matched = _apply_cashflow_filters(
-        select(Cashflow.id, Cashflow.occurred_on, Order.order_no,
+        select(Cashflow.id, Cashflow.occurred_on,
                sum_direction.label("direction"), sum_amount.label("amount"))
         .outerjoin(Order, Order.id == Cashflow.order_id),
         session=session, **filters,
@@ -40,7 +40,7 @@ def cashflow_page(
     ).select_from(matched).subquery("totals")
     order = desc if sort_desc else asc
     page = (
-        select(matched.c.id, matched.c.order_no)
+        select(matched.c.id)
         .order_by(order(matched.c.occurred_on), order(matched.c.id))
         .limit(limit).offset(offset).subquery("page")
     )
@@ -51,9 +51,10 @@ def cashflow_page(
     ).exists()
     # 汇总始终有一行，即使当前页为空也能返回正确的笔数和金额。
     stmt = (
-        select(Cashflow, page.c.order_no, is_reversed.label("is_reversed"),
+        select(Cashflow, Order.order_no, is_reversed.label("is_reversed"),
                totals.c.flow_count, totals.c.count_in, totals.c.count_out, totals.c.income, totals.c.expense)
-        .select_from(totals.outerjoin(page, true()).outerjoin(Cashflow, Cashflow.id == page.c.id))
+        .select_from(totals.outerjoin(page, true()).outerjoin(Cashflow, Cashflow.id == page.c.id)
+                     .outerjoin(Order, Order.id == Cashflow.order_id))
         .order_by(order(Cashflow.occurred_on), order(Cashflow.id))
         .execution_options(populate_existing=True)
     )

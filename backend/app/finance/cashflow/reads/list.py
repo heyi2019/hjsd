@@ -52,10 +52,18 @@ def list_cashflows(
     )
 
     total = session.scalar(stmt.with_only_columns(func.count(Cashflow.id), maintain_column_froms=True)) or 0
+    if offset >= total:
+        return [], total
     ordering = (Cashflow.occurred_on.desc(), Cashflow.id.desc()) if sort_desc else (Cashflow.occurred_on, Cashflow.id)
     page = stmt.order_by(*ordering).limit(limit).offset(offset)
     if offset:
-        keys = page.with_only_columns(Cashflow.id, Order.order_no, maintain_column_froms=True).subquery()
-        page = select(Cashflow, keys.c.order_no).join(keys, keys.c.id == Cashflow.id).order_by(*ordering)
+        # 只对主键分页。需要订单归属或订单号筛选时保留内层联接，否则 PG 可裁掉它。
+        keys = page.with_only_columns(Cashflow.id, maintain_column_froms=True).subquery()
+        page = (
+            select(Cashflow, Order.order_no)
+            .join(keys, keys.c.id == Cashflow.id)
+            .outerjoin(Order, Order.id == Cashflow.order_id)
+            .order_by(*ordering)
+        )
     rows = [flow_row(flow, order_no) for flow, order_no in session.execute(page)]
     return rows, total

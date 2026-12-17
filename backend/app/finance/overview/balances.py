@@ -62,7 +62,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
             condition = condition & (Cashflow.occurred_on >= since)
         if source is not None:
             condition = condition & (Cashflow.source_type == source)
-        return func.coalesce(func.sum(case((condition, Cashflow.amount), else_=0)), 0)
+        return func.coalesce(func.sum(Cashflow.amount).filter(condition), 0)
 
     period_columns = []
     if period_start is not None:

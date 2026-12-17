@@ -2,7 +2,8 @@ import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ConfigProvider, Form, Input } from "antd";
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { createOptionLabelFilter } from "../../forms/createOptionLabelFilter";
 import { BusinessRegistrationSection, Select } from "../../../../shared/ui";
 import type { GameTypeOption } from "../../../../shared/api/types/org";
 import type { EmployeeOption } from "../../../../shared/api/types/org";
@@ -65,10 +66,17 @@ export function RecoveryAccountSection(props: {
   const showSecondaryImages = selectedSecondary === "Y" || selectedSecondary === true;
   // 钱包实名选「已注销」时才留注销佐证图。
   const showWalletRealnameImages = selectedWalletRealname === "Y";
-  const channelRegions = props.gameTypes?.find((item) => item.value === selectedGameType)?.channel_regions ?? [];
+  const gameOptions = useMemo(
+    () => (props.gameTypes ?? []).map(item => ({ value: item.value, label: item.name })),
+    [props.gameTypes],
+  );
+  const channelRegions = useMemo(
+    () => props.gameTypes?.find(item => item.value === selectedGameType)?.channel_regions ?? [],
+    [props.gameTypes, selectedGameType],
+  );
   const selectedChannelRegion = Form.useWatch(fieldNames.channelRegion, form);
-  const filterLibraryOption = (input: string, option?: { label?: ReactNode }) =>
-    String(option?.label ?? "").toLocaleLowerCase().includes(input.trim().toLocaleLowerCase());
+  const filterGame = useMemo(createOptionLabelFilter, [gameOptions]);
+  const filterChannel = useMemo(createOptionLabelFilter, [channelRegions]);
   useEffect(() => {
     if (selectedChannelRegion && !channelRegions.some((item) => item.value === selectedChannelRegion)) {
       form.setFieldValue(fieldNames.channelRegion, undefined);
@@ -84,9 +92,9 @@ export function RecoveryAccountSection(props: {
         <Select
           showSearch
           optionFilterProp="label"
-          filterOption={filterLibraryOption}
+          filterOption={filterGame}
           defaultActiveFirstOption
-          options={(props.gameTypes ?? []).map((item) => ({ value: item.value, label: item.name }))}
+          options={gameOptions}
           disabled={componentDisabled || !props.gameTypes?.length}
           placeholder={props.gameTypes?.length ? "请选择或搜索游戏类型" : "请先配置游戏类型"}
           notFoundContent="没有匹配的库内选项"
@@ -112,7 +120,7 @@ export function RecoveryAccountSection(props: {
         <Select
           showSearch
           optionFilterProp="label"
-          filterOption={filterLibraryOption}
+          filterOption={filterChannel}
           defaultActiveFirstOption
           options={channelRegions}
           disabled={componentDisabled || !channelRegions.length}

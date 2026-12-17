@@ -1,3 +1,4 @@
+import { createOptionLabelFilter } from "../forms/createOptionLabelFilter";
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
@@ -93,6 +94,7 @@ export function DeliverySubSection({
     ? { ...(saleEvent?.form_extra ?? {}), ...(saleEventDraft?.form_extra ?? {}) }
     : editableValues;
   const { employeeOptions, defaultOperatorIds } = useOrderOperatorOptions(editing ? employees : undefined, operatorUsername);
+  const filterEmployee = useMemo(createOptionLabelFilter, [employeeOptions]);
   const employeeNames = useMemo(
     () => indexEmployeeNames(employees ?? []),
     [employees],
@@ -178,7 +180,7 @@ export function DeliverySubSection({
                       options={employeeOptions}
                       showSearch
                       optionFilterProp="label"
-                      filterOption={(input, option) => String(option?.label ?? "").toLocaleLowerCase().includes(input.trim().toLocaleLowerCase())}
+                      filterOption={filterEmployee}
                       placeholder="默认当前员工，可多选"
                       onChange={(next) => onExtraChange?.(field.key, next.length ? next : operatorIds)}
                     />

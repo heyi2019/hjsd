@@ -1,7 +1,7 @@
 """operations.reports.profit：订单利润明细（RPT-01）。
 
 利润口径（2026-11-05 用户裁决）：**该订单所有收入 − 所有支出**，
-可正可负可 0；与分润基数同源，取数统一走 `cashflow_totals_by_order`。
+可正可负可 0；分页和全量明细均复用共享订单收支与非现金核算。
 资金走向只有收入 / 支出两种，不以「是否生成资金流水」为界：
 收入 = 资金流水 IN + 未入流水的返点 + 原订单回收估值；支出 = 资金流水 OUT + 分期回收的非现金库存成本。
 收入大类 = 售出价 + 返点 + 其他收入子类型；支出大类 = 所有支出子类型。
@@ -27,6 +27,7 @@ from .._shared import (
     _validate_date_range,
     cashflow_totals_by_order,
     period_order_query,
+    period_profit_groups,
 )
 
 def order_profit_detail(
@@ -37,37 +38,66 @@ def order_profit_detail(
     """订单利润按核算日期筛选，金额包含该订单所有日期的收支。"""
     _validate_date_range(from_date, to_date)
     period = period_order_query(
-        session, select(Order.id), from_date=from_date, to_date=to_date, user=user,
-    ).subquery()
-    details = select(
-        Order.id, Order.order_no, Order.order_type, Order.trade_date, Order.status,
-        Order.form_extra.label("order_extra"), Order.option_label_snapshot, Order.account_id,
-        Order.account_snapshot["extra_values"].label("snapshot_extra"),
-        Account.form_extra.label("account_extra"),
-    ).outerjoin(Account, Account.id == Order.account_id)
+        session, select(Order.id, Order.order_type), from_date=from_date, to_date=to_date, user=user,
+    )
+    details = _profit_details()
+    income_total = cost_total = ZERO
     if limit is None:
+        period = period.subquery()
         orders = session.execute(details.join(period, period.c.id == Order.id).add_columns(period.c.sale_date)).all()
         order_ids = [row.id for row in orders]
         dated_orders = ((row, row.sale_date) for row in orders)
+        count = len(order_ids)
+        cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
+        for income, expense, _ in cashflow_by_order.values():
+            income_total += income
+            cost_total += expense
     else:
-        # 全期编号用于合计，只有当前页需要保留核算日期、回查扩展字段。
-        sort_keys = (period.c.sale_date, period.c.id)
-        if sort_desc:
-            sort_keys = tuple(key.desc() for key in sort_keys)
-        order_ids = []
+        count = 0
         page_dates = {}
-        for position, (order_id, sold_on) in enumerate(session.execute(select(period).order_by(*sort_keys))):
-            order_ids.append(order_id)
-            if offset <= position < offset + limit:
-                page_dates[order_id] = sold_on
+        cashflow_by_order = {}
+        order_ids = []
+        for group, income, expense in period_profit_groups(
+            session, period, limit=limit, offset=offset, sort_desc=sort_desc,
+        ):
+            count += group.quantity
+            income_total += income
+            cost_total += expense
+            if group.detail_id is not None:
+                order_ids.append(group.detail_id)
+            if group.sale_date is not None:
+                page_dates[group.detail_id] = group.sale_date
+                cashflow_by_order[group.detail_id] = income, expense, ZERO
         by_id = {}
         if page_dates:
             page_stmt = _apply_order_scope(details.where(Order.id.in_(page_dates)), user, session)
             by_id = {row.id: row for row in session.execute(page_stmt)}
         dated_orders = ((by_id[key], sold_on) for key, sold_on in page_dates.items() if key in by_id)
-    cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
     # 返点收益列 = 该订单返点记录金额合计，与收入列里的返点部分是同一笔钱。
     rebate_by_order = active_rebate_totals_by_order(session, order_ids)
+    items = _profit_items(dated_orders, cashflow_by_order, rebate_by_order)
+    return {
+        "items": items,
+        "count": count,
+        "total": {
+            "income": income_total,
+            "cost": cost_total,
+            "rebate": sum(rebate_by_order.values(), ZERO),
+            "net_profit": income_total - cost_total,
+        },
+    }
+
+
+def _profit_details():
+    return select(
+        Order.id, Order.order_no, Order.order_type, Order.trade_date, Order.status,
+        Order.form_extra.label("order_extra"), Order.option_label_snapshot, Order.account_id,
+        Order.account_snapshot["extra_values"].label("snapshot_extra"),
+        Account.form_extra.label("account_extra"),
+    ).outerjoin(Account, Account.id == Order.account_id)
+
+
+def _profit_items(dated_orders, cashflow_by_order, rebate_by_order):
     no_totals = (ZERO, ZERO, ZERO)
     items = []
     for order, sale_date in dated_orders:
@@ -94,17 +124,24 @@ def order_profit_detail(
                 "option_label_snapshot": snapshots,
             }
         )
-    income_total = cost_total = ZERO
-    for income, expense, _ in cashflow_by_order.values():
-        income_total += income
-        cost_total += expense
-    return {
-        "items": items,
-        "count": len(order_ids),
-        "total": {
-            "income": income_total,
-            "cost": cost_total,
-            "rebate": sum(rebate_by_order.values(), ZERO),
-            "net_profit": income_total - cost_total,
-        },
-    }
+    return items
+
+
+def profit_export_batches(session: Session, *, from_date, to_date, user, sort_desc, batch_size=500):
+    """同一游标按导出顺序读取明细，金额及扩展列只在当前批保留。"""
+    _validate_date_range(from_date, to_date)
+    period = period_order_query(
+        session, select(Order.id), from_date=from_date, to_date=to_date, user=user,
+    ).subquery()
+    stmt = _profit_details().join(period, period.c.id == Order.id).add_columns(period.c.sale_date)
+    if sort_desc is not None:
+        keys = (period.c.sale_date, period.c.id)
+        stmt = stmt.order_by(*(key.desc() if sort_desc else key.asc() for key in keys))
+    with session.execute(stmt.execution_options(yield_per=batch_size)) as result:
+        for orders in result.partitions(batch_size):
+            ids = [order.id for order in orders]
+            yield _profit_items(
+                ((order, order.sale_date) for order in orders),
+                cashflow_totals_by_order(session, order_ids=ids),
+                active_rebate_totals_by_order(session, ids),
+            )

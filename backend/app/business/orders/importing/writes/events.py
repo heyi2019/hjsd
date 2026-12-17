@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.business.orders.event_processing.events import post_event
@@ -57,6 +57,14 @@ def import_events(
     events = {event.event_no: event for event in session.scalars(
         select(OrderEvent).where(OrderEvent.event_no.in_(references))
     )} if references else {}
+    cancel_orders = {orders[number].id for _, _, row in rows
+                     if EVENT_CODES.get(row.get("动作", "").strip().upper()) == "CANCEL"
+                     and (number := row.get("订单号", "").strip().upper()) in orders}
+    latest_sales = {oid: eid for oid, eid in session.execute(
+        select(OrderEvent.order_id, func.max(OrderEvent.id)).where(
+            OrderEvent.order_id.in_(cancel_orders), OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
+        ).group_by(OrderEvent.order_id)
+    )} if cancel_orders else {}
     pools_by_code: dict[str, Pool | None] = {}
     operators_by_name: dict[str, list[int] | None] = {}
     seen: set[str] = set()
@@ -198,9 +206,7 @@ def import_events(
                                   historical_import=True, historical_cashflows_supplied=defer_flow,
                                   allow_zero_sale_cancel=event_type == "CANCEL" and amount == 0, **kwargs)
             if event_type == "CANCEL" and (amount == 0 or finalized):
-                latest_sale = session.scalar(select(OrderEvent.id).where(
-                    OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
-                ).order_by(OrderEvent.id.desc()).limit(1))
+                latest_sale = latest_sales.get(order.id)
                 if offset.id != latest_sale or order.status not in {"COMPLETED", "ACTIVE"}:
                     raise Validation("售出取消必须关联当前售出事件", details=details)
                 account = session.get(Account, order.account_id) if order.account_id else None
@@ -220,6 +226,8 @@ def import_events(
             added, _ = post_event(session, order.id, event_type="OPERATE", operation_type=operation_type, **kwargs)
         if added.event_no != event_no:
             raise Validation("事件号与当前订单编号顺序不一致", details=details)
+        if event_type == "SELL" and added.is_posted:
+            latest_sales[order.id] = added.id
         events[event_no] = added
         created += 1
     return created, matched, deferred

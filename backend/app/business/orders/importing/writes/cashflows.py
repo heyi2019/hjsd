@@ -140,6 +140,11 @@ def import_cashflows(
     events = {event.event_no: event for event in session.scalars(select(OrderEvent).where(
         OrderEvent.event_no.in_(sources), OrderEvent.is_posted.is_(True),
     ))} if sources else {}
+    offset_ids = {event.offset_event_id for number, event in events.items()
+                  if number in deferred_events and event.event_type == "CANCEL" and event.offset_event_id}
+    offset_types = {oid: kind for oid, kind in session.execute(
+        select(OrderEvent.id, OrderEvent.event_type).where(OrderEvent.id.in_(offset_ids))
+    )} if offset_ids else {}
     by_source: dict[tuple[int, str], list[Cashflow]] = {}
     matched_sources = sources.difference(deferred_events)
     if matched_sources:
@@ -157,10 +162,10 @@ def import_cashflows(
             if source_id in deferred_events:
                 expected_direction = {"BUY": "OUT", "SELL": "IN"}.get(event.event_type)
                 if event.event_type == "CANCEL":
-                    offset = session.get(OrderEvent, event.offset_event_id) if event.offset_event_id else None
-                    if offset is None:
+                    offset_type = offset_types.get(event.offset_event_id)
+                    if offset_type is None:
                         raise Validation("退款事件缺少关联交易", details=details)
-                    expected_direction = cancellation_direction_for_offset_type(offset.event_type)
+                    expected_direction = cancellation_direction_for_offset_type(offset_type)
                 expected_attribute = accounting_attribute_for_order_event(order.order_type, event.event_type)
                 if category != event.event_type or direction != expected_direction or attribute != expected_attribute:
                     raise Validation("资金明细类别、方向或核算属性与来源事件不一致", details=details)

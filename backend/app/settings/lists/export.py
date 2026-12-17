@@ -68,6 +68,16 @@ def build_list_csv(
     返回 `(csv_text, meta)`，meta 带 `column_count`（可见列数）与
     `translated_columns`（做了值翻译的列键），供审计记录使用。
     """
+    render = list_csv_renderer(
+        db, scope_code, extra_columns=extra_columns, column_template=column_template,
+        readable_values=readable_values, include_row_type=include_row_type,
+    )
+    return render(rows, total=total, include_header=include_header)
+
+
+def list_csv_renderer(db: Session, scope_code: str, *, extra_columns=None, column_template=None,
+                      readable_values=False, include_row_type=True):
+    """同一次下载的所有批次共用相同的列顺序、可见性及字典。"""
     config = configs.get_config(db, scope_code)
     columns = [
         (column["key"], column["label"], column["is_visible"])
@@ -78,12 +88,6 @@ def build_list_csv(
         columns = _template_columns(columns, column_template)
     if extra_columns:
         columns.extend(extra_columns)
-    items = export_values.inject_custom_columns(rows, config)
-    if readable_values:
-        items = [{key: export_values.readable_value(value) for key, value in item.items()} for item in items]
-    report: dict[str, Any] = {"items": items}
-    if total is not None:
-        report["total"] = total
     dynamic_value_labels = list_labels.get_value_labels(db, scope_code)
     value_labels = export_values.merge_static_value_labels(dynamic_value_labels, scope_code=scope_code)
     # 自定义列已按每行的名称快照翻译；避免名称恰好等于另一选项编码时再次翻译。
@@ -93,18 +97,28 @@ def build_list_csv(
     if scope_code == "CASHFLOW":
         for key, labels in CASHFLOW_VALUE_LABELS.items():
             value_labels[key] = {**labels, **value_labels.get(key, {})}
-    csv_text = report_csv(
-        report,
-        columns=columns,
-        value_labels=value_labels,
-        # 机器行标记翻中文（明细/合计），与业务人员看到的界面同语言
-        row_type_label="行类型",
-        include_header=include_header,
-        include_row_type=include_row_type,
-    )
-    return csv_text, {
-        "column_count": sum(1 for _key, _label, visible in columns if visible),
-        "translated_columns": sorted(dynamic_value_labels),
-        "row_count": len(items),
-        "truncated": False,
-    }
+
+    def render(rows, *, total=None, include_header=True):
+        items = export_values.inject_custom_columns(rows, config)
+        if readable_values:
+            items = [{key: export_values.readable_value(value) for key, value in item.items()} for item in items]
+        report: dict[str, Any] = {"items": items}
+        if total is not None:
+            report["total"] = total
+        csv_text = report_csv(
+            report,
+            columns=columns,
+            value_labels=value_labels,
+            # 机器行标记翻中文（明细/合计），与业务人员看到的界面同语言
+            row_type_label="行类型",
+            include_header=include_header,
+            include_row_type=include_row_type,
+        )
+        return csv_text, {
+            "column_count": sum(1 for _key, _label, visible in columns if visible),
+            "translated_columns": sorted(dynamic_value_labels),
+            "row_count": len(items),
+            "truncated": False,
+        }
+
+    return render

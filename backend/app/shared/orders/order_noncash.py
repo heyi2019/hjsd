@@ -118,6 +118,32 @@ def _all_period_rebate_flow_ids(
     return confirmed_flow_ids
 
 
+def _recovery_events():
+    return select(OrderEvent.order_id.label("new_id"), Installment.order_id.label("original_id"), OrderEvent.amount).outerjoin(
+        Installment, Installment.inst_no == OrderEvent.source_id,
+    ).where(OrderEvent.source_type == "INSTALLMENT_RECOVERY",
+            OrderEvent.event_type == EventType.BUY.value, OrderEvent.is_posted.is_(True))
+
+
+def may_have_noncash(order_ids: list[int]):
+    """整批只探测一次非现金来源。历史合约和未过账来源也交给完整核验。"""
+    return (
+        select(RebateRecord.id).where(order_id_in(RebateRecord.source_order_id, order_ids)).exists()
+        | select(Installment.id).where(order_id_in(Installment.order_id, order_ids)).exists()
+        | select(OrderEvent.id).where(
+            order_id_in(OrderEvent.order_id, order_ids), OrderEvent.source_type == "INSTALLMENT_RECOVERY",
+        ).exists()
+    )
+
+
+def noncash_candidate_ids():
+    """需要核对返点证据或分期回收的订单，涵盖回收两端。"""
+    recovery = _recovery_events().cte()
+    return select(RebateRecord.source_order_id).union_all(
+        select(recovery.c.new_id), select(recovery.c.original_id),
+    )
+
+
 def noncash_totals_by_order(
     session: Session, *, order_ids: list[int] | None = None,
     from_date: date | None = None, to_date: date | None = None,
@@ -130,10 +156,7 @@ def noncash_totals_by_order(
         totals[order_id].rebate_income += amount
 
     # 合约编号唯一。即使历史合约缺失，新单仍按已入账回收事件计入成本。
-    stmt = select(OrderEvent.order_id, Installment.order_id, OrderEvent.amount).outerjoin(
-        Installment, Installment.inst_no == OrderEvent.source_id,
-    ).where(OrderEvent.source_type == "INSTALLMENT_RECOVERY",
-            OrderEvent.event_type == EventType.BUY.value, OrderEvent.is_posted.is_(True))
+    stmt = _recovery_events()
     if order_ids is not None:
         stmt = stmt.where(order_id_in(OrderEvent.order_id, order_ids, also=Installment.order_id))
     if from_date is not None:

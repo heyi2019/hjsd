@@ -50,22 +50,17 @@ def _installment_occupied_query(session: Session, user: CurrentUser, pool_ids, c
 
 def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     """按用户范围在一个语句快照中汇总可见资金账户和在库成本。"""
-    visible_pools = select(
-        Pool.id, Pool.code, Pool.name, Pool.pool_type,
-        Pool.status, Pool.is_default, Pool.note,
-    )
     permitted_pools = visible_pool_ids(user)
-    if permitted_pools is not None:
-        visible_pools = visible_pools.where(Pool.id.in_(permitted_pools))
-    pools = visible_pools.cte("visible_pools")
-
-    pool_ids = select(pools.c.id)
     cutoff = date.today()
     start, end = business_period(cutoff, period_start_day(session))
-    flows = account_totals_query(pool_ids, as_of=cutoff, period_start=start).cte("pool_flows")
+    # 余额聚合已经以账户为主表，直接携带展示字段，无需再扫描和联接账户。
+    flows = account_totals_query(permitted_pools, as_of=cutoff, period_start=start).add_columns(
+        Pool.code, Pool.name, Pool.pool_type, Pool.status, Pool.is_default, Pool.note,
+    ).cte("pool_flows")
+    pool_ids = select(flows.c.pool_id)
     stock_orders = in_stock_order_ids_query(session, user=user).cte("in_stock_orders")
     stock_order_ids = select(stock_orders.c.id)
-    deposits = deposit_totals_query(pool_ids, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
+    deposits = deposit_totals_query(permitted_pools, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
     inventory = in_transit_cost_query(stock_order_ids)
     installments = _installment_occupied_query(session, user, pool_ids, cutoff)
 
@@ -80,22 +75,21 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     ).subquery()
     stmt = (
         select(
-            pools.c.id, pools.c.code, pools.c.name, pools.c.pool_type,
+            flows.c.pool_id.label("id"), flows.c.code, flows.c.name, flows.c.pool_type,
             anchor.c.open_count, anchor.c.open_difference,
             flows.c.adjustment, flows.c.period_adjustment, flows.c.period_income, flows.c.period_expense,
             flows.c.transfer_period_income, flows.c.transfer_period_expense,
-            pools.c.status, pools.c.is_default, pools.c.note,
+            flows.c.status, flows.c.is_default, flows.c.note,
             flows.c.income, flows.c.expense, flows.c.transfer_in,
             flows.c.transfer_out, deposits.c.held, deposits.c.held_in_stock,
             installments.scalar_subquery().label("installment_occupied"),
             inventory.scalar_subquery().label("in_transit_cost"),
         )
         .select_from(
-            anchor.outerjoin(pools, true())
-            .outerjoin(flows, flows.c.pool_id == pools.c.id)
-            .outerjoin(deposits, deposits.c.pool_id == pools.c.id)
+            anchor.outerjoin(flows, true())
+            .outerjoin(deposits, deposits.c.pool_id == flows.c.pool_id)
         )
-        .order_by(pools.c.id)
+        .order_by(flows.c.pool_id)
     )
     rows = session.execute(stmt).all()
     items = []

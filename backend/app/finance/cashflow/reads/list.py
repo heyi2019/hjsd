@@ -52,11 +52,10 @@ def list_cashflows(
     )
 
     total = session.scalar(stmt.with_only_columns(func.count(Cashflow.id), maintain_column_froms=True)) or 0
-    rows: list[dict[str, Any]] = []
-    for flow, order_no in session.execute(
-        stmt.order_by(Cashflow.occurred_on.desc() if sort_desc else Cashflow.occurred_on.asc(), Cashflow.id.desc() if sort_desc else Cashflow.id.asc())
-        .limit(limit)
-        .offset(offset)
-    ).all():
-        rows.append(flow_row(flow, order_no))
+    ordering = (Cashflow.occurred_on.desc(), Cashflow.id.desc()) if sort_desc else (Cashflow.occurred_on, Cashflow.id)
+    page = stmt.order_by(*ordering).limit(limit).offset(offset)
+    if offset:
+        keys = page.with_only_columns(Cashflow.id, Order.order_no, maintain_column_froms=True).subquery()
+        page = select(Cashflow, keys.c.order_no).join(keys, keys.c.id == Cashflow.id).order_by(*ordering)
+    rows = [flow_row(flow, order_no) for flow, order_no in session.execute(page)]
     return rows, total

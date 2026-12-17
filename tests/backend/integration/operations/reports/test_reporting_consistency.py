@@ -516,3 +516,37 @@ def test_business_pnl_and_order_profit_detail_agree_on_profit(seeded_db):
     assert business_report["total"]["main_profit"] == Decimal("190.00")
     next_day = business_pnl_report(seeded_db, from_date=date(2026, 10, 18), to_date=date(2026, 10, 18))
     assert next_day["total"]["main_profit"] == Decimal("0.00")
+
+
+def test_profit_pages_and_batched_export_keep_all_totals(seeded_db, monkeypatch):
+    """利润翻页与分批 CSV 复用全期合计，页外返点、空页和同日顺序均保留。"""
+    from app.finance.rebate.rebate_create import create_rebate
+    from app.operations.reports import export
+    from app.operations.reports.profit import profit_export_batches
+    from app.settings.lists.export import build_list_csv
+
+    for i in range(3):
+        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        for kind, amount in (("BUY", "100"), ("SELL", "160.01")):
+            events.post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount),
+                              occurred_on=TODAY, actor="pytest")
+        if i == 0:
+            create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL",
+                          amount=Decimal("3.01"), collected_on=TODAY, actor="pytest")
+    args = dict(from_date=TODAY, to_date=TODAY, user=None)
+    full = export.report_for_export(seeded_db, "order-profit", sort_desc=True, **args)
+    assert full["total"]["net_profit"] == Decimal("183.04")
+    for offset in range(4):
+        page = order_profit_detail(seeded_db, limit=1, offset=offset, **args)
+        assert page["count"] == 3
+        assert page["items"] == full["items"][offset:offset + 1]
+        assert page["total"] == full["total"]
+    assert business_pnl_report(seeded_db, **args)["total"]["main_profit"] == full["total"]["net_profit"]
+    expected, _ = build_list_csv(seeded_db, "RPT_ORDER_PROFIT",
+        [{**item, "trade_date": item["sale_date"]} for item in full["items"]], total=full["total"])
+    monkeypatch.setattr(export, "profit_export_batches",
+                        lambda db, **kw: profit_export_batches(db, batch_size=1, **kw))
+    output, meta = export.profit_csv_file(seeded_db, sort_desc=True, **args)
+    with output:
+        assert output.read() == expected.encode("utf-8")
+    assert meta["row_count"] == 3

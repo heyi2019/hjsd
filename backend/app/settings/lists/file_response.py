@@ -6,20 +6,28 @@ Starlette 编码 header 时抛 UnicodeEncodeError。此前 CSV 与 xlsx 各写�
 """
 from __future__ import annotations
 
+from typing import BinaryIO
 from urllib.parse import quote
 
 from fastapi import Response
+from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
 
 CSV_MEDIA_TYPE = "text/csv"
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def file_response(content: str | bytes, filename: str, media_type: str) -> Response:
+def file_response(content: str | bytes | BinaryIO, filename: str, media_type: str) -> Response:
     """统一的导出文件下载响应；media_type 由调用方按导出格式传入。"""
     if filename.isascii():
         disposition = f'attachment; filename="{filename}"'
     else:
         disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
+    if not isinstance(content, (str, bytes)):
+        return StreamingResponse(
+            iter(lambda: content.read(64 * 1024), b""), media_type=media_type,
+            headers={"Content-Disposition": disposition}, background=BackgroundTask(content.close),
+        )
     return Response(
         content=content,
         media_type=media_type,

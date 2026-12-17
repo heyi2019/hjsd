@@ -25,10 +25,9 @@ from app.settings.auth.session import (
 from app.domain.notifications import Notification
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
-from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
-from app.operations.reports.export import report_for_export
+from app.operations.reports.export import profit_csv_file, report_for_export, summary_csv_file
 from app.operations.reports.analysis import Dimension, analysis_csv, analysis_report
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
@@ -207,56 +206,59 @@ def export_report(
     """导出当前权限范围内的报表；导出动作写入审计日志。
     mine/all_people/user_id 仅作用于分润对账，与 /reports/commission 列表同口径。
     """
-    report = report_for_export(
-        db,
-        report_name,
-        from_date=from_date,
-        to_date=to_date,
-        on=on,
-        mine=mine,
-        all_people=all_people,
-        user_id=user_id,
-        sort_desc=sort_desc,
-        user=user,
-    )
-    # 导出列 = 该报表在「设置 → 列表字段」里的可见列：隐藏的列不导，表头用中文列名。
-    # 列拼装（含自定义列注入与值翻译）统一走 lists.export，与主列表导出同一套口径。
-    # REPORT_NAMES 四个报表的列作用域在 lists.scopes 全部注册（RPT_*），
-    # report_scope 对合法报表名恒非空，无降级分支。
-    scope = report_scope(report_name)
-    total = report["total"]
-    rows = report["items"]
-    if not isinstance(rows, list) or not isinstance(total, dict):
-        raise TypeError("report export requires a list of items and a total dictionary")
-    if scope.code == "RPT_ORDER_PROFIT":
-        # 沿用原列表列键，保留用户显示配置；页面和导出都显示利润核算日期。
-        rows = [{**row, "trade_date": row["sale_date"]} for row in rows]
-    csv_text, export_meta = build_list_csv(
-        db, scope.code, rows, total=total,
-        extra_columns=[("order_count", "订单数", True), ("allocation_status", "分润状态", True)] if scope.code == "RPT_COMMISSION" else None,
-    )
-    record_audit(
-        db,
-        action="REPORT_EXPORT",
-        entity_type="report_export",
-        entity_id=report_name,
-        actor=user.username,
-        after={
-            "report_name": report_name,
-            "item_count": len(rows),
-            "from": from_date.isoformat() if from_date else None,
-            "to": to_date.isoformat() if to_date else None,
-            "on": on.isoformat() if on else None,
-            "mine": mine,
-            "all_people": all_people,
-            "user_id": user_id,
-            "sort_desc": sort_desc,
-            "column_count": export_meta["column_count"],
-            "translated_columns": export_meta["translated_columns"],
-        },
-    )
     filename = f"{report_name}-{date.today().isoformat()}.csv"
-    return file_response(csv_text, filename, CSV_MEDIA_TYPE)
+    if report_name.strip().lower() == "order-profit":
+        output, export_meta = profit_csv_file(
+            db, from_date=from_date, to_date=to_date, user=user, sort_desc=sort_desc,
+        )
+    else:
+        report = report_for_export(
+            db,
+            report_name,
+            from_date=from_date,
+            to_date=to_date,
+            on=on,
+            mine=mine,
+            all_people=all_people,
+            user_id=user_id,
+            sort_desc=sort_desc,
+            user=user,
+        )
+        # 导出列 = 该报表在「设置 → 列表字段」里的可见列：隐藏的列不导，表头用中文列名。
+        # 列拼装（含自定义列注入与值翻译）统一走 lists.export，与主列表导出同一套口径。
+        # REPORT_NAMES 四个报表的列作用域在 lists.scopes 全部注册（RPT_*），
+        # report_scope 对合法报表名恒非空，无降级分支。
+        scope = report_scope(report_name)
+        total = report["total"]
+        rows = report["items"]
+        if not isinstance(rows, list) or not isinstance(total, dict):
+            raise TypeError("report export requires a list of items and a total dictionary")
+        output, export_meta = summary_csv_file(db, scope.code, rows, total)
+    try:
+        record_audit(
+            db,
+            action="REPORT_EXPORT",
+            entity_type="report_export",
+            entity_id=report_name,
+            actor=user.username,
+            after={
+                "report_name": report_name,
+                "item_count": export_meta["row_count"],
+                "from": from_date.isoformat() if from_date else None,
+                "to": to_date.isoformat() if to_date else None,
+                "on": on.isoformat() if on else None,
+                "mine": mine,
+                "all_people": all_people,
+                "user_id": user_id,
+                "sort_desc": sort_desc,
+                "column_count": export_meta["column_count"],
+                "translated_columns": export_meta["translated_columns"],
+            },
+        )
+        return file_response(output, filename, CSV_MEDIA_TYPE)
+    except BaseException:
+        output.close()
+        raise
 
 
 __all__ = ["router"]

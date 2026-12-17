@@ -483,8 +483,11 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
 
         started = Event()
         def pause_summary(_conn, _cursor, statement, parameters, _context, _many):
-            if "visible_pools AS" in statement:
-                statement = statement.replace("SELECT visible_pools.id,", "SELECT (SELECT visible_pools.id FROM pg_sleep(1.5)) AS id,", 1)
+            projection = "SELECT pool_flows.pool_id AS id,"
+            if projection in statement:
+                statement = statement.replace(
+                    projection, "SELECT (SELECT pool_flows.pool_id FROM pg_sleep(1.5)) AS id,", 1,
+                )
                 started.set()
             return statement, parameters
         event.listen(engine, "before_cursor_execute", pause_summary, retval=True)

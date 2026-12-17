@@ -4,18 +4,20 @@
 from __future__ import annotations
 
 from datetime import date
+from tempfile import SpooledTemporaryFile
 from typing import Any
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from sqlalchemy.orm import Session
-from .._shared import REPORT_NAMES
+from .._shared import REPORT_NAMES, ZERO
 
-from .profit import order_profit_detail
+from app.settings.lists.export import list_csv_renderer
+from .profit import order_profit_detail, profit_export_batches
 from .monthly_pnl import monthly_pnl_report
 from .commission import commission_reconciliation
 from .business_pnl import business_pnl_report
 
-__all__ = ["report_for_export"]
+__all__ = ["report_for_export", "profit_csv_file", "summary_csv_file"]
 
 def report_for_export(
     session: Session,
@@ -69,3 +71,51 @@ def report_for_export(
     if sort_desc is not None:
         report["items"].sort(key=lambda row: (row["sale_date"], row["order_id"]), reverse=sort_desc)
     return report
+
+
+def profit_csv_file(session: Session, *, from_date, to_date, user, sort_desc):
+    """先校验并生成完整文件，再交给下载响应，避免核算失败时返回半份报表。"""
+    render = list_csv_renderer(session, "RPT_ORDER_PROFIT")
+    total = dict.fromkeys(("income", "cost", "rebate", "net_profit"), ZERO)
+
+    def batches():
+        for batch in profit_export_batches(session, from_date=from_date, to_date=to_date,
+                                           user=user, sort_desc=sort_desc):
+            for row in batch:
+                row["trade_date"] = row["sale_date"]
+                for field in total:
+                    total[field] += row[field]
+            yield batch
+
+    return _csv_file(render, batches(), total)
+
+
+def summary_csv_file(session: Session, scope_code, rows, total):
+    commission = scope_code == "RPT_COMMISSION"
+    render = list_csv_renderer(session, scope_code, extra_columns=[
+        ("order_count", "订单数", True), ("allocation_status", "分润状态", True),
+    ] if commission else None)
+    # 月度和业务类别已是分组结果。分润明细按批翻译，合计专用列已在上方登记。
+    batches = (rows[i:i + 500] for i in range(0, len(rows), 500)) if commission else [rows]
+    return _csv_file(render, batches, total)
+
+
+def _csv_file(render, batches, total):
+    output = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+    count = 0
+    pending = []
+    try:
+        for batch in batches:
+            if pending:
+                text, _ = render(pending, include_header=count == 0)
+                output.write(text.encode("utf-8"))
+                count += len(pending)
+            pending = batch
+        text, meta = render(pending, total=total, include_header=count == 0)
+        output.write(text.encode("utf-8"))
+        output.seek(0)
+        meta["row_count"] = count + len(pending)
+        return output, meta
+    except BaseException:
+        output.close()
+        raise

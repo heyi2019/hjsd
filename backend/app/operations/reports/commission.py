@@ -126,6 +126,9 @@ def _commission_rows_and_bases(
         if needs_adjustment:
             pending_order_ids.add(order_id)
         for allocation in effective_rows:
+            # 尾差按全单完成后，本人收益只保留本人行。
+            if personal_scope and allocation.user_id != user.id:
+                continue
             if (allocation.user_id is None and allocation.allocation_type in {"BUY", "SELL", "OPERATION"}
                     and not amounts[allocation.id] and not rates[allocation.id]):
                 continue
@@ -144,7 +147,7 @@ def personal_commission_total(
     result = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user, mine=True)
     if result.pending or result.unconfigured:
         return None
-    return sum((allocation.allocation_amount for allocation, _ in result.rows if allocation.user_id == user.id), ZERO)
+    return sum((allocation.allocation_amount for allocation, _ in result.rows), ZERO)
 
 
 def commission_reconciliation(
@@ -163,8 +166,6 @@ def commission_reconciliation(
         session, from_date=from_date, to_date=to_date, user=user, mine=mine, all_people=all_people, order_id=order_id,
     )
     rows = result.rows
-    if mine and user is not None:
-        rows = [row for row in rows if row[0].user_id == user.id]
     if team_id is not None:
         members = team_member_ids(session, team_id)
         rows = [row for row in rows if row[0].user_id in members]
@@ -180,12 +181,35 @@ def commission_reconciliation(
     if user_id is not None:
         rows = [row for row in rows if row[0].user_id == user_id]
 
+    # 全期统计只保留编号和金额，明细字典仅为当前页构造。
+    ids = {order.id for _, order in rows}
+    if limit is None:
+        page_ids = sorted(ids)
+    else:
+        page_ids = sorted(
+            ids, key=lambda oid: (str(result.sale_dates.get(oid) or result.entry_dates.get(oid) or ""), oid),
+            reverse=sort_desc,
+        )[offset:offset + limit]
+    visible = set(page_ids)
+    person_totals: dict[int, dict[str, Any]] = {}
+    total_profit_base = ZERO
     order_grouped: dict[int, dict[str, Any]] = {}
     for allocation, order in rows:
         # 金额已按整单计算并分配尾差，待调整或未配置的行不纳入已确认合计。
         pending = order.id in result.pending
         unconfigured = order.id in result.unconfigured
         base = None if pending or unconfigured else allocation.allocation_amount
+        if base is not None:
+            total_profit_base += base
+            if allocation.user_id is not None:
+                person = person_totals.setdefault(allocation.user_id, {
+                    "user_id": allocation.user_id, "user_name": person_names.get(allocation.user_id),
+                    "profit_base": ZERO, "order_ids": set(),
+                })
+                person["profit_base"] += base
+                person["order_ids"].add(order.id)
+        if order.id not in visible:
+            continue
         detail = {
             "user_id": allocation.user_id,
             "user_name": ("公司" if allocation.allocation_type in {None, "COMPANY"} else "未配置人员")
@@ -220,49 +244,19 @@ def commission_reconciliation(
             group["personnel_profit_base"] += base
         group["orders"].append(detail)
 
-    order_groups = list(order_grouped.values())
-    order_count = len(order_groups)
-    total_profit_base = ZERO
-    pending_count = unconfigured_count = 0
-    person_totals: dict[int, dict[str, Any]] = {}
-    for group in order_groups:
-        if group["profit_base"] is not None:
-            total_profit_base += group["profit_base"]
-        pending_count += bool(group["needs_adjustment"])
-        unconfigured_count += bool(group["allocation_unconfigured"])
-        for detail in group["orders"]:
-            person_id = detail["user_id"]
-            if person_id is None or detail["profit_base"] is None:
-                continue
-            person = person_totals.setdefault(person_id, {
-                "user_id": person_id,
-                "user_name": detail["user_name"] or f"人员{person_id}",
-                "profit_base": ZERO,
-                "order_ids": set(),
-            })
-            person["profit_base"] += detail["profit_base"]
-            person["order_ids"].add(group["order_id"])
     people_summary = [
         {"user_id": person["user_id"], "user_name": person["user_name"],
          "profit_base": person["profit_base"], "order_count": len(person["order_ids"])}
         for _, person in sorted(person_totals.items(), key=lambda entry: (-entry[1]["profit_base"], entry[0]))
     ]
-    if limit is None:
-        order_groups.sort(key=lambda group: group["order_id"])
-    else:
-        order_groups.sort(
-            key=lambda group: (str(group["outbound_date"] or group["inventory_date"] or ""), group["order_id"]),
-            reverse=sort_desc,
-        )
-        order_groups = order_groups[offset:offset + limit]
     return {
-        "order_groups": order_groups,
+        "order_groups": [order_grouped[oid] for oid in page_ids],
         "people": people,
         "people_summary": people_summary,
-        "pending_order_count": pending_count,
-        "unconfigured_order_count": unconfigured_count,
+        "pending_order_count": len(ids & result.pending),
+        "unconfigured_order_count": len(ids & result.unconfigured),
         "total": {
-            "order_count": order_count,
+            "order_count": len(ids),
             "profit_base": total_profit_base,
         },
     }

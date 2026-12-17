@@ -158,6 +158,10 @@ def inventory_ledger(
     filtered = matching_stock.where(open_order)
     ordering = (Account.inventory_entry_at.desc(), Order.id.desc()) if sort_desc else (Account.inventory_entry_at.asc(), Order.id.asc())
     item_query = filtered.order_by(*ordering).limit(limit).offset(offset)
+    if offset:
+        page_ids = item_query.with_only_columns(Order.id, maintain_column_froms=True).subquery()
+        item_query = (select(Account, Order).join(Order, Order.account_id == Account.id)
+                      .join(page_ids, page_ids.c.id == Order.id).order_by(*ordering))
     if not include_images:
         item_query = item_query.options(
             defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),
@@ -166,15 +170,25 @@ def inventory_ledger(
     facet_query = stmt(include_type=False, include_search_date=False).where(open_order).with_only_columns(
         type_expr, func.count(Account.id), maintain_column_froms=True,
     ).group_by(type_expr)
-    facets = session.execute(facet_query).all()
-    type_counts = {str(kind): int(count) for kind, count in facets if kind}
-    facet_total = sum(int(count) for _kind, count in facets)
-    # options remain available across the current business/game filters, like the prior UI.
-    game_type_query = base_scope.where(open_order).with_only_columns(
+    # 游戏选项只受可见范围限制，类型分面保留业务筛选。两者合为一次往返。
+    game_type_query = base_scope.where(open_order, game_type_expr.is_not(None)).with_only_columns(
         game_type_expr, maintain_column_froms=True,
-    ).where(game_type_expr.is_not(None))
-    game_type_query = game_type_query.distinct().order_by(game_type_expr)
-    game_types = list(session.scalars(game_type_query).all())
+    ).distinct()
+    facets = facet_query.subquery()
+    games = game_type_query.subquery()
+    options = select(literal(0).label("kind"), facets.c[0].label("value"), facets.c[1]).union_all(
+        select(literal(1), games.c[0], literal(0))
+    ).order_by("kind", "value")
+    type_counts = {}
+    game_types = []
+    facet_total = 0
+    for is_game, value, count in session.execute(options):
+        if is_game:
+            game_types.append(value)
+        else:
+            facet_total += count
+            if value:
+                type_counts[value] = count
     stats = _inventory_stats_for_filter(session, matching_stock)
     result = {"items": items, "total": stats["account_count"], "facet_total": facet_total, "type_counts": type_counts,
               "game_types": game_types, "stats": stats}
@@ -267,31 +281,30 @@ def dashboard_inventory_summary(
     days_by_type: dict[str, int] | None = None,
     today: date | None = None,
     user: CurrentUser | None = None,
-) -> dict[str, int]:
+    cost_limit: Decimal | None = None,
+) -> dict[str, Any]:
     """工作台库存卡片和提醒与库存台账使用同一账号及订单范围。"""
     reference = today or date.today()
     aging = inventory_aging_filter(reference, reminder_days, days_by_type)
     overdue_cutoff = datetime.combine(
         reference - timedelta(days=AGE_WARNING_MAX_DAYS), time.min
     )
-    stmt = inventory_ledger_query(session, user).with_only_columns(
-        func.count(Account.id),
-        func.coalesce(
-            func.sum(case((aging, 1), else_=0)),
-            0,
-        ),
-        func.coalesce(
-            func.sum(case((Account.inventory_entry_at < overdue_cutoff, 1), else_=0)),
-            0,
-        ),
-        maintain_column_froms=True,
-    )
-    account_count, aging_count, overdue_count = session.execute(stmt).one()
-    return {
-        "account_count": int(account_count or 0),
-        "aging_count": int(aging_count or 0),
-        "overdue_count": int(overdue_count or 0),
-    }
+    # 成本涵盖全部在库记录，提醒仅统计仍在台账的订单。
+    stocks = _in_stock_orders(session, user).with_only_columns(
+        Order.id, _open_inventory_order().label("on_ledger"), aging.label("aging"),
+        Account.inventory_entry_at, maintain_column_froms=True,
+    ).cte("dashboard_stocks")
+    stmt = select(
+        func.count(), func.count().filter(stocks.c.aging),
+        func.count().filter(stocks.c.inventory_entry_at < overdue_cutoff),
+    ).select_from(stocks).where(stocks.c.on_ledger)
+    if cost_limit is not None:
+        stmt = stmt.add_columns(in_transit_cost_query(select(stocks.c.id)).scalar_subquery())
+    row = session.execute(stmt).one()
+    summary = {"account_count": row[0], "aging_count": row[1], "overdue_count": row[2]}
+    if cost_limit is not None and row[3] > cost_limit:
+        summary["cost_alert"] = {"cost": to_money(row[3]), "limit": cost_limit}
+    return summary
 
 
 __all__ = [

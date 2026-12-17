@@ -38,7 +38,7 @@ from app.domain.enums import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_noncash import noncash_totals_by_order
+from app.shared.orders.order_noncash import may_have_noncash, noncash_totals_by_order
 
 ZERO = Decimal("0.00")
 
@@ -148,6 +148,31 @@ def order_profit_flow_by_order(
     return {key: (value.income, value.recovery_cost) for key, value in totals.items()}
 
 
+def posted_cashflow_query():
+    """逐单现金收支，供按编号和按期间聚合共用。"""
+    income_case = case(
+        (Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=0
+    )
+    expense_case = case(
+        (Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=0
+    )
+    account_cost_case = case(
+        (and_(Cashflow.direction == Direction.OUT.value, Cashflow.category == "BUY"),
+         Cashflow.amount),
+        else_=0,
+    )
+    return (
+        select(
+            Cashflow.order_id,
+            func.coalesce(func.sum(income_case), 0).label("income"),
+            func.coalesce(func.sum(expense_case), 0).label("expense"),
+            func.coalesce(func.sum(account_cost_case), 0),
+        )
+        .where(Cashflow.order_id.is_not(None), business_cashflow_filter())
+        .group_by(Cashflow.order_id)
+    )
+
+
 def cashflow_buckets_by_order(
     session: Session,
     *,
@@ -167,27 +192,7 @@ def cashflow_buckets_by_order(
     ids = _resolved_ids(order_ids)
     if ids is not None and not ids:
         return {}
-    income_case = case(
-        (Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=0
-    )
-    expense_case = case(
-        (Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=0
-    )
-    account_cost_case = case(
-        (and_(Cashflow.direction == Direction.OUT.value, Cashflow.category == "BUY"),
-         Cashflow.amount),
-        else_=0,
-    )
-    stmt = (
-        select(
-            Cashflow.order_id,
-            func.coalesce(func.sum(income_case), 0),
-            func.coalesce(func.sum(expense_case), 0),
-            func.coalesce(func.sum(account_cost_case), 0),
-        )
-        .where(Cashflow.order_id.is_not(None), business_cashflow_filter())
-        .group_by(Cashflow.order_id)
-    )
+    stmt = posted_cashflow_query()
     if ids is not None:
         stmt = stmt.where(order_id_in(Cashflow.order_id, ids))
     if from_date is not None:
@@ -195,10 +200,17 @@ def cashflow_buckets_by_order(
     if to_date is not None:
         stmt = stmt.where(Cashflow.occurred_on <= to_date)
     # Amount 已将聚合列转换为两位 Decimal。直接保留最终元组，仅更新存在非现金收支的订单。
-    buckets = {
-        order_id: (income, expense, cost)
-        for order_id, income, expense, cost in session.execute(stmt)
-    }
+    if ids is not None:
+        # 非关联 EXISTS 的结果在整批中相同。即使某单没有流水，也检查该单的非现金来源。
+        stmt = stmt.add_columns(may_have_noncash(ids).label("has_noncash"))
+    buckets = {}
+    has_noncash = True
+    for row in session.execute(stmt):
+        buckets[row.order_id] = (row[1], row[2], row[3])
+        if ids is not None:
+            has_noncash = row.has_noncash
+    if not has_noncash:
+        return buckets
     for order_id, (noncash_income, recovery_cost) in order_profit_flow_by_order(
         session, order_ids=ids, from_date=from_date, to_date=to_date,
     ).items():

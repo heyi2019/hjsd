@@ -278,7 +278,7 @@ class TestCreateAccountGuards:
         assert result["facet_total"] == 3
         assert result["type_counts"] == {"RECOVERY": 2}
         assert result["total"] == result["stats"]["account_count"]
-        assert len(statements) == 6
+        assert len(statements) == 5
         assert sum(" from option_sets " in f" {' '.join(sql.lower().split())} " for sql in statements) == 1
         assert sum(" from game_type_options " in f" {' '.join(sql.lower().split())} " for sql in statements) == 1
         date_filtered = inventory_ledger(seeded_db, date_from=date.today() + timedelta(days=1))

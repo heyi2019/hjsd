@@ -26,7 +26,7 @@ from .._shared import (
     ZERO,
     _sum_report_field,
     _validate_date_range,
-    cashflow_totals_by_order,
+    period_profit_groups,
     period_order_query,
 )
 
@@ -38,23 +38,14 @@ def business_pnl_report(
     _validate_date_range(from_date, to_date)
     orders = period_order_query(
         session, select(Order.id, Order.order_type), from_date=from_date, to_date=to_date, user=user,
-    ).subquery()
-    order_types = {oid: kind for oid, kind in session.execute(select(orders.c.id, orders.c.order_type))}
-    cashflow_by_order = cashflow_totals_by_order(
-        session,
-        order_ids=order_types,
     )
-
     revenue: dict[str, Decimal] = defaultdict(lambda: ZERO)
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
     order_counts: dict[str, int] = defaultdict(int)
-    for order_id, order_type in order_types.items():
-        order_counts[order_type] += 1
-        if order_id not in cashflow_by_order:
-            continue
-        income, expense, _buy = cashflow_by_order[order_id]
-        revenue[order_type] += income
-        cost[order_type] += expense
+    for row, income, expense in period_profit_groups(session, orders):
+        order_counts[row.order_type] += row.quantity
+        revenue[row.order_type] += income
+        cost[row.order_type] += expense
 
     items = []
     for order_type in sorted(order_counts):

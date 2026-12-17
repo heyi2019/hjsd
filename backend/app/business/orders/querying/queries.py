@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, true
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.ledger_status import AllocationStatus, LedgerAllocations, matching_allocation_orders
@@ -106,6 +106,13 @@ def list_orders(
         return OrderPage(orders, total, allocations, summary)
 
     page = stmt.order_by(*_ledger_ordering(sort_desc)).limit(limit).offset(offset)
+    if offset:
+        # 先在窄投影上定位深页，避免排序时携带快照等大字段。
+        keys = page.with_only_columns(Order.id, maintain_column_froms=True).subquery()
+        page = select(Order).join(keys, keys.c.id == Order.id)
+        if sort_desc is not None:
+            page = page.outerjoin(Account, Account.id == Order.account_id)
+        page = page.order_by(*_ledger_ordering(sort_desc))
     orders = list(session.scalars(page).unique().all())
     if limit is None and not offset:
         total = len(orders)

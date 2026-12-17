@@ -12,10 +12,12 @@ from typing import Any
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from sqlalchemy import ColumnElement, Select, select
+from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
-from app.shared.orders.order_amounts import cashflow_buckets_by_order
+from app.domain.trade_models.cashflow import Cashflow
+from app.shared.orders.order_amounts import cashflow_buckets_by_order, order_profit_flow_by_order, posted_cashflow_query
+from app.shared.orders.order_noncash import noncash_candidate_ids
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 
 ZERO = Decimal("0")
@@ -91,6 +93,46 @@ def cashflow_totals_by_order(
     return cashflow_buckets_by_order(
         session, order_ids=order_ids, from_date=from_date, to_date=to_date
     )
+
+
+def period_profit_groups(session: Session, period, *, limit=None, offset=0, sort_desc=True):
+    """普通订单直接分组。仅本页和需要核对非现金凭证的订单返回编号。"""
+    orders = period.cte("recognized_orders")
+    cash = posted_cashflow_query().where(Cashflow.order_id.in_(select(orders.c.id))).subquery()
+    stmt = select().select_from(orders).outerjoin(cash, cash.c.order_id == orders.c.id)
+    special = orders.c.id.in_(noncash_candidate_ids())
+    keys = [orders.c.order_type]
+    if limit is not None:
+        ordering = (orders.c.sale_date, orders.c.id)
+        if sort_desc:
+            ordering = tuple(key.desc() for key in ordering)
+        page = select(orders.c.id, orders.c.sale_date).order_by(*ordering).limit(limit).offset(offset).subquery()
+        stmt = stmt.outerjoin(page, page.c.id == orders.c.id)
+        special = special | page.c.id.is_not(None)
+        keys.append(page.c.sale_date)
+        stmt = stmt.order_by(*[
+            key.desc().nullslast() if sort_desc else key.asc().nullslast() for key in (page.c.sale_date, page.c.id)
+        ]).group_by(page.c.id)
+    detail = case((special, orders.c.id)).label("detail_id")
+    stmt = stmt.add_columns(
+        *keys, detail, func.count().label("quantity"),
+        func.coalesce(func.sum(cash.c.income), 0).label("income"),
+        func.coalesce(func.sum(cash.c.expense), 0).label("expense"),
+    ).group_by(*keys, detail)
+    # 本地 5 千单执行计划中 LLVM 编译占了大半时间。仅对本次聚合跳过编译，
+    # 不改变连接池默认值；查询异常时由事务回滚恢复。
+    connection = session.connection()
+    jit = connection.exec_driver_sql("SHOW jit").scalar_one()
+    if jit == "on":
+        connection.exec_driver_sql("SET LOCAL jit = off")
+    rows = session.execute(stmt).all()
+    if jit == "on":
+        connection.exec_driver_sql("SET LOCAL jit = on")
+    ids = [row.detail_id for row in rows if row.detail_id is not None]
+    adjustments = order_profit_flow_by_order(session, order_ids=ids) if ids else {}
+    for row in rows:
+        extra, recovery = adjustments.get(row.detail_id, (ZERO, ZERO))
+        yield row, row.income + extra, row.expense + recovery
 
 
 def _month_key(value: date) -> str:

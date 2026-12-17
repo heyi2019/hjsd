@@ -28,7 +28,7 @@
     display: grid;
     align-content: center;
     align-items: center;
-    gap: var(--space-half) var(--space-2);
+    gap: var(--space-1) var(--space-2);
     min-height: 55px;
     @media (orientation: portrait) and (max-height: 850px) { min-height: 50px; }
     padding: var(--space-1) var(--space-1-half);
@@ -41,7 +41,7 @@
     }
     &:nth-child(n+3) { border-block-start: var(--funds-line); }
     @container (width < 335px) {
-      gap: var(--space-half) var(--space-1);
+      gap: var(--space-1);
       padding-inline: 0;
       &:nth-child(even) { padding-inline-start: var(--space-2); }
     }
@@ -52,10 +52,10 @@
   }
   & .ui-stat__value {
     color: var(--funds-ink);
-    font: 700 clamp(var(--fs-footnote), var(--funds-amount-size, 6cqi), var(--fs-title-2))/1.16 var(--font-sans);
+    font: 600 clamp(var(--fs-footnote), var(--funds-amount-size, 6cqi), var(--fs-18))/1.16 var(--font-sans);
     letter-spacing: var(--ls-tighter);
     & .ui-money { display: inline-block; max-width: 100%; color: inherit; font: inherit; white-space: normal; overflow-wrap: anywhere; }
-    & .ui-money::first-letter { font-size: .84em; }
+    & .ui-money::first-letter { font-size: .75em; }
   }
   & .h5-finance-totals--compact { --funds-amount-size: 4.9cqi; }
   & .h5-finance-totals--long { --funds-amount-size: 4.4cqi; }
@@ -123,8 +123,7 @@
   }
   & .ui-stat__label { color: color-mix(in srgb, var(--funds-ink) 68%, var(--color-text-secondary)); font-weight: 450; }
   & .ui-stat__value {
-    font-size: clamp(var(--fs-footnote), 5.1cqi, var(--fs-title-3));
-    & .ui-money { font-weight: 700; }
+    font-size: clamp(var(--fs-footnote), 5.1cqi, var(--fs-callout));
   }
   & .ui-stat:last-child .ui-stat__value { color: var(--funds-blue); }
   &[data-net-positive] .ui-stat:last-child .ui-stat__value::before { content: "+"; }
@@ -157,7 +156,7 @@
       padding: var(--space-half);
       border-radius: var(--space-1);
     }
-    & .ui-stat__value { grid-column: 1 / -1; font-size: clamp(var(--fs-footnote), var(--funds-amount-size, 5.4cqi), var(--fs-title-3)); }
+    & .ui-stat__value { grid-column: 1 / -1; font-size: clamp(var(--fs-footnote), var(--funds-amount-size, 5.4cqi), var(--fs-callout)); }
   }
 }
 

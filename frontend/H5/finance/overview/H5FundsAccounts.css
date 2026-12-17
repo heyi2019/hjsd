@@ -59,7 +59,8 @@
       text-align: end;
       & dt { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
       & > dd > .ui-money { color: var(--funds-ink); }
-      & .ui-money { font-size: var(--fs-callout); }
+      & .ui-money { font-size: var(--fs-subheadline); font-weight: 600; }
+      & .ui-money--yuan::first-letter { font-size: .75em; }
       & .muted, & .muted .ui-money { font: var(--font-caption-2); }
     }
     @container (width < 310px) {

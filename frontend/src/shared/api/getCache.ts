@@ -36,15 +36,21 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   }
 
   const responseCache = new Map<string, CacheEntry>();
-  const pending = new Map<string, Promise<CacheEntry>>();
-  const refreshPending = new Map<string, Promise<CacheEntry>>();
+  const pending = new Map<string, { request: Promise<CacheEntry>; refresh: boolean }>();
+  let earliestExpiry = Infinity;
   let cacheGeneration = 0;
 
   function cacheResponse(key: string, entry: CacheEntry): void {
     const cutoff = Date.now() - GET_CACHE_MAX_STALE_MS;
-    for (const [cachedKey, cached] of responseCache) {
-      if (cached.expireAt <= cutoff) responseCache.delete(cachedKey);
+    // 淘汰或覆盖只会让下界偏早，最多多清扫一次，不会延长可读取期限。
+    if (earliestExpiry <= cutoff) {
+      earliestExpiry = Infinity;
+      for (const [cachedKey, cached] of responseCache) {
+        if (cached.expireAt <= cutoff) responseCache.delete(cachedKey);
+        else earliestExpiry = Math.min(earliestExpiry, cached.expireAt);
+      }
     }
+    earliestExpiry = Math.min(earliestExpiry, entry.expireAt);
     responseCache.delete(key);
     responseCache.set(key, entry);
     while (responseCache.size > GET_CACHE_MAX_ENTRIES) {
@@ -142,7 +148,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
 
   function dedupAdapter(key: string, config: InternalAxiosRequestConfig): AxiosAdapter {
     return async () => {
-      const p = pending.get(key);
+      const p = pending.get(key)?.request;
       if (!p) {
         // pending 已被写失效清掉（竞态），退化为实时请求
         return fakeResponse(await realSend(config));
@@ -157,13 +163,13 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       .then((entry) => {
         // 只有当前请求能写缓存，强制刷新、清空缓存或更新的请求会使旧请求失效。
         if ((config as CacheAwareRequestConfig).skipEmptyCache && (entry.data == null || entry.data === "")) return entry;
-        if (generation === cacheGeneration && pending.get(key) === request) cacheResponse(key, entry);
+        if (generation === cacheGeneration && pending.get(key)?.request === request) cacheResponse(key, entry);
         return entry;
       })
       .finally(() => {
-        if (pending.get(key) === request) pending.delete(key);
+        if (pending.get(key)?.request === request) pending.delete(key);
       });
-    pending.set(key, request);
+    pending.set(key, { request, refresh: Boolean((config as CacheAwareRequestConfig).refreshCache) });
     return request;
   }
 
@@ -195,18 +201,11 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     }
     const key = buildCacheKey(config);
     if ((config as InternalAxiosRequestConfig & CacheAwareRequestConfig).refreshCache) {
-      let request = refreshPending.get(key);
-      if (!request) {
-        responseCache.delete(key);
-        pending.delete(key);
-        request = startCachedRequest(key, config);
-        refreshPending.set(key, request);
-        const current = request;
-        const clear = () => { if (refreshPending.get(key) === current) refreshPending.delete(key); };
-        void request.then(clear, clear);
-      }
-      const current = request;
-      config.adapter = async () => fakeResponse(await current);
+      // 强刷替换普通读取，后续强刷和普通读取共用同一个在途请求。
+      const current = pending.get(key);
+      responseCache.delete(key);
+      const request = current?.refresh ? current.request : startCachedRequest(key, config);
+      config.adapter = async () => fakeResponse(await request);
       return config;
     }
     const now = Date.now();
@@ -240,7 +239,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     cacheGeneration += 1;
     responseCache.clear();
     pending.clear();
-    refreshPending.clear();
+    earliestExpiry = Infinity;
   }
 
   return { clearApiCache };

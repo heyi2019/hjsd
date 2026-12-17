@@ -9,7 +9,7 @@ import { createChangeListeners } from "../state/changeListeners";
  *    避免「新列因为没人配置而永远看不见」；
  *  - 设置页保存后通过订阅即时刷新已挂载的列表，不需要重新进入页面。
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listColumnsApi } from "../api/orders-api/list-columns";
 import type { ColumnMark, ListScopeConfig } from "../api/types/forms";
 
@@ -90,42 +90,22 @@ export interface ListViewColumns {
 }
 
 export function useListViewColumns(scope: string, enabled = true): ListViewColumns {
-  const [cachedConfig, setConfig] = useState<ListScopeConfig | undefined>(() => enabled ? scopeCache.get(scope) : undefined);
-
+  const config = useSyncExternalStore(subscribe, () => enabled ? scopeCache.get(scope) : undefined);
   useEffect(() => {
-    if (!enabled) return;
-    const sync = () => setConfig(scopeCache.get(scope));
-    const unsubscribe = subscribe(sync);
-    sync();
-    if (!scopeCache.has(scope)) void fetchAll();
-    return unsubscribe;
+    if (enabled && !scopeCache.has(scope)) void fetchAll();
   }, [scope, enabled]);
 
-  const config = enabled ? cachedConfig : undefined;
-
-  // config 引用由 setConfig(scopeCache.get(scope)) 写入：配置未变时同一引用（React 同值 bail out），
-  // 设置页保存后 emit() → setConfig 拿到新引用。故以 config 为依赖即可让 arrange/isVisible 在配置
-  // 不变时保持引用稳定，配置变更时正确重建——下游 columns useMemo 依赖 arrange 才不会被无谓打断。
-  const visible = useMemo(
-    () => (config ? new Map(config.columns.map((column) => [column.key, column.is_visible])) : null),
-    [config],
-  );
-
-  const isVisible = useCallback((key: string) => visible?.get(key) ?? true, [visible]);
-
-  const arrange = useCallback(
-    <T extends { key?: unknown; dataIndex?: unknown }>(columns: T[]): T[] =>
-      config ? applyColumnConfig(columns, config) : columns,
-    [config],
-  );
-
-  return {
-    columns: config?.columns,
-    view: config?.view,
-    ready: Boolean(config),
-    isVisible,
-    arrange,
-  };
+  // 配置变更时才重建索引。业务列及其渲染回调仍使用本次传入的值。
+  return useMemo<ListViewColumns>(() => {
+    const index = config && indexColumns(config);
+    return {
+      columns: config?.columns,
+      view: config?.view,
+      ready: Boolean(config),
+      isVisible: (key) => index?.visible.get(key) ?? true,
+      arrange: (columns) => config && index ? arrangeColumns(columns, config, index) : columns,
+    };
+  }, [config]);
 }
 
 /** 个人在本次页面内的选择优先于异步返回的列表默认值。 */
@@ -224,14 +204,7 @@ function buildCustomColumns<T extends { key?: unknown; dataIndex?: unknown }>(
     });
 }
 
-/** 纯函数：按配置过滤 + 排序 + 覆盖固定态（便于单测；hook 只是数据来源包装）。
- * 配置里 `custom` 的列会自动生成列定义注入（见 buildCustomColumns）。
- */
-export function applyColumnConfig<T extends { key?: unknown; dataIndex?: unknown }>(
-  columns: T[],
-  config?: ListScopeConfig,
-): T[] {
-  if (!config) return columns;
+function indexColumns(config: ListScopeConfig) {
   const order = new Map<string, number>();
   const visible = new Map<string, boolean>();
   const fixed = new Map<string, "left" | "right">();
@@ -240,6 +213,25 @@ export function applyColumnConfig<T extends { key?: unknown; dataIndex?: unknown
     visible.set(column.key, column.is_visible);
     if (column.fixed) fixed.set(column.key, column.fixed);
   });
+  return { order, visible, fixed };
+}
+
+/** 纯函数：按配置过滤 + 排序 + 覆盖固定态（便于单测；hook 只是数据来源包装）。
+ * 配置里 `custom` 的列会自动生成列定义注入（见 buildCustomColumns）。
+ */
+export function applyColumnConfig<T extends { key?: unknown; dataIndex?: unknown }>(
+  columns: T[],
+  config?: ListScopeConfig,
+): T[] {
+  if (!config) return columns;
+  return arrangeColumns(columns, config, indexColumns(config));
+}
+
+function arrangeColumns<T extends ListColumnIdentity>(
+  columns: T[],
+  config: ListScopeConfig,
+  { order, visible, fixed }: ReturnType<typeof indexColumns>,
+): T[] {
   const existing = new Set(columns.map(columnKey));
   const injected = buildCustomColumns<T>(config).filter(
     (column) => !existing.has(columnKey(column)),

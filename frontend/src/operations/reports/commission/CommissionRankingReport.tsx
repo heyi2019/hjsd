@@ -1,7 +1,7 @@
 /** 按选定期间或单日展示已确认的人员分润排行。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Card, Empty, Skeleton, Tooltip } from "antd";
-import { useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { CommissionReport } from "../../../shared/api/types/reporting";
 import { money } from "../../../shared/lib/format";
@@ -39,25 +39,31 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
     validCommission,
   );
   useEffect(() => { setPersonId(0); }, [from, to, teamId]);
-  const people = new Map((data?.people ?? []).map((person) => [person.user_id, { name: person.user_name, active: person.is_active }]));
-  for (const person of data?.people_summary ?? []) {
-    if (!people.has(person.user_id)) people.set(person.user_id, { name: person.user_name, active: true });
-  }
-  // 筛选人员时保留原名次和坐标范围。数值仅供绘制，金额与提示始终使用原始字符串。
-  const all = (data?.people_summary ?? []).map((person, index) => ({
-    ...person, rank: index + 1, amount: isDecimalString(person.profit_base) ? Number(person.profit_base) : NaN,
-  }));
-  const ranked = all.filter((person) => personId === 0 || person.user_id === personId);
-  const amounts = all.map(person => person.amount).filter(Number.isFinite);
-  const low = Math.min(0, ...amounts);
-  const high = Math.max(0, ...amounts);
+  // 仅在报表更新时计算全榜名次和坐标范围，筛选不改变原始金额。
+  const { all, low, high, personOptions } = useMemo(() => {
+    const people = new Map((data?.people ?? []).map((person) => [person.user_id, { name: person.user_name, active: person.is_active }]));
+    let low = 0;
+    let high = 0;
+    const all = (data?.people_summary ?? []).map((person, index) => {
+      if (!people.has(person.user_id)) people.set(person.user_id, { name: person.user_name, active: true });
+      const amount = isDecimalString(person.profit_base) ? Number(person.profit_base) : NaN;
+      if (Number.isFinite(amount)) {
+        low = Math.min(low, amount);
+        high = Math.max(high, amount);
+      }
+      return { ...person, rank: index + 1, amount };
+    });
+    const personOptions = [{ value: 0, label: "全部人员" }, ...Array.from(people, ([id, person]) => ({ value: id, label: `${person.name}${person.active ? "" : "（已停用）"}` }))];
+    return { all, low, high, personOptions };
+  }, [data]);
+  const ranked = personId === 0 ? all : all.filter((person) => person.user_id === personId);
   const span = high - low || 1;
   const position = (amount: number) => (amount - low) / span * 1000;
   const zero = position(0);
   const personFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
   const personFilter = <ToolbarSelect ref={personFocus} aria-label="人员筛选" value={personId} disabled={loading || !!error}
     onChange={(value) => setPersonId(Number(value) || 0)} showSearch optionFilterProp="label"
-    options={[{ value: 0, label: "全部人员" }, ...Array.from(people, ([id, person]) => ({ value: id, label: `${person.name}${person.active ? "" : "（已停用）"}` }))]} />;
+    options={personOptions} />;
   const title = `分润排行榜 · ${day ?? "所选期间"}`;
   const help = <HelpHint label="分润排行榜">按已确认的人员分润金额从高到低排列，待调整和未配置的订单不计入。条形长度表示分润金额，零线左侧为负值。{teamId != null ? "按分润人员当前所属团队筛选。" : ""}</HelpHint>;
   const resetDay = day && <PermissionButton permission="report.read" onClick={clearDay}>查看所选期间排行</PermissionButton>;

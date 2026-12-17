@@ -5,7 +5,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useState } from "react";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { customersApi } from "../../shared/api/customers.api";
-import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import { useCreatorOptions } from "../shared/useCreatorOptions";
 import type { Customer } from "../../shared/api/types/customers";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -29,8 +29,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
   const { detailSelection, openDetail, closeDetail } = usePartyDetailSelection<Customer>(active, focusId);
   const [mergeTarget, setMergeTarget] = useState<Customer | null>(null);
   const write = useAsyncAction();
-  const { employees, settled: employeesSettled } = useEmployeeOptions();
-  const creatorOptions = employeesSettled ? employees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
+  const { creatorOptions, creatorLabels } = useCreatorOptions();
   const customerStatusOptions = useOptionSet("CUSTOMER_STATUS");
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
@@ -92,7 +91,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
   return {
     activeDefs, actionError: write.error, actionPending: write.pending,
     arrangeColumns, cancelEdit, cancelMerge, closeDetail, clearActionError, columns,
-    createOpen, customerStatusOptions, creatorOptions, detailSelection,
+    createOpen, customerStatusOptions, creatorOptions, creatorLabels, detailSelection,
     editForm, editTarget, fieldConfigResource, fieldDefs, form, mergeTarget, requestEdit,
     setCreateOpen, submitCreate, submitEdit, write,
   };

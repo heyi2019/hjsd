@@ -37,7 +37,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const {
     activeDefs, actionError, actionPending, arrangeColumns, cancelEdit, cancelMerge,
     closeDetail, clearActionError, columns, createOpen, customerStatusOptions,
-    creatorOptions, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
+    creatorOptions, creatorLabels, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
     mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
   } = useCustomerController({ active, focusId, load, h5Detail: Boolean(h5Selection), onStatusChanged: returnToList });
   const summaryAmount = (value: number | undefined) =>
@@ -103,7 +103,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         filters={
           <>
             {createdPicker}
-            {orderFilter ? <span className="customer-order-filter">订单操作人：{creatorOptions?.find((item) => item.value === username)?.label || username} · 订单日期：{orderFilter.from && orderFilter.to ? `${orderFilter.from} 至 ${orderFilter.to}` : "全部时间"}<button type="button" aria-label="清除订单筛选" onClick={onClearOrderFilter}>×</button></span> : null}
+            {orderFilter ? <span className="customer-order-filter">订单操作人：{creatorLabels.get(username) || username} · 订单日期：{orderFilter.from && orderFilter.to ? `${orderFilter.from} 至 ${orderFilter.to}` : "全部时间"}<button type="button" aria-label="清除订单筛选" onClick={onClearOrderFilter}>×</button></span> : null}
             <CustomerStatusFilter
               aria-label="客户状态"
               value={statusFilter}
@@ -114,7 +114,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
             />
             <ToolbarMultiSelect
               aria-label="客户创建操作人筛选"
-              selectedLabels={creatorFilter.map((value) => creatorOptions?.find((option) => option.value === value)?.label ?? value)}
+              selectedLabels={creatorFilter.map((value) => creatorLabels.get(value) ?? value)}
               allowClear
               placeholder="创建操作人"
               value={creatorFilter}

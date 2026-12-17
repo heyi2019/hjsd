@@ -24,7 +24,7 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import { MoneyText, DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { ToolbarMultiSelect } from "../../shared/ui/toolbar/ToolbarMultiSelect";
-import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import { useCreatorOptions } from "../shared/useCreatorOptions";
 import { useCounterpartyList } from "./useCounterpartyList";
 import { CounterpartyDetailDrawer } from "./CounterpartyDetailDrawer";
 import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
@@ -43,8 +43,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
   const { statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
     rows, total, counts, countsError, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
-  const { employees, settled: employeesSettled } = useEmployeeOptions();
-  const creatorOptions = employeesSettled ? employees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
+  const { creatorOptions, creatorLabels } = useCreatorOptions();
   const fieldConfigResource = useOrderFormConfig("COUNTERPARTY");
   const fieldDefs = Object.values(fieldConfigResource.config).filter((field) => field.is_custom);
   const [open, setOpen] = useState(false);
@@ -185,7 +184,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
             <CustomerStatusFilter aria-label="合作方状态" mobilePlaceholder={mobile ? "按状态筛选" : undefined}
               value={statusFilter} options={counterpartyStatusOptions ?? []} disabled={counterpartyStatusOptions === null || rows === null}
               onStatusChange={setStatusFilter} setPage={setPage} />
-            <ToolbarMultiSelect allowClear placeholder="创建操作人" aria-label="合作方创建操作人筛选" selectedLabels={creatorFilter.map((value) => creatorOptions?.find((option) => option.value === value)?.label ?? value)} value={creatorFilter} options={creatorOptions ?? []} disabled={creatorOptions === null || rows === null} onChange={(value) => { setCreatorFilter(value as string[]); setPage(1); }} />
+            <ToolbarMultiSelect allowClear placeholder="创建操作人" aria-label="合作方创建操作人筛选" selectedLabels={creatorFilter.map((value) => creatorLabels.get(value) ?? value)} value={creatorFilter} options={creatorOptions ?? []} disabled={creatorOptions === null || rows === null} onChange={(value) => { setCreatorFilter(value as string[]); setPage(1); }} />
           </>
         }
       >

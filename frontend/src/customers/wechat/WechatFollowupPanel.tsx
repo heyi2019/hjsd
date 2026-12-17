@@ -2,7 +2,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { ErrorBanner, HelpHint, Select, PermissionButton, DataTable } from "@/shared/ui";
 import { Alert, Input, Space, Typography } from "antd";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import type { CustomerOption } from "../../shared/api/customers.api";
 import type { OptionItem } from "../../shared/api/types/common";
@@ -33,6 +33,20 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   const request = useRecoverableQuery(true);
   const action = useAsyncAction();
   const draft = useIdempotencyDraft();
+  const targetOptions = useMemo(() => {
+    if (!canReadCustomers || !customerIds.length) return [];
+    const byId = new Map<number, CustomerOption>();
+    for (const customer of customers) {
+      if (!byId.has(customer.id)) byId.set(customer.id, customer);
+    }
+    return [
+      { value: "conversation", label: "会话整体 / 待关联" },
+      ...customerIds.map((id) => {
+        const customer = byId.get(id);
+        return { value: id, label: customer ? `${customer.customer_no} ${customer.display_name}` : `客户 #${id}` };
+      }),
+    ];
+  }, [canReadCustomers, customerIds, customers]);
   const scope = customerIds.join(",");
 
   useEffect(() => {
@@ -94,10 +108,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   return <section aria-label="人工跟进" className={mobile ? "ui-stack" : "ui-stack wechat-followup"}>
     <Space><Typography.Text strong>人工跟进</Typography.Text><HelpHint label="人工跟进">人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
     {!mobile && <label htmlFor={canReadCustomers && customerIds.length ? fieldId + "-target" : undefined}>跟进对象</label>}
-    {canReadCustomers && customerIds.length > 0 ? <Select id={fieldId + "-target"} aria-label="跟进对象" value={customerId ?? "conversation"} disabled={action.pending} onChange={updateScope} options={[
-      { value: "conversation", label: "会话整体 / 待关联" },
-      ...customerIds.map((id) => { const customer = customers.find((item) => item.id === id); return { value: id, label: customer ? `${customer.customer_no} ${customer.display_name}` : `客户 #${id}` }; }),
-    ]} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
+    {canReadCustomers && customerIds.length > 0 ? <Select id={fieldId + "-target"} aria-label="跟进对象" value={customerId ?? "conversation"} disabled={action.pending} onChange={updateScope} options={targetOptions} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
     {!canReadCustomers && customerIds.length > 0 && <Typography.Text type="secondary">客户跟进需要客户查看权限。</Typography.Text>}
     {statusesError && <ErrorBanner error={{ message: `跟进状态加载失败：${statusesError}` }} retryPermission="wechat.read" retryText="重新加载状态" onRetry={onReloadStatuses} />}
     {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" retryText="重新加载跟进记录" onRetry={() => void load(page)} />}

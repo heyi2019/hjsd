@@ -897,7 +897,10 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/customers/shared/CustomerListSearch.tsx'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'selected' and plan['severity'] == 'P2'
-    assert plan['e2e_paths'] == ['tests/e2e/customers/wechat-association.spec.ts']
+    assert plan['e2e_paths'] == [
+        'tests/e2e/cross/modal-workflows.spec.ts',
+        'tests/e2e/customers/wechat-association.spec.ts',
+    ]
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/nginx.conf'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'full' and plan['severity'] == 'P0'

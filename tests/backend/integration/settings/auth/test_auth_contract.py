@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from fastapi import Request
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
@@ -178,7 +179,7 @@ def test_production_bearer_token_requires_database_user(db: Session):
     )
     with pytest.raises(AuthError) as exc:
         get_current_user(
-            request=None,
+            request=Request({"type": "http", "method": "GET", "path": "/api/auth/me", "headers": []}),
             authorization=f"Bearer {token}",
             x_dev_user=None,
             settings=settings,

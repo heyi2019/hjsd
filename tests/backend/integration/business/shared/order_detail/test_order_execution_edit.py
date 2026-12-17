@@ -562,11 +562,11 @@ def test_reversal_error_precedes_installment_error(seeded_client, seeded_db, hea
     seeded_db.delete(reversal)
     seeded_db.commit()
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json=payload)
-    assert response.status_code == 422, response.text
-    assert "关联分期" in response.text
+    assert response.status_code == 200, response.text
     seeded_db.expire_all()
-    assert seeded_db.get(Account, account.id).cost_amount == Decimal("100")
-    assert seeded_db.get(OrderEvent, buy.id).amount == Decimal("100")
+    assert seeded_db.get(Account, account.id).cost_amount == Decimal("120")
+    assert seeded_db.get(OrderEvent, buy.id).amount == Decimal("120")
+    assert seeded_db.scalar(select(Cashflow.amount).where(Cashflow.source_id == buy.event_no)) == 120
 
 
 def test_reconciliation_committed_after_dependency_check_keeps_historical_value(seeded_client, seeded_db, headers):

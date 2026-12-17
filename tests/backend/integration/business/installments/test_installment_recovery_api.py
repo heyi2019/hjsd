@@ -175,6 +175,9 @@ class TestInstallmentsApi:
         seeded_db.refresh(recovered)
         assert recovered.bad_debt_amount == Decimal("1000.00")
         dispositions = seeded_client.get(f"/api/installments/{contract.id}/dispositions", headers=headers).json()
+        items = seeded_client.get("/api/installments", headers=headers).json()["items"]
+        actions = next(item["operation_operators"] for item in items if item["id"] == contract.id)
+        assert sum(op["operation_key"].startswith("RESELL:") for op in actions) == 1
         assert any(row["action"] == "RESELL" and row["related_order_id"] == new_order_id for row in dispositions)
 
     def test_recovered_inventory_can_be_resold_on_new_installment(self, seeded_client, seeded_db, headers):

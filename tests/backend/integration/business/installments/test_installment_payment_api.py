@@ -128,7 +128,7 @@ class TestInstallmentsApi:
             f"/api/installments/{contract.id}/payments",
             json={
                 "amount": "100",
-                "paid_on": TODAY.isoformat(),
+                "pool_id": 1, "paid_on": TODAY.isoformat(),
                 "period_no": 0,
             },
             headers={**headers, "Idempotency-Key": uuid4().hex},
@@ -137,7 +137,7 @@ class TestInstallmentsApi:
 
         early = seeded_client.post(
             f"/api/installments/{contract.id}/settle-early",
-            json={"paid_on": TODAY.isoformat(), "note": "一次性结清"},
+            json={"pool_id": 1, "paid_on": TODAY.isoformat(), "note": "一次性结清"},
             headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert early.status_code == 200, early.text
@@ -156,7 +156,7 @@ class TestInstallmentsApi:
             f"/api/installments/{overdue_contract.id}/payments",
             json={
                 "amount": "100",
-                "paid_on": TODAY.isoformat(),
+                "pool_id": 1, "paid_on": TODAY.isoformat(),
                 "period_no": 0,
             },
             headers={**headers, "Idempotency-Key": uuid4().hex},

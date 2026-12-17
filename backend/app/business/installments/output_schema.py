@@ -36,6 +36,7 @@ class OperationOperatorOut(BaseModel):
     old_due_on: date | None = None
     new_due_on: date | None = None
     historical_action: bool = False
+    audit_actor: str | None = None
 
 
 class ScheduleOut(BaseModel):
@@ -88,15 +89,6 @@ class InstallmentOrderOut(BaseModel):
     bound_phone_owner: str | None = None
 
 
-class PendingPaymentOut(BaseModel):
-    id: int
-    amount: Decimal
-    paid_on: date
-    period_no: int | None
-    scope: str = "INSTPAY"
-    form_extra: dict[str, Any] | None = None
-
-
 class PendingCancellationOut(BaseModel):
     id: int
     scope: str
@@ -142,9 +134,7 @@ class InstallmentOut(BaseModel):
     schedules: list[ScheduleOut] = Field(default_factory=list)
     dispositions: list[DispositionOut] = Field(default_factory=list)
     operation_operators: list[OperationOperatorOut] = Field(default_factory=list)
-    pending_payments: list[PendingPaymentOut] = Field(default_factory=list)
     pending_cancellations: list[PendingCancellationOut] = Field(default_factory=list)
-    settlement_pending_id: int | None = None
     # 后端下发的合约级可用动作（pay/deliver/recover/cancel/settle_early/default）；
     # 等价搬运自前端原状态判定，前端只回显，不再自行拼状态白名单
     available_actions: list[str] = Field(default_factory=list)
@@ -193,7 +183,6 @@ class InstallmentOut(BaseModel):
 class PaymentResult(BaseModel):
     installment: InstallmentOut
     schedule: ScheduleOut | None
-    pending_payment_id: int | None = None
 
 
 class InstallmentCancelResult(BaseModel):

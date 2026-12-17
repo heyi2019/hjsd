@@ -77,19 +77,19 @@
   }
 }
 
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .installment-pending-payment__fields) {
+.h5-contract-drawer .installment-pending-cancellation__fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: 100%;
 }
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .installment-pending-payment__fields) > .ant-space-item {
+.h5-contract-drawer .installment-pending-cancellation__fields > .ant-space-item {
   min-width: 0;
 }
 .h5-contract-drawer .installment-detail-stack > div + div:has(.installment-pending-cancellation__fields) {
   border-top: var(--h5-detail-divider);
   padding-top: var(--space-3);
 }
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .installment-pending-payment__fields) .ant-btn {
+.h5-contract-drawer .installment-pending-cancellation__fields .ant-btn {
   height: auto;
   min-height: var(--ui-control-height);
   white-space: normal;
@@ -102,13 +102,6 @@
   & .ant-form-item-row { --h5-label-track: fit-content(45%); }
 }
 .h5-contract-drawer .installment-pending-cancellation__fields :is(.money-input, .ant-select, .ant-space-item > .ant-btn) {
-  width: 100%;
-}
-
-.h5-contract-drawer .installment-pending-payment__fields > .ant-space-item:has(> :is(.installment-pending-payment__summary, .installment-pending-payment__account)) {
-  grid-column: 1 / -1;
-}
-.h5-contract-drawer .installment-pending-payment__fields :is(.installment-pending-payment__account, .ant-space-item > .ant-btn) {
   width: 100%;
 }
 

@@ -15,20 +15,15 @@ class PaymentIn(RequestModel):
     amount: Decimal
     paid_on: date
     period_no: int | None = None
-    pool_id: DatabaseId | None = None
+    pool_id: DatabaseId
     note: str | None = None
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
-class PendingPaymentLinkIn(RequestModel):
-    pool_id: DatabaseId
-    form_extra: dict[str, Any] | None = None
-
-
 class EarlySettlementIn(RequestModel):
     paid_on: date
-    pool_id: DatabaseId | None = None
+    pool_id: DatabaseId
     note: str | None = None
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)

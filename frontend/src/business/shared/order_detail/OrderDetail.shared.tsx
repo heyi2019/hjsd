@@ -130,7 +130,7 @@ export function canEditCashflowAmount(event: AccountExecutionEvent, order?: Acco
   if (!order) return true;
   if (!event.is_posted || event.cashflows?.length !== 1 || event.offset_event_id != null
     || order.events.some(item => item.offset_event_id === event.id)) return false;
-  return event.event_type === "REBATE" || (order.status !== "INSTALLMENT" && !order.rebates?.length);
+  return event.event_type === "REBATE" || ((event.event_type === "BUY" || order.status !== "INSTALLMENT") && !order.rebates?.length);
 }
 
 /** 手机端的操作按钮放在展开区内，避免点击操作时切换折叠状态。 */

@@ -69,6 +69,8 @@ def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: L
         row["amount_only"] = (flow.flow_no not in reversed_nos and
                               ((is_initial_order_cost(order, flow) and user.has(PERM_ORDER_EVENT_POST))
                                or can_correct_linked_amount(flow, user)))
+        row["editable_details"] = row["amount_only"] and (
+            is_initial_order_cost(order, flow) or flow.category == "INSTALLMENT_PAYMENT")
         if row["id"] not in editable_by_id:
             row["kind"] = "OTHER"
     return result

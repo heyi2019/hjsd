@@ -2,6 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name as _actor
+from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.installment import Installment
 from app.business.installments.creation import create as inst_create
@@ -13,6 +14,8 @@ from app.business.orders.actions.sale_details import apply_sale_details, sale_fo
 
 def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> Installment:
     """在调用方事务中写入售出、分期合约及首付款。"""
+    if payload.down_payment > 0 and payload.pool_id is None:
+        raise Validation("请选择首付收款资金账户", details={"field": "pool_id"})
     apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
                        delivery_form_extra=payload.delivery_form_extra, user=user)
     field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)

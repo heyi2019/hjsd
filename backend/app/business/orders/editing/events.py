@@ -207,7 +207,7 @@ def validate_event_edits(
         )).one()
         if event_reversed or flow_reversed:
             raise Validation("已冲销或被冲销的记录不能直接修改")
-        if amount_changed and has_installment and event.event_type != "REBATE":
+        if amount_changed and has_installment and event.event_type not in {"BUY", "REBATE"}:
             raise Validation("关联分期的记录不能直接修改，请先处理分期")
         if amount_changed and has_rebate and event.event_type != "REBATE":
             raise Validation("关联返点的记录不能直接修改，请先核对返点")

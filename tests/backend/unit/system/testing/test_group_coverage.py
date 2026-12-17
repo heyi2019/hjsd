@@ -469,7 +469,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     (
-        "frontend/src/business/installments/pending/PendingInstallmentPayments.tsx", "false", "selected",
+        "frontend/src/business/installments/pending/PendingInstallmentCancellations.tsx", "false", "selected",
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     (

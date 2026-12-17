@@ -6,13 +6,24 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.installments.output_schema import InstallmentOut, OperationOperatorOut
 from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
+from app.shared.user_identity import actor_display_names
+
+_AUDIT_ONLY = {
+    "INSTALLMENT_RESELL": "RESELL",
+    "INSTALLMENT_OVERDUE": "OVERDUE",
+    "INSTALLMENT_CANCEL_PENDING": "CANCEL_PENDING",
+    "INSTALLMENT_CANCEL_PENDING_DISCARD": "CANCEL_DISCARD",
+}
 
 _ACTIONS = {
+    **_AUDIT_ONLY,
+    "INSTALLMENT_CREATE": "CREATE", "INSTALLMENT_EARLY_SETTLE": "SETTLE", "DELIVER_CREATE": "DELIVER",
     "INSTALLMENT_WAIVE": "WAIVE", "INSTALLMENT_EXTEND": "EXTEND",
     "INSTALLMENT_RECOVER": "RECOVER", "INSTALLMENT_DEFAULT": "DEFAULT",
     "INSTALLMENT_CANCEL": "CANCEL",
@@ -26,6 +37,15 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
     for log in reversed(audits):
         action = _ACTIONS[log.action]
         after, before = log.after_json or {}, log.before_json or {}
+        if log.action in _AUDIT_ONLY:
+            if action == "RESELL" and action in by_key:
+                continue
+            op = OperationOperatorOut(operation_key=f"{action}:history:{log.id}", historical_action=True,
+                                      operator_user_ids=[], occurred_at=log.occurred_at, note=log.reason, audit_actor=log.actor)
+            if action == "OVERDUE":
+                op.note = f"本次新增逾期 {after.get('overdue_periods', 0)} 期"
+            historical.append(op)
+            continue
         if action in {"WAIVE", "EXTEND"}:
             period = after.get("period_no")
             if not isinstance(period, int):
@@ -48,7 +68,9 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
         else:
             op = by_key.pop(action, None)
             if op is None:
-                continue
+                op = OperationOperatorOut(operation_key=action, historical_action=True,
+                                          operator_user_ids=[], occurred_at=log.occurred_at)
+                historical.append(op)
             if action == "RECOVER" and after.get("recovery_cost") is not None:
                 op.amount = Decimal(str(after["recovery_cost"]))
             if action == "CANCEL" and after.get("refund_amount") is not None and Decimal(str(after["refund_amount"])) == 0:
@@ -62,17 +84,22 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
         return
     numbers = [item.inst_no for item in items]
     audits = defaultdict(list)
-    for log in db.scalars(select(AuditLog).where(
+    logs = db.scalars(select(AuditLog).where(
         AuditLog.entity_type == "installment", AuditLog.entity_id.in_(numbers), AuditLog.action.in_(_ACTIONS),
-    ).order_by(AuditLog.id)):
+    ).order_by(AuditLog.id)).all()
+    for log in logs:
         audits[log.entity_id].append(log)
+    names = actor_display_names(db, [log.actor for logs in audits.values() for log in logs if log.action in _AUDIT_ONLY])
     flows = defaultdict(list)
+    receipts = defaultdict(list)
     for flow, pool_name in db.execute(select(Cashflow, Pool.name).join(Pool, Pool.id == Cashflow.pool_id).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id.in_(numbers), Cashflow.deleted_at.is_(None),
         Cashflow.category.in_(("INSTALLMENT_PAYMENT", "REFUND")),
     )):
         key = flow.flow_no if flow.category == "INSTALLMENT_PAYMENT" else "CANCEL"
         flows[flow.source_id, flow.order_id, key].append((flow, pool_name))
+        if key != "CANCEL" and user.can_see_pool(flow.pool_id):
+            receipts[flow.source_id, flow.order_id].append(flow)
     deliveries = defaultdict(list)
     delivered = [item.order_id for item in items if item.delivered_on]
     if delivered:
@@ -81,9 +108,20 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
         )):
             deliveries[order_id, day].append(note)
     for item in items:
+        # 老数据可能只有期次汇总。逐笔展示可见流水，不猜期次、不沿用汇总操作人。
+        recorded = {op.flow_no for op in item.operation_operators}
+        for flow in receipts[item.inst_no, item.order_id]:
+            if flow.flow_no not in recorded:
+                item.operation_operators.append(OperationOperatorOut(
+                    operation_key=f"PAY:history:{flow.flow_no}", flow_no=flow.flow_no,
+                    historical_action=True, operator_user_ids=flow.operator_user_ids or [],
+                    occurred_at=business_timestamp(flow.occurred_on, flow.created_at),
+                ))
         _restore_audited_actions(item, audits[item.inst_no])
         hidden = set()
         for op in item.operation_operators:
+            if op.audit_actor:
+                op.audit_actor = names.get(op.audit_actor, op.audit_actor)
             if op.operation_key == "CREATE":
                 op.note = item.note
             if op.operation_key == "DELIVER":

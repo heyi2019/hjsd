@@ -322,16 +322,18 @@ def test_order_game_reference_required_and_active_are_configurable(seeded_client
     assert disabled.status_code == 200, disabled.text
 
 
-def test_installment_payment_account_field_is_configurable(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("scope", ["INSTPAY", "INSTSETTLE"])
+def test_installment_payment_account_field_is_mandatory(seeded_client, seeded_db, headers, scope):
     from app.settings.field_definitions.catalog_seed import seed_catalog
     seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "INSTPAY", OrderFormField.field_key == "pool_id"))
+    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "pool_id"))
     assert row is not None
     seeded_db.commit()
     updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", headers=headers, json={"required": False})
-    assert updated.status_code == 200, updated.text
+    assert updated.status_code == 422, updated.text
     disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
+    assert disabled.status_code == 422, disabled.text
+
 
 def test_router_delete_custom_ok(seeded_client, headers):
     created = seeded_client.post(

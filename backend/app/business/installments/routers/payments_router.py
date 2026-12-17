@@ -22,10 +22,9 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.business.installments.operation_schema import CancelIn, DefaultIn, EarlySettlementIn, PaymentIn, PendingPaymentLinkIn, PendingCancellationCompleteIn
+from app.business.installments.operation_schema import CancelIn, DefaultIn, EarlySettlementIn, PaymentIn, PendingCancellationCompleteIn
 from app.business.installments.output_schema import InstallmentCancelResult, InstallmentOut, PaymentResult
 from app.business.installments.repayments.pay import pay as inst_pay
-from app.business.installments.repayments.pending import should_defer_payment, create_pending_payment, link_pending_payment, cancel_pending_payment, should_defer_settlement, create_pending_settlement
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.pending_cancellation import needs_pending_cancellation, create_pending_cancellation, get_pending_cancellation
 from app.business.installments.repayments import settlement as inst_settlement
@@ -59,15 +58,9 @@ def pay_installment(
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"installments/{installment_id}/payments", key=idempotency_key, payload=payload)
     if replay is not None:
         pool_id = replay["installment"]["last_payment_pool_id"]
-        if not replay.get("pending_payment_id") and not user.can_see_pool(pool_id):
+        if not user.can_see_pool(pool_id):
             raise NotFound("收款账户不存在")
         return PaymentResult.model_validate(replay)
-    if should_defer_payment(db, payload):
-        installment, schedule, pending = create_pending_payment(db, installment_id, payload, actor=_actor(user), user=user)
-        result = PaymentResult(installment=_installment_output(db, installment),
-                               schedule=_schedule_output(schedule, installment.status), pending_payment_id=pending.id)
-        complete_idempotency(record, result)
-        return result
     installment, schedule = inst_pay(
         db,
         installment_id,
@@ -89,18 +82,6 @@ def pay_installment(
     complete_idempotency(record, result)
     return result
 
-
-@router.post("/installments/{installment_id}/payments/pending/{pending_id}/link", response_model=PaymentResult)
-def link_installment_payment(installment_id: int, pending_id: int, payload: PendingPaymentLinkIn,
-                             db: Session = Depends(get_db), user: CurrentUser = post_payment) -> PaymentResult:
-    installment, schedule = link_pending_payment(db, installment_id, pending_id, payload.pool_id, actor=_actor(user), user=user, form_extra=payload.form_extra)
-    return PaymentResult(installment=_installment_output(db, installment), schedule=_schedule_output(schedule, installment.status) if schedule else None)
-
-
-@router.delete("/installments/{installment_id}/payments/pending/{pending_id}", status_code=204, response_model=None)
-def cancel_installment_pending_payment(installment_id: int, pending_id: int,
-                                       db: Session = Depends(get_db), user: CurrentUser = post_payment) -> None:
-    cancel_pending_payment(db, installment_id, pending_id, actor=_actor(user), user=user)
 
 def _cancel_installment(
     installment_id: int,
@@ -239,15 +220,9 @@ def settle_early_installment(
         key=idempotency_key, payload=payload,
     )
     if replay is not None:
-        if not replay.get("settlement_pending_id") and not user.can_see_pool(replay["last_payment_pool_id"]):
+        if not user.can_see_pool(replay["last_payment_pool_id"]):
             raise NotFound("收款账户不存在")
         return InstallmentOut.model_validate(replay)
-    if should_defer_settlement(db, payload):
-        item, pending = create_pending_settlement(db, installment_id, payload, actor=_actor(user), user=user)
-        output = _installment_output(db, item)
-        output.settlement_pending_id = pending.id
-        complete_idempotency(record, output)
-        return output
     item = inst_settlement.settle_early(
         db,
         installment_id,

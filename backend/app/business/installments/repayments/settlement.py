@@ -42,7 +42,6 @@ def settle_early(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
-    pending_payment_id: int | None = None,
 ) -> Installment:
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
     installment = get_installment(session, installment_id, user, for_update=True)
@@ -102,7 +101,6 @@ def settle_early(
             operator_user_ids=operator_user_ids,
             validate_form_fields=False,
             user=user,
-            pending_payment_id=pending_payment_id,
         )
     session.flush()
     record_audit(

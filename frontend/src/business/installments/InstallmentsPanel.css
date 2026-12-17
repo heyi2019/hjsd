@@ -16,10 +16,10 @@
     display: flex;
     margin-block-start: var(--space-2);
   }
-  :is(.installment-pending-payment__fields, .installment-pending-cancellation__fields) .ant-form-item {
+  .installment-pending-cancellation__fields .ant-form-item {
     margin-block-end: 0;
   }
-  :is(.installment-pending-payment__account, .installment-pending-cancellation__fields .ant-select) {
+  .installment-pending-cancellation__fields .ant-select {
     min-width: var(--col-w-190);
   }
   .installment-detail__operators .ant-select {

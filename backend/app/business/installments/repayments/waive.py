@@ -7,14 +7,14 @@ from typing import Any
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
-from sqlalchemy import func, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation, ErrorCode
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
-from app.domain.trade_models.installment import InstallmentSchedule, PendingInstallmentPayment
+from app.domain.trade_models.installment import InstallmentSchedule
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
 from app.shared.orders.installment_amounts import total_receivable
 
@@ -56,22 +56,11 @@ def waive_schedule(
         raise Validation("已完成期次不可减免", details={"period_no": period_no})
     money = positive_amount(amount, field="amount")
     outstanding = to_money(schedule.due_amount) - to_money(schedule.waived_amount)
-    pending = to_money(session.scalar(select(func.coalesce(func.sum(PendingInstallmentPayment.amount), 0)).where(
-        PendingInstallmentPayment.installment_id == installment.id,
-        or_(PendingInstallmentPayment.schedule_id == schedule.id, PendingInstallmentPayment.scope == "INSTSETTLE"),
-        PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False),
-    )))
     if money > outstanding:
         raise Validation(
             "减免金额超过未收金额",
             code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
             details={"period_no": period_no, "outstanding": str(outstanding)},
-        )
-    if money + pending > outstanding:
-        raise Validation(
-            "减免金额与待关联收款合计超过期次未收金额",
-            code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
-            details={"period_no": period_no, "outstanding": str(outstanding - pending)},
         )
     before_waived = to_money(schedule.waived_amount)
     schedule.waived_amount = before_waived + money

@@ -12,7 +12,7 @@ export type CashflowChanges = {
 
 export type ManualCashflowDraft = { original: OrderCashflowDetail; changes: CashflowChanges };
 
-/** 手工流水和仅改金额的关联流水保存时保留首次编辑的原值。买卖和返点共用事件草稿，不在此重复提交。 */
+/** 保留流水首次编辑的原值。买卖流水备注独立于业务事件备注。 */
 export function buildManualCashflowEdits(
   drafts: Record<string, ManualCashflowDraft> = {},
 ): NonNullable<OrderExecutionEditPayload["cashflows"]> {
@@ -33,7 +33,7 @@ export function buildManualCashflowEdits(
     }
     if (changes.note !== undefined && changes.note !== note) patch.note = changes.note.trim();
     if (!Object.keys(patch).length) return [];
-    if (!original.amount_only && !(patch.note ?? note).trim()) throw new Error("请输入收支备注");
+    if (original.kind === "MANUAL" && !(patch.note ?? note).trim()) throw new Error("请输入收支备注");
     return [{
       flow_no, expected: { amount, pool_id, occurred_at: created_at, operator_user_ids, note }, ...patch,
     }];

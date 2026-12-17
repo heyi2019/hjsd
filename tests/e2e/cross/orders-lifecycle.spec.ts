@@ -451,15 +451,16 @@ test("电脑和手机在订单资金明细更正分期、退款和押金", async
     expect(response.ok(), await response.text()).toBeTruthy();
     return response.json();
   };
+  const pools = await (await request.get(base + "/pools", { headers: ADMIN })).json();
+  const pool_id = pools.find((p: { status: string }) => p.status === "ACTIVE").id;
   const suffix = Date.now();
   const order = await post("/orders", {
     order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
     account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `linked-${suffix}`, game_type: "王者荣耀" },
+    initial_buy: { amount: "360", occurred_on: TRADE_DATE, pool_id, note: "分期买入" },
+    initial_costs: [{ amount: "15", occurred_on: TRADE_DATE, pool_id, note: "分期中介费" }],
     form_extra: { business_responsible_ids: [1] },
   });
-  const pools = await (await request.get(base + "/pools", { headers: ADMIN })).json();
-  const pool_id = pools.find((p: { status: string }) => p.status === "ACTIVE").id;
-  await post(`/orders/${order.id}/events`, { event_type: "BUY", amount: "100", occurred_on: TRADE_DATE, pool_id });
   const party = await post("/counterparties", { display_name: `押金方-${suffix}`, type: "PEER" });
   const deposit = await post("/deposits", { pool_id, paid_on: TRADE_DATE, amount: "60", counterparty_id: party.id,
     source_order_id: order.id, operator_user_ids: [1] });
@@ -467,37 +468,46 @@ test("电脑和手机在订单资金明细更正分期、退款和押金", async
   const contract = await post("/installments/stock-sale", { order_id: order.id, principal: "200", down_payment: "0",
     periods: 1, per_period: "200", first_due_on: TRADE_DATE, paid_on: TRADE_DATE });
   await post(`/installments/${contract.id}/payments`, { amount: "80", paid_on: TRADE_DATE, period_no: 1, pool_id, operator_user_ids: [1] });
-  await post(`/installments/${contract.id}/cancel`, { cancelled_on: TRADE_DATE, reason: "取消合约", refund_amount: "45",
-    refund_pool_id: pool_id, operator_user_ids: [1] });
   const read = async () => (await request.get(`${base}/orders/${order.id}/cashflow-details?scope=all`, { headers: ADMIN })).json();
-  const rows: { flow_no: string; category: string; amount: string }[] = await read();
-  const amounts = { INSTALLMENT_PAYMENT: "90.00", REFUND: "50.00", DEPOSIT_HOLD: "65.00", DEPOSIT_RELEASE: "20.00" };
-  for (const mobile of [false, true]) {
-    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-    if (mobile) {
-      await page.goto(`/#/business/ledger/${order.id}`);
-      await page.getByRole("button", { name: "操作", exact: true }).click();
-      await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
-    } else {
-      await page.goto("/#/business/ledger");
-      await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
-      await page.getByRole("button", { name: "执行订单搜索" }).click();
-      await chooseLedgerAction(page.locator(".orders-ledger tbody tr").filter({ hasText: order.order_no }).first(), "编辑");
-    }
-    for (const [category, value] of Object.entries(amounts)) {
-      const row = rows.find(item => item.category === category)!;
-      const input = page.getByLabel(`编辑金额 ${row.flow_no}`, { exact: true });
-      await expect(input).toHaveValue(mobile ? value : row.amount);
-      await input.fill(mobile ? row.amount : value);
-    }
-    const saved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/execution-edit`) && r.request().method() === "PATCH");
-    await page.getByRole("button", { name: "保存修改" }).click();
-    const result = await saved;
-    expect(result.status(), await result.text()).toBe(200);
-    const after = await read();
-    for (const [category, value] of Object.entries(amounts)) {
-      const old = rows.find(item => item.category === category)!;
-      expect(after).toContainEqual(expect.objectContaining({ flow_no: old.flow_no, amount: mobile ? old.amount : value }));
+  async function verifyEdits(amounts: Record<string, string>) {
+    const rows: { flow_no: string; category: string; amount: string }[] = await read();
+    for (const mobile of [false, true]) {
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      if (mobile) {
+        await page.goto(`/#/business/ledger/${order.id}`);
+        await page.getByRole("button", { name: "操作", exact: true }).click();
+        await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+      } else {
+        await page.goto("/#/business/ledger");
+        await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+        await page.getByRole("button", { name: "执行订单搜索" }).click();
+        await chooseLedgerAction(page.locator(".orders-ledger tbody tr").filter({ hasText: order.order_no }).first(), "编辑");
+      }
+      for (const [category, value] of Object.entries(amounts)) {
+        const row = rows.find(item => item.category === category)!;
+        const input = page.getByLabel(`编辑金额 ${row.flow_no}`, { exact: true });
+        await expect(input).toHaveValue(mobile ? value : row.amount);
+        await input.fill(mobile ? row.amount : value);
+        if (amounts.BUY) {
+          await page.getByLabel(`编辑收支备注 ${row.flow_no}`, { exact: true }).fill(category + (mobile ? "手机" : "电脑"));
+        }
+      }
+      const saved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/execution-edit`) && r.request().method() === "PATCH");
+      await page.getByRole("button", { name: "保存修改" }).click();
+      const result = await saved;
+      expect(result.status(), await result.text()).toBe(200);
+      const after = await read();
+      for (const [category, value] of Object.entries(amounts)) {
+        const old = rows.find(item => item.category === category)!;
+        if (amounts.BUY) {
+          expect(after).toContainEqual(expect.objectContaining({ flow_no: old.flow_no, note: category + (mobile ? "手机" : "电脑") }));
+        }
+        expect(after).toContainEqual(expect.objectContaining({ flow_no: old.flow_no, amount: mobile ? old.amount : value }));
+      }
     }
   }
+  await verifyEdits({ BUY: "350.00", OTHER: "18.00", INSTALLMENT_PAYMENT: "85.00" });
+  await post(`/installments/${contract.id}/cancel`, { cancelled_on: TRADE_DATE, reason: "取消合约", refund_amount: "45",
+    refund_pool_id: pool_id, operator_user_ids: [1] });
+  await verifyEdits({ INSTALLMENT_PAYMENT: "90.00", REFUND: "50.00", DEPOSIT_HOLD: "65.00", DEPOSIT_RELEASE: "20.00" });
 });

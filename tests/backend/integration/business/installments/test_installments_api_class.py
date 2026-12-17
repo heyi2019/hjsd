@@ -90,14 +90,14 @@ class TestInstallmentsApi:
         if action in {"default", "recover"}:
             contract.status = "OVERDUE"
         elif action == "deliver":
-            settled = seeded_client.post(f"{base}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"paid_on": TODAY.isoformat()})
+            settled = seeded_client.post(f"{base}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"pool_id": pool.id, "paid_on": TODAY.isoformat()})
             assert settled.status_code == 200, settled.text
         seeded_db.flush()
 
         if action == "payments":
-            url, payload = f"{base}/payments", {"amount": "25", "paid_on": TODAY.isoformat(), "period_no": 1}
+            url, payload = f"{base}/payments", {"pool_id": pool.id, "amount": "25", "paid_on": TODAY.isoformat(), "period_no": 1}
         elif action == "settle-early":
-            url, payload = f"{base}/settle-early", {"paid_on": TODAY.isoformat()}
+            url, payload = f"{base}/settle-early", {"pool_id": pool.id, "paid_on": TODAY.isoformat()}
         elif action in {"cancel", "order-cancel"}:
             url, payload = f"{base}/{action}", {"cancelled_on": TODAY.isoformat(), "reason": "取消原因", "refund_amount": "50", "refund_pool_id": pool.id}
         elif action == "waive":
@@ -228,7 +228,7 @@ class TestInstallmentsApi:
 
         payment = seeded_client.post(
             f"/api/installments/{other_contract.id}/payments",
-            json={"amount": "1.00", "paid_on": TODAY.isoformat()},
+            json={"pool_id": 1, "amount": "1.00", "paid_on": TODAY.isoformat()},
             headers={**scoped_headers, "Idempotency-Key": uuid4().hex},
         )
         assert payment.status_code == 404
@@ -488,6 +488,9 @@ def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, 
         payload["pool_id"] = pool.id
     key = "installment-replay-access"
     response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": key}, json=payload)
+    if not explicit_pool:
+        assert response.status_code == 422, response.text
+        return
     assert response.status_code == 201, response.text
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
@@ -563,6 +566,9 @@ def test_early_settlement_retry_keeps_original_result_and_receipts(seeded_client
     assert seeded_client.post(url, headers=headers, json=payload).status_code == 422
     first = seeded_client.post(url, headers=request_headers, json=payload)
     retry = seeded_client.post(url, headers=request_headers, json=payload)
+    if not explicit_pool:
+        assert first.status_code == retry.status_code == 422
+        return
     assert first.status_code == retry.status_code == 200, (first.text, retry.text)
     assert first.json() == retry.json()
     assert first.json()["status"] == "SETTLED"

@@ -26,7 +26,6 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, Select, StatRow } from "../../shared/ui";
 import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
-import { PendingInstallmentPayments } from "./pending/PendingInstallmentPayments";
 import { PendingInstallmentCancellations } from "./pending/PendingInstallmentCancellations";
 
 function ContractTable({
@@ -103,6 +102,9 @@ function ContractTable({
       DELIVER: "交付",
       RECOVER: "回收",
       RESELL: "转售",
+      OVERDUE: "登记逾期",
+      CANCEL_PENDING: "终止待关联",
+      CANCEL_DISCARD: "放弃终止申请",
       CANCEL: "终止",
       SETTLE: "提前结清",
       DEFAULT: "登记违约",
@@ -153,7 +155,10 @@ function ContractTable({
           width: 210,
           dataIndex: "operator_user_ids",
           key: "operator_user_ids",
-          render: (ids: number[], operation) => operation.historical_action ? "历史未记录" : (
+          render: (ids: number[], operation) => operation.historical_action ? (
+            ids.length ? ids.map(id => employeeNames.get(id) ?? `#${id}`).join("、")
+              : operation.audit_actor ? `登记人：${operation.audit_actor}` : "历史未记录"
+          ) : (
             <div>
               <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
               <Select
@@ -180,7 +185,6 @@ function ContractTable({
           <Descriptions size="small" colon={false} items={[
             { key: "inst_no", label: "合约编号", children: <CopyableValue inline label="合约编号" value={row.inst_no} /> },
           ]} />}
-        {Boolean(row.pending_payments?.length) && <PendingInstallmentPayments row={row} permission={controller.paymentPermission} onSaved={load} />}
         {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
         {mobile ? schedules : <div className="ui-desktop-detail-section">
           <DetailSectionHeading title="分期明细" />

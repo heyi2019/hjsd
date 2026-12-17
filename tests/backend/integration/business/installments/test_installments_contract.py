@@ -33,124 +33,31 @@ TODAY = date(2026, 10, 12)
 PAST = date(2026, 9, 1)
 
 
-def test_unassigned_payment_is_pending_until_pool_is_linked(seeded_db, seeded_client, headers):
+@pytest.mark.parametrize("scope,action", [("INSTPAY", "payments"), ("INSTSETTLE", "settle-early")])
+@pytest.mark.parametrize("active", [True, False])
+def test_installment_receipts_require_pool_even_if_configured_optional(seeded_db, seeded_client, headers, scope, action, active):
     from app.domain.trade_models.form_config import OrderFormField
     from uuid import uuid4
     contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
-    seeded_db.add(OrderFormField(order_type_code="INSTPAY", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.add(OrderFormField(order_type_code=scope, field_key="pool_id", label="收款账户", field_type="SELECT",
+                                 required=False, is_active=active, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
     seeded_db.commit()
-    key = {**headers, "Idempotency-Key": uuid4().hex}
-    url = f"/api/installments/{contract.id}/payments"
-    pending = seeded_client.post(url, headers=key, json={"amount": "20", "paid_on": TODAY.isoformat()})
-    assert pending.status_code == 200, pending.text
-    pending_id = pending.json()["pending_payment_id"]
-    assert pending.json()["installment"]["pending_payments"][0]["id"] == pending_id
-    repeat = seeded_client.post(url, headers=key, json={"amount": "20", "paid_on": TODAY.isoformat()})
-    assert repeat.json()["pending_payment_id"] == pending_id
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)) is None
+    url = f"/api/installments/{contract.id}"
+    payload = {"paid_on": TODAY.isoformat()}
+    if action == "payments":
+        payload["amount"] = "20"
+    for data in (payload, {**payload, "pool_id": None}):
+        response = seeded_client.post(f"{url}/{action}", headers={**headers, "Idempotency-Key": uuid4().hex}, json=data)
+        assert response.status_code == 422 and "pool_id" in response.text, response.text
+    assert seeded_client.post(f"{url}/payments/pending/1/link", headers=headers, json={"pool_id": 2}).status_code == 404
+    assert seeded_client.delete(f"{url}/payments/pending/1", headers=headers).status_code == 404
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_id == contract.inst_no)) is None
     seeded_db.refresh(contract)
-    assert contract.paid_amount == Decimal("0")
-    linked = seeded_client.post(f"/api/installments/{contract.id}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
-    assert linked.status_code == 200, linked.text
-    assert Decimal(linked.json()["installment"]["paid_amount"]) == Decimal("20")
-    assert linked.json()["installment"]["pending_payments"] == []
-    again = seeded_client.post(f"/api/installments/{contract.id}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
-    assert again.status_code == 200, again.text
-    flows = seeded_db.execute(select(Cashflow.pool_id, Cashflow.amount).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)).all()
-    assert flows == [(2, Decimal("20"))]
-
-
-def test_pending_payment_reserves_capacity_until_cancelled(seeded_db, seeded_client, headers):
-    from app.domain.trade_models.form_config import OrderFormField
-    from uuid import uuid4
-    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
-    seeded_db.add(OrderFormField(order_type_code="INSTPAY", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
-    seeded_db.commit()
-    url = f"/api/installments/{contract.id}/payments"
-    pending = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "80", "paid_on": TODAY.isoformat()})
-    assert pending.status_code == 200, pending.text
-    pending_id = pending.json()["pending_payment_id"]
-    excess = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "30", "paid_on": TODAY.isoformat(), "pool_id": 2})
-    assert excess.status_code == 422, excess.text
-    waived = seeded_client.post(f"/api/installments/{contract.id}/schedules/1/waive", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "30", "waived_on": TODAY.isoformat(), "reason": "测试"})
-    assert waived.status_code == 422, waived.text
-    terminated = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "测试", "refund_amount": "0"})
-    assert terminated.status_code == 409, terminated.text
-    detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
-    assert detail["installment_cancel_target"] is None
-    assert "待关联收款" in detail["installment_cancel_block_reason"]
-    cancelled = seeded_client.delete(f"{url}/pending/{pending_id}", headers=headers)
-    assert cancelled.status_code == 204, cancelled.text
-    detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
-    assert detail["installment_cancel_target"]["id"] == contract.id
-    assert detail["installment_cancel_block_reason"] is None
-    posted = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "30", "paid_on": TODAY.isoformat(), "pool_id": 2})
-    assert posted.status_code == 200, posted.text
-    rejected = seeded_client.post(f"{url}/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
-    assert rejected.status_code == 409, rejected.text
-
-
-def test_automatic_period_skips_fully_reserved_pending_period(seeded_db, seeded_client, headers):
-    from app.domain.trade_models.form_config import OrderFormField
-    from uuid import uuid4
-    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="100")
-    seeded_db.add(OrderFormField(order_type_code="INSTPAY", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
-    seeded_db.commit()
-    url = f"/api/installments/{contract.id}/payments"
-    first = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "paid_on": TODAY.isoformat()})
-    assert first.status_code == 200, first.text
-    second = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "20", "paid_on": TODAY.isoformat(), "pool_id": 2})
-    assert second.status_code == 200, second.text
-    assert second.json()["schedule"]["period_no"] == 2
-
-
-def test_early_settlement_without_account_waits_for_link(seeded_db, seeded_client, headers):
-    from app.domain.trade_models.form_config import OrderFormField
-    from uuid import uuid4
-    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="100")
-    seeded_db.add(OrderFormField(order_type_code="INSTSETTLE", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
-    seeded_db.commit()
-    url = f"/api/installments/{contract.id}"
-    key = {**headers, "Idempotency-Key": uuid4().hex}
-    pending = seeded_client.post(f"{url}/settle-early", headers=key, json={"paid_on": TODAY.isoformat()})
-    assert pending.status_code == 200, pending.text
-    pending_id = pending.json()["settlement_pending_id"]
-    assert Decimal(pending.json()["paid_amount"]) == 0
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)) is None
-    assert seeded_client.post(f"{url}/settle-early", headers=key, json={"paid_on": TODAY.isoformat()}).json()["settlement_pending_id"] == pending_id
-    listed = seeded_client.get("/api/installments", headers=headers).json()["items"]
-    saved = next(item for item in listed if item["id"] == contract.id)["pending_payments"]
-    assert any(item["id"] == pending_id and item["scope"] == "INSTSETTLE" and item["period_no"] is None for item in saved)
-    blocked = seeded_client.post(f"{url}/payments", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "1", "paid_on": TODAY.isoformat(), "pool_id": 2})
-    assert blocked.status_code in (409, 422)
-    linked = seeded_client.post(f"{url}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
-    assert linked.status_code == 200, linked.text
-    assert Decimal(linked.json()["installment"]["paid_amount"]) == Decimal("200")
-    repeated = seeded_client.post(f"{url}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
-    assert repeated.status_code == 200, repeated.text
-    flows = seeded_db.execute(select(Cashflow.pool_id, Cashflow.amount).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)).all()
-    assert len(flows) == 2 and sum((amount for _, amount in flows), Decimal(0)) == Decimal("200")
-
-
-def test_pending_settlement_requires_newly_triggered_fields_and_can_be_cancelled(seeded_db, seeded_client, headers):
-    from app.domain.trade_models.form_config import OrderFormField
-    from uuid import uuid4
-    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
-    seeded_db.add_all([
-        OrderFormField(order_type_code="INSTSETTLE", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"),
-        OrderFormField(order_type_code="INSTSETTLE", field_key="receipt", label="结清凭据", field_type="TEXT", required=False, required_when={"field": "pool_id", "op": "filled"}, is_active=True, is_custom=True, created_by="pytest", updated_by="pytest"),
-    ])
-    seeded_db.commit()
-    url = f"/api/installments/{contract.id}"
-    pending = seeded_client.post(f"{url}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"paid_on": TODAY.isoformat()})
-    assert pending.status_code == 200, pending.text
-    pending_id = pending.json()["settlement_pending_id"]
-    link_url = f"{url}/payments/pending/{pending_id}/link"
-    assert seeded_client.post(link_url, headers=headers, json={"pool_id": 2}).status_code == 422
-    cancelled = seeded_client.delete(f"{url}/payments/pending/{pending_id}", headers=headers)
-    assert cancelled.status_code == 204, cancelled.text
-    assert seeded_client.post(link_url, headers=headers, json={"pool_id": 2, "form_extra": {"receipt": "凭据"}}).status_code == 409
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)) is None
+    assert contract.paid_amount == 0
+    result = seeded_client.post(f"{url}/{action}", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "pool_id": 2})
+    assert result.status_code == 200, result.text
+    assert "pending_payment" not in result.text and "settlement_pending" not in result.text
+    assert seeded_db.scalar(select(Cashflow.pool_id).where(Cashflow.source_id == contract.inst_no)) == 2
 
 
 def test_default_reason_follows_form_configuration(seeded_db, seeded_client, headers):
@@ -252,6 +159,8 @@ def test_pending_cancellation_missing_account_can_be_discarded(seeded_db, seeded
     assert completed.status_code == 409
     direct = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "0"})
     assert direct.status_code == 200, direct.text
+    actions = seeded_client.get("/api/installments", headers=headers).json()["items"][0]["operation_operators"]
+    assert {"CANCEL_PENDING", "CANCEL_DISCARD", "CANCEL"} <= {op["operation_key"].split(":")[0] for op in actions}
 
 
 def test_configured_required_refund_account_is_enforced_even_for_zero(seeded_db, seeded_client, headers):
@@ -283,7 +192,7 @@ def test_pending_cancellation_requires_fields_triggered_by_refund_account(seeded
     assert completed.status_code == 200, completed.text
 
 
-def test_pending_link_can_complete_fields_required_by_selected_pool(seeded_db, seeded_client, headers):
+def test_payment_requires_fields_triggered_by_selected_pool(seeded_db, seeded_client, headers):
     from app.domain.trade_models.form_config import OrderFormField
     from uuid import uuid4
     contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
@@ -293,13 +202,12 @@ def test_pending_link_can_complete_fields_required_by_selected_pool(seeded_db, s
     ])
     seeded_db.commit()
     url = f"/api/installments/{contract.id}/payments"
-    pending = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "20", "paid_on": TODAY.isoformat()})
-    assert pending.status_code == 200, pending.text
-    pending_id = pending.json()["pending_payment_id"]
-    missing = seeded_client.post(f"{url}/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
+    data = {"amount": "20", "paid_on": TODAY.isoformat(), "pool_id": 2}
+    missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=data)
     assert missing.status_code == 422
-    linked = seeded_client.post(f"{url}/pending/{pending_id}/link", headers=headers, json={"pool_id": 2, "form_extra": {"receipt": "凭据A"}})
-    assert linked.status_code == 200, linked.text
+    paid = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={**data, "form_extra": {"receipt": "凭据A"}})
+    assert paid.status_code == 200, paid.text
 
 
 def test_installments_page_limits_results_and_preserves_total(seeded_client, seeded_db, headers):
@@ -940,7 +848,7 @@ def test_payment_retry_and_settlement_use_confirmed_pool(seeded_db, seeded_clien
     assert repeat.json() == first.json()
     page = seeded_client.get("/api/installments", headers=headers).json()
     assert page["items"][0]["last_payment_pool_id"] == 2
-    settled = seeded_client.post(f"{url}/settle-early", headers={**headers, "Idempotency-Key": "settle-contract"}, json={"paid_on": TODAY.isoformat()})
+    settled = seeded_client.post(f"{url}/settle-early", headers={**headers, "Idempotency-Key": "settle-contract"}, json={"pool_id": 2, "paid_on": TODAY.isoformat()})
     assert settled.status_code == 200, settled.text
     payments = seeded_db.execute(select(Cashflow.pool_id, Cashflow.amount).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no,

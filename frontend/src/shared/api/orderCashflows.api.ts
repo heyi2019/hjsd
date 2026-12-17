@@ -9,6 +9,7 @@ export type OrderCashflowDetail = {
   flow_no: string;
   kind: "MANUAL" | "REBATE" | "OTHER";
   amount_only?: boolean;
+  editable_details?: boolean;
   category?: string;
   rebate_id: number | null;
   note: string;

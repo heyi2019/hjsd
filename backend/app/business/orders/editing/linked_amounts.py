@@ -44,7 +44,8 @@ def _sync_deposit(db: Session, order: Order, number: str, flows: list[Cashflow],
                  before=before, after={"paid": str(paid), "returned": str(returned), "status": deposit.status})
 
 
-def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal], user: CurrentUser) -> Decimal:
+def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal], user: CurrentUser,
+                        payment_fields: dict[str, set[str]]) -> Decimal:
     groups = defaultdict(list)
     changed = set()
     matched = set()
@@ -65,7 +66,7 @@ def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal]
         if source == "DEPOSIT":
             _sync_deposit(db, order, number, rows, originals, user.username)
         elif source == "INSTALLMENT":
-            sync_installment_amounts(db, order, number, rows, originals, user.username)
+            sync_installment_amounts(db, order, number, rows, originals, user.username, payment_fields)
         elif len(rows) == 1:
             refunds.append(rows[0])
         else:

@@ -6,9 +6,7 @@ export interface Installment {
   id: number;
   inst_no: string;
   last_payment_pool_id?: number | null;
-  pending_payments?: Array<{ id: number; amount: string; paid_on: string; period_no: number | null; scope?: string; form_extra?: Record<string, unknown> | null }>;
   pending_cancellations?: Array<{ id: number; scope: string; cancelled_on: string; refund_amount: string | null; refund_pool_id: number | null; form_extra?: Record<string, unknown> | null }>;
-  settlement_pending_id?: number | null;
   order_id: number;
   contract_type: string;
   principal: string;
@@ -48,6 +46,7 @@ export interface InstallmentOperationOperator {
   flow_no?: string | null;
   historical_summary?: boolean;
   historical_action?: boolean;
+  audit_actor?: string | null;
   amount?: string | null;
   direction?: "IN" | "OUT" | null;
   pool_name?: string | null;

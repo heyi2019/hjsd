@@ -893,7 +893,19 @@ def test_correct_installment_payment_period_settlement_and_refund(linked_order, 
     payments = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == contract.inst_no,
         Cashflow.category == "INSTALLMENT_PAYMENT").order_by(Cashflow.id)).all()
     before = pool_balance(seeded_db, buy.pool_id)["cash_balance"]
-    _correct_amounts(seeded_client, headers, order, [(payments[1], "70")])
+    flow = payments[1]
+    edited_day = date(2026, 10, 2)
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "amount": "70", "operator_user_ids": [1],
+            "note": "更正回款", "occurred_at": f"{edited_day}T12:34:00",
+            "expected": _cashflow_original(flow, "amount", "pool_id", "occurred_at", "note", "operator_user_ids")}]})
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert second.received_on == edited_day
+    actions = seeded_client.get("/api/installments", headers=headers).json()["items"][0]["operation_operators"]
+    action = next(op for op in actions if op["flow_no"] == flow.flow_no)
+    assert action["operator_user_ids"] == [1] and action["note"] == "更正回款"
+    assert action["occurred_at"].startswith(f"{edited_day}T12:34") and Decimal(action["amount"]) == 70
     seeded_db.expire_all()
     assert (contract.paid_amount, contract.status, second.received_amount, second.status) == (200, "SETTLED", 100, "PAID")
     assert first.received_amount == 100
@@ -949,6 +961,9 @@ def test_installment_correction_without_receipt_link_rolls_back(linked_order, se
         BusinessOperationOperator.operation_key == f"PAY:1:{receipt.flow_no}"))
     operation.operation_key = "PAY:1"
     seeded_db.commit()
+    actions = seeded_client.get("/api/installments", headers=headers).json()["items"][0]["operation_operators"]
+    historical = [op for op in actions if op["flow_no"] == receipt.flow_no]
+    assert len(historical) == 1 and historical[0]["historical_action"] and historical[0]["period_no"] is None
     _correct_amounts(seeded_client, headers, order, [(receipt, "60")], "无法唯一定位")
     seeded_db.expire_all()
     assert contract.paid_amount == period.received_amount == receipt.amount == 50

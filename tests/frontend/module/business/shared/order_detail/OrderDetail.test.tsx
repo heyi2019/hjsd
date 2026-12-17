@@ -866,13 +866,13 @@ describe("OrderDetail", () => {
     }));
     const buy = { id: 1, flow_no: "ZC00427", kind: "OTHER" as const, rebate_id: null, note: "买入", direction: "OUT",
       amount: "360.00", created_at: "2026-12-04T18:59:00", operator_user_ids: [], operator: "何一" };
-    const fee = { ...buy, id: 2, flow_no: "ZC00428", note: "", amount: "15.00", amount_only: true };
+    const fee = { ...buy, id: 2, flow_no: "ZC00428", note: "", amount: "15.00", amount_only: true, editable_details: true };
     const linked = ["INSTALLMENT_PAYMENT", "REFUND", "CANCEL", "DEPOSIT_HOLD", "DEPOSIT_RELEASE"].map((category, i) => ({
-      ...fee, id: i + 3, flow_no: "FLOW" + i, category, direction: i === 0 || i === 4 ? "IN" : "OUT",
+      ...fee, editable_details: i === 0, id: i + 3, flow_no: "FLOW" + i, category, direction: i === 0 || i === 4 ? "IN" : "OUT",
     }));
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([buy, fee, ...linked]));
     const event = { id: 7, event_type: "BUY", amount: buy.amount, is_posted: true, cashflows: [buy] };
-    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", events: [event] }],
+    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", status: "INSTALLMENT", events: [event] }],
       detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
     const onOrderEdit = vi.fn();
     const onEventEdit = vi.fn();
@@ -886,7 +886,11 @@ describe("OrderDetail", () => {
       expect(onOrderEdit).toHaveBeenCalledWith(36, {
         manualCashflows: { [original.flow_no]: { original, changes: { amount: "12.34" } } },
       });
-      expect(screen.queryByLabelText("编辑创建时间 " + original.flow_no)).toBeNull();
+      expect(Boolean(screen.queryByLabelText("编辑创建时间 " + original.flow_no))).toBe(original.editable_details);
+    }
+    for (const original of [buy, fee, linked[0]]) {
+      expect(screen.getByLabelText("编辑收支备注 " + original.flow_no)).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "编辑操作人 " + original.flow_no })).toBeInTheDocument();
     }
     expect(onEventEdit).toHaveBeenCalledWith(event, { amount: "350" });
     expect(onOrderEdit).toHaveBeenCalledWith(36, { manualCashflows: { ZC00428: { original: fee, changes: { amount: "18.50" } } } });

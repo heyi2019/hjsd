@@ -12,15 +12,19 @@ test("后端不可达时页面仍渲染外壳、不白屏", async ({ page }) => 
   const failed: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("requestfailed", (request) => failed.push(request.url()));
-  await page.route("**/api/**", (route) => route.abort("failed"));
+  let offline = true;
+  await page.route("**/api/**", (route) => offline ? route.abort("failed") : route.continue());
 
   await page.goto("/");
 
-  // 外壳与导航必须可见，证明未白屏。
+  // 首次认证失败时不能猜测权限，提示用户并允许恢复连接后重试。
+  await expect(page.getByText("无法读取当前账号权限，请重试。")).toBeVisible();
+  offline = false;
+  await page.getByRole("button", { name: "重新加载" }).click();
   await expect(page.getByRole("navigation", { name: "主导航" })).toBeVisible();
   await expect(navItem(page, "工作台")).toBeVisible();
+  offline = true;
   await expect.poll(() => failed.some((url) => new URL(url).pathname.startsWith("/api/")), { timeout: 3000 }).toBe(true);
-  await expect(page.getByRole("alert").filter({ hasText: "当期配置读取失败" })).toBeVisible();
 
   // 同一断网会话继续检查资金中心的接口降级。
   await navItem(page, "资金中心").click();

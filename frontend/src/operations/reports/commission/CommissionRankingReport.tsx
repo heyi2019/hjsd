@@ -17,6 +17,7 @@ import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 import { validCommission } from "../reportValidation";
 import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import "./CommissionRankingReport.css";
+import "@h5/operations/reports/commission/H5Commission.css";
 
 type RankingProps = {
   day: string | null;

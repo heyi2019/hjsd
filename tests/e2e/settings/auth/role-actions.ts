@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { importWorkbook } from "../../support/import-workbook";
 import { orderParticipant } from "../../support/order-participant";
@@ -6,6 +8,7 @@ import { preset, type Fixture } from "./role-fixtures";
 type Result = { code: string; expected: boolean; ok: boolean; path: string; status: number; detail: string };
 
 export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<string, string[]>) {
+  const projectVersion = readFileSync(resolve(__dirname, "../../../../VERSION"), "utf8").trim();
   const expected = (code: string) => preset[f.role].includes(code);
   const rows: Result[] = [];
   const check = (code: string, value: boolean, path: string) => {
@@ -68,7 +71,7 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
     "finance.detail.read": "/orders/" + order + "/cashflow-details?scope=all",
     "payroll.read": "/payroll/periods/" + f.period, "payroll.read.all": f.employee,
     "notification.read": "/notifications/inbox", "notification.profit": "/notifications/profit-details?ids=1",
-    "release.read": "/auth/release-acknowledgement?version=1.7.0&platform=" + (f.mobile ? "h5" : "pc"),
+    "release.read": "/auth/release-acknowledgement?version=" + encodeURIComponent(projectVersion) + "&platform=" + (f.mobile ? "h5" : "pc"),
     "report.read": "/reports/commission", "report.export": "/reports/commission/export.csv", "order.import": "/order-imports/history",
     "policy.read": "/profit-allocation/rules", "audit.read": "/audit-logs", "option-set.manage": "/ai-configuration",
   })) await send(code, path);

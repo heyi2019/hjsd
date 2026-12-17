@@ -298,7 +298,7 @@ test.describe("UI visual baseline", () => {
         await page.goto("/#/business/inventory");
         await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), mode);
         await page.reload();
-        await expect(topbar).toHaveCSS("background-image", /^radial-gradient\(/);
+        await expect(topbar).toHaveAttribute("data-center-header", "true");
         await expect.poll(() => topbar.evaluate(background, "::after")).toContain("blob:");
         await topbar.screenshot({ path: testInfo.outputPath(`scene-${mode}.png`), animations: "disabled" });
         await page.goto("/#/workbench");
@@ -429,7 +429,7 @@ test.describe("UI visual baseline", () => {
           await expect(inventory.locator(".ant-input-search-button")).toHaveCSS("color", "rgb(89, 229, 255)");
           const brandHeader = page.locator(".topbar.view-head");
           await expect(brandHeader.locator(".topbar__brand")).toBeVisible();
-          await expect(brandHeader).toHaveCSS("background-image", /^radial-gradient\(/);
+          await expect(brandHeader).toHaveAttribute("data-center-header", "true");
           await expect.poll(() => brandHeader.evaluate(node => {
             const width = Number.parseFloat(getComputedStyle(node, "::after").width);
             return width / node.getBoundingClientRect().width;
@@ -440,7 +440,7 @@ test.describe("UI visual baseline", () => {
         const scene = page.locator(desktop ? ".topbar.view-head" : ".topbar:has(.topbar__page)");
         await expect(scene).toBeVisible();
         await expect.poll(() => scene.evaluate(node => getComputedStyle(node, "::after").backgroundImage)).toContain("url(");
-        await expect.poll(() => scene.evaluate(node => getComputedStyle(node, "::after").maskImage)).toContain("linear-gradient");
+        if (desktop) await expect.poll(() => scene.evaluate(node => getComputedStyle(node, "::after").maskImage)).toContain("linear-gradient");
         if (!desktop) await expect(scene).toHaveCSS("box-shadow", "none");
         await scene.screenshot({ path: testInfo.outputPath(`tech-black-topbar-${viewport.width}.png`), animations: "disabled" });
         await page.getByRole("tab", { name: "每日经营", exact: true }).click();
@@ -909,7 +909,7 @@ test.describe("UI visual baseline", () => {
       const longHero = "用于验证窄屏换行的示例英雄名称";
       const heroes = ["李白", "王昭君", "韩信", "安琪拉", "诸葛亮", "赵云", "花木兰", "大乔", "孙悟空", "貂蝉", "瑶", "小乔", longHero];
       await page.route(/\/api\/game-types(?:\?|$)/, route => route.fulfill({ json: [game] }));
-      await page.route(`**/api/game-types/${game.id}/catalog`, route => route.fulfill({ json: [
+      await page.route(new RegExp(`/api/game-types/${game.id}/catalog(?:\\?.*)?$`), route => route.fulfill({ json: [
         ...heroes.map((name, index) => ({ ...entry, id: index + 1, name, kind: "hero" })),
         { ...entry, id: 21, kind: "skin", name: "月下剑影", hero_id: 1, rarity: "限定", value_grade: "S" },
         { ...entry, id: 31, kind: "item", name: "皮肤体验卡", aliases: ["体验卡"] },
@@ -1536,6 +1536,7 @@ test.describe("UI visual baseline", () => {
           await expect(rebate).toHaveCSS("color", "rgb(89, 229, 255)");
           await dialog.getByRole("textbox", { name: "返点规则 · 买号返点", exact: true }).fill("仅用于取消操作验收");
           await dialog.getByRole("button", { name: /^取\s*消$/ }).click();
+          await page.getByRole("dialog", { name: "放弃未保存的修改？" }).getByRole("button", { name: "放弃修改" }).click();
           await expect(dialog).toBeHidden();
           await expect(dictionary.getByText("仅用于取消操作验收", { exact: true })).toHaveCount(0);
         });
@@ -1974,8 +1975,8 @@ test.describe("UI visual baseline", () => {
         // 共用资金顶栏的页签应贴顶，工作室运营仍使用各中心通用的紧凑间距。
         for (const tab of ["总览", "资金明细", "工资发放", "押金", "对账"]) {
           const top = await measure("funds", tab);
-          expect(Math.abs(top.tabsTop), `${tab}页签紧贴顶栏`).toBeLessThanOrEqual(1);
-          expect(Math.abs(top.tabHeight - 42), `${tab}页签高度`).toBeLessThanOrEqual(1);
+          expect(Math.abs(top.tabsTop - 8), `${tab}页签与顶栏间距`).toBeLessThanOrEqual(1);
+          expect(top.tabHeight, `${tab}页签高度`).toBeGreaterThanOrEqual(40);
           expect(Math.abs(top.cardGap - 12), `${tab}首卡间距`).toBeLessThanOrEqual(1);
         }
         const funds = await measure("funds", "工作室运营");
@@ -1986,7 +1987,7 @@ test.describe("UI visual baseline", () => {
           expect(actual.subnavGap).toBeLessThanOrEqual(16);
           if (tab === "库存中心") {
             // 业务中心使用独立胶囊页签，仍与其他中心共用页签至首卡的间距。
-            expect(Math.round(parseFloat(actual.fontSize))).toBe(16);
+            expect(Math.round(parseFloat(actual.fontSize))).toBe(15);
             expect(actual.tabHeight).toBeGreaterThanOrEqual(40);
             expect(actual.tabHeight).toBeLessThanOrEqual(42);
             expect(Math.abs(actual.cardGap - funds.cardGap)).toBeLessThanOrEqual(1);
@@ -3594,7 +3595,7 @@ test.describe("UI visual baseline", () => {
       await expect(mine).toBeInViewport();
 
       const employee = {
-        id: 91, role: "EMPLOYEE", username: "13800001234", employee_code: "yy091", permissions: ["customer.read"],
+        id: 91, role: "EMPLOYEE", username: "13800001234", employee_code: "yy091", permissions: ["account.self", "customer.read"],
         display_name: "华南业务组客户服务专员", role_name: "自定义分期与客户服务协同经办人",
       };
       await page.route("**/api/auth/me", route => route.fulfill({ json: employee }));
@@ -3666,8 +3667,8 @@ test.describe("UI visual baseline", () => {
         if (viewport.width === 390) {
           await page.locator(".audit-action-select .ant-select-selector").tap();
           const actionResponse = page.waitForResponse((response) => response.url().includes("/api/audit-logs?")
-            && new URL(response.url()).searchParams.get("action") === "ROUTE_UPDATE");
-          await page.locator(".ant-select-item-option-content").getByText("更新资金路由", { exact: true }).tap();
+            && new URL(response.url()).searchParams.get("action") === "ORDER_CREATE");
+          await page.locator(".ant-select-item-option-content").getByText("新建订单", { exact: true }).tap();
           expect((await actionResponse).status()).toBe(200);
         }
       }

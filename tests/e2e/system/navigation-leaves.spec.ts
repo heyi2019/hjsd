@@ -170,6 +170,7 @@ for (const center of CENTERS) {
     await navItem(page, center.nav).click();
     await expect(navItem(page, center.nav)).toHaveAttribute("aria-current", "page");
 
+    if (center.dynamic) await expect(page.locator(".settings-tabs .ant-tabs-tab").first()).toBeVisible();
     const labels = center.dynamic ? await readSettingsTabs(page) : center.tabs!;
     if (center.nav === "设置") {
       expect(labels).toEqual(expect.arrayContaining(["业务字典", "配置中心", "订单导入", "人员与团队", "审计记录", "外观"]));

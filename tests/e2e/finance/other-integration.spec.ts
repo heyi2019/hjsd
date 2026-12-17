@@ -281,7 +281,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await row.getByRole("button", { name: "更多" }).click();
     await page.getByRole("tooltip").getByRole("button", { name: "提前结清", exact: true }).click();
     const settle = page.getByRole("dialog", { name: `提前结清 · ${installment.inst_no}` });
-    await expect(settle.getByText("剩余应收将逐期记入本次选择的账户。")).toBeVisible();
+    await expect(settle.getByText(/本次收款金额.*逐期记入所选账户/)).toBeVisible();
     await waitForPaymentAccount(settle);
     const settled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/settle-early`) && r.request().method() === "POST");
     await settle.getByRole("button", { name: "确认提前结清" }).click();

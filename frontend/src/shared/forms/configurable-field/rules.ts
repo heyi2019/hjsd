@@ -96,23 +96,30 @@ export function resolveRules(
 
 export type NestedFormRecord = { field: string; extras: string };
 
-/** 在同一份业务记录内读取普通字段或自定义字段作为条件值。 */
-export function useConditionFieldValue(condField: string | undefined, nested?: NestedFormRecord): unknown {
+/** 同一条记录的组合条件共用一次订阅。切换依赖时同步使用最新字段名和嵌套路径。 */
+export function useConditionDependencies(field?: string, second?: string, nested?: NestedFormRecord) {
   const form = Form.useFormInstance();
-  const fieldRef = useRef(condField);
-  fieldRef.current = condField;
-  const recordKey = nested?.field;
-  const extraKey = nested?.extras ?? "form_extra";
-  const selectValue = useCallback((values: Record<string, unknown>) => {
-    const field = fieldRef.current;
+  const source = { field, second, recordKey: nested?.field, extraKey: nested?.extras ?? "form_extra" };
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  const selectValue = useCallback((values: Record<string, unknown>): Record<string, unknown> | undefined => {
+    const { field, second, recordKey, extraKey } = sourceRef.current;
     if (!field) return undefined;
     const record = (recordKey ? values?.[recordKey] : values) as Record<string, unknown> | undefined;
-    const directValue = record?.[field];
     const extra = record?.[extraKey] as Record<string, unknown> | undefined;
-    return { field, value: directValue === undefined ? extra?.[field] : directValue };
-  }, [recordKey, extraKey]);
+    const read = (key: string) => {
+      const direct = record?.[key];
+      return direct === undefined ? extra?.[key] : direct;
+    };
+    return second ? { [field]: read(field), [second]: read(second) } : { [field]: read(field) };
+  }, []);
   Form.useWatch(selectValue, form);
-  return condField && form ? selectValue(form.getFieldsValue(true))?.value : undefined;
+  return field && form ? selectValue(form.getFieldsValue(true)) : undefined;
+}
+
+export function useConditionFieldValue(field: string | undefined, nested?: NestedFormRecord): unknown {
+  const values = useConditionDependencies(field, undefined, nested);
+  return field ? values?.[field] : undefined;
 }
 
 /** 订阅条件依赖字段的当前值；无条件时返回 undefined。 */

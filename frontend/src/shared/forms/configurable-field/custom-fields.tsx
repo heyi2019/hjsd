@@ -7,7 +7,7 @@ import type { ReactElement, ReactNode } from "react";
 import { DateField, dateValueFromEvent, dateValueProps, Select } from "../../ui";
 import type { OrderFormField, SectionLayout } from "../../api/types/forms";
 import { useFieldConfig, useSectionLabels, type FieldConfigMap } from "./context";
-import { isConditionActive, useConditionFieldValue, type NestedFormRecord } from "./rules";
+import { isConditionActive, useConditionDependencies, type NestedFormRecord } from "./rules";
 import { requiredTextRules } from "../../lib/validators";
 
 const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, string> = {
@@ -144,12 +144,9 @@ function CopyTextDraft({ source, target, draft }: {
 
 export function CustomFormField({ def, flat = false, nested, showValueTitle = false }: { def: OrderFormField; flat?: boolean; nested?: NestedFormRecord; showValueTitle?: boolean }): ReactElement | null {
   const name = nested ? [nested.field, nested.extras, def.field_key] : flat ? def.field_key : ["form_extra", def.field_key];
-  const condField = def.required_when?.field;
-  const depValue = useConditionFieldValue(condField, nested);
-  const second = def.required_when?.second?.field;
-  const secondValue = useConditionFieldValue(second, nested);
-  const dependencies = condField ? { [condField]: depValue, ...(second ? { [second]: secondValue } : {}) } : undefined;
-  const required = def.required || isConditionActive(def.required_when, dependencies);
+  const condition = def.required_when;
+  const dependencies = useConditionDependencies(condition?.field, condition?.second?.field, nested);
+  const required = def.required || isConditionActive(condition, dependencies);
   const sections = useContext(CustomFieldSectionsContext);
   // 字段隐藏时控件会卸载，草稿归属随建单字段保存到本次表单关闭。
   const draft = useRef<{ manual: boolean; previous?: string }>({ manual: false });

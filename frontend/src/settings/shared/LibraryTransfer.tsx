@@ -45,14 +45,26 @@ export function LibraryTransfer({ target, title, example, disabled, read, reload
         } else if (file) {
           const text = await file.text();
           if (!session.isCurrent(token)) return;
-          const items = text.replace(/^\uFEFF/, "").split(/\r?\n/).flatMap((line, i) => {
-            if (!line.trim()) return [];
+          const items: unknown[] = [];
+          let start = text.startsWith("\uFEFF") ? 1 : 0;
+          for (let lineNo = 1; start < text.length; lineNo++) {
+            if (lineNo % 1000 === 0) {
+              await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+              if (!session.isCurrent(token)) return;
+            }
+            const end = text.indexOf("\n", start);
+            const line = text.slice(start, end < 0 ? text.length : end);
+            start = end < 0 ? text.length : end + 1;
+            if (!line.trim()) continue;
             try {
               const row = JSON.parse(line);
-              if (row && typeof row === "object" && !Array.isArray(row)) return [row];
+              if (row && typeof row === "object" && !Array.isArray(row)) {
+                items.push(row);
+                continue;
+              }
             } catch { /* 统一提示文件行号 */ }
-            throw new Error("第 " + (i + 1) + " 行格式错误，每行应为一个 JSON 对象");
-          });
+            throw new Error("第 " + lineNo + " 行格式错误，每行应为一个 JSON 对象");
+          }
           if (!items.length) throw new Error("文件中没有记录");
           setDraft({ name: file.name, items });
         } else if (mode === "write" && draft) {

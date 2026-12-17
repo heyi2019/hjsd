@@ -121,11 +121,18 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     const row = watchedRows[rowIndex];
     const kind = row?.allocation_type;
     if (!kind || kind === "COMPANY") return;
-    const previous = row.employee_ids ?? [];
-    configuredPeople.current = configuredPeople.current.filter((item) => item.allocation_type !== kind || employeeIds.includes(item.user_id));
-    for (const userId of employeeIds.filter((id) => !previous.includes(id))) {
-      rememberPerson({ allocation_type: kind, user_id: userId });
+    const previous = new Set(row.employee_ids);
+    const selected = new Set(employeeIds);
+    // 重复编号沿用最后出现的位置，保留余数归属顺序。
+    const added = new Set<number>();
+    for (const id of employeeIds) {
+      if (previous.has(id)) continue;
+      added.delete(id);
+      added.add(id);
     }
+    configuredPeople.current = configuredPeople.current.filter(item =>
+      item.allocation_type !== kind || (selected.has(item.user_id) && !added.has(item.user_id)));
+    for (const userId of added) configuredPeople.current.push({ allocation_type: kind, user_id: userId });
   };
 
   const submitAllocations = async (values: AllocationFormValues) => {
@@ -145,8 +152,20 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
           allocation_rate: item.allocation_rate?.trim() || null,
           allocation_amount: item.allocation_amount?.trim() || null,
         }));
-        const last = [...configuredPeople.current].reverse().find((person) => rows.some((row) =>
-          row.allocation_type === person.allocation_type && row.employee_ids?.includes(person.user_id)));
+        const selected = new Map<AllocationFormRow["allocation_type"], Set<number>>();
+        for (const row of payloadRows) {
+          const ids = selected.get(row.allocation_type) ?? new Set<number>();
+          for (const id of row.employee_ids) ids.add(id);
+          selected.set(row.allocation_type, ids);
+        }
+        let last: RemainderRecipient | undefined;
+        for (let i = configuredPeople.current.length - 1; i >= 0; i--) {
+          const person = configuredPeople.current[i];
+          if (selected.get(person.allocation_type)?.has(person.user_id)) {
+            last = person;
+            break;
+          }
+        }
         if (last) {
           await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged, last);
         } else {

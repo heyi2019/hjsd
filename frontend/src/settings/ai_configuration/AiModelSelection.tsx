@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { isAxiosError } from "axios";
@@ -26,6 +26,9 @@ type Draft = Partial<Record<Feature, { previous: string; value: string }>>;
 
 export function AiModelSelection({ version }: { version: number }) {
   const { data, loading, reload, error } = useSettingsResource(load);
+  const optionsByFeature = useMemo(() => new Map(features.map(feature => [
+    feature, data?.choices.filter(item => item.features.includes(feature)) ?? [],
+  ])), [data?.choices]);
   const [draft, setDraft] = useState<Draft>();
   const lastVersion = useRef(version);
   useEffect(() => {
@@ -41,7 +44,7 @@ export function AiModelSelection({ version }: { version: number }) {
     if (!data || !edit || edit.value === data.values[feature]) continue;
     values[feature] = edit.value;
     changed = true;
-    const available = !edit.value || data.choices.some(item => item.value === edit.value && item.features.includes(feature));
+    const available = !edit.value || optionsByFeature.get(feature)?.some(item => item.value === edit.value);
     if (!available || edit.previous !== data.values[feature]) conflicts.push(feature);
   }
   const canSave = changed && !loading && !error && !conflicts.length;
@@ -80,7 +83,7 @@ export function AiModelSelection({ version }: { version: number }) {
       <ErrorBanner error={error} onRetry={() => void reload()} />
       <ErrorBanner error={write.error} />
       {data && features.map(feature => {
-        const options = data.choices.filter(item => item.features.includes(feature));
+        const options = optionsByFeature.get(feature) ?? [];
         const fallback = feature === "acquisition" || feature === "finder"
           ? options.find(item => item.value.startsWith("deepseek:"))?.label ?? "DeepSeek 未配置"
           : data.default_model;

@@ -8,7 +8,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { auditApi } from "../../shared/api/reports.api";
 import type { AuditLogRow } from "../../shared/api/types/ops";
 import { normalizeError } from "../../shared/api/client";
@@ -209,12 +209,22 @@ export function AuditPanel() {
       try {
         const prefix = entityTypeLabel(entityType) + " #";
         const query = entityKeyword.startsWith(prefix) ? entityKeyword.slice(prefix.length) : entityKeyword;
-        const codes = auditObjectSearchCodes(entityType, query);
-        const [values, ...matches] = await Promise.all([query, ...codes].map(
-          (keyword) => auditApi.entityIds(entityType, keyword),
-        ));
-        if (![values, ...matches].every(Array.isArray)) throw new Error("对象编号列表数据不完整");
-        if (active) setEntityIds([...new Set([...values, ...matches.flat().filter((id) => codes.includes(id))])]);
+        const codes = new Set(auditObjectSearchCodes(entityType, query));
+        const keywords = [...new Set([query, ...codes])];
+        const ids = new Set<string>();
+        // 主查询在前，别名结果按原顺序合并；切换搜索后不再启动下一批。
+        const batchSize = 4;
+        for (let start = 0; start < keywords.length; start += batchSize) {
+          const results = await Promise.all(keywords.slice(start, start + batchSize).map(
+            keyword => auditApi.entityIds(entityType, keyword),
+          ));
+          if (!active) return;
+          results.forEach((values, index) => {
+            if (!Array.isArray(values)) throw new Error("对象编号列表数据不完整");
+            for (const id of values) if (start + index === 0 || codes.has(id)) ids.add(id);
+          });
+        }
+        if (active) setEntityIds([...ids]);
       } catch (cause) { if (active) setEntityIdsError(normalizeError(cause)); }
       finally { if (active) setEntityIdsLoading(false); }
     }, entityKeyword ? 200 : 0);
@@ -224,8 +234,13 @@ export function AuditPanel() {
   const withCode = (key: string, label: string, code?: string | null) =>
     display.get(key) === "1" && code && code !== label ? `${label}（${code}）` : label;
   const entityTypeLabels = useOptionSetWithHistory("ENTITY_TYPE");
+  const dynamicLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const item of entityTypeLabels ?? []) if (!labels.has(item.value)) labels.set(item.value, item.label);
+    return labels;
+  }, [entityTypeLabels]);
   const entityTypeLabel = (value: string) => CONFIG_ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value]
-    ?? entityTypeLabels?.find((item) => item.value === value)?.label ?? value;
+    ?? dynamicLabels.get(value) ?? value;
   const entityNumberPlaceholder = entityType === "order" ? "输入订单号"
     : entityType === "customer" ? "输入客户编号"
     : entityType === "cashflow" ? "输入流水号"

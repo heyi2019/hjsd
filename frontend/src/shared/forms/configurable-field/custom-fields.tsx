@@ -21,7 +21,8 @@ const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, strin
 };
 
 type SectionGroups = Map<string, OrderFormField[]>;
-const SectionLayouts = createContext<Record<string, SectionLayout>>({});
+const emptyLayouts: Record<string, SectionLayout> = {};
+const SectionLayouts = createContext(emptyLayouts);
 const CustomFieldSectionsContext = createContext<{ config: FieldConfigMap; groups: SectionGroups } | null>(null);
 
 function groupCustomFields(config: FieldConfigMap): SectionGroups {
@@ -43,7 +44,7 @@ export function CustomFieldSectionsProvider({ children, layouts }: { children: R
   // config 引用稳定（EMPTY_FIELD_CONFIG / state.config）；缓存 value 避免每次渲染重跑分组并让所有消费者重渲染。
   const value = useMemo(() => ({ config, groups: groupCustomFields(config) }), [config]);
   return <CustomFieldSectionsContext.Provider value={value}>
-    <SectionLayouts.Provider value={layouts ?? {}}>{children}</SectionLayouts.Provider>
+    <SectionLayouts.Provider value={layouts ?? emptyLayouts}>{children}</SectionLayouts.Provider>
   </CustomFieldSectionsContext.Provider>;
 }
 
@@ -52,11 +53,15 @@ export function CustomFieldSectionsProvider({ children, layouts }: { children: R
 export function CustomFieldSection(props: { testIdSuffix?: string; section?: OrderFormField["section"] } = {}): ReactElement | null {
   const cfg = useFieldConfig();
   const cached = useContext(CustomFieldSectionsContext);
-  if (useContext(SectionLayouts)[props.section ?? "EXTRA"]?.position) return null;
-  const defs = cached?.config === cfg
-    ? cached.groups.get(props.section ?? "EXTRA") ?? []
-    : Object.values(cfg).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === (props.section ?? "EXTRA"))
+  const section = props.section ?? "EXTRA";
+  const positioned = useContext(SectionLayouts)[section]?.position;
+  const defs = useMemo(() => {
+    if (positioned) return [];
+    if (cached?.config === cfg) return cached.groups.get(section) ?? [];
+    return Object.values(cfg).filter(field => field.is_custom && field.is_active && (field.section ?? "EXTRA") === section)
       .sort((a, b) => a.sort_order - b.sort_order);
+  }, [cached, cfg, section, positioned]);
+  if (positioned) return null;
   return <CustomFieldSectionContent defs={defs} section={props.section ?? "EXTRA"} testIdSuffix={props.testIdSuffix} />;
 }
 

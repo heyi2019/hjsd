@@ -1,7 +1,7 @@
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { DataTable, HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { wechatApi, type WechatBatch } from "../../../shared/api/wechat.api";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
@@ -25,7 +25,8 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   const session = useLatestRequest(); const action = useAsyncAction();
   const pageAction = useAsyncAction();
   const draft = useIdempotencyDraft();
-  const selection = [...conversationIds].sort((a, b) => a - b).join(",");
+  const sortedIds = useMemo(() => [...conversationIds].sort((a, b) => a - b), [conversationIds]);
+  const selection = sortedIds.join(",");
   useLayoutEffect(() => { draft.reset(); }, [selection]);
   useEffect(() => {
     const token = session.start();
@@ -46,22 +47,25 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   const notifyTerminal = (task: WechatBatch) => { if (task.status === "COMPLETE" || task.status === "PARTIAL") onComplete?.(); };
   const process = async (initial: WechatBatch, retry: boolean, token: number) => {
     let task = initial;
+    let previous: string | undefined;
     while (session.isCurrent(token) && (task.status === "RUNNING" || (retry && task.status === "PARTIAL" && task.items.some((item) => item.status === "FAILED")))) {
-      const previous = JSON.stringify(task);
+      previous ??= JSON.stringify(task);
       try {
         task = await wechatApi.batchProcess(task.id, retry);
         if (!session.isCurrent(token)) return;
         update(task);
       }
       catch (err) { if (session.isCurrent(token)) { try { const latest = await wechatApi.batchGet(task.id); if (session.isCurrent(token)) { update(latest); notifyTerminal(latest); } } catch { /* 原始错误仍需展示 */ } } throw err; }
-      if (JSON.stringify(task) === previous) throw new Error("任务未取得进展，请刷新后重试");
+      const next = JSON.stringify(task);
+      if (next === previous) throw new Error("任务未取得进展，请刷新后重试");
+      previous = next;
     }
     if (session.isCurrent(token)) notifyTerminal(task);
   };
   const start = async () => {
     if (selectionPending) return;
     const token = session.current();
-    await action.run(async () => { const task = await wechatApi.batchCreate([...conversationIds].sort((a, b) => a - b), draft.get().key); draft.reset(); if (!session.isCurrent(token)) return; update(task); onStarted?.(); await process(task, false, token); });
+    await action.run(async () => { const task = await wechatApi.batchCreate(sortedIds, draft.get().key); draft.reset(); if (!session.isCurrent(token)) return; update(task); onStarted?.(); await process(task, false, token); });
   };
   const resume = async (task: WechatBatch) => { const token = session.current(); await action.run(() => process(task, task.status === "PARTIAL", token)); };
   const rows = view === "selection" ? [] : tasks.flatMap((task) =>

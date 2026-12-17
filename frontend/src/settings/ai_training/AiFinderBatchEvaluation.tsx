@@ -2,7 +2,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { Alert, Checkbox, Popconfirm, Space } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
@@ -27,11 +27,12 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
   const stopped = useRef(false);
   const mounted = useMountedRef();
   useEffect(() => () => { stopped.current = true; }, []);
-  const eligible = samples.filter((sample) => (sample.purpose === group || (group === "test" && sample.purpose === "eval")) && (sample.status === "approved" || sample.status === "legacy" || !sample.status));
+  const eligible = useMemo(() => samples.filter((sample) => (sample.purpose === group || (group === "test" && sample.purpose === "eval")) && (sample.status === "approved" || sample.status === "legacy" || !sample.status)), [samples, group]);
   const mobile = useH5Viewport();
   const { rows, pager, setPage } = useTrainingPagination(eligible, "批量评测", disabled);
-  const available = eligible.filter((sample) => !(outcomes[sample.id]?.version === sample.version && outcomes[sample.id]?.result?.status === "success"));
-  const chosen = available.filter((sample) => selected.includes(sample.id));
+  const available = useMemo(() => eligible.filter((sample) => !(outcomes[sample.id]?.version === sample.version && outcomes[sample.id]?.result?.status === "success")), [eligible, outcomes]);
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
+  const chosen = useMemo(() => available.filter((sample) => selectedIds.has(sample.id)), [available, selectedIds]);
   const start = async () => {
     if (busy.current || disabled || !chosen.length) return;
     busy.current = true; stopped.current = false;
@@ -56,27 +57,31 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
     busy.current = false;
     if (mounted.current) { setRunning(false); setCurrent(""); onRunningChange(false); setProgress({ completed, total: chosen.length, stopped: stopped.current }); }
   };
-  const completed = eligible.flatMap((sample) => outcomes[sample.id]?.version === sample.version ? [outcomes[sample.id]] : []);
-  const success = completed.flatMap((item) => item.result?.status === "success" ? [item.result] : []);
-  const stale = completed.filter((item) => item.stale || item.result?.status === "stale").length;
-  const failed = completed.filter((item) => (!!item.error && !item.stale) || item.result?.status === "model_failed").length;
-  const timed = completed.flatMap((item) => item.result && (item.result.status === "success" || item.result.status === "model_failed") ? [item.result.elapsed_ms] : []);
-  const elapsed = timed.reduce((sum, value) => sum + value, 0);
+  const { completed, success, stale, failed, timed, elapsed } = useMemo(() => {
+    const completed = eligible.flatMap((sample) => outcomes[sample.id]?.version === sample.version ? [outcomes[sample.id]] : []);
+    const success = completed.flatMap((item) => item.result?.status === "success" ? [item.result] : []);
+    const stale = completed.filter((item) => item.stale || item.result?.status === "stale").length;
+    const failed = completed.filter((item) => (!!item.error && !item.stale) || item.result?.status === "model_failed").length;
+    const timed = completed.flatMap((item) => item.result && (item.result.status === "success" || item.result.status === "model_failed") ? [item.result.elapsed_ms] : []);
+    const elapsed = timed.reduce((sum, value) => sum + value, 0);
+    return { completed, success, stale, failed, timed, elapsed };
+  }, [eligible, outcomes]);
   const fraction = (hits: number, total: number) => `${hits}/${total}（${total ? Math.round(hits * 100 / total) : 0}%）`;
   const signatures = new Set(success.map((item) => item.model_signature || "未知"));
   const exportReport = () => {
-    const rows: unknown[][] = [["导出时间", "样本分组", "样本编号", "样本版本", "样本原话", "评测状态", "提示", "耗时毫秒", "全句一致", "模型及词库指纹", ...Object.values(fields).flatMap((label) => [`${label}期望`, `${label}识别`, `${label}一致`])]];
-    const exportedAt = new Date();
+    const encode = (row: unknown[]) => row.map(csvCell).join(",");
+    const rows = [encode(["导出时间", "样本分组", "样本编号", "样本版本", "样本原话", "评测状态", "提示", "耗时毫秒", "全句一致", "模型及词库指纹", ...Object.values(fields).flatMap((label) => [`${label}期望`, `${label}识别`, `${label}一致`])])];
+    const exportedAt = new Date().toISOString();
     for (const sample of eligible) {
       const outcome = outcomes[sample.id];
       if (!outcome || outcome.version !== sample.version) continue;
       const result = outcome.result;
-      rows.push([exportedAt.toISOString(), group === "test" ? "测试集" : "验证集", sample.id, sample.version, sample.requirement,
+      rows.push(encode([exportedAt, group === "test" ? "测试集" : "验证集", sample.id, sample.version, sample.requirement,
         outcome.stale ? "已失效" : result?.status === "success" ? "识别完成" : result?.status === "stale" ? "已失效" : "识别失败",
         outcome.error || result?.notice || "", result?.elapsed_ms, result?.whole_match == null ? "" : result.whole_match ? "是" : "否", result?.model_signature,
-        ...Object.keys(fields).flatMap((field) => { const key = field as keyof typeof fields; return [result?.expected[key] ?? sample.expected[key], result?.actual?.[key], result?.fields[key] == null ? "" : result.fields[key] ? "是" : "否"]; })]);
+        ...Object.keys(fields).flatMap((field) => { const key = field as keyof typeof fields; return [result?.expected[key] ?? sample.expected[key], result?.actual?.[key], result?.fields[key] == null ? "" : result.fields[key] ? "是" : "否"]; })]));
     }
-    const csv = "\ufeff" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    const csv = "\ufeff" + rows.join("\r\n") + "\r\n";
     downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `AI找号评测_${group === "test" ? "测试集" : "验证集"}.csv`);
   };
   return <section aria-label="批量评测">
@@ -104,7 +109,7 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
       const result = outcome?.result;
       const done = result?.status === "success";
       return <div key={sample.id}>
-        <Checkbox aria-label={`选择评测 ${sample.requirement}`} disabled={running || disabled || done} checked={selected.includes(sample.id)} onChange={(event) => setSelected((previous) => event.target.checked ? [...previous, sample.id] : previous.filter((id) => id !== sample.id))}>{sample.requirement}</Checkbox>
+        <Checkbox aria-label={`选择评测 ${sample.requirement}`} disabled={running || disabled || done} checked={selectedIds.has(sample.id)} onChange={(event) => setSelected((previous) => event.target.checked ? [...previous, sample.id] : previous.filter((id) => id !== sample.id))}>{sample.requirement}</Checkbox>
         {outcome && <span> · {outcome.error || (result?.status === "stale" ? "样本或配置已变化，请刷新后重试" : result?.status === "model_failed" || !result?.success ? result?.notice || "识别失败" : `识别完成，用时 ${result.elapsed_ms} 毫秒，全句${result.whole_match ? "一致" : "不一致"}`)}</span>}
         {result?.success && result.actual && <div>{Object.entries(fields).map(([field, label]) => {
           const key = field as keyof typeof fields;

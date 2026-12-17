@@ -20,10 +20,10 @@ export const gameCatalogApi = {
     { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   save: (game: number, draft: CatalogDraft) =>
     api.post<CatalogEntry>(`/game-types/${game}/catalog`, draft).then(r => r.data),
-  upload: (entry: number, file: File, dataUrl: string) =>
-    api.post<{ id: number }>("/attachments", {
-      entity_type: "game_catalog", entity_id: String(entry), allow_duplicate: true,
-      file_name: file.name, content_type: file.type, content_base64: dataUrl,
+  upload: (entry: number, file: File) =>
+    api.post<{ id: number }>(`/attachments/game-catalog/${entry}/image`, file, {
+      params: { file_name: file.name },
+      headers: { "Content-Type": file.type || "application/octet-stream" },
     }).then(r => r.data.id),
   image: (id: number) => api.get<Blob>(`/attachments/${id}/download`,
     { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),

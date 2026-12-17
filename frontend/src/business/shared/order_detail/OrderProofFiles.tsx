@@ -1,8 +1,7 @@
 import { AccountEvidenceVideo } from "../forms/AccountEvidenceVideo";
-import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { Space } from "antd";
 import { FileTextOutlined } from "@ant-design/icons";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { downloadBlob } from "../../../shared/api/download";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
@@ -12,7 +11,14 @@ import { ErrorBanner, PermissionButton } from "../../../shared/ui";
 
 export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; inline?: boolean }) {
   const [files, setFiles] = useState<Awaited<ReturnType<typeof ordersApi.proofFiles>>>();
-  const [video, setVideo] = useState("");
+  const [video, setVideo] = useState<{ orderNo: string; url: string }>();
+  const currentUrl = useRef<string>();
+  const releaseVideo = () => {
+    if (currentUrl.current) URL.revokeObjectURL(currentUrl.current);
+    currentUrl.current = undefined;
+  };
+  useLayoutEffect(() => releaseVideo, [orderNo]);
+  useEffect(() => { setVideo(undefined); setFiles(undefined); }, [orderNo]);
   const action = useAsyncAction();
   const session = useRequestSession(orderNo);
   const load = () => action.run(async () => {
@@ -34,11 +40,13 @@ export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; 
       if (!session.isCurrent(token)) return;
       if (/\.(mp4|mov|webm)$/.test(file.file_name)) {
         const type = file.file_name.endsWith(".mov") ? "video/quicktime" : file.file_name.endsWith(".webm") ? "video/webm" : "video/mp4";
-        const src = await readImageDataUrl(blob.slice(0, blob.size, type));
-        if (session.isCurrent(token)) setVideo(src);
+        releaseVideo();
+        const url = URL.createObjectURL(blob.slice(0, blob.size, type));
+        currentUrl.current = url;
+        setVideo({ orderNo, url });
       } else downloadBlob(blob, file.file_name);
     })}>{/\.(mp4|mov|webm)$/.test(file.file_name) ? "播放" : "下载"}{file.file_name}</PermissionButton>)}
-    {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
+    {video?.orderNo === orderNo && <AccountEvidenceVideo src={video.url} onClose={() => { releaseVideo(); setVideo(undefined); }} />}
     <ErrorBanner error={action.error} />
   </Space>;
   return inline ? <>{trigger}{(files || action.error) && content}</> : content;

@@ -31,13 +31,14 @@ function OrderDetailDescriptionsTable({ columns, children }: { columns: 3 | 4; c
   useLayoutEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    const update = () => {
-      const width = element.getBoundingClientRect().width;
+    const update = (width: number) => {
       setAvailableColumns(width < 460 ? 1 : width < 850 ? 2 : width < 1100 ? 3 : 4);
     };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
+    update(element.getBoundingClientRect().width);
+    const observer = new ResizeObserver(entries => {
+      update(entries?.[0]?.borderBoxSize?.[0]?.inlineSize ?? element.getBoundingClientRect().width);
+    });
+    observer.observe(element, { box: "border-box" });
     return () => observer.disconnect();
   }, []);
 

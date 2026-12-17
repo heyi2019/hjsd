@@ -1,4 +1,3 @@
-import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { PictureOutlined } from "@ant-design/icons";
 import { Image, Space } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -7,7 +6,6 @@ import { captureApiSession } from "@/shared/api/client";
 import { gameCatalogApi, type CatalogEntry } from "@/shared/api/gameCatalog.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
 import { useSettingsResource } from "@/shared/state/useSettingsResource";
 import { ConfirmButton, ErrorBanner, PermissionButton } from "@/shared/ui";
 
@@ -29,7 +27,6 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
   entry: CatalogEntry; title: string; onPending: (busy: boolean) => void;
   back: () => void; changed: (images: number[]) => void;
 }) {
-  const beginRead = useFileReadSignal(entry.id);
   const session = useRequestSession(entry.id);
   const action = useAsyncAction();
   const input = useRef<HTMLInputElement>(null);
@@ -49,16 +46,11 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
           if (session.isCurrent(token) && auth()) changed(images.filter(id => id !== remove));
           return;
         }
-        const signal = beginRead();
         const saved = new Set(images);
         for (const file of files) {
           if (file.size > 20 * 1024 * 1024) throw new Error("单张参考图不能超过 20 MB");
-          const dataUrl = await readImageDataUrl(file, signal).catch(error => {
-            if (!signal.aborted) throw error;
-          });
           if (!session.isCurrent(token) || !auth()) return;
-          if (dataUrl === undefined) return;
-          const id = await gameCatalogApi.upload(entry.id, file, dataUrl);
+          const id = await gameCatalogApi.upload(entry.id, file);
           if (!session.isCurrent(token) || !auth()) return;
           saved.add(id);
           changed([...saved]);

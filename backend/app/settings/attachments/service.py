@@ -44,12 +44,16 @@ def _decode_content(raw: str) -> bytes:
         content = base64.b64decode(value, validate=True)
     except (ValueError, binascii.Error) as exc:
         raise Validation("附件内容必须是有效的 Base64", details={"field": "content_base64"}) from exc
+    return _validate_content(content, "content_base64")
+
+
+def _validate_content(content: bytes, field: str) -> bytes:
     if not content:
-        raise Validation("附件内容不能为空", details={"field": "content_base64"})
+        raise Validation("附件内容不能为空", details={"field": field})
     if len(content) > MAX_ATTACHMENT_BYTES:
         raise Validation(
             "附件大小不能超过 20MB",
-            details={"field": "content_base64", "max_bytes": MAX_ATTACHMENT_BYTES},
+            details={"field": field, "max_bytes": MAX_ATTACHMENT_BYTES},
         )
     return content
 
@@ -120,7 +124,8 @@ def create_attachment(
     entity_id: str,
     file_name: str,
     content_type: str,
-    content_base64: str,
+    content_base64: str | None = None,
+    content_bytes: bytes | None = None,
     user: CurrentUser,
     allow_duplicate: bool = False,
     creation_proof: bool = False,
@@ -134,7 +139,8 @@ def create_attachment(
         assert_permission(user, target, write=True)
     assert_visible(session, user, target)
     name, content = _validate_file(file_name, content_type)
-    payload = _decode_content(content_base64)
+    payload = (_validate_content(content_bytes, "file") if content_bytes is not None
+               else _decode_content(content_base64 or ""))
     if creation_proof or validate_proof_media:
         video = proof_video_type(payload)
         if video:

@@ -1,12 +1,14 @@
 """SYS-01-03 订单详情附件接口。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.settings.attachments import schemas, service
 from app.core.database import get_db
+from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.settings.auth.session import get_current_user
 
@@ -46,6 +48,36 @@ def create_attachment(
         user=user,
     )
     return schemas.AttachmentOut.model_validate(item)
+
+
+@router.post("/attachments/game-catalog/{entry_id}/image", response_model=schemas.AttachmentOut, status_code=201)
+async def upload_catalog_image(
+    entry_id: int,
+    request: Request,
+    file_name: str = Query(min_length=1, max_length=255),
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+) -> schemas.AttachmentOut:
+    content = bytearray()
+    async for chunk in request.stream():
+        if len(content) + len(chunk) > service.MAX_ATTACHMENT_BYTES:
+            raise Validation("附件大小不能超过 20MB", details={"field": "file", "max_bytes": service.MAX_ATTACHMENT_BYTES})
+        content.extend(chunk)
+
+    def save() -> schemas.AttachmentOut:
+        item = service.create_attachment(
+            db,
+            entity_type="game_catalog",
+            entity_id=str(entry_id),
+            file_name=file_name,
+            content_type=request.headers.get("content-type", "application/octet-stream"),
+            content_bytes=bytes(content),
+            allow_duplicate=True,
+            user=user,
+        )
+        return schemas.AttachmentOut.model_validate(item)
+
+    return await run_in_threadpool(save)
 
 
 @router.get("/attachments/{attachment_id}/download")

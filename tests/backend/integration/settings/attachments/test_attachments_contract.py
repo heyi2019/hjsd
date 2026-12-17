@@ -208,3 +208,32 @@ def test_existing_attachment_number_constraint_can_be_relaxed_without_losing_his
     seeded_db.flush()
     assert old.attachment_no == "ATT0001"
     assert new.attachment_no is None
+
+
+def test_catalog_binary_upload_checks_permissions_and_deduplicates(seeded_client, seeded_db, headers):
+    from io import BytesIO
+
+    from PIL import Image
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.game_types import list_game_types
+
+    game = list_game_types(seeded_db)[0]
+    entry = save_entry(seeded_db, game.id, CatalogDraft(kind="item", name="测试参考图"), "pytest")
+    seeded_db.commit()
+    path = f"/api/attachments/game-catalog/{entry['id']}/image?file_name=sample.png"
+    image = BytesIO()
+    Image.new("RGB", (2, 2), "red").save(image, "PNG")
+    payload = image.getvalue()
+
+    unauthorized = seeded_client.post(path, content=payload, headers={"X-Dev-User": "viewer", "Content-Type": "image/png"})
+    assert unauthorized.status_code == 403
+    request_headers = {**headers, "Content-Type": "image/png"}
+    invalid = seeded_client.post(path, content=b"invalid", headers=request_headers)
+    assert invalid.status_code in (400, 422)
+    first = seeded_client.post(path, content=payload, headers=request_headers)
+    assert first.status_code == 201, first.text
+    again = seeded_client.post(path, content=payload, headers=request_headers)
+    assert again.status_code == 201, again.text
+    assert again.json()["id"] == first.json()["id"]
+    download = seeded_client.get(f"/api/attachments/{first.json()['id']}/download", headers=headers)
+    assert download.content == payload

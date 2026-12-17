@@ -6,7 +6,7 @@ const OPEN_POPUPS = [
   ".ant-dropdown:not(.ant-dropdown-hidden)",
   ".ant-popover:not(.ant-popover-hidden)",
 ].join(", ");
-const OVERLAYS = ".ant-modal-wrap, .ant-drawer:not(.ant-drawer-hidden)";
+export const OVERLAYS = ".ant-modal-wrap, .ant-drawer:not(.ant-drawer-hidden)";
 
 export function isOverlayControlVisible(element: Element, style = getComputedStyle(element)) {
   return style.display !== "none" && style.visibility !== "hidden" && !element.closest("[aria-hidden='true']");

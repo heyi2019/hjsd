@@ -1,4 +1,4 @@
-import { hasOpenPopup, isOverlayControlVisible, topOverlay } from "@/shared/ui/modals/overlayStack";
+import { hasOpenPopup, isOverlayControlVisible, OVERLAYS, topOverlay } from "@/shared/ui/modals/overlayStack";
 import { useEffect } from "react";
 import { useH5Viewport } from "./useH5Viewport";
 
@@ -21,6 +21,7 @@ export function useH5ModalSwipe() {
     const onStart = (event: TouchEvent) => {
       start = null;
       if (event.touches.length !== 1 || !(event.target instanceof Element)) return;
+      if (!event.target.closest(OVERLAYS)) return;
       const overlay = topOverlay();
       if (!overlay || !overlay.contains(event.target) || !canSwipeFrom(event.target, overlay) ||
           hasOpenPopup()) return;

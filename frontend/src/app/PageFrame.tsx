@@ -59,20 +59,12 @@ const pagePrefetchers: Record<string, () => Promise<unknown>> = {
   // business 除顶层 OrdersPage 外，内部还有 3 个二级 lazy tab（库存/台账/分期）。
   // 只 import 顶层不会预热它们——首次进入仍要等二级 import 链逐个下载（实测 +243ms）。
   // 这里连二级 tab 入口一起预热，覆盖整条 import 链。
-  business: () => {
-    const current = captureApiSession();
-    return Promise.all([
-      import("../business/OrdersPage"),
-      import("../business/inventory/InventoryPanel"),
-      import("../business/orders/ledger/OrdersLedgerPanel"),
-      import("../business/installments/InstallmentsPanel"),
-      // 数据预取：与 chunk 预取并行，进入页面时命中 SWR 缓存，省掉「等数据」段。
-      import("../shared/prefetch/businessData").then(m => {
-        if (current()) m.prefetchBusinessData();
-        else prefetchedPages.delete("business");
-      }),
-    ]);
-  },
+  business: () => Promise.all([
+    import("../business/OrdersPage"),
+    import("../business/inventory/InventoryPanel"),
+    import("../business/orders/ledger/OrdersLedgerPanel"),
+    import("../business/installments/InstallmentsPanel"),
+  ]),
   customers: () => import("../customers/CustomersPage"),
   funds: () => import("../finance/FinancePage"),
   operations: () => import("../operations/ReportsPage"),
@@ -91,6 +83,16 @@ export function prefetchPage(key: string): Promise<void> | undefined {
     // 预热失败不打断当前页，允许再次聚焦时重试。
     prefetchedPages.delete(key);
   });
+}
+
+/** 鼠标或键盘停到业务入口时才预取数据。 */
+export function prefetchOnIntent(key: string) {
+  void prefetchPage(key);
+  if (key !== "business") return;
+  const current = captureApiSession();
+  void import("../shared/prefetch/businessData").then(module => {
+    if (current()) return module.prefetchBusinessData(current);
+  }).catch(() => undefined);
 }
 
 /** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */

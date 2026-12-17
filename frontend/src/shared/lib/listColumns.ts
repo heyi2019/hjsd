@@ -108,13 +108,24 @@ export function useListViewColumns(scope: string, enabled = true): ListViewColum
   }, [config]);
 }
 
+/** 导航意图预取使用与实际列表一致的后台默认条数和排序。 */
+export async function readListDefaults(scope: string, fallbackSize = 10) {
+  if (!scopeCache.has(scope)) await fetchAll();
+  return resolveListDefaults(scopeCache.get(scope)?.view, fallbackSize);
+}
+
+function resolveListDefaults(view: ListViewColumns["view"], fallbackSize: number) {
+  return { pageSize: view?.page_size ?? fallbackSize, sortDesc: view?.sort_desc ?? true };
+}
+
 /** 个人在本次页面内的选择优先于异步返回的列表默认值。 */
 export function useListDefaults(scope: string, fallbackSize = 10) {
   const { view } = useListViewColumns(scope);
   const [size, setPageSize] = useState<number>();
   const [desc, setSortDesc] = useState<boolean>();
-  return { pageSize: size ?? view?.page_size ?? fallbackSize, setPageSize,
-    sortDesc: desc ?? view?.sort_desc ?? true, setSortDesc };
+  const defaults = resolveListDefaults(view, fallbackSize);
+  return { pageSize: size ?? defaults.pageSize, setPageSize,
+    sortDesc: desc ?? defaults.sortDesc, setSortDesc };
 }
 
 function matchesMark(value: unknown, mark: ColumnMark) {

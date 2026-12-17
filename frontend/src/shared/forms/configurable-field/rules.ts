@@ -1,5 +1,6 @@
 /** 配置驱动的标签 / 必填 / 条件校验规则；拆分自 ConfigurableField.tsx。 */
 import { Form } from "antd";
+import type { FormInstance } from "antd";
 import { createElement, useCallback, useLayoutEffect, useReducer, useRef } from "react";
 import type { Rule } from "antd/es/form";
 import type { RequiredWhen } from "../../api/types/forms";
@@ -98,6 +99,17 @@ export type NestedFormRecord = { field: string; extras: string };
 
 type ConditionSource = { field?: string; second?: string; recordKey?: string; extraKey: string };
 
+/** 直接读依赖字段，包含尚未挂载但保留在表单中的值。 */
+function readConditionFields(form: FormInstance, { field, second, recordKey, extraKey }: ConditionSource) {
+  if (!field) return undefined;
+  const prefix = recordKey ? [recordKey] : [];
+  const read = (key: string) => {
+    const direct = form.getFieldValue([...prefix, key]);
+    return direct === undefined ? form.getFieldValue([...prefix, extraKey, key]) : direct;
+  };
+  return second ? { [field]: read(field), [second]: read(second) } : { [field]: read(field) };
+}
+
 function readCondition(values: Record<string, unknown>, source: ConditionSource) {
   const { field, second, recordKey, extraKey } = source;
   if (!field) return undefined;
@@ -126,7 +138,7 @@ export function useFieldCondition(condition?: RequiredWhen | null, nested?: Nest
   const form = Form.useFormInstance();
   const [, refresh] = useReducer((version: number) => version + 1, 0);
   if (!condition?.field || !form) return {};
-  const values = readCondition(form.getFieldsValue(true), {
+  const values = readConditionFields(form, {
     field: condition.field, second: condition.second?.field, recordKey: nested?.field, extraKey: nested?.extras ?? "form_extra",
   });
   const active = isConditionActive(condition, values);
@@ -143,7 +155,7 @@ export function useConditionDependencies(field?: string, second?: string, nested
     return readCondition(values, sourceRef.current);
   }, []);
   Form.useWatch(selectValue, form);
-  return field && form ? selectValue(form.getFieldsValue(true)) : undefined;
+  return field && form ? readConditionFields(form, source) : undefined;
 }
 
 export function useConditionFieldValue(field: string | undefined, nested?: NestedFormRecord): unknown {

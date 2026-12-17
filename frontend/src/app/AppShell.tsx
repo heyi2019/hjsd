@@ -24,7 +24,7 @@ import { H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
 import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
-import { PageSlot, PAGES, prefetchAllPages, prefetchPage } from "./PageFrame";
+import { PageSlot, PAGES, prefetchAllPages, prefetchOnIntent } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -177,8 +177,8 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
                 data-nav-key={key}
                 className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
                 onClick={() => navigateTo(key)}
-                onMouseEnter={() => prefetchPage(key)}
-                onFocus={() => prefetchPage(key)}
+                onMouseEnter={() => prefetchOnIntent(key)}
+                onFocus={() => prefetchOnIntent(key)}
                 aria-label={label}
                 title={label}
                 aria-current={isCurrent ? "page" : undefined}

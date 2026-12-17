@@ -24,23 +24,30 @@ function cancel(timing: Timing) {
   if (current === timing) current = null;
 }
 
-function isVisible(element: Element, root: HTMLElement) {
+function isVisible(element: Element, root: HTMLElement, visibility: Map<Element, boolean>) {
   for (let node: Element | null = element; node && node !== root; node = node.parentElement) {
     if (node.getAttribute("aria-hidden") === "true" || node.hasAttribute("hidden") || node.classList.contains("page-slot--hidden")) return false;
-    const style = window.getComputedStyle(node);
-    if (style.display === "none" || style.visibility === "hidden") return false;
+    let visible = visibility.get(node);
+    if (visible === undefined) {
+      const style = window.getComputedStyle(node);
+      visible = style.display !== "none" && style.visibility !== "hidden";
+      visibility.set(node, visible);
+    }
+    if (!visible) return false;
   }
   return true;
 }
 
 function hasVisibleLoading(root: HTMLElement) {
+  const visibility = new Map<Element, boolean>();
   return Array.from(root.querySelectorAll(".page-loading, .ant-spin-spinning, .ant-skeleton-active, [aria-busy='true']"))
-    .some((element) => isVisible(element, root));
+    .some((element) => isVisible(element, root, visibility));
 }
 
 function schedule(timing: Timing) {
-  window.clearTimeout(timing.quietTimer);
+  if (timing.quietTimer !== undefined) return;
   timing.quietTimer = window.setTimeout(() => {
+    timing.quietTimer = undefined;
     if (current !== timing) return;
     if (timing.pending || timing.frame !== undefined || hasVisibleLoading(timing.root) || performance.now() - timing.lastActivity < QUIET_MS) {
       schedule(timing);
@@ -56,13 +63,14 @@ function schedule(timing: Timing) {
 function activity(timing: Timing) {
   if (current !== timing) return;
   timing.lastActivity = performance.now();
-  if (timing.frame !== undefined) window.cancelAnimationFrame(timing.frame);
-  timing.frame = window.requestAnimationFrame(() => {
+  if (timing.frame === undefined) {
     timing.frame = window.requestAnimationFrame(() => {
-      if (current === timing) timing.lastPaint = performance.now();
-      timing.frame = undefined;
+      timing.frame = window.requestAnimationFrame(() => {
+        if (current === timing) timing.lastPaint = performance.now();
+        timing.frame = undefined;
+      });
     });
-  });
+  }
   schedule(timing);
 }
 

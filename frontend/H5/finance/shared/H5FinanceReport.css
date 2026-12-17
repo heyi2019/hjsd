@@ -1,5 +1,3 @@
-:root[data-h5-period] .topbar .h5-finance-title { padding-inline-start: var(--space-px14); }
-
 :root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .studio-expense-shell, .payroll-panel, .deposit-panel, .reconciliation-panel, .account-check-panel, .funds-overview).ui-list-card--h5 {
   & > .ant-card-body > .ui-stat-row .ui-stat__value {
     font-size: clamp(var(--fs-footnote), var(--finance-total-size, 14.5cqi), var(--fs-title-2));

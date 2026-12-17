@@ -1,7 +1,5 @@
-import { useContext, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
 import { money } from "@/shared/lib/format";
-import { H5TopbarContext } from "../../shared/ui/H5Navigation";
 import type { ColumnsType } from "antd/es/table";
 import { columnKey } from "@/shared/lib/listColumns";
 import { fieldsOf, isActionColumn, RecordFields, summaryFields } from "../../shared/ui/H5TableRecord";
@@ -47,9 +45,7 @@ export function H5FinanceList({ className, title, count, unit, extra, children }
   extra?: ReactNode;
   children: ReactNode;
 }) {
-  const topbar = useContext(H5TopbarContext);
   return <section className={`h5-finance-list ${className}`}>
-    {topbar && createPortal(<h1 className="ui-page-header__title h5-finance-title">资金中心</h1>, topbar)}
     <div className="h5-finance-heading">
       <h2>{title}</h2>
       {count !== null && <span>{count} {unit}</span>}

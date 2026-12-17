@@ -1,0 +1,76 @@
+/* 各中心一级页共用顶栏和页签，详情沿用原返回栏。 */
+:root[data-h5-period]:not([style*="--day-scene-image"]) { --center-scene-size: 122% auto; }
+:root[data-h5-period] .main .topbar.view-head[data-center-header] {
+  min-height: calc(env(safe-area-inset-top) + clamp(52px, 10dvh, 88px));
+  padding-block: calc(env(safe-area-inset-top) + var(--space-2)) var(--space-2);
+  background: var(--day-scene-surface);
+  &::after {
+    inset: env(safe-area-inset-top) 0 0;
+    width: auto;
+    height: auto;
+    mask-image: none;
+    background: linear-gradient(100deg, rgb(3 36 83 / 85%), rgb(5 44 93 / 62%) 23%, rgb(8 27 54 / 8%) 54%, rgb(8 27 54 / 55%)),
+      var(--day-scene-image) right 60% / cover no-repeat;
+    @media (orientation: portrait) {
+      background-size: auto, var(--center-scene-size, cover);
+    }
+  }
+  & :is(.ui-page-header__title, .topbar__brand, .topbar__page button) {
+    color: white;
+    text-shadow: 0 1px 3px rgb(0 15 40 / 60%);
+  }
+  & .ui-page-header__title {
+    font-size: var(--fs-headline);
+    font-weight: 600;
+    letter-spacing: .04em;
+  }
+  & .topbar__page > .ui-page-header__title { padding-inline-start: var(--space-4); }
+  & .topbar__brand {
+    font-weight: 650;
+  }
+  & .topbar__brand .app-brand__mark { color: inherit; }
+}
+
+/* AppShell 仅在配置了自选图时写入行内 --day-scene-image。飞鸟只叠加在默认日景。 */
+:root:is([data-h5-period="morning"], [data-h5-period="noon"]):not([data-theme="dark"], [style*="--day-scene-image"]) .main .topbar.view-head[data-center-header] {
+  &::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    top: calc(30% + env(safe-area-inset-top) * .7);
+    right: min(34%, 155px);
+    width: min(8.3%, 35px);
+    aspect-ratio: 70 / 44;
+    background: var(--funds-ink);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 44'%3E%3Cpath id='bird' d='M0 6L10 8L4 0Q14 2 15 6Q17 4 19 6L21 6L17 9Q18 13 9 19L12 12L10 10L0 13L6 9Z'/%3E%3Cuse href='%23bird' transform='translate(54 31) scale(.65)'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+}
+
+:root[data-h5-period] .page-content:has(.page-enter .h5-business .ui-list-card--h5, .page-enter .h5-report-layout) {
+  padding-inline: max(var(--space-2), env(safe-area-inset-left)) max(var(--space-2), env(safe-area-inset-right));
+}
+
+:root[data-h5-period] .page-content :is(.h5-business, .h5-report-layout) {
+  & > .ui-center-tabs > .ant-tabs-nav {
+    margin-inline: var(--space-1);
+    padding: var(--space-half);
+    background: color-mix(in srgb, var(--color-antd-bg-container) 62%, transparent);
+    box-shadow: none;
+    & .ant-tabs-ink-bar { display: none; }
+    & .ant-tabs-tab {
+      flex: 1 0 0;
+      min-height: var(--sz-40);
+      font-size: var(--fs-callout);
+    }
+    /* 六个页签先缩短左右留白，极窄屏再缩小字号。 */
+    & .ant-tabs-nav-list:has(> .ant-tabs-tab:nth-child(6)) > .ant-tabs-tab {
+      @media (max-width: 379px) { padding-inline: var(--space-half); }
+      @media (max-width: 359px) { font-size: var(--fs-footnote); }
+    }
+    & .ant-tabs-tab-active {
+      background: var(--color-antd-bg-container);
+      box-shadow: var(--h5-panel-shadow);
+    }
+  }
+}

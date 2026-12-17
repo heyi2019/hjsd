@@ -60,7 +60,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
   const fromWorkbench = readH5Parent(location.state) === "/workbench";
   const [topbarSlot, setTopbarSlot] = useState<HTMLDivElement | null>(null);
-  const hasTopbarSlot = hideH5Nav || (mobile && active === "funds");
+  const showCenterTitle = mobile && !hideH5Nav && ["business", "customers", "funds"].includes(active);
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
@@ -156,8 +156,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         </div>
       </aside>
       <div className="main" data-workbench-hero={mobile && active === "workbench" && !toolTitle ? true : undefined}>
-        <header className="topbar view-head">
-          {hasTopbarSlot && <div className="topbar__page" ref={setTopbarSlot} />}
+        <header className="topbar view-head" data-center-header={showCenterTitle || (mobile && active === "operations") || undefined}>
+          {showCenterTitle && <div className="topbar__page"><h1 className="ui-page-header__title">{item?.label}</h1></div>}
+          {hideH5Nav && <div className="topbar__page" ref={setTopbarSlot} />}
           <div className="topbar__title">
             <TopbarBrand />
             {!mobile && <h1 className="topbar__page-title">{toolTitle || item?.label || "工作台"}</h1>}
@@ -219,7 +220,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
             const isActive = key === active;
             const PageComponent = key === "workbench" ? WorkbenchPage : PAGES[key];
             if (!PageComponent) return null;
-            const topbar = isActive && hasTopbarSlot ? topbarSlot : null;
+            const topbar = isActive && hideH5Nav ? topbarSlot : null;
             const page = isActive && toolTitle ? (
               <div className="page-slot page-enter">
                 {acquisitionRoute ? <AiAcquisitionPage /> : <ArtworkPage />}

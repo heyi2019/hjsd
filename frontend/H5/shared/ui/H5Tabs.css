@@ -58,8 +58,7 @@
     }
   }
   @media (max-width: 360px) {
-    & .page-content .h5-latest-messages .ant-tabs-nav .ant-tabs-tab,
-    & .page-content .ui-center-tabs > .ant-tabs-nav .ant-tabs-nav-list:has(> .ant-tabs-tab:nth-child(6)) > .ant-tabs-tab {
+    & .page-content .h5-latest-messages .ant-tabs-nav .ant-tabs-tab {
       padding-inline: var(--space-compact);
       font-size: var(--fs-footnote);
     }

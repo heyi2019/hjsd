@@ -1,34 +1,4 @@
-/* 仅业务中心的一级列表加高山水顶栏，详情沿用原返回栏。 */
-@media (orientation: portrait) {
-  :root[data-h5-period] .main:has(.page-enter .h5-business .ui-list-card--h5) .topbar {
-    min-height: calc(env(safe-area-inset-top) + var(--sz-52));
-    padding-inline: var(--space-4);
-    &::after { height: var(--sz-52); }
-  }
-}
-
-:root[data-h5-period] .page-content:has(.page-enter .h5-business .ui-list-card--h5) {
-  padding-inline: max(var(--space-2), env(safe-area-inset-left)) max(var(--space-2), env(safe-area-inset-right));
-}
-
 :root[data-h5-period] .page-content .h5-business {
-  & > .ui-center-tabs > .ant-tabs-nav {
-    margin-inline: var(--space-1);
-    padding: var(--space-half);
-    background: color-mix(in srgb, var(--color-antd-bg-container) 62%, transparent);
-    box-shadow: none;
-    & .ant-tabs-ink-bar { display: none; }
-    & .ant-tabs-tab {
-      flex: 1 0 0;
-      min-height: var(--sz-40);
-      font-size: var(--fs-callout);
-    }
-    & .ant-tabs-tab-active {
-      background: var(--color-antd-bg-container);
-      box-shadow: var(--h5-panel-shadow);
-    }
-  }
-
   & .ui-list-card--h5.ant-card {
     --ledger-pad: var(--space-4);
     border: 0;

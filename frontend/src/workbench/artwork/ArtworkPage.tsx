@@ -16,7 +16,7 @@ import { ArtworkUpload } from "./ArtworkUpload";
 import { DescriptionTraining } from "./DescriptionTraining";
 import { ListingText } from "./ListingText";
 import { ArtworkDetail } from "./ArtworkDetail";
-import { useArtworkData } from "./useArtworkData";
+import { artworkJobActive, useArtworkData } from "./useArtworkData";
 import "./ArtworkPage.css";
 import "@h5/workbench/artwork/ArtworkPage.css";
 
@@ -26,6 +26,9 @@ const libraryModes = [
   { value: "samples", label: "学习库" },
   { value: "works", label: "作品库" },
 ];
+
+const runtimeRefresh = (runtime?: Runtime) => runtime?.status === "WAITING_DEVICE" ? 6000 : runtime ? 60_000 : 15_000;
+const galleryRefresh = (library?: Library) => library?.items.some(item => artworkJobActive(item.status)) ? 6000 : library ? 45_000 : 15_000;
 
 export function ArtworkPage() {
   const { can, dataOwnerKey } = useSession();
@@ -40,7 +43,7 @@ function Page() {
   const describe = parts[0] === "describe";
   const [tab = "", id] = describe ? parts.slice(1) : parts;
   const section = describe ? base + "/describe" : base;
-  const runtime = useArtworkData<Runtime>(describe ? "/runtime?describe=true" : "/runtime", 0, true);
+  const runtime = useArtworkData<Runtime>(describe ? "/runtime?describe=true" : "/runtime", 0, runtimeRefresh);
   const [refresh, setRefresh] = useState(0);
   const route = (key: string) => section + (key ? "/" + key : "");
   const data = runtime.data;
@@ -106,7 +109,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
   const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   const path = learning ? "samples?" : describe ? "jobs?kind=DESCRIBE&" : "jobs?kind=GENERATE&";
   const [retry, setRetry] = useState(0);
-  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * GALLERY_PAGE_SIZE}`, refresh + retry, true);
+  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * GALLERY_PAGE_SIZE}`, refresh + retry, galleryRefresh);
   const change = (value: string, index = 1, replace = false) =>
     navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }), { replace });
   const correcting = usePageCorrection(page, GALLERY_PAGE_SIZE, data?.total, next => change(status, next, true));

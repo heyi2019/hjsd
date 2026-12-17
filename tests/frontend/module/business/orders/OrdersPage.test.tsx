@@ -250,11 +250,11 @@ describe("OrdersPage：四类订单台账", () => {
     }
     const view = renderLight(<Probe active />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "筛选历史订单" }));
-    await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS0099" })));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS0099" }), expect.any(AbortSignal)));
     view.rerender(<Probe active={false} />);
     view.rerender(<Probe active mine />);
     for (const api of [ordersApi.listPage, ordersApi.ledgerSummary]) {
-      await waitFor(() => expect(api).toHaveBeenLastCalledWith(expect.objectContaining({
+      await waitFor(() => expect(vi.mocked(api).mock.lastCall?.[0]).toEqual(expect.objectContaining({
         mine: true, trade_date_from: "2026-11-16", trade_date_to: "2026-12-15",
       })));
       const calls = vi.mocked(api).mock.calls;
@@ -334,7 +334,7 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("combobox", { name: "分润状态筛选" }));
     await ui.click(screen.getByRole("option", { name: "未分润" }));
     await waitFor(() => expect(screen.queryByText("HS-2026-0001")).not.toBeInTheDocument());
-    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending", include_summary: true }));
+    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending", include_summary: true }), expect.any(AbortSignal));
     expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
   });
 
@@ -364,7 +364,7 @@ describe("OrdersPage：四类订单台账", () => {
       expect(ledger.ledgerSummary?.total_count).toBe(150);
     }
     await act(async () => ledger.load());
-    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "allocated", include_summary: true }));
+    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "allocated", include_summary: true }), expect.any(AbortSignal));
     expect(ordersApi.ledgerSummary).not.toHaveBeenCalled();
   });
 
@@ -412,7 +412,7 @@ describe("OrdersPage：四类订单台账", () => {
     await screen.findByText("统计:2");
     vi.mocked(ordersApi.ledgerSummary).mockImplementation(() => new Promise(() => {}));
     await ui.click(screen.getByRole("button", { name: "已完成" }));
-    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ status: "COMPLETED" })));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ status: "COMPLETED" }), expect.any(AbortSignal)));
     expect(screen.getByText("统计:2")).toBeVisible();
     expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
   });
@@ -436,7 +436,7 @@ describe("OrdersPage：四类订单台账", () => {
     const previousCalls = vi.mocked(ordersApi.listPage).mock.calls.length;
     await ui.click(screen.getByRole("button", { name: "写入完成" }));
     await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledTimes(previousCalls + 1));
-    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ order_type: "TH" }));
+    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ order_type: "TH" }), expect.any(AbortSignal));
     expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ order_type: "TH" }));
     expect(screen.getByText("订单:TH-2026-0002")).toBeInTheDocument();
   });
@@ -476,7 +476,7 @@ describe("OrdersPage：四类订单台账", () => {
       vi.mocked(ordersApi.ledgerSummary).mockClear();
       fireEvent.change(screen.getByRole("searchbox", { name: "搜索订单" }), { target: { value: "HS" } });
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "执行订单搜索" })); });
-      expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS" }));
+      expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS" }), expect.any(AbortSignal));
       expect(ordersApi.ledgerSummary).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS" }));
     } finally { vi.useRealTimers(); }
   });
@@ -507,14 +507,14 @@ describe("OrdersPage：四类订单台账", () => {
     await screen.findByText("HS-PAGE1-0");
     await ui.click(screen.getByTitle("2"));
     expect(await screen.findByText("HS-PAGE2")).toBeVisible();
-    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
+    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }), expect.any(AbortSignal));
     expect(screen.queryByText("HS-PAGE1-0")).toBeNull();
     await ui.click(screen.getByRole("tab", { name: "库存中心" }));
     vi.mocked(ordersApi.listPage).mockClear();
     await ui.click(screen.getByRole("tab", { name: "订单台账" }));
     expect(await screen.findByText("HS-PAGE1-0")).toBeVisible();
     expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
-    expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, offset: 0 }));
+    expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, offset: 0 }), expect.any(AbortSignal));
   });
 
   it("进入订单台账立即加载列表和统计，输入关键词时合并请求", async () => {
@@ -535,12 +535,12 @@ describe("OrdersPage：四类订单台账", () => {
       expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(2);
       expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS" }));
       expect(ordersApi.listPage).toHaveBeenCalledTimes(2);
-      expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", offset: 0 }));
+      expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", offset: 0 }), expect.any(AbortSignal));
       await act(async () => { fireEvent.click(screen.getByRole("radio", { name: "回收 1" })); });
       expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(3);
       expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", order_type: "HS" }));
       expect(ordersApi.listPage).toHaveBeenCalledTimes(3);
-      expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", order_type: "HS" }));
+      expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", order_type: "HS" }), expect.any(AbortSignal));
     } finally {
       vi.useRealTimers();
     }
@@ -791,11 +791,11 @@ describe("OrdersPage：四类订单台账", () => {
     await screen.findByText("进行中订单");
     for (const [label, status] of [["进行中订单", "IN_PROGRESS"], ["完成订单量", "COMPLETED"], ["已取消订单", "CANCELLED"]]) {
       await ui.click(await screen.findByRole("button", { name: new RegExp(label) }));
-      await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ status, offset: 0 })));
+      await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ status, offset: 0 }), expect.any(AbortSignal)));
     }
     expect(screen.queryByRole("button", { name: /订单总量/ })).toBeNull();
     await ui.click(screen.getByLabelText("清除订单状态筛选"));
-    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.not.objectContaining({ status: "CANCELLED" })));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.not.objectContaining({ status: "CANCELLED" }), expect.any(AbortSignal)));
   });
 
   it("订单分类统计异常时仍可查看订单并重试统计", async () => {
@@ -921,22 +921,22 @@ describe("OrdersPage：四类订单台账", () => {
     );
 
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "COMPLETED", trade_date_from: "2026-11-01", trade_date_to: "2026-11-16" }),
+      expect.objectContaining({ status: "COMPLETED", trade_date_from: "2026-11-01", trade_date_to: "2026-11-16" }), expect.any(AbortSignal),
     ));
     expect(await screen.findByText("订单状态：已完成")).toBeInTheDocument();
     await ui.click(screen.getByLabelText("清除订单状态筛选"));
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
-      expect.not.objectContaining({ status: "COMPLETED" }),
+      expect.not.objectContaining({ status: "COMPLETED" }), expect.any(AbortSignal),
     ));
   });
 
   it("分润订单深链自动搜索订单并在切换目标时更新", async () => {
     setupLedgerApi();
     const view = renderLight(<OrdersPage initialTab="ledger" initialLedgerFilters={{ keyword: "TH-2026-0002" }} />);
-    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "TH-2026-0002", offset: 0 })));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "TH-2026-0002", offset: 0 }), expect.any(AbortSignal)));
     expect(screen.getByPlaceholderText(/搜索订单/)).toHaveValue("TH-2026-0002");
     view.rerender(<OrdersPage initialTab="ledger" initialLedgerFilters={{ keyword: "HS-2026-0001" }} />);
-    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS-2026-0001", offset: 0 })));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS-2026-0001", offset: 0 }), expect.any(AbortSignal)));
     expect(screen.getByPlaceholderText(/搜索订单/)).toHaveValue("HS-2026-0001");
   });
 
@@ -944,7 +944,7 @@ describe("OrdersPage：四类订单台账", () => {
     renderLight(<OrdersPage initialTab="ledger" initialMine />, { user: "admin" });
 
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mine: true }),
+      expect.objectContaining({ mine: true }), expect.any(AbortSignal),
     ));
     for (const label of ["入库负责人筛选", "售出操作人筛选"]) {
       const filter = screen.getByRole("combobox", { name: label });
@@ -981,7 +981,7 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(inventoryOperatorFilter);
     await ui.click(screen.getByText("历史员工", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ inventory_operator_ids: [2] }),
+      expect.objectContaining({ inventory_operator_ids: [2] }), expect.any(AbortSignal),
     ));
 
     const saleOperatorFilter = screen.getByRole("combobox", { name: "售出操作人筛选" });
@@ -991,7 +991,7 @@ describe("OrdersPage：四类订单台账", () => {
     expect(saleOperatorOption).toBeDefined();
     await ui.click(saleOperatorOption!);
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ inventory_operator_ids: [2], sale_operator_ids: [2] }),
+      expect.objectContaining({ inventory_operator_ids: [2], sale_operator_ids: [2] }), expect.any(AbortSignal),
     ));
   });
 

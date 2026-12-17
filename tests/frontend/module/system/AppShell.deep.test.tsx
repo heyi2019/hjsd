@@ -123,6 +123,7 @@ async function renderShell(options: { user?: string; initialPath?: string } = {}
     );
     await Promise.resolve();
   });
+  await screen.findByRole("main", {}, { timeout: 10_000 });
 }
 
 describe("AppShell：主题切换", () => {
@@ -306,7 +307,7 @@ describe("AppShell：退出登录", () => {
       expect(window.location.hash).toBe(bookmark);
       await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({
         status: "COMPLETED", keyword: "HS0022",
-      })));
+      }), expect.any(AbortSignal)));
     } finally {
       cleanup();
       window.history.replaceState(null, "", original);

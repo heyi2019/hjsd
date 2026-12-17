@@ -3,9 +3,21 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 /** 保证只有最新操作可以更新界面；失效不会取消已发出的写请求。 */
 export function createLatestRequest() {
   let version = 0;
+  let controller: AbortController | undefined;
+  const start = () => {
+    version += 1;
+    controller?.abort();
+    controller = undefined;
+    return version;
+  };
   return {
-    start: () => ++version,
-    invalidate: () => { version += 1; },
+    start,
+    startRead: () => {
+      const token = start();
+      controller = new AbortController();
+      return { token, signal: controller.signal };
+    },
+    invalidate: () => { start(); },
     current: () => version,
     isCurrent: (token: number) => token === version,
   };

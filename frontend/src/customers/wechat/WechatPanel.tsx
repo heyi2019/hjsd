@@ -180,14 +180,14 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   }, [listRequest, page, pageSize, filters]);
   useEffect(() => { if (active) void load(); else listRequest.invalidate(); }, [active, load, listRequest]);
   const loadMessages = useCallback(() => {
-    if (!target) return;
-    const token = messageRequest.start(); setMessageLoading(true); setMessageError(null); setMessages([]);
-    void wechatApi.messages(target.id, { limit: messageSize, offset: (messagePage - 1) * messageSize, order: "desc" }).then((data) => {
+    if (!active || !target) return;
+    const { token, signal } = messageRequest.startRead(); setMessageLoading(true); setMessageError(null); setMessages([]);
+    void wechatApi.messages(target.id, { limit: messageSize, offset: (messagePage - 1) * messageSize, order: "desc" }, signal).then((data) => {
       if (messageRequest.isCurrent(token)) { setMessages(data.items); setMessageTotal(data.total); }
     }).catch((err: unknown) => { if (messageRequest.isCurrent(token)) setMessageError(normalizeError(err)); })
       .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
-  }, [messageRequest, target?.id, messagePage, messageSize]);
-  useEffect(() => { loadMessages(); }, [loadMessages]);
+  }, [active, messageRequest, target?.id, messagePage, messageSize]);
+  useEffect(() => { loadMessages(); return messageRequest.invalidate; }, [loadMessages, messageRequest]);
   const loadSettings = useCallback(async () => {
     const token = settingsRequest.start(); setSettingsError("");
     try {

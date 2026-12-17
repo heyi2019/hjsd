@@ -62,7 +62,7 @@ export const wechatApi = {
   batchGet: (id: number) => api.get<WechatBatch>(`/wechat/batch-analyses/${id}`, { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   list: (params: PageParams & ConversationFilters) => api.get<PageResponse<WechatConversation>>("/wechat/conversations", { params, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   manageableIds: (params: ConversationFilters) => api.get<number[]>("/wechat/conversations/manageable-ids", { params, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  messages: (id: number, params: PageParams & { order?: "asc" | "desc" }) => api.get<PageResponse<WechatMessage>>(`/wechat/conversations/${id}/messages`, { params, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
+  messages: (id: number, params: PageParams & { order?: "asc" | "desc" }, signal?: AbortSignal) => api.get<PageResponse<WechatMessage>>(`/wechat/conversations/${id}/messages`, { params, signal, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   analyses: (id: number) => api.get<WechatAnalysis[]>(`/wechat/conversations/${id}/analyses`, { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   analyze: (id: number, ids: number[]) => api.post<WechatAnalysis>(`/wechat/conversations/${id}/analyses`, { message_ids: ids }, { timeout: 120000 }).then((r) => r.data),
   confirm: (id: number, summary: string, expected: string | null) => api.post<{ id: number; manual_summary: string; manual_confirmed_by: string; manual_confirmed_at: string }>(`/wechat/analyses/${id}/confirm`, { summary, expected_manual_summary: expected }).then((r) => r.data),

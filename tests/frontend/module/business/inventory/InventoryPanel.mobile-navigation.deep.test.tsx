@@ -36,19 +36,19 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     mockH5Viewport();
     await openPanel([inStockRow]);
     await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.getByText("当前筛选结果 · 超过 7 天")).toBeVisible();
     await ui.click(await screen.findByRole("button", { name: /超30天库存账号/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.queryByRole("button", { name: /在库账号/ })).toBeNull();
     await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     await ui.click(await screen.findByRole("button", { name: /在途成本/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, nonzero_transit_cost: true, offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, nonzero_transit_cost: true, offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.getByRole("button", { name: "清除在途成本筛选" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "在途成本明细" })).toBeNull();
     await ui.click(screen.getByRole("button", { name: "清除在途成本筛选" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ nonzero_transit_cost: true })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ nonzero_transit_cost: true }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
 
   });
   it.each(["admin", "operator", "employee", "finance", "auditor"])("手机点击库存进入详情，%s 只能在有权限的操作菜单中售出", async (user) => {

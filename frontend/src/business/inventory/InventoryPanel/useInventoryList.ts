@@ -28,7 +28,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
-  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INVENTORY");
+  const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INVENTORY");
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState(false);
@@ -84,13 +84,11 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   };
 
   const load = useCallback(async () => {
-    const requestId = loadSequence.start();
+    const { token: requestId, signal } = loadSequence.startRead();
     setListLoading(true);
     try {
       const params = { ...filters, limit: pageSize, offset: (page - 1) * pageSize };
-      const data = removalOriginsRef.current.size
-        ? await stocksApi.inventoryLedger(params, { fresh: true })
-        : await stocksApi.inventoryLedger(params);
+      const data = await stocksApi.inventoryLedger(params, { signal, ...(removalOriginsRef.current.size ? { fresh: true } : {}) });
       if (!loadSequence.isCurrent(requestId)) return;
       assertPageResponse(data, "库存列表数据不完整，请重新加载");
       if (!isValidFacetCounts(data.facet_total, data.type_counts)
@@ -155,6 +153,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       previousSearchRef.current = null;
       return loadSequence.invalidate;
     }
+    if (!defaultsReady) return;
     // keep-alive 下审计「处理」列可能二次跳到库存并带新的账号编号关键词，
     // initialKeyword 变化须与 ageGtDays 同等对待：重置筛选+分页后重新加载。
     const reset = !wasActiveRef.current || previousInitialAgeRef.current !== initialAgeGtDays
@@ -183,7 +182,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       if (timer !== undefined) window.clearTimeout(timer);
       loadSequence.invalidate();
     };
-  }, [active, ageGtDays, clearOtherFilters, filters, initialAgeGtDays, initialKeyword, load, loadSequence, otherFilterCount, page, refreshKey, searchRevision]);
+  }, [defaultsReady, active, ageGtDays, clearOtherFilters, filters, initialAgeGtDays, initialKeyword, load, loadSequence, otherFilterCount, page, refreshKey, searchRevision]);
 
   const countInventoryRows = useCallback((type?: string) => {
     if (type) return typeCounts[type] ?? 0;

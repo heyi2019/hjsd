@@ -16,6 +16,7 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
   const mounted = useMountedRef();
 
   const needsSummary = useRef(true);
+  const combinedRead = useRef<ReturnType<typeof ordersApi.listPage> | null>(null);
   const loadSummary = useCallback(async (page?: ReturnType<typeof ordersApi.listPage>) => {
     if (!mounted.current) return;
     const requestId = request.start();
@@ -47,6 +48,7 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
   // 由列表统一控制搜索防抖。翻页和排序不会使同一筛选条件的统计失效。
   useEffect(() => {
     needsSummary.current = true;
+    combinedRead.current = null;
     if (ready) {
       setSummaryLoading(true);
       setLedgerSummary(null);
@@ -54,10 +56,15 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
     return request.invalidate;
   }, [ready, queryFilters, searchRevision, request]);
 
-  const loadPage = useCallback((params: OrderListParams, refresh = false) => {
-    const readSummary = refresh || needsSummary.current;
+  const loadPage = useCallback((params: OrderListParams, refresh = false, signal?: AbortSignal) => {
+    const readSummary = refresh || needsSummary.current || Boolean(combinedRead.current);
     const combined = readSummary && params.allocation_status;
-    const page = ordersApi.listPage(combined ? { ...params, include_summary: true } : params);
+    const page = ordersApi.listPage(combined ? { ...params, include_summary: true } : params, signal);
+    if (combined) {
+      combinedRead.current = page;
+      const clear = () => { if (combinedRead.current === page) combinedRead.current = null; };
+      void page.then(clear, clear);
+    }
     if (readSummary) void loadSummary(combined ? page : undefined);
     return page;
   }, [loadSummary]);

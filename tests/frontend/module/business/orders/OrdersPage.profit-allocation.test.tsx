@@ -715,7 +715,7 @@ describe("OrdersPage：订单分润", () => {
     });
     await ui.click(screen.getByRole("combobox", { name: "分润状态筛选" }));
     await ui.click(screen.getByRole("option", { name: "未分润" }));
-    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending" })));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending" }), expect.any(AbortSignal)));
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
     let finish!: (value: never) => void;
@@ -729,7 +729,7 @@ describe("OrdersPage：订单分润", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /分润 · HS-2026-0001/ })).toBeNull());
     await act(async () => { finish({ ...pageResponse([]), summary: orderLedgerSummary({ total_count: 0 }) } as never); await slowReload; });
     await waitFor(() => expect(screen.queryByText(order1.order_no)).not.toBeInTheDocument());
-    expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ allocation_status: "pending", include_summary: true }));
+    expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ allocation_status: "pending", include_summary: true }), expect.any(AbortSignal));
     expect(ordersApi.ledgerSummary).not.toHaveBeenCalled();
   });
 

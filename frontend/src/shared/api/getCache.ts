@@ -68,7 +68,14 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
 
   const responseCache = new Map<string, CacheEntry & { size: number }>();
   let retainedSize = 0;
-  const pending = new Map<string, { request: Promise<CacheEntry>; refresh: boolean }>();
+  type PendingRead = {
+    request: Promise<CacheEntry>;
+    refresh: boolean;
+    controller: AbortController;
+    readers: number;
+    background: boolean;
+  };
+  const pending = new Map<string, PendingRead>();
   let earliestExpiry = Infinity;
   let cacheGeneration = 0;
 
@@ -188,22 +195,42 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     };
   }
 
-  function dedupAdapter(key: string, config: InternalAxiosRequestConfig): AxiosAdapter {
-    return async () => {
-      const p = pending.get(key)?.request;
-      if (!p) {
-        // pending 已被写失效清掉（竞态），退化为实时请求
-        return fakeResponse(await realSend(config));
-      }
-      return fakeResponse(await p);
-    };
+  function useRead(key: string, entry: PendingRead, signal: InternalAxiosRequestConfig["signal"]): AxiosAdapter {
+    entry.readers += 1;
+    const response = new Promise<AxiosResponse>((resolve, reject) => {
+      let done = false;
+      const finish = () => {
+        if (done) return false;
+        done = true;
+        signal?.removeEventListener?.("abort", cancel);
+        entry.readers -= 1;
+        return true;
+      };
+      const cancel = () => {
+        if (!finish()) return;
+        if (!entry.readers && !entry.background) {
+          if (pending.get(key) === entry) pending.delete(key);
+          entry.controller.abort();
+        }
+        reject(new axios.CanceledError("读取已取消"));
+      };
+      entry.request.then(
+        value => { if (finish()) resolve(fakeResponse(value)); },
+        error => { if (finish()) reject(error); },
+      );
+      if (signal?.aborted) cancel();
+      else signal?.addEventListener?.("abort", cancel);
+    });
+    // Axios 可能在进入 adapter 前发现取消。
+    void response.catch(() => undefined);
+    return () => response;
   }
 
-  function startCachedRequest(key: string, config: InternalAxiosRequestConfig): Promise<CacheEntry> {
+  function startCachedRequest(key: string, config: InternalAxiosRequestConfig, background = false): PendingRead {
     const generation = cacheGeneration;
-    const request = realSend(config)
+    const controller = new AbortController();
+    const request = realSend({ ...config, signal: controller.signal })
       .then((entry) => {
-        // 只有当前请求能写缓存，强制刷新、清空缓存或更新的请求会使旧请求失效。
         if ((config as CacheAwareRequestConfig).skipEmptyCache && (entry.data == null || entry.data === "")) return entry;
         if (generation === cacheGeneration && pending.get(key)?.request === request) cacheResponse(key, entry);
         return entry;
@@ -211,8 +238,9 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       .finally(() => {
         if (pending.get(key)?.request === request) pending.delete(key);
       });
-    pending.set(key, { request, refresh: Boolean((config as CacheAwareRequestConfig).refreshCache) });
-    return request;
+    const entry = { request, refresh: Boolean((config as CacheAwareRequestConfig).refreshCache), controller, readers: 0, background };
+    pending.set(key, entry);
+    return entry;
   }
 
   api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
@@ -246,8 +274,8 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       // 强刷替换普通读取，后续强刷和普通读取共用同一个在途请求。
       const current = pending.get(key);
       forgetResponse(key);
-      const request = current?.refresh ? current.request : startCachedRequest(key, config);
-      config.adapter = async () => fakeResponse(await request);
+      const entry = current?.refresh ? current : startCachedRequest(key, config);
+      config.adapter = useRead(key, entry, config.signal);
       return config;
     }
     const now = Date.now();
@@ -263,16 +291,12 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       return config;
     }
     if (cached && cached.expireAt > now - GET_CACHE_MAX_STALE_MS) {
-      if (!pending.has(key)) void startCachedRequest(key, config).catch(() => undefined);
+      if (!pending.has(key)) void startCachedRequest(key, config, true).request.catch(() => undefined);
       config.adapter = async () => fakeResponse(cached);
       return config;
     }
-    if (pending.has(key)) {
-      config.adapter = dedupAdapter(key, config);
-      return config;
-    }
-    const request = startCachedRequest(key, config);
-    config.adapter = async () => fakeResponse(await request);
+    const entry = pending.get(key) ?? startCachedRequest(key, config);
+    config.adapter = useRead(key, entry, config.signal);
     return config;
   });
 

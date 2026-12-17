@@ -46,19 +46,19 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   it("电脑库存统计可筛选在途成本", async () => {
     await openPanel([inStockRow]);
     await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.getByText("当前筛选结果 · 超过 7 天")).toBeVisible();
     await ui.click(await screen.findByRole("button", { name: /超30天库存账号/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 30 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 30 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.queryByRole("button", { name: /在库账号/ })).toBeNull();
     await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     await ui.click(await screen.findByRole("button", { name: /在途成本/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, nonzero_transit_cost: true, offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, nonzero_transit_cost: true, offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.getByRole("button", { name: "清除在途成本筛选" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "在途成本明细" })).toBeNull();
     await ui.click(screen.getByRole("button", { name: "清除在途成本筛选" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ nonzero_transit_cost: true })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ nonzero_transit_cost: true }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
 
   });
   it("账号离开库存后重新读取订单详情时不使用售出前缓存", async () => {
@@ -91,10 +91,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     fireEvent.change(search, { target: { value: "acc" } });
     expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1));
-    expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "acc", offset: 0 }));
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "acc", offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) }));
     vi.mocked(stocksApi.inventoryLedger).mockClear();
     await ui.click(screen.getByRole("button", { name: "搜索库存账号" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "acc" })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "acc" }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
   });
 
   it("输入搜索词后等待期间忽略旧库存结果", async () => {
@@ -109,7 +109,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
       order: { id: 21, order_no: "HS-2026-0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
     }]) as never));
     expect(screen.queryByText("acc-1")).not.toBeInTheDocument();
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "新条件" })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "新条件" }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
   });
 
   it.each([
@@ -175,7 +175,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(screen.getByText("历史员工", { selector: ".ant-select-item-option-content" }));
 
     await waitFor(() => expect(vi.mocked(stocksApi.inventoryLedger)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ inventory_operator_ids: [2] }),
+      expect.objectContaining({ inventory_operator_ids: [2] }), expect.objectContaining({ signal: expect.any(AbortSignal) }),
     ));
   });
 
@@ -191,7 +191,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     renderInventory("employee", { initialAgeGtDays: 30 });
 
     await waitFor(() => expect(vi.mocked(stocksApi.inventoryLedger)).toHaveBeenCalledWith(
-      expect.objectContaining({ age_gt_days: 30 }),
+      expect.objectContaining({ age_gt_days: 30 }), expect.objectContaining({ signal: expect.any(AbortSignal) }),
     ));
     const toggle = screen.getByRole("button", { name: "筛选 · 1" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");

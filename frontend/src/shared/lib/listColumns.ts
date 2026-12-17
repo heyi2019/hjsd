@@ -25,6 +25,8 @@ export function useListConfigStatus() {
   return { failed, retry: fetchAll };
 }
 
+let defaultsSettled = false;
+
 function fetchAll(): Promise<void> {
   if (inflight) return inflight;
   const startedAt = revision;
@@ -51,6 +53,7 @@ function fetchAll(): Promise<void> {
     })
     .finally(() => {
       inflight = null;
+      defaultsSettled = true;
       emit();
     });
   return inflight;
@@ -120,11 +123,12 @@ function resolveListDefaults(view: ListViewColumns["view"], fallbackSize: number
 
 /** 个人在本次页面内的选择优先于异步返回的列表默认值。 */
 export function useListDefaults(scope: string, fallbackSize = 10) {
+  const ready = useSyncExternalStore(subscribe, () => scopeCache.has(scope) || defaultsSettled);
   const { view } = useListViewColumns(scope);
   const [size, setPageSize] = useState<number>();
   const [desc, setSortDesc] = useState<boolean>();
   const defaults = resolveListDefaults(view, fallbackSize);
-  return { pageSize: size ?? defaults.pageSize, setPageSize,
+  return { ready, pageSize: size ?? defaults.pageSize, setPageSize,
     sortDesc: desc ?? defaults.sortDesc, setSortDesc };
 }
 

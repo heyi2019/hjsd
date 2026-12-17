@@ -46,7 +46,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const mounted = useMountedRef();
   const [page, setPage] = useState(1);
   // 已出库订单按出库时间排序，未出库订单在后按入库时间倒序。
-  const { sortDesc: ledgerSortDesc, setSortDesc: setLedgerSortDesc, pageSize, setPageSize } = useListDefaults("LEDGER");
+  const { ready: defaultsReady, sortDesc: ledgerSortDesc, setSortDesc: setLedgerSortDesc, pageSize, setPageSize } = useListDefaults("LEDGER");
   const [orderTypeFilter, setOrderTypeFilter] = useState<BusinessFilterKey>("all");
   const [orderStatusFilter, setOrderStatusFilter] = useState(initialStatus ?? "all");
   const [businessModeFilter, setBusinessModeFilter] = useState<BusinessModeFilterKey>("all");
@@ -101,11 +101,11 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId]);
   const [initializedQueryKey, setInitializedQueryKey] = useState<string | null>(null);
   const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary, loadPage } = useLedgerSummary(
-    summaryFilters, active && initializedQueryKey === initialQueryKey, searchRevision,
+    summaryFilters, active && defaultsReady && initializedQueryKey === initialQueryKey, searchRevision,
   );
   const loadList = useCallback(async (refresh = false) => {
     if (!mounted.current) return;
-    const requestId = requestSequence.start();
+    const { token: requestId, signal } = requestSequence.startRead();
     setLoading(true);
     try {
       const result = await loadPage({
@@ -113,7 +113,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
         sort_desc: ledgerSortDesc,
         limit: pageSize,
         offset: (page - 1) * pageSize,
-      }, refresh);
+      }, refresh, signal);
       if (!mounted.current || !requestSequence.isCurrent(requestId)) return;
       assertPageResponse(result);
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
@@ -166,7 +166,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   // keep-alive 重新激活、筛选变更、翻页或排序变更时均由后端返回当前页。
   useEffect(() => {
-    if (!active || initializedQueryKey !== initialQueryKey) {
+    if (!active || !defaultsReady || initializedQueryKey !== initialQueryKey) {
       previousListQuery.current = null;
       return requestSequence.invalidate;
     }
@@ -182,7 +182,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       if (timer !== undefined) window.clearTimeout(timer);
       requestSequence.invalidate();
     };
-  }, [active, initializedQueryKey, initialQueryKey, loadList, queryFilters, requestSequence, searchRevision]);
+  }, [defaultsReady, active, initializedQueryKey, initialQueryKey, loadList, queryFilters, requestSequence, searchRevision]);
 
   const gameTypeOptions = useMemo(
     () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],

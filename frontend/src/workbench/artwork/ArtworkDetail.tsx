@@ -15,7 +15,7 @@ import { ListingText } from "./ListingText";
 import { AccountDescription } from "./AccountDescription";
 import { ArtworkUpload } from "./ArtworkUpload";
 import { AssetImage, jobLabel } from "./ArtworkMedia";
-import { useArtworkData } from "./useArtworkData";
+import { artworkJobActive, useArtworkData } from "./useArtworkData";
 
 function artworkPlan({ summary, style, evidence }: Detail["result"]) {
   const order = evidence?.map(item => item.name).filter(Boolean).join("、");
@@ -24,11 +24,14 @@ function artworkPlan({ summary, style, evidence }: Detail["result"]) {
     order && `展示顺序 ${order}`].filter(Boolean).join("，");
 }
 
+const detailRefresh = (job?: Detail) => !job ? 15_000
+  : artworkJobActive(job.status) ? 6000 : job.status === "NEEDS_INPUT" ? 30_000 : null;
+
 export function ArtworkDetail({ id, runtime }: { id: number; runtime?: Runtime }) {
   const mobile = useH5Viewport();
   const { pathname, search } = useLocation();
   const [refresh, setRefresh] = useState(0);
-  const { data, error } = useArtworkData<Detail>("/jobs/" + id, refresh, true);
+  const { data, error } = useArtworkData<Detail>("/jobs/" + id, refresh, detailRefresh);
   if (error) return <ErrorBanner error={{ message: error }} retryPermission="artwork.use" showIcon={false} onRetry={!mobile ? () => setRefresh(n => n + 1) : undefined} />;
   if (data?.kind === "DESCRIBE" && !pathname.includes("/describe/")) {
     return <Navigate replace to={"/workbench/artwork/describe/works/" + id + search} />;

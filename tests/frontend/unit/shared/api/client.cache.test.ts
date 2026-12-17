@@ -85,6 +85,31 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     (axios as any).__resetCalls();
   });
 
+  it("同一读取取消一个调用方时保留其他调用方，最后一个取消时中止传输", async () => {
+    const transport = (axios as any).__instances[1];
+    const first = new AbortController();
+    const last = new AbortController();
+    let networkSignal!: AbortSignal;
+    transport.request.mockImplementationOnce((config: { signal: AbortSignal }) => {
+      networkSignal = config.signal;
+      return new Promise((_, reject) => networkSignal.addEventListener("abort", () => reject(new axios.CanceledError())));
+    });
+    const before = transport.request.mock.calls.length;
+    const a = apiInstance().get("/shared-read", { signal: first.signal });
+    const b = apiInstance().get("/shared-read", { signal: last.signal });
+    const aCanceled = expect(a).rejects.toMatchObject({ code: "ERR_CANCELED" });
+    const bCanceled = expect(b).rejects.toMatchObject({ code: "ERR_CANCELED" });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(transport.request.mock.calls.length - before).toBe(1);
+    first.abort();
+    await aCanceled;
+    expect(networkSignal.aborted).toBe(false);
+    last.abort();
+    await bCanceled;
+    expect(networkSignal.aborted).toBe(true);
+    expect((await apiInstance().get("/shared-read")).data).toBe("NET-1");
+  });
+
   it("报表空响应后重新加载直接请求后端", async () => {
     const transport = (axios as any).__instances[1];
     transport.request.mockResolvedValueOnce({ data: null, status: 200, headers: {} });

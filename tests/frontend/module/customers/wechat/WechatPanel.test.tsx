@@ -353,7 +353,7 @@ it("列出待关联的交易群并查看已归档聊天", async () => {
   expect(document.querySelector(".wechat-chat-messages")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
   expect(await screen.findByText("预算五千")).toBeInTheDocument();
-  expect(wechatApi.messages).toHaveBeenCalledWith(7, { limit: 100, offset: 0, order: "desc" });
+  expect(wechatApi.messages).toHaveBeenCalledWith(7, { limit: 100, offset: 0, order: "desc" }, expect.any(AbortSignal));
 });
 
 it("会话筛选无匹配时可清空筛选并恢复列表", async () => {
@@ -404,7 +404,7 @@ it("保存关联提交原始客户集合并在请求中防止重复提交", asyn
   expect(wechatApi.linkCustomers).toHaveBeenCalledTimes(1);
   expect(wechatApi.linkCustomers).toHaveBeenCalledWith(8, [1, 2], [1, 2]);
   fireEvent.click(await screen.findByText("2", { selector: ".ant-pagination-item a" }));
-  await waitFor(() => expect(wechatApi.messages).toHaveBeenLastCalledWith(8, expect.objectContaining({ offset: 100 })));
+  await waitFor(() => expect(wechatApi.messages).toHaveBeenLastCalledWith(8, expect.objectContaining({ offset: 100 }), expect.any(AbortSignal)));
   await act(async () => { finish({ id: 8, name: "测试交易", kind: "GROUP", account: "wx_a", owner_id: 1, can_manage: true, customer_ids: [1, 2] } as never); });
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledTimes(2));
 });
@@ -489,7 +489,7 @@ it("切换会话后旧聊天请求不会覆盖当前会话", async () => {
   render(<WechatPanel active />);
   const buttons = await screen.findAllByRole("button", { name: "查看聊天" });
   fireEvent.click(buttons[0]);
-  await waitFor(() => expect(wechatApi.messages).toHaveBeenCalledWith(7, { limit: 100, offset: 0, order: "desc" }));
+  await waitFor(() => expect(wechatApi.messages).toHaveBeenCalledWith(7, { limit: 100, offset: 0, order: "desc" }, expect.any(AbortSignal)));
   fireEvent.click(await screen.findByRole("button", { name: /关\s*闭/ }));
   fireEvent.click(buttons[1]);
   expect(await screen.findByText("新内容")).toBeInTheDocument();

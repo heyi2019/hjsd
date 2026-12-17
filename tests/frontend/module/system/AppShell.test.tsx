@@ -534,7 +534,7 @@ describe("AppShell：角色展示与退出", () => {
     await ui.click(within(workbench).getByTestId("workbench-personal-orders"));
     const routeLoad = { timeout: 10_000 };
     expect(await screen.findByRole("tab", { name: "订单台账" }, routeLoad)).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));
+    await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenCalledWith(expect.objectContaining({ mine: true }), expect.any(AbortSignal)));
 
     await ui.click(screen.getByRole("button", { name: "工作台" }));
     await waitFor(() => expect(screen.getByTestId("workbench-personal-earnings")).toHaveAttribute("role", "button"));

@@ -56,7 +56,7 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.queryByText("acc-1")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("汇总:0")).toBeVisible();
-    expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.any(Object), { fresh: true });
+    expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.any(Object), { fresh: true, signal: expect.any(AbortSignal) });
     expect(screen.getByText("无错误")).toBeVisible();
   });
   it("库存断连后自动补读当前查询，切到其他页面后停止补读", async () => {
@@ -157,9 +157,9 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(await screen.findByText("acc-1")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "售出" }));
     await ui.click(screen.getByRole("button", { name: "第二页" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 }), { fresh: true }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 }), { fresh: true, signal: expect.any(AbortSignal) }));
     await ui.click(screen.getByRole("button", { name: "第一页" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }), { fresh: true }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }), { fresh: true, signal: expect.any(AbortSignal) }));
     expect(screen.queryByText("acc-1")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "确认售出" }));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(4));
@@ -212,7 +212,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "切换排序" }));
     await screen.findByText("库存:acc-2");
     await ui.click(screen.getByRole("button", { name: "写入完成" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ sort_desc: false })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ sort_desc: false }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.getByText("库存:acc-2")).toBeInTheDocument();
   });
 
@@ -224,14 +224,14 @@ describe("InventoryPanel：写入与长路径", () => {
         <button onClick={() => list.setPage(2)}>第二页</button></>;
     }
     const view = renderLight(<ListProbe active />, { user: "admin" });
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     await ui.click(screen.getByRole("button", { name: "选择库龄" }));
     await ui.click(screen.getByRole("button", { name: "第二页" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 10 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 10 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     view.rerender(<ListProbe active={false} />);
     vi.mocked(stocksApi.inventoryLedger).mockClear();
     view.rerender(<ListProbe active />);
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
     const query = vi.mocked(stocksApi.inventoryLedger).mock.calls[0][0];
     expect(query?.game_type).toBeUndefined();

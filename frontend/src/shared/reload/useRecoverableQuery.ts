@@ -12,12 +12,19 @@ export function useRecoverableQuery(active: boolean) {
     let sameSession: () => boolean = () => false;
     const isCurrent = (token: number) => sequence.isCurrent(token) && sameSession();
     let recovering = false;
+    const beginRead = () => {
+      recovery.beginRead();
+      if (!recovering) recovery.reset();
+      sameSession = captureApiSession();
+    };
     return {
       start() {
-        recovery.beginRead();
-        if (!recovering) recovery.reset();
-        sameSession = captureApiSession();
+        beginRead();
         return sequence.start();
+      },
+      startRead() {
+        beginRead();
+        return sequence.startRead();
       },
       isCurrent,
       invalidate() {

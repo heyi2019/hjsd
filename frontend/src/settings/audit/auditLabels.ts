@@ -1,5 +1,11 @@
 // 仅限制动作筛选。历史行仍用完整字典，不能因数据库存在旧记录而重新开放选项。
 const INACTIVE_AUDIT_ACTIONS = new Set([
+  "INSTALLMENT_PAYMENT_PENDING",
+  "INSTALLMENT_PAYMENT_LINK",
+  "INSTALLMENT_PAYMENT_PENDING_CANCEL",
+  "INSTALLMENT_CANCEL_PENDING",
+  "INSTALLMENT_CANCEL_PENDING_DISCARD",
+
   "PAYROLL_ADJUSTMENT", "PAYROLL_ADJUSTMENT_DELETE", "PAYROLL_PAYMENT_VOID",
   "WECHAT_ATTACHMENT_UPLOAD",
   "ACCOUNT_DELETE", "ORDER_DELETE", "EVENT_CREATE",
@@ -10,7 +16,7 @@ const INACTIVE_AUDIT_ACTIONS = new Set([
 ]);
 
 export function isActiveAuditAction(action: string) {
-  return !INACTIVE_AUDIT_ACTIONS.has(action);
+  return !INACTIVE_AUDIT_ACTIONS.has(action.toUpperCase());
 }
 
 // 固定词典和历史记录合并后统一过滤，记录本身仍使用原类型对应的中文名。
@@ -137,4 +143,33 @@ export function auditReason(value: string | null) {
   const business = route[1] === "DG" ? "代挂" : route[1] === "HS" ? "回收" : "提号";
   const amount = route[2] === "GROSS" ? "总额" : route[2] === "PROFIT" ? "利润" : "本金";
   return `${business} · ${amount} · 全部 → ${route[3] === "HJ_PROFIT" ? "利润账户" : "投资账户"}`;
+}
+
+
+/** 仅展示审计中已记录的资金字段，不用当前流水覆盖历史快照。 */
+export function auditFundFields(before: unknown, after: unknown) {
+  const old = (before ?? {}) as Record<string, unknown>;
+  const next = (after ?? {}) as Record<string, unknown>;
+  if (!next.flow_no && !old.flow_no && !next.flow_nos && !next.pool_id && !old.pool_id) return [];
+  const fields = [
+    ["order_no", "订单号"], ["order_id", "订单 ID"], ["inst_no", "分期编号"],
+    ["event_no", "事件编号"], ["flow_no", "流水号"], ["flow_nos", "关联流水"],
+    ["pool_id", "资金账户 ID"], ["direction", "收支"], ["amount", "金额"],
+    ["refund_amount", "退款金额"], ["paid_total", "累计收款"], ["occurred_at", "业务时间"],
+    ["occurred_on", "业务日期"], ["created_at", "创建时间"], ["entry_source", "来源"],
+  ];
+  const display = (value: unknown) => {
+    if (value === "ORDER_DETAIL") return "订单详情";
+    if (value === "FINANCE") return "资金中心";
+    if (value === "IN") return "收入";
+    if (value === "OUT") return "支出";
+    return String(value).replace(/^(\d{4}-\d{2}-\d{2})T/, "$1 ");
+  };
+  return fields.flatMap(([key, label]) => {
+    const start = old[key], end = next[key];
+    if (start == null && end == null) return [];
+    const value = start != null && end != null && String(start) !== String(end)
+      ? `${display(start)} → ${display(end)}` : display(end ?? start);
+    return [{ key, label, value }];
+  });
 }

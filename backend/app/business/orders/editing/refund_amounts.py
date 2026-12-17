@@ -32,7 +32,7 @@ def _sync_refund_state(order: Order, account: Account, original: OrderEvent, ful
 
 
 def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
-                        originals: dict[str, Decimal], actor: str) -> Decimal:
+                        originals: dict[str, Decimal], actor: str, previous_amounts: dict[int, Decimal]) -> Decimal:
     events = db.scalars(select(OrderEvent).where(
         OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
         OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL")),
@@ -53,13 +53,17 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
                 or flow.accounting_attribute != "REFUND"):
             raise Validation("退款与原交易的金额、方向或账户不一致")
         changed[event.id] = event.amount
+        if flow.occurred_on < original.occurred_on:
+            raise Validation("退款日期不能早于原交易")
+        event.occurred_on, event.posted_at = flow.occurred_on, flow.created_at
+        event.operator_user_ids = flow.operator_user_ids
         event.amount = flow.amount
         event.updated_by = actor
         record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=event.id,
                      actor=actor, before={"amount": str(changed[event.id])}, after={"amount": str(event.amount)})
     for original in transactions.values():
         refunds = [e for e in events if e.offset_event_id == original.id and e.event_type == "CANCEL"]
-        if not any(e.id in changed for e in refunds):
+        if not refunds or (original.id not in previous_amounts and not any(e.id in changed for e in refunds)):
             continue
         old = sum(changed.get(e.id, e.amount) for e in refunds)
         total = sum(e.amount for e in refunds)
@@ -68,10 +72,11 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         later = any(e.id > original.id for e in transactions.values())
         if original.event_type == "BUY":
             delta += old - total
-        if (old == original.amount) == (total == original.amount):
+        previous = previous_amounts.get(original.id, original.amount)
+        if (old == previous) == (total == original.amount):
             continue
         # 明确办理取消入库、系统下架或退货回库后，改实退额不撤销已办理的业务。
-        if order.status == "CANCELLED" and ((order.form_extra or {}).get("platform_unlisted_at") or old < original.amount):
+        if order.status == "CANCELLED" and ((order.form_extra or {}).get("platform_unlisted_at") or old < previous):
             continue
         if later or any((e.form_extra or {}).get("sale_cancel_finalized") for e in refunds):
             continue

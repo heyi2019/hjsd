@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.shared.orders.order_amounts import can_correct_linked_amount, is_initial_order_cost
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST, PERM_FINANCE_READ
+from app.core.errors import PermissionDenied
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
@@ -109,7 +110,7 @@ def _sync_transaction_pool(db: Session, order: Order, event: OrderEvent | None, 
                      actor=actor, before={"pool_id": before_pool}, after={"pool_id": pool_id})
 
 
-def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, items: list[ExecutionCashflowEditItem], user: CurrentUser, shifted_days: int = 0, *, checked_flows: set[str]) -> Decimal:
+def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, items: list[ExecutionCashflowEditItem], user: CurrentUser, shifted_days: int = 0, *, checked_flows: set[str], previous_amounts: dict[int, Decimal]) -> Decimal:
     cost_delta = Decimal("0")
     originals: dict[str, Decimal] = {}
     payment_fields: dict[str, set[str]] = {}
@@ -154,7 +155,19 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
         date_changed = item.occurred_at is not None and item.occurred_at.date() != flow.occurred_on
         payment = flow.source_type == "INSTALLMENT" and flow.category == "INSTALLMENT_PAYMENT"
         fields = item.model_fields_set & {"occurred_at", "operator_user_ids"}
-        if amount_changed or pool_changed or date_changed or (payment and fields):
+        refund = flow.source_type == "ORDER_EVENT" and flow.category == "CANCEL"
+        if not can_correct_linked_amount(flow, user) and not user.has(PERM_ORDER_EVENT_POST):
+            raise PermissionDenied("无权修改资金流水")
+        if flow.source_type == "MANUAL" and not user.has(PERM_FINANCE_READ):
+            raise PermissionDenied("无权修改手工资金流水")
+        if amount_changed and item.amount <= 0:
+            raise Validation("资金流水金额必须大于零")
+        if flow.source_type in {"DEPOSIT", "INSTALLMENT"} and not payment:
+            if not can_correct_linked_amount(flow, user) or item.model_fields_set - {"flow_no", "expected", "amount"}:
+                raise Validation("关联收支只允许更正金额")
+        if flow.deleted_at or flow.source_type == "REVERSAL":
+            raise Validation("已删除或冲销的资金流水不可编辑")
+        if amount_changed or pool_changed or date_changed or fields or "note" in item.model_fields_set:
             if flow.source_type == CashflowSourceType.REVERSAL.value or db.scalar(select(Cashflow.id).where(
                 Cashflow.source_type == CashflowSourceType.REVERSAL.value,
                 Cashflow.source_id == flow.flow_no,
@@ -162,11 +175,19 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                 raise Validation("已冲销或冲销流水不能直接修改", details={"flow_no": flow.flow_no})
             if is_initial_order_cost(target_order, flow):
                 if amount_changed:
-                    if item.amount <= 0:
-                        raise Validation("初始费用必须大于零")
                     cost_delta += item.amount - flow.amount
+            elif refund and (amount_changed or fields):
+                if not can_correct_linked_amount(flow, user) or pool_changed:
+                    raise Validation("请核对退款权限及原交易账户")
+                originals[flow.flow_no] = flow.amount
+            elif flow.accounting_attribute == "DG_REVENUE" and flow.source_type == "ORDER_EVENT" and flow.category == "SELL":
+                sale = db.scalar(select(OrderEvent).where(OrderEvent.order_id == target_order.id,
+                    OrderEvent.event_no == flow.source_id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True)))
+                if (target_order.order_type != "DG" or sale is None or flow.direction != "IN"
+                        or (amount_changed and sale.pool_id != flow.pool_id)):
+                    raise Validation("代挂收入与售出记录不一致")
             elif payment:
-                if not can_correct_linked_amount(flow, user) or pool_changed or (amount_changed and item.amount <= 0):
+                if not can_correct_linked_amount(flow, user) or pool_changed:
                     raise Validation("分期收款请核对权限、资金账户及金额")
                 originals[flow.flow_no] = flow.amount
                 payment_fields[flow.flow_no] = fields
@@ -208,15 +229,22 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
             occurred_at = item.occurred_at.replace(tzinfo=None)
             flow.occurred_on = occurred_at.date()
             flow.created_at = occurred_at
+        if (before["pool_id"] == flow.pool_id and Decimal(before["amount"]) == flow.amount
+                and before["note"] == flow.note and before["operator_user_ids"] == flow.operator_user_ids
+                and before["occurred_at"] == (flow.created_at.isoformat() if flow.created_at else None)):
+            continue  # 同笔交易已由事件写入并记录审计。
         flow.updated_by = user.username
+        link = {"flow_no": flow.flow_no, "order_no": target_order.order_no, "source_id": flow.source_id,
+                "direction": flow.direction, "entry_source": "ORDER_DETAIL"}
         record_audit(
             db,
-            action="ORDER_UPDATE",
-            entity_type="inventory_cashflow_edit",
+            action="CASHFLOW_UPDATE",
+            entity_type="cashflow",
             entity_id=flow.flow_no,
             actor=user.username,
-            before=before,
+            before={**before, **link},
             after={
+                **link,
                 "pool_id": flow.pool_id,
                 "amount": str(flow.amount),
                 "note": flow.note,
@@ -225,7 +253,7 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                 "operator_user_ids": flow.operator_user_ids,
             },
         )
-    if originals:
+    if originals or previous_amounts:
         db.flush()
-        cost_delta += sync_linked_amounts(db, target_order, originals, user, payment_fields)
+        cost_delta += sync_linked_amounts(db, target_order, originals, user, payment_fields, previous_amounts)
     return cost_delta

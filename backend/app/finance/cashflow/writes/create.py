@@ -176,7 +176,9 @@ def create_cashflow(
         entity_id=flow.flow_no,
         actor=actor,
         after={
-            "pool_id": pool.id,
+            "pool_id": pool.id, "flow_no": flow.flow_no, "order_id": flow.order_id,
+            "source_id": flow.source_id, "source_type": flow.source_type,
+            "entry_source": flow.entry_source, "occurred_on": flow.occurred_on.isoformat(),
             "direction": direction,
             "amount": str(money),
         },

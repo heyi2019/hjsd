@@ -931,6 +931,10 @@ test.describe("UI visual baseline", () => {
       }, {
         ...actor, id: 2, action: "ORDER_DELETE", entity_type: "order", entity_id: "HS0039",
         occurred_at: "2026-12-16T09:30:00", reason: "重复登记",
+      }, {
+        ...actor, id: 3, action: "CASHFLOW_UPDATE", entity_type: "cashflow", entity_id: "SR00123",
+        occurred_at: "2026-12-16T09:00:00", before: { amount: "100.00", pool_id: 1 },
+        after: { amount: "120.00", pool_id: 1, flow_no: "SR00123" },
       }];
       await page.route("**/api/audit-logs?*", route => {
         const action = new URL(route.request().url()).searchParams.get("action");
@@ -980,13 +984,20 @@ test.describe("UI visual baseline", () => {
         }
         const select = panel.locator(".audit-action-select .ant-select-selector");
         await select.click();
-        const action = mobile ? "POOL_DISABLE" : "ORDER_DELETE";
-        const label = mobile ? "启用或停用资金账户" : "删除订单";
+        await expect(page.locator(".ant-select-dropdown:visible").getByText("删除订单", { exact: true })).toHaveCount(0);
+        const action = mobile ? "POOL_DISABLE" : "CASHFLOW_UPDATE";
+        const label = mobile ? "启用或停用资金账户" : "编辑资金流水";
         const filtered = page.waitForResponse(response => new URL(response.url()).searchParams.get("action") === action);
         await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText(label, { exact: true }).click();
         expect((await filtered).ok()).toBe(true);
-        await expect(mobile ? deleted : enabled).toBeHidden();
-        await expect(mobile ? enabled : deleted).toBeVisible();
+        await expect(deleted).toBeHidden();
+        if (mobile) await expect(enabled).toBeVisible();
+        else {
+          await expect(enabled).toBeHidden();
+          await panel.getByRole("button", { name: "资金明细" }).click();
+          await expect(page.getByText(/100.00 → 120.00/)).toBeVisible();
+          await panel.getByRole("button", { name: "资金明细" }).click();
+        }
         await expect(select).toHaveCSS("background-image", /linear-gradient\(/);
         await page.screenshot({ path: testInfo.outputPath(`tech-black-audit-filters-${width}.png`), animations: "disabled" });
       }
@@ -3784,7 +3795,9 @@ test.describe("UI visual baseline", () => {
 
   test("电脑端审计按配置中心筛选客户建档", async ({ page }) => {
     await page.goto("/#/settings");
-    await page.getByRole("tab", { name: /审\s*计\s*记\s*录/ }).click();
+    await expect(page.getByRole("heading", { name: "业务分类口径" })).toBeVisible();
+    await page.getByRole("tab", { name: "审计记录", exact: true }).click();
+    await expect(page.getByRole("tabpanel", { name: "审计记录", exact: true })).toBeVisible();
     await page.locator(".audit-config-item-select .ant-select-selector").click();
     await expect(page.getByText("业务分类", { exact: true })).toBeVisible();
     const response = page.waitForResponse((item) => item.url().includes("/api/audit-logs?")

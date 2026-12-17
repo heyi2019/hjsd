@@ -518,6 +518,16 @@ describe("AuditPanel：审计记录", () => {
     }
   });
 
+  it("资金审计展示流水号和更正前后金额", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], action: "CASHFLOW_UPDATE",
+      entity_type: "cashflow", entity_id: "SR00123", before: { amount: "100.00", pool_id: 1 },
+      after: { flow_no: "SR00123", amount: "120.00", pool_id: 1 } }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "资金明细" }));
+    expect(await screen.findByText(/100.00 → 120.00/)).toBeVisible();
+    expect(screen.getByText(/流水号.*SR00123/)).toBeVisible();
+  });
+
   it("已停用动作从筛选移除，保留其他扩展动作", async () => {
     vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE", "ROUTE_UPDATE", "legacy_custom_action"]);
     renderLight(<AuditPanel />, { user: "admin" });
@@ -530,6 +540,8 @@ describe("AuditPanel：审计记录", () => {
   });
 
   it.each([
+    ["INSTALLMENT_PAYMENT_PENDING", "分期收款待关联"],
+    ["INSTALLMENT_CANCEL_PENDING", "分期终止退款待关联"],
     ["ACCOUNT_DELETE", "删除账号"],
     ["ORDER_DELETE", "删除订单"],
     ["ORDER_CANCEL", "取消订单"],

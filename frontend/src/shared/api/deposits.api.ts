@@ -40,7 +40,5 @@ export const depositsApi = {
     postWithConfirmation<Deposit>(`/deposits/${id}/returns`, payload, key),
   loss: (id: number, payload: { amount: string; lost_on: string; category: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     postWithConfirmation<Cashflow>(`/deposits/${id}/losses`, payload, key),
-  /** 取消押金：仅未发生退还/损失的 PAID 押金；服务端全额写 DEPOSIT_CANCEL 冲正流水。 */
-  cancel: (id: number, payload: { cancelled_on: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
-    api.post<Deposit>(`/deposits/${id}/cancel`, payload).then((r) => r.data),
+
 };

@@ -1,4 +1,4 @@
-"""押金生命周期：退还、取消、没收。"""
+"""押金生命周期：退还、没收。"""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -16,7 +16,6 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import (
     AuditAction,
-    DepositStatus,
     Direction,
 )
 from app.domain.trade_models.cashflow import Cashflow
@@ -27,7 +26,6 @@ from .._common import _text
 from .flows import new_deposit_flow
 from ._shared import (
     _assert_returnable,
-    _deposit_actions,
     _locked_deposit,
     _outstanding,
     _status_after_loss,
@@ -86,7 +84,9 @@ def return_deposit(
         entity_id=str(deposit.id),
         actor=actor,
         after={
-            "returned": str(to_money(deposit.returned_amount)),
+            "flow_no": flow.flow_no, "pool_id": flow.pool_id, "direction": flow.direction,
+            "order_id": deposit.source_order_id, "deposit_id": deposit.id,
+            "amount": str(flow.amount), "returned": str(to_money(deposit.returned_amount)),
             "status": deposit.status,
         },
     )
@@ -114,70 +114,9 @@ def cancel_deposit(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> Deposit:
-    """取消押金（CANCELLED）。守卫：仅未发生任何退还/损失的 PAID 押金可取消。
-
-    语义：押金登记有误或租约取消且押金从未实际占用（如线下未收）。
-    全额写一笔反向流水（DEPOSIT_CANCEL，方向 IN）把占用冲平，
-    保证池内余额与押金台账始终勾稽。已发生退还/损失的走 return/loss。
-    """
-    deposit = _locked_deposit(session, deposit_id, user)
-    _validate_action_date(deposit, cancelled_on, "cancelled_on")
-    if "CANCEL" not in _deposit_actions(deposit):
-        raise Validation(
-            "只有未发生退还/损失的押金可取消",
-            details={
-                "deposit_id": deposit.id,
-                "status": deposit.status,
-                "returned_amount": str(deposit.returned_amount),
-                "lost_amount": str(deposit.lost_amount),
-            },
-        )
-    text = _text(reason, field="reason", message="取消押金必须填写理由")
-    checked_extra = validate_form_extra(
-        session, order_type_code="FUNDCANCEL", values=form_extra,
-        context={"cancelled_on": cancelled_on, "reason": reason, "operator_user_ids": operator_user_ids},
-    )
-    money = to_money(deposit.paid_amount)
-    deposit.status = DepositStatus.CANCELLED.value
-    # 反向流水 DEPOSIT_CANCEL（IN）已把资金余额冲平；台账侧同步回填已退金额，
-    # 使「未释放余额 = 实缴 − 已退 − 已损失」与「在押合计」同归零，与流水勾稽。
-    # 不回填会导致 CANCELLED 押金 outstanding 仍为实缴额，API 直调可再次释放重复入账。
-    deposit.returned_amount = money
-    deposit.released_on = cancelled_on
-    deposit.updated_by = actor
-    if checked_extra:
-        deposit.form_extra = {**(deposit.form_extra or {}), **checked_extra}
-    flow = new_deposit_flow(
-        session, deposit, direction=Direction.IN.value, category="DEPOSIT_CANCEL",
-        amount=money, occurred_on=cancelled_on, note=None, actor=actor,
-    )
-    session.add(flow)
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.DEPOSIT_CANCEL,
-        entity_type="deposit",
-        entity_id=str(deposit.id),
-        actor=actor,
-        before={"status": DepositStatus.PAID.value, "returned_amount": "0.00"},
-        after={
-            "status": deposit.status,
-            "reversed_amount": str(money),
-            "returned_amount": str(money),
-        },
-        reason=text,
-    )
-    operation = upsert_operation_operators(
-        session,
-        entity_type="deposit",
-        entity_id=deposit.id,
-        operation_key="CANCEL",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-    )
-    flow.operator_user_ids = list(operation.operator_user_ids)
-    session.flush()
-    return deposit
+    """旧内部调用只返回停用提示，不再产生反向流水。"""
+    _locked_deposit(session, deposit_id, user)
+    raise Validation("押金取消已下线，历史记录仅供查询")
 
 
 def lose_deposit(
@@ -245,6 +184,8 @@ def lose_deposit(
         entity_id=str(deposit.id),
         actor=actor,
         after={
+            "flow_no": flow.flow_no, "pool_id": flow.pool_id, "direction": flow.direction,
+            "order_id": deposit.source_order_id, "deposit_id": deposit.id,
             "amount": str(money),
             "category": label,
             "lost_amount": str(deposit.lost_amount),

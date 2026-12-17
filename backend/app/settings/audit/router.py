@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy import String, and_, cast, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -19,6 +19,7 @@ from app.settings.auth.session import (
 )
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.shared.user_identity import actor_display_names, actor_names
 from app.settings.audit import schemas
@@ -27,7 +28,53 @@ router = APIRouter(tags=["audit"])
 read_access = require_permissions(PERM_AUDIT_READ)
 
 
+_RETIRED_ACTIONS = {
+    "INSTALLMENT_PAYMENT_PENDING",
+    "INSTALLMENT_PAYMENT_LINK",
+    "INSTALLMENT_PAYMENT_PENDING_CANCEL",
+    "INSTALLMENT_CANCEL_PENDING",
+    "INSTALLMENT_CANCEL_PENDING_DISCARD",
+    "PAYROLL_ADJUSTMENT",
+    "PAYROLL_ADJUSTMENT_DELETE",
+    "PAYROLL_PAYMENT_VOID",
+    "WECHAT_ATTACHMENT_UPLOAD",
+    "ACCOUNT_DELETE",
+    "ORDER_DELETE",
+    "EVENT_CREATE",
+    "DEPOSIT_DELETE",
+    "DEPOSIT_CANCEL",
+    "REBATE_DELETE",
+    "REBATE_SETTLE",
+    "REBATE_REVERSE",
+    "REBATE_VOID",
+    "CASHFLOW_REVERSE",
+    "FIELD_DEFINITION_CHANGE",
+    "EXCEPTION_APPROVE",
+    "ROUTE_UPDATE",
+    "DEV_NOTE_NORMALIZE",
+    "DEV_LABEL_NORMALIZE",
+    "IMPORT_CORRECTION",
+}
+
+
 def _visible_audit(stmt, user: CurrentUser):
+    if not user.is_admin and user.owner_scope != "ALL":
+        allowed = [str(value) for value in user.pool_ids]
+        hidden = select(Cashflow.flow_no).where(Cashflow.pool_id.not_in(user.pool_ids))
+        stmt = stmt.where(~and_(AuditLog.entity_type.in_(("cashflow", "inventory_cashflow_edit")),
+                                AuditLog.entity_id.in_(hidden)))
+        # 老快照没有账户字段，按关联业务排除不可见账户及跨账户汇总。
+        for entity, source in (("deposit", "DEPOSIT"), ("installment", "INSTALLMENT")):
+            blocked = select(Cashflow.source_id).where(Cashflow.source_type == source,
+                Cashflow.source_id.is_not(None), Cashflow.pool_id.not_in(user.pool_ids))
+            stmt = stmt.where(~and_(AuditLog.entity_type == entity, AuditLog.entity_id.in_(blocked)))
+        blocked_events = select(cast(OrderEvent.id, String)).where(OrderEvent.pool_id.not_in(user.pool_ids),
+                                                                    OrderEvent.pool_id.is_not(None))
+        stmt = stmt.where(~and_(AuditLog.entity_type == "inventory_event_edit", AuditLog.entity_id.in_(blocked_events)))
+        for snapshot in (AuditLog.before_json, AuditLog.after_json):
+            for key in ("pool_id", "refund_pool_id", "from_pool_id", "to_pool_id"):
+                pool = snapshot[key].as_string()
+                stmt = stmt.where(or_(pool.is_(None), pool.in_(allowed)))
     if user.has(PERM_PAYROLL_READ):
         return stmt
     payroll_flows = select(Cashflow.flow_no).where(Cashflow.entry_source == "PAYROLL")
@@ -162,7 +209,11 @@ def list_actions(
 
     known = [action.value for action in AuditAction if user.has(PERM_PAYROLL_READ) or not action.value.startswith("PAYROLL_")]
     observed = db.scalars(_visible_audit(select(AuditLog.action).distinct().order_by(AuditLog.action), user)).all()
-    return schemas.AuditActionListOut(items=list(dict.fromkeys([*known, *(action for action in observed if action)])))
+    return schemas.AuditActionListOut(items=[
+        action for action in dict.fromkeys([*known, *observed])
+        if action and action.upper() not in _RETIRED_ACTIONS
+        and (user.has(PERM_PAYROLL_READ) or not action.upper().startswith("PAYROLL_"))
+    ])
 
 
 @router.get("/audit-logs/entity-types", response_model=schemas.AuditEntityTypeListOut)

@@ -199,7 +199,8 @@ def create_deposit(
         entity_type="deposit",
         entity_id=str(deposit.id),
         actor=actor,
-        after={"pool": pool.code, "amount": str(money), "customer_id": customer_id},
+        after={"pool_id": hold.pool_id, "flow_no": hold.flow_no, "direction": hold.direction,
+               "order_id": source_order_id, "pool": pool.code, "amount": str(money), "customer_id": customer_id},
     )
     operation = upsert_operation_operators(
         session,

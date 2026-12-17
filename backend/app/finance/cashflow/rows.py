@@ -2,6 +2,7 @@
 from typing import Any
 
 from app.domain.trade_models.cashflow import Cashflow
+from app.shared.orders.order_amounts import is_deposit_loss_flow
 
 
 def flow_row(flow: Cashflow, order_no: str | None) -> dict[str, Any]:
@@ -18,6 +19,8 @@ def flow_row(flow: Cashflow, order_no: str | None) -> dict[str, Any]:
         "category": flow.category,
         "direction": flow.direction,
         "amount": flow.amount,
+        "is_reclassification": is_deposit_loss_flow(accounting_attribute=flow.accounting_attribute,
+                                                     direction=flow.direction, category=flow.category),
         "source_type": flow.source_type,
         "entry_source": flow.entry_source,
         "source_id": flow.source_id,

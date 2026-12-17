@@ -967,3 +967,34 @@ def test_installment_correction_without_receipt_link_rolls_back(linked_order, se
     _correct_amounts(seeded_client, headers, order, [(receipt, "60")], "无法唯一定位")
     seeded_db.expire_all()
     assert contract.paid_amount == period.received_amount == receipt.amount == 50
+
+
+def test_consignment_income_edit_preserves_sale_amount(seeded_db, seeded_client, headers):
+    day = date(2026, 10, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": "dg-independent-income"})
+    sale, flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
+    flow.amount = Decimal("100")
+    seeded_db.commit()
+    _correct_amounts(seeded_client, headers, order, [(flow, "120")])
+    seeded_db.expire_all()
+    assert flow.amount == 120 and sale.amount == 1000
+
+
+def test_refund_time_and_original_amount_change_together(linked_order, seeded_db, seeded_client, headers):
+    order, account, buy = linked_order
+    event, refund = post_event(seeded_db, order.id, event_type="CANCEL", amount=Decimal("20"),
+                               occurred_on=order.trade_date, offset_event_id=buy.id, pool_id=buy.pool_id,
+                               actor="pytest", reason="退款")
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [{"id": buy.id, "expected_amount": "100", "amount": "110"}],
+        "cashflows": [{"flow_no": refund.flow_no, "amount": "30",
+                       "occurred_at": f"{order.trade_date}T18:15:00",
+                       "expected": _cashflow_original(refund, "amount", "occurred_at")}],
+    })
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert event.amount == refund.amount == 30
+    assert event.posted_at == refund.created_at
+    assert account.cost_amount == 80

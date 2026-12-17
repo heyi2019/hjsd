@@ -84,3 +84,8 @@
   max-width: min(75vw, 32ch);
   overflow-wrap: anywhere;
 }
+
+.audit-fund-details {
+  max-width: 75vw;
+  overflow-wrap: anywhere;
+}

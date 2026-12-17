@@ -57,11 +57,11 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
     for flow in payments:
         if len(links[flow.flow_no]) == 1:
             linked_totals[links[flow.flow_no][0]] += originals.get(flow.flow_no, flow.amount)
-        if flow.flow_no not in originals:
-            continue
         matches = links[flow.flow_no]
         if len(matches) != 1 or not any(p.period_no == matches[0] for p in periods):
             raise Validation("无法唯一定位分期收款期次，请先核对收款动作")
+        if flow.flow_no not in originals:
+            continue
         fields = payment_fields.get(flow.flow_no)
         if fields:
             operation = by_flow[flow.flow_no]
@@ -80,12 +80,14 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
             period.received_on = max(f.occurred_on for f in payments if links[f.flow_no] == [period.period_no])
     if not deltas and not any(f.flow_no in originals for f in refunds):
         return
-    before = {"paid": str(contract.paid_amount), "status": contract.status,
+    link = {"order_no": order.order_no, "inst_no": number,
+            "flow_nos": [f.flow_no for f in flows if f.flow_no in originals]}
+    before = {**link, "paid": str(contract.paid_amount), "status": contract.status,
               "refund": str(originals.get(refunds[0].flow_no, refund) if refunds else refund)}
     for period in periods:
         if period.period_no not in deltas:
             continue
-        if linked_totals[period.period_no] > period.received_amount:
+        if linked_totals[period.period_no] != period.received_amount:
             raise Validation("分期收款动作与期次累计不一致")
         received = period.received_amount + deltas[period.period_no]
         if received <= 0 or received + period.waived_amount > period.due_amount:
@@ -108,4 +110,4 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
     contract.paid_amount = paid
     contract.updated_by = actor
     record_audit(db, action="ORDER_UPDATE", entity_type="installment", entity_id=number, actor=actor,
-                 before=before, after={"paid": str(paid), "status": contract.status, "refund": str(refund)})
+                 before=before, after={**link, "paid": str(paid), "status": contract.status, "refund": str(refund)})

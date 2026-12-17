@@ -872,7 +872,7 @@ describe("OrderDetail", () => {
     }));
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([buy, fee, ...linked]));
     const event = { id: 7, event_type: "BUY", amount: buy.amount, is_posted: true, cashflows: [buy] };
-    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", status: "INSTALLMENT", events: [event] }],
+    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", status: "INSTALLMENT", rebates: [{ amount: "5" }], events: [event] }],
       detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
     const onOrderEdit = vi.fn();
     const onEventEdit = vi.fn();

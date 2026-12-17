@@ -79,7 +79,8 @@ def update_detail(session: Session, order_id: int, flow_id: int, payload, actor:
     session.flush()
     after = detail_outputs(session, [(flow, rebate)])[0]
     def audit_values(row):
-        return {"amount": str(row["amount"]), "created_at": row["created_at"].isoformat(),
+        return {"flow_no": flow.flow_no, "pool_id": flow.pool_id, "order_id": order_id,
+                "direction": flow.direction, "entry_source": "FINANCE", "amount": str(row["amount"]), "created_at": row["created_at"].isoformat(),
                 "operator_user_ids": row["operator_user_ids"], "note": row["note"]}
     record_audit(session, action=AuditAction.CASHFLOW_UPDATE, entity_type="cashflow", entity_id=flow.flow_no,
                  actor=actor, before=audit_values(before), after=audit_values(after))

@@ -86,13 +86,6 @@ class DepositLoss(RequestModel):
     form_extra: dict[str, Any] | None = None
 
 
-class DepositCancel(RequestModel):
-    cancelled_on: date
-    reason: str = Field(min_length=1, max_length=2000)
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-    form_extra: dict[str, Any] | None = None
-
-
 class DepositActionOut(BaseModel):
     flow_no: str
     action: Literal["HOLD", "RETURN", "LOSS", "CANCEL"]

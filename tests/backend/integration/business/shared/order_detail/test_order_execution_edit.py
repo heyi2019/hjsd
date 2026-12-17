@@ -580,7 +580,7 @@ def test_reconciliation_committed_after_dependency_check_keeps_historical_value(
     def commit_reconciliation(_conn, _cursor, statement, _parameters, _context, _executemany):
         nonlocal inserted
         sql = statement.lower()
-        if inserted or not ("from installments" in sql and "from rebate_records" in sql):
+        if inserted or not ("from order_events" in sql and "order_events.offset_event_id =" in sql and "exists" in sql):
             return
         inserted = True
         with Session(seeded_db.get_bind()) as concurrent:

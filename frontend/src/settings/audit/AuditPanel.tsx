@@ -1,5 +1,5 @@
 import { Popover, Typography } from "antd";
-import { auditActorName, auditActorOption, auditConfigName, auditObjectName, auditObjectSearchCodes, auditReason, isActiveAuditAction, isActiveAuditEntityType, isSelectableAuditEntityType } from "./auditLabels";
+import { auditFundFields, auditActorName, auditActorOption, auditConfigName, auditObjectName, auditObjectSearchCodes, auditReason, isActiveAuditAction, isActiveAuditEntityType, isSelectableAuditEntityType } from "./auditLabels";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -278,6 +278,14 @@ export function AuditPanel() {
       width: 126,
       ellipsis: true,
       render: (v: string | null, row) => {
+        const fields = auditFundFields(row.before, row.after);
+        if (fields.length) return <Popover trigger="click" placement="top" title="资金变动"
+          content={<div className="audit-fund-details">
+            {fields.map(field => <div key={field.key}>{field.label}　{field.value}</div>)}
+            {v && <div>{auditReason(v)}</div>}
+          </div>}>
+          <button type="button" className="audit-object-link" onClick={event => event.stopPropagation()}>资金明细{v ? " · " + auditReason(v) : ""}</button>
+        </Popover>;
         const count = (row.after as { count?: unknown } | null)?.count;
         return display.get("audit_auto_count") === "1" && row.action === "REMINDER_AUTO_READ" && typeof count === "number"
           ? `自动已读 ${count} 条 · ${auditReason(v)}` : auditReason(v);

@@ -193,6 +193,8 @@ def export_cashflows_csv(
                         if pool_ids else {}
                     )
                     for row in rows:
+                        if row.get("is_reclassification"):
+                            row["note"] = f"押金损失重分类 {row['amount']} 元，不重复扣款。{row.get('note') or ''}"
                         row["pool_name"] = pool_names.get(row["pool_id"], f"账户 {row['pool_id']}")
                     csv_text, meta = build_list_csv(
                         snapshot, "CASHFLOW", rows, include_header=offset == 0,

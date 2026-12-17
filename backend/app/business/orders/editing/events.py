@@ -8,10 +8,10 @@ from sqlalchemy import and_, exists, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound, Validation
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
+from app.core.errors import PermissionDenied
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.enums import CashflowSourceType
@@ -185,6 +185,9 @@ def validate_event_edits(
                                                      Cashflow.source_id == flow.flow_no)) is not None:
                 raise Validation("已冲销的返点不能编辑")
         amount_changed = item.amount != Decimal(str(event.amount))
+        if flow is not None and (amount_changed or item.occurred_at is not None or item.operator_user_ids is not None):
+            if not user.has(PERM_ORDER_EVENT_POST):
+                raise PermissionDenied("无权修改关联资金流水")
         date_changed = flow is not None and item.occurred_at is not None and item.occurred_at.date() != flow.occurred_on
         if not amount_changed and not date_changed:
             changes.append(EventEdit(event, flow, item, rebate, linked, account))
@@ -193,24 +196,16 @@ def validate_event_edits(
             raise Validation("该类型执行记录暂不支持修改金额")
         if flow is None:
             raise NotFound("关联资金流水不存在")
-        if amount_changed and Decimal(str(flow.amount)) != Decimal(str(event.amount)):
+        if amount_changed and flow.accounting_attribute != "DG_REVENUE" and flow.amount != event.amount:
             raise Validation("执行记录与关联流水金额不一致，请先核对")
         if event.offset_event_id is not None or flow.source_type == CashflowSourceType.REVERSAL.value:
             raise Validation("已冲销或被冲销的记录不能直接修改")
-        # 事件和资金流水仍按请求顺序逐条加锁；冲销、分期和返点检查合并为一次往返。
-        event_reversed, flow_reversed, has_installment, has_rebate = db.execute(select(
-            exists().where(OrderEvent.offset_event_id == event.id),
-            (exists().where(Cashflow.source_type == CashflowSourceType.REVERSAL.value, Cashflow.source_id == flow.flow_no)
-             if event.event_type != "REBATE" else False),
-            exists().where(Installment.order_id == order.id),
-            exists().where(RebateRecord.source_order_id == order.id),
-        )).one()
-        if event_reversed or flow_reversed:
+        if event.event_type != "REBATE" and db.scalar(select(exists().where(Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+                                           Cashflow.source_id == flow.flow_no))):
             raise Validation("已冲销或被冲销的记录不能直接修改")
-        if amount_changed and has_installment and event.event_type not in {"BUY", "REBATE"}:
-            raise Validation("关联分期的记录不能直接修改，请先处理分期")
-        if amount_changed and has_rebate and event.event_type != "REBATE":
-            raise Validation("关联返点的记录不能直接修改，请先核对返点")
+        if amount_changed and db.scalar(select(exists().where(
+                OrderEvent.offset_event_id == event.id, ((OrderEvent.event_type != "CANCEL") | (OrderEvent.amount <= 0))))):
+            raise Validation("已冲销或被冲销的记录不能直接修改")
         if amount_changed and event.event_type == "BUY":
             cost_delta += item.amount - Decimal(str(event.amount))
         changes.append(EventEdit(event, flow, item, rebate, linked, account))

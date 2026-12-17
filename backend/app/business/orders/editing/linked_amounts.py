@@ -31,7 +31,7 @@ def _sync_deposit(db: Session, order: Order, number: str, flows: list[Cashflow],
             or originals.get(holds[0].flow_no, holds[0].amount) != deposit.paid_amount
             or sum(originals.get(f.flow_no, f.amount) for f in releases) != deposit.returned_amount):
         raise Validation("押金实缴或退还流水与押金记录不一致")
-    before = {"paid": str(deposit.paid_amount), "returned": str(deposit.returned_amount), "status": deposit.status}
+    before = {"pool_id": deposit.pool_id, "paid": str(deposit.paid_amount), "returned": str(deposit.returned_amount), "status": deposit.status}
     paid = holds[0].amount
     returned = sum((f.amount for f in releases), Decimal("0"))
     remaining = outstanding_deposit_amount(paid, returned, deposit.lost_amount)
@@ -41,11 +41,13 @@ def _sync_deposit(db: Session, order: Order, number: str, flows: list[Cashflow],
     deposit.status = deposit_status_from_amounts(paid, returned, deposit.lost_amount)
     deposit.updated_by = actor
     record_audit(db, action="ORDER_UPDATE", entity_type="deposit", entity_id=number, actor=actor,
-                 before=before, after={"paid": str(paid), "returned": str(returned), "status": deposit.status})
+                 before=before, after={"pool_id": deposit.pool_id, "paid": str(paid), "returned": str(returned), "status": deposit.status})
 
 
 def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal], user: CurrentUser,
-                        payment_fields: dict[str, set[str]]) -> Decimal:
+                        payment_fields: dict[str, set[str]], previous_amounts: dict[int, Decimal]) -> Decimal:
+    if not originals:
+        return sync_refund_amounts(db, order, [], originals, user.username, previous_amounts)
     groups = defaultdict(list)
     changed = set()
     matched = set()
@@ -71,4 +73,4 @@ def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal]
             refunds.append(rows[0])
         else:
             raise Validation("退款事件关联多笔流水，请先核对")
-    return sync_refund_amounts(db, order, refunds, originals, user.username) if refunds else Decimal("0")
+    return sync_refund_amounts(db, order, refunds, originals, user.username, previous_amounts) if refunds or previous_amounts else Decimal("0")

@@ -148,6 +148,9 @@ def pay(
         entity_id=installment.inst_no,
         actor=actor,
         after={
+            "order_no": order.order_no, "inst_no": installment.inst_no,
+            "flow_no": flow.flow_no if flow else None, "pool_id": flow.pool_id if flow else None,
+            "direction": flow.direction if flow else None,
             "period_no": schedule.period_no,
             "amount": str(money),
             "paid_total": str(to_money(installment.paid_amount)),

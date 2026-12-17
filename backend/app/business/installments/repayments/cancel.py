@@ -84,8 +84,9 @@ def cancel_installment(
         session, installment, scope=form_extra_scope, values=form_extra,
         context=context,
     )
+    flow = None
     if refund_amount > 0:
-        create_cashflow(
+        flow = create_cashflow(
             session, pool_id=refund_pool_id, occurred_on=cancelled_on,
             direction="OUT", accounting_attribute="REFUND", category="REFUND",
             amount=refund_amount, order_id=order.id,
@@ -112,6 +113,9 @@ def cancel_installment(
         entity_id=installment.inst_no,
         actor=actor,
         after={
+            "order_no": order.order_no, "inst_no": installment.inst_no,
+            "flow_no": flow.flow_no if flow else None, "pool_id": flow.pool_id if flow else None,
+            "direction": flow.direction if flow else None,
             "status": installment.status,
             "order_status": order.status,
             "account_status": account_status,

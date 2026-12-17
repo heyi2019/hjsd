@@ -122,6 +122,7 @@ export interface TransferResult {
 }
 
 export interface Cashflow {
+  is_reclassification?: boolean;
   id: number;
   flow_no: string;
   pool_id: number;

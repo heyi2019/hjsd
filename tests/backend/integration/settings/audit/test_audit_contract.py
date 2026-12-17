@@ -297,7 +297,10 @@ class TestAuditLogApi:
         _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="historical-auditor", entity_id="known")
         actions = seeded_client.get("/api/audit-logs/actions", headers=headers)
         assert actions.status_code == 200, actions.text
-        assert "ROUTE_UPDATE" in actions.json()["items"]
+        assert "ROUTE_UPDATE" not in actions.json()["items"]
+        assert "CASHFLOW_REVERSE" not in actions.json()["items"]
+        old = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "ROUTE_UPDATE"})
+        assert any(row["entity_id"] == "old-route" for row in old.json()["items"])
         assert "legacy_custom_action" in actions.json()["items"]
         assert actions.json()["items"].count("ORDER_CREATE") == 1
         result = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "legacy_custom_action", "actor": "historical-auditor"})
@@ -427,3 +430,15 @@ class TestAuditStatsApi:
         empty = seeded_client.get("/api/audit-logs/stats", headers=headers)
         assert empty.status_code == 200, empty.text
         assert empty.json()["items"] == []
+
+
+def test_restricted_audit_checks_both_cashflow_accounts(seeded_db):
+    from app.core.security import CurrentUser
+    from app.settings.audit.router import _visible_audit
+
+    user = CurrentUser(id=999, username="limited", roles=(), permissions=frozenset(), pool_ids=frozenset({1}))
+    for key, start, end in [("visible", 1, 1), ("hidden-old", 2, 1), ("hidden-new", 1, 2)]:
+        record_audit(seeded_db, action="CASHFLOW_UPDATE", entity_type="cashflow", entity_id=key,
+                     before={"pool_id": start}, after={"pool_id": end}, actor="limited-test")
+    stmt = select(AuditLog.entity_id).where(AuditLog.actor == "limited-test")
+    assert seeded_db.scalars(_visible_audit(stmt, user)).all() == ["visible"]

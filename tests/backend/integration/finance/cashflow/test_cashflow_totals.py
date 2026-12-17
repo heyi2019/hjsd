@@ -152,6 +152,7 @@ def test_deposit_loss_keeps_ledger_rows_without_duplicate_expense(committed_fina
         assert result.status_code == 200, result.text
         assert (Decimal(result.json()["total_in"]), Decimal(result.json()["total_out"])) == (income, expense)
         if filters.get("category") == "日用":
+            assert page["items"][0]["is_reclassification"] is True
             assert page["items"][0]["flow_no"] == "ZC99982"
             assert Decimal(page["items"][0]["amount"]) == 25
     exported = client.get("/api/cashflows/export.csv", headers=headers, params={"keyword": "押金合计验证"})

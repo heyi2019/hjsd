@@ -63,7 +63,8 @@ export function h5CashflowLayout(columns: ColumnsType<Cashflow>) {
   const primary = summary.map((field): ColumnType<Cashflow> => {
     switch (columnKey(field)) {
       case "amount":
-        return { ...field, render: (value: string, row) => signedAmount(value, hasDirection ? row.direction : undefined) };
+        return { ...field, render: (value: string, row, index) => row.is_reclassification && field.render
+          ? field.render(value, row, index) : signedAmount(value, hasDirection ? row.direction : undefined) };
       case "flow_no":
         return withCopy(field);
       case "occurred_on":

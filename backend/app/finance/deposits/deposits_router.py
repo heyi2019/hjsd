@@ -18,10 +18,9 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.deposits.deposit_schemas import DepositCancel, DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositPage, DepositTotals, DepositReturn, DepositUpdate
+from app.finance.deposits.deposit_schemas import DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositPage, DepositTotals, DepositReturn, DepositUpdate
 from app.finance.cashflow.cashflow_schemas import CashflowOut
 from app.finance.deposits.lifecycle import (
-    cancel_deposit as finance_cancel_deposit,
     lose_deposit as finance_lose_deposit,
     return_deposit as finance_return_deposit,
 )
@@ -236,30 +235,6 @@ def return_deposit(
     response = _deposit_out(item, db, user=user)
     complete_idempotency(record, response)
     return response
-
-
-def cancel_deposit(
-    deposit_id: int,
-    payload: DepositCancel,
-    db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
-) -> DepositOut:
-    """取消押金：仅未发生退还/损失的 PAID 押金；全额写 DEPOSIT_CANCEL 冲正流水。"""
-    deposit = db.get(Deposit, deposit_id)
-    if deposit is None or not user.can_see_pool(deposit.pool_id):
-        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
-    item = finance_cancel_deposit(
-        db,
-        deposit_id,
-        cancelled_on=payload.cancelled_on,
-        reason=payload.reason,
-        form_extra=payload.form_extra,
-        operator_user_ids=payload.operator_user_ids,
-        actor=_actor(user),
-        user=user,
-    )
-    return _deposit_out(item, db, user=user)
-
 
 
 @router.post("/deposits/{deposit_id}/losses/confirmation", response_model=CashflowOut | None)

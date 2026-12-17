@@ -139,7 +139,7 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
                 record_audit(db, action="REBATE_UPDATE", entity_type="rebate_record", entity_id=rebate.rebate_no,
                              actor=actor, before=rebate_before, after=rebate_after)
         event.updated_by = actor
-        if flow is not None and amount_changed:
+        if flow is not None and amount_changed and flow.accounting_attribute != "DG_REVENUE":
             flow.amount = item.amount
             flow.updated_by = actor
         after = {
@@ -159,6 +159,18 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
                 change.account.inventory_entry_at.isoformat()
                 if change.account.inventory_entry_at else None
             )
+        if flow is not None:
+            link = {"flow_no": flow.flow_no, "pool_id": flow.pool_id, "direction": flow.direction,
+                    "event_no": event.event_no, "order_id": event.order_id, "entry_source": "ORDER_DETAIL"}
+            before.update(link)
+            after.update(link)
+            if any(before[key] != after[key] for key in ("flow_amount", "flow_note", "flow_operator_user_ids", "occurred_at")):
+                def snapshot(values):
+                    return {**link, "amount": values["flow_amount"], "note": values["flow_note"],
+                            "operator_user_ids": values["flow_operator_user_ids"], "occurred_at": values["occurred_at"]}
+
+                record_audit(db, action="CASHFLOW_UPDATE", entity_type="cashflow", entity_id=flow.flow_no,
+                             actor=actor, before=snapshot(before), after=snapshot(after))
         record_audit(
             db,
             action="ORDER_UPDATE",

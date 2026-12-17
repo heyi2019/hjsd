@@ -17,13 +17,13 @@ from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.finance.deposits.writes import create_deposit
 from app.finance.rebate.rebate_create import create_rebate
-from app.finance.deposits.deposit_schemas import DepositCancel, DepositLoss, DepositReturn, DepositUpdate
+from app.finance.deposits.deposit_schemas import DepositLoss, DepositReturn, DepositUpdate
 from app.finance.cashflow.cashflow_schemas import CashflowCreate, CashflowUpdate
 from app.finance.reconciliation.reconciliation_schemas import ReconciliationCreate
 from app.finance.transfers.transfer_schemas import TransferRepair
 from app.finance.rebate.rebate_schemas import RebateUpdate
 from app.finance.cashflow.cashflows_read_router import list_cashflows
-from app.finance.deposits.deposits_router import cancel_deposit, lose_deposit, return_deposit
+from app.finance.deposits.deposits_router import lose_deposit, return_deposit
 from app.finance.rebate.rebates_router import get_rebate
 from app.finance.reconciliation.reconciliation_router import (
     create_reconciliation,
@@ -51,12 +51,8 @@ def test_reversal_endpoints_are_not_available():
     assert retired.isdisjoint(routes)
 
 
-def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_db):
-    with pytest.raises(NotFound, match="押金不存在"):
-        cancel_deposit(
-            999999, DepositCancel(cancelled_on=TODAY, reason="x"),
-            db=seeded_db, user=_all_scope_user(),
-        )
+def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_client):
+    assert "/api/deposits/{deposit_id}/cancel" not in seeded_client.app.openapi()["paths"]
 
 
 def _restricted_user() -> CurrentUser:

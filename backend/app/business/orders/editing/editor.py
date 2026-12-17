@@ -112,13 +112,16 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     elif payload.expected_profile is not None:
         raise Validation("账号资料的并发检查缺少修改内容")
     system_offsale_change = prepare_system_offsale_time_change(db, order, event_changes)
+    previous_amounts = {c.event.id: c.event.amount for c in event_changes
+                        if c.event.event_type in {"BUY", "SELL"} and c.item.amount != c.event.amount}
     apply_event_edits(db, event_changes, user.username)
     if system_offsale_change is not None:
         apply_system_offsale_time_change(db, order, system_offsale_change, user.username)
     apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
     if payload.cashflows:
         db.flush()
-    cost_delta += apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows)
+    cost_delta += apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows,
+                                       previous_amounts=previous_amounts)
     if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule
         from app.shared.orders.order_sale import order_sale_dates

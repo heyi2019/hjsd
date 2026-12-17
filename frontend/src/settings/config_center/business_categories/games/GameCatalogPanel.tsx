@@ -14,7 +14,7 @@ import { CatalogSkinPriority } from "./CatalogSkinPriority";
 import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { Checkbox, Drawer, Dropdown, Input, type InputRef, Space, Tabs } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
@@ -113,12 +113,32 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     }
   }
 
-  const heroes = new Map(rows.filter(r => r.kind === "hero").map(r => [r.id, r.name]));
-  const inactiveHeroes = new Set(rows.filter(r => r.kind === "hero" && r.is_active === false).map(r => r.id));
+  const { heroes, inactiveHeroes, heroOptions, groups } = useMemo(() => {
+    const heroes = new Map<number, string>();
+    const inactiveHeroes = new Set<number>();
+    const groups = new Map<string, CatalogEntry[]>();
+    for (const row of rows) {
+      const group = groups.get(row.kind);
+      if (group) group.push(row);
+      else groups.set(row.kind, [row]);
+      if (row.kind === "hero") {
+        heroes.set(row.id, row.name);
+        if (row.is_active === false) inactiveHeroes.add(row.id);
+      }
+    }
+    const heroOptions = Array.from(heroes, ([value, label]) => ({ value, label }));
+    return { heroes, inactiveHeroes, heroOptions, groups };
+  }, [rows]);
   const fullName = (row: CatalogEntry) => row.hero_id ? heroes.get(row.hero_id) + "·" + row.name : row.name;
-  const imageRow = rows.find(r => r.id === imageEntry);
-  const filtered = rows.filter(r => r.kind === kind &&
-    [r.name, ...r.aliases, r.rarity, r.value_grade, heroes.get(r.hero_id ?? 0)].some(v => v?.toLowerCase().includes(query.trim().toLowerCase())));
+  const imageRow = imageEntry == null ? undefined : rows.find(r => r.id === imageEntry);
+  const entries = groups.get(kind);
+  const keyword = query.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!entries || !keyword) return entries ?? [];
+    return entries.filter(row =>
+      [row.name, ...row.aliases, row.rarity, row.value_grade, heroes.get(row.hero_id ?? 0)]
+        .some(value => value?.toLowerCase().includes(keyword)));
+  }, [entries, heroes, keyword]);
   const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
@@ -159,7 +179,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   ];
   const owner = kind === "skin" && <Select showSearch optionFilterProp="label" placeholder="所属英雄" aria-label="所属英雄"
     className="game-catalog__hero" disabled={saving} value={hero} onChange={setHero}
-    options={Array.from(heroes, ([value, label]) => ({ value, label }))} />;
+    options={heroOptions} />;
   const titleField = <Input aria-label="标准名称" placeholder={kind === "term" ? "标准词，如全皮肤" : labels[kind] + "名称"} value={name} disabled={saving}
     maxLength={100} onChange={e => setName(e.target.value)} />;
   const aliasField = <Input aria-label={kind === "term" ? "别名" : "简称"} placeholder={kind === "term" ? "别名，如全皮、满皮" : "多个简称用逗号分隔"} value={aliases} disabled={saving}
@@ -225,7 +245,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       </div>
       <Tabs tabBarGutter={mobile ? 12 : undefined} activeKey={kind} onChange={k => { setKind(k as CatalogKind); setQuery(""); edit(); }}
         items={Object.entries(labels).map(([key, label]) => ({
-          key, disabled: saving, label: label + (mobile ? "(" : " (") + rows.filter(r => r.kind === key).length + ")",
+          key, disabled: saving, label: label + (mobile ? "(" : " (") + (groups.get(key)?.length ?? 0) + ")",
         }))} />
       <ErrorBanner error={loadError} retrying={loading} onRetry={saving ? undefined : () => {
         setLoading(true);

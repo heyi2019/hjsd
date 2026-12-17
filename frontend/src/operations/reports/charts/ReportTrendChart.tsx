@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/operations/reports/charts/H5ReportTrend.css";
 import "./DesktopTrendChart.css";
@@ -23,27 +23,7 @@ function scaleFor(values: number[], currency: boolean) {
   return { ticks, y: (value: number) => 150 - (value / interval - first) * 125 / (last - first) };
 }
 
-/** 日、月报共享绘图区。日期按真实间隔定位，缺月只画虚线，不补零或填色。 */
-export function ReportTrendChart({ points, label, unit, monthly = false }: {
-  points: Point[]; label: string; unit: string; monthly?: boolean;
-}) {
-  const id = useId();
-  const mobile = useH5Viewport();
-  const scope = mobile ? "h5-report-trend" : "desktop-trend";
-  const single = monthly && points.length === 1 && mobile;
-  const plot = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(mobile ? 280 : 900);
-  const [cursor, setCursor] = useState<number | null>(null);
-  const beforeTouch = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (!plot.current || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width) setWidth(entry.contentRect.width);
-    });
-    observer.observe(plot.current);
-    return () => observer.disconnect();
-  }, [single]);
-
+function trendLayout(points: Point[], unit: string, width: number, mobile: boolean, monthly: boolean) {
   const { ticks, y } = scaleFor(points.map(p => p.value), unit === "元");
   const first = points[0];
   const last = points[points.length - 1];
@@ -54,13 +34,6 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
     x: span ? 30 + (point.offset - first.offset) * 540 / span : 300,
     y: y(point.value),
   }));
-  const active = cursor == null ? undefined : data[cursor];
-  const pointAt = (event: PointerEvent<SVGSVGElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    if (!bounds.width) return;
-    const x = (event.clientX - bounds.left) * 600 / bounds.width;
-    setCursor(data.reduce((best, point, i) => Math.abs(point.x - x) < Math.abs(data[best].x - x) ? i : best, 0));
-  };
   const ratio = 600 / width;
   const labels: typeof data = [];
   const spacing = mobile ? (monthly ? (multiYear ? 68 : 38) : 48)
@@ -85,8 +58,43 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
   }).join(" ");
   // SVG 横向自适应，文字、提示框和圆点保持原始像素比例。
   const centers = labels.map(p => center(p.x));
-  const showValues = !mobile && monthly && !active && labels.length === data.length && width >= spacing
+  const canShowValues = !mobile && monthly && labels.length === data.length && width >= spacing
     && centers.every((x, i) => !i || x - centers[i - 1] >= spacing - 8);
+  const description = data.map(p => p.date + "：" + p.display + " " + unit).join("；");
+  return { ticks, y, first, multiYear, data, ratio, labels, baseline, area, centers, canShowValues, description };
+}
+
+/** 日、月报共享绘图区。日期按真实间隔定位，缺月只画虚线，不补零或填色。 */
+export function ReportTrendChart({ points, label, unit, monthly = false }: {
+  points: Point[]; label: string; unit: string; monthly?: boolean;
+}) {
+  const id = useId();
+  const mobile = useH5Viewport();
+  const scope = mobile ? "h5-report-trend" : "desktop-trend";
+  const single = monthly && points.length === 1 && mobile;
+  const plot = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(mobile ? 280 : 900);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const beforeTouch = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!plot.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setWidth(entry.contentRect.width);
+    });
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, [single]);
+
+  const { ticks, y, first, multiYear, data, ratio, labels, baseline, area, centers, canShowValues, description } =
+    useMemo(() => trendLayout(points, unit, width, mobile, monthly), [points, unit, width, mobile, monthly]);
+  const active = cursor == null ? undefined : data[cursor];
+  const pointAt = (event: PointerEvent<SVGSVGElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width) return;
+    const x = (event.clientX - bounds.left) * 600 / bounds.width;
+    setCursor(data.reduce((best, point, i) => Math.abs(point.x - x) < Math.abs(data[best].x - x) ? i : best, 0));
+  };
+  const showValues = canShowValues && !active;
   const tip = active ? `${active.date}：${active.display} ${unit}` : "";
   const tipWidth = Math.min(width, tip.length * 8 + 24);
   const tipX = active ? Math.max(tipWidth / 2, Math.min(width - tipWidth / 2, active.x / ratio)) : 0;
@@ -131,7 +139,7 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
           }
           event.preventDefault();
         }}>
-        <desc>{data.map(p => p.date + "：" + p.display + " " + unit).join("；")}</desc>
+        <desc>{description}</desc>
         <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1={reverse ? 150 : 25} x2="0" y2={reverse ? 25 : 150}>
           <stop stopColor="currentColor" stopOpacity={mobile ? .33 : .21} />
           {mobile && <stop offset="60%" stopColor="var(--chart-2)" stopOpacity=".13" />}

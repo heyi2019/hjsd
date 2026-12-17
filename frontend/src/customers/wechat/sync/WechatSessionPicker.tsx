@@ -1,6 +1,6 @@
 import { Checkbox, Input } from "antd";
 import dayjs from "dayjs";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { CollectorSession } from "@/shared/api/wechatCollector.api";
 
 const filters = { all: "全部", private: "私聊", group: "群聊", recent: "有新消息", first: "未同步" } as const;
@@ -15,10 +15,10 @@ function hasNewMessages(item: CollectorSession) {
   return Boolean(item.synced_until && chatTime(item) > Date.parse(item.synced_until));
 }
 
-function timeLabel(value: number) {
+function timeLabel(value: number, today: string) {
   const time = dayjs(value);
   if (!value || !time.isValid()) return "—";
-  return time.format(time.isSame(dayjs(), "day") ? "HH:mm" : time.isSame(dayjs(), "year") ? "MM-DD HH:mm" : "YYYY-MM-DD HH:mm");
+  return time.format(time.isSame(today, "day") ? "HH:mm" : time.isSame(today, "year") ? "MM-DD HH:mm" : "YYYY-MM-DD HH:mm");
 }
 
 function matchesFilter(item: CollectorSession, filter: keyof typeof filters) {
@@ -26,6 +26,22 @@ function matchesFilter(item: CollectorSession, filter: keyof typeof filters) {
   if (filter === "first") return item.synced_until === null;
   return filter === "all" || item.is_group === (filter === "group");
 }
+
+// 选择其他会话时复用名称和时间，跨日后重新计算日期显示。
+const SessionIdentity = memo(function SessionIdentity({ item, today }: { item: CollectorSession; today: string }) {
+  const name = item.display_name || item.username;
+  return (
+    <span className="wc-identity">
+      <span className={item.is_group ? "wc-group" : "wc-person"} aria-hidden>{Array.from(name).slice(0, item.is_group ? 2 : 1).join("")}</span>
+      <span className="wc-name"><strong>{name}</strong><small>{item.is_group ? "群聊" : "私信"}{item.contact_only && " · 无当前会话"}</small></span>
+      {item.last_timestamp !== undefined && <span className="wc-times">
+        <span>{hasNewMessages(item) && <em>有新消息</em>}最后聊天 {timeLabel(chatTime(item), today)}</span>
+        <small>{item.synced_until === null ? "本机未同步" : item.synced_until
+          ? `已同步至 ${timeLabel(Date.parse(item.synced_until), today)}` : "同步时间未知"}</small>
+      </span>}
+    </span>
+  );
+});
 
 type Props = {
   sessions: CollectorSession[];
@@ -38,17 +54,23 @@ export function WechatSessionPicker({ sessions, selected, locked, onChange }: Pr
   const [review, setReview] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [filter, setFilter] = useState<keyof typeof filters>("all");
-  const hasHistory = sessions.some((item) => item.synced_until !== undefined);
-  const selectedIds = new Set(selected);
-  const loadedIds = new Set(sessions.map((item) => item.username));
-  const missing = selected.filter((id) => !loadedIds.has(id));
+  const today = dayjs().format("YYYY-MM-DD");
+  const { hasHistory, loadedIds, searchText } = useMemo(() => ({
+    hasHistory: sessions.some(item => item.synced_until !== undefined),
+    loadedIds: new Set(sessions.map(item => item.username)),
+    searchText: sessions.map(item => `${item.display_name} ${item.username} ${item.labels.join(" ")}`.toLowerCase()),
+  }), [sessions]);
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
+  const missing = review ? selected.filter(id => !loadedIds.has(id)) : [];
   const query = keyword.trim().toLowerCase();
-  const visible = sessions.filter((item) => review
-    ? selectedIds.has(item.username)
-    : matchesFilter(item, filter)
-      && `${item.display_name} ${item.username} ${item.labels.join(" ")}`.toLowerCase().includes(query));
-  const visibleIds = new Set(visible.map((item) => item.username));
-  const checkedCount = selected.filter((id) => visibleIds.has(id)).length;
+  const reviewIds = review ? selectedIds : null;
+  const { visible, visibleIds } = useMemo(() => {
+    const visible = sessions.filter((item, index) => reviewIds
+      ? reviewIds.has(item.username)
+      : matchesFilter(item, filter) && searchText[index].includes(query));
+    return { visible, visibleIds: new Set(visible.map(item => item.username)) };
+  }, [sessions, reviewIds, filter, searchText, query]);
+  const checkedCount = selected.filter(id => visibleIds.has(id)).length;
   const exceedsLimit = selected.length + visibleIds.size - checkedCount > 1000;
   const deselect = (id: string) => onChange(selected.filter((value) => value !== id));
 
@@ -81,18 +103,9 @@ export function WechatSessionPicker({ sessions, selected, locked, onChange }: Pr
         onChange={() => deselect(id)}>{id} · 本次未读取</Checkbox>)}
       {visible.map((item) => {
         const checked = selectedIds.has(item.username);
-        const name = item.display_name || item.username;
         return <Checkbox key={item.username} disabled={locked || (selected.length >= 1000 && !checked)}
           checked={checked} onChange={() => checked ? deselect(item.username) : onChange([...selected, item.username])}>
-          <span className="wc-identity">
-            <span className={item.is_group ? "wc-group" : "wc-person"} aria-hidden>{Array.from(name).slice(0, item.is_group ? 2 : 1).join("")}</span>
-            <span className="wc-name"><strong>{name}</strong><small>{item.is_group ? "群聊" : "私信"}{item.contact_only && " · 无当前会话"}</small></span>
-            {item.last_timestamp !== undefined && <span className="wc-times">
-              <span>{hasNewMessages(item) && <em>有新消息</em>}最后聊天 {timeLabel(chatTime(item))}</span>
-              <small>{item.synced_until === null ? "本机未同步" : item.synced_until
-                ? `已同步至 ${timeLabel(Date.parse(item.synced_until))}` : "同步时间未知"}</small>
-            </span>}
-          </span>
+          <SessionIdentity item={item} today={today} />
         </Checkbox>;
       })}
     </div>

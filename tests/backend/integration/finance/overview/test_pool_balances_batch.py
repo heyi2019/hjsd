@@ -18,12 +18,51 @@ from sqlalchemy import event, select
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.overview.balances import pool_balances
+from app.finance.overview.balances import account_totals_query, pool_balance_summary, pool_balances
 from app.finance.cashflow.writes.create import create_cashflow
 
+from integration.shared.query_counts import count_selects
+
 TODAY = date(2026, 10, 4)
+
+
+def test_period_calibrations_share_one_cashflow_scan(seeded_db):
+    """期初、期末校准共用一次流水扫描，同日追加收入不被实盘覆盖。"""
+    prior = TODAY - timedelta(days=1)
+    _flow(seeded_db, 1, direction="IN", amount="10.00", note="实盘后追加")
+    for day, balance in [(prior, 50), (TODAY, 70)]:
+        seeded_db.add(Reconciliation(
+            pool_id=1, reconciled_on=day, account_label="测试", adjust_balance=True,
+            statement_balance=balance, system_balance=0, difference=balance,
+            calibration_flow_ids=[], status="RESOLVED", created_by="pytest", updated_by="pytest",
+        ))
+    seeded_db.flush()
+    query = account_totals_query([1], as_of=TODAY, period_start=TODAY)
+    row = seeded_db.execute(query).one()
+    assert (row.opening_adjustment, row.period_adjustment, row.income + row.adjustment) == (50, 20, 80)
+    connection = seeded_db.connection()
+    sql = query.compile(connection, compile_kwargs={"literal_binds": True})
+    plan = connection.exec_driver_sql(f"EXPLAIN (FORMAT JSON) {sql}").scalar_one()
+    nodes = [plan[0]["Plan"]]
+    scans = 0
+    while nodes:
+        node = nodes.pop()
+        scans += node.get("Relation Name") == "cashflow"
+        nodes.extend(node.get("Plans", []))
+    assert scans == 1
+
+
+def test_balance_summary_reads_accounts_and_amounts_once(seeded_db):
+    """一次查询返回有流水和零余额账户，按账户编号排序。"""
+    ids = list(seeded_db.scalars(select(Pool.id).order_by(Pool.id)))
+    _flow(seeded_db, ids[0], direction="IN", amount="12.34", note="余额汇总")
+    with count_selects(seeded_db) as queries:
+        items, totals = pool_balance_summary(seeded_db)
+    assert [item["pool_id"] for item in items] == ids
+    assert totals["cash_balance"] == Decimal("12.34")
+    assert queries.total() == 1
 
 
 def test_balance_aggregates_attributes_before_returning_rows(seeded_db):
@@ -39,7 +78,7 @@ def test_balance_aggregates_attributes_before_returning_rows(seeded_db):
 
     def record_rows(_conn, cursor, statement, _params, _context, _many):
         sql = statement.lower()
-        if "from cashflow" in sql and "group by" in sql:
+        if "join cashflow" in sql and "group by" in sql:
             row_counts.append(cursor.rowcount)
 
     connection = seeded_db.connection()

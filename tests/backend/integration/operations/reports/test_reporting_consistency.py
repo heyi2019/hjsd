@@ -14,6 +14,7 @@ from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
 from app.business.profit_allocation.write import set_allocations
 from app.operations.data_center import data_center_summary
+from app.operations.reports.analysis import analysis_report
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.reports.monthly_pnl import monthly_pnl_report
@@ -38,13 +39,117 @@ def test_report_reuses_order_queries_within_request(seeded_db, report):
             assert result["account_sale_profit"] == result["profit"] == Decimal("60.01")
         elif report == "daily_pnl":
             day = daily_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY, user=None)["items"][0]
-            assert (day["recognized_order_count"], day["outbound_profit"]) == (1, Decimal("60.01"))
+            assert (day["outbound_order_count"], day["recognized_order_count"], day["outbound_profit"]) == (1, 1, Decimal("60.01"))
         else:
             result = commission_reconciliation(seeded_db, from_date=TODAY, to_date=TODAY)
             assert result["order_groups"][0]["outbound_date"] == TODAY
             assert result["total"]["profit_base"] == Decimal("60.01")
     assert queries.total() > 0
     assert queries.total() - len(queries) == 0
+    if report == "data_center":
+        assert result["sold_cost"] == Decimal("100.00")
+    # 售出事件只选一次，日期筛选、核算、出库和分润展示共用结果。
+    assert sum(sql.lower().count("order_events.occurred_on desc") for sql, _ in queries) == 1
+
+
+def test_commission_reuses_entry_dates_for_losses_without_loading_full_orders(seeded_db):
+    """亏损分润按入库日匹配，按售出日归期，日期和分配明细只读必要字段。"""
+    from sqlalchemy import event
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import OrderProfitAllocation
+    from app.domain.trade_models.order import Order
+
+    entry = date(2026, 9, 15)
+    account = create_account(seeded_db, game_account="commission-dates", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=entry, account_id=account.id, actor="pytest")
+    events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=entry, actor="pytest")
+    events.post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("80"), occurred_on=TODAY, actor="pytest")
+    set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
+    account.inventory_entry_at = datetime(2026, 9, 15, 13, 30)
+    seeded_db.flush()
+    seeded_db.expunge_all()
+    loaded = set()
+
+    def track_load(_session, instance):
+        if isinstance(instance, (Order, Account, OrderProfitAllocation)):
+            loaded.add(type(instance).__name__)
+
+    event.listen(seeded_db, "loaded_as_persistent", track_load)
+    try:
+        with count_selects(seeded_db) as queries:
+            result = commission_reconciliation(seeded_db, from_date=TODAY, to_date=TODAY)
+    finally:
+        event.remove(seeded_db, "loaded_as_persistent", track_load)
+    row, = result["order_groups"]
+    assert (row["inventory_date"], row["outbound_date"], row["profit_base"]) == (entry, TODAY, Decimal("-20"))
+    assert sum("stocks.inventory_entry_at" in sql for sql, _ in queries) == 1
+    assert not loaded
+
+
+@pytest.mark.parametrize("report", ["page", "full", "business", "analysis"])
+def test_profit_reports_reuse_sale_date_for_filter_and_result(seeded_db, report):
+    """订单利润、业务损益和经营分析在日期筛选、分页与展示中只取一次有效售出日。"""
+    bought = date(2026, 9, 30)
+    for sold, amount in [(bought, "200"), (TODAY, "160.01"), (TODAY, "80")]:
+        order = create_order(seeded_db, order_type="TH", trade_date=bought, actor="pytest")
+        events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=bought, actor="pytest")
+        events.post_event(seeded_db, order.id, event_type="SELL", amount=Decimal(amount), occurred_on=sold, actor="pytest")
+
+    with count_selects(seeded_db) as queries:
+        if report == "analysis":
+            row, = analysis_report(seeded_db, "efficiency", TODAY, TODAY, None)
+            assert (row["count"], row["profit"], row["days"]) == (2, Decimal("40.01"), 17)
+        elif report == "business":
+            total = business_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)["total"]
+            assert (total["order_count"], total["main_profit"]) == (2, Decimal("40.01"))
+        else:
+            result = order_profit_detail(
+                seeded_db, from_date=TODAY, to_date=TODAY, limit=1 if report == "page" else None,
+            )
+            assert (result["count"], result["total"]["net_profit"]) == (2, Decimal("40.01"))
+            assert {row["sale_date"] for row in result["items"]} == {"2026-10-17"}
+            if report == "page":
+                assert [row["net_profit"] for row in result["items"]] == [Decimal("-20.00")]
+            else:
+                assert len(result["items"]) == 2
+    assert sum(sql.lower().count("select order_events.occurred_on") * n for (sql, _), n in queries.items()) == 1
+
+
+def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_joins(seeded_db):
+    """经营分析按维度关联账号或负责人，保留快照优先级、复购和亏损统计。"""
+    from app.domain.parties import Customer, OrderCustomerRole
+    from app.domain.users import User
+
+    buyer = Customer(customer_no="analysis-buyer", display_name="复购买家", owner_id=1)
+    seeded_db.add(buyer)
+    seeded_db.flush()
+    for index, sale in enumerate(("150", "80")):
+        account = create_account(seeded_db, game_account=f"analysis-{index}", business_mode="SELF",
+                                 inventory_type="RECOVERY", actor="pytest")
+        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, owner_id=1,
+                             account_id=account.id, actor="pytest")
+        events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
+        events.post_event(seeded_db, order.id, event_type="SELL", amount=Decimal(sale), occurred_on=TODAY, actor="pytest")
+        account.game_type, account.channel_region = "current-game", "current-channel"
+        order.account_snapshot = {"game_type": "old-game", "channel_region": ""}
+        seeded_db.add(OrderCustomerRole(order_id=order.id, customer_id=buyer.id, role="BUYER"))
+    seeded_db.flush()
+    owner = seeded_db.get(User, 1).display_name or "未填写"
+    for dimension, label in (("game", "old-game"), ("channel", "current-channel"),
+                             ("customer", "期内复购"), ("ranking", owner), ("performance", owner), ("risk", "HS")):
+        with count_selects(seeded_db) as queries:
+            row, = analysis_report(seeded_db, dimension, TODAY, TODAY, None)
+        assert row["name"] == label
+        assert row["kind"] == ("HS" if dimension == "performance" else None)
+        assert (row["count"], row["profit"], row["losses"]) == (
+            (1, Decimal("-20"), 1) if dimension == "risk" else (2, Decimal("30"), 1)
+        )
+        sql = " ".join(statement.lower() for statement, _ in queries)
+        if dimension not in ("ranking", "performance"):
+            assert "join users " not in sql
+        if dimension not in ("game", "channel"):
+            assert "join stocks " not in sql
 
 
 def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):

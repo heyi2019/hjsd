@@ -41,3 +41,14 @@ def commission_period(session: Session, key: str) -> tuple[date, date, date]:
     if start != day:
         raise Validation("请选择有效的工资期次起始日期")
     return start, end + timedelta(days=1), calendar(PAYROLL_START_DATE)[0]
+
+
+def earlier_period_starts(session: Session, start: date) -> list[date]:
+    """发薪事务已持有周期配置共享锁，沿生效日变更依次展开往期。"""
+    calendar = _calendar(session)
+    current = calendar(PAYROLL_START_DATE)[0]
+    starts = []
+    while current < start:
+        starts.append(current)
+        current = calendar(current)[1] + timedelta(days=1)
+    return starts

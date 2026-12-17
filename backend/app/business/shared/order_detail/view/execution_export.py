@@ -1,9 +1,6 @@
 """库存导出的订单详情批量预取与逐条失败隔离。"""
 from __future__ import annotations
 
-from collections import defaultdict
-from decimal import Decimal
-
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
@@ -12,8 +9,7 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.orders.order_amounts import order_profit_flow_by_order
-from app.shared.orders.order_noncash import recovery_valuation_income_rows
+from app.shared.orders.order_noncash import noncash_totals_by_order
 from app.shared.scope import owner_scope_filter
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
@@ -112,12 +108,9 @@ def load_order_execution_details_for_export(
                 for order_id, keys in refs_by_order.items():
                     rows = {row.id: row for key in keys for row in audit_by_ref.get(key, [])}
                     audit_by_order[order_id] = sorted(rows.values(), key=lambda row: (row.occurred_at, row.id), reverse=True)
-            recovery_income: dict[int, Decimal] = defaultdict(Decimal)
-            for order_id, _, amount in recovery_valuation_income_rows(db, order_ids=ids):
-                recovery_income[order_id] += amount
             preloaded = ExecutionPreloaded(
-                relations, context, order_profit_flow_by_order(db, order_ids=ids),
-                account_outputs, audit_by_order, names, recovery_income,
+                relations, context, noncash_totals_by_order(db, order_ids=ids),
+                account_outputs, audit_by_order, names,
             )
             results = []
             for validated in validated_rows:

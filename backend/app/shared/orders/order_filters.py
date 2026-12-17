@@ -15,12 +15,11 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
 
 
-def order_id_in(column, order_ids: Iterable[int]):
-    """订单批量查询使用单个 PostgreSQL 数组参数，避免逐个展开占用绑定参数。"""
+def order_id_in(column, order_ids: Iterable[int], *, also=None):
+    """批量订单共用一个绑定参数，跨单事件可匹配任一端的订单编号。"""
     ids = order_ids if isinstance(order_ids, list) else list(order_ids)
-    if len(ids) == 1:
-        return column == ids[0]
-    return column == any_(cast(ids, ARRAY(Integer)))
+    target = ids[0] if len(ids) == 1 else any_(cast(ids, ARRAY(Integer)))
+    return column == target if also is None else or_(column == target, also == target)
 
 
 def latest_sale_operator_matches(operator_ids: list[int]):

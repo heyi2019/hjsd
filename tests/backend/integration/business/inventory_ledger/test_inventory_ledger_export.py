@@ -556,7 +556,7 @@ def test_inventory_batch_loader_splits_501_orders_without_changing_order(seeded_
         return SimpleNamespace(events_by_order={})
     monkeypatch.setattr(execution_export, "load_event_context", load_context)
     monkeypatch.setattr(execution_export, "_account_outputs", lambda db, accounts, user, **kwargs: accounts)
-    monkeypatch.setattr(execution_export, "order_profit_flow_by_order", lambda db, **kwargs: {})
+    monkeypatch.setattr(execution_export, "noncash_totals_by_order", lambda db, **kwargs: {})
     monkeypatch.setattr(execution_export, "assemble_order_execution_detail", lambda db, order, account, user, **kwargs: order.id)
     user = CurrentUser.build(id=1, username="test", roles=["EMPLOYEE"])
     assert execution_export.load_order_execution_details_for_export(seeded_db, [], user) == []

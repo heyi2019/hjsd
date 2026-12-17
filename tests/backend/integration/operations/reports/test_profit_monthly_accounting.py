@@ -143,30 +143,26 @@ def test_monthly_standalone_operating_expense_still_counted(seeded_db):
 
 
 def test_monthly_loads_only_period_flows_and_cross_period_reversal_original(seeded_db):
-    """短周期报表不加载无关历史流水，但须查到区间外的冲销原流水。"""
+    """短周期报表按列归集跨期冲销，不加载整条流水对象。"""
     original = create_cashflow(
         seeded_db, pool_id=1, occurred_on=date(2026, 9, 20), direction="OUT",
         accounting_attribute="OPERATING_EXPENSE", category="OFFICE",
         amount=Decimal("80"), actor="pytest",
     )
-    reversal = reverse_cashflow(
+    reverse_cashflow(
         seeded_db, original.id, reversed_on=D, actor="pytest", reason="跨期冲销",
     )
-    current = create_cashflow(
+    create_cashflow(
         seeded_db, pool_id=1, occurred_on=D, direction="OUT",
         accounting_attribute="OPERATING_EXPENSE", category="OFFICE",
         amount=Decimal("30"), actor="pytest",
     )
-    outside = [
+    for day in (date(2026, 9, 1), date(2026, 11, 1)):
         create_cashflow(
             seeded_db, pool_id=1, occurred_on=day, direction="OUT",
             accounting_attribute="OPERATING_EXPENSE", category="OFFICE",
             amount=Decimal("10"), actor="pytest",
         )
-        for day in (date(2026, 9, 1), date(2026, 11, 1))
-    ]
-    expected_loaded = {original.flow_no, reversal.flow_no, current.flow_no}
-    outside_nos = {flow.flow_no for flow in outside}
     seeded_db.flush()
     seeded_db.expunge_all()
     loaded_flow_nos = set()
@@ -184,8 +180,11 @@ def test_monthly_loads_only_period_flows_and_cross_period_reversal_original(seed
         event.remove(seeded_db, "loaded_as_persistent", record_load)
 
     assert report["total"]["operating_expense"] == Decimal("-50.00")
-    assert expected_loaded <= loaded_flow_nos
-    assert not (outside_nos & loaded_flow_nos)
+    assert [row["month"] for row in report["items"]] == ["2026-10"]
+    assert report["total"]["recognized_income"] == Decimal("80.00")
+    assert report["total"]["recognized_expense"] == Decimal("30.00")
+    assert report["total"]["net_profit"] == Decimal("50.00")
+    assert not loaded_flow_nos
 
 
 def test_monthly_operating_cost_reversals_follow_original_expense(seeded_db):

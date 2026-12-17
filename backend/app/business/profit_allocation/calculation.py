@@ -1,12 +1,13 @@
 """分润明细金额与尾差的共享计算。"""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 from app.core.money import to_money_or_zero
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
-from .terms import allocatable_profit_for, company_amount_for
+from .terms import AllocationRow, allocatable_profit_for, company_amount_for
 
 
 def _distribute_cents(target: Decimal, raw: dict[int, Decimal], rounded: dict[int, Decimal]) -> None:
@@ -28,7 +29,7 @@ def _distribute_cents(target: Decimal, raw: dict[int, Decimal], rounded: dict[in
         rounded[key] += direction
 
 
-def allocation_bases(rows: list[OrderProfitAllocation], profit: Decimal) -> dict[int, Decimal]:
+def allocation_bases(rows: Sequence[AllocationRow], profit: Decimal) -> dict[int, Decimal]:
     """同一订单先统一分配尾差，再按人员筛选，确保各视图金额一致。"""
     fixed: dict[int, Decimal] = {}
     raw_rates: dict[int, Decimal] = {}
@@ -56,7 +57,7 @@ def distribute_by_weight(total: Decimal, weights: dict[int, Decimal]) -> dict[in
     return result
 
 
-def _last_staff_allocation(selected: list[OrderProfitAllocation]) -> OrderProfitAllocation:
+def _last_staff_allocation(selected: Sequence[AllocationRow]) -> AllocationRow:
     """末位接收人 = 落库顺序末位的人员行（id 最大）。
 
     写入端 complete_allocations 把余数加到最后一名人员；set_*_allocations
@@ -66,7 +67,7 @@ def _last_staff_allocation(selected: list[OrderProfitAllocation]) -> OrderProfit
 
 
 def _preserved_remainder(
-    rows: list[OrderProfitAllocation], staff: list[OrderProfitAllocation], company: OrderProfitAllocation,
+    rows: Sequence[AllocationRow], staff: Sequence[AllocationRow], company: AllocationRow,
     profit: Decimal, company_rate: Decimal,
 ) -> tuple[dict[int, Decimal], dict[int, Decimal]] | None:
     """优先保留前面人员的配置，最后配置人员获得剩余；无法容纳时交原校验口径处理。"""
@@ -108,8 +109,8 @@ def _preserved_remainder(
 
 
 def calculate_distribution(
-    rows: list[OrderProfitAllocation], profit: Decimal, company_rate: Decimal | None
-) -> tuple[list[OrderProfitAllocation], dict[int, Decimal], dict[int, Decimal], bool]:
+    rows: Sequence[AllocationRow], profit: Decimal, company_rate: Decimal | None
+) -> tuple[Sequence[AllocationRow], dict[int, Decimal], dict[int, Decimal], bool]:
     """计算有效分润和待调整状态，不改写原始配置。"""
     if not rows:
         return [], {}, {}, False

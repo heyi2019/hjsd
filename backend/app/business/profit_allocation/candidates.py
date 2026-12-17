@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.core.errors import Validation
 from app.domain.enums import OrderType
+from app.shared.orders.order_filters import order_id_in
 from app.shared.user_identity import user_ids_for_actors
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.installment import Installment
@@ -87,7 +88,7 @@ def _action_actors(
     missing_sales = [order.id for order in orders if not configured[order.id, "SELL"]
                      and (order.id, "SELL") not in latest]
     contracts = dict(session.execute(select(Installment.order_id, Installment.created_by).where(
-        Installment.order_id.in_(missing_sales), Installment.contract_type == "STOCK_SALE",
+        order_id_in(Installment.order_id, missing_sales), Installment.contract_type == "STOCK_SALE",
         Installment.status != "CANCELLED",
     )).all()) if missing_sales else {}
     fallback = {action.created_by for key, action in latest.items()
@@ -152,13 +153,18 @@ def operation_operator_ids(events: Sequence[OrderEvent], extra: dict | None) -> 
 def allocation_candidates_by_order(session: Session, orders: Sequence[Order]) -> dict[int, dict[str, list[int]]]:
     if not orders:
         return {}
+    # 已指定负责人时无需读取对应动作历史，未指定的运营动作保留完整时间顺序。
+    filters = []
+    for kind, key in {**_ACTION_KEYS, "OPERATE": "operation_responsible_ids"}.items():
+        ids = [order.id for order in orders if not _ids((order.form_extra or {}).get(key))]
+        if ids:
+            filters.append((OrderEvent.event_type == kind) & order_id_in(OrderEvent.order_id, ids))
     events = session.scalars(select(OrderEvent).options(load_only(
         OrderEvent.id, OrderEvent.order_id, OrderEvent.event_type, OrderEvent.is_posted,
         OrderEvent.operator_user_ids, OrderEvent.created_by,
     )).where(
-        OrderEvent.order_id.in_([order.id for order in orders]), OrderEvent.is_posted.is_(True),
-        OrderEvent.event_type.in_(("BUY", "SELL", "OPERATE")),
-    ).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
+        OrderEvent.is_posted.is_(True), or_(*filters),
+    ).order_by(OrderEvent.occurred_on, OrderEvent.id)).all() if filters else []
     actors = _action_actors(session, orders, events, strict=False)
     operations: dict[int, list[OrderEvent]] = {}
     for item in events:

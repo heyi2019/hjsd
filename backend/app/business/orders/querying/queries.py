@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func
+from sqlalchemy import func, true
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.ledger_status import AllocationStatus, LedgerAllocations, matching_allocation_orders
@@ -15,7 +15,7 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.account import Account
 from app.shared.orders.order_filters import order_id_in
 from .filters import order_list_statement, order_status_values, restrict_ledger_rows
-from .outbound_time import outbound_time_expression
+from .outbound_time import ledger_sale, outbound_time_expression, sold_outbound_time
 from .query_summaries import summarize_ledger
 
 
@@ -25,6 +25,17 @@ class OrderPage:
     total: int
     allocations: LedgerAllocations | None
     summary: dict[str, object] | None
+
+
+def _ledger_ordering(sort_desc: bool | None, sale_time=None):
+    if sort_desc is None:
+        return Order.trade_date.desc(), Order.id.desc()
+    # 分润候选只含已完成和分期订单，不需要解析已取消代挂订单的下架时间。
+    outbound = sold_outbound_time(sale_time) if sale_time is not None else outbound_time_expression()
+    return (
+        (outbound.desc() if sort_desc else outbound.asc()).nullslast(),
+        Account.inventory_entry_at.desc().nullslast(), Order.id.desc(),
+    )
 
 
 def list_orders(
@@ -60,7 +71,17 @@ def list_orders(
     matched = None
     if allocation_status is not None:
         allocations = LedgerAllocations()
-        matched = matching_allocation_orders(session, stmt, allocation_status, basis=allocations)
+        # 窄列候选先按台账顺序排列，后续分润判定和卡片过滤均保持此顺序。
+        candidates = stmt
+        sale_date = sale_time = None
+        if sort_desc is not None:
+            sale = ledger_sale()
+            candidates = candidates.outerjoin(sale, true())
+            sale_date, sale_time = sale.c.occurred_on, sale.c.sold_at
+        matched = matching_allocation_orders(
+            session, candidates.order_by(*_ledger_ordering(sort_desc, sale_time)), allocation_status,
+            basis=allocations, sale_date_column=sale_date,
+        )
 
     summary = None
     if include_summary:
@@ -73,25 +94,21 @@ def list_orders(
                        if (not order_type or order.order_type == order_type)
                        and (not statuses or order.status in statuses)]
 
-    total = None
     if matched is not None:
         total = len(matched)
-        if offset >= total:
+        end = offset + limit if limit is not None else None
+        page_ids = [row.id for row in matched[offset:end]]
+        if not page_ids:
             return OrderPage([], total, allocations, summary)
-        stmt = stmt.where(order_id_in(Order.id, [order.id for order in matched]))
-    outbound = outbound_time_expression()
-    ordering = (
-        ((outbound.desc() if sort_desc else outbound.asc()).nullslast(), Account.inventory_entry_at.desc().nullslast(), Order.id.desc())
-        if sort_desc is not None else (Order.trade_date.desc(), Order.id.desc())
-    )
-    orders = list(
-        session.scalars(
-            stmt.order_by(*ordering).limit(limit).offset(offset)
-        ).unique().all()
-    )
-    if total is None:
-        if limit is None and not offset:
-            total = len(orders)
-        else:
-            total = session.scalar(stmt.with_only_columns(func.count(Order.id), maintain_column_froms=True)) or 0
+        # 回查沿用原权限和筛选条件，仅传本页编号。按候选顺序还原，避免再次计算出库时间。
+        by_id = {order.id: order for order in session.scalars(stmt.where(order_id_in(Order.id, page_ids)))}
+        orders = [by_id[oid] for oid in page_ids if oid in by_id]
+        return OrderPage(orders, total, allocations, summary)
+
+    page = stmt.order_by(*_ledger_ordering(sort_desc)).limit(limit).offset(offset)
+    orders = list(session.scalars(page).unique().all())
+    if limit is None and not offset:
+        total = len(orders)
+    else:
+        total = session.scalar(stmt.with_only_columns(func.count(Order.id), maintain_column_froms=True)) or 0
     return OrderPage(orders, total, allocations, summary)

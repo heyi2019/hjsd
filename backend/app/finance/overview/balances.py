@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import String, and_, any_, case, cast, func, select
+from sqlalchemy import String, and_, any_, case, cast, func, select, true
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
@@ -18,10 +18,44 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import CalibrationCorrection, Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.orders.order_amounts import business_cashflow_filter
+from app.shared.scope import visible_pool_ids
 
 
-def cashflow_totals_query(pool_ids, *, as_of: date | None = None, period_start: date | None = None):
-    """按账户聚合业务流水；余额与总览共用此查询口径。"""
+def _pool_filter(column, pool_ids):
+    return true() if pool_ids is None else column.in_(pool_ids)
+
+
+def _latest_calibration(pool_ids, cutoff: date):
+    """每个账户只取截止日最近一次实盘及其最新更正。"""
+    corrected = select(CalibrationCorrection.statement_balance).where(
+        CalibrationCorrection.reconciliation_id == Reconciliation.id
+    ).order_by(CalibrationCorrection.id.desc()).limit(1).correlate(Reconciliation).scalar_subquery()
+    return (
+        select(Reconciliation.pool_id, Reconciliation.reconciled_on,
+               func.coalesce(corrected, Reconciliation.statement_balance).label("statement_balance"),
+               Reconciliation.calibration_flow_ids)
+        .where(_pool_filter(Reconciliation.pool_id, pool_ids), Reconciliation.adjust_balance.is_(True),
+               Reconciliation.status == ReconciliationStatus.RESOLVED.value,
+               Reconciliation.reconciled_on <= cutoff)
+        .ext(distinct_on(Reconciliation.pool_id))
+        .order_by(Reconciliation.pool_id, Reconciliation.reconciled_on.desc(), Reconciliation.id.desc())
+        .subquery()
+    )
+
+
+def _adjustment(latest):
+    """实盘余额减去其覆盖的流水净额，未校准账户返回零。"""
+    covered = (Cashflow.occurred_on < latest.c.reconciled_on) | (
+        (Cashflow.occurred_on == latest.c.reconciled_on)
+        & (latest.c.calibration_flow_ids.is_(None) | (Cashflow.id == any_(latest.c.calibration_flow_ids)))
+    )
+    signed = case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount)
+    net = func.sum(signed).filter(covered)
+    return func.coalesce(func.max(latest.c.statement_balance), 0) - func.coalesce(net, 0)
+
+
+def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None):
+    """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
     def amount(direction: str, source: str | None = None, *, since: date | None = None):
         condition = Cashflow.direction == direction
         if since is not None:
@@ -38,71 +72,33 @@ def cashflow_totals_query(pool_ids, *, as_of: date | None = None, period_start: 
                 period_columns.append(
                     amount(direction, source, since=period_start).label(f"{prefix}_{name}")
                 )
-    return (
+    closing = _latest_calibration(pool_ids, as_of)
+    adjustment = _adjustment(closing)
+    # 每个实盘子查询每账户至多一行，避免联接后重复累计流水。
+    stmt = (
         select(
-            Cashflow.pool_id.label("pool_id"),
+            Pool.id.label("pool_id"),
+            adjustment.label("adjustment"),
             *period_columns,
             amount(Direction.IN.value).label("income"),
             amount(Direction.OUT.value).label("expense"),
             amount(Direction.IN.value, CashflowSourceType.TRANSFER.value).label("transfer_in"),
             amount(Direction.OUT.value, CashflowSourceType.TRANSFER.value).label("transfer_out"),
         )
-        .where(Cashflow.pool_id.in_(pool_ids), Cashflow.deleted_at.is_(None),
-               Cashflow.occurred_on <= (as_of or date.today()), business_cashflow_filter())
-        .group_by(Cashflow.pool_id)
-    )
-
-
-def _effective_adjustments(pool_ids, cutoff: date):
-    """最后一次实盘余额减去其覆盖的最新有效流水净额，得到累计校准额。"""
-    corrected = select(CalibrationCorrection.statement_balance).where(
-        CalibrationCorrection.reconciliation_id == Reconciliation.id
-    ).order_by(CalibrationCorrection.id.desc()).limit(1).correlate(Reconciliation).scalar_subquery()
-    latest = (
-        select(Reconciliation.pool_id, Reconciliation.reconciled_on,
-               func.coalesce(corrected, Reconciliation.statement_balance).label("statement_balance"),
-               Reconciliation.calibration_flow_ids)
-        .where(Reconciliation.pool_id.in_(pool_ids), Reconciliation.adjust_balance.is_(True),
-               Reconciliation.status == ReconciliationStatus.RESOLVED.value,
-               Reconciliation.reconciled_on <= cutoff)
-        .ext(distinct_on(Reconciliation.pool_id))
-        .order_by(Reconciliation.pool_id, Reconciliation.reconciled_on.desc(), Reconciliation.id.desc())
-        .subquery()
-    )
-    covered = (Cashflow.occurred_on < latest.c.reconciled_on) | (
-        (Cashflow.occurred_on == latest.c.reconciled_on)
-        & (latest.c.calibration_flow_ids.is_(None) | (Cashflow.id == any_(latest.c.calibration_flow_ids)))
-    )
-    signed = case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount)
-    net = select(func.sum(signed)).where(
-        Cashflow.pool_id == latest.c.pool_id, Cashflow.deleted_at.is_(None),
-        business_cashflow_filter(), covered,
-    ).correlate(latest).scalar_subquery()
-    return select(
-        latest.c.pool_id, (latest.c.statement_balance - func.coalesce(net, 0)).label("amount")
-    ).subquery()
-
-
-def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None):
-    """期末和期初分别按当时最近一次校准计算，期间只计累计校准额的变化。"""
-    flows = cashflow_totals_query(pool_ids, as_of=as_of, period_start=period_start).subquery()
-    adjustments = _effective_adjustments(pool_ids, as_of)
-    amount = func.coalesce(adjustments.c.amount, 0)
-    stmt = (
-        select(Pool.id.label("pool_id"), amount.label("adjustment"), *(
-            func.coalesce(column, 0).label(column.key) for column in flows.c if column.key != "pool_id"
-        )).select_from(Pool)
-        .outerjoin(flows, flows.c.pool_id == Pool.id)
-        .outerjoin(adjustments, adjustments.c.pool_id == Pool.id)
-        .where(Pool.id.in_(pool_ids))
+        .select_from(Pool)
+        .outerjoin(closing, closing.c.pool_id == Pool.id)
+        .where(_pool_filter(Pool.id, pool_ids))
     )
     if period_start is not None:
-        opening = _effective_adjustments(pool_ids, period_start - timedelta(days=1))
-        prior = func.coalesce(opening.c.amount, 0)
+        opening = _latest_calibration(pool_ids, period_start - timedelta(days=1))
+        prior = _adjustment(opening)
         stmt = stmt.outerjoin(opening, opening.c.pool_id == Pool.id).add_columns(
-            prior.label("opening_adjustment"), (amount - prior).label("period_adjustment")
+            prior.label("opening_adjustment"), (adjustment - prior).label("period_adjustment")
         )
-    return stmt
+    return stmt.outerjoin(Cashflow, and_(
+        Cashflow.pool_id == Pool.id, Cashflow.deleted_at.is_(None),
+        Cashflow.occurred_on <= as_of, business_cashflow_filter(),
+    )).group_by(Pool.id)
 
 
 def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_ids=None, breakdown: bool = False):
@@ -177,6 +173,23 @@ def pool_balance_from_row(row: Any) -> dict[str, Any]:
     }
 
 
+def _balance_rows(session: Session, visible_ids: list[int] | None):
+    # account_totals_query 从账户表出发，零流水账户也有一行。
+    if visible_ids == []:
+        return []
+    cutoff = date.today()
+    flows = account_totals_query(visible_ids, as_of=cutoff).subquery()
+    deposits = deposit_totals_query(visible_ids, as_of=cutoff).subquery()
+    stmt = (
+        select(Pool.id, Pool.code, Pool.name, flows.c.income, flows.c.expense,
+               flows.c.transfer_in, flows.c.transfer_out, flows.c.adjustment, deposits.c.held)
+        .join(flows, flows.c.pool_id == Pool.id)
+        .outerjoin(deposits, deposits.c.pool_id == Pool.id)
+        .order_by(Pool.id)
+    )
+    return session.execute(stmt)
+
+
 def pool_balances(
     session: Session, pool_ids: Iterable[int], user: CurrentUser | None = None
 ) -> dict[int, dict[str, Any]]:
@@ -185,17 +198,7 @@ def pool_balances(
     if not ids:
         return {}
     visible_ids = [pool_id for pool_id in ids if user is None or user.can_see_pool(pool_id)]
-    cutoff = date.today()
-    flows = account_totals_query(visible_ids, as_of=cutoff).subquery()
-    deposits = deposit_totals_query(visible_ids, as_of=cutoff).subquery()
-    stmt = (
-        select(Pool.id, Pool.code, Pool.name, flows.c.income, flows.c.expense,
-               flows.c.transfer_in, flows.c.transfer_out, flows.c.adjustment, deposits.c.held)
-        .outerjoin(flows, flows.c.pool_id == Pool.id)
-        .outerjoin(deposits, deposits.c.pool_id == Pool.id)
-        .where(Pool.id.in_(visible_ids))
-    )
-    rows = {row.id: row for row in session.execute(stmt)}
+    rows = {row.id: row for row in _balance_rows(session, visible_ids)}
 
     result: dict[int, dict[str, Any]] = {}
     for pool_id in ids:
@@ -217,13 +220,10 @@ def pool_balance_summary(
     session: Session, user: CurrentUser | None = None
 ) -> tuple[list[dict[str, Any]], dict[str, Decimal]]:
     """返回当前用户可见资金账户及服务端汇总。"""
-    pools = list(session.scalars(select(Pool).order_by(Pool.id)))
-    visible = [pool for pool in pools if user is None or user.can_see_pool(pool.id)]
-    balances = pool_balances(session, [pool.id for pool in visible], user=user) if visible else {}
-    items = [balances[pool.id] for pool in visible]
+    items = [pool_balance_from_row(row) for row in _balance_rows(session, visible_pool_ids(user))]
     zero = Decimal("0.00")
     totals = {
-        "pool_count": len(visible),
+        "pool_count": len(items),
         "cash_balance": sum((item["cash_balance"] for item in items), zero),
         "available": sum((item["available"] for item in items), zero),
         "deposit_held": sum((item["deposit_held"] for item in items), zero),

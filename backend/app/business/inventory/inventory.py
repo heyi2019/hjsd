@@ -156,12 +156,6 @@ def inventory_ledger(
 
     matching_stock = stmt()
     filtered = matching_stock.where(open_order)
-    # count 只投影主键，避免 subquery 物化 Account.* + Order.*（含 account_snapshot/form_extra 等大字段）。
-    total = int(session.scalar(
-        select(func.count()).select_from(
-            filtered.with_only_columns(Account.id, maintain_column_froms=True).subquery()
-        )
-    ) or 0)
     ordering = (Account.inventory_entry_at.desc(), Order.id.desc()) if sort_desc else (Account.inventory_entry_at.asc(), Order.id.asc())
     item_query = filtered.order_by(*ordering).limit(limit).offset(offset)
     if not include_images:
@@ -182,7 +176,7 @@ def inventory_ledger(
     game_type_query = game_type_query.distinct().order_by(game_type_expr)
     game_types = list(session.scalars(game_type_query).all())
     stats = _inventory_stats_for_filter(session, matching_stock)
-    result = {"items": items, "total": total, "facet_total": facet_total, "type_counts": type_counts,
+    result = {"items": items, "total": stats["account_count"], "facet_total": facet_total, "type_counts": type_counts,
               "game_types": game_types, "stats": stats}
     return result
 

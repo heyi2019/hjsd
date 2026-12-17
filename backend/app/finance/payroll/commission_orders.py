@@ -1,0 +1,168 @@
+"""工资期次的订单分润：锁定订单取发薪快照，其他订单按本期有效售出日核算。"""
+from bisect import bisect_right
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import and_, case, or_, select
+from sqlalchemy.orm import Session, load_only
+
+from app.business.profit_allocation.candidates import allocation_candidates_by_order
+from app.business.profit_allocation.rule_distribution import distribution_for_rule
+from app.business.profit_allocation.rules import rules_for_orders
+from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
+from app.core.money import ZERO
+from app.domain.enums import InstallmentStatus
+from app.domain.payroll import PayrollOrderLock
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order
+from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_filters import order_id_in
+from app.shared.orders.order_sale import recognized_sale_date_expression
+from app.shared.orders.profit_allocation import allocation_block_reason
+from app.shared.reminder_config import read_reminder_config
+
+from .calculation import PAYROLL_START_DATE
+
+
+@dataclass
+class PeriodShares:
+    amounts: dict[int, Decimal] = field(default_factory=lambda: defaultdict(lambda: ZERO))
+    details: dict[int, list[dict]] = field(default_factory=lambda: defaultdict(list))
+    pending: dict[int, list[dict]] = field(default_factory=lambda: defaultdict(list))
+    unidentified: list[dict] = field(default_factory=list)
+    directions: dict[int, str] = field(default_factory=dict)
+
+
+def _commission_orders(starts: list[date], end: date):
+    # 每单最多一份工资锁。本期锁单不再依赖当前售出记录，其他期锁单直接排除。
+    lock = PayrollOrderLock
+    unlocked = lock.order_id.is_(None)
+    dated = (
+        select(
+            Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id,
+            case((unlocked, recognized_sale_date_expression())).label("sold_on"),
+            lock.month.label("locked_month"), lock.snapshot["amounts"].label("amounts"),
+            lock.snapshot["profit"].as_string().label("profit"),
+            lock.snapshot["rule_type"].as_string().label("rule_type"),
+        )
+        .outerjoin(lock, lock.order_id == Order.id)
+        .where(or_(unlocked, lock.month.in_(starts)))
+        .cte("payroll_orders").prefix_with("MATERIALIZED")
+    )
+    order = dated.c
+    draft = order.locked_month.is_(None)
+    line = OrderProfitAllocation
+    # 已锁单不关联当前分配或合约。有效分期合约有单订单唯一约束，忽略已取消历史。
+    return (
+        select(
+            order.id, order.order_no, order.order_type, order.status, order.profit_rule_id,
+            order.sold_on, order.locked_month, order.amounts, order.profit, order.rule_type,
+            Installment.status, Account.inventory_entry_at, *AllocationLine.columns(),
+        )
+        .outerjoin(Installment, and_(draft, Installment.order_id == order.id,
+                                     Installment.status != InstallmentStatus.CANCELLED.value))
+        .outerjoin(Account, and_(draft, Account.id == order.account_id))
+        .outerjoin(line, and_(draft, line.order_id == order.id))
+        .where(or_(order.locked_month.is_not(None),
+                   and_(order.sold_on >= max(starts[0], PAYROLL_START_DATE), order.sold_on < end)))
+        .order_by(order.id, line.id)
+        .execution_options(yield_per=512)
+    )
+
+
+def period_shares(session: Session, start: date, end: date) -> PeriodShares:
+    return shares_by_period(session, [start], end)[start]
+
+
+def shares_by_period(session: Session, starts: list[date], end: date) -> dict[date, PeriodShares]:
+    """连续期次共用一批订单和规则，锁单按快照期次，草稿按售出日归期。"""
+    periods = {start: PeriodShares() for start in starts}
+    if not starts:
+        return periods
+    order_period = {}
+    orders: dict[int, AllocationCandidate] = {}
+    locked = {}
+    sale_dates = {}
+    entry_dates = {}
+    rows = defaultdict(list)
+    for (oid, number, kind, status, rule_id, sold_on, locked_month, amounts, profit, rule_type,
+         contract, entered_at, *line) in session.execute(_commission_orders(starts, end)):
+        if oid not in orders:
+            if locked_month is not None:
+                order_period[oid] = periods[locked_month]
+                locked[oid] = (amounts, rule_type)
+                order_period[oid].directions[oid] = "LOSS" if Decimal(profit) < 0 else "PROFIT"
+            elif allocation_block_reason(status, contract) is None:
+                order_period[oid] = periods[starts[bisect_right(starts, sold_on) - 1]]
+                sale_dates[oid] = sold_on
+                if entered_at is not None:
+                    entry_dates[oid] = entered_at.date()
+            else:
+                continue
+            orders[oid] = AllocationCandidate(oid, number, kind, status, rule_id)
+        if line[0] is not None:
+            rows[oid].append(AllocationLine(*line))
+
+    profits = order_cashflow_profit_by_order(session, order_ids=sale_dates) if sale_dates else {}
+    for oid, value in profits.items():
+        order_period[oid].directions[oid] = "LOSS" if value < 0 else "PROFIT"
+    # 已从同一条查询中排除锁单，不再为草稿重查工资锁。
+    rules = rules_for_orders(
+        session, (orders[oid] for oid in sale_dates), sale_dates=sale_dates, profits=profits,
+        entry_dates=entry_dates, lock_snapshots={},
+    )
+    profit_start = read_reminder_config(session)["profit_start_date"] if sale_dates else None
+    issues = []
+    for oid, order in orders.items():
+        shares = order_period[oid]
+        if oid in locked:
+            amounts, rule_type = locked[oid]
+            for uid, amount in amounts.items():
+                shares.amounts[int(uid)] += Decimal(amount)
+                shares.details[int(uid)].append({"order_id": oid, "order_no": order.order_no,
+                                                 "amount": amount, "rule": rule_type})
+            continue
+        configured = rows.get(oid, [])
+        profit = profits.get(oid, ZERO)
+        rule = rules.get(oid)
+        rate = company_rate_for_order(profit, rule=rule, allocations=configured)
+        _, distribution, _, needs_adjustment = distribution_for_rule(configured, profit, rate, rule)
+        if not configured or rate is None or needs_adjustment:
+            if profit_start and sale_dates[oid] < profit_start:
+                continue
+            people = {row.user_id for row in configured if row.user_id is not None}
+            reason = "待调整" if needs_adjustment else "未配置"
+            issues.append((order, reason, people, not configured or rate is None))
+            continue
+        by_person = defaultdict(lambda: ZERO)
+        for row in configured:
+            if row.user_id is not None:
+                by_person[row.user_id] += distribution[row.id]
+        for uid, value in by_person.items():
+            shares.amounts[uid] += value
+            shares.details[uid].append({"order_id": oid, "order_no": order.order_no,
+                                        "amount": str(value), "rule": rule.rule_type})
+
+    # 只为尚无明确人员的订单补查表单负责人和动作记录。
+    missing = [order.id for order, _, people, _ in issues if not people]
+    candidates = {}
+    if missing:
+        sources = session.scalars(select(Order).where(order_id_in(Order.id, missing)).options(
+            load_only(Order.id, Order.order_type, Order.created_by, Order.form_extra),
+        )).all()
+        candidates = allocation_candidates_by_order(session, sources)
+    for order, reason, people, unresolved in issues:
+        shares = order_period[order.id]
+        if not people:
+            people = {uid for group in candidates[order.id].values() for uid in group}
+        issue = {"order_id": order.id, "order_no": order.order_no, "reason": reason}
+        for uid in people:
+            shares.pending[uid].append(issue)
+        # 未配置时不能按候选人推断其他员工无关。
+        if not people or unresolved:
+            shares.unidentified.append(issue)
+    return periods

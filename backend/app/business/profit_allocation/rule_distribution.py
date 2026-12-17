@@ -1,13 +1,14 @@
 """按订单适用的规则计算分润。盈亏切换和编辑规则共用人员权重及分币逻辑。"""
+from collections.abc import Sequence
 from decimal import Decimal
 
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
 from .calculation import calculate_distribution, distribute_by_weight
-from .terms import MatchedRule, allocatable_profit_for
+from .terms import AllocationRow, MatchedRule, allocatable_profit_for
 
 
-def original_company_rate(rows: list[OrderProfitAllocation], fallback: Decimal) -> Decimal:
+def original_company_rate(rows: Sequence[AllocationRow], fallback: Decimal) -> Decimal:
     """以保存时的公司比例还原人员份额，避免把比例变化全部分给末位人员。"""
     company = next((row for row in rows if row.user_id is None and row.allocation_type in (None, "COMPANY")), None)
     if company is None or company.allocation_rate is None or company.allocation_amount:
@@ -15,7 +16,7 @@ def original_company_rate(rows: list[OrderProfitAllocation], fallback: Decimal) 
     return company.allocation_rate
 
 
-def allocation_copies(rows: list[OrderProfitAllocation]) -> list[OrderProfitAllocation]:
+def allocation_copies(rows: Sequence[AllocationRow]) -> list[OrderProfitAllocation]:
     """独立计算有效分润，避免 ORM 自动写回覆盖原配置。"""
     return [
         OrderProfitAllocation(
@@ -28,8 +29,8 @@ def allocation_copies(rows: list[OrderProfitAllocation]) -> list[OrderProfitAllo
 
 
 def distribution_for_rule(
-    rows: list[OrderProfitAllocation], profit: Decimal, company_rate: Decimal | None, rule: MatchedRule | None,
-) -> tuple[list[OrderProfitAllocation], dict[int, Decimal], dict[int, Decimal], bool]:
+    rows: Sequence[AllocationRow], profit: Decimal, company_rate: Decimal | None, rule: MatchedRule | None,
+) -> tuple[Sequence[AllocationRow], dict[int, Decimal], dict[int, Decimal], bool]:
     """读取不改写配置。公司比例变化时按原权重重算，比例不变则沿用原有余数校验。"""
     if rule and rule.snapshot:
         amounts = {int(k): Decimal(v) for k, v in rule.snapshot["row_amounts"].items()}
@@ -50,8 +51,9 @@ def rescale_staff_shares(
     rows: list[OrderProfitAllocation], profit: Decimal, old_rate: Decimal, new_rate: Decimal,
 ) -> bool:
     """规则二调整比例时按变更前的有效份额分摊新人员总额，保留人员行及余数接收顺序。"""
-    effective, amounts, rates, pending = calculate_distribution(rows, profit, old_rate)
-    staff = [row for row in effective if row.user_id is not None]
+    _, amounts, rates, pending = calculate_distribution(rows, profit, old_rate)
+    # 只更新传入的可写人员行。计算时补出的公司行不参与人员权重。
+    staff = [row for row in rows if row.user_id is not None]
     if not staff:
         return False
     fixed = [row.allocation_amount for row in staff if row.allocation_amount]

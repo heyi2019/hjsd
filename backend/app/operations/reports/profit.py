@@ -15,7 +15,6 @@ from datetime import date
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.orders.order_extra_values import merged_order_extra_values
-from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
@@ -27,7 +26,7 @@ from .._shared import (
     _apply_order_scope,
     _validate_date_range,
     cashflow_totals_by_order,
-    profit_report_filters,
+    period_order_query,
 )
 
 def order_profit_detail(
@@ -37,39 +36,41 @@ def order_profit_detail(
 ) -> dict[str, Any]:
     """订单利润按核算日期筛选，金额包含该订单所有日期的收支。"""
     _validate_date_range(from_date, to_date)
-    sale_date = recognized_profit_date_expression()
-    orders_stmt = _apply_order_scope(
-        select(
-            Order.id.label("id"),
-            Order.order_no.label("order_no"),
-            Order.order_type.label("order_type"),
-            Order.trade_date.label("trade_date"),
-            sale_date.label("sale_date"),
-            Order.status.label("status"),
-            Order.form_extra.label("order_extra"),
-            Order.option_label_snapshot.label("option_label_snapshot"),
-            Order.account_id.label("account_id"),
-            Order.account_snapshot["extra_values"].label("snapshot_extra"),
-            Account.form_extra.label("account_extra"),
-        ).outerjoin(Account, Account.id == Order.account_id),
-        user,
-        session,
-    )
-    orders_stmt = orders_stmt.where(*profit_report_filters(sale_date, from_date, to_date))
+    period = period_order_query(
+        session, select(Order.id), from_date=from_date, to_date=to_date, user=user,
+    ).subquery()
+    details = select(
+        Order.id, Order.order_no, Order.order_type, Order.trade_date, Order.status,
+        Order.form_extra.label("order_extra"), Order.option_label_snapshot, Order.account_id,
+        Order.account_snapshot["extra_values"].label("snapshot_extra"),
+        Account.form_extra.label("account_extra"),
+    ).outerjoin(Account, Account.id == Order.account_id)
     if limit is None:
-        orders = session.execute(orders_stmt).all()
+        orders = session.execute(details.join(period, period.c.id == Order.id).add_columns(period.c.sale_date)).all()
         order_ids = [row.id for row in orders]
+        dated_orders = ((row, row.sale_date) for row in orders)
     else:
-        order_columns = (sale_date.desc(), Order.id.desc()) if sort_desc else (sale_date.asc(), Order.id.asc())
-        order_ids = list(session.scalars(orders_stmt.with_only_columns(Order.id).order_by(*order_columns)))
-        page_ids = order_ids[offset:offset + limit]
-        orders = session.execute(orders_stmt.where(Order.id.in_(page_ids)).order_by(*order_columns)).all() if page_ids else []
+        # 全期编号用于合计，只有当前页需要保留核算日期、回查扩展字段。
+        sort_keys = (period.c.sale_date, period.c.id)
+        if sort_desc:
+            sort_keys = tuple(key.desc() for key in sort_keys)
+        order_ids = []
+        page_dates = {}
+        for position, (order_id, sold_on) in enumerate(session.execute(select(period).order_by(*sort_keys))):
+            order_ids.append(order_id)
+            if offset <= position < offset + limit:
+                page_dates[order_id] = sold_on
+        by_id = {}
+        if page_dates:
+            page_stmt = _apply_order_scope(details.where(Order.id.in_(page_dates)), user, session)
+            by_id = {row.id: row for row in session.execute(page_stmt)}
+        dated_orders = ((by_id[key], sold_on) for key, sold_on in page_dates.items() if key in by_id)
     cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
     # 返点收益列 = 该订单返点记录金额合计，与收入列里的返点部分是同一笔钱。
     rebate_by_order = active_rebate_totals_by_order(session, order_ids)
     no_totals = (ZERO, ZERO, ZERO)
     items = []
-    for order in orders:
+    for order, sale_date in dated_orders:
         extra_values, snapshots = merged_order_extra_values(
             order.order_extra, order.account_extra, order.snapshot_extra, order.option_label_snapshot,
             has_account=order.account_id is not None,
@@ -82,7 +83,7 @@ def order_profit_detail(
                 "order_id": order.id,
                 "order_type": order.order_type,
                 "trade_date": order.trade_date.isoformat(),
-                "sale_date": order.sale_date.isoformat(),
+                "sale_date": sale_date.isoformat(),
                 "status": order.status,
                 "income": income,
                 "cost": expense,
@@ -93,15 +94,17 @@ def order_profit_detail(
                 "option_label_snapshot": snapshots,
             }
         )
-    income_total = sum((cashflow_by_order.get(order_id, no_totals)[0] for order_id in order_ids), ZERO)
-    cost_total = sum((cashflow_by_order.get(order_id, no_totals)[1] for order_id in order_ids), ZERO)
+    income_total = cost_total = ZERO
+    for income, expense, _ in cashflow_by_order.values():
+        income_total += income
+        cost_total += expense
     return {
         "items": items,
         "count": len(order_ids),
         "total": {
             "income": income_total,
             "cost": cost_total,
-            "rebate": sum((rebate_by_order.get(order_id, ZERO) for order_id in order_ids), ZERO),
+            "rebate": sum(rebate_by_order.values(), ZERO),
             "net_profit": income_total - cost_total,
         },
     }

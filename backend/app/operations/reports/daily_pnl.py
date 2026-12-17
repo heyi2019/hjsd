@@ -9,7 +9,6 @@ from sqlalchemy import Date, case, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.business.orders.querying.filters import order_list_statement
-from app.business.orders.querying.outbound_time import outbound_time_expression
 from app.business.inventory._common import INVENTORY_STATUSES
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.domain.parties import Customer, CustomerLead
@@ -17,8 +16,9 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import business_cashflow_filter
+from app.shared.orders.order_filters import order_id_in
 from app.shared.scope import owner_scope_filter, team_member_ids
-from .._shared import ZERO, _apply_order_scope, profit_report_filters
+from .._shared import ZERO, _apply_order_scope
 from .monthly_pnl import period_pnl
 
 
@@ -68,18 +68,11 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
     if stock_days:
         signed = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
         costs = session.execute(select(Cashflow.order_id, func.sum(signed)).where(
-            Cashflow.order_id.in_(stock_days), business_cashflow_filter(),
+            order_id_in(Cashflow.order_id, stock_days), business_cashflow_filter(),
         ).group_by(Cashflow.order_id))
         for order_id, amount in costs:
             inbound_occupied[stock_days[order_id]] += amount
-    outbound_date = cast(outbound_time_expression(), Date)
-    outbound_stmt = _apply_order_scope(
-        select(outbound_date, func.count(Order.id)).outerjoin(Account, Account.id == Order.account_id)
-        .where(*profit_report_filters(outbound_date, from_date, to_date)).group_by(outbound_date), user, session,
-    )
-    if owners is not None:
-        outbound_stmt = outbound_stmt.where(Order.owner_id.in_(owners))
-    outbound_counts = {day.isoformat(): count for day, count in session.execute(outbound_stmt) if day is not None}
+    outbound_counts = report.outbound_counts
     recognized_counts = report.recognized_counts
     values = {item["month"]: item for item in report.items}
     can_read_customers = user is None or user.has(PERM_CUSTOMER_READ)

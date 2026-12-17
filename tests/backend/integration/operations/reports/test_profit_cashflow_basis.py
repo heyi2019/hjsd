@@ -31,6 +31,7 @@ from app.shared.orders.order_amounts import (
     event_totals,
     order_amounts,
     order_cashflow_profit_by_order,
+    order_profit_flow_by_order,
 )
 from app.operations._shared import cashflow_totals_by_order
 from app.business.orders.router_outputs.list_payload import order_list_payload
@@ -341,6 +342,10 @@ def test_unpaid_installment_bad_debt_does_not_reduce_cash_profit_twice(seeded_db
 
 
 def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
+    """回收估值计入原单收入和新单账号成本，限定单侧查询时不得带出另一单。"""
+    from integration.shared.query_counts import count_selects
+    from app.business.shared.order_detail.view.finance import build_finance_summary
+
     original_id = _order_with_events(seeded_db, buy="100", sell="50")
     _add_bad_debt(seeded_db, original_id, "100")
     contract = seeded_db.scalar(select(Installment).where(Installment.order_id == original_id))
@@ -352,24 +357,28 @@ def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
     ))
     seeded_db.flush()
 
-    from app.shared.orders.order_noncash import recovery_valuation_income_rows
-    assert recovery_valuation_income_rows(seeded_db, order_ids=[original_id], from_date=date(2026, 11, 1)) == [
-        (original_id, date(2026, 11, 1), Decimal("40.00")),
-    ]
-    assert recovery_valuation_income_rows(seeded_db, order_ids=[original_id], to_date=date(2026, 10, 31)) == []
-    from sqlalchemy import event as sql_event
-    recovery_queries = []
-    def capture_recovery(_conn, _cursor, statement, _params, _context, _many):
-        sql = statement.lower()
-        if "from order_events" in sql and "order_events.source_type" in sql:
-            recovery_queries.append(statement)
-    sql_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture_recovery)
-    try:
-        buckets = cashflow_totals_by_order(seeded_db, order_ids=[resale_id])
-    finally:
-        sql_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture_recovery)
-    assert buckets[resale_id] == (Decimal("60"), Decimal("40"), Decimal("40"))
-    assert len(recovery_queries) == 1
+    day = date(2026, 11, 1)
+    assert order_profit_flow_by_order(seeded_db, order_ids=[original_id], from_date=day, to_date=day) == {
+        original_id: (Decimal("40.00"), Decimal("0.00")),
+    }
+    assert order_profit_flow_by_order(seeded_db, order_ids=[original_id], to_date=date(2026, 10, 31)) == {}
+    original = (Decimal("90"), Decimal("100"), Decimal("100"))
+    resale = (Decimal("60"), Decimal("40"), Decimal("40"))
+    assert cashflow_totals_by_order(seeded_db, order_ids=[resale_id]) == {resale_id: resale}
+    assert cashflow_totals_by_order(seeded_db, order_ids=[original_id]) == {original_id: original}
+    with count_selects(seeded_db) as queries:
+        buckets = cashflow_totals_by_order(seeded_db, order_ids=[original_id, resale_id, original_id])
+    assert buckets == {original_id: original, resale_id: resale}
+    assert all(value.as_tuple().exponent == -2 for values in buckets.values() for value in values)
+    assert queries.total() <= 3  # 现金流水、返点凭证链、分期回收各一次
+    with count_selects(seeded_db) as queries:
+        summary = build_finance_summary(
+            seeded_db, order_ids=[original_id, resale_id, original_id], event_cashflows={},
+            order_cashflows={}, order_rebates={}, deposit_loss_flow_nos=set(),
+        )
+    assert summary.recovery_income == summary.total_income == summary.total_expense == Decimal("40")
+    assert summary.net_amount == Decimal("0")
+    assert queries.total() <= 2
     totals = monthly_pnl_report(seeded_db)
     months = {row["month"]: row for row in totals["items"]}
     assert months["2026-10"]["operating_profit"] == Decimal("-10.00")
@@ -426,6 +435,22 @@ def test_reports_follow_rebate_and_bad_debt(seeded_db):
         - oct_item["cost"]
         - oct_item["operating_expense"]
     )
+
+
+def test_profit_reuses_posted_rebate_links_when_legacy_rebates_exist(seeded_db):
+    """同单新旧返点各计一次收入，全期利润复用已核对的入账流水。"""
+    from integration.shared.query_counts import count_selects
+    from app.finance.rebate.rebate_create import create_rebate
+
+    order_id = _order_with_events(seeded_db, buy="100", sell="150")
+    create_rebate(seeded_db, source_order_id=order_id, rebate_type="SELL",
+                  amount=Decimal("3.01"), collected_on=D, actor="pytest")
+    _add_rebate(seeded_db, order_id, "2.02")
+    with count_selects(seeded_db) as queries:
+        profits = order_cashflow_profit_by_order(seeded_db, order_ids=[order_id])
+    assert profits == {order_id: Decimal("55.03")}
+    # 现金、返点及关联、审计、未关联流水校验、回收各一次。
+    assert queries.total() <= 5
 
 
 def test_monthly_rebate_column_counts_action_model_rebate_like_profit_detail(seeded_db):

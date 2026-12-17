@@ -6,9 +6,11 @@ from datetime import date, datetime
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.orders.order_sale import latest_sale_event
 from app.shared.reminder_config import read_reminder_config
-from sqlalchemy import func, select
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from app.domain.enums import InstallmentStatus
 from app.domain.parties import (
     Counterparty,
     Customer,
@@ -143,11 +145,10 @@ def order_list_payload(
             select(Installment.order_id, Installment.principal, Installment.paid_amount,
                    Installment.periods, Installment.status, Installment.created_at,
                    overdue_contract_condition(date.today()).label("is_overdue"))
-            .where(Installment.id.in_(
-                select(func.max(Installment.id))
-                .where(Installment.order_id.in_(order_ids))
-                .group_by(Installment.order_id)
-            ))
+            .where(Installment.order_id.in_(order_ids))
+            # 优先选未取消的合约。仅剩取消记录时继续展示最近一次取消。
+            .ext(distinct_on(Installment.order_id))
+            .order_by(Installment.order_id, Installment.status == InstallmentStatus.CANCELLED.value, Installment.id.desc())
         ).all()
     } if order_ids else {}
 

@@ -21,15 +21,13 @@ from app.settings.field_definitions.classification import classification_for_ord
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
-from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 
 from .._shared import (
     ZERO,
-    _apply_order_scope,
     _sum_report_field,
     _validate_date_range,
     cashflow_totals_by_order,
-    profit_report_filters,
+    period_order_query,
 )
 
 def business_pnl_report(
@@ -38,21 +36,19 @@ def business_pnl_report(
 ) -> dict[str, Any]:
     """业务级损益：按利润核算日期选单，汇总各订单全部收支。"""
     _validate_date_range(from_date, to_date)
-    orders_stmt = _apply_order_scope(
-        select(Order.id, Order.order_type), user, session
-    )
-    sale_date = recognized_profit_date_expression()
-    orders_stmt = orders_stmt.where(*profit_report_filters(sale_date, from_date, to_date))
-    order_rows = session.execute(orders_stmt).all()
+    orders = period_order_query(
+        session, select(Order.id, Order.order_type), from_date=from_date, to_date=to_date, user=user,
+    ).subquery()
+    order_types = {oid: kind for oid, kind in session.execute(select(orders.c.id, orders.c.order_type))}
     cashflow_by_order = cashflow_totals_by_order(
         session,
-        order_ids=[row[0] for row in order_rows],
+        order_ids=order_types,
     )
 
     revenue: dict[str, Decimal] = defaultdict(lambda: ZERO)
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
     order_counts: dict[str, int] = defaultdict(int)
-    for order_id, order_type in order_rows:
+    for order_id, order_type in order_types.items():
         order_counts[order_type] += 1
         if order_id not in cashflow_by_order:
             continue

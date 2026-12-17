@@ -1182,3 +1182,32 @@ def test_import_sequence_limit_matches_database_bigint(pattern_name, number):
     assert numbering.match_sequence_number(pattern, number) is not None
     assert numbering.match_sequence_number(pattern, number[:-1] + "8") is None
     assert numbering.match_sequence_number(pattern, number + "0" * 5000) is None
+
+
+def test_existing_events_match_in_one_batch(seeded_db):
+    """回流已过账的运营事件时批量核对编号，不重复创建或逐行查询。"""
+    from datetime import date
+
+    from app.business.orders.creation.create import create_order
+    from app.business.orders.importing.parsing.parser import ImportRow, ImportTable
+    from app.business.orders.importing.writes.events import import_events
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.order import OrderEvent
+    from integration.shared.query_counts import count_selects
+
+    day = date(2026, 11, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest")
+    rows = []
+    for index in range(1, 11):
+        number = f"{order.order_no}-EV-OPERATE-{index:02d}"
+        seeded_db.add(OrderEvent(
+            order_id=order.id, event_no=number, event_type="OPERATE", occurred_on=day,
+            form_extra={"operation_type": "IMAGE"}, is_posted=True, created_by="pytest", updated_by="pytest",
+        ))
+        rows.append(ImportRow("操作明细", index + 1, (order.order_no, number, "运营", "更新图片", day.isoformat(), "0")))
+    seeded_db.flush()
+    table = ImportTable(("订单号", "事件号", "动作", "运营动作", "动作时间", "金额"), tuple(rows))
+    with count_selects(seeded_db) as queries:
+        result = import_events(seeded_db, {"events": table}, [], {}, DEV_USERS["admin"])
+    assert result == (0, len(rows), set())
+    assert sum(n for (sql, _), n in queries.items() if "from order_events" in sql.lower()) == 1

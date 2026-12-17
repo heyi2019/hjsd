@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.business.inventory.inventory import in_stock_order_ids_query, in_transit_cost_query
 from app.core.money import to_money
@@ -14,8 +14,8 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
-from .._shared import ZERO, _apply_order_scope, _validate_date_range, cashflow_totals_by_order, profit_report_filters
+from app.shared.orders.order_filters import order_id_in
+from .._shared import ZERO, _validate_date_range, cashflow_totals_by_order, period_order_query
 
 Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance"]
 
@@ -41,7 +41,7 @@ def _inventory(session, ids, dimension):
 def _buyer_groups(session, ids):
     buyers = defaultdict(set)
     for order_id, customer_id in session.execute(select(OrderCustomerRole.order_id, OrderCustomerRole.customer_id)
-            .where(OrderCustomerRole.order_id.in_(ids), OrderCustomerRole.role.in_(["BUYER", "INSTALLMENT_CUSTOMER"]))):
+            .where(order_id_in(OrderCustomerRole.order_id, ids), OrderCustomerRole.role.in_(["BUYER", "INSTALLMENT_CUSTOMER"]))):
         buyers[order_id].add(customer_id)
     frequency = Counter(buyer for group in buyers.values() for buyer in group if len(group) == 1)
     return {order_id: "多买家" if len(group) > 1 else "期内复购" if frequency[next(iter(group))] > 1 else "期内单次购买"
@@ -53,14 +53,21 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user):
     if dimension in ("stock", "age"):
         ids = in_stock_order_ids_query(session, date_from=from_date, date_to=to_date, user=user)
         return _inventory(session, ids, dimension)
-    recognized = recognized_profit_date_expression()
-    stmt = select(Order.id, Order.order_type, Order.trade_date, recognized.label("recognized"),
-                  Order.account_snapshot["game_type"].as_string().label("game"),
-                  Order.account_snapshot["channel_region"].as_string().label("channel"),
-                  Account.game_type, Account.channel_region, Order.owner_id, User.display_name
-                  ).select_from(Order).outerjoin(Account, Account.id == Order.account_id).outerjoin(
-                      User, User.id == Order.owner_id).where(*profit_report_filters(recognized, from_date, to_date))
-    orders = session.execute(_apply_order_scope(stmt, user, session)).all()
+    # 各维度只关联需要的资料。游戏和渠道优先使用订单快照，空值回退当前账号。
+    stmt = select(Order.id, Order.order_type, Order.trade_date, Order.owner_id)
+    if dimension in ("game", "channel"):
+        field = "game_type" if dimension == "game" else "channel_region"
+        snapshot = Order.account_snapshot[field].as_string()
+        name = func.coalesce(func.nullif(snapshot, ""), getattr(Account, field))
+        stmt = stmt.outerjoin(Account, Account.id == Order.account_id)
+    elif dimension in ("ranking", "performance"):
+        name = User.display_name
+        stmt = stmt.outerjoin(User, User.id == Order.owner_id)
+    else:
+        name = Order.order_type
+    orders = session.execute(period_order_query(
+        session, stmt.add_columns(name.label("group_name")), from_date=from_date, to_date=to_date, user=user,
+    )).all()
     ids = [o.id for o in orders]
     totals = cashflow_totals_by_order(session, order_ids=ids)
     buyers = _buyer_groups(session, ids) if dimension == "customer" else {}
@@ -70,9 +77,7 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user):
         profit = income - cost
         if dimension == "risk" and profit >= ZERO:
             continue
-        name = {"game": order.game or order.game_type, "channel": order.channel or order.channel_region,
-                "customer": buyers.get(order.id, "未关联买家"), "ranking": order.display_name,
-                "performance": order.display_name}.get(dimension, order.order_type) or "未填写"
+        name = buyers.get(order.id, "未关联买家") if dimension == "customer" else order.group_name or "未填写"
         key = str(order.owner_id) if dimension in ("ranking", "performance") else name
         if dimension == "performance":
             key += ":" + order.order_type
@@ -83,7 +88,7 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user):
         row["cost"] += cost
         row["profit"] += profit
         row["losses"] += int(profit < ZERO)
-        row["days"] += (order.recognized - order.trade_date).days
+        row["days"] += (order.sale_date - order.trade_date).days
     zero_types = set(session.scalars(select(OrderTypeDef.code).where(OrderTypeDef.is_zero_principal))) if dimension == "efficiency" else set()
     for row in groups.values():
         row["days"] = to_money(Decimal(row["days"]) / row["count"])

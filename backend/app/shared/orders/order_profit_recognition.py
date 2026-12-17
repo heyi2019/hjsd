@@ -8,7 +8,21 @@ from app.domain.trade_models.order import Order
 from app.shared.orders.order_sale import recognized_sale_date_expression
 
 
-def recognized_profit_date_expression(*, include_unfinished_installments: bool = False):
+def pending_installment_expression():
+    """未结束的分期及缺少有效合约的分期订单，暂缓核算利润。"""
+    active_installment = exists(select(Installment.id).where(
+        Installment.order_id == Order.id,
+        Installment.status != InstallmentStatus.CANCELLED.value,
+    ).correlate(Order))
+    unfinished_installment = exists(select(Installment.id).where(
+        Installment.order_id == Order.id,
+        Installment.status.notin_((InstallmentStatus.CANCELLED.value, InstallmentStatus.SETTLED.value,
+                                   InstallmentStatus.DELIVERED.value, InstallmentStatus.CLOSED.value)),
+    ).correlate(Order))
+    return or_(unfinished_installment, and_(Order.status == OrderStatus.INSTALLMENT.value, ~active_installment))
+
+
+def recognized_profit_date_expression(*, include_unfinished_installments: bool = False, sale_date=None):
     """售出利润按售出日，结束代挂的利润按实际本系统下架日核算。"""
     offsale_at = Order.form_extra["platform_unlisted_at"].as_string()
     offsale_date = func.substr(offsale_at, 1, 10)
@@ -38,19 +52,9 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
                 Account.inventory_type.is_distinct_from(InventoryType.CONSIGNMENT.value)),
         ).correlate(Order)),
     )
-    active_installment = exists(select(Installment.id).where(
-        Installment.order_id == Order.id,
-        Installment.status != InstallmentStatus.CANCELLED.value,
-    ).correlate(Order))
-    unfinished_installment = exists(select(Installment.id).where(
-        Installment.order_id == Order.id,
-        Installment.status.notin_((InstallmentStatus.CANCELLED.value, InstallmentStatus.SETTLED.value,
-                                   InstallmentStatus.DELIVERED.value, InstallmentStatus.CLOSED.value)),
-    ).correlate(Order))
-    pending = or_(unfinished_installment, and_(Order.status == OrderStatus.INSTALLMENT.value, ~active_installment))
     return case(
-        *([(pending, None)] if not include_unfinished_installments else []),
+        *([(pending_installment_expression(), None)] if not include_unfinished_installments else []),
         (is_system_offsale, cast(offsale_date, Date)),
         (inconsistent_sale_account, None),
-        else_=recognized_sale_date_expression(),
+        else_=recognized_sale_date_expression(sale_date=sale_date),
     )

@@ -195,7 +195,7 @@ class TestGetAndListOrders:
         pending = matching_allocation_orders(seeded_db, select(Order).where(Order.id.in_([early.id, later.id])), "pending")
         assert {order.id for order in pending} == {early.id, later.id}
 
-    def test_pending_cutoff_skips_historical_profit_but_keeps_missing_sale_dates(self, seeded_db):
+    def test_pending_cutoff_skips_historical_profit_but_keeps_missing_sale_dates(self, seeded_db, monkeypatch):
         """待分润先排除历史订单，已分润仍能查到已确认的历史分配。"""
         from app.business.profit_allocation.ledger_status import LedgerAllocations, matching_allocation_orders
         from app.domain.options import OptionSet
@@ -221,15 +221,30 @@ class TestGetAndListOrders:
                                      amount=0, occurred_on=day, is_posted=True))
         seeded_db.flush()
         basis = LedgerAllocations()
+        # 检查实际从数据库取回的候选，避免历史单先参与排序再交给 Python 丢弃。
+        fetched = []
+        execute = seeded_db.execute
+
+        def record_candidates(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            if "order_no" in result.keys():
+                frozen = result.freeze()
+                fetched.extend(row.id for row in frozen())
+                return frozen()
+            return result
+
+        monkeypatch.setattr(seeded_db, "execute", record_candidates)
         pending = matching_allocation_orders(seeded_db, select(Order), "pending", basis=basis)
         assert {order.id for order in pending} == {boundary.id, undated.id}
+        assert sorted(fetched) == sorted([boundary.id, undated.id])
         assert set(basis.profits) == {boundary.id, undated.id}
         allocated = matching_allocation_orders(seeded_db, select(Order), "allocated")
         assert [order.id for order in allocated] == [early.id]
 
     @pytest.mark.parametrize("status", ["pending", "allocated"])
-    def test_allocation_pagination_loads_only_page_entities(self, seeded_db, status):
-        """批量分润筛选只加载当页订单实体，深分页的绑定参数数量不随订单数展开。"""
+    @pytest.mark.parametrize("sort_desc", [None, True, False])
+    def test_allocation_pagination_loads_only_page_entities(self, seeded_db, status, sort_desc):
+        """分润筛选不加载分配实体，深分页只回查当页订单编号，绑定参数数量不随订单数展开。"""
         from sqlalchemy import event, insert
         from app.domain.trade_models.order import Order
         from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -255,27 +270,59 @@ class TestGetAndListOrders:
                  "allocation_rate": 20} for oid in ids[1:]
             ])
         connection = seeded_db.connection()
-        loaded, widths = [], []
+        loaded, allocations, widths, page_ids = [], [], [], []
 
         def record_order(_session, obj):
             if isinstance(obj, Order):
                 loaded.append(obj.id)
+            elif isinstance(obj, OrderProfitAllocation):
+                allocations.append(obj.id)
 
-        def record_params(_connection, _cursor, statement, parameters, _context, _many):
+        def record_params(_connection, _cursor, statement, parameters, context, _many):
             if statement.lstrip().startswith("SELECT"):
                 widths.append(len(parameters))
+                columns = context.compiled.statement.column_descriptions
+                if len(columns) == 1 and columns[0]["expr"] is Order:
+                    for value in parameters.values():
+                        if isinstance(value, list):
+                            page_ids.extend(value)
 
         event.listen(seeded_db, "loaded_as_persistent", record_order)
         event.listen(connection, "before_cursor_execute", record_params)
         try:
-            page = list_orders(seeded_db, allocation_status=status, limit=5, offset=size - 5, include_summary=True)
+            page = list_orders(seeded_db, allocation_status=status, sort_desc=sort_desc, limit=5,
+                               offset=size - 5, include_summary=True)
         finally:
             event.remove(connection, "before_cursor_execute", record_params)
             event.remove(seeded_db, "loaded_as_persistent", record_order)
         assert page.total == page.summary["total_count"] == size
         assert [order.order_no for order in page.orders] == [f"HS{i:04d}" for i in range(5, 0, -1)]
         assert sorted(loaded) == sorted(order.id for order in page.orders)
+        assert not allocations
+        assert sorted(page_ids) == sorted(loaded)
         assert max(widths) < size
+
+    def test_allocation_page_uses_current_installment_before_cancelled_history(self, seeded_client, seeded_db, headers):
+        """台账分润筛选、汇总和列表优先使用有效分期，后补的取消历史不能覆盖当前合约。"""
+        from app.domain.trade_models.installment import Installment
+
+        order = _order(seeded_db)
+        order.status = "INSTALLMENT"
+        current = Installment(order_id=order.id, inst_no="FQ-CURRENT", contract_type="STOCK_SALE",
+                              periods=1, status="ACTIVE")
+        seeded_db.add(current)
+        seeded_db.flush()
+        seeded_db.add(Installment(order_id=order.id, inst_no="FQ-OLD", contract_type="STOCK_SALE",
+                                  periods=1, status="CANCELLED"))
+        seeded_db.flush()
+        params = {"allocation_status": "pending", "include_summary": True, "sort_desc": True}
+        assert seeded_client.get("/api/orders", headers=headers, params=params).json()["total"] == 0
+        current.status = "DELIVERED"
+        seeded_db.flush()
+        page = seeded_client.get("/api/orders", headers=headers, params=params).json()
+        assert page["total"] == page["summary"]["total_count"] == 1
+        row, = page["items"]
+        assert (row["id"], row["installment_status"], row["allocation_status"]) == (order.id, "DELIVERED", "pending")
 
     def test_ledger_filters_pending_and_confirmed_allocations(self, seeded_client, seeded_db, headers):
         from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -322,13 +369,26 @@ class TestGetAndListOrders:
             for kind, amount in (("BUY", "100"), ("SELL", "160.01")):
                 post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount),
                            occurred_on=day, actor="pytest", pool_id=1)
+            sale = seeded_db.scalar(select(OrderEvent).where(
+                OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL",
+            ))
+            sale.form_extra = {"historical_sale_at": f"{day}T{16 - i}:30:00"}
             if i % 2:
                 set_allocations(seeded_db, order.id, items=[
                     {"user_id": 1, "role": "OWNER", "allocation_rate": "20"},
                 ], actor="pytest")
         expected = orders[1::2] if status == "allocated" else orders[::2]
-        scoped = list_orders(seeded_db, user=_scoped_user(), allocation_status=status)
+        seeded_db.flush()
+        scoped = list_orders(seeded_db, user=_scoped_user(), allocation_status=status, sort_desc=True)
         assert scoped.total == 1 and scoped.orders == expected[:1]
+        # 历史售出时间与编号顺序相反，过滤后再切页。不限条数的导出沿用相同顺序。
+        for descending, ordered in ((True, expected), (False, expected[::-1])):
+            filters = {"allocation_status": status, "sort_desc": descending, "include_summary": True}
+            all_rows = list_orders(seeded_db, **filters, limit=None)
+            assert all_rows.orders == ordered
+            second = list_orders(seeded_db, **filters, limit=1, offset=1)
+            assert second.orders == ordered[1:]
+            assert second.total == second.summary["total_count"] == 2
 
         # 候选集和当前页的参数可能不同，仍须保证同一订单只汇总一次利润。
         calculated = []

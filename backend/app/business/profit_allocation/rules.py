@@ -51,6 +51,8 @@ def rules_for_orders(
     session: Session, orders: Iterable[Order | AllocationCandidate], *, sale_dates: dict[int, date] | None = None,
     profits: dict[int, Decimal] | None = None,
     available_rules: list[ProfitAllocationRule] | None = None,
+    entry_dates: dict[int, date] | None = None,
+    lock_snapshots: dict[int, dict] | None = None,
 ) -> dict[int, MatchedRule]:
     bound = {order.id: order.profit_rule_id for order in orders}
     if not bound:
@@ -59,12 +61,13 @@ def rules_for_orders(
     by_id = {rule.id: rule for rule in rules}
     if sale_dates is None:
         sale_dates = order_sale_dates(session, bound)
-    dates = rule_dates(session, sale_dates, profits)
-    locks = dict(session.execute(select(PayrollOrderLock.order_id, PayrollOrderLock.snapshot)
-                                 .where(order_id_in(PayrollOrderLock.order_id, bound))).all())
+    dates = rule_dates(session, sale_dates, profits, entry_dates=entry_dates)
+    if lock_snapshots is None:
+        lock_snapshots = dict(session.execute(select(PayrollOrderLock.order_id, PayrollOrderLock.snapshot)
+                                              .where(order_id_in(PayrollOrderLock.order_id, bound))).all())
     result = {}
     for oid, stored_id in bound.items():
-        snapshot = locks.get(oid)
+        snapshot = lock_snapshots.get(oid)
         # 已结算订单和缺售出事件的历史记录沿用原绑定；其他订单不能被旧出库绑定覆盖。
         if stored_id is not None and (snapshot or oid not in sale_dates):
             rule = by_id.get(stored_id)

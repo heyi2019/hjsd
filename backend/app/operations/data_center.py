@@ -4,21 +4,16 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.money import to_money, to_money_or_zero
+from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import AccountStatus
-from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order
-from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.finance.deposits.reads import deposit_held_total
 from app.business.orders.querying.query_summaries import order_status_counts
 from app.business.inventory.inventory import in_transit_cost_by_entry_date
 
 from .reports.monthly_pnl import period_pnl
-from ._shared import ZERO, _apply_order_scope, _validate_date_range, profit_report_filters
+from ._shared import _validate_date_range
 
 
 def data_center_summary(
@@ -47,26 +42,15 @@ def data_center_summary(
         status_counts.get(status, 0)
         for status in ("ACTIVE", "INSTALLMENT")
     )
-    # 售出成本包含尚未完成的分期，不能使用利润核算的订单范围。
-    sold_orders_stmt = _apply_order_scope(
-        select(Order.id, Account.status, Account.cost_amount)
-        .outerjoin(Account, Account.id == Order.account_id)
-        .where(*profit_report_filters(recognized_profit_date_expression(include_unfinished_installments=True), from_date, to_date)),
-        user,
-        session,
-    )
-    sold_orders = session.execute(sold_orders_stmt).all()
-    sold_cost = sum(
-        (to_money_or_zero(cost) for _, status, cost in sold_orders if status == AccountStatus.SOLD.value),
-        ZERO,
-    )
     in_transit_cost = in_transit_cost_by_entry_date(
         session,
         date_from=from_date,
         date_to=to_date,
         user=user,
     )
-    pnl = period_pnl(session, from_date=from_date, to_date=to_date, user=user)
+    pnl = period_pnl(
+        session, from_date=from_date, to_date=to_date, user=user, include_sold_cost=True,
+    )
     monthly_total = pnl.total
     account_sale_profit = monthly_total["sales_income"] - monthly_total["cost"]
     studio_other_income = to_money(monthly_total["studio_other_income"])
@@ -75,7 +59,7 @@ def data_center_summary(
     return {
         "order_count": order_count,
         "active_order_count": active_order_count,
-        "sold_cost": to_money(sold_cost),
+        "sold_cost": to_money(pnl.sold_cost),
         "in_transit_cost": to_money(in_transit_cost),
         "deposit_held": deposit_held_total(session, user=user),
         "studio_cost": studio_cost,

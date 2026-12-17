@@ -3,26 +3,28 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from itertools import groupby
+from itertools import groupby, starmap
+from operator import attrgetter
 from typing import Literal
 
-from sqlalchemy import Select, and_, cast, exists, null, select, true
+from sqlalchemy import ColumnElement, Select, and_, cast, null, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, array
 from sqlalchemy.orm import Session
 
+from app.domain.enums import InstallmentStatus
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.orders.order_amounts import ZERO, order_cashflow_profit_by_order
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_sale import order_sale_date_expression
+from app.shared.orders.order_sale import latest_posted_sale, order_sale_date_expression
 from app.shared.orders.profit_allocation import allocation_block_reason
 from app.shared.reminder_config import read_reminder_config
 from .rule_distribution import distribution_for_rule
 from .rules import list_rules, rules_for_orders
-from .terms import AllocationCandidate, MatchedRule, company_rate_for_order
+from .terms import AllocationCandidate, AllocationLine, MatchedRule, company_rate_for_order
 
 AllocationStatus = Literal["pending", "allocated"]
 _FETCH_SIZE = 512
@@ -64,12 +66,14 @@ def confirmed_allocation_ids(
     if basis is None:
         basis = LedgerAllocations()
     basis.load_basis(db, orders)
-    # 按订单连续读取，保留单内登记顺序（余数归末位），不同时持有全量分配实体。
-    stmt = select(OrderProfitAllocation).where(
-        order_id_in(OrderProfitAllocation.order_id, [order.id for order in orders])
-    ).order_by(OrderProfitAllocation.order_id, OrderProfitAllocation.id).execution_options(yield_per=_FETCH_SIZE)
+    # 只读计算字段，按订单连续分组。单内保持登记顺序，余数归最后配置的人员。
+    line = OrderProfitAllocation
+    stmt = select(*AllocationLine.columns()).where(
+        order_id_in(line.order_id, [order.id for order in orders]),
+    ).order_by(line.order_id, line.id).execution_options(yield_per=_FETCH_SIZE)
     confirmed = set()
-    for order_id, group in groupby(db.scalars(stmt), key=lambda row: row.order_id):
+    lines = starmap(AllocationLine, db.execute(stmt))
+    for order_id, group in groupby(lines, key=attrgetter("order_id")):
         rows = list(group)
         profit = basis.profits[order_id]
         rule = basis.rules.get(order_id)
@@ -83,23 +87,30 @@ def confirmed_allocation_ids(
 
 def matching_allocation_orders(
     session: Session, stmt: Select, status: AllocationStatus, *, basis: LedgerAllocations | None = None,
+    sale_date_column: ColumnElement[date] | None = None,
 ) -> list[AllocationCandidate]:
-    latest_contract_status = (
-        select(Installment.status).where(Installment.order_id == Order.id)
-        .order_by(Installment.id.desc()).limit(1).correlate(Order).scalar_subquery()
+    # uq_installments_active_order 保证每单至多一份未取消合约，关联不会重复计数。
+    narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT"))).outerjoin(
+        Installment, and_(Installment.order_id == Order.id, Installment.status != InstallmentStatus.CANCELLED.value),
     )
-    narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT")))
     if basis is None:
         basis = LedgerAllocations()
     if status == "pending":
         basis.profit_start = read_reminder_config(session)["profit_start_date"]
 
-    has_rows = exists(select(OrderProfitAllocation.id).where(OrderProfitAllocation.order_id == Order.id))
+    has_rows = Order.id.in_(select(OrderProfitAllocation.order_id))
     if status == "allocated":
         narrowed = narrowed.where(has_rows)
-    # 有起算日或筛选已分润时，批量读取有效售出日供过滤和规则匹配复用。
-    read_dates = basis.profit_start is not None or status == "allocated"
-    if read_dates:
+    # 先按最后一次有效售出过滤，再排序。起算日当天和缺售出记录的历史单仍须判定。
+    if basis.profit_start is not None:
+        if sale_date_column is None:
+            sale = latest_posted_sale(OrderEvent.occurred_on).lateral()
+            narrowed = narrowed.outerjoin(sale, true())
+            sale_date_column = sale.c.occurred_on
+        narrowed = narrowed.where(or_(sale_date_column.is_(None), sale_date_column >= basis.profit_start))
+    elif sale_date_column is None and status == "allocated":
+        sale_date_column = order_sale_date_expression()
+    if sale_date_column is not None:
         basis.sale_dates = {}
     # 工资结算只为已确认的分润写入锁。候选阶段只取快照是否完整，不把全部人员金额带回内存。
     # 缺少绑定或历史快照不完整时仍按原规则核算，不能仅凭一条锁记录确认分润。
@@ -110,15 +121,13 @@ def matching_allocation_orders(
     )
     candidates = narrowed.outerjoin(PayrollOrderLock, PayrollOrderLock.order_id == Order.id).with_only_columns(
         Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id,
-        latest_contract_status, order_sale_date_expression() if read_dates else null(),
+        Installment.status, sale_date_column if sale_date_column is not None else null(),
         has_rows if status == "pending" else true(), settled, maintain_column_froms=True,
     ).execution_options(yield_per=_FETCH_SIZE)
     eligible: list[AllocationCandidate] = []
     assigned: list[AllocationCandidate] = []
     locked: set[int] = set()
     for oid, number, kind, state, rule_id, contract, sale_date, assigned_row, is_settled in session.execute(candidates):
-        if basis.profit_start and sale_date and sale_date < basis.profit_start:
-            continue
         if allocation_block_reason(state, contract) is not None:
             continue
         if sale_date and basis.sale_dates is not None:

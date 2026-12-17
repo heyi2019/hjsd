@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
 
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
@@ -14,6 +13,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.shared.orders.order_access import get_order
+from app.shared.orders.order_noncash import NoncashTotals
 from app.business.inventory.profile import get_account
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
@@ -31,11 +31,10 @@ from .relations import DetailRelations, load_relations
 class ExecutionPreloaded:
     relations: DetailRelations
     context: DetailEventContext
-    profit_flows: dict[int, tuple[Decimal, Decimal]]
+    noncash: dict[int, NoncashTotals]
     accounts: dict[int, AccountOut]
     audits: dict[int, list[AuditLog]]
     names: dict[int, str]
-    recovery_income: dict[int, Decimal]
 
 
 def load_order_execution_detail(
@@ -123,8 +122,7 @@ def assemble_order_execution_detail(
             order_cashflows={order.id: context.order_cashflows.get(order.id, [])},
             order_rebates=visible_rebates,
             deposit_loss_flow_nos=context.deposit_loss_flow_nos,
-            profit_flows_by_order=preloaded.profit_flows if preloaded is not None else None,
-            recovery_income_by_order=preloaded.recovery_income if preloaded is not None else None,
+            noncash_by_order=preloaded.noncash if preloaded is not None else None,
         ),
         orders=outputs,
         detail_view=build_detail_view(

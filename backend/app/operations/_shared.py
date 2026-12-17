@@ -12,10 +12,11 @@ from typing import Any
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from sqlalchemy import Select
+from sqlalchemy import ColumnElement, Select, select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import cashflow_buckets_by_order
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 
 ZERO = Decimal("0")
 REPORT_NAMES = frozenset(
@@ -50,6 +51,22 @@ def profit_report_filters(sale_date, from_date: date | None, to_date: date | Non
     if to_date is not None:
         filters.append(sale_date <= to_date)
     return filters
+
+
+def scoped_order_dates(session: Session, stmt: Select[Any], user: CurrentUser | None):
+    """权限内的订单日期只求值一次，避免 PostgreSQL 内联后为每个日期条件重新查事件。"""
+    return _apply_order_scope(stmt, user, session).cte("period_orders").prefix_with("MATERIALIZED")
+
+
+def period_order_query(
+    session: Session, stmt: Select[Any], *, from_date: date | None, to_date: date | None,
+    user: CurrentUser | None, sale_date: ColumnElement[date] | None = None,
+) -> Select[Any]:
+    """默认按利润核算日筛选，分润和售出成本传入各自的日期口径。"""
+    if sale_date is None:
+        sale_date = recognized_profit_date_expression()
+    orders = scoped_order_dates(session, stmt.add_columns(sale_date.label("sale_date")), user)
+    return select(orders).where(*profit_report_filters(orders.c.sale_date, from_date, to_date))
 
 
 def cashflow_totals_by_order(

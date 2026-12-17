@@ -99,6 +99,8 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     )
     rows = session.execute(stmt).all()
     items = []
+    zero = Decimal("0.00")
+    available = held = overlap = adjustment = transfer_in = transfer_out = income = expense = zero
     for row in rows:
         if row.id is None:
             continue
@@ -109,18 +111,17 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
             "is_default": row.is_default,
             "note": row.note,
         })
-    zero = Decimal("0.00")
-    available = sum((item["available"] for item in items), zero)
-    held = sum((item["deposit_held"] for item in items), zero)
-    # 关联在库订单的在押余额已经包含在 OUT − IN 中。
-    overlap = sum((row.held_in_stock or zero for row in rows), zero)
+        available += items[-1]["available"]
+        held += items[-1]["deposit_held"]
+        # 在库订单的在押余额已经包含在 OUT − IN 中。
+        overlap += row.held_in_stock or zero
+        adjustment += row.period_adjustment
+        transfer_in += row.transfer_period_income
+        transfer_out += row.transfer_period_expense
+        income += row.period_income - row.transfer_period_income
+        expense += row.period_expense - row.transfer_period_expense
     cost = to_money(rows[0].in_transit_cost)
     installment_occupied = to_money(rows[0].installment_occupied)
-    adjustment = sum((row.period_adjustment or zero for row in rows), zero)
-    transfer_in = sum((row.transfer_period_income or zero for row in rows), zero)
-    transfer_out = sum((row.transfer_period_expense or zero for row in rows), zero)
-    income = sum((row.period_income or zero for row in rows), zero) - transfer_in
-    expense = sum((row.period_expense or zero for row in rows), zero) - transfer_out
     return {
         "period": {
             "end": end,

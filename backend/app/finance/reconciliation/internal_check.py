@@ -19,16 +19,19 @@ from app.shared.orders.order_amounts import business_cashflow_filter
 def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     today = date.today()
     start, end = business_period(today, period_start_day(session))
-    ids = select(Pool.id)
     visible = visible_pool_ids(user)
-    if visible is not None:
-        ids = ids.where(Pool.id.in_(visible))
-    ids = select(ids.cte().c.id)
-    totals = account_totals_query(ids, as_of=today, period_start=start).subquery()
+    totals = account_totals_query(visible, as_of=today, period_start=start).subquery()
     transfer = Cashflow.source_type == CashflowSourceType.TRANSFER.value
     valid = (Cashflow.deleted_at.is_(None), business_cashflow_filter())
     # 核对另一侧时允许跨权限范围，仅输出可见侧的异常流水号。
-    pairs = select(Cashflow.source_id).where(*valid, transfer).group_by(Cashflow.source_id).having(
+    sources = select(Cashflow.source_id).where(
+        *valid, transfer, Cashflow.occurred_on.between(start, today), Cashflow.source_id.is_not(None),
+    )
+    if visible is not None:
+        sources = sources.where(Cashflow.pool_id.in_(visible))
+    pairs = select(Cashflow.source_id).where(
+        *valid, transfer, Cashflow.source_id.in_(sources),
+    ).group_by(Cashflow.source_id).having(
         func.count() == 2, func.count(Cashflow.pool_id.distinct()) == 2,
         func.count(Cashflow.direction.distinct()) == 2,
         func.min(Cashflow.amount) == func.max(Cashflow.amount),
@@ -47,8 +50,11 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
         func.sum(Cashflow.amount).filter(current, transfer, ~incoming).label("sent"),
         func.array_agg(Cashflow.flow_no).filter(current, transfer, pairs.c.source_id.is_(None)).label("invalid"),
     ).outerjoin(pairs, pairs.c.source_id == Cashflow.source_id).where(
-        *valid, Cashflow.pool_id.in_(ids), Cashflow.occurred_on <= today,
-    ).group_by(Cashflow.pool_id).subquery()
+        *valid, Cashflow.occurred_on <= today,
+    )
+    if visible is not None:
+        ledger = ledger.where(Cashflow.pool_id.in_(visible))
+    ledger = ledger.group_by(Cashflow.pool_id).subquery()
     query = select(
         Pool.id, Pool.name, ledger, totals.c.opening_adjustment, totals.c.period_adjustment,
         (totals.c.income - totals.c.expense + totals.c.adjustment).label("balance"),

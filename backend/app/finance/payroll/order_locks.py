@@ -3,32 +3,47 @@ from collections import defaultdict
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.business.profit_allocation.rule_distribution import distribution_for_rule
 from app.business.profit_allocation.rules import rules_for_orders
-from app.business.profit_allocation.terms import company_rate_for_order
+from app.business.profit_allocation.terms import AllocationLine, company_rate_for_order
 from app.core.errors import Validation
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.order_sale import order_sale_dates
 
 
 def lock_orders(session: Session, order_ids: list[int], *, month, actor: str) -> None:
     if not order_ids:
         return
-    orders = list(session.scalars(select(Order).where(Order.id.in_(order_ids)).order_by(Order.id).with_for_update()))
-    existing = {row.order_id for row in session.scalars(select(PayrollOrderLock).where(PayrollOrderLock.order_id.in_(order_ids)))}
-    profits = order_cashflow_profit_by_order(session, order_ids=order_ids)
-    rules = rules_for_orders(session, orders, sale_dates=order_sale_dates(session, order_ids), profits=profits)
+    # 按固定顺序取得订单行锁，再单独读取工资锁，才能看到等待期间其他发薪事务提交的快照。
+    orders = session.scalars(
+        select(Order).options(load_only(Order.id, Order.profit_rule_id))
+        .where(order_id_in(Order.id, order_ids)).order_by(Order.id).with_for_update()
+    ).all()
+    existing = set(session.scalars(select(PayrollOrderLock.order_id).where(
+        order_id_in(PayrollOrderLock.order_id, order_ids),
+    )))
+    orders = [order for order in orders if order.id not in existing]
+    if not orders:
+        return
+    ids = [order.id for order in orders]
+    profits = order_cashflow_profit_by_order(session, order_ids=ids)
+    rules = rules_for_orders(
+        session, orders, sale_dates=order_sale_dates(session, ids), profits=profits, lock_snapshots={},
+    )
     rows_by_order = defaultdict(list)
-    for row in session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id.in_(order_ids)).order_by(OrderProfitAllocation.id)):
+    lines = select(*AllocationLine.columns()).where(
+        order_id_in(OrderProfitAllocation.order_id, ids),
+    ).order_by(OrderProfitAllocation.id)
+    for values in session.execute(lines):
+        row = AllocationLine(*values)
         rows_by_order[row.order_id].append(row)
     for order in orders:
-        if order.id in existing:
-            continue
         rows = rows_by_order[order.id]
         profit = profits.get(order.id, Decimal("0.00"))
         rule = rules.get(order.id)

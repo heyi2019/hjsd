@@ -18,10 +18,10 @@ def latest_sale_event(order_type: str, events: Iterable[Any]):
     return max(sales, key=lambda event: (event.occurred_on, event.id), default=None)
 
 
-def order_sale_date_expression():
-    """库存订单按最后登记的售出取日期。"""
+def latest_posted_sale(*columns):
+    """取同一笔有效售出的指定字段。回库再售按登记顺序，其他订单按售出日期。"""
     return (
-        select(OrderEvent.occurred_on)
+        select(*columns)
         .where(
             OrderEvent.order_id == Order.id,
             OrderEvent.event_type == EventType.SELL.value,
@@ -34,15 +34,18 @@ def order_sale_date_expression():
         )
         .limit(1)
         .correlate(Order)
-        .scalar_subquery()
     )
 
 
-def recognized_sale_date_expression():
+def order_sale_date_expression():
+    return latest_posted_sale(OrderEvent.occurred_on).scalar_subquery()
+
+
+def recognized_sale_date_expression(*, sale_date=None):
     """分润等售出口径使用有效售出日期，回库后原日期仅用于历史记录。"""
     return case((
         Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value)),
-        order_sale_date_expression(),
+        order_sale_date_expression() if sale_date is None else sale_date,
     ))
 
 

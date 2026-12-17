@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 from typing import NamedTuple
@@ -28,6 +29,25 @@ class AllocationCandidate(NamedTuple):
     profit_rule_id: int | None
 
 
+class AllocationLine(NamedTuple):
+    """台账和分润对账统一使用的只读分配行。"""
+    id: int
+    order_id: int
+    user_id: int | None
+    role: str
+    allocation_type: str | None
+    allocation_rate: Decimal
+    allocation_amount: Decimal
+
+    @classmethod
+    def columns(cls):
+        """查询列始终按只读行的字段顺序排列。"""
+        return tuple(getattr(OrderProfitAllocation, name) for name in cls._fields)
+
+
+AllocationRow = OrderProfitAllocation | AllocationLine
+
+
 @dataclass(frozen=True)
 class MatchedRule:
     """订单匹配结果。工资快照只属于本单，不写入共享的规则对象。"""
@@ -45,7 +65,7 @@ def validate_amount_directions(amounts: list[Decimal], profit: Decimal) -> None:
 
 
 def company_rate_for_order(
-    order_profit: Decimal, *, rule: MatchedRule | None, allocations: list[OrderProfitAllocation],
+    order_profit: Decimal, *, rule: MatchedRule | None, allocations: Sequence[AllocationRow],
 ) -> Decimal | None:
     """规则 1 使用该订单的公司比例，规则 2 使用公司设置。"""
     if rule is None:

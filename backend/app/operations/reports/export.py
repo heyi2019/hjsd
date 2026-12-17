@@ -51,7 +51,7 @@ def report_for_export(
         )
         groups = commission["order_groups"]
         if sort_desc is not None:
-            groups = sorted(groups, key=lambda row: (str(row["outbound_date"] or row["inventory_date"] or ""), row["order_id"]), reverse=sort_desc)
+            groups.sort(key=lambda row: (str(row["outbound_date"] or row["inventory_date"] or ""), row["order_id"]), reverse=sort_desc)
         return {
             "items": [
                 ({**detail, "allocation_status": "未配置", "profit_base": "未配置", "rate": None}

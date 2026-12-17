@@ -22,7 +22,6 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
@@ -39,7 +38,7 @@ from app.domain.enums import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_noncash import noncash_profit_flow_rows
+from app.shared.orders.order_noncash import noncash_totals_by_order
 
 ZERO = Decimal("0.00")
 
@@ -131,8 +130,8 @@ def event_totals(
 
 
 def _resolved_ids(order_ids: Iterable[int] | None) -> list[int] | None:
-    if order_ids is None:
-        return None
+    if order_ids is None or isinstance(order_ids, list):
+        return order_ids
     return list(order_ids)
 
 
@@ -145,15 +144,8 @@ def order_profit_flow_by_order(
 ) -> dict[int, tuple[Decimal, Decimal]]:
     """按订单汇总非现金收入和支出：`{order_id: (收入, 支出)}`。"""
     ids = _resolved_ids(order_ids)
-    if ids is not None and not ids:
-        return {}
-    totals: dict[int, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])
-    for order_id, _on, income, expense, _account_cost in noncash_profit_flow_rows(
-        session, order_ids=ids, from_date=from_date, to_date=to_date
-    ):
-        totals[order_id][0] += income
-        totals[order_id][1] += expense
-    return {key: (value[0], value[1]) for key, value in totals.items()}
+    totals = noncash_totals_by_order(session, order_ids=ids, from_date=from_date, to_date=to_date)
+    return {key: (value.income, value.recovery_cost) for key, value in totals.items()}
 
 
 def cashflow_buckets_by_order(
@@ -202,18 +194,17 @@ def cashflow_buckets_by_order(
         stmt = stmt.where(Cashflow.occurred_on >= from_date)
     if to_date is not None:
         stmt = stmt.where(Cashflow.occurred_on <= to_date)
-    buckets: dict[int, list[Decimal]] = {
-        int(order_id): [to_money_or_zero(income), to_money_or_zero(expense), to_money_or_zero(cost)]
-        for order_id, income, expense, cost in session.execute(stmt).all()
+    # Amount 已将聚合列转换为两位 Decimal。直接保留最终元组，仅更新存在非现金收支的订单。
+    buckets = {
+        order_id: (income, expense, cost)
+        for order_id, income, expense, cost in session.execute(stmt)
     }
-    for order_id, _on, noncash_income, noncash_expense, noncash_account_cost in noncash_profit_flow_rows(
-        session, order_ids=ids, from_date=from_date, to_date=to_date
-    ):
-        row = buckets.setdefault(order_id, [ZERO, ZERO, ZERO])
-        row[0] += noncash_income
-        row[1] += noncash_expense
-        row[2] += noncash_account_cost
-    return {key: tuple(value) for key, value in buckets.items()}
+    for order_id, (noncash_income, recovery_cost) in order_profit_flow_by_order(
+        session, order_ids=ids, from_date=from_date, to_date=to_date,
+    ).items():
+        income, expense, cost = buckets.get(order_id, (ZERO, ZERO, ZERO))
+        buckets[order_id] = income + noncash_income, expense + recovery_cost, cost + recovery_cost
+    return buckets
 
 
 def order_cashflow_profit_by_order(
@@ -227,15 +218,12 @@ def order_cashflow_profit_by_order(
     支出 = 资金流水 OUT + 分期回收的非现金库存成本。
     与 :func:`order_cashflow_profit` 使用同一口径，避免订单列表逐行回查或复制利润公式。
     """
-    ids = _resolved_ids(order_ids)
-    if ids is not None and not ids:
-        return {}
     # 与报表取数共用唯一聚合原语，从同一个 bucket 投影净额（PROFIT-02 铁律）。
     # 本函数不按日期过滤（历史契约），故不传 from_date/to_date。
     return {
         order_id: to_money(income - expense)
         for order_id, (income, expense, _account_cost) in cashflow_buckets_by_order(
-            session, order_ids=ids
+            session, order_ids=order_ids
         ).items()
     }
 

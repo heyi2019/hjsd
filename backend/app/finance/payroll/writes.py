@@ -1,6 +1,6 @@
 """工资明细、结算和发放写入。"""
 from decimal import Decimal, localcontext
-from datetime import date, timedelta
+from datetime import date
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
@@ -21,7 +21,8 @@ from app.shared.orders.order_sale import recognized_sale_date_expression
 from .order_locks import lock_orders
 from .calculation import PAYROLL_START_DATE
 from .reading import period_commissions
-from .periods import payroll_period, period_bounds
+from .periods import earlier_period_starts, period_bounds
+from .commission_orders import shares_by_period
 
 
 def _lock_employee_period(db: Session, user_id: int, period: str, *, allow_locked_payment: bool = False) -> None:
@@ -124,13 +125,26 @@ def _lock_month_orders(db: Session, start: date, end: date) -> None:
 
 
 def _assert_earlier_statements_settled(db: Session, user_id: int, start: date) -> None:
-    current = payroll_period(db, PAYROLL_START_DATE)[0]
-    while current < start:
-        view = period_commissions(db, current.isoformat())
-        row = next((item for item in view["items"] if item["user_id"] == user_id), None)
-        if (row and not row["locked_at"]) or view["unidentified_pending_orders"]:
+    starts = earlier_period_starts(db, start)
+    if not starts:
+        return
+    statement = PayrollStatement
+    previous = {month: (locked_at, carry) for month, locked_at, carry in db.execute(
+        select(statement.month, statement.locked_at, statement.snapshot["next_carry"].as_string())
+        .where(statement.user_id == user_id, statement.month.in_(starts))
+    )}
+    periods = shares_by_period(db, starts, start)
+    carry_due = False
+    for current in starts:
+        shares = periods[current]
+        locked_at, carry = previous.get(current, (None, None))
+        # 零分润也需确认结算。未明确归属的订单仍阻断全员发薪。
+        has_salary = (current in previous or carry_due or user_id in shares.amounts
+                      or user_id in shares.pending)
+        if (has_salary and not locked_at) or shares.unidentified:
             raise Validation(f"存在未结算的往期工资（{current:%Y-%m}），请先处理")
-        current = payroll_period(db, current)[1] + timedelta(days=1)
+        if locked_at:
+            carry_due = Decimal(carry or "0") > 0
 
 
 def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: date,

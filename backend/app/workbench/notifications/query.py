@@ -104,16 +104,17 @@ def _latest_phases(session: Session, base):
         elif config[f"{group}_latest_pinned"]:
             ordinary_pins.extend(kind for kind in types if kind != PROFIT_PENDING)
 
-    pending_pin = false()
+    pending_pin = None
     if config["profit_pending_latest_visible"] and config["profit_pending_latest_pinned"]:
         reminders = base.where(Notification.notification_type == PROFIT_PENDING, Notification.entity_type == "order")
         candidates = select(Order).where(Order.order_no.in_(reminders.with_only_columns(Notification.entity_id)))
         pending = matching_allocation_orders(session, candidates, "pending")
         # 再售可能给同一人创建多条提醒，同一订单只把最新的一条作为待办置顶。
-        latest_ids = reminders.where(Notification.entity_id.in_([order.order_no for order in pending])).with_only_columns(
-            func.max(Notification.id)
-        ).group_by(Notification.entity_id).correlate(None)
-        pending_pin = Notification.id.in_(latest_ids)
+        if pending:
+            latest_ids = reminders.where(Notification.entity_id.in_([order.order_no for order in pending])).with_only_columns(
+                func.max(Notification.id)
+            ).group_by(Notification.entity_id).correlate(None)
+            pending_pin = Notification.id.in_(latest_ids)
 
     allocated = and_(Notification.notification_type == PROFIT_ALLOCATED, Notification.title != "订单分润已修改")
     modified = and_(Notification.notification_type == PROFIT_ALLOCATED, Notification.title == "订单分润已修改")
@@ -124,8 +125,12 @@ def _latest_phases(session: Session, base):
     pinned = or_(Notification.notification_type.in_(ordinary_pins),
                  allocated if config["profit_allocated_latest_pinned"] else false(),
                  modified if config["profit_modified_latest_pinned"] else false())
-    return base, {"pending": pending_pin, "pinned": and_(unread, pinned),
-                  "unread": and_(unread, ~pending_pin, ~pinned)}
+    has_pins = ordinary_pins or config["profit_allocated_latest_pinned"] or config["profit_modified_latest_pinned"]
+    ordinary = and_(unread, ~pinned)
+    if pending_pin is not None:
+        ordinary = and_(ordinary, ~pending_pin)
+    return base, {"pending": pending_pin, "pinned": and_(unread, pinned) if has_pins else None,
+                  "unread": ordinary}
 
 
 def inbox_page(session: Session, *, recipient_user_id: int, category: str, cursor: str | None, limit: int, user: CurrentUser | None = None) -> tuple[list[NotificationOut], str | None]:
@@ -157,6 +162,8 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
                   "read": Notification.read_at <= snapshot}
     rows = []
     for current in list(phases)[list(phases).index(phase):]:
+        if phases[current] is None:
+            continue
         stmt = base.where(phases[current])
         if before_time is not None and current == phase:
             stmt = stmt.where(or_(Notification.created_at < before_time, and_(Notification.created_at == before_time, Notification.id < before_id)))

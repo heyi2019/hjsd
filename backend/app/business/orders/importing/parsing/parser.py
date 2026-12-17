@@ -35,7 +35,7 @@ REFERENCE_HEADER = "参考示例（只读）"
 _OPTION_HEADER = re.compile(r"__import_options_([1-9]\d*)__$")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ImportRow:
     sheet: str
     row: int
@@ -89,7 +89,7 @@ def _rows(items: Iterable[tuple[int, Sequence[str]]], headers: tuple[str, ...], 
             raise Validation("数据包含没有表头的列", details={"sheet": sheet, "row": row_number})
         if len(rows) >= MAX_ROWS:
             raise Validation("导入文件行数过多", details={"sheet": sheet, "limit": MAX_ROWS})
-        padded = (*values[:len(headers)], *("" for _ in range(max(0, len(headers) - len(values)))))
+        padded = tuple(values[:len(headers)]) + ("",) * (len(headers) - len(values))
         rows.append(ImportRow(sheet, row_number, padded))
     return tuple(rows)
 
@@ -136,6 +136,15 @@ def _csv_table(content: bytes) -> dict[str, ImportTable]:
         raise Validation("CSV 格式无效，请使用 UTF-8 编码") from exc
 
 
+def _sheet_rows(sheet, header_row: int):
+    for index, cells in enumerate(sheet.iter_rows(), 1):
+        if index > MAX_ROWS + header_row or len(cells) > MAX_COLUMNS:
+            raise Validation("导入工作表行数或列数过多", details={"sheet": sheet.title})
+        if any(cell.data_type == "f" for cell in cells):
+            raise Validation("导入文件不能包含公式，请先粘贴为值", details={"sheet": sheet.title, "row": index})
+        yield index, tuple(_xlsx_cell_text(cell) for cell in cells)
+
+
 def _xlsx_tables(content: bytes) -> dict[str, ImportTable]:
     try:
         with ZipFile(BytesIO(content)) as archive:
@@ -156,27 +165,23 @@ def _xlsx_tables(content: bytes) -> dict[str, ImportTable]:
                 raise Validation("导入工作表行数或列数过多", details={"sheet": sheet.title})
             # 旧工作簿的范围可能小于实际数据区，逐行读取并继续校验行列上限。
             sheet.reset_dimensions()
-            table_rows = []
-            for index, cells in enumerate(sheet.iter_rows(), 1):
-                if index > MAX_ROWS + header_row or len(cells) > MAX_COLUMNS:
-                    raise Validation("导入工作表行数或列数过多", details={"sheet": sheet.title})
-                if any(cell.data_type == "f" for cell in cells):
-                    raise Validation("导入文件不能包含公式，请先粘贴为值", details={"sheet": sheet.title, "row": index})
-                table_rows.append((index, tuple(_xlsx_cell_text(cell) for cell in cells)))
-            if len(table_rows) < header_row:
+            data = _sheet_rows(sheet, header_row)
+            header = next((values for index, values in data if index == header_row), None)
+            if header is None:
                 raise Validation("导入工作表缺少表头", details={"sheet": sheet.title})
-            # 单工作表模板把下拉选项放在隐藏辅助列；这些值不是订单数据。
+            # 读取表头后直接消费数据行，不保留含隐藏辅助列的整表副本。
             if key == "main":
-                option_columns = _option_columns(workbook, sheet, table_rows[header_row - 1][1])
-                if table_rows[header_row - 1][1][:1] == (REFERENCE_HEADER,):
+                option_columns = _option_columns(workbook, sheet, header)
+                if header[:1] == (REFERENCE_HEADER,):
                     option_columns.add(0)
                 if option_columns:
-                    table_rows = [
-                        (number, tuple(value for index, value in enumerate(values) if index not in option_columns))
-                        for number, values in table_rows
-                    ]
-            headers = _headers(table_rows[header_row - 1][1], sheet.title)
-            rows = _rows(table_rows[header_row:], headers, sheet.title)
+                    header = tuple(value for i, value in enumerate(header) if i not in option_columns)
+                    data = (
+                        (number, tuple(value for i, value in enumerate(values) if i not in option_columns))
+                        for number, values in data
+                    )
+            headers = _headers(header, sheet.title)
+            rows = _rows(data, headers, sheet.title)
             previous = result.get(key)
             if previous is not None:
                 if previous.headers != headers:

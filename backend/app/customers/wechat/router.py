@@ -62,7 +62,11 @@ def list_messages(
     where = WechatMessage.conversation_id == item.id
     total = db.scalar(select(func.count()).select_from(WechatMessage).where(where)) or 0
     ordering = (WechatMessage.sent_at.desc(), WechatMessage.id.desc()) if order == 'desc' else (WechatMessage.sent_at.asc(), WechatMessage.id.asc())
-    rows = db.scalars(select(WechatMessage).where(where).order_by(*ordering).limit(limit).offset(offset)).all()
+    page = select(WechatMessage.id).where(where).order_by(*ordering).limit(limit).offset(offset)
+    rows = db.execute(select(
+        WechatMessage.id, WechatMessage.source_id, WechatMessage.sent_at, WechatMessage.sender,
+        WechatMessage.kind, WechatMessage.content,
+    ).where(WechatMessage.id.in_(page)).order_by(*ordering))
     record_audit(db, action=AuditAction.WECHAT_READ, entity_type="wechat_conversation", entity_id=item.id, actor=user.username, after={"limit": limit, "offset": offset, "order": order})
     return {"items": [{"id": r.id, "source_id": r.source_id, "sent_at": r.sent_at, "sender": r.sender, "kind": r.kind, "content": r.content} for r in rows], "total": total, "limit": limit, "offset": offset}
 

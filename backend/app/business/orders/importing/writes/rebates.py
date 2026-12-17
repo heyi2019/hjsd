@@ -5,7 +5,7 @@ import json
 from collections import defaultdict
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.business.collaboration import create_rebate, update_rebate
@@ -60,15 +60,17 @@ def import_rebates(
         select(RebateRecord, active_rebate_filter()).where(RebateRecord.rebate_no.in_(rebate_numbers))
     ).all()} if rebate_numbers else {}
     existing_flows: dict[tuple[int, str], list[Cashflow]] = defaultdict(list)
+    event_times = {}
     if existing_rebates:
-        for order_id, rebate_no, flow in session.execute(
-            select(OrderEvent.order_id, OrderEvent.source_id, Cashflow)
+        for order_id, rebate_no, flow, event_time in session.execute(
+            select(OrderEvent.order_id, OrderEvent.source_id, Cashflow, func.coalesce(OrderEvent.posted_at, OrderEvent.created_at))
             .join(Cashflow, OrderEvent.event_no == Cashflow.source_id)
             .where(OrderEvent.order_id.in_([order.id for order in orders.values()]),
                    OrderEvent.source_type == "REBATE", OrderEvent.source_id.in_(existing_rebates),
                    Cashflow.source_type == "ORDER_EVENT")
         ):
             existing_flows[(order_id, rebate_no)].append(flow)
+            event_times[(order_id, rebate_no)] = event_time
     seen: set[str] = set()
     pools_by_code: dict[str, Pool | None] = {}
     operators_by_name: dict[str, list[int] | None] = {}
@@ -128,9 +130,9 @@ def import_rebates(
                 if status != "REVERSED" or existing.amount != amount or existing.collected_on != collected or (note is not None and note != existing.note):
                     raise Validation("已撤销返点与文件内容不一致，不能恢复或修改", details={"sheet": sheet, "row": row_number})
                 if collected_at is not None:
-                    event = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id,
-                        OrderEvent.source_type == "REBATE", OrderEvent.source_id == existing.rebate_no))
-                    event_at = (event.posted_at or event.created_at).replace(year=collected.year, month=collected.month, day=collected.day) if event else None
+                    event_at = event_times[(order.id, number)].replace(
+                        year=collected.year, month=collected.month, day=collected.day,
+                    )
                     if event_at != collected_at:
                         raise Validation("已撤销返点时间与文件内容不一致", details={"sheet": sheet, "row": row_number})
                 updated += 1

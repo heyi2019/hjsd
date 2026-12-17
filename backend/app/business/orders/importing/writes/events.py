@@ -49,6 +49,14 @@ def import_events(
     orders = {order.order_no: order for order in session.scalars(select(Order).where(
         Order.order_no.in_(order_numbers)
     ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)).all()}
+    references = {
+        value for _, _, row in rows
+        for key in ("事件号", "退款关联事件号", "冲销来源事件号", "关联上架事件号")
+        if (value := row.get(key, "").strip().upper())
+    }
+    events = {event.event_no: event for event in session.scalars(
+        select(OrderEvent).where(OrderEvent.event_no.in_(references))
+    )} if references else {}
     pools_by_code: dict[str, Pool | None] = {}
     operators_by_name: dict[str, list[int] | None] = {}
     seen: set[str] = set()
@@ -122,15 +130,15 @@ def import_events(
                 if current_offset and legacy_offset and current_offset != legacy_offset:
                     raise Validation("退款关联事件号与旧版来源事件号不一致", details=details)
                 offset_no = current_offset or legacy_offset
-                offset = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_no == offset_no))
-                if offset is None:
+                offset = events.get(offset_no)
+                if offset is None or offset.order_id != order.id:
                     raise Validation("退款关联事件不存在，请先导入原事件", details=details)
                 if (zero_cancel or finalized) and offset.event_type != "SELL":
                     raise Validation("售出取消必须关联售出事件", details=details)
         parent_no = row.get("关联上架事件号", "").strip().upper()
         if parent_no:
-            parent = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_no == parent_no))
-            if parent is None or (parent.form_extra or {}).get("operation_type") != "CONSIGNMENT":
+            parent = events.get(parent_no)
+            if parent is None or parent.order_id != order.id or (parent.form_extra or {}).get("operation_type") != "CONSIGNMENT":
                 raise Validation("关联上架事件不存在或不属于本订单", details=details)
             extra["consignment_event_id"] = parent.id
         elif extra.get("consignment_event_id") is not None:
@@ -149,7 +157,7 @@ def import_events(
                 raise Validation("交付事件的操作人资料不能安全恢复，请核对来源", details=details)
         note = row.get("备注", "").strip() or None
         reason = row.get("原因", "").strip() or None
-        existing = session.scalar(select(OrderEvent).where(OrderEvent.event_no == event_no))
+        existing = events.get(event_no)
         expected_extra = {**extra}
         if operation_type is not None:
             expected_extra["operation_type"] = operation_type
@@ -212,5 +220,6 @@ def import_events(
             added, _ = post_event(session, order.id, event_type="OPERATE", operation_type=operation_type, **kwargs)
         if added.event_no != event_no:
             raise Validation("事件号与当前订单编号顺序不一致", details=details)
+        events[event_no] = added
         created += 1
     return created, matched, deferred

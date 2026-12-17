@@ -4,7 +4,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Integer, any_, bindparam, cast, delete, func, select, union_all, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, PermissionDenied, Validation
@@ -37,18 +38,19 @@ def _restore_value(column, value):
 
 def _check_external_references(session: Session, created: dict[str, list[int]]) -> None:
     """数据库外键即使配置为 SET NULL 或 CASCADE，也不能悄悄改动批次外数据。"""
+    batches = {name: any_(cast(ids, ARRAY(Integer))) for name, ids in created.items() if ids}
+    checks = []
     for table in Base.metadata.tables.values():
         for foreign_key in table.foreign_keys:
             target = foreign_key.column.table.name
-            ids = created.get(target, [])
-            if not ids or foreign_key.column.name != "id":
+            if target not in batches or foreign_key.column.name != "id":
                 continue
-            query = select(1).select_from(table).where(foreign_key.parent.in_(ids))
-            own_ids = created.get(table.name, [])
-            if own_ids:
-                query = query.where(table.c.id.not_in(own_ids))
-            if session.execute(query.limit(1)).first():
-                raise Validation("导入后已有其他业务关联，不能直接撤回")
+            query = select(1).select_from(table).where(foreign_key.parent == batches[target])
+            if table.name in batches:
+                query = query.where(~(table.c.id == batches[table.name]))
+            checks.append(query)
+    if checks and session.execute(union_all(*checks).limit(1)).first():
+        raise Validation("导入后已有其他业务关联，不能直接撤回")
 
 
 def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
@@ -116,10 +118,15 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
                 raise Validation("导入后已上传关联附件，不能直接撤回")
         for name, rows in changed.items():
             table = SNAPSHOT_TABLES[name]
+            groups = {}
             for row_id, values in rows.items():
-                session.execute(update(table).where(table.c.id == int(row_id)).values(
-                    **{key: _restore_value(table.c[key], value) for key, value in values.items()}
-                ))
+                params = {key: _restore_value(table.c[key], value) for key, value in values.items()}
+                groups.setdefault(tuple(sorted(values)), []).append({"restore_id": int(row_id), **params})
+            for keys, batch in groups.items():
+                stmt = update(table).where(table.c.id == bindparam("restore_id")).values(
+                    {key: bindparam(key) for key in keys}
+                )
+                session.execute(stmt, batch)
         _check_external_references(session, created)
         for table in reversed(Base.metadata.sorted_tables):
             ids = created.get(table.name, [])

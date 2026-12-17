@@ -27,7 +27,6 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
     if (all_time and (from_date is not None or to_date is not None)) or (from_date is None) != (to_date is None) or (from_date is not None and to_date is not None and from_date > to_date):
         raise Validation("请选择有效的开始和结束日期")
     period_from, period_to = (None, None) if all_time else (from_date, to_date) if from_date is not None else business_period(today, period_start_day(session))
-    reminders = read_reminder_config(session)
     can_orders = user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ))
     can_reports = user.has(PERM_REPORT_READ)
 
@@ -37,6 +36,7 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
     inventory = None
     installments = None
     if can_orders:
+        reminders = read_reminder_config(session)
         total_orders, personal_orders = workbench_order_counts(
             session,
             trade_date_from=period_from,

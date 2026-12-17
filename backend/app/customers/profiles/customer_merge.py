@@ -154,10 +154,13 @@ def merge_customers(
     if conversation_ids:
         session.scalars(select(WechatConversation).where(WechatConversation.id.in_(conversation_ids))
                         .order_by(WechatConversation.id).with_for_update()).all()
+        grouped: dict[int, list[WechatConversationCustomer]] = {}
+        for link in session.scalars(select(WechatConversationCustomer).where(
+            WechatConversationCustomer.conversation_id.in_(conversation_ids)
+        )):
+            grouped.setdefault(link.conversation_id, []).append(link)
         for conversation_id in conversation_ids:
-            links = session.scalars(select(WechatConversationCustomer).where(
-                WechatConversationCustomer.conversation_id == conversation_id
-            ).order_by(WechatConversationCustomer.customer_id)).all()
+            links = grouped.get(conversation_id, [])
             source_link = next((link for link in links if link.customer_id == source.id), None)
             if source_link is None:
                 continue
@@ -168,11 +171,11 @@ def merge_customers(
             else:
                 source_link.customer_id = target.id
             after_ids = sorted((set(before_ids) - {source.id}) | {target.id})
-            session.flush()
             record_audit(session, action=AuditAction.WECHAT_CUSTOMER_LINK, entity_type="wechat_conversation",
                          entity_id=conversation_id, actor=actor, before={"customer_ids": before_ids},
                          after={"customer_ids": after_ids}, reason="客户合并")
             migrated_wechat += 1
+        session.flush()
 
     # 扩展字段是客户资料的一部分：目标已有的键保留目标值，目标缺失的键复制一份；
     # 来源行不删除（仅置 MERGED），保证合并前的历史值仍可审计。

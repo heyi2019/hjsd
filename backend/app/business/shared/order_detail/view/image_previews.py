@@ -43,7 +43,14 @@ def _preview(value: str) -> str:
 
 
 def preview_account_images(account: AccountOut) -> AccountOut:
+    previews: dict[str, str] = {}
+
+    def preview(value: str) -> str:
+        if value not in previews:
+            previews[value] = _preview(value)
+        return previews[value]
+
     return account.model_copy(update={
-        field: None if (images := getattr(account, field)) is None else [_preview(image) for image in images]
+        field: None if (images := getattr(account, field)) is None else [preview(image) for image in images]
         for field in IMAGE_FIELDS
     })

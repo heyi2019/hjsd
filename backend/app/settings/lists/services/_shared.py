@@ -5,7 +5,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from sqlalchemy import case, cast, func, literal, select, true
+from sqlalchemy import case, cast, func, literal, select, true, union_all
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
@@ -147,7 +147,8 @@ def _data_extra_keys(session: Session) -> dict[str, dict[str, Any]]:
     作为「数据中已有值」候选，让管理员不展开详情也能把关心的字段提到列表里。
     """
     result: dict[str, dict[str, Any]] = {}
-    for model, source_label in _DATA_EXTRA_SOURCES:
+    queries = []
+    for position, (model, _) in enumerate(_DATA_EXTRA_SOURCES):
         payload = cast(model.form_extra, JSONB)
         object_payload = case(
             (func.jsonb_typeof(payload) == "object", payload),
@@ -155,17 +156,18 @@ def _data_extra_keys(session: Session) -> dict[str, dict[str, Any]]:
         )
         entries = func.jsonb_each(object_payload).table_valued("key", "value").lateral()
         query = (
-            select(entries.c.key, func.count())
+            select(literal(position).label("source"), entries.c.key, func.count())
             .select_from(model)
             .join(entries, true())
             .group_by(entries.c.key)
         )
-        for key, count in session.execute(query):
-            if not _DATA_KEY_RE.match(key):
-                continue
-            entry = result.setdefault(key, {"sources": [], "row_count": 0})
-            entry["sources"].append(source_label)
-            entry["row_count"] += count
+        queries.append(query)
+    for position, key, count in session.execute(union_all(*queries).order_by("source")):
+        if not _DATA_KEY_RE.match(key):
+            continue
+        entry = result.setdefault(key, {"sources": [], "row_count": 0})
+        entry["sources"].append(_DATA_EXTRA_SOURCES[position][1])
+        entry["row_count"] += count
     return result
 
 

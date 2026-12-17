@@ -22,7 +22,7 @@ _LAST_MESSAGE = (
 
 
 def _conversation_ids(
-    db: Session, user: CurrentUser, params: ConversationFilters, *, include_summaries: bool = False,
+    db: Session, user: CurrentUser, params: ConversationFilters,
 ) -> Select[tuple[int]]:
     # 旧助手已导入的公众号和系统会话不再进入线索列表，保留历史记录。
     source_id = func.lower(WechatConversation.source_id)
@@ -85,17 +85,22 @@ def _conversation_ids(
     if params.followup_status is not None:
         filters.append(WechatFollowup.status_code == params.followup_status)
     query = select(WechatConversation.id).select_from(WechatConversation)
-    if include_summaries or params.business_type or params.intention:
+    return _join_summaries(query.where(*filters), params, for_display=False)
+
+
+def _join_summaries(query, params: ConversationFilters, *, for_display: bool):
+    # 计数和批量选择只联接筛选需要的列，详情联接仅作用于分页后的会话。
+    if for_display or params.business_type is not None or params.intention is not None:
         latest = (select(WechatAnalysis.id).where(WechatAnalysis.conversation_id == WechatConversation.id,
                   WechatAnalysis.status == 'COMPLETE', WechatAnalysis.kind == 'BATCH_SUMMARY')
                   .order_by(WechatAnalysis.id.desc()).limit(1).correlate(WechatConversation).scalar_subquery())
         query = query.outerjoin(WechatAnalysis, WechatAnalysis.id == latest)
-    if include_summaries or params.followup_state or params.followup_status:
+    if for_display or params.followup_state or params.followup_status:
         latest_followup_id = (select(WechatFollowup.id).where(WechatFollowup.conversation_id == WechatConversation.id,
                               WechatFollowup.customer_id == params.customer_id).order_by(WechatFollowup.id.desc()).limit(1)
                               .correlate(WechatConversation).scalar_subquery())
         query = query.outerjoin(WechatFollowup, WechatFollowup.id == latest_followup_id)
-    return query.where(*filters)
+    return query
 
 
 def _can_manage(user: CurrentUser):
@@ -114,7 +119,7 @@ def manageable_ids(db: Session, user: CurrentUser, params: ConversationFilters) 
 
 
 def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) -> dict:
-    query = _conversation_ids(db, user, params, include_summaries=True)
+    query = _conversation_ids(db, user, params)
     confirmed_table = WechatAnalysis.__table__.alias('confirmed_analysis')
     latest_confirmed = (select(WechatAnalysis.id).where(WechatAnalysis.conversation_id == WechatConversation.id,
                         WechatAnalysis.status == 'COMPLETE', WechatAnalysis.kind == 'BATCH_SUMMARY',
@@ -138,12 +143,16 @@ def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) 
                             WechatImage.recognition_text.is_not(None), WechatImage.updated_at >= WechatAnalysis.created_at)
                      .correlate(WechatConversation, WechatAnalysis).exists())
     total = db.scalar(query.with_only_columns(func.count())) or 0
+    page = query.order_by(WechatConversation.id.desc()).limit(params.limit).offset(params.offset)
+    query = _join_summaries(
+        select(WechatConversation.id).where(WechatConversation.id.in_(page)), params, for_display=True,
+    )
     rows = db.execute(
         query.outerjoin(confirmed_table, confirmed_table.c.id == latest_confirmed).with_only_columns(
             WechatConversation, _can_manage(user), WechatAnalysis, _LAST_MESSAGE, uncovered, or_(updated_voice, updated_image),
             WechatFollowup, confirmed_table.c.id, confirmed_table.c.manual_summary,
             confirmed_table.c.updated_by, confirmed_table.c.updated_at,
-        ).order_by(WechatConversation.id.desc()).limit(params.limit).offset(params.offset)
+        ).order_by(WechatConversation.id.desc())
     ).all()
     grouped: dict[int, list[int]] = {row.id: [] for row, *_ in rows}
     links = db.execute(

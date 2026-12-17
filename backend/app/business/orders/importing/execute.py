@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.business.orders.creation.create import create_order
 from app.business.orders.creation.create_roles.guards import lock_inventory_account
@@ -99,6 +99,13 @@ def _execute_order_import(
     detail_values = read_details(session, tables, records, actions, user) if "details" in sections else {}
     custom_columns = configured_order_columns(session)
     game_labels, channel_labels = game_reference_labels(session)
+    account_ids = {order.account_id for number, order in locked_orders.items()
+                   if actions.get(number) == "update" and order.account_id is not None}
+    accounts = {account.id: account for account in session.scalars(
+        select(Account).where(Account.id.in_(account_ids)).options(
+            defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),
+        )
+    )} if account_ids else {}
     resolved_operators: dict[str, list[int] | None] = {}
     for result, record in sorted(zip(preview["rows"], records, strict=True), key=lambda item: item[0]["order_no"]):
         number = result["order_no"]
@@ -133,7 +140,7 @@ def _execute_order_import(
             if order is None:
                 raise Validation("订单状态已变化，请重新预检", details={"order_no": number})
             snapshot = order.account_snapshot or {}
-            account = session.get(Account, order.account_id) if order.account_id is not None else None
+            account = accounts.get(order.account_id)
             mismatches = account_reference_mismatches(order, account, record, game_labels)
             if mismatches:
                 raise Validation("更新订单的账号资料需在订单详情中处理", details={"order_no": number, "field": mismatches[0]})

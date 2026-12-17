@@ -136,11 +136,23 @@ def import_cashflows(
     created = matched = 0
     renumbered: list[dict[str, str]] = []
     claimed: set[int] = set()
+    sources = {item.source_id for item in prepared if item.source == "ORDER_EVENT"}
+    events = {event.event_no: event for event in session.scalars(select(OrderEvent).where(
+        OrderEvent.event_no.in_(sources), OrderEvent.is_posted.is_(True),
+    ))} if sources else {}
+    by_source: dict[tuple[int, str], list[Cashflow]] = {}
+    matched_sources = sources.difference(deferred_events)
+    if matched_sources:
+        for flow in session.scalars(select(Cashflow).where(
+            Cashflow.order_id.in_([order.id for order in orders.values()]),
+            Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id.in_(matched_sources),
+        ).order_by(Cashflow.id).with_for_update().execution_options(populate_existing=True)):
+            by_source.setdefault((flow.order_id, flow.source_id), []).append(flow)
     for details, order, pool, number, direction, category, attribute, amount, occurred, note, source, source_id, operators, created_at, reason in prepared:
         existing = existing_by_no.get(number)
         if source == "ORDER_EVENT":
-            event = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_no == source_id, OrderEvent.is_posted.is_(True)))
-            if event is None:
+            event = events.get(source_id)
+            if event is None or event.order_id != order.id:
                 raise Validation("关联业务事件不存在，请先导入来源事件", details=details)
             if source_id in deferred_events:
                 expected_direction = {"BUY": "OUT", "SELL": "IN"}.get(event.event_type)
@@ -165,8 +177,7 @@ def import_cashflows(
                 continue
             if existing is not None and (existing.order_id != order.id or existing.source_type != source or existing.source_id != source_id):
                 raise Validation("流水号与已有记录冲突", details=details)
-            candidates = session.scalars(select(Cashflow).where(Cashflow.order_id == order.id,
-                Cashflow.source_type == source, Cashflow.source_id == source_id).with_for_update().execution_options(populate_existing=True)).all()
+            candidates = by_source.get((order.id, source_id), ())
             candidates = [flow for flow in candidates if flow.id not in claimed and user.can_see_pool(flow.pool_id)
                           and flow.pool_id == pool.id and flow.direction == direction and flow.category == category
                           and flow.accounting_attribute == attribute and flow.amount == amount and flow.occurred_on == occurred

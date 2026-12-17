@@ -3,7 +3,7 @@ import { EllipsisOutlined } from "@ant-design/icons";
 import { useSession } from "../../shared/state/session";
 import { Popover, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
+import { usePartyExtraDisplay } from "../shared/usePartyExtraDisplay";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import type { Customer } from "../../shared/api/types/customers";
 import { formatDateTimeMinute } from "../../shared/lib/format";
@@ -38,6 +38,7 @@ export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fiel
     return row[field] || "-";
   };
 
+  const extraDisplay = usePartyExtraDisplay(fieldDefs);
   const { arrange } = useListViewColumns("CUSTOMER");
   const actions = (row: Customer, close?: () => void) => (
     <>
@@ -94,10 +95,10 @@ export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fiel
       key: "extra_values",
       render: (_v, row) => {
         if (!fieldConfigResource.ready) return fieldConfigResource.error ? "字段配置加载失败" : "字段配置加载中";
-        const items = buildFormExtraDisplay(row.extra_values, fieldDefs);
+        const items = extraDisplay(row.extra_values);
         if (items.length === 0) return "-";
         const shown = items.slice(0, 2).map((it) =>
-          `${it.label}${it.status === "deleted" ? "（已删除）" : it.status === "inactive" ? "（已停用）" : ""}：${formatExtraDisplayValue(it.value, fieldDefs.find((field) => field.field_key === it.key)?.options)}`);
+          `${it.label}${it.status === "deleted" ? "（已删除）" : it.status === "inactive" ? "（已停用）" : ""}：${it.text}`);
         return items.length > 2 ? `${shown.join("；")} 等 ${items.length} 项` : shown.join("；");
       },
     },

@@ -1,6 +1,6 @@
 import { Descriptions, Typography } from "antd";
 import { ErrorBanner } from "@/shared/ui";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
+import { usePartyExtraDisplay } from "./usePartyExtraDisplay";
 import type { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
 import type { OrderFormField } from "@/shared/api/types/forms";
 
@@ -15,7 +15,8 @@ type Props = {
 
 export function PartyExtraFields(props: Props) {
   const { values, fieldDefs, resource, inline } = props;
-  const items = buildFormExtraDisplay(values, fieldDefs);
+  const extraDisplay = usePartyExtraDisplay(fieldDefs);
+  const items = extraDisplay(values);
   if (inline && resource.ready && !items.length && !fieldDefs.length) return null;
   return <>
     <h3 className="ui-title-spaced customer-detail__section-title">扩展字段</h3>
@@ -24,7 +25,7 @@ export function PartyExtraFields(props: Props) {
 }
 
 function ExtraFieldValues({ scopeLabel, fieldDefs, resource, columns, inline, items }: Props & {
-  items: ReturnType<typeof buildFormExtraDisplay>;
+  items: ReturnType<ReturnType<typeof usePartyExtraDisplay>>;
 }) {
   if (resource.error) return <ErrorBanner error={{ ...resource.error, message: `字段配置加载失败：${resource.error.message}` }}
     onRetry={resource.retry} retrying={resource.loading} />;
@@ -37,7 +38,7 @@ function ExtraFieldValues({ scopeLabel, fieldDefs, resource, columns, inline, it
     layout={stacked ? "vertical" : "horizontal"} column={columns} bordered size="small">
     {items.map(item => (
       <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
-        {formatExtraDisplayValue(item.value, fieldDefs.find(field => field.field_key === item.key)?.options) || "未填写"}
+        {item.text || "未填写"}
       </Descriptions.Item>
     ))}
   </Descriptions>;

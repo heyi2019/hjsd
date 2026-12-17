@@ -3,7 +3,8 @@ import { ListPageSteps } from "@/shared/ui/ListPagination";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ErrorBanner, DataTable, HelpHint, PermissionButton, PermissionGate, StatusTag } from "@/shared/ui";
 import { Space, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { indexEmployeeNames } from "@/shared/lib/operatorDisplay";
 import { normalizeError } from "../../../shared/api/client";
 import { wechatApi, type WechatSyncTask } from "../../../shared/api/wechat.api";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
@@ -37,8 +38,9 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
     finally { if (request.isCurrent(token)) setLoading(false); }
   }, [mobile, page, request]);
   useEffect(() => { if (open) void load(); else request.invalidate(); }, [open, load, request]);
+  const employeeNames = useMemo(() => open ? indexEmployeeNames(employees) : null, [open, employees]);
   const rows = (tasks ?? []).slice(0, PAGE_SIZE).flatMap((task) => {
-    const owner = employees.find((employee) => employee.id === task.owner_id)?.display_name ?? `员工 #${task.owner_id}`;
+    const owner = employeeNames?.get(task.owner_id) ?? `员工 #${task.owner_id}`;
     return (task.items.length ? task.items : [null]).map((item) => ({
       key: `${task.id}-${item?.id ?? "empty"}`, task, owner, item,
     }));

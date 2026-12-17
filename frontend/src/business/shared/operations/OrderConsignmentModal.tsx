@@ -24,7 +24,7 @@ import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLa
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { countCustomFields, formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { availableConsignmentPlatforms, consignmentListings, type ConsignmentListing } from "./consignment-logic";
+import { availableConsignmentPlatforms, editableConsignmentListings, type ConsignmentListing } from "./consignment-logic";
 import { OrderPlatformOffsaleModal } from "./offsale-modal";
 import "./consignment-modal.css";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
@@ -75,7 +75,7 @@ export function OrderConsignmentModal(props: {
     if (!requestGeneration.isCurrent(generation)) return;
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
     setSourceOrderId(sourceOrder?.order_id ?? null);
-    const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({ ...item, operator: item.operator || "-", event: sourceOrder.events.find((event) => event.id === item.eventId) }));
+    const current = detail.account.status === "VOID" || !sourceOrder ? [] : editableConsignmentListings(sourceOrder);
     setListed(current);
     if (current.some((item) => item.platform === form.getFieldValue("platform_ids"))) form.setFieldValue("platform_ids", undefined);
     listingKey.current = actionKey;

@@ -2,7 +2,7 @@ import { partyContactsFromForm } from "../shared/partyContacts";
 import { Form } from "antd";
 import { useCustomerColumns } from "./useCustomerColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { customersApi } from "../../shared/api/customers.api";
 import { useCreatorOptions } from "../shared/useCreatorOptions";
@@ -23,7 +23,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
   const mobile = useH5Viewport();
   const fieldConfigResource = useOrderFormConfig("CUSTOMER");
   const { config: fieldConfig } = fieldConfigResource;
-  const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
+  const fieldDefs = useMemo(() => Object.values(fieldConfig).filter(field => field.is_custom), [fieldConfig]);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Customer | null>(null);
   const { detailSelection, openDetail, closeDetail } = usePartyDetailSelection<Customer>(active, focusId);

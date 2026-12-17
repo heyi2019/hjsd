@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { ColumnsType } from "antd/es/table";
@@ -53,7 +54,22 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
       onConfirm={() => revert(row.id)}
     >撤回</ConfirmButton> : <Typography.Text type="secondary">{row.status === "reverted" ? "—" : row.reason || "不可撤回"}</Typography.Text> },
   ];
-  const orderNumbers = new Map(preview?.rows.map((row) => [String(row.row), row.order_no]));
+  const orderNumbers = useMemo(
+    () => new Map(preview?.rows.map(row => [String(row.row), row.order_no])),
+    [preview?.rows],
+  );
+  const errorsFor = useMemo(() => {
+    const sheets = new Map<string, Map<number, string[]>>();
+    for (const { sheet, row, message } of preview?.detail_errors ?? []) {
+      if (row == null) continue;
+      const rows = sheets.get(sheet) ?? new Map<number, string[]>();
+      const messages = rows.get(row) ?? [];
+      messages.push(message);
+      rows.set(row, messages);
+      sheets.set(sheet, rows);
+    }
+    return (sheet: string, row: number) => sheets.get(sheet)?.get(row) ?? [];
+  }, [preview?.detail_errors]);
   const templateControls = <div className="ui-stack">
         <Space wrap>
           <span>导入范围：</span>
@@ -132,12 +148,11 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
                 { title: "备注", key: "note", render: (_, row) => row.values["备注"] || "—" },
                 { title: "操作", key: "edit", render: (_, row) => <OrderImportRowEditor
                   index={`events:${row.edit_index}`} values={row.values} choices={preview.choices ?? {}}
-                  row={{ row: row.row, errors: preview.detail_errors.filter((item) =>
-                    item.sheet === row.sheet && item.row === row.row).map((item) => item.message) }}
+                  row={{ row: row.row, errors: errorsFor(row.sheet, row.row) }}
                   disabled={executing || previewing} onApply={applyEdit} /> },
               ]} />
           </>}
-          <OrderImportFinancePreview preview={preview} disabled={executing || previewing} onApply={applyEdit} />
+          <OrderImportFinancePreview preview={preview} errorsFor={errorsFor} disabled={executing || previewing} onApply={applyEdit} />
           {!!preview.editable_details?.length && <>
             <Typography.Title level={4}>订单详情</Typography.Title>
             <DataTable<EditableDetail> size="small" rowKey="edit_index" rows={preview.editable_details}
@@ -151,8 +166,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
                 { title: "订单备注", key: "note", render: (_, row) => row.values["订单备注"] || "—" },
                 { title: "操作", key: "edit", render: (_, row) => <OrderImportRowEditor
                   index={`details:${row.edit_index}`} values={row.values} choices={preview.choices ?? {}}
-                  row={{ row: row.row, errors: preview.detail_errors.filter((item) =>
-                    item.sheet === row.sheet && item.row === row.row).map((item) => item.message) }}
+                  row={{ row: row.row, errors: errorsFor(row.sheet, row.row) }}
                   disabled={executing || previewing} onApply={applyEdit} /> },
               ]} />
           </>}

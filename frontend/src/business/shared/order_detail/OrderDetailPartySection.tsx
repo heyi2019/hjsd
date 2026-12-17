@@ -176,7 +176,12 @@ export function OrderDetailPartySection({
                     const rolesFor = (id: number) => {
                       return [...(rolesById.get(id) ?? [counterpartyRole])];
                     };
-                    added.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, display_name: displayedCounterparties.find((option) => option.value === id)?.label })));
+                    for (const id of added) {
+                      const display_name = displayedCounterparties.find(option => option.value === id)?.label;
+                      for (const role of rolesFor(id)) {
+                        onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, display_name });
+                      }
+                    }
                     removed.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, operation: "remove" })));
                   }}
                 />

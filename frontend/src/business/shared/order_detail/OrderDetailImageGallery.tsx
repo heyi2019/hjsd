@@ -51,7 +51,9 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     setPreviewSource("");
   }, [ownerKey, field, editing, images, previewSession]);
   useLayoutEffect(() => {
-    const remaining = [...(currentImages.current ?? [])];
+    const previous = currentImages.current;
+    if (previous?.length === images.length && previous.every((entry, index) => entry.src === images[index])) return;
+    const remaining = [...(previous ?? [])];
     currentImages.current = images.map((src) => {
       const index = remaining.findIndex((entry) => entry.src === src);
       return index >= 0 ? remaining.splice(index, 1)[0] : { id: ++nextImageId.current, src };

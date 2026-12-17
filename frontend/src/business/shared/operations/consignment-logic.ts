@@ -22,26 +22,35 @@ export function availableConsignmentPlatforms<T extends { value: string }>(optio
 
 /** 展示服务端返回的当前上架记录，未加载到状态时不推测。 */
 export function activeConsignmentListings(order: AccountExecutionOrder): ConsignmentListing[] {
-  const operators = order.active_consignments.length > 1 ? new Map<number, string>() : null;
-  if (operators) {
+  return listingsFor(order, false);
+}
+
+export function editableConsignmentListings(order: AccountExecutionOrder) {
+  return listingsFor(order, true);
+}
+
+function listingsFor(order: AccountExecutionOrder, includeEvent: boolean) {
+  const events = order.active_consignments.length > 1 ? new Map<number, AccountExecutionOrder["events"][number]>() : null;
+  if (events) {
     for (const event of order.events) {
-      if (!operators.has(event.id)) operators.set(event.id, event.operator);
+      if (!events.has(event.id)) events.set(event.id, event);
     }
   }
-  const operatorFor = (id: number) => operators
-    ? operators.get(id)
-    : order.events.find((event) => event.id === id)?.operator;
-  return order.active_consignments.map((item) => ({
-    id: `${order.order_id}:${item.event_id}:${item.platform}`,
-    orderId: order.order_id,
-    orderNo: order.order_no,
-    eventId: item.event_id,
-    platform: item.platform,
-    ...(item.platform_label ? { platformLabel: item.platform_label } : {}),
-    price: item.price,
-    listedAt: formatDateTimeMinute(item.listed_at),
-    operator: operatorFor(item.event_id) || "-",
-  }));
+  return order.active_consignments.map(item => {
+    const event = events ? events.get(item.event_id) : order.events.find(row => row.id === item.event_id);
+    return {
+      id: `${order.order_id}:${item.event_id}:${item.platform}`,
+      orderId: order.order_id,
+      orderNo: order.order_no,
+      eventId: item.event_id,
+      platform: item.platform,
+      ...(item.platform_label ? { platformLabel: item.platform_label } : {}),
+      price: item.price,
+      listedAt: formatDateTimeMinute(item.listed_at),
+      operator: event?.operator || "-",
+      ...(includeEvent ? { event } : {}),
+    };
+  });
 }
 
 export function consignmentListings(orders: AccountExecutionOrder[]): ConsignmentListing[] {

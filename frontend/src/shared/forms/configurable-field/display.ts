@@ -1,6 +1,8 @@
 /** form_extra 历史值展示兜底口径；拆分自 ConfigurableField.tsx。 */
 import type { OrderFormField } from "../../api/types/forms";
 
+type DisplayDefinition = Pick<OrderFormField, "field_key" | "label" | "is_active">;
+
 export type FormExtraStatus = "active" | "inactive" | "deleted";
 
 export type FormExtraDisplayItem = {
@@ -17,10 +19,10 @@ export type FormExtraDisplayItem = {
  * 确保删除/停用字段的历史值始终可见且口径一致（修复「列表看到、详情消失」的矛盾）。 */
 export function buildFormExtraDisplay(
   extra: Record<string, unknown> | null | undefined,
-  fieldDefs?: Array<Pick<OrderFormField, "field_key" | "label" | "is_active">>,
+  fieldDefs?: DisplayDefinition[] | ReadonlyMap<string, DisplayDefinition>,
 ): FormExtraDisplayItem[] {
   if (!extra) return [];
-  const defMap = new Map((fieldDefs ?? []).map((d) => [d.field_key, d]));
+  const defMap = Array.isArray(fieldDefs) ? new Map(fieldDefs.map(d => [d.field_key, d])) : fieldDefs;
   const items: FormExtraDisplayItem[] = [];
   for (const [key, value] of Object.entries(extra)) {
     if (
@@ -31,7 +33,7 @@ export function buildFormExtraDisplay(
     ) {
       continue;
     }
-    const def = defMap.get(key);
+    const def = defMap?.get(key);
     items.push({
       key,
       label: def ? def.label : key,

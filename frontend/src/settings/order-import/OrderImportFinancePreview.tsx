@@ -5,11 +5,12 @@ import { OrderImportRowEditor, type ApplyOrderEdit } from "./OrderImportRowEdito
 
 interface Props {
   preview: ImportPreview;
+  errorsFor: (sheet: string, row: number) => string[];
   disabled: boolean;
   onApply: ApplyOrderEdit;
 }
 
-export function OrderImportFinancePreview({ preview, disabled, onApply }: Props) {
+export function OrderImportFinancePreview({ preview, errorsFor, disabled, onApply }: Props) {
   return <>{(["cashflows", "rebates"] as const).map((section) => {
     const rebate = section === "rebates";
     const rows = rebate ? preview.editable_rebates : preview.editable_cashflows;
@@ -28,8 +29,7 @@ export function OrderImportFinancePreview({ preview, disabled, onApply }: Props)
           { title: "备注", key: "note", render: (_, row) => row.values["备注"] || "—" },
           { title: "操作", key: "edit", render: (_, row) => <OrderImportRowEditor
             index={`${section}:${row.edit_index}`} values={row.values} choices={preview.choices ?? {}}
-            row={{ row: row.row, errors: preview.detail_errors.filter((item) =>
-              item.sheet === row.sheet && item.row === row.row).map((item) => item.message) }}
+            row={{ row: row.row, errors: errorsFor(row.sheet, row.row) }}
             disabled={disabled} onApply={onApply} /> },
         ]} />
     </section>;

@@ -15,7 +15,8 @@ type Options = {
 };
 
 export function wechatConversationColumns({ mobile, selectedConversations, setSelectedConversations, open }: Options): TableColumnsType<WechatConversation> {
-  const selectRow = (row: WechatConversation) => <Checkbox disabled={!row.can_manage} aria-label={`选择会话 ${row.name}`} checked={selectedConversations.includes(row.id)} onChange={(event) => setSelectedConversations((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} />;
+  const selectedIds = new Set(selectedConversations);
+  const selectRow = (row: WechatConversation) => <Checkbox disabled={!row.can_manage} aria-label={`选择会话 ${row.name}`} checked={selectedIds.has(row.id)} onChange={(event) => setSelectedConversations((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} />;
   const customers = (row: WechatConversation) => row.customer_ids.length ? `已关联 ${row.customer_ids.length} 位客户` : "待关联";
   const lastMessage = (row: WechatConversation) => row.last_message_at != null ? formatWechatTime(new Date(row.last_message_at * 1000)) : "无消息";
   const business = (row: WechatConversation) => row.latest_analysis ? row.latest_analysis.business_types.map((value) => row.latest_analysis?.business_type_labels?.[value] ?? BUSINESS_LABELS[value] ?? value).join("、") || "待确认" : "待分析";

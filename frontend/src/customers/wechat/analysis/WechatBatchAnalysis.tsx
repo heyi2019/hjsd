@@ -1,3 +1,4 @@
+import { ListPagination } from "@/shared/ui/ListPagination";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { DataTable, HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
@@ -21,6 +22,10 @@ function batchStatus(task: WechatBatch) {
 
 export function WechatBatchAnalysis({ conversationIds, selectionPending = false, enabled, onComplete, view = "all", onStarted }: { view?: "selection" | "tasks" | "all"; onStarted?: () => void; conversationIds: number[]; selectionPending?: boolean; enabled: boolean; onComplete?: () => void }) {
   const [tasks, setTasks] = useState<WechatBatch[]>([]); const [error, setError] = useState("");
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [detailPage, setDetailPage] = useState(1);
+  const showHistory = view !== "selection";
   const [nextBeforeId, setNextBeforeId] = useState<number | null>(null);
   const session = useLatestRequest(); const action = useAsyncAction();
   const pageAction = useAsyncAction();
@@ -29,9 +34,26 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   const selection = sortedIds.join(",");
   useLayoutEffect(() => { draft.reset(); }, [selection]);
   useEffect(() => {
-    const token = session.start();
-    void wechatApi.batchList().then((data) => { if (session.isCurrent(token)) { setTasks(data.items); setNextBeforeId(data.next_before_id ?? null); } }).catch((err: unknown) => { if (session.isCurrent(token)) setError(normalizeError(err).message); });
-  }, [session]);
+    if (!showHistory || historyLoaded) return;
+    let active = true;
+    setHistoryLoading(true);
+    setError("");
+    void wechatApi.batchList().then(data => {
+      if (!active) return;
+      setTasks(current => {
+        const ids = new Set(current.map(task => task.id));
+        return [...current, ...data.items.filter(task => !ids.has(task.id))];
+      });
+      setNextBeforeId(data.next_before_id ?? null);
+      setHistoryLoading(false);
+      setHistoryLoaded(true);
+    }).catch((err: unknown) => {
+      if (active) setError(normalizeError(err).message);
+    }).finally(() => {
+      if (active) setHistoryLoading(false);
+    });
+    return () => { active = false; };
+  }, [showHistory, historyLoaded]);
   const loadMore = async () => {
     if (nextBeforeId === null) return;
     const token = session.current();
@@ -105,19 +127,33 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
     await action.run(async () => { const task = await wechatApi.batchCreate(sortedIds, draft.get().key); draft.reset(); if (!session.isCurrent(token)) return; update(task); onStarted?.(); await process(task, false, token); });
   };
   const resume = async (task: WechatBatch) => { const token = session.current(); await action.run(() => process(task, task.status === "PARTIAL", token)); };
-  const rows = view === "selection" ? [] : tasks.flatMap((task) =>
-    (task.items.length ? task.items : [null]).map((item, index) => ({
-      key: `${task.id}-${item?.conversation_id ?? "empty"}`, task, item,
-      rowSpan: index === 0 ? Math.max(1, task.items.length) : 0,
-    })),
-  );
+  const pageSize = 50;
+  const total = showHistory ? tasks.reduce((sum, task) => sum + Math.max(1, task.items.length), 0) : 0;
+  const currentPage = Math.min(detailPage, Math.max(1, Math.ceil(total / pageSize)));
+  let offset = (currentPage - 1) * pageSize;
+  const rows: { key: string; task: WechatBatch; item: WechatBatch["items"][number] | null; rowSpan: number }[] = [];
+  if (showHistory) for (const task of tasks) {
+    const count = Math.max(1, task.items.length);
+    if (offset >= count) {
+      offset -= count;
+      continue;
+    }
+    const length = Math.min(count - offset, pageSize - rows.length);
+    for (let i = 0; i < length; i++) {
+      const item = task.items[offset + i] ?? null;
+      rows.push({ key: `${task.id}-${item?.conversation_id ?? "empty"}`, task, item, rowSpan: i === 0 ? length : 0 });
+    }
+    offset = 0;
+    if (rows.length === pageSize) break;
+  }
   const taskCell = ({ rowSpan }: (typeof rows)[number]) => ({ rowSpan });
   return <section className="ui-stack wechat-task-history" aria-label="批量分析任务">
     {view === "tasks" ? <CompactPanelHeading>批量分析任务</CompactPanelHeading> : <Space wrap>{view === "all" && <Typography.Text>已选 {conversationIds.length} 个会话</Typography.Text>}<PermissionButton permission="wechat.manage" disabled={selectionPending || !conversationIds.length || conversationIds.length > 1000} loading={action.pending} onClick={() => void start()}>批量分析所选会话</PermissionButton><HelpHint label="批量分析">将所选会话内容发送 DeepSeek，可能产生费用；任务可中断后继续。关闭自动分析时仍可手动发起或继续批量分析。</HelpHint></Space>}
     {!enabled && <Typography.Text type="secondary">自动分析已关闭</Typography.Text>}
     {error && <Alert type="error" showIcon message={error} />}{action.error && <Alert type="error" showIcon message={action.error.message} />}{pageAction.error && <Alert type="error" showIcon message={pageAction.error.message} />}
     {view !== "selection" && <>
-    {view === "tasks" && !tasks.length && !error && <Typography.Text type="secondary">暂无批量分析任务</Typography.Text>}
+    {historyLoading && <Typography.Text role="status">正在加载任务…</Typography.Text>}
+    {view === "tasks" && !historyLoading && !tasks.length && !error && <Typography.Text type="secondary">暂无批量分析任务</Typography.Text>}
     {rows.length > 0 && <DataTable<(typeof rows)[number]>
       rows={rows} rowKey="key"
       pagination={false} scroll={{ x: "max-content" }}
@@ -142,6 +178,7 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
         } },
       ]}
     />}
+    {total > pageSize && <ListPagination aria-label="任务详情分页" current={currentPage} pageSize={pageSize} total={total} onChange={setDetailPage} showSizeChanger={false} />}
     {nextBeforeId !== null && <PermissionButton permission="wechat.read" loading={pageAction.pending} onClick={() => void loadMore()}>加载更早任务</PermissionButton>}
     </>}
   </section>;

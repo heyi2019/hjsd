@@ -45,6 +45,7 @@ def list_orders(
     owner_id: int | None = None,
     pool_id: int | None = None,
     keyword: str | None = None,
+    order_no: str | None = None,
     inventory_operator_ids: list[int] | None = None,
     sale_operator_ids: list[int] | None = None,
     business_mode: str | None = None,
@@ -63,7 +64,8 @@ def list_orders(
         order_type=None if include_summary else order_type,
         status=None if include_summary else status, trade_date_from=trade_date_from,
         trade_date_to=trade_date_to, owner_id=owner_id, pool_id=pool_id,
-        keyword=keyword, inventory_operator_ids=inventory_operator_ids,
+        keyword=None if order_no and keyword and keyword.strip().upper() == order_no else keyword,
+        order_no=order_no, inventory_operator_ids=inventory_operator_ids,
         sale_operator_ids=sale_operator_ids, business_mode=business_mode, game_type=game_type,
         account_status=account_status, user=user, mine=mine, session=session,
     )

@@ -10,11 +10,12 @@ import { usePartyOptionSearch } from "../../shared/forms/party-input/usePartyOpt
 
 async function findSourceOrders(keyword: string, isCurrent: () => boolean) {
   const limit = 20;
-  const page = await ordersApi.listPage({ keyword, limit });
-  assertPageResponse(page, "来源订单数据不完整，请重新加载");
   const number = keyword.toUpperCase();
-  // 台账关键词也会匹配备注等字段，完整订单号可能不在第一批结果里。
-  if (/^(HS|TH|DG)\d{4,}$/.test(number)) {
+  const exact = /^(HS|TH|DG)\d{4,}$/.test(number);
+  const page = await ordersApi.listPage({ keyword, limit, ...(exact ? { order_no: number } : {}) });
+  assertPageResponse(page, "来源订单数据不完整，请重新加载");
+  // 兼容旧服务忽略精确筛选时返回的模糊结果。
+  if (exact) {
     let current = page;
     let offset = 0;
     while (isCurrent()) {

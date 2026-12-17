@@ -73,6 +73,7 @@ def order_list_statement(
     sale_operator_ids: list[int] | None = None,
     business_mode: str | None = None, game_type: str | None = None,
     account_status: str | None = None,
+    order_no: str | None = None,
     user: CurrentUser | None, mine: bool, session: Session,
 ):
     stmt = select(Order).outerjoin(Account, Account.id == Order.account_id)
@@ -116,6 +117,8 @@ def order_list_statement(
                 ),
             )
         )
+    if order_no:
+        stmt = stmt.where(Order.order_no == order_no)
     if keyword and keyword.strip():
         pattern, escape = like_contains(keyword)
         amount = amount_keyword(keyword)

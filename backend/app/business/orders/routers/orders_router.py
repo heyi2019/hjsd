@@ -42,6 +42,7 @@ update_orders = require_permissions(PERM_ORDER_UPDATE)
 @router.get("/orders")
 def list_orders(
     filters: dict = Depends(order_list_filters),
+    order_no: str | None = Query(default=None, pattern=r"^(HS|TH|DG)\d{4,}$", max_length=32),
     include_summary: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -50,7 +51,7 @@ def list_orders(
 ) -> OrderLedgerPageOut | PageOut[OrderListOut]:
     if include_summary:
         filters = {**filters, "include_summary": True}
-    page = orders_list_orders(db, **filters, limit=limit, offset=offset, user=_user)
+    page = orders_list_orders(db, **filters, order_no=order_no, limit=limit, offset=offset, user=_user)
     rows = order_list_payload(db, page.orders, allocations=page.allocations)
     items = [OrderListOut.model_validate(item) for item in rows]
     if page.summary is not None:

@@ -40,6 +40,7 @@ export interface OrderListParams {
   account_status?: string;
   allocation_status?: AllocationStatus;
   keyword?: string;
+  order_no?: string;
   inventory_operator_ids?: number[];
   sale_operator_ids?: number[];
   sort_desc?: boolean;

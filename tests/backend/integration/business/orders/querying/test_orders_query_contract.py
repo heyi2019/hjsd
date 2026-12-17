@@ -629,6 +629,18 @@ class TestGetAndListOrders:
         assert page["summary"] == body
         assert page["total"] == 2 and len(page["items"]) == 1
 
+    def test_exact_order_number_excludes_note_matches(self, seeded_client, seeded_db, headers):
+        order = _order(seeded_db)
+        other = _order(seeded_db)
+        other.note = f"关联 {order.order_no}"
+        seeded_db.commit()
+        response = seeded_client.get("/api/orders", params={
+            "keyword": order.order_no, "order_no": order.order_no, "limit": 1,
+        }, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["total"] == 1
+        assert [item["id"] for item in response.json()["items"]] == [order.id]
+
     def test_keyword_matches_buy_and_sale_prices(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
         post_event(seeded_db, order.id, event_type="BUY", amount="5432.10", occurred_on=D, actor="pytest")

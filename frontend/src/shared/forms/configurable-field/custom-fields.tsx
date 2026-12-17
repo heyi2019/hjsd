@@ -194,7 +194,13 @@ function CustomFieldControl({ def, flat, nested, showValueTitle, draft, required
     }
     return result;
   }, [required, label, field_type, disabled, max_length, minimum, maximum]);
-  if (unmet?.hide_when_unmet) return null;
+  const hidden = Boolean(unmet?.hide_when_unmet);
+  const options = useMemo(
+    () => !hidden && (field_type === "SELECT" || field_type === "MULTI_SELECT")
+      ? resolveOptionItems(def.options) : undefined,
+    [hidden, field_type, def.options],
+  );
+  if (hidden) return null;
   switch (def.field_type) {
     case "NUMBER":
       return (
@@ -224,13 +230,13 @@ function CustomFieldControl({ def, flat, nested, showValueTitle, draft, required
     case "SELECT":
       return (
         <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
-          <Select disabled={disabled} options={resolveOptionItems(def.options)} allowClear />
+          <Select disabled={disabled} options={options} allowClear />
         </Form.Item>
       );
     case "MULTI_SELECT":
       return (
         <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
-          <Select disabled={disabled} mode="multiple" options={resolveOptionItems(def.options)} allowClear />
+          <Select disabled={disabled} mode="multiple" options={options} allowClear />
         </Form.Item>
       );
     default:

@@ -117,25 +117,29 @@ export function CfgGroup(props: { name: string; label: string; children: ReactNo
   return <Form.Item label={fieldLabel(cfg, props.name, props.label)}>{props.children}</Form.Item>;
 }
 
-/** 若 children 内的 Select / Select 未显式传 options，且字段配置带有选项集，则注入。
+/** 若 children 内的 Select / Radio.Group 未显式传 options，且字段配置带有选项集，则注入。
  *  动态数据源下拉（options 由 pools.map 等运行时计算）因显式传了 options 不会被覆盖。 */
 export function injectOptionsIfMissing(
   children: ReactNode,
   def?: OrderFormField,
   required = false,
 ): ReactNode {
-  const items = def ? resolveOptionItems(def.options) : [];
-  const mapped = Children.map(children, (child) => {
-    if (!isValidElement(child)) return child;
-    const childProps = child.props as { options?: unknown; placeholder?: unknown };
-    // 共享 Select 与 Radio.Group 均接受 options 数组；动态数据源因显式传 options 不被覆盖。
-    const isOptionControl = child.type === Select || child.type === Radio.Group;
-    const options = items.length > 0 && isOptionControl && childProps.options === undefined ? { options: items } : {};
-    const placeholder = required && typeof childProps.placeholder === "string" && childProps.placeholder.includes("可选填")
-      ? { placeholder: undefined } : {};
-    if (!Object.keys(options).length && !Object.keys(placeholder).length) return child;
-    return cloneElement(child as ReactElement, { ...options, ...placeholder } as never);
-  });
+  let items: ReturnType<typeof resolveOptionItems> | undefined;
+  const inject = (child: ReactNode) => {
+    if (!isValidElement<{ options?: unknown; placeholder?: unknown }>(child)) return child;
+    const { options, placeholder } = child.props;
+    const hidePlaceholder = required && typeof placeholder === "string" && placeholder.includes("可选填");
+    const needsOptions = (child.type === Select || child.type === Radio.Group)
+      && options === undefined && Boolean(def?.options?.length);
+    if (!needsOptions && !hidePlaceholder) return child;
+    if (needsOptions) items ??= resolveOptionItems(def?.options);
+    return cloneElement(child, {
+      ...(needsOptions ? { options: items } : {}),
+      ...(hidePlaceholder ? { placeholder: undefined } : {}),
+    });
+  };
+  if (isValidElement(children)) return inject(children);
+  const mapped = Children.map(children, inject);
   // Form.Item(name) 必须接收单一控件。JSX 中控件前后的格式空白也可能被保留为
   // 非元素 child；按可渲染元素归一化，保证单控件场景还原为元素本身。
   const elements = Children.toArray(mapped).filter(isValidElement);

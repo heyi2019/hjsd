@@ -76,12 +76,16 @@ export function useOptionSetWithHistory(code: string, enabled = true): OptionIte
   return useMemo(() => {
     if (!map) return null;
     const current = map[code] ?? [];
-    const existing = new Set(current.map((item) => item.value));
     const prefix = `${code}:`;
-    const old = (map.OPTION_ITEM_ARCHIVE ?? [])
-      .filter((item) => item.value.startsWith(prefix) && !existing.has(item.value.slice(prefix.length)))
-      .map((item) => ({ ...item, value: item.value.slice(prefix.length), disabled: true }));
-    return [...current, ...old];
+    const options = [...current];
+    let existing: Set<string> | undefined;
+    for (const item of map.OPTION_ITEM_ARCHIVE ?? []) {
+      if (!item.value.startsWith(prefix)) continue;
+      existing ??= new Set(current.map(option => option.value));
+      const value = item.value.slice(prefix.length);
+      if (!existing.has(value)) options.push({ ...item, value, disabled: true });
+    }
+    return options;
   }, [map, code]);
 }
 

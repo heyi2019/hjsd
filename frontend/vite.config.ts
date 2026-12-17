@@ -53,9 +53,9 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1200,
       rollupOptions: {
         output: {
-          // 拆成三个缓存层，目的是**让业务改动不再污染第三方包的 hash**：
+          // 按依赖归属拆分缓存，让业务改动尽量不影响第三方包的 hash：
           //  - react：React 运行时 + 路由，一年动不了几次；
-          //  - antd ：antd + @ant-design + rc-* / @rc-component，升级组件库才变；
+          //  - antd：基础组件独立缓存，非首屏组件随使用它们的页面加载；
           //  - 其余（业务代码 + 小型依赖）：每天随业务提交而变。
           //
           // 注意：antd/rc-* 内部存在循环依赖，纯按包名列表拆（对象式）容易抽出
@@ -67,6 +67,9 @@ export default defineConfig(({ mode }) => {
             if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
               return "react";
             }
+            // 组件与对应 rc 实现放在一起。上传依赖进度条，合并为同一次加载。
+            const feature = id.match(/[\\/]node_modules[\\/](?:antd[\\/]es[\\/]|rc-)(image|slider|upload|progress)[\\/]/)?.[1];
+            if (feature) return "antd-" + (feature === "progress" ? "upload" : feature);
             if (/[\\/]node_modules[\\/](antd|@ant-design|rc-[^\\/]+|@rc-component)[\\/]/.test(id)) {
               return "antd";
             }

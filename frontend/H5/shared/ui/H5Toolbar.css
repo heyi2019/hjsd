@@ -12,6 +12,74 @@
   & > .ant-btn { padding-inline: var(--space-2); }
 }
 
+/* 客户和工作室的单行工具栏与展开的筛选项共用一张卡片。 */
+:root[data-h5-period] .page-content :is(.h5-customers.h5-report-layout .ant-card, .h5-finance.h5-report-layout .studio-expense-shell).ui-list-card--h5 > .ant-card-body {
+  & > .ui-h5-list-query {
+    padding-inline: var(--report-pad);
+    background: var(--color-antd-bg-container);
+    border-radius: var(--radius-lg);
+    margin: 0;
+    &:has(+ .ui-filter-bar) {
+      margin-block-end: calc(-1 * var(--space-3));
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+  }
+  & > .ui-h5-list-query + .ui-filter-bar {
+    padding-block-start: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+}
+
+/* 搜索和期间选择旁的筛选保留漏斗与计数，展开后以蓝字标记。 */
+:root[data-h5-period] .page-content :is(.h5-customers.h5-report-layout, .h5-business, .h5-finance) .ui-h5-list-query > .ui-filter-toggle.ant-btn {
+  padding-inline: 0;
+  font-size: var(--fs-footnote);
+  font-weight: 500;
+  color: color-mix(in srgb, var(--h5-brand-ink) 82%, var(--color-antd-bg-container));
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  & .anticon { font-size: var(--fs-subheadline); }
+  &:is([aria-expanded="true"], :hover, :active, :focus-visible) { color: var(--brand-soft-ink); }
+}
+
+/* 仅工具栏入口使用圆形图标，保留原按钮热区与禁用语义。 */
+:root[data-h5-period] .page-content :is(
+  .h5-customers.h5-report-layout .ui-h5-list-query,
+  .h5-finance .studio-expense-shell .ui-h5-list-query,
+  .h5-finance :is(.h5-overview-list, .h5-deposit-list, .h5-reconciliation-list) .h5-finance-heading
+) > .ant-btn-primary,
+:root[data-h5-period] .page-content .h5-toolbar-action.ant-btn-primary {
+  gap: var(--space-1);
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-half);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  box-shadow: none;
+  border-color: transparent;
+  &:is(:disabled, .ant-btn-disabled) {
+    background: transparent;
+  }
+  & .ant-btn-icon {
+    display: grid;
+    place-items: center;
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 50%;
+    font-size: var(--fs-caption-1);
+    color: var(--color-antd-bg-container);
+    background: var(--color-text-disabled);
+  }
+  &:not(:disabled, .ant-btn-disabled) {
+    --accent-grad: transparent;
+    --on-accent: var(--brand-soft-ink);
+    & .ant-btn-icon { background: color-mix(in srgb, var(--color-primary) 90%, var(--white)); }
+    &:is(:active, :focus-visible) { --on-accent: var(--primary-ink); }
+  }
+}
+
 @media (max-width: 640px) {
   .ui-filter-bar > * { flex: 1 1 100%; min-width: 0; }
   :is(.ui-filter-bar.ant-space, .studio-expense-filters) > * { flex: 0 1 auto; max-width: 100%; }
@@ -217,4 +285,44 @@
   & > :is(.ui-toolbar-select, .ui-export-button) {
     width: 100% !important;
   }
+}
+
+:root[data-h5-period] .page-content :is(.h5-business, .h5-finance .finance-cashflow, .h5-customers.h5-report-layout) {
+  /* 复用 SearchInput 的提交、回车和清空行为，放大镜作为输入框左侧按钮。 */
+  & .ui-h5-list-query .ui-filter-search .ant-input-group {
+    display: flex;
+    flex-direction: row-reverse;
+    background: var(--h5-mist);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 var(--border-w) var(--color-border);
+    &:focus-within { box-shadow: inset 0 0 0 var(--border-w) var(--color-primary); }
+    & .ant-input-affix-wrapper, & .ant-input {
+      --focus-glow: none;
+      background: transparent !important;
+      outline: none;
+    }
+    & .ant-input-affix-wrapper, & .ant-input-search-button {
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      padding-inline-start: 0;
+    }
+    & .ant-input-group-addon {
+      flex: none;
+      background: transparent;
+      width: var(--ui-control-height);
+      inset-inline-start: 0;
+    }
+    & .ant-input-search-button {
+      --accent-grad: transparent;
+      --on-accent: var(--ledger-search-ink, var(--color-text-secondary));
+      border-radius: var(--radius-control);
+      font-size: var(--fs-callout);
+      &:is(:hover, :active, :focus-visible) { --on-accent: var(--color-primary); }
+    }
+  }
+}
+
+:root[data-dark-surface="black"] :is(.h5-business, .h5-finance .finance-cashflow, .h5-customers.h5-report-layout) {
+  --ledger-search-ink: var(--tech-cyan);
 }

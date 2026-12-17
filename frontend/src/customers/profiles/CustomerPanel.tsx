@@ -76,6 +76,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         titleExtra={!mobile && rows && !error ? <span className="profile-count">共 {total} 条</span> : null}
         filterClassName="customer-list-filters"
         activeFilterCount={activeFilterCount}
+        h5CreateInToolbar
         createAction={
           <PermissionButton icon={<PlusOutlined aria-hidden />} permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
             {mobile ? "新建" : "新建客户"}

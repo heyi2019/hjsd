@@ -160,6 +160,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         title={mobile ? "合作方" : "合作方列表"}
         filterClassName="counterparty-filter-bar"
         activeFilterCount={activeFilterCount}
+        h5CreateInToolbar
         createAction={
           <PermissionButton icon={<PlusOutlined aria-hidden />} permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
             {mobile ? "新建" : "新建合作方"}

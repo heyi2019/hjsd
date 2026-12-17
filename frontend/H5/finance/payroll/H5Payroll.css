@@ -23,7 +23,7 @@
     & > .anticon { color: var(--color-primary-text); }
     @media (width < 360px) { font-size: var(--fs-footnote); }
   }
-  & .payroll-toolbar, & .payroll-filters {
+  & .payroll-filters {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-2);
@@ -95,5 +95,43 @@
     justify-content: space-between;
     gap: var(--space-2);
     & > .h5-inline-actions { display: flex; flex: none; gap: var(--space-3); }
+  }
+}
+
+/* 三个入口按文字长度分配空间，放大页面时允许整项换行。 */
+:root[data-h5-period] .page-content .h5-finance .payroll-panel .payroll-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: var(--space-2-half);
+  padding-inline: var(--space-half);
+  border-radius: var(--radius-control);
+  background: var(--h5-mist);
+  & > .ant-btn {
+    flex: 1 0 auto;
+    max-width: 100%;
+    height: auto;
+    min-height: var(--ui-control-height);
+    padding: 0 var(--space-1);
+    gap: var(--space-px5);
+    border: 0;
+    box-shadow: none;
+    font-size: clamp(var(--fs-caption-1), 3.45vw, var(--fs-14));
+    line-height: 1.2;
+    white-space: normal;
+    @media (width <= 340px) { padding-inline: var(--space-half); gap: var(--space-1); }
+  }
+  & > .ant-btn:not(.ant-btn-primary) {
+    font-weight: 500;
+    background: transparent;
+    &:enabled { color: var(--h5-brand-ink); }
+    &:enabled:is(:active, :focus-visible, :hover) { color: var(--brand-soft-ink); }
+  }
+  & > .ant-btn + .ant-btn::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    width: var(--border-w);
+    height: 1em;
+    background: var(--color-border);
   }
 }

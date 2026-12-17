@@ -17,8 +17,9 @@ export type ListFilterOptions = {
   collapseDesktopFilters?: boolean;
 };
 
-export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, expanded, onToggle }: ListFilterOptions & {
+export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
   mobile: boolean;
+  mobileAction?: ReactNode;
   expanded: boolean;
   onToggle: () => void;
 }) {
@@ -47,6 +48,7 @@ export function ListFilterBar({ primaryControl, periodControl, filters, shortcut
     <div className="ui-h5-list-query">
       {presets && primaryControl ? <Space wrap size="small">{presets}{primaryControl}</Space> : presets ?? primaryControl}
       {toggle}
+      {mobileAction}
     </div>
     {expanded && bar}
   </>;

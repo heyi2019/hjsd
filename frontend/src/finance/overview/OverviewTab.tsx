@@ -113,6 +113,11 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
     emptyText={fundsError ? "资金数据不可用，请点击重新加载" : "尚未配置资金账户"}
     loading={fundsLoading}
   />;
+  const transfer = (
+    <PermissionButton permission="finance.transfer" type="primary" icon={mobile ? <SwapOutlined aria-hidden /> : undefined} disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
+      划转
+    </PermissionButton>
+  );
   return <>
     {!mobile && <div className="finance-capital-panel">{stats}</div>}
     {!mobile && fundsReady && overview && !fundsError && <div className="desktop-visuals">
@@ -120,11 +125,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
       <MetricBars title="各账户可用余额" items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />
     </div>}
     <ListPanelCard title="总览" className="funds-overview" showH5Title
-      createAction={
-        <PermissionButton permission="finance.transfer" type="primary" icon={mobile ? <SwapOutlined aria-hidden /> : undefined} disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
-          划转
-        </PermissionButton>
-      }
+      createAction={!mobile && transfer}
     >
       {mobile ? <>
         {fundsReady && !fundsError && overview ? <>
@@ -132,7 +133,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
           <PeriodSummary overview={overview} mobile />
         </> : <H5FundsCapital failed={Boolean(fundsError)} />}
         <H5FinanceList className="h5-overview-list" title="资金账户" count={fundsReady ? pools.length : null} unit="个"
-          extra={accountHelp}>
+          extra={<>{accountHelp}{transfer}</>}>
           {table}
         </H5FinanceList>
       </> : <>

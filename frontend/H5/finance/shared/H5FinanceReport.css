@@ -153,7 +153,7 @@
   & .h5-finance-heading {
     flex-wrap: wrap;
     padding-block: var(--space-2);
-    & > .ant-btn { margin-inline-start: auto; padding-inline: var(--space-3); }
+    & > .ant-btn { margin-inline-start: auto; }
   }
   & .h5-record > .h5-record__summary:first-child {
     & > :is([data-field-key="ledger_type"], [data-field-key="pool"]) { flex: 1 1 50%; min-width: 0; }

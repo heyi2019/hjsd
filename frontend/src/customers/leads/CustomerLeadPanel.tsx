@@ -138,6 +138,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       className="customer-lead-shell"
       filterClassName="customer-list-filters"
       activeFilterCount={Number(Boolean(createdPeriod))}
+      h5CreateInToolbar
       createAction={
         <PermissionButton icon={<PlusOutlined aria-hidden />} permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</PermissionButton>
       }

@@ -7,12 +7,14 @@ import { ListFilterBar, type ListFilterOptions } from "./toolbar/ListFilterBar";
 import { useListFilterExpansion } from "./toolbar/useListFilterExpansion";
 import "./ListPanelCard.css";
 
-export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, stats, desktopLayout, children, ...toolbar }: ListFilterOptions & {
+export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, h5CreateInToolbar, stats, desktopLayout, children, ...toolbar }: ListFilterOptions & {
   title: string;
   titleExtra?: ReactNode;
   help?: ReactNode;
   headingLevel?: 2 | 3;
   createAction?: ReactNode;
+  /** 手机列表将新建放在筛选右侧，桌面仍保留在卡片标题栏。 */
+  h5CreateInToolbar?: boolean;
   showH5Title?: boolean;
   className?: string;
   notices?: ReactNode;
@@ -22,15 +24,18 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
 }) {
   const mobile = useH5Viewport();
   const { expanded, onToggle } = useListFilterExpansion();
-  const showHeader = !mobile || showH5Title || Boolean(createAction) || Boolean(help);
+  const inlineCreate = mobile && h5CreateInToolbar && Boolean(toolbar.filters);
+  const headerAction = inlineCreate ? undefined : createAction;
+  const showHeader = !mobile || showH5Title || Boolean(headerAction) || Boolean(help);
   const detached = !mobile && desktopLayout;
-  const bar = <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={onToggle} />;
+  const bar = <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={onToggle}
+    mobileAction={inlineCreate ? createAction : undefined} />;
   return <ListFilterFocusScope>
     {detached === "report" && <div className="desktop-report-bar">{bar}</div>}
     {detached && stats}
     <ListCard className={className} h5List={mobile} headingLevel={headingLevel} headingLabel={title}
       title={showHeader ? <>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</> : undefined}
-      titleExtra={showHeader ? titleExtra : undefined} extra={createAction}>
+      titleExtra={showHeader ? titleExtra : undefined} extra={headerAction}>
       {notices}
       {detached !== "report" && bar}
       {!detached && stats}

@@ -200,7 +200,7 @@
       border-bottom-color: var(--tech-line);
     }
 
-    & .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled, .ant-btn-loading) {
+    & .ant-btn-primary:not(.h5-toolbar-action, .ant-btn-dangerous, :disabled, .ant-btn-disabled, .ant-btn-loading) {
       --accent-grad: var(--tech-control-fill);
       --on-accent: var(--tech-cyan);
       border-color: var(--tech-edge);

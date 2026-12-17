@@ -1,16 +1,7 @@
 :root[data-h5-period] .page-content .h5-report-layout .funds-overview.ui-list-card--h5 {
-  & > .ant-card-head:has(button) {
-    min-height: 50px;
-    margin: 0;
-    padding-inline: var(--report-pad);
-    border-block-end: var(--report-line);
-    background-color: var(--color-antd-bg-container) !important;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-  & > .ant-card-head:has(button) + .ant-card-body > .h5-funds-capital {
-    box-shadow: 0 var(--space-1) var(--space-2) color-mix(in srgb, var(--color-primary) 5%, transparent);
-    border-start-start-radius: 0;
-    border-start-end-radius: 0;
+  & .h5-overview-list .h5-finance-heading {
+    flex-wrap: wrap;
+    & > .ant-btn-primary { margin-inline-start: auto; }
   }
   & > .ant-card-body > .h5-funds-period { padding-block-start: 0; }
 

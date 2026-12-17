@@ -3,7 +3,7 @@
   & .h5-finance-heading {
     font-size: var(--fs-caption-1);
     & h2 { font-size: var(--fs-callout); font-weight: 600; }
-    & button { font-size: var(--fs-footnote); }
+    & button:not(.ant-btn-primary) { font-size: var(--fs-footnote); }
   }
   & :is(.h5-check-summary, .h5-record__summary) .ui-status-tag {
     min-height: 22px;
@@ -21,7 +21,6 @@
   & .h5-finance-heading {
     border-bottom: 0;
     padding-block: var(--space-2-half) var(--space-px9);
-    & > .ant-btn { padding-inline: var(--space-2-half); gap: var(--space-1); }
   }
   & .h5-reconciliation-open {
     display: flex;

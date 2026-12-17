@@ -7,9 +7,14 @@
 }
 
 :root[data-h5-period] .page-content .h5-finance .studio-expense-shell.ui-list-card--h5 {
-  & .ui-h5-list-query > .ant-btn-primary { justify-self: start; padding-inline: var(--space-3); }
+  & .ui-h5-list-query {
+    padding-block: var(--space-1-half);
+    & > .ant-btn-primary { justify-self: start; }
+  }
   & .h5-detail-panel > [data-field-key="source"] { grid-column: 1 / -1; }
 }
+
+.h5-finance .finance-cashflow .ui-h5-list-query { gap: var(--space-2-half); }
 
 .h5-finance .h5-cashflow-list {
   /* 收支和金额以内容宽度并排，账户、订单与日期从下一行开始。 */

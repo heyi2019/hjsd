@@ -1,32 +1,35 @@
-/* 列表沿用报表的页签和分区；标题、搜索及筛选归在同一块。 */
+/* 页签已标明当前列表。搜索、筛选和有权限的新建入口共用一行。 */
 :root[data-h5-period] .page-content .h5-customers.h5-report-layout .ant-card.ui-list-card--h5 {
-  & > .ant-card-head:has(button) {
-    min-height: 50px;
-    margin: 0;
-    padding-inline: var(--report-pad);
-    background-color: var(--color-antd-bg-container) !important;
-    border-bottom: var(--report-line);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
   & > .ant-card-body > .ui-h5-list-query {
-    padding: var(--space-3) var(--report-pad);
-    background: var(--color-antd-bg-container);
-    border-radius: var(--radius-lg);
-    margin: 0;
-  }
-  & > .ant-card-head:has(button) + .ant-card-body > .ui-h5-list-query:first-child {
-    border-start-start-radius: 0;
-    border-start-end-radius: 0;
-  }
-  & > .ant-card-body > .ui-h5-list-query:has(+ .ui-filter-bar) {
-    margin-block-end: calc(-1 * var(--space-3));
-    border-end-start-radius: 0;
-    border-end-end-radius: 0;
-  }
-  & > .ant-card-body > .ui-filter-bar {
-    padding-block-start: 0;
-    border-start-start-radius: 0;
-    border-start-end-radius: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-flow: column;
+    gap: var(--space-px14);
+    padding-block: var(--space-3);
+    & .ui-filter-search .ant-input-group {
+      --ledger-search-ink: color-mix(in srgb, var(--h5-brand-ink) 62%, var(--color-antd-bg-container));
+      &:not(:focus-within) { box-shadow: none; }
+    }
+    & > .ant-btn-primary::before {
+      content: "";
+      display: block;
+      position: static;
+      opacity: 1;
+      width: var(--border-w);
+      height: 1.2em;
+      background: var(--color-border);
+      margin-inline-end: var(--space-2);
+    }
+    @media (max-width: 360px) {
+      gap: var(--space-2);
+      padding-inline: var(--space-2);
+      & > .ant-btn-primary::before { margin-inline-end: var(--space-1); }
+    }
+    /* 放大浏览器后的极窄窗口保留完整搜索框。 */
+    @media (max-width: 300px) {
+      grid-auto-flow: row;
+      & > .ui-filter-search { grid-column: 1 / -1; }
+      & > .ui-filter-toggle { justify-self: end; }
+    }
   }
   & > .ant-card-body > .ui-stat-row > .ui-stat:last-child:nth-child(odd) {
     display: flex;

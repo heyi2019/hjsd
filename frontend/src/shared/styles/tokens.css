@@ -301,6 +301,7 @@
 
   /* 品牌蓝点缀。品牌蓝语义令牌。 */
   --brand-ink: #0757c7;
+  --brand-soft-ink: #165dbb; /* 浅蓝操作底上的文字和图标 */
   --brand-border: #b7d5fb;
   --brand-soft: rgba(10, 99, 216, 0.1);
 
@@ -489,6 +490,7 @@
 
   /* 暗色品牌蓝覆盖：激活态与 hover 使用更亮的蓝，避免在深色玻璃底上失去边界。 */
   --brand-ink: #9bc9ff;
+  --brand-soft-ink: var(--brand-ink);
   --brand-border: #7db5f4;
   --brand-soft: rgba(90, 168, 255, 0.16);
 

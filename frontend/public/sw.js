@@ -71,7 +71,11 @@ self.addEventListener("fetch", (event) => {
   const valid = (response) => usable(response, url.pathname, shell);
   const cached = cache.then((store) => store?.match(key))
     .then((response) => valid(response) ? response : undefined).catch(() => undefined);
+  // 带构建哈希的脚本和样式由 URL 标识版本。其他资源仍在后台校验更新。
+  const immutable = /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/.test(url.pathname) && !url.search;
+  const bypass = ["reload", "no-cache", "no-store"].includes(request.cache);
   const network = (async () => {
+    if (immutable && !bypass && await cached) return null;
     const first = await fetch(request).catch(() => null);
     if (valid(first)) return first;
     if (first && first.status !== 200 && ![502, 503, 504].includes(first.status)) return first;
@@ -87,7 +91,7 @@ self.addEventListener("fetch", (event) => {
   }).catch(() => {}));
 
   event.respondWith((async () => {
-    if (!shell) {
+    if (!shell && !bypass) {
       const hit = await cached;
       if (hit) return hit;
     }

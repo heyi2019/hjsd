@@ -83,22 +83,22 @@ const pagePrefetchers: Record<string, () => Promise<unknown>> = {
 const prefetchedPages = new Set<string>();
 
 /** 预加载指定页面的 lazy chunk（幂等：同一页面只触发一次）。 */
-export function prefetchPage(key: string): void {
+export function prefetchPage(key: string): Promise<void> | undefined {
   const prefetch = pagePrefetchers[key];
   if (!prefetch || prefetchedPages.has(key)) return;
   prefetchedPages.add(key);
-  void prefetch().catch(() => {
+  return prefetch().then(() => undefined).catch(() => {
     // 预热失败不打断当前页，允许再次聚焦时重试。
     prefetchedPages.delete(key);
   });
 }
 
 /** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */
-export function prefetchAllPages(): (() => void) | undefined {
+export function prefetchAllPages(visible: string[]): (() => void) | undefined {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g") return;
 
-  const keys = Object.keys(pagePrefetchers);
+  const keys = Object.keys(pagePrefetchers).filter(key => visible.includes(key));
   let index = 0;
   let stopped = false;
   let cancelPending: (() => void) | undefined;
@@ -116,8 +116,9 @@ export function prefetchAllPages(): (() => void) | undefined {
   function run() {
     if (stopped) return;
     cancelPending = undefined;
-    prefetchPage(keys[index++]);
-    scheduleNext();
+    void Promise.resolve(prefetchPage(keys[index++])).then(() => {
+      if (!stopped) scheduleNext();
+    });
   }
   scheduleNext();
   return () => {

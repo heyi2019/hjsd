@@ -31,15 +31,30 @@ function findCrossGroupSimilar(samples: AiFinderSample[]): SimilarPair[] {
     return { sample, grams: new Set(Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2))) };
   });
   const pairs: SimilarPair[] = [];
-  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
-    const a = items[i], b = items[j];
-    const aGroup = a.sample.purpose === "eval" ? "test" : a.sample.purpose;
-    const bGroup = b.sample.purpose === "eval" ? "test" : b.sample.purpose;
-    if (aGroup === bGroup || !a.grams.size || !b.grams.size) continue;
-    let intersection = 0;
-    for (const gram of a.grams) if (b.grams.has(gram)) intersection++;
-    const score = 2 * intersection / (a.grams.size + b.grams.size);
-    if (score >= 0.72) pairs.push({ first: a.sample, second: b.sample, score });
+  // 只计入共享二元片段的后续样本，仍按原始 i、j 顺序输出同分结果。
+  const postings = new Map<string, number[]>();
+  const groups = items.map(({ sample }) => sample.purpose === "eval" ? "test" : sample.purpose);
+  for (let i = items.length - 1; i >= 0; i--) {
+    for (const gram of items[i].grams) {
+      const ids = postings.get(gram);
+      if (ids) ids.push(i);
+      else postings.set(gram, [i]);
+    }
+  }
+  const hits = new Uint32Array(items.length);
+  for (const [i, a] of items.entries()) {
+    for (const gram of a.grams) {
+      const ids = postings.get(gram)!;
+      ids.pop();
+      for (const j of ids) if (groups[j] !== groups[i]) hits[j]++;
+    }
+    for (let j = i + 1; j < items.length; j++) {
+      if (!hits[j]) continue;
+      const b = items[j];
+      const score = 2 * hits[j] / (a.grams.size + b.grams.size);
+      hits[j] = 0;
+      if (score >= 0.72) pairs.push({ first: a.sample, second: b.sample, score });
+    }
   }
   return pairs.sort((a, b) => b.score - a.score);
 }

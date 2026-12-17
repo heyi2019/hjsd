@@ -9,7 +9,7 @@
  * 由调用方（ConfigCenterPanel）注入 setSelected。
 
  * 注：账期锁定（period-locks）已由 dev 彻底移除，本注册表不含该项。 */
-import type { ReactElement } from "react";
+import { Suspense, type ReactElement } from "react";
 import { Tabs } from "antd";
 import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
 import { GameKnowledgePanel } from "../config_center/business_categories/games/GameKnowledgePanel";
@@ -33,9 +33,15 @@ import { BusinessReminderSettingsPanel } from "../config_center/business_rules/r
 import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
 import { CompanyProfitSettingsPanel } from "../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
 import { AuditPanel } from "../audit/AuditPanel";
-import { OrderImportPanel } from "../order-import/OrderImportPanel";
+import { lazyPage } from "../../shared/reload/moduleRecovery";
 import { AiSettingsPanel } from "../ai_configuration/AiSettingsPanel";
 import { VersionHistoryPanel } from "../version_history/VersionHistoryPanel";
+
+const OrderImportPanel = lazyPage(() => import("../order-import/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
+
+function orderImport(templateOnly = false) {
+  return <Suspense fallback={<div role="status">正在打开…</div>}><OrderImportPanel templateOnly={templateOnly} /></Suspense>;
+}
 
 export type PanelRenderer = (navigate: (key: string) => void) => ReactElement;
 
@@ -43,7 +49,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "game-knowledge": () => <GameKnowledgePanel />,
   "ai-configuration": () => <AiSettingsPanel />,
   "business-dictionary": () => <BusinessDictionaryPanel />,
-  "order-import": () => <OrderImportPanel />,
+  "order-import": () => orderImport(),
   "business-reminders": (navigate) => <BusinessReminderSettingsPanel section="business-reminders" navigate={navigate} />,
   "inventory-alerts": (navigate) => <BusinessReminderSettingsPanel section="inventory-alerts" navigate={navigate} />,
   "interface-copy": (navigate) => <BusinessReminderSettingsPanel section="interface-copy" navigate={navigate} />,
@@ -51,7 +57,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "audit-display": (navigate) => <BusinessReminderSettingsPanel section="audit-display" navigate={navigate} />,
   "workbench-layout": () => <WorkbenchPreferences />,
   "workbench-schedule": () => <WorkbenchSchedulePanel />,
-  "import-template": () => <OrderImportPanel templateOnly />,
+  "import-template": () => orderImport(true),
   "export-template": () => <ExportPreferences />,
   "business-period": () => <BusinessPeriodSettingsPanel />,
   "company-profit": () => <CompanyProfitSettingsPanel />,

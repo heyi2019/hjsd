@@ -79,8 +79,6 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
   // 而不是等某个筛选器组件首次 useOptionSet 时才拉取。
   useEffect(() => {
     void loadOptionSets().catch(() => undefined);
-    // 首屏稳定后空闲预加载剩余页面 chunk，任何页面点击即可秒切。
-    return prefetchAllPages();
   }, []);
   const {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
@@ -154,6 +152,8 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
   const navRef = useNavigationScrollEdges(!mobile);
   const navItems = (mobile ? mobileNavigation : desktopNavigation)
     .filter(({ requiredPermission }) => !requiredPermission || can(requiredPermission));
+  const warmPages = navItems.map(entry => entry.key).join(",");
+  useEffect(() => prefetchAllPages(warmPages.split(",")), [warmPages]);
   return (
     <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。

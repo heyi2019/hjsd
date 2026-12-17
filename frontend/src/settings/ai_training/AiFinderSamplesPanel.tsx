@@ -1,3 +1,4 @@
+import { findCrossGroupSimilar, type SimilarPair } from "./similar-samples";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { AiTrainingPanel } from "./AiTrainingPanel";
 import { useTrainingPagination } from "./useTrainingPagination";
@@ -23,42 +24,6 @@ const words = (value?: string) => (value ?? "").split(/[，,、\n]/).map((x) => 
 const text = (value?: string) => value?.trim() || null;
 const group = (purpose: AiFinderSample["purpose"]) => purpose === "train" ? "训练集" : purpose === "validation" ? "验证集" : "测试集";
 const status = (value: AiFinderSample["status"]) => value === "approved" ? "已启用" : value === "pending" ? "未启用" : value === "rejected" ? "已停用" : "历史沿用";
-type SimilarPair = { first: AiFinderSample; second: AiFinderSample; score: number };
-
-function findCrossGroupSimilar(samples: AiFinderSample[]): SimilarPair[] {
-  const items = samples.filter((sample) => sample.status !== "rejected").map((sample) => {
-    const text = sample.requirement.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
-    return { sample, grams: new Set(Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2))) };
-  });
-  const pairs: SimilarPair[] = [];
-  // 只计入共享二元片段的后续样本，仍按原始 i、j 顺序输出同分结果。
-  const postings = new Map<string, number[]>();
-  const groups = items.map(({ sample }) => sample.purpose === "eval" ? "test" : sample.purpose);
-  for (let i = items.length - 1; i >= 0; i--) {
-    for (const gram of items[i].grams) {
-      const ids = postings.get(gram);
-      if (ids) ids.push(i);
-      else postings.set(gram, [i]);
-    }
-  }
-  const hits = new Uint32Array(items.length);
-  for (const [i, a] of items.entries()) {
-    for (const gram of a.grams) {
-      const ids = postings.get(gram)!;
-      ids.pop();
-      for (const j of ids) if (groups[j] !== groups[i]) hits[j]++;
-    }
-    for (let j = i + 1; j < items.length; j++) {
-      if (!hits[j]) continue;
-      const b = items[j];
-      const score = 2 * hits[j] / (a.grams.size + b.grams.size);
-      hits[j] = 0;
-      if (score >= 0.72) pairs.push({ first: a.sample, second: b.sample, score });
-    }
-  }
-  return pairs.sort((a, b) => b.score - a.score);
-}
-
 export function AiFinderSamplesPanel() {
   const load = useCallback(() => aiFinderApi.samples.list(), []);
   const { data, loading, error, reload } = useSettingsResource(load);
@@ -129,6 +94,9 @@ export function AiFinderSamplesPanel() {
       downloadBlob(new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" }), `AI找号_${label}.jsonl`);
     });
   };
+  const cancelSimilarity = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelSimilarity.current?.(), [data]);
+
   const checkSimilar = async () => {
     if (action.isPending() || batchRunning) return;
     const token = session.start();
@@ -136,7 +104,25 @@ export function AiFinderSamplesPanel() {
     comparisons.setPage(1);
     await action.run(async () => {
       const fresh = await aiFinderApi.samples.list();
-      if (session.isCurrent(token)) setSimilar(findCrossGroupSimilar(fresh));
+      if (!session.isCurrent(token)) return;
+      if (fresh.length < 500 || typeof Worker === "undefined") {
+        setSimilar(findCrossGroupSimilar(fresh));
+        return;
+      }
+      const worker = new Worker(new URL("./similar-samples.worker.ts", import.meta.url), { type: "module" });
+      try {
+        const pairs = await new Promise<SimilarPair[] | null>((resolve, reject) => {
+          cancelSimilarity.current = () => { worker.terminate(); resolve(null); };
+          worker.onmessage = event => resolve(event.data);
+          worker.onerror = () => reject(new Error("相似话术检查失败，请重试"));
+          worker.onmessageerror = () => reject(new Error("相似话术结果读取失败，请重试"));
+          worker.postMessage(fresh);
+        });
+        if (pairs && session.isCurrent(token)) setSimilar(pairs);
+      } finally {
+        worker.terminate();
+        cancelSimilarity.current = null;
+      }
     });
   };
   const notices = <>

@@ -1,3 +1,4 @@
+import { formatWechatTime } from "../wechat-time";
 import { Checkbox, Space, Typography, type TableColumnsType } from "antd";
 import type { Dispatch, SetStateAction } from "react";
 import { PermissionButton } from "@/shared/ui";
@@ -16,7 +17,7 @@ type Options = {
 export function wechatConversationColumns({ mobile, selectedConversations, setSelectedConversations, open }: Options): TableColumnsType<WechatConversation> {
   const selectRow = (row: WechatConversation) => <Checkbox disabled={!row.can_manage} aria-label={`选择会话 ${row.name}`} checked={selectedConversations.includes(row.id)} onChange={(event) => setSelectedConversations((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} />;
   const customers = (row: WechatConversation) => row.customer_ids.length ? `已关联 ${row.customer_ids.length} 位客户` : "待关联";
-  const lastMessage = (row: WechatConversation) => row.last_message_at != null ? new Date(row.last_message_at * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "无消息";
+  const lastMessage = (row: WechatConversation) => row.last_message_at != null ? formatWechatTime(new Date(row.last_message_at * 1000)) : "无消息";
   const business = (row: WechatConversation) => row.latest_analysis ? row.latest_analysis.business_types.map((value) => row.latest_analysis?.business_type_labels?.[value] ?? BUSINESS_LABELS[value] ?? value).join("、") || "待确认" : "待分析";
   const intention = (row: WechatConversation) => row.latest_analysis ? <Space direction={mobile ? "vertical" : "horizontal"} size={mobile ? 0 : 8}><span>{INTENTION_LABELS[row.latest_analysis.intention] ?? row.latest_analysis.intention}</span>{row.latest_analysis.has_new_messages && <Typography.Text type="warning">有新消息待分析</Typography.Text>}{row.latest_analysis.has_updated_recognition && <Typography.Text type="warning">识别结果可能已更新，请核对分析</Typography.Text>}</Space> : "—";
   const followup = (row: WechatConversation) => row.latest_followup ? row.latest_followup.status_label ?? row.latest_followup.status_code ?? "未设置状态" : "未记录";
@@ -24,7 +25,7 @@ export function wechatConversationColumns({ mobile, selectedConversations, setSe
   const manual = (row: WechatConversation) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="人工判断">{row.latest_manual_confirmation ? <Space direction="vertical" size={0}><Typography.Text type="secondary">{row.latest_manual_confirmation.is_latest_analysis ? "最新分析已确认" : "历史人工确认"}</Typography.Text><span>{row.latest_manual_confirmation.summary}</span><Typography.Text type="secondary">{row.latest_manual_confirmation.confirmed_by} · {row.latest_manual_confirmation.confirmed_at.replace("T", " ")}</Typography.Text></Space> : "未确认"}</div>;
   const demand = (row: WechatConversation) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="需求摘要">{row.latest_analysis?.demand || (row.latest_analysis ? "待确认" : "—")}</div>;
   const advice = (row: WechatConversation) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="建议跟进">{row.latest_analysis?.follow_up || (row.latest_analysis ? "待确认" : "—")}</div>;
-  const analyzedAt = (row: WechatConversation) => row.latest_analysis?.analyzed_at ? new Date(row.latest_analysis.analyzed_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "—";
+  const analyzedAt = (row: WechatConversation) => row.latest_analysis?.analyzed_at ? formatWechatTime(new Date(row.latest_analysis.analyzed_at)) : "—";
   const action = (row: WechatConversation) => <PermissionButton permission="wechat.read" onClick={() => open(row)}>查看聊天</PermissionButton>;
   if (mobile) return [
       { title: "选择", key: "select", render: (_, row) => selectRow(row) },

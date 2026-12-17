@@ -1,3 +1,4 @@
+import { lookupOptionLabel } from "./option-label-index";
 /** T20：选项词典的前端缓存与读取工具。
  *
  * 选项词典（D 类筛选器 / 业务字典）被库存、资金等页面的筛选器广泛使用，
@@ -70,11 +71,20 @@ export function useOptionSet(code: string): OptionItem[] | null {
   return useOptionSetResource(code, Boolean(code)).options;
 }
 
+const historyOptions = new WeakMap<NonNullable<ReturnType<typeof getOptionSetsCache>>, Map<string, OptionItem[]>>();
+
 /** 历史单据需要展示已删除选项，编辑时这些选项不可重新选择。 */
 export function useOptionSetWithHistory(code: string, enabled = true): OptionItem[] | null {
   const { map } = useOptionSets(enabled);
   return useMemo(() => {
     if (!map) return null;
+    let indexed = historyOptions.get(map);
+    if (!indexed) {
+      indexed = new Map();
+      historyOptions.set(map, indexed);
+    }
+    const cached = indexed.get(code);
+    if (cached) return cached;
     const current = map[code] ?? [];
     const prefix = `${code}:`;
     const options = [...current];
@@ -85,6 +95,7 @@ export function useOptionSetWithHistory(code: string, enabled = true): OptionIte
       const value = item.value.slice(prefix.length);
       if (!existing.has(value)) options.push({ ...item, value, disabled: true });
     }
+    indexed.set(code, options);
     return options;
   }, [map, code]);
 }
@@ -97,23 +108,6 @@ export function optionHasBehavior(code: string, value: unknown, behavior: NonNul
   return hasOptionBehavior(getOptionSetsCache()?.[code], value, behavior);
 }
 
-// 仅索引实际展示的词典。重新加载后数组更换，旧索引随旧数组回收。
-const labelIndexes = new WeakMap<OptionItem[], Map<string, string>>();
-
-function lookupLabel(options: OptionItem[] | undefined, value: string) {
-  if (!options?.length) return undefined;
-  let labels = labelIndexes.get(options);
-  if (!labels) {
-    labels = new Map();
-    for (const item of options) {
-      // 与原先的 find 一致，重复编码以首条为准。
-      if (!labels.has(item.value)) labels.set(item.value, item.label);
-    }
-    labelIndexes.set(options, labels);
-  }
-  return labels.get(value);
-}
-
 /**
  * 同步查询：从已缓存的词典里取某个值的展示文案。
  * 未加载完成或未命中返回 null，调用方回落原硬编码映射（保证零行为变化）。
@@ -122,8 +116,8 @@ function lookupLabel(options: OptionItem[] | undefined, value: string) {
 function optionLabelSync(code: string, value: string | null | undefined): string | null {
   const cache = getOptionSetsCache();
   if (!value || !cache) return null;
-  return lookupLabel(cache[code], value)
-    ?? lookupLabel(cache.OPTION_ITEM_ARCHIVE, `${code}:${value}`)
+  return lookupOptionLabel(cache[code], value)
+    ?? lookupOptionLabel(cache.OPTION_ITEM_ARCHIVE, `${code}:${value}`)
     ?? null;
 }
 

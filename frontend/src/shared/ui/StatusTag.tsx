@@ -1,6 +1,7 @@
 /** 状态标签：颜色只做辅助，语义由文案与图标承载（a11y 要求）。 */
 import { Tag } from "antd";
 import { statusColor } from "../lib/format";
+import { lookupOptionLabel } from "../lib/option-label-index";
 import { useOptionSet } from "../lib/optionSets";
 
 const PARTY_LABELS: Record<string, string> = { ACTIVE: "正常", DISABLED: "已拉黑", MERGED: "已合并" };
@@ -57,9 +58,9 @@ const LABELS: Record<string, string> = {
  */
 export function StatusTag(props: { status: string; label?: string; color?: string; optionSet?: string }) {
   // 始终调用 hook（空 code 返回 null），避免条件调用违反 Hooks 规则。
-  const options = useOptionSet(props.optionSet ?? "");
+  const options = useOptionSet(props.label === undefined ? props.optionSet ?? "" : "");
   const fallback = props.optionSet === "CUSTOMER_STATUS" || props.optionSet === "COUNTERPARTY_STATUS" ? PARTY_LABELS : LABELS;
-  const cfgLabel = options?.find((item) => item.value === props.status)?.label;
+  const cfgLabel = lookupOptionLabel(options, props.status);
   return (
     <Tag className="ui-status-tag" color={props.color ?? statusColor(props.status)} bordered={false}>
       {props.label ?? cfgLabel ?? fallback[props.status] ?? props.status}

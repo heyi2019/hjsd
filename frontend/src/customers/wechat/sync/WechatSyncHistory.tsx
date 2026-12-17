@@ -1,3 +1,4 @@
+import { formatWechatTime } from "../wechat-time";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { ListPageSteps } from "@/shared/ui/ListPagination";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -13,7 +14,7 @@ const PAGE_SIZE = 10;
 const countHelp = "提交数量包含重复同步；时间范围以本机实际读取为准。";
 const STATUS: Record<string, string> = { RUNNING: "处理中", PENDING: "待同步", COMPLETE: "已完成", PARTIAL: "部分未完成", FAILED: "失败" };
 const ERRORS: Record<string, string> = { ATTACHMENT_INCOMPLETE: "附件未完成", READ_FAILED: "读取失败", UPLOAD_FAILED: "上传失败", SYNC_FAILED: "同步失败" };
-const time = (seconds: number | null) => seconds === null ? "无消息" : new Date(seconds * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
+const time = (seconds: number | null) => seconds === null ? "无消息" : formatWechatTime(new Date(seconds * 1000));
 
 export function WechatSyncHistory({ employees, initiallyOpen = false }: { initiallyOpen?: boolean; employees: { id: number; display_name: string }[] }) {
   const mobile = useH5Viewport();
@@ -62,7 +63,7 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
         expandable={{
           expandedRowRender: ({ task, item }) => <div className="wechat-sync-history__detail">
             <div>任务 {task.id} · {STATUS[task.status] ?? task.status} · 发起于 {task.created_at.replace("T", " ")}</div>
-            {item && <div>同步范围：{item.requested_since} 至 {new Date(item.requested_until).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</div>}
+            {item && <div>同步范围：{item.requested_since} 至 {formatWechatTime(new Date(item.requested_until))}</div>}
             <div>账号：{task.account}</div>
             <div>设备：{task.device_id}</div>
           </div>,

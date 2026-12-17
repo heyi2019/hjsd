@@ -2,6 +2,8 @@ import { decimalCents } from "./money";
 
 /** 金额与日期展示：后端以字符串传金额（DECIMAL），前端不做浮点运算。 */
 
+const amountFormatter = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function money(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "-";
   const text = String(value);
@@ -16,7 +18,7 @@ export function money(value: string | number | null | undefined): string {
   }
   const num = Number(text);
   if (Number.isNaN(num)) return text;
-  return num.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return amountFormatter.format(num);
 }
 
 export function today(): string {

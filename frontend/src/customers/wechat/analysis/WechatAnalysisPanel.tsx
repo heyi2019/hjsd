@@ -1,3 +1,4 @@
+import { formatWechatTime } from "../wechat-time";
 import { copyText } from "@/shared/lib/clipboard";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -78,7 +79,7 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
       <Typography.Text strong>{item.kind === "BATCH_SUMMARY" ? "整会话综合分析" : "AI 建议"}{item.status === "FAILED" ? " · 分析失败" : ""}</Typography.Text><p className="wechat-analysis-card__summary">{item.summary}</p>
       {canManage && item.status === "COMPLETE" && item.lead_data?.reply_draft && <ReplyDraft initial={item.lead_data.reply_draft} />}
       <H5Actions as="div" className="wechat-analysis-card__evidence"><Typography.Text type="secondary">依据消息（{item.evidence_ids.length}）</Typography.Text><Space wrap size={[4, 4]}>{item.evidence_ids.slice(0, expandedEvidence.includes(item.id) ? undefined : 5).map((id) => <PermissionButton permission="wechat.read" key={id} size="small" onClick={() => void showEvidence(item.id, id)}>查看依据 {id}</PermissionButton>)}{item.evidence_ids.length > 5 && <PermissionButton permission="wechat.read" size="small" onClick={() => setExpandedEvidence((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])}>{expandedEvidence.includes(item.id) ? "收起依据" : `展开其余 ${item.evidence_ids.length - 5} 条依据`}</PermissionButton>}</Space></H5Actions>
-      {evidence?.analysisId === item.id && <div className="wechat-analysis-card__source"><Typography.Text type="secondary">{new Date(evidence.message.sent_at * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })} {displaySender(evidence.message.sender)}</Typography.Text><p>{evidence.message.content}</p></div>}
+      {evidence?.analysisId === item.id && <div className="wechat-analysis-card__source"><Typography.Text type="secondary">{formatWechatTime(new Date(evidence.message.sent_at * 1000))} {displaySender(evidence.message.sender)}</Typography.Text><p>{evidence.message.content}</p></div>}
       <Typography.Text type="secondary">{item.manual_summary !== null ? `已人工确认：${item.manual_confirmed_by ?? "未知"}${item.manual_confirmed_at ? ` · ${item.manual_confirmed_at.replace("T", " ")}` : ""}` : "尚未人工确认"}</Typography.Text>
       {!mobile && <label htmlFor={`${fieldId}-${item.id}`}>人工确认内容</label>}
       <Input.TextArea id={`${fieldId}-${item.id}`} autoSize={{ minRows: 2, maxRows: 6 }} disabled={!canManage} aria-label={`人工确认 ${item.id}`} value={drafts[item.id] ?? item.manual_summary ?? item.summary} onChange={(event) => setDrafts((old) => ({ ...old, [item.id]: event.target.value }))} />

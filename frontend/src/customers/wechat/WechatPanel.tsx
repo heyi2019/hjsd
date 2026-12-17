@@ -1,3 +1,4 @@
+import { formatWechatTime } from "./wechat-time";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { GroupedToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
@@ -320,7 +321,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       <DataTable<WechatMessage> loadFailed={Boolean(messageError)} className="wechat-chat-messages" scroll={{ x: 720, y: 360 }} rowKey="id" loading={messageLoading} rows={messages} page={messagePage} pageSize={messageSize} total={messageTotal}
         onPageChange={(next, size) => { setMessagePage(size === messageSize ? next : 1); setMessageSize(size); }} controlledPaging h5Summary={["sender", "content"]} columns={[
         { title: "选择", key: "select", width: 64, render: (_, row) => <Checkbox aria-label={`选择消息 ${row.id}`} checked={selectedIds.includes(row.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /> },
-        { title: "时间", dataIndex: "sent_at", width: 190, className: "wechat-chat-messages__time", render: (v: number) => new Date(v * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
+        { title: "时间", dataIndex: "sent_at", width: 190, className: "wechat-chat-messages__time", render: (v: number) => formatWechatTime(new Date(v * 1000)) },
         { title: "发送人", dataIndex: "sender", width: 180, render: displaySender },
         { title: "内容", dataIndex: "content", render: (content: string, row) => <>{content}{(row.kind === "voice" || row.kind === "image") && <WechatMedia key={row.id} message={row} settings={recognition} canManage={Boolean(target?.can_manage)} onRecognitionChanged={() => void load()} />}{(row.kind === "file" || row.kind === "video") && <Typography.Text type="secondary">（附件不保存、不分析）</Typography.Text>}</> },
       ]} />

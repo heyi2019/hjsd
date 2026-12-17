@@ -9,7 +9,6 @@ from datetime import datetime
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
-from app.business.shared.cancellation.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, pending_cancellation_blocks
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool
@@ -28,7 +27,6 @@ class DetailBatch:
     cashflows: dict[int, list[Cashflow]] = field(default_factory=lambda: defaultdict(list))
     rebates: dict[int, list[RebateRecord]] = field(default_factory=lambda: defaultdict(list))
     installments: dict[int, list[Installment]] = field(default_factory=lambda: defaultdict(list))
-    installment_cancel_blocks: dict[int, str] = field(default_factory=dict)
     schedules: dict[int, list[InstallmentSchedule]] = field(default_factory=lambda: defaultdict(list))
     attachments: dict[tuple[str, str], list[Attachment]] = field(default_factory=lambda: defaultdict(list))
     audits: dict[str, list[AuditLog]] = field(default_factory=lambda: defaultdict(list))
@@ -66,9 +64,6 @@ def load_detail_batch(db: Session, orders: Sequence[Order], user: CurrentUser) -
     installments = db.scalars(select(Installment).where(Installment.order_id.in_(ids)).order_by(Installment.id.desc())).all()
     for installment in installments:
         data.installments[installment.order_id].append(installment)
-    data.installment_cancel_blocks = pending_cancellation_blocks(
-        db, [item.id for item in installments if item.status in CANCELLABLE_INSTALLMENT_STATUSES],
-    )
     latest_ids = [items[0].id for items in data.installments.values()]
     if latest_ids:
         for schedule in db.scalars(select(InstallmentSchedule).where(InstallmentSchedule.installment_id.in_(latest_ids)).order_by(InstallmentSchedule.period_no)).all():

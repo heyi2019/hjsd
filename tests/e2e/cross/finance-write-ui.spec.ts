@@ -616,7 +616,11 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(beforeMenu.getByRole("menuitem", { name: "分润配置" })).toBeDisabled();
   await beforeMenu.getByRole("menuitem", { name: "取消", exact: true }).click();
   const cancel = page.getByRole("dialog", { name: `取消 · ${installment.inst_no}` });
+  await cancel.getByRole("button", { name: "确认取消" }).click();
+  await expect(cancel.getByText(/请填写实际退款金额|请输入实际退款金额/).first()).toBeVisible();
   await cancel.getByLabel("实际退款金额").fill("50");
+  await cancel.getByRole("button", { name: "确认取消" }).click();
+  await expect(cancel.locator(".ant-form-item-explain-error").filter({ hasText: "请选择退款账户" }).first()).toBeVisible();
   await cancel.getByLabel("退款账户").click();
   await page.getByTitle("利润荷包", { exact: true }).last().click();
   await cancel.getByLabel("取消原因").fill("客户申请退款回库");

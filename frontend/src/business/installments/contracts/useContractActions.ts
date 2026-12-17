@@ -150,7 +150,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, cancelDraft.get(actionSession.current()).key);
-        success(result.pending_cancellation_id ? "已保存，请在分期与回款中展开合约补填退款资料" : cancelRefundSuccess(result.refund_amount ?? "0", result.account_status));
+        success(cancelRefundSuccess(result.refund_amount, result.account_status));
         if (isCurrent()) {
           setCancelTarget(null);
           cancelForm.resetFields();

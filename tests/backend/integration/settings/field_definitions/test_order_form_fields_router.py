@@ -87,16 +87,15 @@ def test_router_update_required_and_active(seeded_client, headers):
 
 @pytest.mark.parametrize("scope", ["INSTCANCEL", "INVCANCEL"])
 @pytest.mark.parametrize(("field_key", "field_type"), [("refund_amount", "NUMBER"), ("refund_pool_id", "SELECT")])
-def test_installment_refund_fields_can_be_configured_and_disabled(seeded_db, seeded_client, headers, scope, field_key, field_type):
+def test_installment_refund_fields_cannot_be_disabled(seeded_db, seeded_client, headers, scope, field_key, field_type):
     row = OrderFormField(order_type_code=scope, field_key=field_key, label="退款字段", field_type=field_type,
         required=True, is_active=True, locked=True, is_custom=False, created_by="pytest", updated_by="pytest")
     seeded_db.add(row)
     seeded_db.commit()
     updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", headers=headers, json={"required": False})
-    assert updated.status_code == 200, updated.text
+    assert updated.status_code == (422 if field_key == "refund_amount" else 200), updated.text
     disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
-    assert disabled.json()["is_active"] is False
+    assert disabled.status_code == 422, disabled.text
 
 
 def test_router_update_flow_direction_accepts_literal_string(seeded_client, headers):

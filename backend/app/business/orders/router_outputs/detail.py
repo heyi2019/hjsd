@@ -132,8 +132,6 @@ def _assemble_order_detail(
     if current is not None:
         if current.status not in CANCELLABLE_INSTALLMENT_STATUSES or order.status not in CANCELLABLE_ORDER_STATUSES:
             output.installment_cancel_block_reason = f"合约 {current.inst_no} 当前状态不能取消"
-        elif current.id in data.installment_cancel_blocks:
-            output.installment_cancel_block_reason = data.installment_cancel_blocks[current.id]
         else:
             output.installment_cancel_target = OrderInstallmentCancelTarget.model_validate(current)
     elif order.status == OrderStatus.INSTALLMENT.value:

@@ -89,15 +89,6 @@ class InstallmentOrderOut(BaseModel):
     bound_phone_owner: str | None = None
 
 
-class PendingCancellationOut(BaseModel):
-    id: int
-    scope: str
-    cancelled_on: date
-    refund_amount: Decimal | None = None
-    refund_pool_id: int | None = None
-    form_extra: dict[str, Any] | None = None
-
-
 class NextPaymentOut(BaseModel):
     period_no: int
     due_on: date
@@ -134,7 +125,6 @@ class InstallmentOut(BaseModel):
     schedules: list[ScheduleOut] = Field(default_factory=list)
     dispositions: list[DispositionOut] = Field(default_factory=list)
     operation_operators: list[OperationOperatorOut] = Field(default_factory=list)
-    pending_cancellations: list[PendingCancellationOut] = Field(default_factory=list)
     # 后端下发的合约级可用动作（pay/deliver/recover/cancel/settle_early/default）；
     # 等价搬运自前端原状态判定，前端只回显，不再自行拼状态白名单
     available_actions: list[str] = Field(default_factory=list)
@@ -189,8 +179,7 @@ class InstallmentCancelResult(BaseModel):
     installment: InstallmentOut
     order_status: str
     account_status: str | None = None
-    refund_amount: Decimal | None
-    pending_cancellation_id: int | None = None
+    refund_amount: Decimal
 
 
 class MarkOverdueOut(BaseModel):

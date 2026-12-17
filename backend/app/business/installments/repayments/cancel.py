@@ -18,7 +18,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.business.shared.cancellation.cancellation_model import apply_installment_cancellation_account_effect
 from app.business.shared.cancellation.installment_cancellation import (
-    CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES, pending_cancellation_blocks,
+    CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES,
 )
 from app.domain.enums import AuditAction
 from app.domain.trade_models.order import Order
@@ -38,16 +38,12 @@ def cancel_installment(
     form_extra_scope: str = "INSTCANCEL",
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
-    pending_cancellation_id: int | None = None,
 ) -> dict[str, Any]:
     """终止交付前分期并登记已收款的实际退款。"""
     context = {**(form_extra or {}), "cancelled_on": cancelled_on, "reason": reason, "refund_amount": refund_amount, "refund_pool_id": refund_pool_id, "operator_user_ids": operator_user_ids}
     text_reason = configured_reason(session, form_extra_scope, reason, context, "取消分期必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
-    validate_refund_pool(session, refund_pool_id, user)
-    block = pending_cancellation_blocks(session, [installment.id], completing_id=pending_cancellation_id)
-    if installment.id in block:
-        raise Conflict(block[installment.id])
+    validate_refund_pool(session, refund_pool_id, user, form_extra_scope, context)
     if installment.status not in CANCELLABLE_INSTALLMENT_STATUSES:
         raise Conflict(
             f"合约 {installment.inst_no} 状态 {installment.status}，不能取消",
@@ -84,8 +80,6 @@ def cancel_installment(
     refund_amount = to_money(refund_amount)
     if refund_amount < 0 or refund_amount > paid:
         raise Validation("退款金额不能超过已收款金额", details={"paid_amount": str(paid)})
-    if refund_amount > 0 and refund_pool_id is None:
-        raise Validation("请选择退款账户", details={"field": "refund_pool_id"})
     _merge_form_extra(
         session, installment, scope=form_extra_scope, values=form_extra,
         context=context,

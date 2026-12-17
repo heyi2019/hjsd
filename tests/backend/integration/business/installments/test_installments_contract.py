@@ -109,7 +109,7 @@ def test_cancellation_reason_follows_form_configuration(seeded_db, seeded_client
 
 
 @pytest.mark.parametrize(("scope", "action"), [("INSTCANCEL", "cancel"), ("INVCANCEL", "order-cancel")])
-def test_cancellation_missing_refund_details_can_be_completed_later(seeded_db, seeded_client, headers, scope, action):
+def test_cancellation_requires_complete_refund_before_posting(seeded_db, seeded_client, headers, scope, action):
     from app.domain.trade_models.form_config import OrderFormField
     from uuid import uuid4
     contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
@@ -119,31 +119,28 @@ def test_cancellation_missing_refund_details_can_be_completed_later(seeded_db, s
     url = f"/api/installments/{contract.id}"
     request_headers = {**headers, "Idempotency-Key": uuid4().hex}
     payload = {"cancelled_on": TODAY.isoformat(), "reason": "客户取消"}
-    pending = seeded_client.post(f"{url}/{action}", headers=request_headers, json=payload)
-    assert pending.status_code == 200, pending.text
-    pending_id = pending.json()["pending_cancellation_id"]
-    assert pending_id and pending.json()["installment"]["status"] != "CANCELLED"
-    assert seeded_client.post(f"{url}/{action}", headers=request_headers, json=payload).json()["pending_cancellation_id"] == pending_id
-    competing = seeded_client.post(f"{url}/{action}", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "refund_amount": "0"})
-    assert competing.status_code == 409
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)) is None
-    listed = seeded_client.get("/api/installments", headers=headers).json()["items"]
-    assert any(item["id"] == pending_id for row in listed if row["id"] == contract.id for item in row["pending_cancellations"])
+    for fields in ({}, {"refund_amount": None}, {"refund_amount": "30"}, {"refund_amount": "51", "refund_pool_id": 2}):
+        result = seeded_client.post(f"{url}/{action}", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={**payload, **fields})
+        assert result.status_code == 422, result.text
+        seeded_db.refresh(contract)
+        assert contract.status != "CANCELLED" and contract.paid_amount == 50
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)) is None
+    assert seeded_client.delete(f"{url}/cancellations/pending/1", headers=headers).status_code == 404
+    assert seeded_client.post(f"{url}/cancellations/pending/1/complete", headers=headers, json={"refund_amount": "0"}).status_code == 404
     detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
-    assert detail["installment_cancel_target"] is None
-    assert "待补退款资料" in detail["installment_cancel_block_reason"]
-    link_url = f"{url}/cancellations/pending/{pending_id}/complete"
-    assert seeded_client.post(link_url, headers=headers, json={"refund_amount": "0", "refund_pool_id": 999999}).status_code == 404
-    completed = seeded_client.post(link_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2})
-    assert completed.status_code == 200, completed.text
-    assert completed.json()["installment"]["status"] == "CANCELLED"
-    assert seeded_client.post(link_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2}).status_code == 200
-    assert seeded_client.post(link_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2, "form_extra": {"receipt": "changed"}}).status_code == 409
+    assert detail["installment_cancel_target"] is not None
+    for _ in range(2):
+        completed = seeded_client.post(f"{url}/{action}", headers=request_headers,
+                                       json={**payload, "refund_amount": "30", "refund_pool_id": 2})
+        assert completed.status_code == 200, completed.text
+        assert completed.json()["installment"]["status"] == "CANCELLED"
+        assert "pending_cancellation" not in completed.text
     flows = seeded_db.execute(select(Cashflow.amount).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)).all()
     assert flows == [(Decimal("30"),)]
 
 
-def test_pending_cancellation_missing_account_can_be_discarded(seeded_db, seeded_client, headers):
+def test_zero_refund_terminates_without_creating_cashflow(seeded_db, seeded_client, headers):
     from app.domain.trade_models.form_config import OrderFormField
     from uuid import uuid4
     contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
@@ -151,16 +148,12 @@ def test_pending_cancellation_missing_account_can_be_discarded(seeded_db, seeded
     seeded_db.add(OrderFormField(order_type_code="INSTCANCEL", field_key="refund_pool_id", label="退款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
     seeded_db.commit()
     url = f"/api/installments/{contract.id}"
-    pending = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "30"})
-    assert pending.status_code == 200, pending.text
-    pending_id = pending.json()["pending_cancellation_id"]
-    assert seeded_client.delete(f"{url}/cancellations/pending/{pending_id}", headers=headers).status_code == 204
-    completed = seeded_client.post(f"{url}/cancellations/pending/{pending_id}/complete", headers=headers, json={"refund_amount": "30", "refund_pool_id": 2})
-    assert completed.status_code == 409
     direct = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "0"})
     assert direct.status_code == 200, direct.text
     actions = seeded_client.get("/api/installments", headers=headers).json()["items"][0]["operation_operators"]
-    assert {"CANCEL_PENDING", "CANCEL_DISCARD", "CANCEL"} <= {op["operation_key"].split(":")[0] for op in actions}
+    assert [op["operation_key"] for op in actions].count("CANCEL") == 1
+    assert not any("PENDING" in op["operation_key"] for op in actions)
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)) is None
 
 
 def test_configured_required_refund_account_is_enforced_even_for_zero(seeded_db, seeded_client, headers):
@@ -173,7 +166,7 @@ def test_configured_required_refund_account_is_enforced_even_for_zero(seeded_db,
     assert response.status_code == 422
 
 
-def test_pending_cancellation_requires_fields_triggered_by_refund_account(seeded_db, seeded_client, headers):
+def test_cancellation_requires_fields_triggered_by_refund_account(seeded_db, seeded_client, headers):
     from app.domain.trade_models.form_config import OrderFormField
     from uuid import uuid4
     contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
@@ -184,11 +177,10 @@ def test_pending_cancellation_requires_fields_triggered_by_refund_account(seeded
     ])
     seeded_db.commit()
     url = f"/api/installments/{contract.id}"
-    pending = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "30"})
-    assert pending.status_code == 200, pending.text
-    complete_url = f"{url}/cancellations/pending/{pending.json()['pending_cancellation_id']}/complete"
-    assert seeded_client.post(complete_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2}).status_code == 422
-    completed = seeded_client.post(complete_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2, "form_extra": {"receipt": "凭据A"}})
+    data = {"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "30", "refund_pool_id": 2}
+    assert seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json=data).status_code == 422
+    completed = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                   json={**data, "form_extra": {"receipt": "凭据A"}})
     assert completed.status_code == 200, completed.text
 
 

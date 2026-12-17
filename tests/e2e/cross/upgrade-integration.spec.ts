@@ -1372,7 +1372,7 @@ test.describe("手机回收分期退款链路", () => {
     await expect(sale).toBeHidden();
     await expect(inventory).toBeHidden();
     await page.goto("/#/business/collections");
-    await page.getByRole("button", { name: installment.inst_no, exact: true }).tap();
+    await page.getByRole("button", { name: installment.inst_no, exact: true }).tap({ position: { x: 16, y: 16 } });
     const drawer = page.getByRole("dialog", { name: "合约详情" });
     const actions = drawer.getByRole("button", { name: "操作", exact: true });
     const menu = page.getByRole("menu");
@@ -1389,7 +1389,11 @@ test.describe("手机回收分期退款链路", () => {
     await expect(menu.getByRole("menuitem", { name: "换绑交付" })).toBeDisabled();
     await menu.getByRole("menuitem", { name: "终止分期并退款" }).tap();
     const cancellation = page.getByRole("dialog", { name: `退款登记 · ${installment.inst_no}` });
+    await cancellation.getByRole("button", { name: "确认退款并终止分期" }).tap();
+    await expect(cancellation.getByText(/请填写实际退款金额|请输入实际退款金额/).first()).toBeVisible();
     await cancellation.getByLabel("实际退款金额").fill("50");
+    await cancellation.getByRole("button", { name: "确认退款并终止分期" }).tap();
+    await expect(cancellation.locator(".ant-form-item-explain-error").filter({ hasText: "请选择退款账户" }).first()).toBeVisible();
     await cancellation.getByLabel("退款账户").tap();
     await page.getByTitle("利润荷包", { exact: true }).last().tap();
     await cancellation.getByLabel("取消原因").fill("手机端客户退款回库");

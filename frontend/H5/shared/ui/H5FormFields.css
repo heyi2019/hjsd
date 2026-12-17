@@ -9,7 +9,6 @@
 /* 特殊业务只调整标签宽度，不再各自定义行网格和控件对齐。 */
 .h5-action-card.customer-form-modal { --h5-label-width: 90px; }
 .h5-installment-action, .h5-action-card.allocation-modal .orders-allocation-row.is-action { --h5-label-width: 84px; }
-.h5-contract-drawer .installment-pending-cancellation__fields { --h5-label-width: calc(7 * var(--fs-subheadline)); }
 
 .h5-settings :is(.business-period-settings__field, .dictionary-editor.ant-form-inline) {
   --h5-label-track: fit-content(45%);
@@ -21,7 +20,7 @@
   .h5-action-card:is(.customer-form-modal, .h5-installment-action, .funds-action-modal, .studio-ledger-modal) .business-registration-form,
   .h5-action-card.allocation-modal .orders-allocation-row.is-action,
   .payroll-modal.adaptive-business-modal .business-registration-form,
-  .h5-contract-drawer :is(.installment-pending-cancellation__fields, .custom-field-section)
+  .h5-contract-drawer .custom-field-section
 ) .ant-form-item-row:has(> .ant-form-item-label) {
   display: grid;
   --h5-label-size: min(var(--h5-label-width, 108px), var(--h5-label-limit, 45%));

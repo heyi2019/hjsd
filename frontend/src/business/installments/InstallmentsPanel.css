@@ -6,22 +6,6 @@
 }
 
 .desktop-ledger .installment-detail-stack {
-  & > .installment-pending-section {
-    padding: var(--space-4);
-    border: var(--border-w) solid var(--desktop-detail-divider, var(--desk-line));
-    border-radius: var(--radius-sm);
-    background: var(--color-antd-bg-container);
-  }
-  .installment-pending-cancellation__fields {
-    display: flex;
-    margin-block-start: var(--space-2);
-  }
-  .installment-pending-cancellation__fields .ant-form-item {
-    margin-block-end: 0;
-  }
-  .installment-pending-cancellation__fields .ant-select {
-    min-width: var(--col-w-190);
-  }
   .installment-detail__operators .ant-select {
     width: 100%;
     min-width: var(--col-w-190);
@@ -37,7 +21,6 @@
 }
 
 :root[data-dark-surface="black"] .desktop-ledger .installment-detail-stack {
-  & > .installment-pending-section,
   & .installment-detail__dispositions {
     background: var(--tech-panel-light), var(--tech-panel);
   }

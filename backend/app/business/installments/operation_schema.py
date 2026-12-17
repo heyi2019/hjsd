@@ -38,17 +38,11 @@ class DefaultIn(RequestModel):
 class CancelIn(RequestModel):
     cancelled_on: date
     reason: str | None = None
-    refund_amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    refund_amount: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     refund_pool_id: int | None = Field(default=None, gt=0)
     # 表单字段配置体系（INVCANCEL 作用域）：自定义字段值落分期 form_extra。
     form_extra: dict[str, object] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-
-
-class PendingCancellationCompleteIn(RequestModel):
-    refund_amount: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
-    refund_pool_id: int | None = Field(default=None, gt=0)
-    form_extra: dict[str, object] | None = None
 
 
 class DispositionIn(RequestModel):

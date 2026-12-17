@@ -39,8 +39,14 @@ def configured_reason(session: Session, scope: str, reason: str | None, context:
     return reason.strip() if reason and reason.strip() else None
 
 
-def validate_refund_pool(session: Session, pool_id: int | None, user: CurrentUser | None) -> None:
+def validate_refund_pool(session: Session, pool_id: int | None, user: CurrentUser | None,
+                         scope: str, context: Mapping[str, Any]) -> None:
     if pool_id is None:
+        field = session.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == scope, OrderFormField.field_key == "refund_pool_id",
+        ))
+        if context["refund_amount"] > 0 or (field and field.is_active and field_is_required(field, context)):
+            raise Validation("请选择退款账户", details={"field": "refund_pool_id"})
         return
     pool = session.get(Pool, pool_id)
     if pool is None or pool.status != "ACTIVE" or (user is not None and not user.can_see_pool(pool_id)):

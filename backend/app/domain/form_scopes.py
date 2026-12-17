@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 # 这些字段由业务接口契约强制要求，设置只能改展示名称和排序。
 REQUIRED_CORE_FIELDS: dict[str, frozenset[str]] = {
+    "INSTCANCEL": frozenset({"refund_amount"}),
+    "INVCANCEL": frozenset({"refund_amount"}),
     "INSTPAY": frozenset({"pool_id"}),
     "INSTSETTLE": frozenset({"pool_id"}),
 }

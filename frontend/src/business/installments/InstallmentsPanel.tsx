@@ -26,7 +26,6 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, Select, StatRow } from "../../shared/ui";
 import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
-import { PendingInstallmentCancellations } from "./pending/PendingInstallmentCancellations";
 
 function ContractTable({
   contractType,
@@ -103,8 +102,6 @@ function ContractTable({
       RECOVER: "回收",
       RESELL: "转售",
       OVERDUE: "登记逾期",
-      CANCEL_PENDING: "终止待关联",
-      CANCEL_DISCARD: "放弃终止申请",
       CANCEL: "终止",
       SETTLE: "提前结清",
       DEFAULT: "登记违约",
@@ -185,7 +182,6 @@ function ContractTable({
           <Descriptions size="small" colon={false} items={[
             { key: "inst_no", label: "合约编号", children: <CopyableValue inline label="合约编号" value={row.inst_no} /> },
           ]} />}
-        {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
         {mobile ? schedules : <div className="ui-desktop-detail-section">
           <DetailSectionHeading title="分期明细" />
           {schedules}

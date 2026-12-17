@@ -130,6 +130,21 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(message.success).toHaveBeenCalledWith(expect.stringContaining("退款已登记：¥3,000.00"));
   });
 
+  it("分期终止明确填零可直接保存，不需要退款账户", async () => {
+    vi.mocked(installmentsApi.cancel).mockResolvedValueOnce({ refund_amount: "0.00" } as never);
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
+    vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
+    await openLedger();
+    await openRowMenu("HS-2026-0003", "取消");
+    const modal = await modalOf(/取消 · INS-1/);
+    await ui.type(within(modal).getByLabelText("取消原因"), "无退款");
+    await ui.type(within(modal).getByLabelText("实际退款金额"), "0");
+    await clickModalOk(modal);
+    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(
+      11, expect.objectContaining({ refund_amount: "0" }), expect.any(String), "ORDER"));
+    expect(message.success).toHaveBeenCalledWith(expect.stringContaining("本次无退款流水"));
+  });
+
   it("取消分期提交期间锁定取消原因", async () => {
     let finish!: (value: Awaited<ReturnType<typeof installmentsApi.cancel>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof installmentsApi.cancel>>>((resolve) => { finish = resolve; });
@@ -210,11 +225,11 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("取消：分期订单无可用合约时提示", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue({
-      ...order3, installment_cancel_target: null, installment_cancel_block_reason: "请先处理待补退款资料，再终止分期",
+      ...order3, installment_cancel_target: null, installment_cancel_block_reason: "未找到可取消的分期合约",
     });
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("请先处理待补退款资料，再终止分期"));
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("未找到可取消的分期合约"));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

@@ -10,7 +10,7 @@ from sqlalchemy import Integer, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
-from app.domain.trade_models.installment import Installment, InstallmentSchedule, PendingInstallmentCancellation
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments import queries as inst_queries
@@ -84,9 +84,6 @@ def _installment_outputs(
     order_context = inst_queries.installment_order_context(db, list(orders.values()))
     today = date.today()
     item_ids = [item.id for item in items]
-    cancellations_by_installment: dict[int, list[dict[str, Any]]] = {}
-    for pending in db.scalars(select(PendingInstallmentCancellation).where(PendingInstallmentCancellation.installment_id.in_(item_ids), PendingInstallmentCancellation.completed_result.is_(None), PendingInstallmentCancellation.cancelled.is_(False)).order_by(PendingInstallmentCancellation.id)):
-        cancellations_by_installment.setdefault(pending.installment_id, []).append({"id": pending.id, "scope": pending.scope, "cancelled_on": pending.cancelled_on, "refund_amount": pending.refund_amount, "refund_pool_id": pending.refund_pool_id, "form_extra": pending.form_extra})
     schedules: dict[int, list[ScheduleOut]] = {}
     dispositions_by_installment: dict[int, list] = {}
     if include_details:
@@ -126,7 +123,6 @@ def _installment_outputs(
             **item.__dict__,
             "operator": creators.get(item.created_by, item.created_by),
             "is_overdue": item.id in overdue_ids,
-            "pending_cancellations": cancellations_by_installment.get(item.id, []),
             "order": order_context[item.order_id],
             "schedules": schedules.get(item.id, []),
             "dispositions": [DispositionOut.model_validate(row) for row in dispositions_by_installment.get(item.id, [])],

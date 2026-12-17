@@ -148,8 +148,9 @@ export function useOrderCancellation(params: {
     await cancelWrite.run(async () => {
       try {
         if (installment) {
+          if (!values.refund_amount) throw new Error("请填写实际退款金额");
           const result = await installmentsApi.cancel(installment.id, { ...values, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
-          success(result.pending_cancellation_id ? "已保存，请在分期与回款中展开合约补填退款资料" : cancelRefundSuccess(result.refund_amount ?? "0", result.account_status));
+          success(cancelRefundSuccess(result.refund_amount, result.account_status));
           complete();
         } else {
           if (!order) return;

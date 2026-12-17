@@ -9,8 +9,6 @@ import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/shared/render";
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
-import { PendingInstallmentCancellations } from "@/business/installments/pending/PendingInstallmentCancellations";
-import type { Installment } from "@/shared/api/types/installments";
 
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -44,34 +42,6 @@ vi.mock("@/shared/api/stocks.api");
 
 describe("InstallmentsPanel：动作与减免", () => {
   let ui: ReturnType<typeof userEvent.setup>;
-
-  it("补退款校验期间离开合约时不提交旧表单", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const onSaved = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(installmentsApi.completePendingCancellation).mockClear().mockResolvedValue({} as never);
-    const view = renderLight(<PendingInstallmentCancellations row={{ ...installments[0], display_status: "PENDING", available_actions: [], paid_amount: "50.00", pending_cancellations: [{ id: 44, scope: "INSTCANCEL", cancelled_on: "2026-10-12", refund_amount: null, refund_pool_id: null }] } as Installment} permission="order.event.post" onSaved={onSaved} />, { user: "admin" });
-    await user.type(screen.getByRole("textbox", { name: "待补退款 44 的金额" }), "30");
-    await user.click(screen.getByRole("combobox", { name: "待补退款 44 的账户" }));
-    await user.click(await screen.findByText("收款账户乙", { selector: ".ant-select-item-option-content" }));
-    fireEvent.click(screen.getByRole("button", { name: "补齐并完成取消" }));
-    view.unmount();
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    expect(installmentsApi.completePendingCancellation).not.toHaveBeenCalled();
-    expect(onSaved).not.toHaveBeenCalled();
-  });
-
-  it("待补退款填写金额和账户后完成取消", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const onSaved = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(installmentsApi.completePendingCancellation).mockResolvedValue({} as never);
-    renderLight(<PendingInstallmentCancellations row={{ ...installments[0], display_status: "PENDING", available_actions: [], paid_amount: "50.00", pending_cancellations: [{ id: 44, scope: "INSTCANCEL", cancelled_on: "2026-10-12", refund_amount: null, refund_pool_id: null }] } as Installment} permission="order.event.post" onSaved={onSaved} />, { user: "admin" });
-    await user.type(screen.getByRole("textbox", { name: "待补退款 44 的金额" }), "30");
-    await user.click(screen.getByRole("combobox", { name: "待补退款 44 的账户" }));
-    await user.click(await screen.findByText("收款账户乙", { selector: ".ant-select-item-option-content" }));
-    await user.click(screen.getByRole("button", { name: "补齐并完成取消" }));
-    await waitFor(() => expect(installmentsApi.completePendingCancellation).toHaveBeenCalledWith(1, 44, expect.objectContaining({ refund_amount: "30", refund_pool_id: 2 })));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
-  });
 
   it("收款字段配置停用仍须提交资金账户", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });

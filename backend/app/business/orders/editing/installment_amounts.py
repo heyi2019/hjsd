@@ -10,7 +10,7 @@ from app.core.errors import Validation
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import (
-    Installment, InstallmentSchedule, PendingInstallmentCancellation,
+    Installment, InstallmentSchedule,
 )
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
@@ -33,19 +33,6 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
         raise Validation("分期合约与收退款流水不一致")
     paid = sum((f.amount for f in payments), Decimal("0"))
     refund = refunds[0].amount if refunds else Decimal("0")
-    cancellations = db.scalars(select(PendingInstallmentCancellation).where(
-        PendingInstallmentCancellation.installment_id == contract.id,
-        PendingInstallmentCancellation.cancelled.is_(False),
-    ).with_for_update()).all()
-    for request in cancellations:
-        if request.completed_result is None and (request.refund_amount or 0) > paid:
-            raise Validation("待关联退款不能超过更正后的已收款")
-        if request.completed_result is not None and refunds and refunds[0].flow_no in originals:
-            if request.refund_pool_id != refunds[0].pool_id or request.refund_amount != originals[refunds[0].flow_no]:
-                raise Validation("分期退款与已完成的取消申请不一致")
-            request.refund_amount = refund
-            request.completed_result = {**request.completed_result, "refund_amount": str(refund)}
-            request.updated_by = actor
     if refund > paid:
         raise Validation("退款金额不能超过已收款金额")
     periods = db.scalars(select(InstallmentSchedule).where(

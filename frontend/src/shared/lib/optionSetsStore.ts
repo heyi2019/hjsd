@@ -9,6 +9,8 @@ export type OptionSetMap = Record<string, OptionItem[]>;
 let cache: OptionSetMap | null = null;
 let inflight: Promise<OptionSetMap> | null = null;
 let generation = 0;
+const loadError = { message: "选项词典加载失败，请重新加载" };
+let error: typeof loadError | null = null;
 const { subscribe, notify } = createChangeListeners();
 const labelChanges = createChangeListeners();
 let labelSubscribers = 0;
@@ -36,7 +38,8 @@ export function loadOptionSets(): Promise<OptionSetMap> {
   if (cache) return Promise.resolve(cache);
   if (inflight) return inflight;
   const requestGeneration = generation;
-  const request = Promise.resolve(optionSetsApi.list())
+  error = null;
+  const request = Promise.resolve().then(() => optionSetsApi.list())
     .then((res) => {
       if (requestGeneration !== generation) return loadOptionSets();
       const map = parseOptionSets(res);
@@ -46,12 +49,15 @@ export function loadOptionSets(): Promise<OptionSetMap> {
     })
     .catch((err) => {
       if (requestGeneration !== generation) return loadOptionSets();
+      error = loadError;
+      labelChanges.notify();
       throw err;
     })
     .finally(() => {
       if (inflight === request) inflight = null;
     });
   inflight = request;
+  labelChanges.notify();
   return request;
 }
 
@@ -59,6 +65,7 @@ export function loadOptionSets(): Promise<OptionSetMap> {
 export function clearOptionSetsCache(): void {
   generation += 1;
   cache = null;
+  error = null;
   inflight = null;
   labelChanges.notify();
   notify();
@@ -68,9 +75,9 @@ subscribeReferenceDataChanged("optionSets", clearOptionSetsCache);
 
 export function getOptionSetsCache(): OptionSetMap | null { return cache; }
 
-export { subscribe as subscribeOptionSets };
+export function getOptionSetsError() { return error; }
 
-/** 展示标签共享加载与恢复，只在标签值变化时由 useSyncExternalStore 更新。 */
+/** 标签和表单共享加载与恢复，各自订阅所需的字典结果。 */
 export function subscribeOptionLabels(listener: () => void) {
   const release = labelChanges.subscribe(listener);
   if (++labelSubscribers === 1) {

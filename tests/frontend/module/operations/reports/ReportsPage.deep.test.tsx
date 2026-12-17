@@ -164,7 +164,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
       } as const;
       await gotoTab(labels[report]);
       const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
-      if (report === "operating") await ui.click(within(pane).getByRole("button", { name: "筛选" }));
+      if (report === "operating") await ui.click(await within(pane).findByRole("button", { name: "筛选" }, { timeout: 10_000 }));
+      await waitFor(() => expect(pane.querySelectorAll(".ant-picker-range input")).toHaveLength(2), { timeout: 10_000 });
       await setAntdDateRange(pane, ui, "2026-10-01", "2026-10-31");
     };
 

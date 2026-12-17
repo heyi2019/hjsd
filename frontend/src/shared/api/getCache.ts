@@ -5,6 +5,8 @@ import { startConnectionTrace } from "./connectionDiagnostics";
 export type CacheAwareRequestConfig = AxiosRequestConfig & {
   /** 核单操作由调用方在确认结束后上报最终结果。 */
   traceAfterConfirmation?: boolean;
+  /** POST 只读核对或校验，服务端不提交业务写入。 */
+  readOnlyPost?: true;
   refreshCache?: boolean;
   /** 接口要求有响应正文时，避免重试再次命中空响应。 */
   skipEmptyCache?: boolean;

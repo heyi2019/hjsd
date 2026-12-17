@@ -135,7 +135,7 @@ beforeEach(() => {
 async function gotoTab(label: string) {
   const parent = label === "订单利润" ? "业务分析" : label === "分润对账" ? "人员业绩" : "经营总览";
   if (!screen.queryByRole("tab", { name: label })) await ui.click(screen.getByRole("tab", { name: parent }));
-  await ui.click(screen.getByRole("tab", { name: label }));
+  await ui.click(await screen.findByRole("tab", { name: label }, { timeout: 10_000 }));
 }
 
 describe("ReportsPage：经营中心报表", () => {

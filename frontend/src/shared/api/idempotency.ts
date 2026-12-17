@@ -1,6 +1,7 @@
 import { waitForConnection } from "../reload/connectionRecovery";
 import { confirmationDelay, confirmationTimeout } from "../reload/recoveryPolicy";
 import { startConnectionTrace } from "./connectionDiagnostics";
+import type { CacheAwareRequestConfig } from "./getCache";
 import { encodeJsonBody, jsonBodyConfig } from "./jsonBody";
 import { api, captureApiSession, normalizeError } from "./client";
 
@@ -35,8 +36,8 @@ export function postWithConfirmation<T>(
       if (!navigator.onLine || !sameSession()) throw error;
       // 只读核对使用请求体，避免把业务内容和请求键放进 URL。绝不重发原写入。
       const result = await api.post<T | null>(path + "/confirmation", snapshot, {
-         ...config, timeout: confirmationTimeout,
-      }).catch(() => null);
+        ...config, timeout: confirmationTimeout, readOnlyPost: true,
+      } as CacheAwareRequestConfig).catch(() => null);
       if (!sameSession() || !result?.data || !valid(result.data)) throw error;
       confirmed = true;
       return result.data;

@@ -4,66 +4,24 @@ import { lookupOptionLabel } from "./option-label-index";
  * 选项词典（D 类筛选器 / 业务字典）被库存、资金等页面的筛选器广泛使用，
  * 一次性拉全量后在内存缓存，组件按 code 取用，避免每个筛选器各自请求。
  */
-import { createReferenceRecovery } from "../reload/connectionRecovery";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { OptionItem } from "../api/types/common";
-import { clearOptionSetsCache, getOptionSetsCache, loadOptionSets, subscribeOptionSets } from "./optionSetsStore";
+import { clearOptionSetsCache, getOptionSetsCache, getOptionSetsError, subscribeOptionLabels } from "./optionSetsStore";
 
 export { clearOptionSetsCache, loadOptionSets } from "./optionSetsStore";
 
-/** 业务表单可区分加载、失败和空词典；展示组件仍可使用原有回退。 */
-function useOptionSets(enabled: boolean) {
-  const [map, setMap] = useState(getOptionSetsCache);
-  const [loading, setLoading] = useState(enabled && !getOptionSetsCache());
-  const [error, setError] = useState<{ message: string } | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    let sequence = 0;
-    const recovery = createReferenceRecovery();
-    const reload = () => {
-      recovery.beginRead();
-      const current = ++sequence;
-      setMap(getOptionSetsCache());
-      setLoading(!getOptionSetsCache());
-      setError(null);
-      void loadOptionSets()
-        .then((m) => {
-          if (active && current === sequence) { recovery.reset(); setMap(m); setLoading(false); }
-        })
-        .catch((cause) => {
-          if (!active || current !== sequence) return;
-          recovery.wait(cause, reload);
-          setMap(null);
-          setLoading(false);
-          setError({ message: "选项词典加载失败，请重新加载" });
-        });
-    };
-    const unsubscribe = subscribeOptionSets(reload);
-    reload();
-    return () => {
-      recovery.cancel();
-      active = false;
-      unsubscribe();
-    };
-  }, [enabled]);
-  const retry = useCallback(() => clearOptionSetsCache(), []);
-  // 停用的消费者不会收到缓存失效通知，重新启用时不能返回上一代词典。
-  const currentMap = enabled && map === getOptionSetsCache() ? map : null;
-  const currentError = enabled && map === getOptionSetsCache() ? error : null;
-  return {
-    map: currentMap,
-    loading: enabled && !currentError && (loading || currentMap === null),
-    error: currentError,
-    retry,
-  };
-}
+const disabled = () => () => {};
+const missingCode = { message: "选项词典不存在，请重新加载" };
 
 export function useOptionSetResource(code: string, enabled = true) {
-  const state = useOptionSets(enabled);
-  const missing = enabled && state.map !== null && !Object.prototype.hasOwnProperty.call(state.map, code);
-  const error = state.error ?? (missing ? { message: "选项词典不存在，请重新加载" } : null);
-  return { options: state.map?.[code] ?? null, loading: state.loading, error, retry: state.retry };
+  const subscribe = enabled ? subscribeOptionLabels : disabled;
+  const options = useSyncExternalStore(subscribe, () => enabled ? getOptionSetsCache()?.[code] ?? null : null);
+  const error = useSyncExternalStore(subscribe, () => {
+    if (!enabled) return null;
+    const cache = getOptionSetsCache();
+    return getOptionSetsError() ?? (cache && !Object.prototype.hasOwnProperty.call(cache, code) ? missingCode : null);
+  });
+  return { options, loading: enabled && options === null && error === null, error, retry: clearOptionSetsCache };
 }
 
 /** 组件用：按 code 取单个选项列表（加载中为 null）。 */
@@ -75,7 +33,7 @@ const historyOptions = new WeakMap<NonNullable<ReturnType<typeof getOptionSetsCa
 
 /** 历史单据需要展示已删除选项，编辑时这些选项不可重新选择。 */
 export function useOptionSetWithHistory(code: string, enabled = true): OptionItem[] | null {
-  const { map } = useOptionSets(enabled);
+  const map = useSyncExternalStore(enabled ? subscribeOptionLabels : disabled, () => enabled ? getOptionSetsCache() : null);
   return useMemo(() => {
     if (!map) return null;
     let indexed = historyOptions.get(map);

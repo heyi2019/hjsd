@@ -1,3 +1,4 @@
+import "@h5/operations/reports/commission/H5Commission.css";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricBars } from "@/shared/ui/MetricCharts";

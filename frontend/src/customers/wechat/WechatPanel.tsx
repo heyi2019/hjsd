@@ -66,13 +66,12 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const view = section === "sync" && !canSync ? "conversations" : section;
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [settingsError, setSettingsError] = useState("");
-  const settingsRequest = useRecoverableQuery(active);
+  const autoActive = active && view !== "sync" && can("wechat.manage");
+  const settingsRequest = useRecoverableQuery(autoActive);
   const [businessRules, setBusinessRules] = useState<WechatBusinessRule[] | null>(null);
   const [rulesError, setRulesError] = useState("");
-  const rulesRequest = useRecoverableQuery(active);
   const [followupStatuses, setFollowupStatuses] = useState<OptionItem[] | null>(null);
   const [followupStatusError, setFollowupStatusError] = useState("");
-  const followupStatusRequest = useRecoverableQuery(active);
   const followupPendingRef = useRef(false);
   const [followupPending, setFollowupPendingState] = useState(false);
   const setFollowupPending = useCallback((value: boolean) => { followupPendingRef.current = value; setFollowupPendingState(value); }, []);
@@ -105,6 +104,13 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const [target, setTarget] = useState<WechatConversation | null>(null);
   const [chatFullscreen, setChatFullscreen] = useState(false);
   const [recognition, setRecognition] = useState<RecognitionSettings | null>(null);
+  const [recognitionError, setRecognitionError] = useState("");
+  const recognitionActive = active && Boolean(target);
+  const filtersActive = active && view === "conversations" && showMoreFilters;
+  const statusesActive = filtersActive || recognitionActive;
+  const recognitionRequest = useRecoverableQuery(recognitionActive);
+  const rulesRequest = useRecoverableQuery(filtersActive);
+  const followupStatusRequest = useRecoverableQuery(statusesActive);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [messages, setMessages] = useState<WechatMessage[]>([]);
   const { senderLookup, setSenderNames, displaySender } = useWechatSenderNames(target, messages);
@@ -191,14 +197,28 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const loadSettings = useCallback(async () => {
     const token = settingsRequest.start(); setSettingsError("");
     try {
-      const [recognitionSettings, autoSettings] = await Promise.all([wechatApi.recognitionSettings(), wechatApi.autoSettings()]);
-      if (settingsRequest.isCurrent(token)) { setRecognition(recognitionSettings); setAutoEnabled(autoSettings.auto_enabled); }
+      const result = await wechatApi.autoSettings();
+      if (settingsRequest.isCurrent(token)) setAutoEnabled(result.auto_enabled);
     } catch (err) {
       settingsRequest.onFailure(token, err, loadSettings);
-      if (settingsRequest.isCurrent(token)) { setRecognition(null); setAutoEnabled(false); setSettingsError(normalizeError(err).message); }
+      if (settingsRequest.isCurrent(token)) { setAutoEnabled(false); setSettingsError(normalizeError(err).message); }
     }
   }, [settingsRequest]);
-  useEffect(() => { if (active) void loadSettings(); else settingsRequest.invalidate(); }, [active, loadSettings, settingsRequest]);
+  useEffect(() => { if (autoActive) void loadSettings(); }, [autoActive, loadSettings]);
+  const loadRecognition = useCallback(async () => {
+    const token = recognitionRequest.start();
+    setRecognitionError("");
+    try {
+      const result = await wechatApi.recognitionSettings();
+      if (recognitionRequest.isCurrent(token)) setRecognition(result);
+    } catch (err) {
+      if (!recognitionRequest.isCurrent(token)) return;
+      recognitionRequest.onFailure(token, err, loadRecognition);
+      setRecognition(null);
+      setRecognitionError(normalizeError(err).message);
+    }
+  }, [recognitionRequest]);
+  useEffect(() => { if (recognitionActive) void loadRecognition(); }, [recognitionActive, loadRecognition]);
   const loadRules = useCallback(async () => {
     const token = rulesRequest.start(); setRulesError("");
     try { const result = await wechatApi.leadRules(); if (rulesRequest.isCurrent(token)) setBusinessRules(result.business_types); }
@@ -207,7 +227,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       if (rulesRequest.isCurrent(token)) { setBusinessRules(null); setRulesError(normalizeError(err).message); }
     }
   }, [rulesRequest]);
-  useEffect(() => { if (active) void loadRules(); else rulesRequest.invalidate(); }, [active, loadRules, rulesRequest]);
+  useEffect(() => { if (filtersActive) void loadRules(); }, [filtersActive, loadRules]);
   const loadFollowupStatuses = useCallback(async () => {
     const token = followupStatusRequest.start(); setFollowupStatusError("");
     try { const result = await optionSetsApi.get("WECHAT_FOLLOWUP_STATUS"); if (followupStatusRequest.isCurrent(token)) setFollowupStatuses(result.options ?? []); }
@@ -216,8 +236,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       if (followupStatusRequest.isCurrent(token)) { setFollowupStatuses(null); setFollowupStatusError(normalizeError(err).message); }
     }
   }, [followupStatusRequest]);
-  useEffect(() => { if (active) void loadFollowupStatuses(); else followupStatusRequest.invalidate(); }, [active, loadFollowupStatuses, followupStatusRequest]);
-  const refreshFollowupStatuses = useCallback(async () => { if (active) await loadFollowupStatuses(); }, [active, loadFollowupStatuses]);
+  useEffect(() => { if (statusesActive) void loadFollowupStatuses(); }, [statusesActive, loadFollowupStatuses]);
+  const refreshFollowupStatuses = useCallback(async () => { if (statusesActive) await loadFollowupStatuses(); }, [statusesActive, loadFollowupStatuses]);
   useReferenceRefresh("optionSets", refreshFollowupStatuses);
   const open = (row: WechatConversation) => {
     const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(null); setTarget(row);
@@ -320,6 +340,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     </div>
     <Modal className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<OverlayTitle icon={<WechatOutlined />}><div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div></OverlayTitle>} onCancel={close} footer={<Space><PermissionButton permission="wechat.read" disabled={followupPending} onClick={close}>关闭</PermissionButton>{target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending} loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}</Space>} destroyOnHidden>
       {action.error && <Alert ref={chatErrorRef} type="error" showIcon message={action.error.message} />}
+      {recognitionError && <ErrorBanner error={{ message: recognitionError }} retryPermission="wechat.read" onRetry={() => void loadRecognition()} />}
       {replyAction.error && <Alert type="error" showIcon message={replyAction.error.message} />}
       {exportAction.error && <Alert type="error" showIcon message={exportAction.error.message} />}
       {(customerError || customerSearch.error) && <Alert type="error" showIcon message={customerError || customerSearch.error?.message} />}

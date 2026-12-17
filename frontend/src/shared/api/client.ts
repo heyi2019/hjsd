@@ -152,7 +152,8 @@ let lastNetworkFailure: { url: string; reason: string } | null = null;
 // 连接中断或网关丢失响应时，服务端事务可能已经提交。
 function uncertainWrite(error: unknown) {
   if (!axios.isAxiosError(error) || axios.isCancel(error) || !error.config) return false;
-  const { method, url } = error.config;
+  const { method, url, readOnlyPost } = error.config as CacheAwareRequestConfig;
+  if (method?.toLowerCase() === "post" && readOnlyPost) return false;
   if (!/^(post|put|patch|delete)$/i.test(method ?? "") || url?.startsWith("/auth/")) return false;
   if (error.response) return isTransientGateway(error);
   return connectionFailureKind(error) !== null;
@@ -161,9 +162,10 @@ function uncertainWrite(error: unknown) {
 api.interceptors.response.use(
   (response: AxiosResponse) => {
     lastNetworkFailure = null;
-    // 任何写操作成功后清空 GET 缓存，保证建单/取消后再次读取立即可见最新数据
-    const method = String(response.config?.method || "get").toUpperCase();
-    if (method !== "GET" && response.status >= 200 && response.status < 300) {
+    const config = response.config as CacheAwareRequestConfig;
+    const method = config?.method?.toUpperCase() ?? "GET";
+    const isRead = method === "GET" || (method === "POST" && config.readOnlyPost);
+    if (!isRead && response.status >= 200 && response.status < 300) {
       clearApiCache();
     }
     return response;

@@ -5,7 +5,7 @@ import "@h5/finance/H5Finance.css";
 import "./FinancePage.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Tabs } from "antd";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { StudioExpensePanel } from "./studio/StudioExpensePanel";
@@ -15,13 +15,15 @@ import { OverviewTab } from "./overview/OverviewTab";
 import { CashflowTab } from "./cashflow/CashflowTab";
 import { DepositSection } from "./deposits/DepositSection";
 import { ReconciliationTab } from "./reconciliation/ReconciliationTab";
-import { PayrollPanel } from "./payroll/PayrollPanel";
+import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
 import { DepositModal } from "./deposits/DepositModal";
 import { LossModal, ReleaseModal } from "./deposits/DepositSettlementModals";
 import { TransferModal } from "./overview/TransferModal";
 import { ReconciliationModal } from "./reconciliation/modals/ReconciliationModal";
 import { ResolveReconciliationModal } from "./reconciliation/modals/ResolveReconciliationModal";
+const PayrollPanel = lazyPage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
+
 export function FinancePage({ active = true, initialFundsTab, initialCashflowKeyword }: {
   active?: boolean;
   initialFundsTab?: "cashflows" | "deposits" | "reconciliations";
@@ -61,7 +63,9 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
             children: <CashflowTab ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
           },
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
-          ...(can("payroll.read") ? [{ key: "payroll", label: "工资发放", children: <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} /> }] : []),
+          ...(can("payroll.read") ? [{ key: "payroll", label: "工资发放", children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+            <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} />
+          </Suspense> }] : []),
           { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} /> },
           { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
         ]}

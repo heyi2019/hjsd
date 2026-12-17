@@ -19,7 +19,7 @@ vi.mock("axios", async (importOriginal) => {
       data: `NET-${callCount}`,
       status: 200,
       headers: {},
-      config: { method: String(config.method || "get").toUpperCase() },
+      config: { ...config, method: String(config.method || "get").toUpperCase() },
     };
   };
   const create = vi.fn((cfg: any) => {
@@ -108,6 +108,15 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     await bCanceled;
     expect(networkSignal.aborted).toBe(true);
     expect((await apiInstance().get("/shared-read")).data).toBe("NET-1");
+  });
+
+  it("只读 POST 保留相关 GET 缓存，业务写入仍使缓存失效", async () => {
+    const client = apiInstance();
+    const first = await client.get("/cached-before-preview");
+    await client.request({ method: "post", url: "/order-imports/preview", readOnlyPost: true });
+    expect((await client.get("/cached-before-preview")).data).toBe(first.data);
+    await client.request({ method: "post", url: "/order-imports/execute" });
+    expect((await client.get("/cached-before-preview")).data).not.toBe(first.data);
   });
 
   it("报表空响应后重新加载直接请求后端", async () => {

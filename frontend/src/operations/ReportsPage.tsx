@@ -4,24 +4,25 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/operations/reports/H5Reports.css";
-import "@h5/operations/reports/commission/H5Commission.css";
 import "./ReportsPage.css";
 import "@h5/operations/reports/H5ReportNavigation.css";
 import { Tabs } from "antd";
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { DataCenterPanel } from "./reports/DataCenterPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
-import { Commission } from "./reports/commission/CommissionReport";
-import { OrderProfit } from "./reports/profit/OrderProfitReport";
-import { OperatingPnl } from "./reports/profit/OperatingPnlReport";
-import { BusinessPnl } from "./reports/profit/BusinessPnlReport";
-import { AnalysisReport } from "./reports/AnalysisReport";
-import { DailyCenter } from "./reports/daily/DailyCenter";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
+import { lazyPage } from "../shared/reload/moduleRecovery";
+
+const Commission = lazyPage(() => import("./reports/commission/CommissionReport").then(module => ({ default: module.Commission })));
+const OrderProfit = lazyPage(() => import("./reports/profit/OrderProfitReport").then(module => ({ default: module.OrderProfit })));
+const OperatingPnl = lazyPage(() => import("./reports/profit/OperatingPnlReport").then(module => ({ default: module.OperatingPnl })));
+const BusinessPnl = lazyPage(() => import("./reports/profit/BusinessPnlReport").then(module => ({ default: module.BusinessPnl })));
+const AnalysisReport = lazyPage(() => import("./reports/AnalysisReport").then(module => ({ default: module.AnalysisReport })));
+const DailyCenter = lazyPage(() => import("./reports/daily/DailyCenter").then(module => ({ default: module.DailyCenter })));
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
   const mobile = useH5Viewport();
@@ -98,7 +99,9 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
                 children: key === activeTab && (
                   <div hidden={!entryReady && !preparing}>
                     <DataTableLoadingProvider preparing={preparing}>
-                      {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={reportRange} />}
+                      <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+                        {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={reportRange} />}
+                      </Suspense>
                     </DataTableLoadingProvider>
                   </div>
                 ),

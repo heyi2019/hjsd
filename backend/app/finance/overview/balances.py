@@ -43,62 +43,95 @@ def _latest_calibration(pool_ids, cutoff: date):
     )
 
 
-def _adjustment(latest):
-    """实盘余额减去其覆盖的流水净额，未校准账户返回零。"""
-    covered = (Cashflow.occurred_on < latest.c.reconciled_on) | (
-        (Cashflow.occurred_on == latest.c.reconciled_on)
-        & (latest.c.calibration_flow_ids.is_(None) | (Cashflow.id == any_(latest.c.calibration_flow_ids)))
+def _covered_amount(accounts, prefix: str):
+    """汇总校准覆盖的流水，同日流水按保存的 ID 范围纳入。"""
+    day = accounts.c[prefix + "reconciled_on"]
+    ids = accounts.c[prefix + "calibration_flow_ids"]
+    covered = (Cashflow.occurred_on < day) | (
+        (Cashflow.occurred_on == day)
+        & (ids.is_(None) | (Cashflow.id == any_(ids)))
     )
-    signed = case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount)
-    net = func.sum(signed).filter(covered)
-    return func.coalesce(func.max(latest.c.statement_balance), 0) - func.coalesce(net, 0)
+    return func.sum(Cashflow.amount).filter(covered)
 
 
-def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None):
+def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False):
     """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
-    def amount(direction: str, source: str | None = None, *, since: date | None = None):
-        condition = Cashflow.direction == direction
-        if since is not None:
-            condition = condition & (Cashflow.occurred_on >= since)
-        if source is not None:
-            condition = condition & (Cashflow.source_type == source)
-        return func.coalesce(func.sum(Cashflow.amount).filter(condition), 0)
-
-    period_columns = []
+    # 先按账户合并两个时点的实盘，避免每笔流水分别联接两份校准记录。
+    details = (Pool.code, Pool.name, Pool.pool_type, Pool.status, Pool.is_default, Pool.note) if include_details else ()
+    accounts = select(Pool.id.label("pool_id"), *details).where(_pool_filter(Pool.id, pool_ids))
+    cutoffs = [("closing_", as_of)]
     if period_start is not None:
-        # 同一组有效流水按发生日切出本期，划转为其中项。
-        for direction, name in ((Direction.IN.value, "income"), (Direction.OUT.value, "expense")):
-            for source, prefix in ((None, "period"), (CashflowSourceType.TRANSFER.value, "transfer_period")):
-                period_columns.append(
-                    amount(direction, source, since=period_start).label(f"{prefix}_{name}")
-                )
-    closing = _latest_calibration(pool_ids, as_of)
-    adjustment = _adjustment(closing)
-    # 每个实盘子查询每账户至多一行，避免联接后重复累计流水。
-    stmt = (
+        cutoffs.append(("opening_", period_start - timedelta(days=1)))
+    for prefix, cutoff in cutoffs:
+        latest = _latest_calibration(pool_ids, cutoff)
+        accounts = accounts.outerjoin(latest, latest.c.pool_id == Pool.id).add_columns(
+            *(col.label(prefix + col.key) for col in latest.c if col.key != "pool_id")
+        )
+    scope = accounts.cte("balance_accounts")
+    # 每笔流水只累加一次收支，再用少量分组行计算本期与划转其中项。
+    dimensions = [
+        scope.c.pool_id,
+        Cashflow.direction,
+        (Cashflow.source_type == CashflowSourceType.TRANSFER.value).label("is_transfer"),
+    ]
+    if period_start is not None:
+        dimensions.append((Cashflow.occurred_on >= period_start).label("in_period"))
+    grouped = (
         select(
-            Pool.id.label("pool_id"),
-            adjustment.label("adjustment"),
-            *period_columns,
-            amount(Direction.IN.value).label("income"),
-            amount(Direction.OUT.value).label("expense"),
-            amount(Direction.IN.value, CashflowSourceType.TRANSFER.value).label("transfer_in"),
-            amount(Direction.OUT.value, CashflowSourceType.TRANSFER.value).label("transfer_out"),
+            *dimensions,
+            func.sum(Cashflow.amount).label("amount"),
+            *(_covered_amount(scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
         )
-        .select_from(Pool)
-        .outerjoin(closing, closing.c.pool_id == Pool.id)
-        .where(_pool_filter(Pool.id, pool_ids))
+        .select_from(scope)
+        .join(Cashflow, and_(
+            Cashflow.pool_id == scope.c.pool_id, Cashflow.deleted_at.is_(None),
+            Cashflow.occurred_on <= as_of, business_cashflow_filter(),
+        ))
+        .group_by(*dimensions)
+        .subquery()
     )
-    if period_start is not None:
-        opening = _latest_calibration(pool_ids, period_start - timedelta(days=1))
-        prior = _adjustment(opening)
-        stmt = stmt.outerjoin(opening, opening.c.pool_id == Pool.id).add_columns(
-            prior.label("opening_adjustment"), (adjustment - prior).label("period_adjustment")
+
+    def amount(direction: str, *, transfer: bool = False, period: bool = False):
+        conditions = [grouped.c.direction == direction]
+        if transfer:
+            conditions.append(grouped.c.is_transfer)
+        if period:
+            conditions.append(grouped.c.in_period)
+        return func.sum(grouped.c.amount).filter(*conditions)
+
+    columns = []
+    for direction, name, transfer_name in (
+        (Direction.IN.value, "income", "transfer_in"),
+        (Direction.OUT.value, "expense", "transfer_out"),
+    ):
+        columns.extend((amount(direction).label(name), amount(direction, transfer=True).label(transfer_name)))
+        if period_start is not None:
+            columns.extend((
+                amount(direction, period=True).label(f"period_{name}"),
+                amount(direction, transfer=True, period=True).label(f"transfer_period_{name}"),
+            ))
+    covered = []
+    for prefix, _ in cutoffs:
+        value = grouped.c[prefix + "covered"]
+        signed = case((grouped.c.direction == Direction.IN.value, value), else_=-value)
+        covered.append(func.sum(signed).label(value.key))
+    totals = select(grouped.c.pool_id, *columns, *covered).group_by(grouped.c.pool_id).subquery()
+
+    def adjustment(prefix: str):
+        return func.coalesce(scope.c[prefix + "statement_balance"], 0) - func.coalesce(
+            totals.c[prefix + "covered"], 0,
         )
-    return stmt.outerjoin(Cashflow, and_(
-        Cashflow.pool_id == Pool.id, Cashflow.deleted_at.is_(None),
-        Cashflow.occurred_on <= as_of, business_cashflow_filter(),
-    )).group_by(Pool.id)
+
+    closing = adjustment("closing_")
+    stmt = select(
+        scope.c.pool_id, closing.label("adjustment"),
+        *(func.coalesce(totals.c[col.key], 0).label(col.key) for col in columns),
+        *(scope.c[col.key] for col in details),
+    ).outerjoin(totals, scope.c.pool_id == totals.c.pool_id)
+    if period_start is not None:
+        opening = adjustment("opening_")
+        stmt = stmt.add_columns(opening.label("opening_adjustment"), (closing - opening).label("period_adjustment"))
+    return stmt
 
 
 def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_ids=None, breakdown: bool = False):

@@ -9,7 +9,6 @@ from app.business.inventory.inventory import in_stock_order_ids_query, in_transi
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction, InstallmentStatus, InventoryStatus, ReconciliationStatus
-from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment
@@ -53,9 +52,8 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     permitted_pools = visible_pool_ids(user)
     cutoff = date.today()
     start, end = business_period(cutoff, period_start_day(session))
-    # 余额聚合已经以账户为主表，直接携带展示字段，无需再扫描和联接账户。
-    flows = account_totals_query(permitted_pools, as_of=cutoff, period_start=start).add_columns(
-        Pool.code, Pool.name, Pool.pool_type, Pool.status, Pool.is_default, Pool.note,
+    flows = account_totals_query(
+        permitted_pools, as_of=cutoff, period_start=start, include_details=True,
     ).cte("pool_flows")
     pool_ids = select(flows.c.pool_id)
     stock_orders = in_stock_order_ids_query(session, user=user).cte("in_stock_orders")

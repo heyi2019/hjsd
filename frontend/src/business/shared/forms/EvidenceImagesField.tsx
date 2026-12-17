@@ -2,7 +2,7 @@ import { Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import { useEffect, useRef, useState } from "react";
 import { CfgItem } from "@/shared/forms/configurable-field/items";
-import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { AccountEvidenceVideo } from "./AccountEvidenceVideo";
 import { evidenceAccept, isEvidenceVideo, readEvidence } from "./accountEvidence";
 
@@ -17,7 +17,7 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
   const [video, setVideo] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [readError, setReadError] = useState("");
-  const readRequest = useLatestRequest();
+  const beginRead = useFileReadSignal(null);
   useEffect(() => {
     setFileList((current) => {
       const currentUrls = current.map((file) => file.url).filter((url): url is string => Boolean(url));
@@ -29,21 +29,21 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
     });
   }, [namePrefix, value]);
   const handleChange = (next: { fileList: UploadFile[] }) => {
-    const request = readRequest.start();
+    const signal = beginRead();
     const sliced = next.fileList.slice(0, 3);
     setFileList(sliced);
     setReadError("");
     const readingLabel = sliced.some(file => file.type?.startsWith("video/") || (file.url && isEvidenceVideo(file.url))) ? "凭证" : "图片";
     onReadStatus(sliced.length ? `${readingLabel}正在读取，请稍后提交` : "");
     void Promise.all(sliced.map(async (file) => (
-      file.url ?? (file.originFileObj ? readEvidence(file.originFileObj) : null)
+      file.url ?? (file.originFileObj ? readEvidence(file.originFileObj, signal) : null)
     ))).then((urls) => {
-      if (!readRequest.isCurrent(request)) return;
+      if (signal.aborted) return;
       onReadStatus("");
       setFileList(sliced.map((file, i) => ({ ...file, url: urls[i] ?? undefined })));
       onChange?.(urls.filter((url): url is string => Boolean(url)));
     }).catch((error) => {
-      if (!readRequest.isCurrent(request)) return;
+      if (signal.aborted) return;
       const message = error instanceof RangeError ? error.message
         : sliced.some(file => file.type?.startsWith("video/")) ? "视频读取失败，请移除或重新选择" : "图片读取失败，请移除或重新选择";
       onReadStatus(message);

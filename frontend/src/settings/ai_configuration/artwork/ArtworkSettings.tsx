@@ -3,7 +3,7 @@ import { OpenAINetworkSettings } from "./OpenAINetworkSettings";
 import { isAxiosError } from "axios";
 import { DataTable, HelpHint, PermissionButton, Select } from "@/shared/ui";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { Alert, Checkbox, Input, Space } from "antd";
@@ -40,6 +40,7 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
   const session = useRequestSession("config");
+  const cancelWait = useRef<(() => void) | null>(null);
   const { run, pending, error } = useAsyncAction();
   const { mobile, editorRef: editor, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const { triggerId } = useInlineEditorFocus(mobile, !editing ? null : editing === "new" ? "create" : modelKey(editing), pending, editor);
@@ -57,7 +58,10 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
   useEffect(() => {
     let live = true;
     queueMicrotask(() => { if (live) load(); });
-    return () => { live = false; };
+    return () => {
+      live = false;
+      cancelWait.current?.();
+    };
   }, [session, run]);
 
   function toggleModel(item: ModelConfig) {
@@ -95,7 +99,11 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
       if (!session.isCurrent(token)) return;
       if (path === "tests") {
         for (let n = 0; n < 60; n++) {
-          await new Promise(resolve => setTimeout(resolve, 2000));
+          await new Promise<void>(resolve => {
+            const timer = window.setTimeout(resolve, 2000);
+            cancelWait.current = () => { window.clearTimeout(timer); resolve(); };
+          });
+          cancelWait.current = null;
           if (!session.isCurrent(token)) return;
           const check = await request<Connection>("tests/" + result.id);
           if (!session.isCurrent(token)) return;

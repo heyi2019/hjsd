@@ -12,6 +12,7 @@ import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmpl
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
+import { useFileReadSignal } from "../../../shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./profile-modal.css";
@@ -45,6 +46,7 @@ export function OrderProfileModal({
   const write = useKeyedAsyncAction("profile", targetKey);
   const saving = write.pending;
   const session = useRequestSession(targetKey);
+  const beginRead = useFileReadSignal(targetKey);
   const initialProfile = useRef<{ description: string | null; images: string[] | null }>({ description: null, images: null });
   const [validationError, setValidationError] = useState<{ message: string } | null>(null);
   const { activeEmployees: employees, error: employeeError, settled, loading: employeesLoading, reloadFresh } = useEmployeeOptions(Boolean(target));
@@ -85,9 +87,10 @@ export function OrderProfileModal({
   }
 
   async function imageValues(): Promise<string[]> {
+    const signal = beginRead();
     return (await Promise.all(images.slice(0, 9).map(async (file) => {
       if (file.url) return file.url;
-      return file.originFileObj ? readImageDataUrl(file.originFileObj) : null;
+      return file.originFileObj ? readImageDataUrl(file.originFileObj, signal) : null;
     }))).filter((item): item is string => Boolean(item));
   }
 

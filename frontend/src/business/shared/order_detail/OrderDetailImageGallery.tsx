@@ -2,6 +2,7 @@ import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-de
 import { Image, Space, Typography } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useFileReadSignal } from "../../../shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { evidenceAccept, isEvidenceVideo, readEvidence } from "../forms/accountEvidence";
 import { AccountEvidenceVideo } from "../forms/AccountEvidenceVideo";
@@ -25,7 +26,9 @@ type ImageEntry = { id: number; src: string };
 /** 详情只读图片统一展示：空值用短横线，有值展示缩略图并支持预览。 */
 export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing = false, onChange, ownerKey, field, loadOriginal }: OrderDetailImageGalleryProps) {
   const allowVideo = field === "secondary_images" || field === "wallet_realname_images";
-  const readFile = allowVideo ? readEvidence : readImageDataUrl;
+  const editKey = editing ? ownerKey ?? "editing" : null;
+  const readSignal = useFileReadSignal(editKey, "parallel");
+  const readFile = (file: File) => (allowVideo ? readEvidence : readImageDataUrl)(file, readSignal());
   const visibleImages = images.slice(0, limit);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewSource, setPreviewSource] = useState("");
@@ -37,7 +40,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
   const nextImageId = useRef(0);
   const currentImages = useRef<ImageEntry[] | null>(null);
   if (currentImages.current === null) currentImages.current = images.map((src) => ({ id: ++nextImageId.current, src }));
-  const session = useRequestSession(editing ? ownerKey ?? "editing" : null);
+  const session = useRequestSession(editKey);
   const replacements = useKeyedLatestRequest<number>();
   useLayoutEffect(() => { setImageError(""); }, [ownerKey, editing]);
   useLayoutEffect(() => {

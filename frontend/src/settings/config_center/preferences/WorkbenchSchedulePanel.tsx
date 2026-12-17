@@ -1,3 +1,4 @@
+import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Card, Input, Space } from "antd";
 import { PictureOutlined } from "@ant-design/icons";
@@ -32,6 +33,7 @@ function ScheduleSettings() {
   const write = useAsyncAction();
   const upload = useAsyncAction();
   const actions = useRef<HTMLDivElement>(null);
+  const beginRead = useFileReadSignal(baseline);
   const session = useRequestSession(baseline);
   const busy = write.pending || upload.pending;
   const conflict = write.error?.code === "VERSION_CONFLICT";
@@ -62,8 +64,11 @@ function ScheduleSettings() {
     void upload.run(async () => {
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("请选择 JPG、PNG 或 WebP 图片");
       if (!file.size || file.size > 5 * 1024 * 1024) throw new Error("图片不能为空，单张不能超过 5 MB");
-      const url = await readImageDataUrl(file);
-      if (!session.isCurrent(token)) return;
+      const signal = beginRead();
+      const url = await readImageDataUrl(file, signal).catch(error => {
+        if (!signal.aborted) throw error;
+      });
+      if (url === undefined || !session.isCurrent(token)) return;
       const next = { ...images, [id]: url };
       // 代理请求体上限 20 MiB，另留空间给时段和版本信息。
       if (Object.values(next).reduce((total, image) => total + (image?.length ?? 0), 0) > 19 * 1024 * 1024) {

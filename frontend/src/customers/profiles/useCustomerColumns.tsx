@@ -88,8 +88,10 @@ export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fiel
     { title: "QQ", key: "qq", render: (_v, row) => renderContact(row, "qq") },
     { title: "状态", dataIndex: "status", className: "profile-status",
       render: (v: string) => <StatusTag status={v} optionSet="CUSTOMER_STATUS" /> },
-    { title: "建立时间", dataIndex: "created_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
+    { title: "建立时间", dataIndex: "created_at",
+      shouldCellUpdate: (row, previous) => row.created_at !== previous.created_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
+    { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name",
+      shouldCellUpdate: (row, previous) => row.creator_display_name !== previous.creator_display_name, render: operatorDisplayName },
     {
       title: "扩展字段",
       key: "extra_values",

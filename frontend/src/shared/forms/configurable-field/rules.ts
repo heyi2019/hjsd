@@ -1,6 +1,6 @@
 /** 配置驱动的标签 / 必填 / 条件校验规则；拆分自 ConfigurableField.tsx。 */
 import { Form } from "antd";
-import { useCallback, useRef } from "react";
+import { createElement, useCallback, useLayoutEffect, useReducer, useRef } from "react";
 import type { Rule } from "antd/es/form";
 import type { RequiredWhen } from "../../api/types/forms";
 import { fieldConfigFor } from "./context";
@@ -96,6 +96,43 @@ export function resolveRules(
 
 export type NestedFormRecord = { field: string; extras: string };
 
+type ConditionSource = { field?: string; second?: string; recordKey?: string; extraKey: string };
+
+function readCondition(values: Record<string, unknown>, source: ConditionSource) {
+  const { field, second, recordKey, extraKey } = source;
+  if (!field) return undefined;
+  const record = (recordKey ? values?.[recordKey] : values) as Record<string, unknown> | undefined;
+  const extra = record?.[extraKey] as Record<string, unknown> | undefined;
+  const read = (key: string) => {
+    const direct = record?.[key];
+    return direct === undefined ? extra?.[key] : direct;
+  };
+  return second ? { [field]: read(field), [second]: read(second) } : { [field]: read(field) };
+}
+
+/** 监听器独立挂载，切换必填条件不卸载输入控件或清除 preserve=false 的值。 */
+function ConditionWatcher({ condition, nested, active, refresh }: {
+  condition: RequiredWhen; nested?: NestedFormRecord; active: boolean; refresh: () => void;
+}) {
+  const values = useConditionDependencies(condition.field, condition.second?.field, nested);
+  const next = isConditionActive(condition, values);
+  useLayoutEffect(() => {
+    if (next !== active) refresh();
+  }, [next, active, refresh]);
+  return null;
+}
+
+export function useFieldCondition(condition?: RequiredWhen | null, nested?: NestedFormRecord) {
+  const form = Form.useFormInstance();
+  const [, refresh] = useReducer((version: number) => version + 1, 0);
+  if (!condition?.field || !form) return {};
+  const values = readCondition(form.getFieldsValue(true), {
+    field: condition.field, second: condition.second?.field, recordKey: nested?.field, extraKey: nested?.extras ?? "form_extra",
+  });
+  const active = isConditionActive(condition, values);
+  return { values, active, watcher: createElement(ConditionWatcher, { condition, nested, active, refresh }) };
+}
+
 /** 同一条记录的组合条件共用一次订阅。切换依赖时同步使用最新字段名和嵌套路径。 */
 export function useConditionDependencies(field?: string, second?: string, nested?: NestedFormRecord) {
   const form = Form.useFormInstance();
@@ -103,15 +140,7 @@ export function useConditionDependencies(field?: string, second?: string, nested
   const sourceRef = useRef(source);
   sourceRef.current = source;
   const selectValue = useCallback((values: Record<string, unknown>): Record<string, unknown> | undefined => {
-    const { field, second, recordKey, extraKey } = sourceRef.current;
-    if (!field) return undefined;
-    const record = (recordKey ? values?.[recordKey] : values) as Record<string, unknown> | undefined;
-    const extra = record?.[extraKey] as Record<string, unknown> | undefined;
-    const read = (key: string) => {
-      const direct = record?.[key];
-      return direct === undefined ? extra?.[key] : direct;
-    };
-    return second ? { [field]: read(field), [second]: read(second) } : { [field]: read(field) };
+    return readCondition(values, sourceRef.current);
   }, []);
   Form.useWatch(selectValue, form);
   return field && form ? selectValue(form.getFieldsValue(true)) : undefined;

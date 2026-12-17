@@ -21,8 +21,11 @@ export function useSystemDaySchedule(owner: string | null) {
       return;
     }
     const load = async () => {
-      if (document.visibilityState === "hidden") return;
+      if (document.hidden) return;
       const token = session.start();
+      // 同步触发的聚焦、恢复可见和重连只读取一次。保存或退出也会使排队的读取失效。
+      await Promise.resolve();
+      if (!session.isCurrent(token) || document.visibilityState === "hidden") return;
       try {
         const next = await workbenchApi.daySchedule();
         if (!session.isCurrent(token) || !next || dayScheduleError(next)) return;

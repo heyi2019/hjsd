@@ -237,7 +237,8 @@ export function AuditPanel() {
     .map((value) => ({ value, label: entityTypeLabel(value) }));
   const { arrange: arrangeColumns } = useListViewColumns("AUDIT_LOG");
   const columns: ColumnsType<AuditLogRow> = [
-    { title: "时间", dataIndex: "occurred_at", width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
+    { title: "时间", dataIndex: "occurred_at",
+      shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: (name) => auditActorName(operatorDisplayName(name)) },
     { title: "配置项", key: "config_item", width: 120, render: (_v, row) => auditConfigName(configItemLabel(row.entity_type, row.entity_id, row.before, row.after)) },
     { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => <span className="audit-action" data-action={row.action}>{withCode("audit_action_code", auditActionLabel(row), row.action)}</span> },

@@ -7,7 +7,7 @@ import { BusinessRegistrationField, Select } from "../../ui";
 import type { OrderFormField } from "../../api/types/forms";
 import { fieldConfigFor, useFieldConfig } from "./context";
 import type { FieldConfigMap } from "./context";
-import { isFieldActive, fieldLabel, resolveRules, useConditionValues } from "./rules";
+import { isFieldActive, fieldLabel, resolveRules, useFieldCondition } from "./rules";
 import { resolveOptionItems } from "./custom-fields";
 
 type ItemProps = {
@@ -58,15 +58,9 @@ function ConfiguredItem(props: FieldProps) {
   const context = useFieldConfig();
   const cfg = props.cfg ?? context;
   const def = fieldConfigFor(cfg, props.name);
+  const { values, watcher } = useFieldCondition(def?.required ? null : def?.required_when);
   if (!props.alwaysActive && def && !def.is_active) return null;
-  return def?.required_when?.field && !def.required
-    ? <ConditionalItem {...props} cfg={cfg} />
-    : <ResolvedItem {...props} cfg={cfg} />;
-}
-
-function ConditionalItem(props: ActiveFieldProps) {
-  const values = useConditionValues(props.cfg, props.name);
-  return <ResolvedItem {...props} values={values} />;
+  return <><ResolvedItem {...props} cfg={cfg} values={values} />{watcher}</>;
 }
 
 function isRequired(rule: Rule) {

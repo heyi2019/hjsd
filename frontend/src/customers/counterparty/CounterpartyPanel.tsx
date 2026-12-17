@@ -75,7 +75,8 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         <StatusTag status={v} optionSet="COUNTERPARTY_STATUS" />
       </>
     ) },
-    { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
+    { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name",
+      shouldCellUpdate: (row, previous) => row.creator_display_name !== previous.creator_display_name, render: operatorDisplayName },
     {
       title: "操作",
       key: "actions",

@@ -19,14 +19,19 @@ export function useInventoryColumns(context: InventoryActionContext) {
   const { gameLabel } = useGameReferences();
   const { arrange: arrangeColumns } = useListViewColumns("INVENTORY");
   const columns: ColumnsType<InventoryOrderRow> = [
-    { title: "库存编号", key: "stock_no", width: 86, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account.stock_no) },
-    { title: "订单号", dataIndex: "order_no", width: 80, ellipsis: true, render: (v: string | null) => inventoryCellValue(v) },
+    { title: "库存编号", key: "stock_no",
+      shouldCellUpdate: (row, previous) => row.account.stock_no !== previous.account.stock_no, width: 86, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account.stock_no) },
+    { title: "订单号", dataIndex: "order_no",
+      shouldCellUpdate: (row, previous) => row.order_no !== previous.order_no, width: 80, ellipsis: true, render: (v: string | null) => inventoryCellValue(v) },
     { title: "客户", key: "customers", width: 160, ellipsis: true, render: (_value, row) => row.customers?.length || row.counterparties?.length ? <OrderPartyLinks customers={row.customers} counterparties={row.counterparties} /> : "-" },
-    { title: "入库时间", dataIndex: "inventory_entry_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
-    { title: "入库操作人", dataIndex: "inventory_operator", width: 100, ellipsis: true, render: (v: string | null) => inventoryCellValue(v) },
+    { title: "入库时间", dataIndex: "inventory_entry_at",
+      shouldCellUpdate: (row, previous) => row.inventory_entry_at !== previous.inventory_entry_at, width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
+    { title: "入库操作人", dataIndex: "inventory_operator",
+      shouldCellUpdate: (row, previous) => row.inventory_operator !== previous.inventory_operator, width: 100, ellipsis: true, render: (v: string | null) => inventoryCellValue(v) },
     {
       title: "成本",
       dataIndex: "cost_amount",
+      shouldCellUpdate: (row, previous) => row.cost_amount !== previous.cost_amount,
       width: 90,
       align: "right",
       render: (v: string) => <MoneyText value={v} />,
@@ -43,12 +48,14 @@ export function useInventoryColumns(context: InventoryActionContext) {
             {account.inventory_age_days}天
           </span>,
     },
-    { title: "游戏账号/产品", key: "account_game_account", width: 120, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_account) },
+    { title: "游戏账号/产品", key: "account_game_account",
+      shouldCellUpdate: (row, previous) => row.account_game_account !== previous.account_game_account, width: 120, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_account) },
     { title: "业务模式", key: "business_mode", width: 80, ellipsis: true, render: (_v, row) => {
       const mode = row.business_mode ?? row.account_business_mode;
       return mode ? BUSINESS_MODE_LABEL[mode] ?? mode : inventoryCellValue(null);
     } },
-    { title: "业务类型", dataIndex: "inventory_type", width: 68, ellipsis: true, render: (v: string | null) => v ? BUSINESS_TYPE_LABEL[v] ?? v : inventoryCellValue(v) },
+    { title: "业务类型", dataIndex: "inventory_type",
+      shouldCellUpdate: (row, previous) => row.inventory_type !== previous.inventory_type, width: 68, ellipsis: true, render: (v: string | null) => v ? BUSINESS_TYPE_LABEL[v] ?? v : inventoryCellValue(v) },
     { title: "状态", key: "status", dataIndex: "account_status", className: "inventory-status", width: 92,
       render: (_v: string | undefined, row) => <StatusTag status={row.account.status === "WAITING" ? "IN_STOCK" : "OUT_OF_STOCK"} optionSet="INVENTORY_STATUS" /> },
     {

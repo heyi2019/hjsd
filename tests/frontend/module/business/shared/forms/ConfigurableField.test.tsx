@@ -635,3 +635,30 @@ describe("fieldLabel / 条件依赖标签 随配置改名更新（引用处同�
     expect(resolveDependentLabel(updated, "buyer_note")).toBe("购买方");
   });
 });
+
+it.each(["普通字段", "嵌套字段", "自定义字段"])("%s 切换必填条件保留草稿及焦点，切换记录清空", async kind => {
+  const view = (record: string, conditional: boolean) => {
+    const def = makeField({ field_key: "detail", label: "说明", required: !conditional,
+      required_when: conditional ? { field: "trigger", op: "filled" } : null });
+    return <FieldConfigContext.Provider value={{ detail: def }}>
+      <Form key={record} preserve={false} initialValues={{ trigger: "已填写" }}>
+        <Form.Item name="trigger" hidden><Input /></Form.Item>
+        {kind === "普通字段" ? <CfgItem name="detail" label="说明"><Input placeholder="填写说明" /></CfgItem>
+          : kind === "嵌套字段" ? <CfgNestedItem name="detail" label="说明"><Input placeholder="填写说明" /></CfgNestedItem>
+            : <CustomFormField def={def} />}
+      </Form>
+    </FieldConfigContext.Provider>;
+  };
+  const getInput = () => kind === "自定义字段" ? screen.getByLabelText("说明") : screen.getByPlaceholderText("填写说明");
+  const { rerender } = renderLight(view("A", false));
+  const input = getInput();
+  await ui.type(input, "草稿");
+  for (const conditional of [true, false]) {
+    rerender(view("A", conditional));
+    expect(getInput()).toBe(input);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("草稿");
+  }
+  rerender(view("B", true));
+  expect(getInput()).toHaveValue("");
+});

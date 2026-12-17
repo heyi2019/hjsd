@@ -119,7 +119,8 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => v && mobile && row.order_id ? <CashflowOrderLink orderId={row.order_id} orderNo={v} /> : v || "—" },
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
-    { title: "建立时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
+    { title: "建立时间", dataIndex: "occurred_at",
+      shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "类别", dataIndex: "category", render: (v: string, row) => {
       if (row.ledger_type === "STUDIO" && row.source_type === "MANUAL" && row.entry_source !== "PAYROLL") {
         return studio.label(v, row.direction) ?? CASHFLOW_CATEGORY_LABEL[v] ?? v;
@@ -140,7 +141,8 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       dataIndex: "direction",
       render: (v: string) => (v === "IN" ? "收入" : "支出"),
     },
-    { title: "金额", dataIndex: "amount", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "金额", dataIndex: "amount",
+      shouldCellUpdate: (row, previous) => row.amount !== previous.amount, align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : row.source_type === "INSTALLMENT" && row.category === "REFUND" ? "分期退款" : configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },

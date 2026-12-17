@@ -7,7 +7,7 @@ import type { ReactElement, ReactNode } from "react";
 import { DateField, dateValueFromEvent, dateValueProps, Select } from "../../ui";
 import type { OrderFormField, SectionLayout } from "../../api/types/forms";
 import { useFieldConfig, useSectionLabels, type FieldConfigMap } from "./context";
-import { isConditionActive, useConditionDependencies, type NestedFormRecord } from "./rules";
+import { useFieldCondition, type NestedFormRecord } from "./rules";
 import { requiredTextRules } from "../../lib/validators";
 
 const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, string> = {
@@ -156,15 +156,8 @@ type FieldWithDraft = CustomFieldProps & { draft: TextDraft };
 export function CustomFormField(props: CustomFieldProps): ReactElement {
   // 隐藏或切换条件时保留手填标记，避免来源文本重新覆盖草稿。
   const draft = useRef<TextDraft>({ manual: false });
-  return props.def.required_when?.field && !props.def.required
-    ? <ConditionalField {...props} draft={draft.current} />
-    : <CustomFieldControl {...props} draft={draft.current} required={props.def.required} />;
-}
-
-function ConditionalField(props: FieldWithDraft) {
-  const condition = props.def.required_when;
-  const values = useConditionDependencies(condition?.field, condition?.second?.field, props.nested);
-  return <CustomFieldControl {...props} required={isConditionActive(condition, values)} />;
+  const { active, watcher } = useFieldCondition(props.def.required ? null : props.def.required_when, props.nested);
+  return <><CustomFieldControl {...props} draft={draft.current} required={props.def.required || Boolean(active)} />{watcher}</>;
 }
 
 function CustomFieldControl({ def, flat, nested, showValueTitle, draft, required }: FieldWithDraft & { required: boolean }) {

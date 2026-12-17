@@ -1,11 +1,16 @@
 """资金总览：账户余额与库存成本使用同一 SQL 语句的数据库快照。"""
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 
 from sqlalchemy import case, func, select, true
 from sqlalchemy.orm import Session
 
-from app.business.inventory.inventory import in_stock_order_ids_query, in_transit_cost_query
+from app.business.inventory.inventory import (
+    all_in_stock_order_ids_query,
+    in_stock_order_ids_query,
+    in_transit_cost_query,
+)
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction, InstallmentStatus, InventoryStatus, ReconciliationStatus
@@ -19,7 +24,7 @@ from app.finance.overview.balances import account_totals_query, deposit_totals_q
 
 
 def _installment_occupied_query(
-    session: Session, user: CurrentUser, permitted_pools: list[int] | None, cutoff: date,
+    permitted_pools: list[int] | None, cutoff: date, order_scope,
 ):
     """未结束分期按单计算尚未收回的现金投入，已回本订单不抵减其他订单。"""
     net_paid = case((Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=-Cashflow.amount)
@@ -44,26 +49,21 @@ def _installment_occupied_query(
     # 流水已通过外键归属账户，有账户权限限制时直接过滤流水。
     if permitted_pools is not None:
         per_order = per_order.where(Cashflow.pool_id.in_(permitted_pools))
-    scope = owner_scope_filter(Order.owner_id, user, session)
-    if scope is not None:
-        per_order = per_order.where(scope)
+    if order_scope is not None:
+        per_order = per_order.where(order_scope)
     return select(func.coalesce(func.sum(per_order.subquery().c.occupied), 0))
 
 
-def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
-    """按用户范围在一个语句快照中汇总可见资金账户和在库成本。"""
-    permitted_pools = visible_pool_ids(user)
-    cutoff = date.today()
-    start, end = business_period(cutoff, period_start_day(session))
+def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, order_scope):
     flows = account_totals_query(
         permitted_pools, as_of=cutoff, period_start=start, include_details=True,
     ).cte("pool_flows")
     pool_ids = select(flows.c.pool_id)
-    stock_orders = in_stock_order_ids_query(session, user=user).cte("in_stock_orders")
+    stock_orders = stock_ids.cte("in_stock_orders")
     stock_order_ids = select(stock_orders.c.id)
     deposits = deposit_totals_query(permitted_pools, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
     inventory = in_transit_cost_query(stock_order_ids)
-    installments = _installment_occupied_query(session, user, permitted_pools, cutoff)
+    installments = _installment_occupied_query(permitted_pools, cutoff, order_scope)
 
     # 即使没有可见资金账户，也要返回一行，以保留可见库存成本。
     anchor = select(
@@ -74,7 +74,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         Reconciliation.status == ReconciliationStatus.OPEN.value,
         Reconciliation.reconciled_on <= cutoff,
     ).subquery()
-    stmt = (
+    return (
         select(
             flows.c.pool_id.label("id"), flows.c.code, flows.c.name, flows.c.pool_type,
             anchor.c.open_count, anchor.c.open_difference,
@@ -92,6 +92,26 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         )
         .order_by(flows.c.pool_id)
     )
+
+
+@lru_cache(maxsize=8)
+def _unrestricted_overview_statement(cutoff: date, start: date):
+    # 仅复用无权限参数的 SQL 表达式，每个请求都在自己的事务内重新读取。
+    return _overview_statement(None, cutoff, start, all_in_stock_order_ids_query(), None)
+
+
+def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
+    """按用户范围在一个语句快照中汇总可见资金账户和在库成本。"""
+    permitted_pools = visible_pool_ids(user)
+    cutoff = date.today()
+    start, end = business_period(cutoff, period_start_day(session))
+    if permitted_pools is None and (user.is_admin or user.owner_scope == "ALL"):
+        stmt = _unrestricted_overview_statement(cutoff, start)
+    else:
+        stmt = _overview_statement(
+            permitted_pools, cutoff, start, in_stock_order_ids_query(session, user=user),
+            owner_scope_filter(Order.owner_id, user, session),
+        )
     rows = session.execute(stmt).all()
     items = []
     zero = Decimal("0.00")

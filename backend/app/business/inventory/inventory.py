@@ -44,10 +44,14 @@ def list_accounts(
     return list(session.scalars(stmt).all())
 
 
-def _in_stock_orders(session: Session, user: CurrentUser | None):
-    stmt = select(Account, Order).join(Order, Order.account_id == Account.id).where(
+def _all_in_stock_orders():
+    return select(Account, Order).join(Order, Order.account_id == Account.id).where(
         Account.inventory_status.in_(INVENTORY_STATUSES),
     )
+
+
+def _in_stock_orders(session: Session, user: CurrentUser | None):
+    stmt = _all_in_stock_orders()
     scope = account_visibility_filter(session, user)
     return stmt.where(scope) if scope is not None else stmt
 
@@ -193,6 +197,11 @@ def inventory_ledger(
     result = {"items": items, "total": stats["account_count"], "facet_total": facet_total, "type_counts": type_counts,
               "game_types": game_types, "stats": stats}
     return result
+
+
+def all_in_stock_order_ids_query():
+    """供已确认拥有全量库存权限的查询使用。"""
+    return _all_in_stock_orders().with_only_columns(Order.id, maintain_column_froms=True)
 
 
 def in_stock_order_ids_query(

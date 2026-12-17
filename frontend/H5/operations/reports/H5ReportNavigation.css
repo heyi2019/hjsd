@@ -31,7 +31,6 @@
 @media (max-width: 374px) {
   :root[data-h5-period] .h5-reports .ui-list-card--h5 .ui-h5-list-query {
     --period-preset-width: var(--ui-control-height);
-    & .ui-filter-toggle { padding-inline: var(--space-1); }
     & .ant-btn.h5-daily-switch { padding-inline: var(--space-1); font-size: var(--fs-footnote); }
   }
 }

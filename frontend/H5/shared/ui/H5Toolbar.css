@@ -33,7 +33,7 @@
 }
 
 /* 搜索和期间选择旁的筛选保留漏斗与计数，展开后以蓝字标记。 */
-:root[data-h5-period] .page-content :is(.h5-customers.h5-report-layout, .h5-business, .h5-finance, .h5-workbench .workbench-overview) .ui-h5-list-query > .ui-filter-toggle.ant-btn {
+:root[data-h5-period] .page-content :is(.h5-customers.h5-report-layout, .h5-business, .h5-finance, .h5-reports, .h5-workbench .workbench-overview) .ui-h5-list-query > .ui-filter-toggle.ant-btn {
   padding-inline: 0;
   font-size: var(--fs-footnote);
   font-weight: 500;

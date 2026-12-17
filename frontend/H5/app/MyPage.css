@@ -20,20 +20,6 @@
     margin-inline-end: var(--space-2);
     justify-content: flex-end;
   }
-  & .topbar__brand {
-    color: color-mix(in srgb, var(--chart-2) 50%, white);
-    font-size: var(--fs-subheadline);
-    line-height: var(--sz-28);
-    text-shadow: 0 1px 3px rgb(0 15 40 / 60%);
-  }
-  & .topbar__brand .app-brand__mark {
-    color: inherit;
-    background: transparent;
-    border: 1px solid currentColor;
-    box-shadow: none;
-    width: var(--sz-24);
-    height: var(--sz-24);
-  }
   &::before,
   & .topbar::after {
     content: "";

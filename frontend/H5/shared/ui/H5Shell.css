@@ -169,6 +169,10 @@
   }
 }
 
+:root[data-h5-period] .main:is([data-workbench-hero], :has(.h5-profile--home)) .topbar__brand {
+  font-size: var(--fs-19);
+  font-weight: 650;
+}
 :root[data-h5-period] .topbar__brand .app-brand__mark {
   border-radius: var(--radius-sm);
   background: linear-gradient(155deg, var(--chart-2), var(--chart-1));

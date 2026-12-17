@@ -20,10 +20,6 @@
     -webkit-backdrop-filter: none;
   }
   & .topbar::after { content: none; }
-  & .topbar__brand {
-    font-size: var(--fs-19);
-    font-weight: 650;
-  }
 }
 
 :root[data-h5-period][data-dark-surface="black"] .main[data-workbench-hero] {

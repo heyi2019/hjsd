@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
@@ -76,9 +76,14 @@ def _historical_pool_corrections_match(
         return True
 
     def changes(entity_type: str, entity_id: str) -> list[AuditLog] | None:
+        kind = and_(AuditLog.entity_type == entity_type, AuditLog.action == AuditAction.ORDER_UPDATE.value)
+        if entity_type == "inventory_cashflow_edit":
+            # 流水编辑已切换到统一资金审计。新旧记录按同一条时间线逐笔配对。
+            kind = or_(kind, and_(AuditLog.entity_type == "cashflow",
+                                  AuditLog.action == AuditAction.CASHFLOW_UPDATE.value,
+                                  AuditLog.after_json["entry_source"].as_string() == "ORDER_DETAIL"))
         rows = session.scalars(select(AuditLog).where(
-            AuditLog.entity_type == entity_type, AuditLog.entity_id == entity_id,
-            AuditLog.action == AuditAction.ORDER_UPDATE.value, AuditLog.id > after_id,
+            kind, AuditLog.entity_id == entity_id, AuditLog.id > after_id,
         ).order_by(AuditLog.id)).all()
         result = []
         for row in rows:

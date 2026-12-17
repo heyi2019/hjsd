@@ -218,7 +218,7 @@ def create_order(
     )
     session.add(order)
     session.flush()
-    # 入库时间以建单成功时间为准，而不是账号资料开始填写的时间。
+    # 建单时先用建单时间。买入过账后按买入业务日确定入库时间，历史导入保留明确填写的时间。
     # 数据库存储精确到秒，前端展示时再收敛到分钟；若后续建单流程失败，外层事务会整体回滚。
     if order.account_id is not None:
         account = session.get(Account, order.account_id)

@@ -182,7 +182,7 @@ def recover_account(
         operation_key="RECOVER",
         actor=actor,
         operator_user_ids=operator_user_ids,
-        occurred_at=None,
+        occurred_at=business_timestamp(occurred_on, posted_at),
     )
     return disposition
 

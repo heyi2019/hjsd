@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -77,19 +77,6 @@ def return_deposit(
     )
     session.add(flow)
     session.flush()
-    record_audit(
-        session,
-        action=AuditAction.DEPOSIT_RELEASE,
-        entity_type="deposit",
-        entity_id=str(deposit.id),
-        actor=actor,
-        after={
-            "flow_no": flow.flow_no, "pool_id": flow.pool_id, "direction": flow.direction,
-            "order_id": deposit.source_order_id, "deposit_id": deposit.id,
-            "amount": str(flow.amount), "returned": str(to_money(deposit.returned_amount)),
-            "status": deposit.status,
-        },
-    )
     operation = upsert_operation_operators(
         session,
         entity_type="deposit",
@@ -97,8 +84,23 @@ def return_deposit(
         operation_key="RELEASE",
         actor=actor,
         operator_user_ids=operator_user_ids,
+        occurred_at=datetime.combine(flow.occurred_on, flow.created_at.time()),
     )
     flow.operator_user_ids = list(operation.operator_user_ids)
+    record_audit(
+        session,
+        action=AuditAction.DEPOSIT_RELEASE,
+        entity_type="deposit",
+        entity_id=str(deposit.id),
+        actor=actor,
+        after={
+            "operator_user_ids": list(operation.operator_user_ids), "occurred_on": flow.occurred_on.isoformat(),
+            "flow_no": flow.flow_no, "pool_id": flow.pool_id, "direction": flow.direction,
+            "order_id": deposit.source_order_id, "deposit_id": deposit.id,
+            "amount": str(flow.amount), "returned": str(to_money(deposit.returned_amount)),
+            "status": deposit.status,
+        },
+    )
     session.flush()
     return deposit
 
@@ -177,6 +179,16 @@ def lose_deposit(
     flow.form_extra = checked_extra or None
     session.add(flow)
     session.flush()
+    operation = upsert_operation_operators(
+        session,
+        entity_type="deposit",
+        entity_id=deposit.id,
+        operation_key="LOSS",
+        actor=actor,
+        operator_user_ids=operator_user_ids,
+        occurred_at=datetime.combine(flow.occurred_on, flow.created_at.time()),
+    )
+    flow.operator_user_ids = list(operation.operator_user_ids)
     record_audit(
         session,
         action=AuditAction.DEPOSIT_LOSS,
@@ -184,6 +196,7 @@ def lose_deposit(
         entity_id=str(deposit.id),
         actor=actor,
         after={
+            "operator_user_ids": list(operation.operator_user_ids), "occurred_on": flow.occurred_on.isoformat(),
             "flow_no": flow.flow_no, "pool_id": flow.pool_id, "direction": flow.direction,
             "order_id": deposit.source_order_id, "deposit_id": deposit.id,
             "amount": str(money),
@@ -193,14 +206,5 @@ def lose_deposit(
         },
         reason=text_reason,
     )
-    operation = upsert_operation_operators(
-        session,
-        entity_type="deposit",
-        entity_id=deposit.id,
-        operation_key="LOSS",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-    )
-    flow.operator_user_ids = list(operation.operator_user_ids)
     session.flush()
     return flow

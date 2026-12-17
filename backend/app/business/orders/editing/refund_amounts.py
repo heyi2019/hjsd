@@ -32,7 +32,8 @@ def _sync_refund_state(order: Order, account: Account, original: OrderEvent, ful
 
 
 def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
-                        originals: dict[str, Decimal], actor: str, previous_amounts: dict[int, Decimal]) -> Decimal:
+                        originals: dict[str, Decimal], actor: str, previous_amounts: dict[int, Decimal],
+                        payment_fields: dict[str, set[str]]) -> Decimal:
     events = db.scalars(select(OrderEvent).where(
         OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
         OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL")),
@@ -55,8 +56,11 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         changed[event.id] = event.amount
         if flow.occurred_on < original.occurred_on:
             raise Validation("退款日期不能早于原交易")
-        event.occurred_on, event.posted_at = flow.occurred_on, flow.created_at
-        event.operator_user_ids = flow.operator_user_ids
+        fields = payment_fields.get(flow.flow_no, set())
+        if "occurred_at" in fields:
+            event.occurred_on, event.posted_at = flow.occurred_on, flow.created_at
+        if "operator_user_ids" in fields:
+            event.operator_user_ids = flow.operator_user_ids
         event.amount = flow.amount
         event.updated_by = actor
         record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=event.id,

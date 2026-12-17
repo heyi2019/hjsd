@@ -106,6 +106,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
                 form_extra=extra_base, form_extra_scope="INVOID", form_extra_context=field_context, user=user,
                 allow_recorded_rebate=True, allow_returned_sales=True)
     else:
+        before = {"order_status": order.status, "account_status": account.status}
         if payload.amount > 0:
             orders_post_event(db, order.id, event_type="CANCEL", amount=payload.amount,
                 occurred_on=payload.occurred_on, actor=_actor(user), pool_id=payload.pool_id,
@@ -113,14 +114,14 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
                 operator_user_ids=payload.operator_user_ids,
                 form_extra=checked_extra, form_extra_scope=form_scope, form_extra_context=field_context,
                 user=user)
+        # 全额退回时 post_event 已推进状态，仍须记录本次明确取消入库的业务事实。
         if order.status != "CANCELLED":
-            before = {"order_status": order.status, "account_status": account.status}
             order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL", entity="订单")
             account.status = transition(ACCOUNT_TRANSITIONS, account.status, "VOID", entity="账号")
-            order.form_extra = {
-                **(order.form_extra or {}), **checked_extra,
-                "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes"),
-            }
-            order.updated_by = account.updated_by = _actor(user)
-            record_audit(db, action="ORDER_CANCEL", entity_type="inventory_cancel", entity_id=order.order_no,
-                actor=_actor(user), before=before, after={"order_status": order.status, "account_status": account.status}, reason=payload.reason)
+        order.form_extra = {
+            **(order.form_extra or {}), **checked_extra,
+            "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes"),
+        }
+        order.updated_by = account.updated_by = _actor(user)
+        record_audit(db, action="ORDER_CANCEL", entity_type="inventory_cancel", entity_id=order.order_no,
+            actor=_actor(user), before=before, after={"order_status": order.status, "account_status": account.status}, reason=payload.reason)

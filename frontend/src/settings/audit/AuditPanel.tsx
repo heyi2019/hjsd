@@ -286,6 +286,14 @@ export function AuditPanel() {
           </div>}>
           <button type="button" className="audit-object-link" onClick={event => event.stopPropagation()}>资金明细{v ? " · " + auditReason(v) : ""}</button>
         </Popover>;
+        const refund = (row.after as { refund_amount?: string } | null)?.refund_amount;
+        if (["INSTALLMENT_PAYMENT", "DEPOSIT_CREATE", "DEPOSIT_RELEASE", "DEPOSIT_LOSS"].includes(row.action ?? "")
+          || (row.action === "INSTALLMENT_CANCEL" && Number(refund) > 0)) {
+          const hint = "历史审计未记录关联流水和账户";
+          return <Popover trigger="click" content={<div>{hint}{v && <div>{auditReason(v)}</div>}</div>}>
+            <button type="button" className="audit-object-link" onClick={event => event.stopPropagation()}>历史关联缺失{v ? " · " + auditReason(v) : ""}</button>
+          </Popover>;
+        }
         const count = (row.after as { count?: unknown } | null)?.count;
         return display.get("audit_auto_count") === "1" && row.action === "REMINDER_AUTO_READ" && typeof count === "number"
           ? `自动已读 ${count} 条 · ${auditReason(v)}` : auditReason(v);

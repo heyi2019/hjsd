@@ -696,6 +696,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
     return m;
   }
 
+  // 提交中不能关闭弹窗。直接触发筛选或切换目标，验证异步返回只作用于对应会话。
   describe("InstallmentsPanel：剩余动作流加深", () => {
     it("首屏加载一次分期列表（刷新入口已收敛到订单页/操作后自动重载）", async () => {
       renderLight(<InstallmentsPanel />, { user: "admin" });
@@ -715,7 +716,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.type(within(modal).getByLabelText("本次实收"), "50");
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalled());
-      await ui.click(within(modal).getByRole("button", { name: "Close" }));
+      expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
       await setAntdDateRange(document.body, ui, "2026-10-01", "2026-10-31");
       await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ trade_date_from: "2026-10-01", trade_date_to: "2026-10-31" })));
       await act(async () => finish({} as never));
@@ -756,7 +757,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.type(within(modal).getByLabelText("本次实收"), "50");
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalled());
-      await ui.click(within(modal).getByRole("button", { name: "Close" }));
+      expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
       await ui.click(within(second).getByRole("button", { name: /登记收款/ }));
       modal = openModal("分期收款");
       await ui.type(within(modal).getByLabelText("本次实收"), "30");
@@ -797,7 +798,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.type(within(modal).getByLabelText("本次实收"), "50");
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalled());
-      await ui.click(within(modal).getByRole("button", { name: "Close" }));
+      expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
       await ui.click(within(second).getByRole("button", { name: /登记收款/ }));
       await ui.type(within(openModal("分期收款")).getByLabelText("本次实收"), "30");
       await act(async () => fail(new Error("旧合约收款失败")));
@@ -823,7 +824,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(1));
       expect(within(modal).getByLabelText("本次实收")).toBeDisabled();
       expect(within(modal).getByLabelText("收款日期")).toBeDisabled();
-      await ui.click(within(modal).getByRole("button", { name: "Close" }));
+      expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
       await ui.click(within(second).getByRole("button", { name: /登记收款/ }));
       modal = openModal("分期收款");
       expect(within(modal).getByLabelText("本次实收")).toBeEnabled();

@@ -30,7 +30,7 @@ post_delivery = require_permissions(PERM_ORDER_EVENT_POST)
 default_manage = require_permissions(PERM_ORDER_UPDATE)
 
 from ._access import read_access
-from ._router_shared import _installment_output
+from ._router_shared import visible_replay, _installment_output
 
 @router.post(
     "/installments/{installment_id}/recover",
@@ -95,7 +95,7 @@ def deliver_installment(
         key=idempotency_key, payload=payload,
     )
     if replay is not None:
-        return InstallmentOut.model_validate(replay)
+        return visible_replay(db, InstallmentOut.model_validate(replay), user)
     item = inst_delivery.deliver(
         db,
         installment_id,
@@ -109,7 +109,7 @@ def deliver_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    output = _installment_output(db, item)
+    output = _installment_output(db, item, user)
     complete_idempotency(record, output)
     return output
 

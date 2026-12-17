@@ -843,6 +843,27 @@ def test_correct_refund_syncs_inventory_profit_and_balance(linked_order, seeded_
     assert refund.amount == event.amount == 30
 
 
+@pytest.mark.parametrize("amount", ["100", "75"])
+def test_explicit_inventory_cancellation_survives_refund_correction(linked_order, seeded_client, seeded_db, headers, amount):
+    from uuid import uuid4
+
+    order, account, buy = linked_order
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "取消入库", "occurred_on": "2026-10-02", "unlisted_at": "2026-10-02T12:00",
+              "amount": amount, "pool_id": buy.pool_id, "offset_event_id": buy.id})
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert order.form_extra["platform_unlisted_at"].startswith("2026-10-02")
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == "CANCEL"))
+    for corrected in ("30", "100", "60"):
+        _correct_amounts(seeded_client, headers, order, [(flow, corrected)])
+        seeded_db.expire_all()
+        assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "VOID", "OUT_OF_STOCK")
+        assert flow.amount == Decimal(corrected)
+
+
 def test_correct_deposit_hold_and_release_with_loss(linked_order, seeded_db, seeded_client, headers):
     from integration.shared.deposit_test_data import deposit_counterparty
     from app.finance.deposits.lifecycle import return_deposit, lose_deposit

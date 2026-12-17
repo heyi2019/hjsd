@@ -19,6 +19,7 @@ export interface AccountExecutionCashflow {
 }
 
 export interface AccountExecutionEvent {
+  can_edit_funding?: boolean;
   id: number;
   event_no: string;
   event_type: string;
@@ -65,6 +66,7 @@ export interface AccountExecutionRebate {
 }
 
 export interface AccountExecutionOrder {
+  can_shift_dates?: boolean;
   order_id: number;
   order_no: string;
   order_type: string;

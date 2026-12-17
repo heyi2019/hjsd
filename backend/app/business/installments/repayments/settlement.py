@@ -15,6 +15,8 @@ from app.core.errors import (
     Validation,
 )
 from app.core.money import to_money
+from app.business.shared.order_detail.timestamps import business_timestamp
+from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import (
     INSTALLMENT_TRANSITIONS,
@@ -121,6 +123,7 @@ def settle_early(
         entity_type="installment",
         entity_id=installment.inst_no,
         operation_key="SETTLE",
+        occurred_at=business_timestamp(paid_on, now_second()),
         actor=actor,
         operator_user_ids=operator_user_ids,
     )

@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.errors import Validation
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.cashflow import Cashflow
@@ -68,7 +69,7 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
             if "operator_user_ids" in fields:
                 operation.operator_user_ids = flow.operator_user_ids or []
             if "occurred_at" in fields:
-                operation.occurred_at = flow.created_at
+                operation.occurred_at = business_timestamp(flow.occurred_on, flow.created_at)
                 dated_periods.add(matches[0])
             operation.updated_by = actor
         if flow.amount != originals[flow.flow_no]:

@@ -153,12 +153,14 @@ export function auditFundFields(before: unknown, after: unknown) {
   if (!next.flow_no && !old.flow_no && !next.flow_nos && !next.pool_id && !old.pool_id) return [];
   const fields = [
     ["order_no", "订单号"], ["order_id", "订单 ID"], ["inst_no", "分期编号"],
+    ["operator_user_ids", "操作人 ID"], ["flow_operator_user_ids", "流水操作人 ID"],
     ["event_no", "事件编号"], ["flow_no", "流水号"], ["flow_nos", "关联流水"],
     ["pool_id", "资金账户 ID"], ["direction", "收支"], ["amount", "金额"],
     ["refund_amount", "退款金额"], ["paid_total", "累计收款"], ["occurred_at", "业务时间"],
     ["occurred_on", "业务日期"], ["created_at", "创建时间"], ["entry_source", "来源"],
   ];
   const display = (value: unknown) => {
+    if (Array.isArray(value)) return value.join("、") || "无";
     if (value === "ORDER_DETAIL") return "订单详情";
     if (value === "FINANCE") return "资金中心";
     if (value === "IN") return "收入";

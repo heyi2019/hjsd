@@ -292,6 +292,6 @@ function ContractTable({
 
 export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true, overdueAction }: { refreshKey?: number; initialStatus?: string; active?: boolean; overdueAction?: ReactNode }) {
   // refreshKey：外部建单/标记逾期生成新合约后由上层递增，触发合约列表重拉。
-  return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus} active={active} overdueAction={overdueAction} />;
+  return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus === "PENDING" ? "ACTIVE" : initialStatus} active={active} overdueAction={overdueAction} />;
 }
 

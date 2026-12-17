@@ -37,13 +37,17 @@ class TestInstallmentsApi:
         assert all(row["direction"] == "IN" and row["pool_name"] and row["note"] == "回款备注" for row in payments)
         assert [row["period_no"] for row in payments] == [1, 1]
         assert [row["operator_user_ids"] for row in payments] == [[1], [2]]
-        assert all(row["flow_no"] for row in payments)
+        assert all(row["flow_no"] and row["occurred_at"].startswith(TODAY.isoformat()) for row in payments)
 
         changed = seeded_client.put(
             f"/api/installments/{contract.id}/operation-operators/{payments[0]['operation_key']}",
             json={"operator_user_ids": [1, 2]}, headers=headers,
         )
         assert changed.status_code == 200, changed.text
+        refreshed = next(row for row in seeded_client.get("/api/installments", headers=headers).json()["items"]
+                         if row["id"] == contract.id)
+        assert changed.json()["operation_operators"] == refreshed["operation_operators"]
+        assert changed.json()["schedules"] == refreshed["schedules"]
         seeded_db.expire_all()
         flows = {row.flow_no: row for row in seeded_db.scalars(
             select(Cashflow).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)
@@ -72,6 +76,42 @@ class TestInstallmentsApi:
             json={"operator_user_ids": [2]}, headers=headers,
         )
         assert update.status_code == 422, update.text
+
+    def test_cancel_operator_uses_refund_account_and_audits_real_flow(self, seeded_client, seeded_db, headers):
+        from app.domain.foundation import AuditLog, BusinessOperationOperator
+
+        order = _order(seeded_db, owner_id=9)
+        contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
+        inst_pay(seeded_db, contract.id, pool_id=1, amount="100", paid_on=PAST, period_no=1, actor="pytest")
+        base = f"/api/installments/{contract.id}"
+        response = seeded_client.post(base + "/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "cancelled_on": TODAY.isoformat(), "reason": "终止分期", "refund_amount": "50", "refund_pool_id": 2,
+        })
+        assert response.status_code == 200, response.text
+        cancel = next(op for op in response.json()["installment"]["operation_operators"] if op["operation_key"] == "CANCEL")
+        assert cancel["amount"] == "50.00" and cancel["direction"] == "OUT" and cancel["pool_name"]
+        assert cancel["occurred_at"].startswith(TODAY.isoformat())
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == cancel["flow_no"]))
+        assert flow.operator_user_ids == cancel["operator_user_ids"] and flow.operator_user_ids
+        operation = seeded_db.scalar(select(BusinessOperationOperator).where(
+            BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == contract.inst_no,
+            BusinessOperationOperator.operation_key == "CANCEL"))
+        assert operation.occurred_at.date() == TODAY
+        url = base + "/operation-operators/CANCEL"
+        scoped = CurrentUser.build(id=9, username="scoped-operator", roles=["OPERATOR"],
+                                   owner_scope="SELF", pool_ids=frozenset({1}))
+        denied = seeded_client.put(url, json={"operator_user_ids": [2]}, headers={
+            "Authorization": f"Bearer {build_access_token(scoped)}"})
+        assert denied.status_code == 404, denied.text
+        updated = seeded_client.put(url, json={"operator_user_ids": [2]}, headers=headers)
+        assert updated.status_code == 200, updated.text
+        seeded_db.expire_all()
+        assert operation.operator_user_ids == flow.operator_user_ids == [2]
+        audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "installment_operation_operators",
+                                                      AuditLog.entity_id == contract.inst_no + ":CANCEL"))
+        assert audit.before_json["operator_user_ids"] == cancel["operator_user_ids"]
+        assert audit.after_json["flow_no"] == flow.flow_no and audit.after_json["pool_id"] == 2
+        assert audit.after_json["operator_user_ids"] == [2] and audit.after_json["direction"] == "OUT"
 
     def test_payment_operator_edit_respects_cashflow_account_scope(self, seeded_client, seeded_db):
         order = _order(seeded_db, owner_id=9)

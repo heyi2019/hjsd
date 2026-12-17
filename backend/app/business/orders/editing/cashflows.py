@@ -180,6 +180,7 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                 if not can_correct_linked_amount(flow, user) or pool_changed:
                     raise Validation("请核对退款权限及原交易账户")
                 originals[flow.flow_no] = flow.amount
+                payment_fields[flow.flow_no] = fields
             elif flow.accounting_attribute == "DG_REVENUE" and flow.source_type == "ORDER_EVENT" and flow.category == "SELL":
                 sale = db.scalar(select(OrderEvent).where(OrderEvent.order_id == target_order.id,
                     OrderEvent.event_no == flow.source_id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True)))

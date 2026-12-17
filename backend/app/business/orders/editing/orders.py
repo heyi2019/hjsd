@@ -66,13 +66,15 @@ def apply_order_edits(db: Session, account: Account, target_order_id: int, items
             )
             order.created_at = occurred_at
             if occurred_at.date() != order.trade_date:
-                shift_info = shift_accounting_dates(db, order, actor=user.username, new_trade_date=occurred_at.date())
+                shift_info = shift_accounting_dates(db, order, actor=user.username, user=user, new_trade_date=occurred_at.date())
             else:
                 buy = db.scalar(
                     select(OrderEvent)
                     .where(OrderEvent.order_id == order.id, OrderEvent.event_type == "BUY", OrderEvent.is_posted.is_(True))
                     .order_by(OrderEvent.id.desc()).limit(1)
                 )
+                if buy is not None:
+                    account.buy_date = buy.occurred_on
                 account.inventory_entry_at = (
                     business_timestamp(buy.occurred_on, buy.posted_at or buy.created_at) if buy else occurred_at
                 )

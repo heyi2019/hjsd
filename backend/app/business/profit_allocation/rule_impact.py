@@ -12,6 +12,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.orders.order_sale import order_sale_date_expression
+from app.shared.orders.order_profit_recognition import pending_installment_expression
 
 from .rule_dates import in_period, rule_dates
 
@@ -46,7 +47,10 @@ def _candidate_orders(current: ProfitAllocationRule | None, starts_on: date | No
         .select_from(Order)
         .outerjoin(Account, Account.id == Order.account_id)
         .outerjoin(PayrollOrderLock, PayrollOrderLock.order_id == Order.id)
-        .where(or_(*candidates))
+        .where(or_(*candidates), or_(
+            PayrollOrderLock.id.is_not(None),
+            and_(Order.status.in_(("COMPLETED", "INSTALLMENT")), ~pending_installment_expression()),
+        ))
     )
 
 

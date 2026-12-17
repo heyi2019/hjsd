@@ -66,7 +66,7 @@ export function OrderDetailFinanceSection({
     const direct = manual || row.amount_only;
     const details = !row.amount_only || row.editable_details;
     const separateNote = event?.event_type === "BUY" || event?.event_type === "SELL";
-    if (!order || !onOrderEdit || !onEventEdit) return;
+    if (!order || !onOrderEdit || !onEventEdit || event?.can_edit_funding === false) return;
     if (!direct && (!event || (event.event_type === "REBATE") !== (row.kind === "REBATE"))) return;
     const draft = orderDraft?.manualCashflows?.[row.flow_no];
     const original = draft?.original ?? row;

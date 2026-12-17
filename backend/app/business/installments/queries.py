@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.shared.orders.installment_overdue import overdue_contract_condition
+from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.cashflow import Cashflow
@@ -42,7 +42,14 @@ def _apply_installment_filters(
     `contract_type` 是 Installment 自身列（非 Order），面板按类型分列时列表与合计须同条件。
     """
     if status:
-        stmt = stmt.where(overdue_contract_condition(date.today()) if status == InstallmentStatus.OVERDUE.value else Installment.status == status)
+        overdue = overdue_contract_condition(date.today())
+        if status == InstallmentStatus.OVERDUE.value:
+            stmt = stmt.where(overdue)
+        elif status == InstallmentStatus.ACTIVE.value:
+            stmt = stmt.where(Installment.status.in_(COLLECTIBLE_STATUSES), ~overdue)
+        else:
+            # 内部 PENDING 查询保留“尚未收款”的存储状态，界面“还款中”使用 ACTIVE。
+            stmt = stmt.where(Installment.status == status)
     if order_id:
         stmt = stmt.where(Installment.order_id == order_id)
     if contract_type:
@@ -64,7 +71,7 @@ def last_payment_pools(session: Session, contract_numbers: list[str]) -> dict[st
         return {}
     rows = session.execute(select(Cashflow.source_id, Cashflow.pool_id).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.category == "INSTALLMENT_PAYMENT",
-        Cashflow.direction == "IN", Cashflow.source_id.in_(contract_numbers),
+        Cashflow.direction == "IN", Cashflow.deleted_at.is_(None), Cashflow.source_id.in_(contract_numbers),
     ).ext(distinct_on(Cashflow.source_id)).order_by(Cashflow.source_id, Cashflow.id.desc()))
     return {number: pool_id for number, pool_id in rows}
 

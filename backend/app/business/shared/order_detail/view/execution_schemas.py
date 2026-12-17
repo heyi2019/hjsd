@@ -11,6 +11,7 @@ from .schemas import OrderDetailViewOut
 
 
 class ExecutionCashflowOut(BaseModel):
+    source_type: str = Field(default="", exclude=True)
     flow_no: str
     pool_id: int | None = None
     pool_name: str | None = None
@@ -25,6 +26,7 @@ class ExecutionCashflowOut(BaseModel):
 
 
 class ExecutionEventOut(BaseModel):
+    can_edit_funding: bool = False
     id: int
     event_no: str
     event_type: str
@@ -99,6 +101,7 @@ class OrderExecutionActionOut(BaseModel):
 
 
 class AccountExecutionOrderOut(BaseModel):
+    can_shift_dates: bool = False
     order_id: int
     order_no: str
     order_type: str

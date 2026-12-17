@@ -2,7 +2,7 @@ import { fillOrderAccount } from "../support/order-account";
 import { uploadDeliveryProof } from "../support/delivery-proof";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { selectParty } from "../support/party-selection";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
 test("工资发放在桌面与窄屏切换时沿用同一期次和服务端合计", async ({ page }) => {
@@ -149,12 +149,22 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await row.getByRole("button", { name: "更多" }).click();
   await row.getByRole("button", { name: "登记收款" }).click();
   const dialog = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
+  const waitForPaymentAccount = async (form: Locator) => {
+    const account = form.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: /本次收款账户/ }) });
+    await expect(account.locator(".ant-select-selection-item")).toHaveText(/\S/);
+    await expect(form.locator(".ant-select-selection-item-content").first()).toBeVisible();
+  };
+  await waitForPaymentAccount(dialog);
   await dialog.getByLabel("本次实收").fill(finish === "settle" ? "35" : "85");
   const payment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
   await dialog.getByRole("button", { name: "确认收款" }).click();
   const paymentResponse = await payment;
   expect(paymentResponse.status()).toBe(200);
   const detail = await paymentResponse.json();
+  expect(detail.installment.operation_operators).toEqual(expect.arrayContaining([
+    expect.objectContaining({ period_no: 1, flow_no: expect.stringMatching(/^SR/), direction: "IN",
+      amount: finish === "settle" ? "35.00" : "85.00", pool_name: expect.any(String) }),
+  ]));
   expect(Number(detail.installment.paid_amount)).toBe(finish === "settle" ? 85 : 135);
   expect(detail.installment.status).toBe("ACTIVE");
   expect(Number(detail.schedule.received_amount)).toBe(finish === "settle" ? 35 : 85);
@@ -167,6 +177,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await row.getByRole("button", { name: "登记收款" }).click();
     await dialog.getByRole("combobox", { name: "期次" }).click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("第 2 期", { exact: true }).click();
+    await waitForPaymentAccount(dialog);
     await dialog.getByLabel("本次实收").fill("90");
     const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await dialog.getByRole("button", { name: "确认收款" }).click();
@@ -189,6 +200,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await page.goto("/#/business/collections");
   if (finish === "pay") {
     await row.getByRole("button", { name: "登记收款" }).click();
+    await waitForPaymentAccount(dialog);
     await dialog.getByLabel("本次实收").fill("85");
     const finalPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await dialog.getByRole("button", { name: "确认收款" }).click();
@@ -204,6 +216,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await page.getByRole("tooltip").getByRole("button", { name: "提前结清", exact: true }).click();
     const settle = page.getByRole("dialog", { name: `提前结清 · ${installment.inst_no}` });
     await expect(settle.getByText("剩余应收将逐期记入本次选择的账户。")).toBeVisible();
+    await waitForPaymentAccount(settle);
     const settled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/settle-early`) && r.request().method() === "POST");
     await settle.getByRole("button", { name: "确认提前结清" }).click();
     const settledResponse = await settled;

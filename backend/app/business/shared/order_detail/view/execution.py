@@ -22,6 +22,7 @@ from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
 from .execution_schemas import AccountAuditOut, AccountExecutionDetailOut, ActionOrderOut, OrderExecutionActionOut
 
+from ..funding_access import can_change_funding
 from .audit_refs import order_detail_audit_refs
 from .assembler import active_consignment_outputs, build_order_outputs
 from .derived import build_detail_view
@@ -95,6 +96,11 @@ def assemble_order_execution_detail(
         return flow is not None and user.has(PERM_FINANCE_READ) and flow.pool_id is not None and user.can_see_pool(flow.pool_id)
 
     events = {order.id: [event.model_copy(update={
+        "can_edit_funding": (
+            len(event.cashflows) <= 1 and (event.pool_id is None or user.can_see_pool(event.pool_id))
+            and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id)
+                    for flow in event.cashflows)
+        ),
         "cashflows": [flow for flow in event.cashflows if flow_visible(flow)],
         "pool_id": event.pool_id if event.pool_id is None or (user.has(PERM_FINANCE_READ) and user.can_see_pool(event.pool_id)) else None,
     }) for event in all_events]}
@@ -144,6 +150,13 @@ def assemble_order_execution_detail(
             order.id: [names_by_id[user_id] for user_id in (relations.order_extra_values.get(order.id, {}).get("business_responsible_ids") or []) if user_id in names_by_id]
             for order in orders
         },
+    )
+    outputs[0].can_shift_dates = (
+        all(event.pool_id is None or user.can_see_pool(event.pool_id) for event in all_events)
+        and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id)
+                for event in all_events for flow in event.cashflows)
+        and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id)
+                for flow in context.order_cashflows.get(order.id, []))
     )
     return AccountExecutionDetailOut(
         account=preloaded.accounts[account.id] if preloaded is not None else _account_outputs(db, [account], user)[0],

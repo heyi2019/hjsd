@@ -123,9 +123,15 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
             if op.operation_key == "CREATE":
                 op.note = item.note
             if op.operation_key == "DELIVER":
+                if item.delivered_on:
+                    op.occurred_at = business_timestamp(item.delivered_on, op.occurred_at)
                 notes = deliveries[item.order_id, item.delivered_on]
                 if len(notes) == 1:
                     op.note = notes[0]
+            if op.operation_key == "RECOVER":
+                recoveries = [row for row in item.dispositions if row.action == "RECOVER"]
+                if len(recoveries) == 1:
+                    op.occurred_at = business_timestamp(recoveries[0].occurred_on, op.occurred_at)
             if not op.flow_no and op.operation_key != "CANCEL":
                 continue
             matches = flows[item.inst_no, item.order_id, op.flow_no or "CANCEL"]
@@ -133,10 +139,14 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
                 hidden.add(op.operation_key)
                 continue
             if len(matches) != 1:
+                if op.flow_no or matches:
+                    hidden.add(op.operation_key)
                 continue
             flow, name = matches[0]
             op.flow_no, op.pool_name = flow.flow_no, name
             op.amount, op.direction = flow.amount, flow.direction
+            op.occurred_at = business_timestamp(flow.occurred_on, flow.created_at)
             op.note = op.note or flow.note
         if hidden:
             item.operation_operators = [op for op in item.operation_operators if op.operation_key not in hidden]
+        item.operation_operators.sort(key=lambda op: op.occurred_at)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
@@ -20,7 +21,9 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.enums import AuditAction, CashflowSourceType
+from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments.operation_schema import OperationOperatorsUpdateIn, ScheduleExtendIn, ScheduleWaiveIn
 from app.business.installments.output_schema import InstallmentOut, ScheduleOut
@@ -40,6 +43,37 @@ default_manage = require_permissions(PERM_ORDER_UPDATE)
 
 from ._access import read_access
 from ._router_shared import _installment_output, _schedule_output
+
+def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser) -> Cashflow | None:
+    if key != "CANCEL" and not key.startswith("PAY:"):
+        return None
+    refund = key == "CANCEL"
+    query = select(Cashflow).where(
+        Cashflow.source_type == CashflowSourceType.INSTALLMENT.value,
+        Cashflow.source_id == item.inst_no, Cashflow.order_id == item.order_id,
+        Cashflow.deleted_at.is_(None),
+    )
+    if refund:
+        query = query.where(Cashflow.category == "REFUND")
+    else:
+        parts = key.split(":")
+        if len(parts) != 3:
+            raise Validation("历史收款汇总无法定位单笔流水，不能修改操作人")
+        query = query.where(Cashflow.flow_no == parts[2], Cashflow.category == "INSTALLMENT_PAYMENT")
+    flows = db.scalars(query.with_for_update().execution_options(populate_existing=True)).all()
+    if any(not user.can_see_pool(flow.pool_id) for flow in flows):
+        raise NotFound("关联资金流水不存在")
+    if refund and not flows:
+        snapshot = db.scalar(select(AuditLog.after_json).where(
+            AuditLog.entity_type == "installment", AuditLog.entity_id == item.inst_no,
+            AuditLog.action == AuditAction.INSTALLMENT_CANCEL.value,
+        ).order_by(AuditLog.id.desc()).limit(1))
+        if snapshot and Decimal(str(snapshot.get("refund_amount", -1))) == 0:
+            return None
+    if len(flows) != 1 or flows[0].direction != ("OUT" if refund else "IN"):
+        raise Conflict("无法确定唯一有效的收退款流水，不能修改操作人")
+    return flows[0]
+
 
 @router.put(
     "/installments/{installment_id}/operation-operators/{operation_key}",
@@ -63,20 +97,14 @@ def update_installment_operation_operators(
     )
     if existing is None:
         raise NotFound("业务动作操作人记录不存在")
-    parts = operation_key.split(":")
-    flow = None
-    if parts[0] == "PAY":
-        if len(parts) != 3:
-            raise Validation("历史收款汇总无法定位单笔流水，不能修改操作人")
-        flow = db.scalar(select(Cashflow).where(
-            Cashflow.flow_no == parts[2], Cashflow.source_type == CashflowSourceType.INSTALLMENT.value,
-            Cashflow.source_id == item.inst_no, Cashflow.order_id == item.order_id,
-        ).with_for_update())
-        if flow is None:
-            raise Conflict("关联的收款流水不存在，不能修改操作人")
-        if not user.can_see_pool(flow.pool_id):
-            raise NotFound("收款流水不存在")
-    before = list(existing.operator_user_ids)
+    flow = _operation_flow(db, item, operation_key, user)
+    snapshot = {"order_id": item.order_id, "inst_no": item.inst_no, "operation_key": operation_key,
+                "occurred_at": existing.occurred_at.isoformat()}
+    if flow is not None:
+        snapshot.update(flow_no=flow.flow_no, pool_id=flow.pool_id, amount=str(flow.amount),
+                        direction=flow.direction, occurred_on=flow.occurred_on.isoformat(),
+                        flow_operator_user_ids=flow.operator_user_ids)
+    before = {**snapshot, "operator_user_ids": list(existing.operator_user_ids)}
     upsert_operation_operators(
         db,
         entity_type="installment",
@@ -89,16 +117,17 @@ def update_installment_operation_operators(
     if flow is not None:
         flow.operator_user_ids = list(payload.operator_user_ids)
         flow.updated_by = _actor(user)
+        snapshot["flow_operator_user_ids"] = list(flow.operator_user_ids)
     record_audit(
         db,
         action=AuditAction.ORDER_UPDATE,
         entity_type="installment_operation_operators",
         entity_id=f"{item.inst_no}:{operation_key}",
         actor=_actor(user),
-        before={"operator_user_ids": before},
-        after={"operator_user_ids": payload.operator_user_ids},
+        before=before,
+        after={**snapshot, "operator_user_ids": payload.operator_user_ids},
     )
-    return _installment_output(db, item)
+    return _installment_output(db, item, user)
 
 @router.get("/installments/{installment_id}/schedules", response_model=list[ScheduleOut])
 def list_schedules(

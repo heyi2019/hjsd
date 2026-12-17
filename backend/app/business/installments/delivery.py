@@ -14,6 +14,8 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.settings.attachments.service import create_attachment
 from app.shared.audit import record_audit
+from app.business.shared.order_detail.timestamps import business_timestamp
+from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
 from ._shared import _merge_form_extra, get_installment
 
@@ -98,6 +100,7 @@ def deliver(
             entity_type="installment",
             entity_id=installment.inst_no,
             operation_key="DELIVER",
+            occurred_at=business_timestamp(delivered_on, now_second()),
             actor=actor,
             operator_user_ids=operator_user_ids,
         )

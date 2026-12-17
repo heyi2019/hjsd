@@ -65,7 +65,11 @@ def test_commission_reuses_entry_dates_for_losses_without_loading_full_orders(se
     order = create_order(seeded_db, order_type="HS", trade_date=entry, account_id=account.id, actor="pytest")
     events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=entry, actor="pytest")
     events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("80"), occurred_on=TODAY, actor="pytest")
-    set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
+    # 九月入库的亏损订单适用规则一，必须逐单指定公司比例。
+    set_allocations(seeded_db, order.id, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "20"},
+        {"user_id": None, "role": "OWNER", "allocation_rate": "50"},
+    ])
     account.inventory_entry_at = datetime(2026, 9, 15, 13, 30)
     seeded_db.flush()
     seeded_db.expunge_all()

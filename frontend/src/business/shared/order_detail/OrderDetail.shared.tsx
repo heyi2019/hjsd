@@ -126,10 +126,10 @@ export function isEditableCashflowEvent(event: AccountExecutionEvent): boolean {
 
 /** 同一笔交易在资金和操作两处共用金额限制，其余校验由保存事务执行。 */
 export function canEditCashflowAmount(event: AccountExecutionEvent, order?: AccountExecutionOrder): boolean {
-  if (!isEditableCashflowEvent(event)) return false;
+  if (event.can_edit_funding === false || !isEditableCashflowEvent(event)) return false;
   if (!order) return true;
   return event.is_posted && event.cashflows?.length === 1 && event.offset_event_id == null
-    && !order.events.some(item => item.offset_event_id === event.id && item.event_type !== "CANCEL");
+    && !order.events.some(item => item.offset_event_id === event.id && (item.event_type !== "CANCEL" || Number(item.amount) <= 0));
 }
 
 /** 手机端的操作按钮放在展开区内，避免点击操作时切换折叠状态。 */

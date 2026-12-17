@@ -518,6 +518,18 @@ describe("AuditPanel：审计记录", () => {
     }
   });
 
+  it("旧审计缺少流水时保留原因，零退款终止不提示缺失", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([
+      { ...rows[0], action: "INSTALLMENT_CANCEL", entity_type: "installment", reason: "终止退款", before: null, after: { refund_amount: "50" } },
+      { ...rows[0], id: 321, action: "INSTALLMENT_CANCEL", entity_type: "installment", reason: "未退款终止", before: null, after: { refund_amount: "0.00" } },
+    ]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: /历史关联缺失.*终止退款/ }));
+    expect(await screen.findByText("历史审计未记录关联流水和账户")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: /历史关联缺失/ })).toHaveLength(1);
+    expect(screen.getByText("未退款终止")).toBeVisible();
+  });
+
   it("资金审计展示流水号和更正前后金额", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], action: "CASHFLOW_UPDATE",
       entity_type: "cashflow", entity_id: "SR00123", before: { amount: "100.00", pool_id: 1 },

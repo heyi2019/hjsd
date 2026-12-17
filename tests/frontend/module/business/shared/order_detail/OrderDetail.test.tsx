@@ -870,15 +870,19 @@ describe("OrderDetail", () => {
     const linked = ["INSTALLMENT_PAYMENT", "REFUND", "CANCEL", "DEPOSIT_HOLD", "DEPOSIT_RELEASE"].map((category, i) => ({
       ...fee, editable_details: i === 0, id: i + 3, flow_no: "FLOW" + i, category, direction: i === 0 || i === 4 ? "IN" : "OUT",
     }));
-    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([buy, fee, ...linked]));
-    const event = { id: 7, event_type: "BUY", amount: buy.amount, is_posted: true, cashflows: [buy] };
-    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", status: "INSTALLMENT", rebates: [{ amount: "5" }], events: [event] }],
+    const restricted = { ...buy, id: 8, flow_no: "ZC00439", note: "受限买入" };
+    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([buy, fee, ...linked, restricted]));
+    const event = { id: 7, event_type: "BUY", amount: buy.amount, is_posted: true, cashflows: [buy], can_edit_funding: true };
+    const restrictedEvent = { ...event, id: 8, cashflows: [restricted], can_edit_funding: false };
+    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", status: "INSTALLMENT", rebates: [{ amount: "5" }], events: [event, restrictedEvent] }],
       detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
     const onOrderEdit = vi.fn();
     const onEventEdit = vi.fn();
     renderLight(<OrderDetail row={account} detail={detail} contextOrderId={36} loading={false} editing={account}
       h5EditFooter={mobile} onOrderEdit={onOrderEdit} onEventEdit={onEventEdit} />, { user: "admin" });
     fireEvent.change(await screen.findByLabelText("编辑金额 ZC00427"), { target: { value: "350" } });
+    expect(screen.queryByLabelText("编辑金额 ZC00439")).toBeNull();
+    expect(screen.queryByLabelText("编辑创建时间 ZC00439")).toBeNull();
     fireEvent.change(screen.getByLabelText("编辑金额 ZC00428"), { target: { value: "18.50" } });
     for (const original of linked) {
       const input = screen.getByLabelText("编辑金额 " + original.flow_no);

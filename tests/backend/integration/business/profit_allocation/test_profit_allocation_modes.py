@@ -119,6 +119,9 @@ def test_installment_profit_allocation_requires_finished_contract(seeded_client,
     ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
     assert ledger.status_code == 200, ledger.text
     assert ledger.json()["items"][0]["profit_allocation_allowed"] is allowed
+    from app.business.profit_allocation.rule_impact import affected_orders
+    impact = affected_orders(seeded_db, None, "profit_allocation_rule_02", D, D, rules=[], direction="PROFIT")
+    assert (order_id in impact.unmatched_ids) is allowed
     response = seeded_client.put(f"/api/orders/{order_id}/profit-allocations", headers=headers, json={
         "items": [{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}],
     })

@@ -61,6 +61,7 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             "flow_operator_user_ids": flow.operator_user_ids if flow else None,
         }
         if sync_inventory_entry_time:
+            before["buy_date"] = change.account.buy_date.isoformat() if change.account.buy_date else None
             before["inventory_entry_at"] = (
                 change.account.inventory_entry_at.isoformat()
                 if change.account.inventory_entry_at else None
@@ -74,6 +75,7 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             event.occurred_on = occurred_at.date()
             event.posted_at = occurred_at
             if sync_inventory_entry_time:
+                change.account.buy_date = occurred_at.date()
                 change.account.inventory_entry_at = occurred_at
                 change.account.updated_by = actor
             if flow is not None:
@@ -155,6 +157,7 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             "flow_operator_user_ids": flow.operator_user_ids if flow else None,
         }
         if sync_inventory_entry_time:
+            after["buy_date"] = change.account.buy_date.isoformat()
             after["inventory_entry_at"] = (
                 change.account.inventory_entry_at.isoformat()
                 if change.account.inventory_entry_at else None

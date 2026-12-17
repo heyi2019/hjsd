@@ -10,6 +10,8 @@ from sqlalchemy import Integer, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
+from app.core.security import CurrentUser
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
@@ -20,6 +22,8 @@ from app.shared.operation_operators import (
     list_operation_operators_bulk,
 )
 from app.shared.user_identity import actor_display_names
+
+from .operation_details import populate_operation_details
 
 
 INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
@@ -138,5 +142,31 @@ def _installment_outputs(
         for item in items
     ]
 
-def _installment_output(db: Session, item: Installment) -> InstallmentOut:
-    return _installment_outputs(db, [item])[0]
+
+def installment_details(db: Session, items: Sequence[Installment], user: CurrentUser) -> list[InstallmentOut]:
+    rows = _installment_outputs(db, items, include_details=True)
+    populate_operation_details(db, rows, user)
+    last_pools = inst_queries.last_payment_pools(db, [item.inst_no for item in items])
+    for row in rows:
+        previous = last_pools.get(row.inst_no)
+        if previous is not None and user.can_see_pool(previous):
+            row.last_payment_pool_id = previous
+    return rows
+
+
+def _installment_output(db: Session, item: Installment, user: CurrentUser) -> InstallmentOut:
+    db.flush()
+    return installment_details(db, [item], user)[0]
+
+
+def visible_replay(db: Session, item: InstallmentOut, user: CurrentUser) -> InstallmentOut:
+    """保留幂等结果快照，按当前账户权限过滤其中的逐笔动作。"""
+    if item.last_payment_pool_id is not None and not user.can_see_pool(item.last_payment_pool_id):
+        item.last_payment_pool_id = None
+    numbers = {op.flow_no for op in item.operation_operators if op.flow_no}
+    allowed = {number for number, pool_id in db.execute(select(Cashflow.flow_no, Cashflow.pool_id).where(
+        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == item.inst_no,
+        Cashflow.order_id == item.order_id, Cashflow.deleted_at.is_(None), Cashflow.flow_no.in_(numbers),
+    )) if user.can_see_pool(pool_id)} if numbers else set()
+    item.operation_operators = [op for op in item.operation_operators if not op.flow_no or op.flow_no in allowed]
+    return item

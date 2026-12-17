@@ -14,6 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
+from app.business.shared.order_detail.timestamps import business_timestamp
+from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.business.shared.cancellation.cancellation_model import apply_installment_cancellation_account_effect
@@ -106,6 +108,17 @@ def cancel_installment(
     )
     installment.updated_by = actor
     session.flush()
+    operation = upsert_operation_operators(
+        session,
+        entity_type="installment",
+        entity_id=installment.inst_no,
+        operation_key="CANCEL",
+        actor=actor,
+        operator_user_ids=operator_user_ids,
+        occurred_at=business_timestamp(cancelled_on, flow.created_at if flow else now_second()),
+    )
+    if flow is not None:
+        flow.operator_user_ids = list(operation.operator_user_ids)
     record_audit(
         session,
         action=AuditAction.INSTALLMENT_CANCEL,
@@ -113,6 +126,7 @@ def cancel_installment(
         entity_id=installment.inst_no,
         actor=actor,
         after={
+            "operator_user_ids": list(operation.operator_user_ids), "occurred_on": cancelled_on.isoformat(),
             "order_no": order.order_no, "inst_no": installment.inst_no,
             "flow_no": flow.flow_no if flow else None, "pool_id": flow.pool_id if flow else None,
             "direction": flow.direction if flow else None,
@@ -122,14 +136,6 @@ def cancel_installment(
             "refund_amount": str(refund_amount),
         },
         reason=text_reason,
-    )
-    upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key="CANCEL",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
     )
     return {
         "installment": installment,

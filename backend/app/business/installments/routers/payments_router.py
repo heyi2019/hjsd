@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.business.installments._shared import get_installment
-from app.business.installments.queries import last_payment_pools
 from app.core.errors import NotFound
 from app.core.database import get_db
 from app.core.security import (
@@ -39,7 +38,7 @@ post_payment = require_permissions(
 )
 default_manage = require_permissions(PERM_ORDER_UPDATE)
 
-from ._router_shared import _installment_output, _schedule_output
+from ._router_shared import visible_replay, _installment_output, _schedule_output
 
 @router.post(
     "/installments/{installment_id}/payments", response_model=PaymentResult
@@ -57,7 +56,9 @@ def pay_installment(
         pool_id = replay["installment"]["last_payment_pool_id"]
         if not user.can_see_pool(pool_id):
             raise NotFound("收款账户不存在")
-        return PaymentResult.model_validate(replay)
+        cached = PaymentResult.model_validate(replay)
+        visible_replay(db, cached.installment, user)
+        return cached
     installment, schedule = inst_pay(
         db,
         installment_id,
@@ -72,10 +73,9 @@ def pay_installment(
         user=user,
     )
     result = PaymentResult(
-        installment=_installment_output(db, installment),
+        installment=_installment_output(db, installment, user),
         schedule=_schedule_output(schedule, installment.status),
     )
-    result.installment.last_payment_pool_id = last_payment_pools(db, [installment.inst_no])[installment.inst_no]
     complete_idempotency(record, result)
     return result
 
@@ -103,7 +103,9 @@ def _cancel_installment(
         )).all()
         if any(not user.can_see_pool(pool_id) for pool_id in pool_ids):
             raise NotFound("退款账户不存在")
-        return InstallmentCancelResult.model_validate(replay)
+        cached = InstallmentCancelResult.model_validate(replay)
+        visible_replay(db, cached.installment, user)
+        return cached
     result = inst_cancel(
         db,
         installment_id,
@@ -118,7 +120,7 @@ def _cancel_installment(
         user=user,
     )
     output = InstallmentCancelResult(
-        installment=_installment_output(db, result["installment"]),
+        installment=_installment_output(db, result["installment"], user),
         order_status=result["order_status"],
         account_status=result["account_status"],
         refund_amount=result["refund_amount"],
@@ -162,7 +164,7 @@ def settle_early_installment(
     if replay is not None:
         if not user.can_see_pool(replay["last_payment_pool_id"]):
             raise NotFound("收款账户不存在")
-        return InstallmentOut.model_validate(replay)
+        return visible_replay(db, InstallmentOut.model_validate(replay), user)
     item = inst_settlement.settle_early(
         db,
         installment_id,
@@ -174,8 +176,7 @@ def settle_early_installment(
         actor=_actor(user),
         user=user,
     )
-    output = _installment_output(db, item)
-    output.last_payment_pool_id = last_payment_pools(db, [item.inst_no])[item.inst_no]
+    output = _installment_output(db, item, user)
     complete_idempotency(record, output)
     return output
 
@@ -197,6 +198,6 @@ def default_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return _installment_output(db, item)
+    return _installment_output(db, item, user)
 
 __all__ = ["router"]

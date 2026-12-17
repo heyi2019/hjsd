@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -14,7 +14,7 @@ from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.money import to_money
-from app.shared.operation_operators import upsert_operation_operators
+from app.shared.operation_operators import get_operation_operators, upsert_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import (
     AuditAction,
@@ -193,15 +193,6 @@ def create_deposit(
     )
     session.add(hold)
     session.flush()
-    record_audit(
-        session,
-        action=AuditAction.DEPOSIT_CREATE,
-        entity_type="deposit",
-        entity_id=str(deposit.id),
-        actor=actor,
-        after={"pool_id": hold.pool_id, "flow_no": hold.flow_no, "direction": hold.direction,
-               "order_id": source_order_id, "pool": pool.code, "amount": str(money), "customer_id": customer_id},
-    )
     operation = upsert_operation_operators(
         session,
         entity_type="deposit",
@@ -209,9 +200,21 @@ def create_deposit(
         operation_key="CREATE",
         actor=actor,
         operator_user_ids=operator_user_ids,
-        occurred_at=deposit.created_at,
+        occurred_at=datetime.combine(paid_on, hold.created_at.time()),
     )
     hold.operator_user_ids = list(operation.operator_user_ids)
+    record_audit(
+        session,
+        action=AuditAction.DEPOSIT_CREATE,
+        entity_type="deposit",
+        entity_id=str(deposit.id),
+        actor=actor,
+        after={
+            "operator_user_ids": list(operation.operator_user_ids), "occurred_on": paid_on.isoformat(),
+            "pool_id": hold.pool_id, "flow_no": hold.flow_no, "direction": hold.direction,
+            "order_id": source_order_id, "pool": pool.code, "amount": str(money), "customer_id": customer_id,
+        },
+    )
     session.flush()
     return deposit
 
@@ -296,6 +299,7 @@ def update_deposit(
                  "note": note, "operator_user_ids": operator_user_ids},
     )
     before = {
+        "flow_no": hold.flow_no, "direction": hold.direction,
         "pool_id": deposit.pool_id,
         "ledger_type": deposit.ledger_type,
         "amount": str(to_money(deposit.paid_amount)),
@@ -320,6 +324,11 @@ def update_deposit(
 
     hold.pool_id = pool.id
     hold.ledger_type = normalized_ledger_type
+    if hold.occurred_on != paid_on:
+        creation = get_operation_operators(session, entity_type="deposit", entity_id=deposit.id, operation_key="CREATE")
+        if creation is not None:
+            creation.occurred_at = datetime.combine(paid_on, creation.occurred_at.time())
+            creation.updated_by = actor
     hold.occurred_on = paid_on
     hold.amount = money
     hold.order_id = source_order_id
@@ -333,6 +342,7 @@ def update_deposit(
         actor=actor,
         before=before,
         after={
+            "flow_no": hold.flow_no, "direction": hold.direction,
             "pool_id": deposit.pool_id,
             "ledger_type": deposit.ledger_type,
             "amount": str(money),

@@ -214,9 +214,10 @@ test("分润比例即时换算并按最新利润保存", { tag: "@core" }, async
   } });
   expect(created.status()).toBe(201);
   const order = await created.json();
+  const pool_id = await fundingAccount(request, base);
   for (const [eventType, amount] of [["BUY", "100.00"], ["SELL", "600.00"]]) {
     const response = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-      event_type: eventType, amount, occurred_on: TRADE_DATE, operator_user_ids: [1],
+      event_type: eventType, amount, pool_id, occurred_on: TRADE_DATE, operator_user_ids: [1],
     } });
     expect(response.status(), await response.text()).toBe(201);
   }
@@ -422,9 +423,10 @@ test("售出动作改时分后订单台账直接显示新时间", async ({ page,
   } });
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
+  const pool_id = await fundingAccount(request, base);
   for (const [type, amount] of [["BUY", "100"], ["SELL", "150"]]) {
     const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-      event_type: type, amount, occurred_on: TRADE_DATE, operator_user_ids: [1],
+      event_type: type, amount, pool_id, occurred_on: TRADE_DATE, operator_user_ids: [1],
     } });
     expect(posted.status(), await posted.text()).toBe(201);
   }

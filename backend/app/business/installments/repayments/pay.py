@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
+from app.business.shared.order_detail.timestamps import business_timestamp
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
@@ -141,6 +142,17 @@ def pay(
     session.flush()
     _restore_when_overdue_cleared(session, installment)
 
+    operation = upsert_operation_operators(
+        session,
+        entity_type="installment",
+        entity_id=installment.inst_no,
+        operation_key=f"PAY:{schedule.period_no}:{flow.flow_no}",
+        actor=actor,
+        operator_user_ids=operator_user_ids,
+        occurred_at=business_timestamp(paid_on, flow.created_at),
+    )
+    # 动作与流水指向同一次收款，默认操作人也保持一致。
+    flow.operator_user_ids = list(operation.operator_user_ids)
     record_audit(
         session,
         action=AuditAction.INSTALLMENT_PAYMENT,
@@ -148,6 +160,7 @@ def pay(
         entity_id=installment.inst_no,
         actor=actor,
         after={
+            "operator_user_ids": list(operation.operator_user_ids), "occurred_on": paid_on.isoformat(),
             "order_no": order.order_no, "inst_no": installment.inst_no,
             "flow_no": flow.flow_no if flow else None, "pool_id": flow.pool_id if flow else None,
             "direction": flow.direction if flow else None,
@@ -157,17 +170,6 @@ def pay(
             "status": installment.status,
         },
     )
-    operation = upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key=f"PAY:{schedule.period_no}:{flow.flow_no}",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-        occurred_at=flow.created_at,
-    )
-    # 动作与流水指向同一次收款，默认操作人也保持一致。
-    flow.operator_user_ids = list(operation.operator_user_ids)
     return installment, schedule
 
 

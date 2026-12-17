@@ -234,6 +234,34 @@ def test_shift_crosses_reconciled_period_without_rewriting_snapshot(seeded_db):
     assert flow.occurred_on == D2
 
 
+def test_backdated_buy_sets_entry_day_and_restricted_order_date_changes_are_blocked(seeded_db, seeded_client):
+    from app.core.errors import PermissionDenied
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
+
+    order, account = _recovery_order(seeded_db, trade_date=D2)
+    event, flow = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
+    seeded_db.commit()
+    assert account.buy_date == account.inventory_entry_at.date() == D1
+    scoped = CurrentUser.build(id=1, username="restricted", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({2}))
+    headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
+    with pytest.raises(PermissionDenied):
+        update_order(seeded_db, order.id, actor=scoped.username, trade_date=D1, user=scoped)
+    seeded_db.rollback()
+    url = f"/api/orders/{order.id}"
+    view = seeded_client.get(url + "/execution-detail", headers=headers)
+    assert view.status_code == 200, view.text
+    row = view.json()["orders"][0]
+    assert not row["can_shift_dates"] and not row["events"][0]["can_edit_funding"]
+    result = seeded_client.patch(url + "/execution-edit", headers=headers, json={
+        "events": [], "orders": [{"order_id": order.id, "occurred_at": "2026-10-12T12:30:00",
+                                  "expected": {"occurred_at": row["occurred_at"]}}],
+    })
+    assert result.status_code == 403, result.text
+    seeded_db.expire_all()
+    assert order.trade_date == D2 and flow.occurred_on == event.occurred_on == account.buy_date == D1
+
+
 def test_shift_updates_linked_deposit_dates_and_each_cashflow(seeded_db):
     order, _account = _recovery_order(seeded_db, trade_date=D1)
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=D1,
@@ -253,6 +281,11 @@ def test_shift_updates_linked_deposit_dates_and_each_cashflow(seeded_db):
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.source_type == "DEPOSIT", Cashflow.source_id == str(deposit.id))).all()
     assert {flow.occurred_on for flow in flows} == {D2, D2 + timedelta(days=2), D2 + timedelta(days=3)}
     assert seeded_db.get(Deposit, unaffected.id).paid_on == D1
+    from app.shared.operation_operators import list_operation_operators
+    actions = list_operation_operators(seeded_db, entity_type="deposit", entity_id=deposit.id)
+    assert {op.operation_key: op.occurred_at.date() for op in actions} == {
+        "CREATE": D2, "RELEASE": deposit.released_on, "LOSS": deposit.lost_on,
+    }
 
 
 @pytest.mark.parametrize("override_event", [False, True])
@@ -292,6 +325,7 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
     assert event_view["occurred_at"].startswith(expected_event_date.isoformat())
     listed = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers).json()["items"][0]
     assert listed["inventory_entry_at"] == event_view["occurred_at"]
+    assert _account.buy_date == expected_event_date
     date_by_flow = {flow.flow_no: flow.occurred_on.isoformat() for flow in flows}
     for row in detail["detail_view"]["finance_rows"]:
         if row["flow_no"] in date_by_flow:
@@ -408,3 +442,8 @@ def test_installment_actual_dates_shift_with_receipt_and_delivery(seeded_db, day
     assert (schedule.received_on, contract.delivered_on) == (flow.occurred_on, event.occurred_on) == (
         target + timedelta(days=3), target + timedelta(days=4))
     assert (schedule.due_on, contract.first_due_on) == (due, D1)
+    from app.shared.operation_operators import list_operation_operators
+    actions = {op.operation_key: op.occurred_at.date() for op in list_operation_operators(
+        seeded_db, entity_type="installment", entity_id=contract.inst_no)}
+    assert actions[f"PAY:1:{flow.flow_no}"] == schedule.received_on
+    assert actions["DELIVER"] == contract.delivered_on

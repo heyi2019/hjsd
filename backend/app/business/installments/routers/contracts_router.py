@@ -36,9 +36,8 @@ router = APIRouter(tags=["HS-01 分期合约"])
 manage = require_permissions(PERM_ORDER_CREATE)
 
 from ._access import read_access
-from .operation_details import populate_operation_details
 from ._filters import installment_filters
-from ._router_shared import _installment_output, _installment_outputs
+from ._router_shared import visible_replay, _installment_output, installment_details
 
 @router.get("/installments", response_model=PageOut[InstallmentOut])
 def list_installments_page(
@@ -50,13 +49,7 @@ def list_installments_page(
     _user: CurrentUser = read_access,
 ) -> PageOut[InstallmentOut]:
     items = inst_queries.list_installments(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
-    rows = _installment_outputs(db, items, include_details=True)
-    populate_operation_details(db, rows, _user)
-    last_pools = inst_queries.last_payment_pools(db, [item.inst_no for item in items])
-    for row in rows:
-        previous = last_pools.get(row.inst_no)
-        if previous is not None and _user.can_see_pool(previous):
-            row.last_payment_pool_id = previous
+    rows = installment_details(db, items, _user)
     return PageOut(items=rows,
                    total=inst_queries.count_installments(db, **filters, user=_user), limit=limit, offset=offset)
 
@@ -107,9 +100,9 @@ def create_stock_sale(
             ).order_by(Cashflow.id.asc()).limit(1))
             if flow is None or not user.can_see_pool(flow.pool_id):
                 raise NotFound("资金流水不存在")
-        return InstallmentOut.model_validate(replay)
+        return visible_replay(db, InstallmentOut.model_validate(replay), user)
     item = execute_stock_sale(db, payload, user)
-    result = _installment_output(db, item)
+    result = _installment_output(db, item, user)
     complete_idempotency(record, result)
     return result
 
@@ -140,6 +133,6 @@ def create_installment(
         schedule=[item.model_dump() for item in payload.schedule] if payload.schedule else None,
         operator_user_ids=payload.operator_user_ids,
     )
-    return _installment_output(db, item)
+    return _installment_output(db, item, user)
 
 __all__ = ["router"]

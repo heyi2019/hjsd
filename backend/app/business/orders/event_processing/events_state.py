@@ -22,7 +22,8 @@ def _apply_account_effect(
     amount: Decimal,
     *,
     offset_event: OrderEvent | None = None,
-    reopened_at: datetime | None = None,
+    buy_at: datetime | None = None,
+    reopening: bool = False,
     cancel_fully_consumed: bool = True,
     actor: str | None = None,
 ) -> None:
@@ -34,9 +35,13 @@ def _apply_account_effect(
         return
     if event_type == EventType.BUY.value:
         account.cost_amount = to_money(account.cost_amount) + amount
-        account.buy_date = order.trade_date
-        if reopened_at is not None:
-            account.inventory_entry_at = reopened_at
+        account.buy_date = buy_at.date() if buy_at else order.trade_date
+        # 首次过账替换建单时的默认时间，保留已明确登记的入库时间。重新入库则开始新的库存周期。
+        if buy_at is not None and (
+            reopening or account.inventory_entry_at is None
+            or account.inventory_entry_at == order.created_at.replace(microsecond=0)
+        ):
+            account.inventory_entry_at = buy_at
         # 买号统一使用 BUY_STOCK；全款/分期由 SELL 的 SALE_MODE 属性区分，
         # 不再把“信用买入”伪装成账号状态动作。
         target = ACCOUNT_TRANSITIONS.get(account.status, {}).get("BUY_STOCK")
@@ -86,7 +91,9 @@ def apply_event_state(
 
     _apply_account_effect(
         session, order, event.event_type, event.amount,
-        reopened_at=business_timestamp(event.occurred_on, event.posted_at) if can_reopen_for_buy else None,
+        buy_at=business_timestamp(event.occurred_on, event.posted_at)
+        if event.event_type == EventType.BUY.value and not historical_import else None,
+        reopening=can_reopen_for_buy,
         offset_event=offset, cancel_fully_consumed=cancel_fully_consumed, actor=actor,
     )
     if event.event_type == EventType.SELL.value and not installment_sale:

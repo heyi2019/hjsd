@@ -10,6 +10,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import Conflict, Validation
+from app.core.security import CurrentUser
+from app.business.installments.queries import installment_totals, list_installments
 from app.domain.enums import (
     AuditAction,
     InstallmentStatus,
@@ -32,13 +34,28 @@ PAST = date(2026, 9, 1)
 
 
 class TestMarkOverdue:
+    def test_status_filter_partitions_collectible_contracts_by_actual_due_date(self, seeded_db):
+        order = _order(seeded_db)
+        contract = _contract(seeded_db, order.id, down_payment="0", periods=2, per_period="300",
+                             first_due_on=date.today() - timedelta(days=3))
+        inst_pay(seeded_db, contract.id, pool_id=1, amount="70", period_no=1, paid_on=date.today(), actor="pytest")
+        for expected in ("OVERDUE", "ACTIVE"):
+            for status in ("OVERDUE", "ACTIVE"):
+                rows = list_installments(seeded_db, status=status, order_id=order.id)
+                totals = installment_totals(seeded_db, status=status, order_id=order.id)
+                assert [item.id for item in rows] == ([contract.id] if status == expected else [])
+                assert totals["total_count"] == len(rows)
+                assert totals["total_paid"] == (contract.paid_amount if rows else 0)
+            if expected == "OVERDUE":
+                inst_pay(seeded_db, contract.id, pool_id=1, amount="230", period_no=1, paid_on=date.today(), actor="pytest")
+
     def test_overdue_contract_can_default_without_manual_marking(self, seeded_db):
         from app.business.installments.routers._router_shared import _installment_output
 
         order = _order(seeded_db)
         contract = _contract(seeded_db, order.id, down_payment="0", periods=1,
                              per_period="300", first_due_on=date.today() - timedelta(days=5))
-        output = _installment_output(seeded_db, contract)
+        output = _installment_output(seeded_db, contract, CurrentUser.build(id=1, username="admin", roles=["ADMIN"]))
         assert output.is_overdue
         assert "default" in output.available_actions
         assert "recover" in output.available_actions

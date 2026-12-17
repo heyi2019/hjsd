@@ -80,7 +80,8 @@ export function OrderDetailExecutionSection({
       className: editing ? undefined : "ui-table-date",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing) return value;
+        if (!editing || (event ? event.can_edit_funding === false : order?.can_shift_dates === false)) return value;
+        if (event?.offset_event_id != null && event.cashflows?.length) return value;
         const draftValue = event
           ? eventDrafts?.[event.id]?.occurred_at ?? event.occurred_at ?? ""
           : orderDrafts?.[item.orderId]?.occurred_at || value;
@@ -123,6 +124,7 @@ export function OrderDetailExecutionSection({
             />{draftIds === undefined && !storedIds.length && defaultOperatorIds.length > 0 && <Button type="link" size="small" onClick={() => onOrderExtraChange?.(item.orderId, "business_responsible_ids", defaultOperatorIds)}>关联当前操作人</Button>}</Space>
           );
         }
+        if (event.can_edit_funding === false) return value;
         const draftIds = eventDrafts?.[event.id]?.operator_user_ids;
         const operatorIds = draftIds ?? (event.operator_user_ids?.length ? event.operator_user_ids : defaultOperatorIds);
         const linked = order && isEditableCashflowEvent(event);

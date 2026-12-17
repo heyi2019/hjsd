@@ -6,7 +6,10 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.business.shared.order_detail.timestamps import business_timestamp
-from app.core.errors import Conflict
+from app.business.shared.order_detail.funding_access import can_change_funding
+from app.core.errors import Conflict, PermissionDenied
+from app.core.security import CurrentUser
+from app.domain.foundation import BusinessOperationOperator, Pool
 from app.shared.orders.order_sale import latest_sale_event
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
@@ -32,6 +35,7 @@ def shift_accounting_dates(
     order: Order,
     *,
     actor: str,
+    user: CurrentUser | None,
     new_trade_date: date,
 ) -> dict[str, int]:
     """成交日期变更时按天数差平移账期，并按新成交日重取规则快照。
@@ -52,8 +56,9 @@ def shift_accounting_dates(
         if getattr(exc.orig, "sqlstate", None) == "55P03":
             raise Conflict("分期合约正在更新，请稍后重试修改订单日期") from exc
         raise
-    if order.status == "CANCELLED" and (order.form_extra or {}).get("platform_unlisted_at"):
-        order.form_extra = _shift_extra_times(order.form_extra, ("platform_unlisted_at",), shift)
+    # 与流水编辑、对账保持同一账户锁顺序。先锁账户再锁流水。
+    pool_ids = select(Cashflow.pool_id).where(Cashflow.order_id == order.id)
+    session.scalars(select(Pool.id).where(Pool.id.in_(pool_ids)).order_by(Pool.id).with_for_update(key_share=True)).all()
     deposits = session.scalars(
         select(Deposit).where(Deposit.source_order_id == order.id).order_by(Deposit.id)
         .with_for_update().execution_options(populate_existing=True)
@@ -62,9 +67,18 @@ def shift_accounting_dates(
         select(OrderEvent).where(OrderEvent.order_id == order.id)
     ).all()
     flows = session.scalars(
-        select(Cashflow).where(Cashflow.order_id == order.id)
+        select(Cashflow).where(Cashflow.order_id == order.id).order_by(Cashflow.id)
+        .with_for_update().execution_options(populate_existing=True)
     ).all()
 
+    if user is not None and (
+        any(not can_change_funding(user, flow.source_type, flow.pool_id) for flow in flows)
+        or any(not can_change_funding(user, "DEPOSIT", dep.pool_id) for dep in deposits)
+        or any(event.pool_id is not None and not user.can_see_pool(event.pool_id) for event in events)
+    ):
+        raise PermissionDenied("无权调整全部关联资金记录的日期")
+    if order.status == "CANCELLED" and (order.form_extra or {}).get("platform_unlisted_at"):
+        order.form_extra = _shift_extra_times(order.form_extra, ("platform_unlisted_at",), shift)
     for event in events:
         event.occurred_on = event.occurred_on + shift
         if event.event_type in {"OPERATE", "SELL"} and event.form_extra:
@@ -82,6 +96,8 @@ def shift_accounting_dates(
                 setattr(deposit, field, value + shift)
         deposit.updated_by = actor
 
+    if contracts or deposits:
+        _shift_operations(session, contracts, deposits, flows, shift, actor)
     for contract in contracts:
         if contract.delivered_on is not None:
             contract.delivered_on += shift
@@ -116,8 +132,7 @@ def shift_accounting_dates(
             rebate.collected_on = rebate.collected_on + shift
             rebate.updated_by = actor
 
-    # #18 账号 buy_date 在 BUY 时被置为 order.trade_date，
-    # 成交日期平移后须同步，否则账号台账「买入日期」与订单成交日期脱节。
+    # 买入日与入库时间跟随本单最后一次有效买入，保留相对成交日的偏移。
     # 只在「本单确有已过账 BUY 事件」时同步：同一账号的 SELL 单平移不应改动买入日期。
     buy = max((event for event in events if event.event_type == "BUY" and event.is_posted),
               key=lambda event: event.id, default=None)
@@ -126,8 +141,7 @@ def shift_accounting_dates(
         if account is not None:
             if buy is not None:
                 account.inventory_entry_at = business_timestamp(buy.occurred_on, buy.posted_at or buy.created_at)
-                if account.buy_date is not None:
-                    account.buy_date += shift
+                account.buy_date = buy.occurred_on
             else:
                 account.inventory_entry_at = business_timestamp(new_trade_date, order.created_at)
             account.updated_by = actor
@@ -145,3 +159,34 @@ def shift_accounting_dates(
         "shifted_bad_debts": len(dispositions),
         "shifted_rebates": len(rebates),
     }
+
+
+def _shift_operations(session: Session, contracts: list[Installment], deposits: list[Deposit],
+                      flows: list[Cashflow], shift: timedelta, actor: str) -> None:
+    """有流水的动作取已平移的业务日。保留原登记时分，展期、减免审计时间不变。"""
+    numbers = {item.inst_no for item in contracts}
+    deposit_ids = {str(item.id) for item in deposits}
+    rows = session.scalars(select(BusinessOperationOperator).where(
+        ((BusinessOperationOperator.entity_type == "installment") & BusinessOperationOperator.entity_id.in_(numbers))
+        | ((BusinessOperationOperator.entity_type == "deposit") & BusinessOperationOperator.entity_id.in_(deposit_ids))
+    ).with_for_update()).all()
+    payments = {}
+    days = {}
+    for flow in flows:
+        if flow.source_type == "INSTALLMENT":
+            if flow.category == "INSTALLMENT_PAYMENT":
+                payments[flow.source_id, flow.flow_no] = flow.occurred_on
+            elif flow.category == "REFUND":
+                days["installment", flow.source_id, "CANCEL"] = flow.occurred_on
+        elif flow.source_type == "DEPOSIT":
+            key = {"DEPOSIT_HOLD": "CREATE", "DEPOSIT_RELEASE": "RELEASE", "DEPOSIT_CANCEL": "CANCEL"}.get(flow.category, "LOSS")
+            days["deposit", flow.source_id, key] = flow.occurred_on
+    for row in rows:
+        action, *parts = row.operation_key.split(":")
+        if action not in {"CREATE", "PAY", "CANCEL", "RELEASE", "LOSS", "DELIVER", "RECOVER", "SETTLE"}:
+            continue
+        day = days.get((row.entity_type, row.entity_id, action))
+        if action == "PAY" and len(parts) == 2:
+            day = payments.get((row.entity_id, parts[1]))
+        row.occurred_at = business_timestamp(day, row.occurred_at) if day else row.occurred_at + shift
+        row.updated_by = actor

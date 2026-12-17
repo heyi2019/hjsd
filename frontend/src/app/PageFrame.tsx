@@ -86,37 +86,37 @@ export function prefetchPage(key: string): void {
   });
 }
 
-// 空闲全量预加载：页面稳定后，利用浏览器空闲时段逐个下载剩余页面 chunk，
-// 让任何页面都能"秒切"，不再每次切页都等 chunk 下载（内网/固定办公收益最大）。
-// 与 hover 预加载（prefetchPage）幂等共存——已预加载过的页面自动跳过。
-let idlePrefetchStarted = false;
-
-/** 空闲时段逐个预加载全部页面 chunk（幂等：整体只调度一次）。 */
-export function prefetchAllPages(): void {
-  if (idlePrefetchStarted) return;
-  // 节流模式及慢速网络只保留导航悬停、聚焦和实际进入时的加载。
+/** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */
+export function prefetchAllPages(): (() => void) | undefined {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g") return;
-  idlePrefetchStarted = true;
+
   const keys = Object.keys(pagePrefetchers);
   let index = 0;
-  const scheduleNext = () => {
-    const run = () => {
-      if (index >= keys.length) return;
-      prefetchPage(keys[index]);
-      index += 1;
-      scheduleNext();
-    };
-    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-      (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout?: number }) => void }).requestIdleCallback(
-        run,
-        { timeout: 3000 },
-      );
+  let stopped = false;
+  let cancelPending: (() => void) | undefined;
+  function scheduleNext() {
+    while (index < keys.length && prefetchedPages.has(keys[index])) index++;
+    if (index >= keys.length) return;
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(run, { timeout: 3000 });
+      cancelPending = () => window.cancelIdleCallback?.(id);
     } else {
-      setTimeout(run, 3000);
+      const id = window.setTimeout(run, 3000);
+      cancelPending = () => window.clearTimeout(id);
     }
-  };
+  }
+  function run() {
+    if (stopped) return;
+    cancelPending = undefined;
+    prefetchPage(keys[index++]);
+    scheduleNext();
+  }
   scheduleNext();
+  return () => {
+    stopped = true;
+    cancelPending?.();
+  };
 }
 
 /** keep-alive 页面槽位。memo 化后，AppShell 因 userCenterOpen / 主题等

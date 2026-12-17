@@ -80,7 +80,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
   useEffect(() => {
     void loadOptionSets().catch(() => undefined);
     // 首屏稳定后空闲预加载剩余页面 chunk，任何页面点击即可秒切。
-    prefetchAllPages();
+    return prefetchAllPages();
   }, []);
   const {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,

@@ -13,70 +13,22 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   const { username } = useSession();
   const mobile = useH5Viewport();
 
-  // —— 列表域：加载 / 筛选 / 分页 / 排序 / 统计 / 派生行 / 导出 ——
-  const list = useInventoryList({ active, refreshKey, initialAgeGtDays, initialKeyword });
+  const { markLocallyRemoved, ...list } = useInventoryList({
+    active, refreshKey, initialAgeGtDays, initialKeyword,
+  });
+  const { load, setError, setRows, listLoading } = list;
   const {
-  rows,
-  setRows,
-  inventoryStats,
-  businessMode,
-  setBusinessMode,
-  inventoryType,
-  setInventoryType,
-  inventoryOperatorIds,
-  setInventoryOperatorIds,
-  ageGtDays,
-  setAgeGtDays,
-  gameTypeFilter,
-  setGameTypeFilter,
-  keyword,
-  setKeyword,
-  dateRange,
-  setDateRange,
-  sortDesc,
-  setSortDesc,
-  page,
-  setPage,
-  pageSize,
-  setPageSize,
-  error,
-  setError,
-  listLoading,
-  listError,
-  businessOptions,
-  inventoryTypeOptions,
-  gameTypeOptions,
-  load,
-  countInventoryRows,
-  totalCount,
-  handleExport,
-  exporting,
-  markLocallyRemoved,
-  } = list;
+    loadExecution, loadActionExecution, loadEditorExecution, removeFromInventory,
+    expandTo, applySavedDetail, clearAccountDetails, ...detailCache
+  } = useExecutionCache({ setRows, setError, markLocallyRemoved });
+  const { executionDetails, expandedOrderIds, loadOrderExecution } = detailCache;
 
-  // —— 详情缓存域：明细缓存 + 展开滚动记忆 ——
-  const cache = useExecutionCache({ setRows, setError, markLocallyRemoved });
+  // 保存后同步详情和列表。刷新失败时不能继续显示写入前的缓存。
   const {
-  expandedOrderIds,
-  loadExecution,
-  loadOrderExecution,
-  loadActionExecution,
-  loadEditorExecution,
-  executionDetails,
-  setExecutionDetails,
-  executionLoading,
-  orderExecutionDetails,
-  orderExecutionLoading,
-  dropExecutionCache,
-  applySavedDetail,
-  clearAccountDetails,
-  removeFromInventory,
-  refreshExecution,
-  expandTo,
-  } = cache;
-
-  // —— 订单详情内联编辑状态机（onSaved 回写详情缓存与列表行）——
-  const orderDetailEditor = useOrderDetailEditor({
+    ensureEmployees, openEditor: editorOpenEditor, cancelInlineEdit: editorCancelInlineEdit,
+    cancelPendingOpen: editorCancelPendingOpen, isSaving: editorIsSaving,
+    saveInline: editorSaveInline, ...editor
+  } = useOrderDetailEditor({
     getExecutionDetail: (accountId) => executionDetails[accountId],
     onSaved: (accountId, detail) => {
       applySavedDetail(accountId, detail);
@@ -84,80 +36,25 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
     },
     onRefreshFailed: (accountId, orderId) => {
       clearAccountDetails(accountId, orderId);
-      setDetailTarget(null);
+      actions.setDetailTarget(null);
       void load();
     },
   });
   useEffect(() => {
-    if (active) void orderDetailEditor.ensureEmployees();
+    if (active) void ensureEmployees();
   }, [active]);
-  const {
-    editingAccount,
-    inlineEditId,
-    eventDrafts,
-    updateEventDraft,
-    operationDrafts,
-    updateOperationDraft,
-    addOperationDraft,
-    removeOperationDraft,
-    updateEditingAccount,
-    orderDrafts,
-    updateOrderDraft,
-    partyDrafts,
-    updatePartyDraft,
-    employees,
-    pools,
-    invEditExtraForm,
-    savingAccount,
-  } = orderDetailEditor;
-  // —— 业务动作域：open* / submit* / 取消下架 / 运营动作 ——
+
+  const { editingAccount, inlineEditId, savingAccount } = editor;
   const actions = useInventoryActions({
-    load, setError,
-    loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, removeFromInventory,
-    expandTo,
-    editorOpenEditor: orderDetailEditor.openEditor,
-    editorCancelInlineEdit: orderDetailEditor.cancelInlineEdit,
-    editorCancelPendingOpen: orderDetailEditor.cancelPendingOpen,
-    editorIsSaving: orderDetailEditor.isSaving,
-    editorSaveInline: orderDetailEditor.saveInline,
-    inlineEditId,
-    onNavigate,
+    load, setError, loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution,
+    removeFromInventory, expandTo, editorOpenEditor, editorCancelInlineEdit,
+    editorCancelPendingOpen, editorIsSaving, editorSaveInline, inlineEditId, onNavigate,
   });
   const {
-  saleTarget,
-  setSaleTarget,
-  consignmentTarget,
-  setConsignmentTarget,
-  rebateTarget,
-  setRebateTarget,
-  cashflowTarget,
-  closeCashflow,
-  cashflowPools,
-  cashflowUsers,
-  profileTarget,
-  setProfileTarget,
-  detailTarget,
-  setDetailTarget,
-  voidTarget,
-  voidError,
-  closeVoid,
-  voidPools,
-  voidForm,
-  voiding,
-  submitVoid,
-  platformOffsaleTarget,
-  setPlatformOffsaleTarget,
-  openEditor,
-  cancelInlineEdit,
-  saveInline,
-  openPlatformOffsale,
-  handleInventoryAction,
-  handleExpand,
-  openPartyCard,
-  openCashflow,
+    openEditor, cancelInlineEdit, saveInline, openCashflow, openPlatformOffsale,
+    handleInventoryAction, invalidatePendingActions,
   } = actions;
 
-  // —— 台账列定义域：15 列 + 移动端列编排（回调依赖注入）——
   const editorRegion = useRef<HTMLDivElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile,
     editingAccount && expandedOrderIds.length ? String(expandedOrderIds[0]) : null,
@@ -165,124 +62,36 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   const displayColumns = useInventoryColumns({
     editTriggerId: triggerId,
     mobile, editingAccount, executionDetails, loadExecution,
-    setSaleTarget: (value) => { actions.invalidatePendingActions(); setSaleTarget(value); },
-    setConsignmentTarget: (value) => { actions.invalidatePendingActions(); setConsignmentTarget(value); },
-    setRebateTarget: (value) => { actions.invalidatePendingActions(); setRebateTarget(value); },
+    setSaleTarget: (value) => { invalidatePendingActions(); actions.setSaleTarget(value); },
+    setConsignmentTarget: (value) => { invalidatePendingActions(); actions.setConsignmentTarget(value); },
+    setRebateTarget: (value) => { invalidatePendingActions(); actions.setRebateTarget(value); },
     openCashflow, openPlatformOffsale, openEditor, handleInventoryAction,
   });
 
   return {
     list: {
-      businessMode,
-      businessOptions,
-      mobile,
-      displayColumns,
-      countInventoryRows,
-      dateRange,
-      error,
-      exporting,
-      gameTypeFilter,
-      gameTypeOptions,
-      handleExport,
-      inventoryStats,
-      inventoryType,
-      inventoryTypeOptions,
-      inventoryOperatorIds,
-      ageGtDays,
-      nonzeroTransitCost: list.nonzeroTransitCost,
-      setNonzeroTransitCost: list.setNonzeroTransitCost,
-      keyword,
-      load,
-      totalCount,
-      listLoading,
-      listError,
-      page,
-      pageSize,
-      rows,
-      setBusinessMode,
-      setDateRange,
-      setError,
-      setGameTypeFilter,
-      setInventoryType,
-      setInventoryOperatorIds,
-      setAgeGtDays,
-      setKeyword,
-      submitSearch: list.submitSearch,
-      activeFilterCount: list.activeFilterCount,
+      ...list, mobile, displayColumns,
       clearQuery: () => {
         list.clearQuery();
         if (initialAgeGtDays !== undefined) onNavigate?.("business", "inventory");
       },
-      setPage,
-      setPageSize,
-      setRows,
-      setSortDesc,
-      sortDesc,
     },
     detail: {
-      editorRegion,
-      cancelInlineEdit,
-      dropExecutionCache,
-      editingAccount,
-      employees,
-      pools,
-      employeeError: orderDetailEditor.employeeError,
-      poolError: orderDetailEditor.poolError,
-      retryEmployees: orderDetailEditor.retryEmployees,
-      retryPools: orderDetailEditor.retryPools,
-      eventDrafts,
-      operationDrafts,
-      executionDetails,
-      executionLoading,
-      orderExecutionDetails,
-      orderExecutionLoading,
-      loadOrderExecution,
-      operatorUsername: username,
-      expandedOrderIds,
-      inlineEditId,
-      invEditExtraForm,
-      refreshExecution,
-      saveInline,
-      savingAccount,
-      saveError: orderDetailEditor.saveError,
-      setExecutionDetails,
-      updateEventDraft,
-      updateOperationDraft,
-      addOperationDraft,
-      removeOperationDraft,
-      updateEditingAccount,
-      orderDrafts,
-      updateOrderDraft,
-      partyDrafts,
-      updatePartyDraft,
+      ...detailCache, ...editor, editorRegion, cancelInlineEdit, saveInline, operatorUsername: username,
     },
     actions: {
-      cashflowPools,
-      cashflowUsers,
-      cashflowTarget,
-      consignmentTarget,
-      detailTarget,
-      handleExpand,
-      openEditor,
-      openPartyCard,
-      platformOffsaleTarget,
-      profileTarget,
-      rebateTarget,
-      removeFromInventory,
-      saleTarget,
-      closeCashflow,
-      setConsignmentTarget,
-      setPlatformOffsaleTarget,
-      setProfileTarget,
-      setRebateTarget,
-      setSaleTarget,
-      closeVoid,
-      submitVoid,
-      voidForm,
-      voidPools,
-      voidTarget,
-      voidError,
-      voiding,
+      cashflowPools: actions.cashflowPools, cashflowUsers: actions.cashflowUsers,
+      cashflowTarget: actions.cashflowTarget, closeCashflow: actions.closeCashflow,
+      consignmentTarget: actions.consignmentTarget, setConsignmentTarget: actions.setConsignmentTarget,
+      detailTarget: actions.detailTarget,
+      platformOffsaleTarget: actions.platformOffsaleTarget, setPlatformOffsaleTarget: actions.setPlatformOffsaleTarget,
+      profileTarget: actions.profileTarget, setProfileTarget: actions.setProfileTarget,
+      rebateTarget: actions.rebateTarget, setRebateTarget: actions.setRebateTarget,
+      saleTarget: actions.saleTarget, setSaleTarget: actions.setSaleTarget,
+      closeVoid: actions.closeVoid, submitVoid: actions.submitVoid, voidForm: actions.voidForm,
+      voidPools: actions.voidPools, voidTarget: actions.voidTarget, voidError: actions.voidError,
+      voiding: actions.voiding, handleExpand: actions.handleExpand, openPartyCard: actions.openPartyCard,
+      openEditor, removeFromInventory,
     },
   };
 }

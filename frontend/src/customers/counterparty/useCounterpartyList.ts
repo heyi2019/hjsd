@@ -1,5 +1,6 @@
 import { useListDefaults } from "@/shared/lib/listColumns";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
+import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
@@ -53,21 +54,10 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
     }
   }, [creatorFilter, keyword, page, pageSize, sortDesc, statusFilter, createdPeriod?.from, createdPeriod?.to, request, mounted]);
 
-  const latestLoad = useRef<() => Promise<void>>(async () => {});
-  latestLoad.current = async () => { if (active) await loadList(); };
-  const load = useCallback(() => latestLoad.current(), []);
-
-  const resetKey = JSON.stringify([createdPeriod?.from, createdPeriod?.to]);
-  const previousResetKey = useRef(resetKey);
-  useEffect(() => {
-    if (!active) return;
-    if (previousResetKey.current !== resetKey) {
-      previousResetKey.current = resetKey;
-      if (page !== 1) { setPage(1); return; }
-    }
-    void loadList();
-    return request.invalidate;
-  }, [active, loadList, page, resetKey, request]);
+  const load = useCustomerListRefresh({
+    active, page, setPage, loadList, listRequest: request,
+    resetKey: JSON.stringify([createdPeriod?.from, createdPeriod?.to]),
+  });
 
   const { today, month, history } = counts;
   const invalidCounts = (history !== undefined && (!Number.isSafeInteger(history) || history < total))

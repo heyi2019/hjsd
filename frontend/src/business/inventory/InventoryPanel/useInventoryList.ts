@@ -199,7 +199,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     keyword, setKeyword, submitSearch, activeFilterCount, clearQuery, dateRange, setDateRange, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, error, setError, listLoading, listError,
     businessOptions, inventoryTypeOptions, gameTypeOptions, load: reloadCurrent,
-    countInventoryRows, totalCount, setTotalCount,
+    countInventoryRows, totalCount,
     handleExport, exporting, markLocallyRemoved,
   };
 }

@@ -6,17 +6,21 @@ type ListRefreshOptions = {
   page: number;
   setPage: (page: number) => void;
   loadList: () => Promise<void>;
-  loadSummary: () => Promise<void>;
   listRequest: { invalidate: () => void };
-  summaryRequest: { invalidate: () => void };
-};
+} & (
+  | { loadSummary: () => Promise<void>; summaryRequest: { invalidate: () => void } }
+  | { loadSummary?: never; summaryRequest?: never }
+);
 
 export function useCustomerListRefresh({
   active, resetKey, page, setPage, loadList, loadSummary, listRequest, summaryRequest,
 }: ListRefreshOptions) {
   const latestLoad = useRef<() => Promise<void>>(async () => {});
   latestLoad.current = async () => {
-    if (active) await Promise.all([loadList(), loadSummary()]);
+    if (!active) return;
+    // 合作方列表自带统计，客户和线索另有独立汇总请求。
+    if (loadSummary) await Promise.all([loadList(), loadSummary()]);
+    else await loadList();
   };
   // 写操作完成时刷新当前筛选，而不是操作开始时的旧闭包。
   const load = useCallback(() => latestLoad.current(), []);
@@ -35,7 +39,7 @@ export function useCustomerListRefresh({
     return listRequest.invalidate;
   }, [active, loadList, page, resetKey, listRequest, setPage]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !loadSummary) return;
     void loadSummary();
     return summaryRequest.invalidate;
   }, [active, loadSummary, summaryRequest]);

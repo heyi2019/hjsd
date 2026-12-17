@@ -4,7 +4,7 @@ import type { FormInstance } from "antd";
 import { useMemo } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
-import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
+import type { AccountExecutionDetail, AccountExecutionEvent, OrderDetailOperationRow } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
@@ -171,25 +171,37 @@ export function OrderDetail({
     () => groupOperationEvents((scopedDetail?.orders ?? []).flatMap((order) => order.events)),
     [scopedDetail],
   );
-  const operationRow = (key: string) => detailView?.operation_rows?.find((item) => item.key === key);
+  const operationRows = detailView?.operation_rows;
+  const { consignment, unlist, description, images } = useMemo(() => {
+    // 同类记录沿用接口顺序中的第一条。
+    const first: Partial<Record<"consignment" | "unlist" | "description" | "images", OrderDetailOperationRow>> = {};
+    for (const row of operationRows ?? []) {
+      const { key } = row;
+      if (key === "consignment" || key === "unlist" || key === "description" || key === "images") {
+        first[key] ??= row;
+        if (first.consignment && first.unlist && first.description && first.images) break;
+      }
+    }
+    return first;
+  }, [operationRows]);
 
   const meta = useMemo<OrderDetailMeta>(() => ({
     orderId: contextOrder?.order_id,
     sourceOrderNo: sourceOrderNo ?? null,
-    listedPlatform: operationRow("consignment")?.content ?? "-",
-    listedAt: formatDateTimeMinute(operationRow("consignment")?.occurred_at),
-    listedOperator: operationRow("consignment")?.operator ?? "-",
-    unlistedPlatform: operationRow("unlist")?.content ?? "-",
-    unlistedAt: formatDateTimeMinute(operationRow("unlist")?.occurred_at),
-    unlistedOperator: operationRow("unlist")?.operator ?? "-",
-    descriptionAt: formatDateTimeMinute(operationRow("description")?.occurred_at),
-    descriptionOperator: operationRow("description")?.operator ?? "-",
-    imagesAt: formatDateTimeMinute(operationRow("images")?.occurred_at),
-    imagesOperator: operationRow("images")?.operator ?? "-",
+    listedPlatform: consignment?.content ?? "-",
+    listedAt: formatDateTimeMinute(consignment?.occurred_at),
+    listedOperator: consignment?.operator ?? "-",
+    unlistedPlatform: unlist?.content ?? "-",
+    unlistedAt: formatDateTimeMinute(unlist?.occurred_at),
+    unlistedOperator: unlist?.operator ?? "-",
+    descriptionAt: formatDateTimeMinute(description?.occurred_at),
+    descriptionOperator: description?.operator ?? "-",
+    imagesAt: formatDateTimeMinute(images?.occurred_at),
+    imagesOperator: images?.operator ?? "-",
     accountDescription: accountSnapshot.account_description || "-",
     orderParties: renderOrderParties((detailView?.parties ?? []).map((party) => ({ ...party, entityType: party.entity_type === "customer" ? "customer" as const : "counterparty" as const })), onPartyClick, canReadCustomer, canReadCounterparty, compact),
     orderExtras: detailView?.extras ?? [],
-  }), [accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, canReadCustomer, canReadCounterparty, compact]);
+  }), [consignment, unlist, description, images, accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, canReadCustomer, canReadCounterparty, compact]);
 
   if (loading && !detail) return <Spin size="small" />;
 

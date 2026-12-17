@@ -137,7 +137,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       loadFailed={Boolean(error)}
       emptyText={error ? "工作室收支数据不可用，请点击重新加载" : category || periodState.period ? <FilteredListEmpty compact={mobile}
         subject="工作室收支" clearLabel="清空工作室筛选条件" onClear={() => { setCategory(undefined); periodState.useAllPeriods(); }} /> : "暂无工作室收支"}
-      loading={loading}
+      loading={summaryStatus === "loading"}
       pagination={error ? false : mobile ? h5FinancePagination(page, pageSize, flowCount) : undefined}
       onPageChange={onPageChange}
     />

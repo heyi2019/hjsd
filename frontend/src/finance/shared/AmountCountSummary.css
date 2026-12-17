@@ -54,7 +54,7 @@
   overflow-wrap: anywhere;
 }
 
-.ui-amount-count-summary__unavailable,
+.ui-amount-count-summary[aria-busy="false"] .ui-amount-count-summary__unavailable,
 .ui-amount-count-summary__count {
   color: var(--color-text-secondary);
   font: var(--font-caption);

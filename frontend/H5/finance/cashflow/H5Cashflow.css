@@ -6,7 +6,11 @@
   }
 }
 
-:root[data-h5-period] .page-content .h5-finance .studio-expense-shell.ui-list-card--h5 {
+:root[data-h5-period] .page-content .h5-finance .ant-tabs-tabpane-active .studio-expense-shell.ui-list-card--h5 {
+  /* 占位符和实际金额沿用 H5 金额卡片的容器字号。 */
+  & > .ant-card-body > .ui-stat-row > .ui-stat .ui-stat__value:not(:has(.ui-money)) {
+    font-size: clamp(var(--fs-subheadline), 12cqi, var(--fs-title-3));
+  }
   & .ui-h5-list-query {
     padding-block: var(--space-1-half);
     & > .ant-btn-primary { justify-self: start; }

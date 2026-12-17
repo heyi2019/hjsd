@@ -53,7 +53,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     """保存订单详情编辑，所有变更在当前请求事务内完成。"""
     if payload.profile is not None and payload.expected_profile is None:
         raise Validation("账号资料修改必须提供并发检查原值")
-    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update().execution_options(populate_existing=True))
     if order is None or order.account_id is None:
         raise Validation("订单未关联库存账号", details={"order_id": order_id})
     account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update().execution_options(populate_existing=True))
@@ -118,7 +118,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
     if payload.cashflows:
         db.flush()
-    apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows)
+    cost_delta += apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows)
     if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule
         from app.shared.orders.order_sale import order_sale_dates
@@ -130,6 +130,8 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_party_edits(db, account.id, order, payload.parties, user)
 
     account.cost_amount = Decimal(str(account.cost_amount)) + cost_delta
-    if event_changes:
+    if account.cost_amount < 0:
+        raise Validation("修改后库存成本不能为负数")
+    if event_changes or cost_delta:
         account.updated_by = user.username
     db.flush()

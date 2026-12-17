@@ -63,14 +63,15 @@ export function OrderDetailFinanceSection({
   function editCells(row: OrderCashflowDetail) {
     const event = linkedEvents.get(row.flow_no);
     const manual = row.kind === "MANUAL";
+    const direct = manual || row.amount_only;
     if (!order || !onOrderEdit || !onEventEdit) return;
-    if (!manual && (!event || (event.event_type === "REBATE") !== (row.kind === "REBATE"))) return;
+    if (!direct && (!event || (event.event_type === "REBATE") !== (row.kind === "REBATE"))) return;
     const draft = orderDraft?.manualCashflows?.[row.flow_no];
     const original = draft?.original ?? row;
     const action = event && eventDrafts?.[event.id];
-    const changes = manual ? draft?.changes : action;
+    const changes = direct ? draft?.changes : action;
     const change = (patch: CashflowChanges) => {
-      if (manual) {
+      if (direct) {
         onOrderEdit(order.order_id, { manualCashflows: {
           ...orderDraft?.manualCashflows, [row.flow_no]: { original, changes: { ...draft?.changes, ...patch } },
         } });
@@ -83,9 +84,9 @@ export function OrderDetailFinanceSection({
     return {
       amount: lockedAmount ? undefined : <OrderDetailMoneyInput label={`编辑金额 ${row.flow_no}`} positive
         value={changes?.amount ?? original.amount} onChange={amount => change({ amount })} />,
-      created_at: <DateField aria-label={`编辑创建时间 ${row.flow_no}`} showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm"
+      created_at: row.amount_only ? undefined : <DateField aria-label={`编辑创建时间 ${row.flow_no}`} showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm"
         allowClear={false} value={time ? dayjs(time) : null} onChange={date => { if (date) change({ occurred_at: date.format("YYYY-MM-DDTHH:mm:ss") }); }} />,
-      operator: <EmployeeSelectControl aria-label={`编辑操作人 ${row.flow_no}`} mode="multiple" placeholder="选择操作人" employees={employees}
+      operator: row.amount_only ? undefined : <EmployeeSelectControl aria-label={`编辑操作人 ${row.flow_no}`} mode="multiple" placeholder="选择操作人" employees={employees}
         value={changes?.operator_user_ids ?? original.operator_user_ids} onChange={ids => change({ operator_user_ids: ids })} />,
       note: manual ? <>
         <Input aria-label={`编辑收支备注 ${row.flow_no}`} value={note} aria-invalid={invalidNote} status={invalidNote ? "error" : undefined}

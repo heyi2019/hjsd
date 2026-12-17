@@ -7,12 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.money import ZERO, to_money
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.enums import Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.orders.order_access import get_order
-from app.shared.orders.order_amounts import business_cashflow_filter
+from app.shared.orders.order_amounts import business_cashflow_filter, can_correct_linked_amount, is_initial_order_cost
 from app.shared.orders.rebate_links import rebate_timestamps
 from app.shared.operator_display import OperatorDisplay
 from .order_editable import editable_rows_for_order
@@ -57,14 +57,18 @@ def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: L
             Cashflow.entry_source == "ORDER_CASHFLOW", ~reversed_flow,
         ).order_by(Cashflow.id))
         return detail_outputs(session, [(flow, None) for flow in flows if user.can_see_pool(flow.pool_id)])
-    get_order(session, order_id, user)
+    order = get_order(session, order_id, user)
     flow_rows = session.execute(select(Cashflow, business_cashflow_filter().label("business_visible"))
                                 .where(Cashflow.order_id == order_id).order_by(Cashflow.id)).all()
     editable = editable_rows_for_order(session, order_id, user, flows=[flow for flow, _ in flow_rows])
     editable_by_id = {flow.id: rebate for flow, rebate in editable}
     rows = [(flow, editable_by_id.get(flow.id)) for flow, visible in flow_rows if visible and user.can_see_pool(flow.pool_id)]
     result = detail_outputs(session, rows)
-    for row in result:
+    reversed_nos = {flow.source_id for flow, _ in flow_rows if flow.source_type == "REVERSAL"}
+    for row, (flow, _) in zip(result, rows, strict=True):
+        row["amount_only"] = (flow.flow_no not in reversed_nos and
+                              ((is_initial_order_cost(order, flow) and user.has(PERM_ORDER_EVENT_POST))
+                               or can_correct_linked_amount(flow, user)))
         if row["id"] not in editable_by_id:
             row["kind"] = "OTHER"
     return result

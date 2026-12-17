@@ -747,3 +747,208 @@ def test_rebate_event_validation_checks_reversal_once(seeded_db):
     finally:
         sqlalchemy_event.remove(connection, "before_cursor_execute", capture)
     assert len(queries) == 1
+
+
+def test_edit_buy_and_initial_cost_recalculates_balance_and_profit(seeded_client, seeded_db, headers, monkeypatch):
+    from app.finance.overview.balances import pool_balance
+    from app.shared.orders.order_amounts import order_cashflow_profit
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account="edit-initial-fee", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    buy, flow = post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("360"), occurred_on=day, actor="pytest")
+    fee = Cashflow(flow_no="ZC00428", pool_id=flow.pool_id, order_id=order.id, occurred_on=day, category="OTHER",
+                   accounting_attribute="SELF_DIRECT_COST", direction="OUT", amount=Decimal("15"),
+                   source_type="ORDER", source_id=order.order_no, created_by="pytest", updated_by="pytest")
+    seeded_db.add(fee)
+    account.cost_amount += fee.amount
+    seeded_db.commit()
+    before = pool_balance(seeded_db, flow.pool_id)["cash_balance"]
+    url = f"/api/orders/{order.id}"
+    rows = seeded_client.get(url + "/cashflow-details?scope=all&include_summary=true", headers=headers).json()["items"]
+    assert [r["flow_no"] for r in rows if r["amount_only"]] == [fee.flow_no]
+    # 使用正式请求事务边界，复核任意一行原值过期时整单回滚。
+    monkeypatch.setattr("app.core.database.get_session_factory", lambda: lambda: seeded_db)
+    monkeypatch.setattr(seeded_db, "close", lambda: None)
+    seeded_client.app.dependency_overrides.pop(get_db)
+    changes = {"events": [{"id": buy.id, "expected_amount": "360", "amount": "350"}],
+               "cashflows": [{"flow_no": fee.flow_no, "expected": _cashflow_original(fee, "amount"), "amount": "18.50"}]}
+    response = seeded_client.patch(url + "/execution-edit", headers=headers, json=changes)
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert buy.amount == flow.amount == Decimal("350")
+    assert fee.amount == Decimal("18.50")
+    assert account.cost_amount == Decimal("368.50")
+    assert pool_balance(seeded_db, flow.pool_id)["cash_balance"] == before + Decimal("6.50")
+    assert order_cashflow_profit(seeded_db, order.id) == Decimal("-368.50")
+    changes["events"] = [{"id": buy.id, "expected_amount": "350", "amount": "340"}]
+    assert seeded_client.patch(url + "/execution-edit", headers=headers, json=changes).status_code == 409
+    seeded_db.expire_all()
+    assert buy.amount == flow.amount == Decimal("350")
+
+
+@pytest.fixture
+def linked_order(seeded_client, seeded_db, monkeypatch):
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account="linked-correction", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=day, actor="pytest")
+    monkeypatch.setattr("app.core.database.get_session_factory", lambda: lambda: seeded_db)
+    monkeypatch.setattr(seeded_db, "close", lambda: None)
+    seeded_client.app.dependency_overrides.pop(get_db)
+    return order, account, buy
+
+
+def _correct_amounts(client, headers, order, changes, error=None):
+    url = f"/api/orders/{order.id}"
+    rows = client.get(url + "/cashflow-details?scope=all&include_summary=true", headers=headers).json()["items"]
+    editable = {r["flow_no"] for r in rows if r["amount_only"]}
+    assert all(f.flow_no in editable for f, _ in changes)
+    items = [{"flow_no": f.flow_no, "amount": amount, "expected": _cashflow_original(
+        f, "amount", "pool_id", "occurred_at", "note", "operator_user_ids")} for f, amount in changes]
+    response = client.patch(url + "/execution-edit", headers=headers, json={"events": [], "cashflows": items})
+    if error:
+        assert response.status_code == 422 and error in response.text, response.text
+    else:
+        assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize("source", ["BUY", "SELL"])
+def test_correct_refund_syncs_inventory_profit_and_balance(linked_order, seeded_db, seeded_client, headers, source):
+    from app.finance.overview.balances import pool_balance
+    from app.shared.orders.order_amounts import order_cashflow_profit
+
+    order, account, original = linked_order
+    if source == "SELL":
+        original, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=order.trade_date, actor="pytest")
+    event, refund = post_event(seeded_db, order.id, event_type="CANCEL", amount=Decimal("20"), occurred_on=order.trade_date,
+                               offset_event_id=original.id, pool_id=original.pool_id, actor="pytest", reason="退款")
+    seeded_db.commit()
+    before = pool_balance(seeded_db, refund.pool_id)["cash_balance"]
+    _correct_amounts(seeded_client, headers, order, [(refund, str(original.amount))])
+    seeded_db.expire_all()
+    assert event.amount == refund.amount == original.amount
+    assert account.inventory_status == ("IN_STOCK" if source == "SELL" else "OUT_OF_STOCK")
+    assert order.status == ("ACTIVE" if source == "SELL" else "CANCELLED")
+    _correct_amounts(seeded_client, headers, order, [(refund, "30")])
+    seeded_db.expire_all()
+    assert event.amount == refund.amount == Decimal("30")
+    assert account.cost_amount == (100 if source == "SELL" else 70)
+    assert order.status == ("COMPLETED" if source == "SELL" else "ACTIVE")
+    assert account.inventory_status == ("OUT_OF_STOCK" if source == "SELL" else "IN_STOCK")
+    assert pool_balance(seeded_db, refund.pool_id)["cash_balance"] == before + (-10 if source == "SELL" else 10)
+    assert order_cashflow_profit(seeded_db, order.id) == (70 if source == "SELL" else -70)
+    _correct_amounts(seeded_client, headers, order, [(refund, "201")], "累计退款")
+    seeded_db.expire_all()
+    assert refund.amount == event.amount == 30
+
+
+def test_correct_deposit_hold_and_release_with_loss(linked_order, seeded_db, seeded_client, headers):
+    from integration.shared.deposit_test_data import deposit_counterparty
+    from app.finance.deposits.lifecycle import return_deposit, lose_deposit
+    from app.finance.deposits.writes import create_deposit
+    from app.finance.overview.balances import pool_balance
+    from app.shared.orders.order_amounts import order_cashflow_profit
+
+    order, _, buy = linked_order
+    deposit = create_deposit(seeded_db, pool_id=buy.pool_id, amount="100", paid_on=order.trade_date, actor="pytest",
+                             source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db))
+    return_deposit(seeded_db, deposit.id, amount="80", released_on=order.trade_date, actor="pytest")
+    lose_deposit(seeded_db, deposit.id, amount="10", lost_on=order.trade_date, category="OTHER", reason="损失", actor="pytest")
+    seeded_db.commit()
+    hold, release = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id,
+        Cashflow.category.in_(("DEPOSIT_HOLD", "DEPOSIT_RELEASE"))).order_by(Cashflow.id)).all()
+    before = pool_balance(seeded_db, buy.pool_id)["cash_balance"]
+    _correct_amounts(seeded_client, headers, order, [(hold, "60"), (release, "50")])
+    seeded_db.expire_all()
+    assert (deposit.paid_amount, deposit.returned_amount, deposit.lost_amount, deposit.status) == (60, 50, 10, "LOST")
+    assert pool_balance(seeded_db, buy.pool_id)["cash_balance"] == before + 10
+    assert order_cashflow_profit(seeded_db, order.id) == -110
+    _correct_amounts(seeded_client, headers, order, [(hold, "50"), (release, "41")], "已退与已损失")
+    seeded_db.expire_all()
+    assert (hold.amount, release.amount) == (60, 50)
+    _correct_amounts(seeded_client, headers, order, [(hold, "70")])
+    seeded_db.expire_all()
+    assert deposit.status == "PARTIALLY_LOST"
+
+
+def test_correct_installment_payment_period_settlement_and_refund(linked_order, seeded_db, seeded_client, headers):
+    from app.business.installments.creation.create import create_installment
+    from app.business.installments.repayments.pay import pay
+    from app.business.installments.repayments.cancel import cancel_installment
+    from app.finance.overview.balances import pool_balance
+    from app.shared.orders.installment_amounts import remaining_receivable
+    from app.shared.orders.order_amounts import order_cashflow_profit
+
+    order, account, buy = linked_order
+    contract = create_installment(seeded_db, order_id=order.id, contract_type="STOCK_SALE", principal="200", periods=2,
+                                  per_period="100", first_due_on=date(2099, 1, 1), actor="pytest")
+    def receive(period, amount):
+        return pay(seeded_db, contract.id, period_no=period, amount=amount, paid_on=order.trade_date,
+                   pool_id=buy.pool_id, actor="pytest", validate_form_fields=False)[1]
+    first = receive(1, "100")
+    second = receive(2, "20")
+    receive(2, "30")
+    seeded_db.commit()
+    payments = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == contract.inst_no,
+        Cashflow.category == "INSTALLMENT_PAYMENT").order_by(Cashflow.id)).all()
+    before = pool_balance(seeded_db, buy.pool_id)["cash_balance"]
+    _correct_amounts(seeded_client, headers, order, [(payments[1], "70")])
+    seeded_db.expire_all()
+    assert (contract.paid_amount, contract.status, second.received_amount, second.status) == (200, "SETTLED", 100, "PAID")
+    assert first.received_amount == 100
+    assert pool_balance(seeded_db, buy.pool_id)["cash_balance"] == before + 50
+    assert order_cashflow_profit(seeded_db, order.id) == 100
+    _correct_amounts(seeded_client, headers, order, [(payments[1], "71")], "本期可收")
+    _correct_amounts(seeded_client, headers, order, [(payments[1], "40")])
+    seeded_db.expire_all()
+    assert (contract.paid_amount, contract.status, second.received_amount, second.status) == (170, "ACTIVE", 70, "PARTIAL")
+    assert remaining_receivable(contract) == 30
+    cancel_installment(seeded_db, contract.id, cancelled_on=order.trade_date, actor="pytest", reason="取消",
+                       refund_amount=Decimal("100"), refund_pool_id=buy.pool_id)
+    seeded_db.commit()
+    refund = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND"))
+    _correct_amounts(seeded_client, headers, order, [(refund, "171")], "退款金额不能超过")
+    _correct_amounts(seeded_client, headers, order, [(refund, "150")])
+    seeded_db.expire_all()
+    assert contract.status == "CANCELLED" and account.inventory_status == "IN_STOCK"
+    assert order_cashflow_profit(seeded_db, order.id) == -80
+    assert pool_balance(seeded_db, buy.pool_id)["cash_balance"] == before - 130
+
+
+def test_refund_corrections_check_combined_amount_and_preserve_finalized_return(linked_order, seeded_db, seeded_client, headers):
+    order, account, _ = linked_order
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=order.trade_date, actor="pytest")
+    def refund(amount):
+        return post_event(seeded_db, order.id, event_type="CANCEL", amount=Decimal(amount), occurred_on=order.trade_date,
+                          actor="pytest", offset_event_id=sale.id, pool_id=sale.pool_id, reason="分次退回")
+    _, one = refund("80")
+    last, two = refund("120")
+    last.form_extra = {"sale_cancel_finalized": True}
+    seeded_db.commit()
+    _correct_amounts(seeded_client, headers, order, [(one, "90"), (two, "111")], "累计退款")
+    _correct_amounts(seeded_client, headers, order, [(one, "90"), (two, "60")])
+    seeded_db.expire_all()
+    assert (one.amount, two.amount, last.amount) == (90, 60, 60)
+    assert (order.status, account.inventory_status) == ("ACTIVE", "IN_STOCK")
+
+
+def test_installment_correction_without_receipt_link_rolls_back(linked_order, seeded_db, seeded_client, headers):
+    from app.business.installments.creation.create import create_installment
+    from app.business.installments.repayments.pay import pay
+    from app.domain.foundation import BusinessOperationOperator
+
+    order, _, buy = linked_order
+    contract = create_installment(seeded_db, order_id=order.id, contract_type="STOCK_SALE", principal="100", periods=1,
+                                  per_period="100", first_due_on=order.trade_date, actor="pytest")
+    _, period = pay(seeded_db, contract.id, period_no=1, amount="50", paid_on=order.trade_date, pool_id=buy.pool_id,
+                    actor="pytest", validate_form_fields=False)
+    seeded_db.flush()
+    receipt = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == contract.inst_no))
+    operation = seeded_db.scalar(select(BusinessOperationOperator).where(
+        BusinessOperationOperator.operation_key == f"PAY:1:{receipt.flow_no}"))
+    operation.operation_key = "PAY:1"
+    seeded_db.commit()
+    _correct_amounts(seeded_client, headers, order, [(receipt, "60")], "无法唯一定位")
+    seeded_db.expire_all()
+    assert contract.paid_amount == period.received_amount == receipt.amount == 50

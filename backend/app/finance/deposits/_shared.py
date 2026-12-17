@@ -13,7 +13,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, DepositStatus
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.shared.deposit_amounts import outstanding_deposit_amount
+from app.shared.deposit_amounts import deposit_status_from_amounts, outstanding_deposit_amount
 from app.shared.orders.order_access import lock_order_reference
 
 
@@ -42,21 +42,11 @@ def _outstanding(deposit: Deposit) -> Decimal:
 
 
 def _status_after_return(deposit: Deposit) -> str:
-    """退还后的状态派生：全额释放看有无损失，否则部分退还。"""
-    if _outstanding(deposit) <= 0:
-        return (
-            DepositStatus.LOST.value
-            if to_money(deposit.lost_amount) > 0
-            else DepositStatus.RETURNED.value
-        )
-    return DepositStatus.PARTIALLY_LOST.value if to_money(deposit.lost_amount) > 0 else DepositStatus.PARTIALLY_RETURNED.value
+    return deposit_status_from_amounts(deposit.paid_amount, deposit.returned_amount, deposit.lost_amount)
 
 
 def _status_after_loss(deposit: Deposit) -> str:
-    """有剩余为部分损失，全部处理完成为已损失。"""
-    if _outstanding(deposit) <= 0:
-        return DepositStatus.LOST.value
-    return DepositStatus.PARTIALLY_LOST.value
+    return deposit_status_from_amounts(deposit.paid_amount, deposit.returned_amount, deposit.lost_amount)
 
 
 def _assert_returnable(deposit: Deposit, action: str) -> None:

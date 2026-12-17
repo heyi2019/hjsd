@@ -8,6 +8,7 @@ export type OrderCashflowDetail = {
   pool_id?: number;
   flow_no: string;
   kind: "MANUAL" | "REBATE" | "OTHER";
+  amount_only?: boolean;
   category?: string;
   rebate_id: number | null;
   note: string;

@@ -1,7 +1,7 @@
 import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
 import { groupOperationEvents, OrderDetail } from "@/business/shared/order_detail/OrderDetail";
@@ -853,6 +853,43 @@ describe("OrderDetail", () => {
 
     expect(screen.queryByText("时间联动")).toBeNull();
     expect(screen.queryByLabelText("编辑订单创建时间")).toBeNull();
+  });
+
+  it.each([false, true])("订单编辑直接调整买入和初始费用，手机模式 %s", async (mobile) => {
+    if (mobile && !("scrollIntoView" in HTMLElement.prototype)) {
+      Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+      onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    }
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    const buy = { id: 1, flow_no: "ZC00427", kind: "OTHER" as const, rebate_id: null, note: "买入", direction: "OUT",
+      amount: "360.00", created_at: "2026-12-04T18:59:00", operator_user_ids: [], operator: "何一" };
+    const fee = { ...buy, id: 2, flow_no: "ZC00428", note: "", amount: "15.00", amount_only: true };
+    const linked = ["INSTALLMENT_PAYMENT", "REFUND", "CANCEL", "DEPOSIT_HOLD", "DEPOSIT_RELEASE"].map((category, i) => ({
+      ...fee, id: i + 3, flow_no: "FLOW" + i, category, direction: i === 0 || i === 4 ? "IN" : "OUT",
+    }));
+    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([buy, fee, ...linked]));
+    const event = { id: 7, event_type: "BUY", amount: buy.amount, is_posted: true, cashflows: [buy] };
+    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", events: [event] }],
+      detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
+    const onOrderEdit = vi.fn();
+    const onEventEdit = vi.fn();
+    renderLight(<OrderDetail row={account} detail={detail} contextOrderId={36} loading={false} editing={account}
+      h5EditFooter={mobile} onOrderEdit={onOrderEdit} onEventEdit={onEventEdit} />, { user: "admin" });
+    fireEvent.change(await screen.findByLabelText("编辑金额 ZC00427"), { target: { value: "350" } });
+    fireEvent.change(screen.getByLabelText("编辑金额 ZC00428"), { target: { value: "18.50" } });
+    for (const original of linked) {
+      const input = screen.getByLabelText("编辑金额 " + original.flow_no);
+      fireEvent.change(input, { target: { value: "12.34" } });
+      expect(onOrderEdit).toHaveBeenCalledWith(36, {
+        manualCashflows: { [original.flow_no]: { original, changes: { amount: "12.34" } } },
+      });
+      expect(screen.queryByLabelText("编辑创建时间 " + original.flow_no)).toBeNull();
+    }
+    expect(onEventEdit).toHaveBeenCalledWith(event, { amount: "350" });
+    expect(onOrderEdit).toHaveBeenCalledWith(36, { manualCashflows: { ZC00428: { original: fee, changes: { amount: "18.50" } } } });
   });
 
   it("编辑订单时资金明细可单独保存，保留其他编辑内容", async () => {

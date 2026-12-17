@@ -1,7 +1,10 @@
 """订单详情中的资金明细编辑。"""
+from decimal import Decimal
+
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app.shared.orders.order_amounts import can_correct_linked_amount, is_initial_order_cost
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
@@ -16,6 +19,7 @@ from app.settings.field_definitions.pools import assert_pool_usable
 from app.business.shared.cancellation.cancellation_model import assert_original_funding_consistent
 from app.business.shared.order_detail.timestamps import business_timestamp
 from .events import EventEdit
+from .linked_amounts import sync_linked_amounts
 from .expected import before_date_shift, check_expected
 from .schemas import ExecutionCashflowEditItem, ExecutionEditRequest
 
@@ -105,7 +109,9 @@ def _sync_transaction_pool(db: Session, order: Order, event: OrderEvent | None, 
                      actor=actor, before={"pool_id": before_pool}, after={"pool_id": pool_id})
 
 
-def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, items: list[ExecutionCashflowEditItem], user: CurrentUser, shifted_days: int = 0, *, checked_flows: set[str]) -> None:
+def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, items: list[ExecutionCashflowEditItem], user: CurrentUser, shifted_days: int = 0, *, checked_flows: set[str]) -> Decimal:
+    cost_delta = Decimal("0")
+    originals: dict[str, Decimal] = {}
     requested_operator_ids = {
         operator_id
         for item in items
@@ -151,7 +157,15 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                 Cashflow.source_id == flow.flow_no,
             )) is not None:
                 raise Validation("已冲销或冲销流水不能直接修改", details={"flow_no": flow.flow_no})
-            if (amount_changed or date_changed) and flow.source_type != CashflowSourceType.MANUAL.value:
+            if amount_changed and not date_changed and is_initial_order_cost(target_order, flow):
+                if item.amount <= 0:
+                    raise Validation("初始费用必须大于零")
+                cost_delta += item.amount - flow.amount
+            elif amount_changed and can_correct_linked_amount(flow, user):
+                if item.model_fields_set - {"amount", "flow_no", "expected"} or item.amount <= 0:
+                    raise Validation("关联收支只允许更正为正金额")
+                originals[flow.flow_no] = flow.amount
+            elif (amount_changed or date_changed) and flow.source_type != CashflowSourceType.MANUAL.value:
                 raise Validation("关联业务的金额或日期请通过原业务修改", details={"flow_no": flow.flow_no})
             if pool_changed and flow.source_type in {CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value}:
                 raise Validation("押金或划转资金账户请通过原业务修改", details={"flow_no": flow.flow_no})
@@ -202,3 +216,7 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                 "operator_user_ids": flow.operator_user_ids,
             },
         )
+    if originals:
+        db.flush()
+        cost_delta += sync_linked_amounts(db, target_order, originals, user)
+    return cost_delta

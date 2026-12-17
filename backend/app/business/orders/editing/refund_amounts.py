@@ -1,0 +1,82 @@
+"""更正实际退款，按原交易累计退款判断库存与本金变化。"""
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.business.shared.cancellation.cancellation_model import (
+    assert_original_funding_consistent, cancellation_direction_for_offset_type,
+)
+from app.core.errors import Validation
+from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
+from app.domain.enums import SALE_RETURN_ORDER_TYPES
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.audit import record_audit
+
+
+def _sync_refund_state(order: Order, account: Account, original: OrderEvent, full: bool, actor: str) -> None:
+    sale = original.event_type == "SELL"
+    if full:
+        action = "CANCEL_SELL" if sale and order.order_type in SALE_RETURN_ORDER_TYPES else "CANCEL"
+        order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
+        account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL" if sale else "VOID", entity="账号")
+    elif sale and order.status in {"ACTIVE", "CANCELLED"} and account.status == "WAITING":
+        order.status, account.status = "COMPLETED", "SOLD"
+    elif not sale and order.status == "CANCELLED" and account.status == "VOID":
+        order.status, account.status = "ACTIVE", "WAITING"
+    else:
+        raise Validation("退款后订单状态已变化，无法恢复原交易")
+    order.updated_by = account.updated_by = actor
+
+
+def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
+                        originals: dict[str, Decimal], actor: str) -> Decimal:
+    events = db.scalars(select(OrderEvent).where(
+        OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
+        OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL")),
+    ).order_by(OrderEvent.id).with_for_update().execution_options(populate_existing=True)).all()
+    by_no = {event.event_no: event for event in events}
+    transactions = {event.id: event for event in events if event.event_type in {"BUY", "SELL"}}
+    account = db.get(Account, order.account_id)
+    delta = Decimal("0")
+    changed = {}
+    for flow in flows:
+        event = by_no.get(flow.source_id)
+        if event is None or event.event_type != "CANCEL" or event.offset_event_id not in transactions:
+            raise Validation("退款缺少原交易")
+        original = transactions[event.offset_event_id]
+        assert_original_funding_consistent(db, original)
+        if (event.amount != originals[flow.flow_no] or flow.pool_id != original.pool_id or event.pool_id != flow.pool_id
+                or flow.direction != cancellation_direction_for_offset_type(original.event_type)
+                or flow.accounting_attribute != "REFUND"):
+            raise Validation("退款与原交易的金额、方向或账户不一致")
+        changed[event.id] = event.amount
+        event.amount = flow.amount
+        event.updated_by = actor
+        record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=event.id,
+                     actor=actor, before={"amount": str(changed[event.id])}, after={"amount": str(event.amount)})
+    for original in transactions.values():
+        refunds = [e for e in events if e.offset_event_id == original.id and e.event_type == "CANCEL"]
+        if not any(e.id in changed for e in refunds):
+            continue
+        old = sum(changed.get(e.id, e.amount) for e in refunds)
+        total = sum(e.amount for e in refunds)
+        if total > original.amount:
+            raise Validation("累计退款不能超过原交易金额")
+        later = any(e.id > original.id for e in transactions.values())
+        if original.event_type == "BUY":
+            delta += old - total
+        if (old == original.amount) == (total == original.amount):
+            continue
+        # 明确办理取消入库、系统下架或退货回库后，改实退额不撤销已办理的业务。
+        if order.status == "CANCELLED" and ((order.form_extra or {}).get("platform_unlisted_at") or old < original.amount):
+            continue
+        if later or any((e.form_extra or {}).get("sale_cancel_finalized") for e in refunds):
+            continue
+        before = {"order_status": order.status, "account_status": account.status}
+        _sync_refund_state(order, account, original, total == original.amount, actor)
+        record_audit(db, action="ORDER_UPDATE", entity_type="order", entity_id=order.order_no, actor=actor,
+                     before=before, after={"order_status": order.status, "account_status": account.status})
+    return delta

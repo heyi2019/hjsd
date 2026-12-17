@@ -111,7 +111,7 @@ export function OrderDetailView({
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
   const editRef = useH5OrderEditScroll(Boolean(mobile && editing && h5EditFooter), mobile && !saving ? saveError : null);
   const orderKey = mobile ? `${editing?.id ?? account?.id}:${cashflowOrderId ?? meta.orderId ?? meta.sourceOrderNo}` : undefined;
-  const managed = Boolean(mobile && h5EditFooter);
+  const managed = Boolean((mobile && h5EditFooter) || (editing && onOrderEdit && onEventEdit));
   if (editing) {
     const editOrder = managed ? detail?.orders.find(order => order.order_id === cashflowOrderId) : undefined;
     const actions = [

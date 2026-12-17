@@ -130,6 +130,7 @@ class OrderCashflowDetailOut(BaseModel):
     id: int
     pool_id: int
     flow_no: str
+    amount_only: bool = False
     kind: Literal["MANUAL", "REBATE", "OTHER"]
     category: str = "OTHER"
     rebate_id: int | None

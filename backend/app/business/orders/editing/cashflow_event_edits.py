@@ -51,6 +51,8 @@ def prepare_cashflow_event_edits(db: Session, order_id: int, payload: ExecutionE
             cleaned[item.flow_no] = normalized
         if not amount_changed and not time_changed and not rebate_note and not rebate_operators:
             continue
+        if amount_changed and event.event_type == "CANCEL" and not time_changed:
+            continue  # 多笔退款按原交易合并校验，统一更新库存状态。
         if amount_changed and event.event_type not in {"BUY", "SELL", "REBATE"}:
             raise Validation("关联业务的金额请通过原业务修改", details={"flow_no": flow.flow_no})
         if amount_changed and flow.amount != event.amount:

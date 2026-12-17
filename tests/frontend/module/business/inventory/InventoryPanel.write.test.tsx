@@ -485,8 +485,8 @@ describe("InventoryPanel：写入与长路径", () => {
   });
 
 
-  it("订单资料有未保存草稿时，单独保存资金明细不会清空草稿", async () => {
-    vi.mocked(orderCashflowsApi.updateDetail).mockResolvedValue({ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "125.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "管理员" });
+  it("订单资料和资金明细草稿一次保存", async () => {
+    vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "编辑" }));
@@ -494,15 +494,15 @@ describe("InventoryPanel：写入与长路径", () => {
     const note = screen.getByLabelText("编辑账号备注");
     await ui.type(note, "保留的草稿");
     const table = await screen.findByRole("table", { name: "资金明细表" });
-    await within(table).findByText("手续费");
-    await ui.click(within(table).getByRole("button", { name: "编辑" }));
-    const amount = within(table).getByLabelText("编辑金额");
+    const amount = await within(table).findByLabelText("编辑金额 CF0001");
     await ui.clear(amount);
     await ui.type(amount, "125.00");
-    await ui.click(within(table).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByLabelText("编辑账号备注")).toHaveValue("保留的草稿"));
-    expect(screen.getByRole("button", { name: "保存修改" })).toBeInTheDocument();
+    expect(screen.getByLabelText("编辑账号备注")).toHaveValue("保留的草稿");
+    await ui.click(screen.getByRole("button", { name: "保存修改" }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
+      profile: expect.objectContaining({ note: "保留的草稿" }),
+      cashflows: [expect.objectContaining({ flow_no: "CF0001", amount: "125.00", expected: expect.objectContaining({ amount: "100.00" }) })],
+    })));
+    expect(orderCashflowsApi.updateDetail).not.toHaveBeenCalled();
   });
-
 });

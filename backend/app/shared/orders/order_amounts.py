@@ -29,18 +29,40 @@ from decimal import Decimal
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.security import CurrentUser, PERM_DEPOSIT_POST, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST
 from app.core.money import to_money, to_money_or_zero
+from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
 from app.domain.enums import (
     AccountingAttribute,
     Direction,
     EventType,
 )
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.order_noncash import may_have_noncash, noncash_totals_by_order
 
 ZERO = Decimal("0.00")
+
+
+def is_initial_order_cost(order: Order, flow: Cashflow) -> bool:
+    """仅建单直接费用计入账号成本，排除事件、押金及其他来源。"""
+    return (flow.order_id == order.id and flow.source_type == "ORDER" and flow.source_id == order.order_no
+            and flow.direction == "OUT" and order.order_type in COST_ATTRIBUTES_BY_ORDER_TYPE
+            and flow.accounting_attribute == COST_ATTRIBUTES_BY_ORDER_TYPE[order.order_type])
+
+
+def can_correct_linked_amount(flow: Cashflow, user: CurrentUser) -> bool:
+    """详情只提供金额更正，保存时另行核验来源、原值及可用额度。"""
+    if not flow.source_id or flow.deleted_at or flow.ledger_type != "BUSINESS":
+        return False
+    if flow.source_type == "DEPOSIT":
+        return (user.has(PERM_DEPOSIT_POST) and flow.accounting_attribute == "DEPOSIT"
+                and (flow.category, flow.direction) in {("DEPOSIT_HOLD", "OUT"), ("DEPOSIT_RELEASE", "IN")})
+    if flow.source_type == "INSTALLMENT":
+        return (user.has_any((PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST))
+                and (flow.category, flow.direction) in {("INSTALLMENT_PAYMENT", "IN"), ("REFUND", "OUT")})
+    return flow.source_type == "ORDER_EVENT" and flow.category == "CANCEL" and user.has(PERM_ORDER_EVENT_POST)
 
 
 def business_cashflow_filter():

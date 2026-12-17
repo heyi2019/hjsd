@@ -156,8 +156,9 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
   };
   const canEdit = can("order.event.post");
   const editCells = new Map<number, CashflowEditCells>();
-  if (canEdit && typeof orderEditor === "function") {
+  if (typeof orderEditor === "function") {
     for (const row of rows) {
+      if (!canEdit && !row.amount_only) continue;
       const cells = orderEditor(row);
       if (cells) editCells.set(row.id, cells);
     }

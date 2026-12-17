@@ -27,12 +27,14 @@ class TestInstallmentsApi:
         contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
         for amount, operators in (("100", [1]), ("50", [2])):
             inst_pay(seeded_db, contract.id, amount=amount, paid_on=TODAY, period_no=1,
-                     actor="pytest", operator_user_ids=operators)
+                     actor="pytest", note="回款备注", operator_user_ids=operators)
         response = seeded_client.get("/api/installments", headers=headers)
         assert response.status_code == 200, response.text
         item = next(row for row in response.json()["items"] if row["id"] == contract.id)
         payments = [row for row in item["operation_operators"] if row["operation_key"].startswith("PAY:")]
         assert len(payments) == 2
+        assert [row["amount"] for row in payments] == ["100.00", "50.00"]
+        assert all(row["direction"] == "IN" and row["pool_name"] and row["note"] == "回款备注" for row in payments)
         assert [row["period_no"] for row in payments] == [1, 1]
         assert [row["operator_user_ids"] for row in payments] == [[1], [2]]
         assert all(row["flow_no"] for row in payments)
@@ -84,6 +86,10 @@ class TestInstallmentsApi:
         ))
         scoped = CurrentUser.build(id=9, username="scoped-operator", roles=["OPERATOR"],
                                    owner_scope="SELF", pool_ids=frozenset())
+        from app.business.installments.routers.contracts_router import list_installments_page
+        page = list_installments_page(filters={"order_id": order.id}, limit=10, offset=0, sort_desc=True,
+                                      db=seeded_db, _user=scoped)
+        assert page.items and all(op.operation_key != operation.operation_key for op in page.items[0].operation_operators)
         response = seeded_client.put(
             f"/api/installments/{contract.id}/operation-operators/{operation.operation_key}",
             json={"operator_user_ids": [2]},
@@ -221,6 +227,10 @@ def test_partial_waiver_retry_does_not_reduce_receivable_twice(seeded_client, se
     separate = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert separate.status_code == 200, separate.text
     assert Decimal(separate.json()["waived_amount"]) == Decimal("50")
+    rows = seeded_client.get("/api/installments", headers=headers).json()["items"][0]["operation_operators"]
+    waivers = [r for r in rows if r["operation_key"].startswith("WAIVE:")]
+    assert [r["amount"] for r in waivers] == ["25.00", "25.00"]
+    assert all(r["note"] == "协商减免" and r["period_no"] == 1 for r in waivers)
     from app.business.installments.operation_schema import ScheduleWaiveIn
     from app.business.installments.routers.schedules_router import waive_schedule
     from app.core.errors import NotFound
@@ -266,3 +276,36 @@ def test_extension_retry_returns_original_without_duplicate_audit(seeded_client,
     with pytest.raises(NotFound):
         extend_schedule(contract.id, 1, ScheduleExtendIn(**payload), seeded_db, revoked,
                         idempotency_key=request_headers["Idempotency-Key"])
+
+
+def test_extension_history_preserves_each_due_date_and_operator(seeded_client, seeded_db, headers):
+    from app.business.installments.repayments.extend import extend_schedule
+    from app.domain.foundation import BusinessOperationOperator
+
+    order = _order(seeded_db)
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300", first_due_on=TODAY)
+    for month in (1, 2):
+        extend_schedule(seeded_db, contract.id, period_no=1, new_due_on=date(2027, month, 1),
+                        actor="pytest", reason=f"展期{month}", operator_user_ids=[month])
+    seeded_db.commit()
+
+    def history():
+        rows = seeded_client.get("/api/installments", headers=headers).json()["items"][0]["operation_operators"]
+        return [r for r in rows if r["operation_key"].startswith("EXTEND:")]
+
+    first, second = history()
+    assert first["operator_user_ids"] == [1] and second["operator_user_ids"] == [2]
+    assert first["old_due_on"] == TODAY.isoformat()
+    assert first["new_due_on"] == second["old_due_on"] == "2027-01-01"
+    assert second["new_due_on"] == "2027-02-01"
+    assert [first["note"], second["note"]] == ["展期1", "展期2"]
+    # 模拟旧版本仅保留最后一次操作人，仍应能读到每次展期。
+    actions = seeded_db.scalars(select(BusinessOperationOperator).where(
+        BusinessOperationOperator.entity_id == contract.inst_no,
+        BusinessOperationOperator.operation_key.like("EXTEND:%")).order_by(BusinessOperationOperator.id)).all()
+    seeded_db.delete(actions[0])
+    actions[1].operation_key = "EXTEND:1"
+    seeded_db.commit()
+    old, latest = history()
+    assert old["historical_action"] and not old["operator_user_ids"] and old["note"] == "展期1"
+    assert latest["operator_user_ids"] == [2] and latest["note"] == "展期2"

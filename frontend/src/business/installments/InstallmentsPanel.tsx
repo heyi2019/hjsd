@@ -23,7 +23,7 @@ import type { Installment, InstallmentOperationOperator, Schedule } from "../../
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { INSTALLMENT_STATUS_LABEL, INSTALLMENT_DISPOSITION_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
-import { DataTable, ErrorBanner, ExportButton, Select, StatRow } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, MoneyText, Select, StatRow } from "../../shared/ui";
 import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
 import { PendingInstallmentPayments } from "./pending/PendingInstallmentPayments";
@@ -95,7 +95,7 @@ function ContractTable({
     operatorError,
   } = controller;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
-  const operationLabel = (operation: InstallmentOperationOperator) => {
+  const operationLabel = (operation: InstallmentOperationOperator, withDetails = true) => {
     const [action, period] = operation.operation_key.split(":");
     const label: Record<string, string> = {
       CREATE: "建单",
@@ -109,6 +109,7 @@ function ContractTable({
       WAIVE: "减免",
       EXTEND: "展期",
     };
+    if (!withDetails) return action === "CANCEL" && operation.direction === "OUT" ? "终止退款" : label[action] ?? action;
     if (action === "PAY") {
       const details = [
         operation.period_no == null ? null : operation.period_no === 0 ? "首付" : `第${operation.period_no}期`,
@@ -116,7 +117,8 @@ function ContractTable({
       ].filter(Boolean);
       return details.length ? `收款（${details.join("，")}）` : "收款";
     }
-    return period ? `${label[action] ?? action}（第${period}期）` : label[action] ?? action;
+    const suffix = operation.new_due_on ? `，到期日${operation.new_due_on}` : "";
+    return period ? `${label[action] ?? action}（第${period}期${suffix}）` : label[action] ?? action;
   };
   const renderDetails = (row: Installment) => {
     const operationOperators = row.operation_operators ?? [];
@@ -134,13 +136,24 @@ function ContractTable({
       ariaLabel="动作明细"
       rows={operationOperators}
       rowKey="operation_key"
+      scroll={{ x: 1130 }}
       columns={[
-        { title: "动作", dataIndex: "operation_key", key: "operation_key", className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation) },
+        { title: "动作", dataIndex: "operation_key", key: "operation_key", width: 100, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, false) },
+        { title: "期次", key: "period_no", width: 82, render: (_, op) => op.period_no == null ? "—" : op.period_no === 0 ? "首付" : `第${op.period_no}期` },
+        { title: "收支方向", key: "direction", width: 88, render: (_, op) => op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
+        { title: "动作金额", key: "amount", width: 115, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
+        { title: "资金账户", key: "pool_name", width: 120, render: (_, op) => op.pool_name || "—" },
+        { title: "流水编号", key: "flow_no", width: 110, render: (_, op) => op.historical_summary ? "历史汇总" : op.flow_no || "—" },
+        { title: "备注／原因", key: "note", className: "ui-table-note", render: (_, op) => <>
+          {(op.old_due_on || op.new_due_on) && <div>原到期日 {op.old_due_on ?? "—"}<br />新到期日 {op.new_due_on ?? "—"}</div>}
+          {op.note || (!op.old_due_on && !op.new_due_on ? "—" : null)}
+        </> },
         {
           title: "操作人",
+          width: 210,
           dataIndex: "operator_user_ids",
           key: "operator_user_ids",
-          render: (ids: number[], operation) => (
+          render: (ids: number[], operation) => operation.historical_action ? "历史未记录" : (
             <div>
               <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
               <Select
@@ -158,7 +171,7 @@ function ContractTable({
             </div>
           ),
         },
-        { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },
+        { title: "动作时间", width: 164, dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },
       ]}
     /> : null;
     return (

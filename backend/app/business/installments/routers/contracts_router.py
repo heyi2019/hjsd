@@ -36,6 +36,7 @@ router = APIRouter(tags=["HS-01 分期合约"])
 manage = require_permissions(PERM_ORDER_CREATE)
 
 from ._access import read_access
+from .operation_details import populate_operation_details
 from ._filters import installment_filters
 from ._router_shared import _installment_output, _installment_outputs
 
@@ -50,6 +51,7 @@ def list_installments_page(
 ) -> PageOut[InstallmentOut]:
     items = inst_queries.list_installments(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
     rows = _installment_outputs(db, items, include_details=True)
+    populate_operation_details(db, rows, _user)
     last_pools = inst_queries.last_payment_pools(db, [item.inst_no for item in items])
     for row in rows:
         previous = last_pools.get(row.inst_no)

@@ -61,7 +61,7 @@ def extend_schedule(
     installment.updated_by = actor
     session.flush()
     _restore_when_overdue_cleared(session, installment)
-    record_audit(
+    audit = record_audit(
         session,
         action=AuditAction.INSTALLMENT_EXTEND,
         entity_type="installment",
@@ -75,7 +75,7 @@ def extend_schedule(
         session,
         entity_type="installment",
         entity_id=installment.inst_no,
-        operation_key=f"EXTEND:{period_no}",
+        operation_key=f"EXTEND:{period_no}:{audit.id}",
         actor=actor,
         operator_user_ids=operator_user_ids,
     )

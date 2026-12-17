@@ -54,12 +54,13 @@
 
 /* 以最长的一组操作人决定列宽，只让明细表横滑。 */
 .h5-contract-drawer .h5-contract-operations {
-  --h5-detail-table-min-width: 100%;
+  --h5-detail-table-min-width: 64rem;
+  & .ant-table-cell.ui-table-note { min-width: 14em; overflow-wrap: anywhere; }
   & .ant-table-content > table { table-layout: auto !important; }
   & td.ant-table-cell.ui-table-date { white-space: nowrap; }
   /* 窄屏横滑时让动作随表格移动，避免遮挡操作人选择器。 */
   & .ant-table-cell.h5-contract-operation {
-    min-width: 8.5em;
+    min-width: 5em;
     inset-inline-start: auto;
   }
   & .ant-table-row > td.ant-table-cell.h5-contract-operation {

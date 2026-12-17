@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayPeriods, defaultDaySchedule } from "../../../frontend/src/shared/lib/daySchedule";
 
-async function checkDetailTable(table: Locator, columns: readonly string[], width: number) {
+async function checkDetailTable(table: Locator, columns: readonly string[], width: number, scrollExpected = width <= 390) {
   await expect(table.getByRole("columnheader")).toHaveText([...columns]);
   await expect.poll(() => table.evaluate((node, shouldScroll) => {
     const content = node.closest<HTMLElement>(".ant-table-content")!;
@@ -17,7 +17,7 @@ async function checkDetailTable(table: Locator, columns: readonly string[], widt
     const first = headers[0].getBoundingClientRect();
     return (end > 0) === shouldScroll && ["auto", "scroll"].includes(getComputedStyle(content).overflowX)
       && atEnd && first.left >= Math.max(bounds.left, 0) - 1;
-  }, width <= 390), { message: `${width}px 下完整显示从${columns[0]}到${columns[columns.length - 1]}的字段，超宽时在表内滑动` }).toBe(true);
+  }, scrollExpected), { message: `${width}px 下完整显示从${columns[0]}到${columns[columns.length - 1]}的字段，超宽时在表内滑动` }).toBe(true);
 }
 
 /** 模拟软键盘只改变可视区域。输入框必须留在可滚动正文内，提交按钮必须完整可见。 */
@@ -2713,7 +2713,9 @@ test.describe("UI visual baseline", () => {
       await expect(operationDetails).toBeVisible();
       for (const viewport of [{ width: 320, height: 680 }, { width: 375, height: 812 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
-        await checkDetailTable(operationDetails, ["动作", "操作人", "动作时间"], viewport.width);
+        await checkDetailTable(operationDetails, [
+          "动作", "期次", "收支方向", "动作金额", "资金账户", "流水编号", "备注／原因", "操作人", "动作时间",
+        ], viewport.width, true);
         await expect.poll(() => operatorNames.evaluateAll(names => names.every(name =>
           Math.abs(name.getBoundingClientRect().top - names[0].getBoundingClientRect().top) <= 1
             && name.scrollWidth <= name.clientWidth + 1,

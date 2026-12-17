@@ -29,6 +29,13 @@ class OperationOperatorOut(BaseModel):
     period_no: int | None = None
     flow_no: str | None = None
     historical_summary: bool = False
+    amount: Decimal | None = None
+    direction: str | None = None
+    pool_name: str | None = None
+    note: str | None = None
+    old_due_on: date | None = None
+    new_due_on: date | None = None
+    historical_action: bool = False
 
 
 class ScheduleOut(BaseModel):

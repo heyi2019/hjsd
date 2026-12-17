@@ -47,6 +47,13 @@ export interface InstallmentOperationOperator {
   period_no?: number | null;
   flow_no?: string | null;
   historical_summary?: boolean;
+  historical_action?: boolean;
+  amount?: string | null;
+  direction?: "IN" | "OUT" | null;
+  pool_name?: string | null;
+  note?: string | null;
+  old_due_on?: string | null;
+  new_due_on?: string | null;
 }
 
 export interface InstallmentOrderContext {

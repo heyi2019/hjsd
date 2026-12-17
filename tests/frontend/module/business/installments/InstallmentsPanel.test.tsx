@@ -203,7 +203,7 @@ describe("InstallmentsPanel：分期合约", () => {
     ]);
     installmentListFixture.mockResolvedValue(withBackendActions([{
       ...installments[0], operation_operators: [
-        { operation_key: "PAY:0:SR00002", period_no: 0, flow_no: "SR00002", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T09:30:00" },
+        { operation_key: "PAY:0:SR00002", period_no: 0, flow_no: "SR00002", amount: "123.45", direction: "IN", pool_name: "回款账户", note: "首笔收款", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T09:30:00" },
         { operation_key: "PAY:1:SR00001", period_no: 1, flow_no: "SR00001", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" },
         { operation_key: "PAY:987", period_no: 2, flow_no: null, historical_summary: true, operator_user_ids: [2], occurred_at: "2026-10-01T11:00:00" },
       ],
@@ -211,10 +211,13 @@ describe("InstallmentsPanel：分期合约", () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });
     const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
     await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
-    expect(await screen.findByText("收款（首付，SR00002）")).toBeVisible();
+    const receipt = within((await screen.findByText("SR00002")).closest("tr")!);
+    for (const value of ["首付", "收款", "收入", "123.45", "回款账户", "首笔收款"]) {
+      expect(receipt.getByText(value)).toBeVisible();
+    }
     expect(screen.getByText("2026-10-01 09:30")).toBeVisible();
-    expect(await screen.findByText("收款（第1期，SR00001）")).toBeVisible();
-    expect(screen.getByText("收款（第2期，历史汇总）")).toBeVisible();
+    expect(within(screen.getByText("SR00001").closest("tr")!).getByText("第1期")).toBeVisible();
+    expect(within(screen.getByText("历史汇总").closest("tr")!).getByText("第2期")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "编辑收款（第2期，历史汇总）操作人" })).toBeDisabled();
     expect(screen.getByText("原经办人")).toBeVisible();
     expect(screen.queryByText("收款（987）")).not.toBeInTheDocument();

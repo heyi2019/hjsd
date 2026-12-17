@@ -116,6 +116,10 @@ class TestInstallmentsApi:
         seeded_db.expire_all()
         recovered = seeded_db.get(Installment, contract.id)
         assert recovered.bad_debt_amount == Decimal("1000.00")
+        rows = seeded_client.get("/api/installments", params={"order_id": order.id}, headers=headers).json()["items"]
+        recovery = next(op for op in rows[0]["operation_operators"] if op["operation_key"] == "RECOVER")
+        assert Decimal(recovery["amount"]) == 200 and recovery["note"] == "逾期回收"
+        assert recovery["direction"] is None and recovery["flow_no"] is None
         assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-600.00")
         original_detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
         assert original_detail.status_code == 200, original_detail.text

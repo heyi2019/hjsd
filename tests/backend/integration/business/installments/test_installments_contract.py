@@ -620,6 +620,9 @@ def test_cancelled_installment_does_not_inflate_receivable_totals(seeded_client,
     seeded_db.flush()
     rows = seeded_client.get("/api/installments", params={"order_id": order.id}, headers=headers).json()["items"]
     old = next(row for row in rows if row["id"] == first.id)
+    refund = next(op for op in old["operation_operators"] if op["operation_key"] == "CANCEL")
+    assert refund["amount"] == "50.00" and refund["direction"] == "OUT"
+    assert refund["flow_no"] and refund["pool_name"] and refund["note"] == "取消旧合约"
     assert Decimal(old["total_receivable"]) == 100 and Decimal(old["paid_amount"]) == 50
     assert Decimal(old["remaining_receivable"]) == 0
     totals = seeded_client.get("/api/installments/totals", params={"order_id": order.id}, headers=headers).json()

@@ -98,7 +98,7 @@ def waive_schedule(
     installment.updated_by = actor
     session.flush()
     _restore_when_overdue_cleared(session, installment)
-    record_audit(
+    audit = record_audit(
         session,
         action=AuditAction.INSTALLMENT_WAIVE,
         entity_type="installment",
@@ -122,7 +122,7 @@ def waive_schedule(
         session,
         entity_type="installment",
         entity_id=installment.inst_no,
-        operation_key=f"WAIVE:{period_no}",
+        operation_key=f"WAIVE:{period_no}:{audit.id}",
         actor=actor,
         operator_user_ids=operator_user_ids,
     )

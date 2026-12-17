@@ -40,12 +40,21 @@ def editable_fields(table: ImportTable) -> list[str]:
     return [label for _, label in MAIN_FIELDS if label in table.headers]
 
 
-def read_edited_tables(filename: str, content: bytes, edits: str, mapping: str = "") -> dict[str, ImportTable]:
+def read_import_tables(filename: str, content: bytes, mapping: str = "") -> dict[str, ImportTable]:
     tables = parse_order_import(filename, content)
     if mapping:
         tables["main"] = map_main_table(tables["main"], mapping)
+    return tables
+
+
+def read_edited_tables(filename: str, content: bytes, edits: str, mapping: str = "") -> dict[str, ImportTable]:
+    return apply_import_edits(read_import_tables(filename, content, mapping), edits)
+
+
+def apply_import_edits(source: dict[str, ImportTable], edits: str) -> dict[str, ImportTable]:
     if not edits:
-        return tables
+        return source
+    tables = source.copy()
     try:
         changes = loads(edits)
     except (RecursionError, ValueError) as exc:

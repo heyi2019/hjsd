@@ -29,6 +29,7 @@ import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
 import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
+import { PayrollEmployeeDetails } from "./PayrollEmployeeDetails";
 import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { validatePayrollResources } from "./payrollResources";
@@ -97,7 +98,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     setError(null);
     setPeriodLookupFailed(false);
     try {
-      const [salary, projectList] = await Promise.all([payrollApi.month(month), payrollApi.projects()]);
+      const [salary, projectList] = await Promise.all([payrollApi.month(month, true), payrollApi.projects()]);
       if (!request.isCurrent(token)) return;
       validatePayrollResources(salary, projectList);
       if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
@@ -242,19 +243,19 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     { title: "已发", dataIndex: "paid", ...moneyCell },
     { title: "待发", dataIndex: "remaining", ...summaryMoney },
     { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => {
-      const label = row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value];
-      const color = row.placeholder ? "default" : row.pending_orders.length ? "warning"
+      const label = row.placeholder ? "未登记" : (row.pending_order_count ?? row.pending_orders.length) ? "分润待处理" : STATUS[value];
+      const color = row.placeholder ? "default" : (row.pending_order_count ?? row.pending_orders.length) ? "warning"
         : value === "PAID" ? "success" : value === "PARTIAL" || value === "UNPAID" ? "processing" : "default";
       return <StatusTag status={value} color={color} label={label} />;
     } },
     { title: "操作", key: "actions", width: actionWidth, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap size={8}>
       {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
-      {payable(row) && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
-      {canSettleRow(row) && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean(row.pending_orders.length || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
+      {payable(row) && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
+      {canSettleRow(row) && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
     </Space> },
   ];
 
-  const renderDetails = (row: PayrollDisplayRow) => <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
+  const renderDetails = (row: PayrollRow) => <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
     {mobile && !row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
       <div className="muted">本期暂无工资明细</div>}
     {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
@@ -302,6 +303,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {row.locked_at && <div className="payroll-detail__locked">锁定时间：{formatDateTimeMinute(row.locked_at)}</div>}
   </div>;
 
+  const renderExpandedDetail = (row: PayrollDisplayRow) => row.detail_required
+    ? !loading && <PayrollEmployeeDetails key={month + ":" + row.user_id} month={month} employee={row.user_id} render={renderDetails} />
+    : renderDetails(row);
+
   const choosingEmployee = action === "item" && !target;
   const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
     onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
@@ -328,8 +333,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows}
     loadFailed={Boolean(error)} emptyText={error ? "工资数据不可用，请点击重试" : undefined}
     pageSize={pageSize} pagination={mobile ? h5FinancePagination(1, pageSize, displayRows.length) : undefined}
-    {...(mobile ? h5PayrollLayout(visibleColumns, renderDetails) : {
-      columns: visibleColumns, expandable: { expandedRowRender: renderDetails },
+    {...(mobile ? h5PayrollLayout(visibleColumns, renderExpandedDetail) : {
+      columns: visibleColumns, expandable: {
+        expandedRowRender: (row, _index, _indent, isExpanded) => isExpanded && renderExpandedDetail(row),
+      },
     })} />;
   const content = <>
     {mobile ? canManage && <div className="payroll-toolbar">{tools}</div> :

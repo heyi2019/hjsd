@@ -44,6 +44,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   const { setHistoryError, refreshHistory, ...historyState } = useOrderImportHistory(loadHistory, defaultHistorySize);
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const edits = useRef<ImportEdits>({});
+  const workbookRef = useRef<string>();
   const busy = useRef(false);
   const checking = useRef(false);
   const downloadRequest = useLatestRequest();
@@ -71,6 +72,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
 
   function invalidate() {
     request.invalidate();
+    workbookRef.current = undefined;
     checking.current = false;
     setPreview(null);
     setPreviousPreview(null);
@@ -113,8 +115,16 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
     setError("");
     setPreviewing(true);
     try {
-      const data = await orderImportApi.preview(file, existing, selected, draft ?? edits.current, rules);
+      const input = workbookRef.current ?? file;
+      const activeEdits = draft ?? edits.current;
+      const data = await orderImportApi.preview(input, existing, selected, activeEdits, rules).catch(error => {
+        if (typeof input !== "string" || !request.isCurrent(token) || !axios.isAxiosError(error)
+          || error.response?.status !== 404 || error.response.data?.details?.workbook_expired !== true) throw error;
+        workbookRef.current = undefined;
+        return orderImportApi.preview(file, existing, selected, activeEdits, rules);
+      });
       if (!request.isCurrent(token)) return;
+      workbookRef.current = data.workbook_ref;
       if (draft) edits.current = draft;
       setPreviousPreview(null);
       setPreview(data);

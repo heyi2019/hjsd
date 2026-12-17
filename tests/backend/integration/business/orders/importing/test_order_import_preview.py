@@ -119,6 +119,7 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
     import asyncio
     import threading
     from starlette.datastructures import UploadFile
+    from starlette.requests import Request
     from app.business.orders.importing import router as import_router
 
     async def exercise(handler):
@@ -133,8 +134,10 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
             return {"parsed": True}
 
         monkeypatch.setattr(import_router, "read_edited_tables", slow_parse)
+        monkeypatch.setattr(import_router, "read_import_tables", lambda filename, content, mapping: slow_parse(filename, content, "", mapping))
         file = UploadFile(filename="订单.csv", file=BytesIO("订单号\n".encode()))
-        task = asyncio.create_task(handler(file=file, existing="skip", sections=[], db=None, user=None))
+        options = {"request": Request({"type": "http", "headers": []}), "reuse_workbook": False, "edits": ""} if handler is import_router.order_import_preview else {}
+        task = asyncio.create_task(handler(file=file, existing="skip", sections=[], db=None, user=None, **options))
         try:
             assert await asyncio.to_thread(started.wait, 3)
             release.set()
@@ -150,6 +153,29 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
     monkeypatch.setattr(import_router, "execute_order_import", lambda *_args, **_kwargs: {"ok": True})
     asyncio.run(exercise(import_router.order_import_preview))
     asyncio.run(exercise(import_router.order_import_execute))
+
+
+def test_preview_reuses_parsed_workbook_without_upload_and_rejects_mismatched_mapping(seeded_client, headers, monkeypatch):
+    from app.business.orders.importing import router as import_router
+
+    url = "/api/order-imports/preview"
+    content = "订单号,业务类型,入库时间\nDG0953,代挂,2026-07-30oops\n".encode()
+    first = seeded_client.post(url, headers=headers, data={"reuse_workbook": True, "existing": "skip"},
+                               files={"file": ("订单.csv", content, "text/csv")})
+    assert first.status_code == 200, first.text
+    payload = first.json()
+    reference = payload["workbook_ref"]
+
+    def unexpected_parse(*_args):
+        raise AssertionError("复用工作簿时不应再次解析文件")
+
+    monkeypatch.setattr(import_router, "read_import_tables", unexpected_parse)
+    reused = seeded_client.post(url, headers=headers, data={"workbook_ref": reference, "existing": "skip"})
+    assert reused.status_code == 200, reused.text
+    assert reused.json() == payload
+    expired = seeded_client.post(url, headers=headers, data={"workbook_ref": reference, "existing": "skip", "mapping": "{}"})
+    assert expired.status_code == 404, expired.text
+    assert expired.json()["details"]["workbook_expired"]
 
 
 def test_template_and_preview_api_are_read_only_and_follow_duplicate_choice(seeded_client, seeded_db, headers):

@@ -11,7 +11,7 @@ from app.core.security import PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROL
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
-from .reading import payroll_overview
+from .reading import payroll_overview, period_commissions
 from .periods import payroll_period
 from .writes_projects import create_project, update_project
 from .writes import add_item, delete_item, pay, settle_nonpositive
@@ -115,8 +115,18 @@ def get_payroll_period(on: date | None = None, previous: bool = False,
 
 
 @router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)
-def get_payroll_month(month: str, db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
-    return payroll_overview(db, month)
+def get_payroll_month(month: str, summary_only: bool = False,
+                      db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
+    return payroll_overview(db, month, summary_only=summary_only)
+
+
+@router.get("/payroll/periods/{month}/employees/{employee_id}", response_model=PayrollRowOut)
+def get_payroll_employee(month: str, employee_id: int, db: Session = Depends(get_db),
+                         _user: CurrentUser = payroll_read):
+    rows = period_commissions(db, month, employee_id=employee_id)["items"]
+    if not rows:
+        raise NotFound("本期工资明细不存在")
+    return rows[0]
 
 
 @router.get("/payroll/settings", response_model=SettingsOut)

@@ -201,13 +201,16 @@ describe("工资发放", () => {
 
   it("删除奖金须先确认，取消不会删除", async () => {
     const row = { user_id: 1, user_name: "测试员工", profit: "0", bonus: "10", deduction: "0", carry: "0", result: "10", gross: "10", payable: "10", next_carry: "0", paid: "0", remaining: "10", status: "DRAFT", locked_at: null, pending_orders: [], items: [{ id: 31, name: "奖金", kind: "BONUS", amount: "10.00", note: "" }], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [{ ...row, items: [], detail_required: true, pending_order_count: 0 }], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.employee).mockClear().mockResolvedValue(row);
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("测试员工");
+    expect(payrollApi.employee).not.toHaveBeenCalled();
     await userEvent.click(view.container.querySelector(".ant-table-row-expand-icon")!);
-    await userEvent.click(screen.getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(payrollApi.employee).toHaveBeenCalledWith("2026-10-16", 1, expect.any(AbortSignal)));
+    await userEvent.click(await screen.findByRole("button", { name: "删除" }));
     expect(payrollApi.removeItem).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(payrollApi.removeItem).not.toHaveBeenCalled();
@@ -241,7 +244,7 @@ describe("工资发放", () => {
       .mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
     await userEvent.click(screen.getByRole("button", { name: "本期" }));
     await act(async () => { window.dispatchEvent(new Event(connectionRestored)); });
-    await waitFor(() => expect(payrollApi.month).toHaveBeenLastCalledWith("2026-11-16"));
+    await waitFor(() => expect(payrollApi.month).toHaveBeenLastCalledWith("2026-11-16", true));
     expect(payrollApi.month).toHaveBeenCalledTimes(2);
     expect(payrollApi.period).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
@@ -406,9 +409,10 @@ describe("工资发放", () => {
     expect(vi.mocked(payrollApi.period).mock.lastCall).toEqual(["2026-11-16", false]);
   });
 
-  it("工资发放明细不提供撤销入口", async () => {
+  it("工资发放明细不提供撤销入口", async ({ onTestFinished }) => {
     const useRealSession = sessionState.useSession;
     const session = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({ ...useRealSession(), can: () => true }));
+    onTestFinished(() => { session.mockRestore(); });
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00",
       carry: "0.00", gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00",
       paid: "100.00", remaining: "0.00", status: "PAID", locked_at: "2026-11-01", pending_orders: [],
@@ -421,7 +425,6 @@ describe("工资发放", () => {
     await userEvent.click(view.container.querySelector(".ant-table-row-expand-icon")!);
     expect(await screen.findByText(/ZC001/)).toBeInTheDocument();
     expect([...view.container.querySelectorAll("button")].some(button => button.textContent === "撤销")).toBe(false);
-    session.mockRestore();
   });
 
   it("没有工资记录时仍显示在职员工并可登记项目", async () => {
@@ -485,7 +488,7 @@ describe("工资发放", () => {
     expect(screen.getByRole("button", { name: "登记奖金/扣款" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("员工甲")).toBeVisible();
-    expect(payrollApi.month).toHaveBeenLastCalledWith("2026-10-16");
+    expect(payrollApi.month).toHaveBeenLastCalledWith("2026-10-16", true);
   });
 
   it("切换期次时不保留上一期可操作的工资行", async () => {
@@ -514,7 +517,7 @@ describe("工资发放", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("2026-10-16 至 2026-11-15")).toBeInTheDocument();
-    expect(payrollApi.month).toHaveBeenCalledWith("2026-10-16");
+    expect(payrollApi.month).toHaveBeenCalledWith("2026-10-16", true);
     await userEvent.click(await screen.findByText("查看 1 笔待处理订单"));
     expect(await screen.findByRole("link", { name: /HS0042/ })).toHaveAttribute("href", "#/business/ledger?allocation_order_id=42");
   });

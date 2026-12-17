@@ -20,6 +20,7 @@ export function validatePayrollResources(salary: PayrollMonth, projects: Payroll
       && [row.payable, row.paid, row.remaining].every(nonNegativeMoney)
       && ["DRAFT", "UNPAID", "PARTIAL", "PAID", "SETTLED"].includes(row.status)
       && (row.locked_at === null || typeof row.locked_at === "string")
+      && (!row.detail_required || (Number.isSafeInteger(row.pending_order_count) && (row.pending_order_count ?? -1) >= 0))
       && Array.isArray(row.pending_orders) && row.pending_orders.every(validIssue)
       && Array.isArray(row.items) && row.items.every((item) => item && validId(item.id) && typeof item.name === "string"
         && (item.kind === "BONUS" || item.kind === "DEDUCTION") && nonNegativeMoney(item.amount)

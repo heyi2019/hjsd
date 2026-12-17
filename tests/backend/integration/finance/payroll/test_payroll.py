@@ -160,6 +160,25 @@ def test_monthly_payroll_uses_confirmed_order_distribution(seeded_client, seeded
     assert employee["pending_orders"] == []
 
 
+def test_payroll_summary_and_employee_detail_keep_the_full_period_values(seeded_client, headers):
+    url = "/api/payroll/periods/2026-11-16"
+    project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": "专项奖金", "kind": "BONUS"})
+    assert project.status_code == 201, project.text
+    added = seeded_client.post(url + "/employees/1/items", headers={**headers, "Idempotency-Key": str(uuid4())},
+                               json={"project_id": project.json()["id"], "amount": "120.00", "note": "专项核对"})
+    assert added.status_code == 201, added.text
+    original = seeded_client.get(url, headers=headers).json()
+    summary_response = seeded_client.get(url, params={"summary_only": True}, headers=headers)
+    assert summary_response.status_code == 200, summary_response.text
+    summary = summary_response.json()
+    assert summary["summary"] == original["summary"]
+    employee = next(item for item in summary["items"] if item["user_id"] == 1)
+    assert employee["detail_required"] and "items" not in employee and "orders" not in employee
+    detail = seeded_client.get(url + "/employees/1", headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json() == next(item for item in original["items"] if item["user_id"] == 1)
+
+
 def test_payroll_period_uses_configured_dates_not_calendar_month(seeded_client, seeded_db, headers):
     order_ids = []
     for day, name in [(date(2026, 10, 16), "start"), (date(2026, 11, 15), "end"),

@@ -16,13 +16,19 @@ from .commission_orders import period_shares
 from .periods import commission_period
 
 
-def payroll_overview(session: Session, period: str) -> dict:
+def payroll_overview(session: Session, period: str, *, summary_only: bool = False) -> dict:
     view = period_commissions(session, period)
     settings = session.get(PayrollSettings, 1)
     view["summary"] = payroll_summary(
         view["items"], date.fromisoformat(view["period_end"]),
         payday=settings.payday if settings else None, today=date.today(),
     )
+    if summary_only:
+        for row in view["items"]:
+            row["detail_required"] = True
+            row["pending_order_count"] = len(row.get("pending_orders", []))
+            for key in ("order_ids", "orders", "pending_orders", "items", "payments"):
+                row.pop(key, None)
     return view
 
 
@@ -37,12 +43,13 @@ def _prior_carry(session: Session, first_period_start: date, start: date) -> dic
     return {uid: Decimal(amount if amount is not None else "0") for uid, amount in session.execute(latest)}
 
 
-def period_commissions(session: Session, period: str) -> dict:
+def period_commissions(session: Session, period: str, *, employee_id: int | None = None) -> dict:
     start, end, first_period_start = commission_period(session, period)
     shares = period_shares(session, start, end)
-    current = {row.user_id: row for row in session.scalars(
-        select(PayrollStatement).where(PayrollStatement.month == start)
-    )}
+    statement_query = select(PayrollStatement).where(PayrollStatement.month == start)
+    if employee_id is not None:
+        statement_query = statement_query.where(PayrollStatement.user_id == employee_id)
+    current = {row.user_id: row for row in session.scalars(statement_query)}
     prior = _prior_carry(session, first_period_start, start)
     items_by_statement = defaultdict(list)
     payments_by_statement = defaultdict(list)
@@ -63,6 +70,8 @@ def period_commissions(session: Session, period: str) -> dict:
     user_ids = set(shares.amounts) | set(shares.pending) | set(current) | {
         uid for uid, amount in prior.items() if amount > 0
     }
+    if employee_id is not None:
+        user_ids.intersection_update({employee_id})
     users = session.execute(select(User.id, User.display_name, User.username)
                             .where(User.id.in_(user_ids)).order_by(User.id))
     items = []

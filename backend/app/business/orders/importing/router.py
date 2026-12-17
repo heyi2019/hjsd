@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import NotFound, Validation
 from app.core.schemas import PageOut
 from app.core.security import CurrentUser, PERM_ORDER_CREATE
 from app.domain.foundation import Pool
@@ -17,7 +18,8 @@ from app.settings.lists.file_response import XLSX_MEDIA_TYPE, file_response
 
 from app.business.orders.importing.parsing.parser import MAX_FILE_BYTES
 from .execute import execute_order_import
-from .preview.editing import preview_edited_orders, read_edited_tables
+from .preview.editing import apply_import_edits, preview_edited_orders, read_edited_tables, read_import_tables
+from .preview.workbooks import find_workbook, remember_workbook
 from .schemas import ImportHistoryOut, ImportPreviewOut, ImportResultOut
 from .history.batches import list_imports
 from .history.revert import revert_import
@@ -69,8 +71,11 @@ def order_import_template(
 
 @router.post("/preview", response_model=ImportPreviewOut, response_model_exclude_none=True)
 async def order_import_preview(
+    request: Request,
     editable: bool = Form(False),
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(None),
+    workbook_ref: Annotated[str | None, Form(max_length=64)] = None,
+    reuse_workbook: bool = Form(False),
     existing: Literal["skip", "update", "inventory"] = Form(...),
     sections: list[str] = Form(default=[]),
     edits: str = Form(""),
@@ -78,16 +83,30 @@ async def order_import_preview(
     db: Session = Depends(get_db),
     user: CurrentUser = _create_orders,
 ):
-    try:
-        content = await file.read(MAX_FILE_BYTES + 1)
-        return await run_in_threadpool(
-            lambda: preview_edited_orders(
-                db, read_edited_tables(file.filename or "", content, edits, mapping), editable=editable, edited=bool(edits),
-                existing=existing, sections=set(sections), user=user,
-            )
+    authorization = request.headers.get("authorization", "")
+    if file is not None:
+        try:
+            content = await file.read(MAX_FILE_BYTES + 1)
+        finally:
+            await file.close()
+        tables = await run_in_threadpool(read_import_tables, file.filename or "", content, mapping)
+        workbook_ref = await run_in_threadpool(remember_workbook, user.id, authorization, mapping, tables) if reuse_workbook else None
+    elif workbook_ref:
+        tables = find_workbook(workbook_ref, user.id, authorization, mapping)
+        if tables is None:
+            raise NotFound("预检工作簿已失效，请重新上传", details={"workbook_expired": True})
+    else:
+        raise Validation("请选择订单导入文件")
+
+    result = await run_in_threadpool(
+        lambda: preview_edited_orders(
+            db, apply_import_edits(tables, edits), editable=editable, edited=bool(edits),
+            existing=existing, sections=set(sections), user=user,
         )
-    finally:
-        await file.close()
+    )
+    if workbook_ref:
+        result["workbook_ref"] = workbook_ref
+    return result
 
 
 @router.post("/execute", response_model=ImportResultOut)

@@ -43,6 +43,7 @@ export interface EditableFinance extends EditableDetail {
 }
 
 export interface ImportPreview {
+  workbook_ref?: string;
   editable_cashflows?: EditableFinance[];
   editable_rebates?: EditableFinance[];
   editable_events?: EditableEvent[];
@@ -85,9 +86,13 @@ export interface ImportHistory {
   reason: string | null;
 }
 
-function importForm(file: File, existing: ExistingOrderAction, sections: ImportSection[], edits: ImportEdits, numberingToken?: string | null, mapping?: string): FormData {
+function importForm(file: File | string, existing: ExistingOrderAction, sections: ImportSection[], edits: ImportEdits, numberingToken?: string | null, mapping?: string): FormData {
   const form = new FormData();
-  form.append("file", file);
+  if (typeof file === "string") form.append("workbook_ref", file);
+  else {
+    form.append("file", file);
+    if (numberingToken === undefined) form.append("reuse_workbook", "true");
+  }
   if (mapping) form.append("mapping", mapping);
   if (Object.keys(edits).length) form.append("edits", JSON.stringify(edits));
   if (numberingToken === undefined) form.append("editable", "true");
@@ -107,8 +112,8 @@ export const orderImportApi = {
     };
     return api.get<Blob>("/order-imports/template.xlsx", config).then((response) => response.data);
   },
-  preview: (file: File, existing: ExistingOrderAction, sections: ImportSection[], edits: ImportEdits = {}, mapping?: string) =>
-    api.post<ImportPreview>("/order-imports/preview", importForm(file, existing, sections, edits, undefined, mapping)).then((response) => response.data),
+  preview: (file: File | string, existing: ExistingOrderAction, sections: ImportSection[], edits: ImportEdits = {}, mapping?: string) =>
+    api.post<ImportPreview>("/order-imports/preview", importForm(file, existing, sections, edits, undefined, mapping), { readOnlyPost: true } as CacheAwareRequestConfig).then((response) => response.data),
   execute: (file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null, edits: ImportEdits = {}, mapping?: string) =>
     api.post<ImportResult>("/order-imports/execute", importForm(file, existing, sections, edits, numberingToken ?? null, mapping), { timeout: 120_000 }).then((response) => response.data),
 };

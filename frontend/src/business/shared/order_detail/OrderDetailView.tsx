@@ -1,7 +1,7 @@
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { ConfigProvider, Space } from "antd";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useH5OrderEditScroll } from "@h5/business/shared/order_detail/useH5OrderEditScroll";
 import type { NormalizedError } from "../../../shared/api/client";
 import { H5ActionBar } from "@h5/shared/ui/H5ActionBar";
@@ -102,6 +102,11 @@ export function OrderDetailView({
   const mobile = useH5Viewport();
   const detailClass = mobile ? "order-detail" : "order-detail ui-desktop-detail-sections";
   const [cashflowBusy, setCashflowBusy] = useState(false);
+  const isEditing = Boolean(editing);
+  const activeListings = useMemo(
+    () => isEditing ? (detail?.orders ?? []).flatMap(activeConsignmentListings) : [],
+    [isEditing, detail?.orders],
+  );
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
   const editRef = useH5OrderEditScroll(Boolean(mobile && editing && h5EditFooter), mobile && !saving ? saveError : null);
@@ -123,7 +128,7 @@ export function OrderDetailView({
           <FieldConfigStatus scope="PROFILE" ready={profileConfig.ready} error={profileConfig.error} retry={profileConfig.retry} />
           <FieldConfigScope scope="INVEDIT" active={Boolean(editing)}>
             <OrderDetailDeliverySection meta={meta} detail={detail} account={editing} employees={employees} editing orderDrafts={orderDrafts} onOrderExtraChange={onOrderExtraChange} onOrderEdit={onOrderEdit} onProfileChange={onProfileChange} eventDrafts={eventDrafts} onEventEdit={onEventEdit} operatorUsername={operatorUsername} />
-            <OrderDetailOperationSection meta={meta} editing account={editing} orderType={detail?.orders.find((order) => order.order_id === meta.orderId)?.order_type ?? detail?.orders[0]?.order_type} eventDrafts={eventDrafts} operationDrafts={operationDrafts} onEventEdit={onEventEdit} onOperationEdit={onOperationEdit} onAddOperationRow={onAddOperationRow} onRemoveOperationRow={onRemoveOperationRow} onProfileChange={onProfileChange} employees={employees} operationEvents={operationEvents} activeListings={(detail?.orders ?? []).flatMap(activeConsignmentListings)} operatorUsername={operatorUsername} />
+            <OrderDetailOperationSection meta={meta} editing account={editing} orderType={detail?.orders.find((order) => order.order_id === meta.orderId)?.order_type ?? detail?.orders[0]?.order_type} eventDrafts={eventDrafts} operationDrafts={operationDrafts} onEventEdit={onEventEdit} onOperationEdit={onOperationEdit} onAddOperationRow={onAddOperationRow} onRemoveOperationRow={onRemoveOperationRow} onProfileChange={onProfileChange} employees={employees} operationEvents={operationEvents} activeListings={activeListings} operatorUsername={operatorUsername} />
             <CustomFieldSections testIdSuffix="inventory-edit" className="ui-wrap-form-labels" />
           </FieldConfigScope>
         </BusinessRegistrationForm>

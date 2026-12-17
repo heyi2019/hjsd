@@ -120,7 +120,7 @@ export function resolveOperationEventContent(
 
 /** 运营信息展示四类动作；上架/下架允许同一账号拥有多条平台记录。 */
 export function OrderDetailOperationSection({
-  meta, editing, account, orderType, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onAddOperationRow, onRemoveOperationRow, onProfileChange, employees = [], operationEvents, activeListings = [], operatorUsername = currentDevUser(),
+  meta, editing, account, orderType, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onAddOperationRow, onRemoveOperationRow, onProfileChange, employees = [], operationEvents, activeListings, operatorUsername = currentDevUser(),
 }: {
   meta: OrderDetailMeta;
   editing?: boolean;
@@ -139,7 +139,19 @@ export function OrderDetailOperationSection({
   operatorUsername?: string;
 }) {
   const mobile = useH5Viewport();
-  const platformOptions = useOptionSet("INTERMEDIARY_PLATFORM") ?? [];
+  const platformOptions = useOptionSet("INTERMEDIARY_PLATFORM");
+  const platformOptionValues = useMemo(
+    () => editing ? createOperationPlatformOptions(platformOptions ?? []) : null,
+    [editing, platformOptions],
+  );
+  const unlistingOptions = useMemo(
+    () => editing ? buildUnlistingOptions(activeListings ?? []) : null,
+    [editing, activeListings],
+  );
+  const isPlatformTaken = useMemo(
+    () => editing ? buildOperationPlatformUsage(activeListings ?? [], operationDrafts ?? {}) : null,
+    [editing, activeListings, operationDrafts],
+  );
   const defaultOperatorIds = defaultOperatorUserIds(employees, operatorUsername) ?? [];
   const rows = useMemo<OrderOperationRow[]>(() => {
     const makeRows = (operationKey: OrderOperationKey, action: string, content: OrderOperationRow["content"], occurredAt: string, operator: string) => {
@@ -175,9 +187,9 @@ export function OrderDetailOperationSection({
     <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
     <PermissionButton key="unlist" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>,
   ] : undefined;
-  const columns = editing ? editableOperationColumns(
+  const columns = platformOptionValues && unlistingOptions && isPlatformTaken ? editableOperationColumns(
     account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow,
-    onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings, mobile,
+    onProfileChange, employees, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, mobile,
   ) : OPERATION_COLUMNS;
   return <OrderDetailSection className="order-detail__section--operation" title="运营信息" aside={actions}>
     {editing && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
@@ -194,14 +206,12 @@ function editableOperationColumns(
   onRemoveOperationRow: ((key: string) => void) | undefined,
   onProfileChange: ((changes: Partial<Account>) => void) | undefined,
   employees: EmployeeOption[],
-  platformOptions: Array<{ value: string; label: string }>,
+  platformOptionValues: ReturnType<typeof createOperationPlatformOptions>,
   defaultOperatorIds: number[],
-  activeListings: ConsignmentListing[],
+  unlistingOptions: ReturnType<typeof buildUnlistingOptions<ConsignmentListing>>,
+  isPlatformTaken: ReturnType<typeof buildOperationPlatformUsage>,
   mobile: boolean,
 ): ColumnsType<OrderOperationRow> {
-  const isPlatformTaken = buildOperationPlatformUsage(activeListings, operationDrafts ?? {});
-  const unlistingOptions = buildUnlistingOptions(activeListings);
-  const platformOptionValues = createOperationPlatformOptions(platformOptions);
   const employeeOptions = employees.map((employee) => ({ value: employee.id, label: employee.display_name, disabled: !employee.is_active }));
   const platformValues = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const eventExtra = (row: OrderOperationRow, draft?: OrderEventDraft) => draft?.form_extra !== undefined ? (draft.form_extra ?? {}) : (row.event?.form_extra ?? {});

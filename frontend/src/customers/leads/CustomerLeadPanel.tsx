@@ -1,5 +1,5 @@
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { CloseCircleOutlined, EditOutlined, FileAddOutlined, SwapOutlined } from "@ant-design/icons";
+import { CloseCircleOutlined, EditOutlined, FileAddOutlined, ProfileOutlined, SwapOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
@@ -195,7 +195,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
       status={leadStatus} actions={leadActions} />}
     {createOpen ? <BusinessRegistrationModal
-      h5Card
+      h5Card h5Create={!editTarget}
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
       cancelButtonProps={{ disabled: write.pending }}
       wrapClassName="customer-form-modal"
@@ -228,7 +228,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       )}
     >
       <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
-      <BusinessRegistrationSection title="需求信息">
+      <BusinessRegistrationSection title="需求信息" h5Icon={<ProfileOutlined />}>
       <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />
       <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
       <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>

@@ -1,3 +1,4 @@
+import { WalletOutlined } from "@ant-design/icons";
 import { Form } from "antd";
 import type { ReactNode } from "react";
 import type { Pool } from "../../../../shared/api/types/finance";
@@ -27,7 +28,7 @@ export function PurchaseFinanceSection(props: {
   const resolvedAmountLabel = fieldLabel(config, props.amountName, props.amountLabel);
 
   return (
-    <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} description={props.description}>
+    <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} h5Icon={<WalletOutlined />} description={props.description}>
       <FinancePrimaryCard>
         <CfgItem
           alwaysActive={props.alwaysActive}

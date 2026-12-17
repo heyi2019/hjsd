@@ -1,3 +1,4 @@
+import { UserOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { CfgItem, CfgNestedItem } from "../../../shared/forms/configurable-field/items";
 import { sectionLabel } from "../../../shared/forms/configurable-field/context";
@@ -45,7 +46,7 @@ export function CustomerSection(props: { createPermission: React.ComponentProps<
   const configuredTitle = sectionLabel("PARTICIPANT", "客户信息");
   const title = props.title ?? configuredTitle;
   return (
-    <BusinessRegistrationSection className={props.consignment ? "dg-customer-section" : "customer-section"} title={title}>
+    <BusinessRegistrationSection className={props.consignment ? "dg-customer-section" : "customer-section"} title={title} h5Icon={<UserOutlined />}>
       <>
         <Form.Item name={`${prefix}source`} hidden><Input /></Form.Item>
         <Form.Item name={`${prefix}nickname`} hidden><Input /></Form.Item>

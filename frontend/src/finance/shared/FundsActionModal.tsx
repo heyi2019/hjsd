@@ -30,6 +30,7 @@ export function poolOptions(pools: Pool[]) {
 }
 interface FundsActionModalProps {
   title: string;
+  h5Create?: boolean;
   fieldCount: number;
   wrapClassName?: string;
   open: boolean;
@@ -58,6 +59,7 @@ interface FundsActionModalProps {
 /** 资金登记共用弹窗，在表单外展示错误与字段配置状态，在表单内追加操作人和自定义字段。 */
 export function FundsActionModal({
   title,
+  h5Create,
   fieldCount,
   wrapClassName,
   open,
@@ -91,7 +93,7 @@ export function FundsActionModal({
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
-    <BusinessRegistrationModal h5Card title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
+    <BusinessRegistrationModal h5Card h5Create={h5Create} title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
       desktopPresentation={{ icon: FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />, addCancel: true }}
       closable={!write.pending} maskClosable={!write.pending}
       cancelButtonProps={{ disabled: write.pending }}
@@ -128,7 +130,7 @@ export function FundsActionModal({
         </>
       )}
     >
-      <BusinessRegistrationSection title="登记信息">
+      <BusinessRegistrationSection title="登记信息" h5Icon={<WalletOutlined />}>
       <BusinessRegistrationGroup>
       {children}
       {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}

@@ -1,3 +1,4 @@
+import { H5DeliveryIcon } from "@h5/business/shared/H5OrderIcons";
 import { ConfigProvider, Form, Input } from "antd";
 import { useEffect, useRef } from "react";
 import { AdaptiveFormGrid, BusinessRegistrationGroup, ErrorBanner, Select } from "../../../shared/ui";
@@ -55,7 +56,7 @@ export function DeliveryInfoSection(props: {
   };
 
   return (
-    <BusinessRegistrationGroup className="delivery-info-section" title={deliveryTitle}>
+    <BusinessRegistrationGroup className="delivery-info-section" title={deliveryTitle} h5Icon={<H5DeliveryIcon />}>
       <ErrorBanner error={optionError} onRetry={platformResource.retry} retrying={platformResource.loading || intermediaryTypeResource.loading || compensationTypeResource.loading} />
       <AdaptiveFormGrid>
         <CfgItem name="bound_phone" label="换绑手机号"><Input placeholder="可选填" /></CfgItem>

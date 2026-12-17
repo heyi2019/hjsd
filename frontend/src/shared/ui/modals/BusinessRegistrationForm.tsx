@@ -1,8 +1,15 @@
 import { Form, type FormProps } from "antd";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { FormField } from "../AdaptiveFormGrid/FormField";
 import { HelpHint } from "../HelpHint";
 import "./BusinessRegistrationForm.css";
+
+export const H5CreateContext = createContext(false);
+
+function CreateSectionIcon({ icon }: { icon?: ReactNode }) {
+  const create = useContext(H5CreateContext);
+  return create && icon ? <span className="h5-create-form__icon" aria-hidden>{icon}</span> : null;
+}
 
 export type BusinessRegistrationFormProps<Values = Record<string, unknown>> = FormProps<Values> & {
   /** 当前业务表单的后端配置作用域，便于排查和自动化验证。 */
@@ -53,6 +60,7 @@ export function BusinessRegistrationForm<Values = Record<string, unknown>>({
 
 export type BusinessRegistrationSectionProps = {
   title: ReactNode;
+  h5Icon?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   children?: ReactNode;
@@ -62,6 +70,7 @@ export type BusinessRegistrationSectionProps = {
 /** 建单式注册表的业务分区卡片。 */
 export function BusinessRegistrationSection({
   title,
+  h5Icon,
   description,
   action,
   children,
@@ -71,7 +80,10 @@ export function BusinessRegistrationSection({
     <section className={["business-registration-section", className].filter(Boolean).join(" ")}>
       <header className="business-registration-section__header">
         <div className="business-registration-section__heading">
-          <h2 className="business-registration-section__title" aria-label={typeof title === "string" ? title : undefined}>{title}{description ? <HelpHint label={typeof title === "string" ? title : "分区"}>{description}</HelpHint> : null}</h2>
+          <h2 className="business-registration-section__title" aria-label={typeof title === "string" ? title : undefined}>
+            <CreateSectionIcon icon={h5Icon} />
+            {title}{description ? <HelpHint label={typeof title === "string" ? title : "分区"}>{description}</HelpHint> : null}
+          </h2>
         </div>
         {action ? <div className="business-registration-section__action">{action}</div> : null}
       </header>
@@ -82,6 +94,7 @@ export function BusinessRegistrationSection({
 
 export type BusinessRegistrationGroupProps = {
   title?: ReactNode;
+  h5Icon?: ReactNode;
   action?: ReactNode;
   children?: ReactNode;
   className?: string;
@@ -109,12 +122,12 @@ export function BusinessRegistrationField(props: BusinessRegistrationFieldProps)
 }
 
 /** 建单式分区内部的二级字段容器。 */
-export function BusinessRegistrationGroup({ title, action, children, className }: BusinessRegistrationGroupProps) {
+export function BusinessRegistrationGroup({ title, h5Icon, action, children, className }: BusinessRegistrationGroupProps) {
   return (
     <div className={["business-registration-group", className].filter(Boolean).join(" ")}>
       {title || action ? (
         <div className="business-registration-group__header">
-          {title ? <h3 className="business-registration-group__title">{title}</h3> : <span />}
+          {title ? <h3 className="business-registration-group__title"><CreateSectionIcon icon={h5Icon} />{title}</h3> : <span />}
           {action ? <div className="business-registration-group__action">{action}</div> : null}
         </div>
       ) : null}

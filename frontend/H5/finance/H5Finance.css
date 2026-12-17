@@ -38,6 +38,19 @@
   }
 }
 
+/* 记一笔已有独立的双行标题，保留说明，图标与其他新建入口对齐。 */
+.h5-create-form.studio-ledger-modal .ant-modal-title .studio-ledger-head {
+  gap: var(--space-2);
+  & .studio-ledger-head__icon {
+    width: var(--sz-20);
+    height: var(--sz-20);
+    color: var(--brand-soft-ink);
+    background: transparent;
+    box-shadow: none;
+  }
+  & .studio-ledger-head__title { font: var(--font-card-title); }
+}
+
 /* 工作室登记的图标和重复说明在极窄窗口让位给标题与正文。 */
 @container (max-width: 260px) {
   .h5-action-card.studio-ledger-modal .studio-ledger-head {

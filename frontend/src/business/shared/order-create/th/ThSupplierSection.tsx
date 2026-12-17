@@ -1,3 +1,4 @@
+import { TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { counterpartiesApi } from "../../../../shared/api/customers.api";
@@ -47,7 +48,7 @@ export function ThSupplierSection(props: { participantExtras?: ReactNode; onPart
   const ready = mode === "new" || !id || (lookup?.id === id && !lookup.error);
   const participantTitle = sectionLabel("PARTICIPANT", "供货方信息");
   return (
-    <BusinessRegistrationSection className="th-supplier-section" title={participantTitle}>
+    <BusinessRegistrationSection className="th-supplier-section" title={participantTitle} h5Icon={<TeamOutlined />}>
       <div hidden><CfgItem name="supplier_nickname" label="供货方昵称"><Input /></CfgItem></div>
       <Form.Item name="supplier_source" hidden><Input /></Form.Item>
       <Form.Item name="__supplier_profile_ready" hidden initialValue="ready" rules={[{ validator: () => ready ? Promise.resolve() : Promise.reject(new Error("请先加载合作方资料")) }]}><Input /></Form.Item>

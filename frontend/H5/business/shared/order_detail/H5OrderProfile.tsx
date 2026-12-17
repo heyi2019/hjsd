@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { H5DetailFields, type H5DetailField } from "@h5/shared/ui/H5Detail/H5DetailFields";
-import { H5GameAccountIcon } from "./H5OrderDisclosure";
+import { H5GameAccountIcon } from "../H5OrderIcons";
 import { OrderProofFiles } from "@/business/shared/order_detail/OrderProofFiles";
 
 export function H5OrderProfile({ title, orderNo, fields, status }: {

@@ -1,5 +1,5 @@
 import { PartyContactFields } from "../shared/PartyContactFields";
-import { UserAddOutlined } from "@ant-design/icons";
+import { IdcardOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Input } from "antd";
 import type { FormInstance } from "antd";
 import { useEffect, useRef } from "react";
@@ -52,7 +52,7 @@ export function CustomerCreateModal({
   );
   return (
       <BusinessRegistrationModal
-        h5Card
+        h5Card h5Create
         desktopPresentation={{ icon: <UserAddOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: pending }}
         title="新建客户"
@@ -83,7 +83,7 @@ export function CustomerCreateModal({
           </>
         )}
       >
-        <BusinessRegistrationSection className="customer-create-section" title="客户信息" description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
+        <BusinessRegistrationSection className="customer-create-section" title="客户信息" h5Icon={<IdcardOutlined />} description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
           <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
             <Input />
           </CfgItem>

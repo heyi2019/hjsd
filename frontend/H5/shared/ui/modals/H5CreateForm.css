@@ -1,0 +1,86 @@
+/* 新建入口只改变视觉，沿用原表单网格、弹窗模式和固定操作区。 */
+:root[data-h5-period] .h5-create-form.h5-action-card {
+  --h5-create-submit: color-mix(in srgb, var(--color-primary) 93%, var(--on-accent));
+
+  & .ant-modal-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font: var(--font-card-title);
+  }
+
+  & .h5-create-form__icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--brand-soft-ink);
+    font-size: var(--fs-18);
+    pointer-events: none;
+  }
+
+  & .ant-modal-title > .h5-create-form__icon {
+    font-size: var(--fs-title-3);
+  }
+
+  & :is(.business-registration-section__title, .business-registration-group__title) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    color: var(--color-text-primary);
+    font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
+  }
+
+  & .business-registration-form {
+    & :is(.ant-form-item-label > label, .business-registration-field__label, .form-field__label) {
+      font-size: var(--fs-footnote) !important;
+      color: var(--color-text-secondary);
+    }
+
+    & :is(.business-registration-section__fields, .business-registration-group__fields, .business-registration-field) {
+      --field-font-size: var(--fs-14);
+    }
+    & :is(.ant-select-selection-item, .ant-segmented-item-label) {
+      font-size: var(--fs-14);
+    }
+    & .ant-picker-input > input { background: transparent !important; }
+    /* iOS 原生输入沿用 responsive.css 的防缩放规则。 */
+    @supports not (-webkit-touch-callout: none) {
+      & :is(input, textarea) { font-size: var(--fs-14) !important; }
+    }
+    & :is(input, textarea)::placeholder,
+    & .ant-select-selection-placeholder {
+      font-size: var(--fs-14);
+      font-weight: 400;
+      color: var(--color-antd-text-placeholder);
+      opacity: 1;
+    }
+
+    /* 前后缀、金额、日期和搜索下拉只绘制外框。状态边框由 Ant 适配层处理。 */
+    & :is(.ant-input-outlined, .ant-input-number-outlined, .ant-picker-outlined,
+      .ant-select-outlined > .ant-select-selector) {
+      border-radius: var(--radius-xs) !important;
+      &:not(:disabled, [class*="-disabled"], .ant-select-disabled > *) {
+        background: color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container)) !important;
+        &:not(:hover, :focus-within, [class*="-status-error"], [class*="-status-warning"],
+          .ant-select-status-error > *, .ant-select-status-warning > *,
+          .ant-select-focused > *, .ant-picker-focused, .ant-input-affix-wrapper-focused) {
+          border-color: color-mix(in srgb, var(--color-border) 65%, transparent) !important;
+        }
+      }
+    }
+  }
+
+  & .ant-modal-footer .ant-btn-primary:not(.ant-btn-dangerous, .ant-btn-disabled, :disabled) {
+    background: var(--h5-create-submit) !important;
+    color: var(--white) !important;
+    border-color: transparent !important;
+    box-shadow: none;
+    &:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+    &:is(:hover, :active) { background: color-mix(in srgb, var(--h5-create-submit) 90%, black) !important; }
+  }
+}
+
+/* 深色主题的主色用于前景，作为白字按钮底色时需加深。 */
+:root[data-h5-period][data-theme="dark"] .h5-create-form.h5-action-card {
+  --h5-create-submit: color-mix(in srgb, var(--accent-deep) 86%, black);
+}

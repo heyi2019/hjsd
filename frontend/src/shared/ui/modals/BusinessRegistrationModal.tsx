@@ -2,7 +2,7 @@ import { useRef, useLayoutEffect, type ReactNode } from "react";
 import { useModalDiscard } from "./useModalDiscard";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BusinessActionModal, type BusinessActionModalProps } from "./BusinessActionModal";
-import { BusinessRegistrationForm, type BusinessRegistrationFormProps } from "./BusinessRegistrationForm";
+import { BusinessRegistrationForm, H5CreateContext, type BusinessRegistrationFormProps } from "./BusinessRegistrationForm";
 
 export type BusinessRegistrationModalProps<Values = Record<string, unknown>> = BusinessActionModalProps & {
   /** 注册表属性集中放在 formProps，业务页面无需再拼接两个公共组件。 */
@@ -12,6 +12,8 @@ export type BusinessRegistrationModalProps<Values = Record<string, unknown>> = B
   children?: ReactNode;
   /** 建单有业务草稿快照及独立的放弃流程。 */
   ownDiscardCheck?: boolean;
+  /** 新建与编辑可共用表单，只有新建入口启用手机新建样式。 */
+  h5Create?: boolean;
 };
 
 /**
@@ -24,9 +26,12 @@ export function BusinessRegistrationModal<Values = Record<string, unknown>>({
   renderContent,
   children,
   ownDiscardCheck = false,
+  h5Create = false,
   ...modalProps
 }: BusinessRegistrationModalProps<Values>) {
   const mobile = useH5Viewport();
+  const create = mobile && h5Create;
+  const { title, wrapClassName, desktopPresentation } = modalProps;
   const dirty = useRef(false);
   useLayoutEffect(() => {
     dirty.current = false;
@@ -53,8 +58,14 @@ export function BusinessRegistrationModal<Values = Record<string, unknown>>({
   );
   return <>
     <BusinessActionModal {...modalProps} layoutScope={modalProps.layoutScope ?? formProps?.scope}
+      wrapClassName={create ? ["h5-create-form", wrapClassName].filter(Boolean).join(" ") : wrapClassName}
+      title={create && typeof title === "string" && desktopPresentation?.icon
+        ? <><span className="h5-create-form__icon" aria-hidden>{desktopPresentation.icon}</span>{title}</>
+        : title}
       maskClosable={false} onCancel={requestClose}>
-      {renderContent ? renderContent(form) : form}
+      <H5CreateContext.Provider value={create}>
+        {renderContent ? renderContent(form) : form}
+      </H5CreateContext.Provider>
     </BusinessActionModal>
     {confirmation}
   </>;

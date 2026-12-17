@@ -1,3 +1,4 @@
+import { H5GameAccountIcon } from "@h5/business/shared/H5OrderIcons";
 import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ConfigProvider, Form, Input } from "antd";
@@ -87,7 +88,7 @@ export function RecoveryAccountSection(props: {
     <DeliveryInfoSection showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
   </>;
   const account = (
-    <BusinessRegistrationSection className="account-section" title={accountTitle}>
+    <BusinessRegistrationSection className="account-section" title={accountTitle} h5Icon={<H5GameAccountIcon />}>
       <CfgItem name={fieldNames.gameType} label="游戏类型" rules={[{ required: true, message: "游戏类型必填" }]}>
         <Select
           showSearch

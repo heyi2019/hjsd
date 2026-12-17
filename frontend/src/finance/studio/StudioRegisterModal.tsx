@@ -1,4 +1,4 @@
-import { AccountBookOutlined, EditOutlined } from "@ant-design/icons";
+import { AccountBookOutlined, EditOutlined, WalletOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useId } from "react";
 import { countCustomFields } from "@/shared/lib/formExtra";
@@ -68,7 +68,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   );
   return (
       <BusinessRegistrationModal
-        h5Card
+        h5Card h5Create={!editTarget}
         desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
         h5Sheet
         fieldCount={7 + customFieldCount}
@@ -100,7 +100,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         )}
       >
         <FieldConfigBoundary scope="STUDIOEXP" state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection title="收支信息">
+        <BusinessRegistrationSection title="收支信息" h5Icon={<WalletOutlined />}>
         <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select
             options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}

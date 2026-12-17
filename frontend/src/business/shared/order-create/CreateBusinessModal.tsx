@@ -244,7 +244,7 @@ export function CreateBusinessModal(props: {
   return (
     <>
     <BusinessRegistrationModal
-      h5Card
+      h5Card h5Create
       title={modalTitle}
       desktopPresentation={{ icon: <FileAddOutlined aria-hidden />, hint: "创建前请核对订单信息", addCancel: true }}
       wrapClassName="order-create-modal order-registration-modal"

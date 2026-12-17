@@ -1,6 +1,6 @@
 import { PartyContactFields } from "../shared/PartyContactFields";
 import { partyContactsFromForm, partyContactInitialValues } from "../shared/partyContacts";
-import { EditOutlined, TeamOutlined } from "@ant-design/icons";
+import { ContactsOutlined, EditOutlined, TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { useEffect, useId, useRef } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
@@ -118,7 +118,7 @@ export function CounterpartyFormModals({
   return (
     <>
       <BusinessRegistrationModal
-        h5Card
+        h5Card h5Create
         wrapClassName="customer-form-modal"
         desktopPresentation={{ icon: <TeamOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: write.pending }}
@@ -142,7 +142,7 @@ export function CounterpartyFormModals({
           </>
         )}
       >
-        <BusinessRegistrationSection title="合作方信息">
+        <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />}>
         <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
           <Input />
         </CfgItem>

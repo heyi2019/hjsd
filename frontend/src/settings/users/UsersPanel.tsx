@@ -49,6 +49,15 @@ const PHONE_RULES = [
 // 导致 <label for> 绑定到错误的输入框（点标签聚焦错位、读屏播报错乱）。
 import { StatRow } from "../../shared/ui/StatCard";
 
+function indexFirst<T, K>(items: T[], keyOf: (item: T) => K) {
+  const index = new Map<K, T>();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!index.has(key)) index.set(key, item);
+  }
+  return index;
+}
+
 export function UsersPanel() {
   const builtinRoleOptions = useOptionSet("USER_ROLE") ?? USER_ROLE_FALLBACK;
   const scopeOptions = useOptionSet("OWNER_SCOPE") ?? OWNER_SCOPE_FALLBACK;
@@ -61,7 +70,15 @@ export function UsersPanel() {
   const resetAction = useAsyncAction();
   const load = useCallback(async () => {
     const [rows, teams, pools, roles] = await Promise.all([usersApi.list(), teamsApi.list(), poolsApi.list(), rolesApi.list()]);
-    return { rows, teams, pools, roles };
+    // 随同一次加载更新索引和下拉选项，历史关联仍可查到停用项。
+    return {
+      rows, roles, teamCount: teams.length,
+      teamById: indexFirst(teams, (team) => team.id),
+      poolById: indexFirst(pools, (pool) => pool.id),
+      roleByCode: indexFirst(roles, (role) => role.code),
+      teamOptions: teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name })),
+      poolOptions: activePoolList(pools).map((pool) => ({ value: pool.id, label: pool.name })),
+    };
   }, []);
   const handleLoadError = useCallback((cause: { message: string }) => {
     appMessage.error(cause.message);
@@ -83,8 +100,6 @@ export function UsersPanel() {
     }
   };
   const rows = loaded?.rows ?? [];
-  const teams = loaded?.teams ?? [];
-  const pools = loaded?.pools ?? [];
   const managedRoles = loaded?.roles ?? [];
   const systemRoles = managedRoles.filter((role) => role.system);
   const roleOptions: { value: string; label: string; disabled?: boolean }[] = systemRoles.length > 0
@@ -128,10 +143,10 @@ export function UsersPanel() {
     { title: "用户名", dataIndex: "username" },
     { title: "姓名", dataIndex: "display_name", render: (name: string) => mobile ? name : <span className="party-name"><span aria-hidden>{Array.from(name || "员")[0]}</span><strong>{name}</strong></span> },
     { title: "手机号", dataIndex: "phone", render: (v?: string) => v || "-" },
-    { title: "角色", dataIndex: "role", render: (v: string) => { const role = managedRoles.find((item) => item.code === v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
+    { title: "角色", dataIndex: "role", render: (v: string) => { const role = loaded?.roleByCode.get(v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
     { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
-    { title: "团队", key: "team_ids", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => teams.find((team) => team.id === id)?.name ?? id).join("、") || "-" },
-    { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => user.role === "ADMIN" || user.owner_scope === "ALL" ? "全部" : (user.pool_ids ?? []).map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join("、") || "-" },
+    { title: "团队", key: "team_ids", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => loaded?.teamById.get(id)?.name ?? id).join("、") || "-" },
+    { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => user.role === "ADMIN" || user.owner_scope === "ALL" ? "全部" : (user.pool_ids ?? []).map((id) => loaded?.poolById.get(id)?.name ?? id).join("、") || "-" },
     { title: "状态", dataIndex: "is_active", render: (v: boolean) => <StatusTag status={v ? "ACTIVE" : "DISABLED"} label={v ? "启用" : "停用"} /> },
     { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.manage" size="small" disabled={loading || Boolean(loadError)} onClick={() => { editAction.clearError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton><ConfirmButton
           permission="user.manage"
@@ -151,7 +166,7 @@ export function UsersPanel() {
     {!mobile && loaded && !loadError && <StatRow illustrations={["user", "shield", "team"]} items={[
       { label: "人员总数", kind: "count", amount: rows.length },
       { label: "启用人员", kind: "count", amount: rows.filter(user => user.is_active).length },
-      { label: "团队数量", kind: "count", amount: teams.length },
+      { label: "团队数量", kind: "count", amount: loaded.teamCount },
     ]} />}
     <ListCard className="organization-panel settings-record-card" headingLevel={3} title="已配置人员" extra={createButton}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
@@ -171,8 +186,8 @@ export function UsersPanel() {
       <Form.Item name="password" label="初始密码" rules={[{ required: true, min: 8 }]}><Input.Password placeholder="初始密码（至少 8 位）" /></Form.Item>
       <Form.Item name="role" label="角色" initialValue="VIEWER" rules={[{ validator: (_rule, value: string | undefined) => roleOptions.some((option) => option.value === value && !option.disabled) ? Promise.resolve() : Promise.reject(new Error("请选择可用角色")) }]}><Select options={roleOptions} aria-label="角色" placeholder="请选择角色" className="ui-control-width-140" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
       <Form.Item name="owner_scope" label="数据范围" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
-      <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
-      <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={activePoolList(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
+      <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
+      <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
@@ -201,16 +216,16 @@ export function UsersPanel() {
       <Form.Item name="owner_scope" label="数据范围" rules={[{ required: true }]}><Select options={scopeOptions} aria-label="数据范围" /></Form.Item>
       <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队"
         labelRender={({ value, label }) => {
-          const team = teams.find(row => row.id === value);
+          const team = typeof value === "number" ? loaded?.teamById.get(value) : undefined;
           return team && !team.is_active ? team.name + "（已停用）" : label ?? String(value);
         }}
-        options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
+        options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
       <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户"
         labelRender={({ value, label }) => {
-          const pool = pools.find(row => row.id === value);
+          const pool = typeof value === "number" ? loaded?.poolById.get(value) : undefined;
           return pool && pool.status === "DISABLED" ? pool.name + "（已停用）" : label ?? String(value);
         }}
-        options={activePoolList(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
+        options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
       </BusinessRegistrationSection>
     </BusinessRegistrationModal>
     <BusinessRegistrationModal wrapClassName={mobile ? undefined : "settings-overlay"} size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden

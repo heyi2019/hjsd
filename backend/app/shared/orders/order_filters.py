@@ -1,10 +1,11 @@
 """订单日期、范围和操作人筛选的跨域共享口径。"""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 
-from sqlalchemy import and_, case, cast, exists, func, not_, or_, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Integer, and_, any_, case, cast, exists, func, not_, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Session, aliased
 
 from app.core.security import CurrentUser
@@ -12,6 +13,14 @@ from app.domain.enums import SALE_RETURN_ORDER_TYPES
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
+
+
+def order_id_in(column, order_ids: Iterable[int]):
+    """订单批量查询使用单个 PostgreSQL 数组参数，避免逐个展开占用绑定参数。"""
+    ids = order_ids if isinstance(order_ids, list) else list(order_ids)
+    if len(ids) == 1:
+        return column == ids[0]
+    return column == any_(cast(ids, ARRAY(Integer)))
 
 
 def latest_sale_operator_matches(operator_ids: list[int]):

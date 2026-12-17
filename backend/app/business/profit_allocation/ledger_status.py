@@ -1,26 +1,29 @@
 """台账只将当前规则下可确认的分配记录计为已分润。"""
-from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from itertools import groupby
 from typing import Literal
 
-from sqlalchemy import Select, exists, select
-from sqlalchemy.orm import Session, defer
+from sqlalchemy import Select, exists, null, select, true
+from sqlalchemy.orm import Session
 
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
-from app.shared.orders.profit_allocation import allocation_block_reason
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.orders.order_amounts import ZERO, order_cashflow_profit_by_order
-from app.shared.orders.order_sale import order_sale_dates
+from app.shared.orders.order_filters import order_id_in
+from app.shared.orders.order_sale import order_sale_date_expression
+from app.shared.orders.profit_allocation import allocation_block_reason
 from app.shared.reminder_config import read_reminder_config
 from .rule_distribution import distribution_for_rule
 from .rules import list_rules, rules_for_orders
-from .terms import MatchedRule, company_rate_for_order
+from .terms import AllocationCandidate, MatchedRule, company_rate_for_order
 
 AllocationStatus = Literal["pending", "allocated"]
+_FETCH_SIZE = 512
 
 
 @dataclass
@@ -34,7 +37,7 @@ class LedgerAllocations:
     sale_dates: dict[int, date] | None = None
     available_rules: list[ProfitAllocationRule] | None = None
 
-    def load_basis(self, db: Session, orders: list[Order]) -> None:
+    def load_basis(self, db: Session, orders: Sequence[Order | AllocationCandidate]) -> None:
         missing = [order for order in orders if order.id not in self.profits]
         if not missing:
             return
@@ -52,22 +55,20 @@ class LedgerAllocations:
 
 
 def confirmed_allocation_ids(
-    db: Session, orders: list[Order], *, basis: LedgerAllocations | None = None,
+    db: Session, orders: Sequence[Order | AllocationCandidate], *, basis: LedgerAllocations | None = None,
 ) -> set[int]:
     if not orders:
         return set()
-    by_order = defaultdict(list)
-    for row in db.scalars(select(OrderProfitAllocation).where(
-        OrderProfitAllocation.order_id.in_([order.id for order in orders])
-    ).order_by(OrderProfitAllocation.id)):
-        by_order[row.order_id].append(row)
-    if not by_order:
-        return set()
     if basis is None:
         basis = LedgerAllocations()
-    basis.load_basis(db, [order for order in orders if order.id in by_order])
+    basis.load_basis(db, orders)
+    # 按订单连续读取，保留单内登记顺序（余数归末位），不同时持有全量分配实体。
+    stmt = select(OrderProfitAllocation).where(
+        order_id_in(OrderProfitAllocation.order_id, [order.id for order in orders])
+    ).order_by(OrderProfitAllocation.order_id, OrderProfitAllocation.id).execution_options(yield_per=_FETCH_SIZE)
     confirmed = set()
-    for order_id, rows in by_order.items():
+    for order_id, group in groupby(db.scalars(stmt), key=lambda row: row.order_id):
+        rows = list(group)
         profit = basis.profits[order_id]
         rule = basis.rules.get(order_id)
         rate = company_rate_for_order(profit, rule=rule, allocations=rows)
@@ -80,36 +81,41 @@ def confirmed_allocation_ids(
 
 def matching_allocation_orders(
     session: Session, stmt: Select, status: AllocationStatus, *, basis: LedgerAllocations | None = None,
-) -> list[Order]:
+) -> list[AllocationCandidate]:
     latest_contract_status = (
         select(Installment.status).where(Installment.order_id == Order.id)
         .order_by(Installment.id.desc()).limit(1).correlate(Order).scalar_subquery()
     )
     narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT")))
-    # 「已分润」筛选的订单必然有分配记录：先用 EXISTS 圈定候选集，
-    # 避免全量加载所有完结订单后再逐个确认（完结订单越多收益越大）。
-    if status == "allocated":
-        narrowed = narrowed.where(
-            exists(select(OrderProfitAllocation.id).where(OrderProfitAllocation.order_id == Order.id))
-        )
-    # 分润状态判定只需 id/status/profit_rule_id/order_no 窄字段；
-    # defer 掉 JSONB 大字段（账号快照/表单扩展/选项快照）与备注，避免逐行搬运大字段。
-    candidates = narrowed.add_columns(latest_contract_status).options(
-        defer(Order.account_snapshot),
-        defer(Order.form_extra),
-        defer(Order.option_label_snapshot),
-        defer(Order.note),
-    )
-    eligible = [order for order, contract in session.execute(candidates)
-                if allocation_block_reason(order.status, contract) is None]
     if basis is None:
         basis = LedgerAllocations()
     if status == "pending":
         basis.profit_start = read_reminder_config(session)["profit_start_date"]
-        if basis.profit_start:
-            basis.sale_dates = order_sale_dates(session, (order.id for order in eligible))
-    basis.confirmed = confirmed_allocation_ids(session, eligible, basis=basis)
-    if basis.profit_start and basis.sale_dates:
-        eligible = [order for order in eligible
-                    if order.id not in basis.sale_dates or basis.sale_dates[order.id] >= basis.profit_start]
+
+    has_rows = exists(select(OrderProfitAllocation.id).where(OrderProfitAllocation.order_id == Order.id))
+    if status == "allocated":
+        narrowed = narrowed.where(has_rows)
+    # 有起算日时一次读取有效售出日；已分润都要匹配规则，同样复用该日期。
+    read_dates = basis.profit_start is not None or status == "allocated"
+    if read_dates:
+        basis.sale_dates = {}
+    candidates = narrowed.with_only_columns(
+        Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id,
+        latest_contract_status, order_sale_date_expression() if read_dates else null(),
+        has_rows if status == "pending" else true(), maintain_column_froms=True,
+    ).execution_options(yield_per=_FETCH_SIZE)
+    eligible: list[AllocationCandidate] = []
+    assigned: list[AllocationCandidate] = []
+    for oid, number, kind, state, rule_id, contract, sale_date, assigned_row in session.execute(candidates):
+        if basis.profit_start and sale_date and sale_date < basis.profit_start:
+            continue
+        if allocation_block_reason(state, contract) is not None:
+            continue
+        if sale_date and basis.sale_dates is not None:
+            basis.sale_dates[oid] = sale_date
+        order = AllocationCandidate(oid, number, kind, state, rule_id)
+        eligible.append(order)
+        if assigned_row:
+            assigned.append(order)
+    basis.confirmed = confirmed_allocation_ids(session, assigned, basis=basis)
     return [order for order in eligible if (order.id in basis.confirmed) == (status == "allocated")]

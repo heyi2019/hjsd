@@ -195,6 +195,88 @@ class TestGetAndListOrders:
         pending = matching_allocation_orders(seeded_db, select(Order).where(Order.id.in_([early.id, later.id])), "pending")
         assert {order.id for order in pending} == {early.id, later.id}
 
+    def test_pending_cutoff_skips_historical_profit_but_keeps_missing_sale_dates(self, seeded_db):
+        """待分润先排除历史订单，已分润仍能查到已确认的历史分配。"""
+        from app.business.profit_allocation.ledger_status import LedgerAllocations, matching_allocation_orders
+        from app.domain.options import OptionSet
+        from app.domain.trade_models.cashflow import OrderProfitAllocation
+        from app.domain.trade_models.order import Order
+        from app.domain.trade_models.profit_rule import ProfitAllocationRule
+
+        setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+        if setting is None:
+            setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True)
+            seeded_db.add(setting)
+        setting.options = [{"value": "profit_start_date", "label": "2026-10-01"}]
+        rule = seeded_db.scalar(select(ProfitAllocationRule).where(
+            ProfitAllocationRule.rule_type == "profit_allocation_rule_01"))
+        early, boundary, undated = [_order(seeded_db, trade_date=date(2026, 9, 29)) for _ in range(3)]
+        for order in (early, boundary, undated):
+            order.status = "COMPLETED"
+            order.profit_rule_id = rule.id
+            seeded_db.add(OrderProfitAllocation(order_id=order.id, role="OWNER", allocation_type="COMPANY",
+                                                allocation_rate=100 if order is early else 40, allocation_amount=0))
+        for order, day in ((early, date(2026, 9, 30)), (boundary, date(2026, 10, 1))):
+            seeded_db.add(OrderEvent(event_no=f"SALE-{order.id}", order_id=order.id, event_type="SELL",
+                                     amount=0, occurred_on=day, is_posted=True))
+        seeded_db.flush()
+        basis = LedgerAllocations()
+        pending = matching_allocation_orders(seeded_db, select(Order), "pending", basis=basis)
+        assert {order.id for order in pending} == {boundary.id, undated.id}
+        assert set(basis.profits) == {boundary.id, undated.id}
+        allocated = matching_allocation_orders(seeded_db, select(Order), "allocated")
+        assert [order.id for order in allocated] == [early.id]
+
+    @pytest.mark.parametrize("status", ["pending", "allocated"])
+    def test_allocation_pagination_loads_only_page_entities(self, seeded_db, status):
+        """批量分润筛选只加载当页订单实体，深分页的绑定参数数量不随订单数展开。"""
+        from sqlalchemy import event, insert
+        from app.domain.trade_models.order import Order
+        from app.domain.trade_models.cashflow import OrderProfitAllocation
+        from app.domain.trade_models.profit_rule import ProfitAllocationRule
+
+        size = 300
+        rule_id = seeded_db.scalar(select(ProfitAllocationRule.id).where(
+            ProfitAllocationRule.rule_type == "profit_allocation_rule_01"))
+        seeded_db.execute(insert(Order), [
+            {"order_no": f"HS{i:04d}", "order_type": "HS", "status": "COMPLETED", "trade_date": D,
+             "profit_rule_id": rule_id}
+            for i in range(1, size + 1)
+        ])
+        if status == "allocated":
+            # 第一单只有公司，其余每单两行，同一订单的分配记录可能跨批次。
+            ids = list(seeded_db.scalars(select(Order.id).order_by(Order.id)))
+            seeded_db.execute(insert(OrderProfitAllocation), [
+                {"order_id": oid, "allocation_type": "COMPANY", "role": "OWNER",
+                 "allocation_rate": 100 if oid == ids[0] else 80} for oid in ids
+            ])
+            seeded_db.execute(insert(OrderProfitAllocation), [
+                {"order_id": oid, "user_id": 1, "allocation_type": "OPERATION", "role": "OWNER",
+                 "allocation_rate": 20} for oid in ids[1:]
+            ])
+        connection = seeded_db.connection()
+        loaded, widths = [], []
+
+        def record_order(_session, obj):
+            if isinstance(obj, Order):
+                loaded.append(obj.id)
+
+        def record_params(_connection, _cursor, statement, parameters, _context, _many):
+            if statement.lstrip().startswith("SELECT"):
+                widths.append(len(parameters))
+
+        event.listen(seeded_db, "loaded_as_persistent", record_order)
+        event.listen(connection, "before_cursor_execute", record_params)
+        try:
+            page = list_orders(seeded_db, allocation_status=status, limit=5, offset=size - 5, include_summary=True)
+        finally:
+            event.remove(connection, "before_cursor_execute", record_params)
+            event.remove(seeded_db, "loaded_as_persistent", record_order)
+        assert page.total == page.summary["total_count"] == size
+        assert [order.order_no for order in page.orders] == [f"HS{i:04d}" for i in range(5, 0, -1)]
+        assert sorted(loaded) == sorted(order.id for order in page.orders)
+        assert max(widths) < size
+
     def test_ledger_filters_pending_and_confirmed_allocations(self, seeded_client, seeded_db, headers):
         from app.domain.trade_models.cashflow import OrderProfitAllocation
         from app.domain.trade_models.profit_rule import ProfitAllocationRule

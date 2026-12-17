@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
+from typing import NamedTuple
 
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,15 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
 from app.shared.orders.order_access import get_order
+
+
+class AllocationCandidate(NamedTuple):
+    """分润判定、台账分组及工作台提醒使用的订单字段。"""
+    id: int
+    order_no: str
+    order_type: str
+    status: str
+    profit_rule_id: int | None
 
 
 @dataclass(frozen=True)

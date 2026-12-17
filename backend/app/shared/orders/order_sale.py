@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import EventType, SALE_RETURN_ORDER_TYPES, OrderStatus
 from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.orders.order_filters import order_id_in
 
 
 def latest_sale_event(order_type: str, events: Iterable[Any]):
@@ -52,7 +53,7 @@ def order_sale_dates(session: Session, order_ids: Iterable[int]) -> dict[int, da
     return {
         order_id: sale_date
         for order_id, sale_date in session.execute(
-            select(Order.id, order_sale_date_expression()).where(Order.id.in_(ids))
+            select(Order.id, order_sale_date_expression()).where(order_id_in(Order.id, ids))
         )
         if sale_date is not None
     }

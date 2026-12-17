@@ -1,11 +1,12 @@
 """订单台账、数据中心和工作台的聚合查询。"""
 from collections import Counter
 from datetime import date
-from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
+from app.business.profit_allocation.terms import AllocationCandidate
 from app.core.security import CurrentUser
 from app.domain.parties import Customer
 from app.domain.trade_models.account import Account
@@ -124,7 +125,7 @@ def order_ledger_summary(
 
 
 def summarize_ledger(
-    session: Session, stmt: Select, *, matched: list[Order] | None, order_type: str | None,
+    session: Session, stmt: Select, *, matched: list[AllocationCandidate] | None, order_type: str | None,
     user: CurrentUser | None, mine: bool,
 ) -> dict[str, object]:
     """类型统计覆盖所有类型，状态统计仅限所选类型。空的分润命中集也直接统计。"""

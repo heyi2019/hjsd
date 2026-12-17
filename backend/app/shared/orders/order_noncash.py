@@ -14,6 +14,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
+from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.rebate_links import rebate_audit_evidence
 
 ZERO = Decimal("0.00")
@@ -31,7 +32,7 @@ def recovery_valuation_income_rows(
     ).where(OrderEvent.source_type == "INSTALLMENT_RECOVERY",
             OrderEvent.event_type == EventType.BUY.value, OrderEvent.is_posted.is_(True))
     if order_ids is not None:
-        stmt = stmt.where(Installment.order_id.in_(order_ids))
+        stmt = stmt.where(order_id_in(Installment.order_id, order_ids))
     if from_date is not None:
         stmt = stmt.where(OrderEvent.occurred_on >= from_date)
     if to_date is not None:
@@ -71,7 +72,7 @@ def noncash_profit_flow_rows(
         Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == OrderEvent.event_no,
     ))
     if order_ids is not None:
-        action_model_stmt = action_model_stmt.where(RebateRecord.source_order_id.in_(order_ids))
+        action_model_stmt = action_model_stmt.where(order_id_in(RebateRecord.source_order_id, order_ids))
     if from_date is not None:
         action_model_stmt = action_model_stmt.where(RebateRecord.collected_on >= from_date)
     if to_date is not None:
@@ -90,7 +91,7 @@ def noncash_profit_flow_rows(
         RebateRecord.amount,
     )
     if order_ids is not None:
-        rebate_stmt = rebate_stmt.where(RebateRecord.source_order_id.in_(order_ids))
+        rebate_stmt = rebate_stmt.where(order_id_in(RebateRecord.source_order_id, order_ids))
     if from_date is not None:
         rebate_stmt = rebate_stmt.where(RebateRecord.collected_on >= from_date)
     if to_date is not None:
@@ -116,19 +117,19 @@ def noncash_profit_flow_rows(
             OrderEvent.source_type == "REBATE", OrderEvent.is_posted.is_(True),
         )).join(RebateRecord, and_(RebateRecord.rebate_no == OrderEvent.source_id,
                                   RebateRecord.source_order_id == OrderEvent.order_id)).where(
-            Cashflow.order_id.in_(uncertain_orders), Cashflow.direction == Direction.IN.value,
+            order_id_in(Cashflow.order_id, uncertain_orders), Cashflow.direction == Direction.IN.value,
             Cashflow.category == "REBATE",
         )).all()
         confirmed_flow_ids = {flow_id for flow_id, _ in confirmed_rows}
         confirmed_flow_ids.update(flow.id for _event, flow in audited_links.values())
         confirmed_numbers = {number for _, number in confirmed_rows}
         all_rebates = dict(session.execute(select(RebateRecord.rebate_no, RebateRecord.source_order_id).where(
-            RebateRecord.source_order_id.in_(uncertain_orders))).all())
+            order_id_in(RebateRecord.source_order_id, uncertain_orders))).all())
         remaining = {number: order_id for number, order_id in all_rebates.items()
                      if number not in missing_links and number not in confirmed_numbers}
         confirmed_flow_ids.update(flow.id for _event, flow in rebate_audit_evidence(session, remaining).verified.values())
         possible_flow_orders = {order_id for flow_id, order_id in session.execute(select(Cashflow.id, Cashflow.order_id).where(
-            Cashflow.order_id.in_(uncertain_orders), Cashflow.direction == Direction.IN.value,
+            order_id_in(Cashflow.order_id, uncertain_orders), Cashflow.direction == Direction.IN.value,
             Cashflow.category == "REBATE",
         )).all() if flow_id not in confirmed_flow_ids}
         ambiguous = [number for number, order_id in unproven.items() if order_id in possible_flow_orders]
@@ -146,7 +147,7 @@ def noncash_profit_flow_rows(
         OrderEvent.is_posted.is_(True),
     )
     if order_ids is not None:
-        recovery_stmt = recovery_stmt.where(OrderEvent.order_id.in_(order_ids))
+        recovery_stmt = recovery_stmt.where(order_id_in(OrderEvent.order_id, order_ids))
     if from_date is not None:
         recovery_stmt = recovery_stmt.where(OrderEvent.occurred_on >= from_date)
     if to_date is not None:

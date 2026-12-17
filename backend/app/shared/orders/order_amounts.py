@@ -38,6 +38,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
+from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.order_noncash import noncash_profit_flow_rows
 
 ZERO = Decimal("0.00")
@@ -196,7 +197,7 @@ def cashflow_buckets_by_order(
         .group_by(Cashflow.order_id)
     )
     if ids is not None:
-        stmt = stmt.where(Cashflow.order_id.in_(ids))
+        stmt = stmt.where(order_id_in(Cashflow.order_id, ids))
     if from_date is not None:
         stmt = stmt.where(Cashflow.occurred_on >= from_date)
     if to_date is not None:

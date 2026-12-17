@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
+from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
 
@@ -37,7 +38,7 @@ def rule_dates(
     if losses and entry_dates is None:
         entries = select(Order.id, Account.inventory_entry_at).join(
             Account, Account.id == Order.account_id,
-        ).where(Order.id.in_(losses))
+        ).where(order_id_in(Order.id, losses))
         entry_dates = {oid: entry.date() for oid, entry in session.execute(entries) if entry is not None}
     if entry_dates:
         dates.update({oid: RuleDate("LOSS", entry_dates[oid]) for oid in losses if oid in entry_dates})

@@ -12,10 +12,11 @@ from app.core.errors import Validation
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
+from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.order_sale import order_sale_dates
 
 from .rule_dates import RuleDate, in_period, rule_dates
-from .terms import MatchedRule, order_profit_of
+from .terms import AllocationCandidate, MatchedRule, order_profit_of
 
 _RULES_LOCK = 730264812
 
@@ -47,7 +48,7 @@ def assign_sale_rule(session: Session, order: Order, sale_date: date) -> Matched
 
 
 def rules_for_orders(
-    session: Session, orders: Iterable[Order], *, sale_dates: dict[int, date] | None = None,
+    session: Session, orders: Iterable[Order | AllocationCandidate], *, sale_dates: dict[int, date] | None = None,
     profits: dict[int, Decimal] | None = None,
     available_rules: list[ProfitAllocationRule] | None = None,
 ) -> dict[int, MatchedRule]:
@@ -60,7 +61,7 @@ def rules_for_orders(
         sale_dates = order_sale_dates(session, bound)
     dates = rule_dates(session, sale_dates, profits)
     locks = dict(session.execute(select(PayrollOrderLock.order_id, PayrollOrderLock.snapshot)
-                                 .where(PayrollOrderLock.order_id.in_(bound))).all())
+                                 .where(order_id_in(PayrollOrderLock.order_id, bound))).all())
     result = {}
     for oid, stored_id in bound.items():
         snapshot = locks.get(oid)

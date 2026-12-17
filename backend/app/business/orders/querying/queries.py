@@ -5,15 +5,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from app.business.profit_allocation.ledger_status import AllocationStatus, LedgerAllocations, matching_allocation_orders
-from app.core.security import CurrentUser
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+
+from app.business.profit_allocation.ledger_status import AllocationStatus, LedgerAllocations, matching_allocation_orders
+from app.core.security import CurrentUser
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.account import Account
+from app.shared.orders.order_filters import order_id_in
 from .filters import order_list_statement, order_status_values, restrict_ledger_rows
-from .query_summaries import summarize_ledger
 from .outbound_time import outbound_time_expression
+from .query_summaries import summarize_ledger
 
 
 @dataclass(frozen=True)
@@ -75,7 +78,7 @@ def list_orders(
         total = len(matched)
         if offset >= total:
             return OrderPage([], total, allocations, summary)
-        stmt = stmt.where(Order.id.in_([order.id for order in matched]))
+        stmt = stmt.where(order_id_in(Order.id, [order.id for order in matched]))
     outbound = outbound_time_expression()
     ordering = (
         ((outbound.desc() if sort_desc else outbound.asc()).nullslast(), Account.inventory_entry_at.desc().nullslast(), Order.id.desc())

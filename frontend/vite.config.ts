@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => {
               return "react";
             }
             // 组件与对应 rc 实现放在一起。上传依赖进度条，合并为同一次加载。
-            const feature = id.match(/[\\/]node_modules[\\/](?:antd[\\/]es[\\/]|rc-)(image|slider|upload|progress)[\\/]/)?.[1];
+            const feature = id.match(/[\\/]node_modules[\\/](?:antd[\\/]es[\\/]|rc-)(image|slider|upload|progress|descriptions)[\\/]/)?.[1];
             if (feature) return "antd-" + (feature === "progress" ? "upload" : feature);
             if (/[\\/]node_modules[\\/](antd|@ant-design|rc-[^\\/]+|@rc-component)[\\/]/.test(id)) {
               return "antd";

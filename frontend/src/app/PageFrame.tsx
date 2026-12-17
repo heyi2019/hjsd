@@ -1,7 +1,7 @@
 import { captureApiSession } from "../shared/api/client";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { memo } from "react";
-import type { ComponentType, RefObject } from "react";
+import type { ComponentType } from "react";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
@@ -137,7 +137,6 @@ export function prefetchAllPages(visible: string[]): (() => void) | undefined {
 export type PageSlotProps = {
   slotKey: string;
   isActive: boolean;
-  hostRef: RefObject<HTMLDivElement> | undefined;
   PageComponent: ComponentType<PageProps>;
   onNavigate: (key: string, tab?: BusinessCenterEntryTab) => void;
   onWorkbenchNavigate: (path: string) => void;
@@ -165,7 +164,6 @@ export type PageSlotProps = {
 export const PageSlot = memo(function PageSlot({
   slotKey,
   isActive,
-  hostRef,
   PageComponent,
   onNavigate,
   onWorkbenchNavigate,
@@ -191,7 +189,6 @@ export const PageSlot = memo(function PageSlot({
 }: PageSlotProps) {
   return (
     <div
-      ref={hostRef}
       className={`page-slot${slotKey === "business" || slotKey === "customers" ? " page-slot--quick-entry" : ""}${isActive ? " page-enter" : " page-slot--hidden"}`}
       aria-hidden={!isActive}
     >

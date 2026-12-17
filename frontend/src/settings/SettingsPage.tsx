@@ -25,7 +25,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
   const [activeTab, setActiveTab] = useState("business-dictionary");
 
   const renderTab = (key: string): React.ReactElement => {
-    return PANEL_REGISTRY[key]?.(() => {}) ?? null;
+    return PANEL_REGISTRY[key]?.(() => {}, active) ?? null;
   };
 
   const standaloneTabs = SETTINGS_TAB_ORDER

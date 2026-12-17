@@ -14,17 +14,17 @@ import "./VersionHistoryPanel.css";
 const displayVersion = (version: string) => `V${version.trim().replace(/^v/i, "")}`;
 const { publishedVersions, currentCandidate } = versionHistory;
 
-export function VersionHistoryPanel() {
+export function VersionHistoryPanel({ visible = true }: { visible?: boolean } = {}) {
   const mobile = useH5Viewport();
   const [confirmedRecord, setConfirmedRecord] = useState<PublishedVersionRecord | null>(null);
 
   useEffect(() => {
-    if (!currentCandidate || currentCandidate.version !== displayVersion(projectVersion)) return;
+    if (!visible || confirmedRecord || !currentCandidate || currentCandidate.version !== displayVersion(projectVersion)) return;
     let active = true;
     let inFlight = false;
     const controller = new AbortController();
     const loadReceipt = async () => {
-      if (inFlight) return;
+      if (!active || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
       try {
         const receipt = await getReleaseReceipt(currentCandidate.version.slice(1), controller.signal);
@@ -40,9 +40,15 @@ export function VersionHistoryPanel() {
       }
     };
     const timer = setInterval(() => void loadReceipt(), 10_000);
+    document.addEventListener("visibilitychange", loadReceipt);
     void loadReceipt();
-    return () => { active = false; controller.abort(); clearInterval(timer); };
-  }, []);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", loadReceipt);
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [visible, confirmedRecord]);
 
   const records = confirmedRecord
     ? [confirmedRecord, ...publishedVersions.filter((record) => record.version !== confirmedRecord.version)]

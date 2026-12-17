@@ -139,15 +139,6 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
   useEffect(() => {
     setVisited((prev) => (prev.has(active) ? prev : new Set(prev).add(active)));
   }, [active]);
-  // 转场重放：不再靠 key 重挂载（那会丢状态），改用 reflow 技巧重放 .page-enter 弹簧入场。
-  const pageRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = pageRef.current;
-    if (!el) return;
-    el.classList.remove("page-enter");
-    void el.offsetWidth; // 强制 reflow，使动画重新触发
-    el.classList.add("page-enter");
-  }, [active]);
   const [collapsed, setCollapsed] = useState(false);
   const navRef = useNavigationScrollEdges(!mobile);
   const navItems = (mobile ? mobileNavigation : desktopNavigation)
@@ -264,7 +255,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
           {/* 路由化 + keep-alive：
               1) 落点由 URL 决定（深链/刷新/前进后退可用），见 navigateTo。
               2) 访问过的页面持续挂载，仅非激活态 display:none，避免切导航重挂载丢状态（原 key={active} 的副作用）。
-              3) 转场弹簧入场改由 pageRef + reflow 重放（见上方 useEffect），不再靠重挂载。 */}
+              3) PageSlot 激活时从隐藏态切换为 page-enter，自然触发入场动画。 */}
           <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             {[...visited, active].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
               const isActive = key === active;
@@ -272,14 +263,13 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
               if (!PageComponent) return null;
               const topbar = isActive && hasTopbarSlot ? topbarSlot : null;
               const page = isActive && toolTitle ? (
-                <div ref={pageRef} className="page-slot page-enter">
+                <div className="page-slot page-enter">
                   {acquisitionRoute ? <AiAcquisitionPage /> : <ArtworkPage />}
                 </div>
               ) : (
                 <PageSlot
                   slotKey={key}
                   isActive={isActive}
-                  hostRef={isActive ? pageRef : undefined}
                   PageComponent={PageComponent}
                   onNavigate={navigateTo}
                   onWorkbenchNavigate={navigateToWorkbenchPath}

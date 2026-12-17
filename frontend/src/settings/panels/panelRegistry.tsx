@@ -43,7 +43,7 @@ function orderImport(templateOnly = false) {
   return <Suspense fallback={<div role="status">正在打开…</div>}><OrderImportPanel templateOnly={templateOnly} /></Suspense>;
 }
 
-export type PanelRenderer = (navigate: (key: string) => void) => ReactElement;
+export type PanelRenderer = (navigate: (key: string) => void, active?: boolean) => ReactElement;
 
 export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "game-knowledge": () => <GameKnowledgePanel />,
@@ -85,5 +85,5 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "roles": () => <RolesPanel />,
   "audit": () => <AuditPanel />,
   "appearance": () => <AppearancePanel />,
-  "version-history": () => <VersionHistoryPanel />,
+  "version-history": (_, active) => <VersionHistoryPanel visible={active} />,
 };

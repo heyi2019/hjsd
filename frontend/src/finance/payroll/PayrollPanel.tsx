@@ -1,3 +1,4 @@
+import "@/shared/styles/ui-components/payroll.css";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { H5FinanceList, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/shared/H5FinanceReport";
 import { h5PayrollLayout } from "@h5/finance/payroll/H5Payroll";

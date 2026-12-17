@@ -8,6 +8,7 @@ import { useInventoryList } from "@/business/inventory/InventoryPanel/useInvento
 import { mergeInventoryAccount } from "@/business/inventory/InventoryPanel/types";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { stocksApi } from "@/shared/api/stocks.api";
+import * as listColumns from "@/shared/lib/listColumns";
 import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
@@ -35,6 +36,28 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("库存列配置延迟返回时保留已输入的账号，首次汇总只请求该账号", async () => {
+    let ready = false;
+    const original = listColumns.useListDefaults;
+    const defaults = vi.spyOn(listColumns, "useListDefaults").mockImplementation((...args) => ({ ...original(...args), ready }));
+    const api = vi.mocked(stocksApi.inventoryLedger).mockClear().mockResolvedValue(inventoryLedgerResponse([]));
+    function Probe() {
+      const list = useInventoryList({});
+      return <input aria-label="搜索库存账号" value={list.keyword} onChange={e => list.setKeyword(e.target.value)} />;
+    }
+    try {
+      const view = renderLight(<Probe />, { user: "admin" });
+      const input = screen.getByLabelText("搜索库存账号");
+      await ui.type(input, "cycle-123");
+      expect(api).not.toHaveBeenCalled();
+      ready = true;
+      await act(async () => { view.rerender(<Probe />); });
+      expect(input).toHaveValue("cycle-123");
+      expect(api.mock.calls.map(([params]) => params?.keyword)).toEqual(["cycle-123"]);
+    } finally {
+      defaults.mockRestore();
+    }
+  });
   it("库存移除后旧快照不能继续显示旧汇总，重试同步后恢复", async () => {
     const stale = inventoryLedgerResponse([{
       account: accounts[0], order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" },

@@ -46,7 +46,7 @@ export function H5OrdersList({ columns, error, onOpen, ...list }: Props) {
           <StatusTag status={contractStatus} label={contractLabel} />
         </span>}
         {allocation && <span aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[allocation]}`}>
-          <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]} color={allocation === "allocated" ? "green" : "red"} />
+          <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]} color={allocation === "allocated" ? "green" : "orange"} />
         </span>}
       </span>;
       return <H5AccountCard key={order.id} className="orders-h5-row" game={game} account={account}

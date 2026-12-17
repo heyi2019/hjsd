@@ -42,6 +42,29 @@ vi.mock("@/shared/api/stocks.api");
  */
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("手机回款进度按实际已收计算，差一分不显示收齐，零应收不显示进度", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    const payments = [
+      ["0.00", "900.00"], ["100.00", "900.00"], ["899.99", "900.00"],
+      ["900.00", "900.00"], ["0.00", "0.00"],
+    ];
+    installmentListFixture.mockResolvedValueOnce(withBackendActions(payments.map(([paid_amount, total_receivable], index) => ({
+      ...installments[0], id: index + 1, inst_no: `HS000${index + 1}-INS01`, paid_amount, total_receivable,
+      remaining_receivable: "0.00",
+    }))));
+    renderLight(<MemoryRouter initialEntries={["/business/collections"]}><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    await screen.findByText("HS0001-INS01");
+    for (const [index, expected] of ["0", "11", "99", "100", null].entries()) {
+      const row = screen.getByText(`HS000${index + 1}-INS01`).closest<HTMLElement>(".contract-h5-row")!;
+      const bar = within(row).queryByRole("progressbar", { name: "回款进度" });
+      if (expected === null) expect(bar).toBeNull();
+      else expect(bar).toHaveAttribute("value", expected);
+    }
+  });
+
   it("手机点击还款客户直接进入客户详情", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

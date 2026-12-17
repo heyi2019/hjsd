@@ -1,27 +1,9 @@
-:root[data-h5-period] .h5-business .orders-ledger-card.ui-list-card--h5 {
-  --card-heading-min-height: var(--sz-42);
-  --card-body-top: var(--space-1-half);
-
-  & > .ant-card-head { border-bottom-color: color-mix(in srgb, var(--h5-line) 45%, transparent); }
-
-  /* 插画独占右列，长计数在左侧换行。横屏沿用业务台账布局。 */
-  @media (orientation: portrait) {
-    & .ui-stat-row > .ui-stat {
-      & > svg[data-kind] {
-        grid-row: 1 / span 2;
-        width: min(28cqi, var(--sz-42));
-        height: min(28cqi, var(--sz-42));
-      }
-      & > .ui-stat__value { grid-column: 1; }
-    }
-  }
-}
-
 .orders-h5-row {
-  --h5-card-status-width: 4.25em;
+  --h5-card-status-width: 5em;
   padding-block: var(--space-1-half);
 
   & .h5-card-amount + .h5-card-amount { flex-basis: 100%; }
+  & .orders-h5-row__loss .ui-money { color: var(--color-error); }
   & .h5-card-button__secondary { gap: var(--space-1); }
 
   /* 日期比状态标签宽，标签保留自身宽度，三行共用右边缘。 */
@@ -38,15 +20,30 @@
 
 .orders-h5-row__sale-date {
   color: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-primary-text));
-  font: var(--font-caption-2);
+  font: var(--font-caption);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
 
-@media (max-width: 350px) {
-  .orders-ledger-card.ui-list-card--h5 > :is(.ant-card-head, .ant-card-body) {
-    padding-inline: var(--space-2) !important;
+/* 参与方链接在详情按钮外。右栏复用同一行轨道，日期始终对齐参与方首行。 */
+@supports (grid-template-rows: subgrid) {
+  .orders-h5-row:has(.orders-h5-row__customers) {
+    & .orders-h5-row__customers { align-self: baseline; }
+    & .h5-card-button__secondary:has(.orders-h5-row__sale-date) {
+      align-self: stretch;
+      grid-template-rows: subgrid;
+      row-gap: inherit;
+      & .orders-h5-row__secondary-status { align-self: start; }
+      & .orders-h5-row__sale-date {
+        grid-row: -2 / -1;
+        align-self: baseline;
+      }
+    }
   }
+}
+
+@media (max-width: 350px) {
+  .orders-h5-row__sale-date { font: var(--font-caption-2); }
   .orders-h5-list :is(.orders-h5-row, .orders-h5-row__main, .h5-card-meta) {
     column-gap: var(--space-1);
   }

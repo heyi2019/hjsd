@@ -153,7 +153,6 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       previousSearchRef.current = null;
       return loadSequence.invalidate;
     }
-    if (!defaultsReady) return;
     // keep-alive 下审计「处理」列可能二次跳到库存并带新的账号编号关键词，
     // initialKeyword 变化须与 ageGtDays 同等对待：重置筛选+分页后重新加载。
     const reset = !wasActiveRef.current || previousInitialAgeRef.current !== initialAgeGtDays
@@ -169,6 +168,8 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       setPage(1);
       return loadSequence.invalidate;
     }
+    // 列配置只延迟查询。进入页面时立即消费导航参数，避免配置返回后清空用户已输入的账号。
+    if (!defaultsReady) return;
     const { keyword: searchKeyword, ...otherFilters } = filters;
     const filterKey = JSON.stringify(otherFilters);
     const previous = previousSearchRef.current;

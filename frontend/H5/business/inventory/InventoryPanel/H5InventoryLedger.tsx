@@ -36,7 +36,7 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, ren
       list={list} detail={detail} renderDetail={renderDetail} onLeave={onLeaveDetail} />
   );
   return (
-    <Card className="glass ui-list-card--h5 inventory-h5-ledger" title={<h2 className="ui-card-heading">库存中心</h2>}>
+    <Card className="glass ui-list-card--h5 inventory-h5-ledger">
       <ErrorBanner error={list.error} onRetry={() => void list.load()} />
       {toolbar}
       {stats}

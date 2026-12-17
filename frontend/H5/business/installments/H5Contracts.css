@@ -14,22 +14,49 @@
     clip-path: inset(50%);
   }
   & [data-field-key="inst_no"] {
-    color: var(--color-primary-text);
+    color: var(--color-text-secondary);
+    font-size: var(--fs-callout);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    & .ant-space { max-width: 100%; gap: var(--space-half) var(--space-1) !important; }
-    & .ant-space-item { min-width: 0; }
-    & .ant-typography-warning { font: var(--font-caption-2); font-weight: 600; color: var(--warning-ink); }
   }
-  & [data-field-key="party"] { font: var(--font-body-s); }
+  & [data-field-key="party"] {
+    font-size: var(--fs-headline);
+    & a { color: var(--color-primary-text); }
+  }
+  & .h5-card-meta { column-gap: var(--space-3); }
   & .h5-card-meta > div {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 var(--space-1);
-    & dt { font: var(--font-caption); }
+    & dt { font: inherit; }
     & dd { color: var(--color-text-primary); font-size: var(--fs-subheadline); font-weight: 600; }
   }
-  & [data-field-key="overdue_remaining"] :is(dt, dd) { color: var(--color-error); }
+  & .h5-card-meta [data-field-key="overdue_remaining"] :is(dt, dd) { color: var(--color-error); }
+
+  /* 有进度时状态和箭头贴合标题，下面的金额与进度条可以使用整行。 */
+  &:has(.contract-progress):has(.h5-card-button__heading) {
+    padding-block: var(--space-2-half);
+    & .h5-card-button__status, & .h5-card-button__arrow { grid-row: 1; }
+    & .h5-card-button__fields { grid-area: 2 / 1 / -1 / -1; }
+  }
+  & .contract-progress {
+    margin-top: var(--space-1);
+    gap: var(--space-3);
+    font: var(--font-caption);
+    color: var(--color-text-secondary);
+  }
+  & .contract-progress progress {
+    --progress-color: var(--color-info);
+    flex: 1;
+    min-width: 0;
+    height: var(--space-2);
+    background: color-mix(in srgb, var(--color-primary) 4%, var(--h5-line));
+    &[value="100"] { --progress-color: color-mix(in srgb, var(--chart-4) 78%, var(--color-success)); }
+    &::-webkit-progress-bar { background: transparent; }
+    &[value]::-webkit-progress-value { background: var(--progress-color); }
+    &::-moz-progress-bar { background: var(--progress-color); border-radius: inherit; }
+  }
 }
 
 .h5-contract-drawer .installment-detail-stack .h5-record__fields > div:not(.h5-record__actions) {

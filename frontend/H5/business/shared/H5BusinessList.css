@@ -1,0 +1,143 @@
+/* 仅业务中心的一级列表加高山水顶栏，详情沿用原返回栏。 */
+@media (orientation: portrait) {
+  :root[data-h5-period] .main:has(.page-enter .h5-business .ui-list-card--h5) .topbar {
+    min-height: calc(env(safe-area-inset-top) + var(--sz-52));
+    padding-inline: var(--space-4);
+    &::after { height: var(--sz-52); }
+  }
+}
+
+:root[data-h5-period] .page-content:has(.page-enter .h5-business .ui-list-card--h5) {
+  padding-inline: max(var(--space-2), env(safe-area-inset-left)) max(var(--space-2), env(safe-area-inset-right));
+}
+
+:root[data-h5-period] .page-content .h5-business {
+  & > .ui-center-tabs > .ant-tabs-nav {
+    margin-inline: var(--space-1);
+    padding: var(--space-half);
+    background: color-mix(in srgb, var(--color-antd-bg-container) 62%, transparent);
+    box-shadow: none;
+    & .ant-tabs-ink-bar { display: none; }
+    & .ant-tabs-tab {
+      flex: 1 0 0;
+      min-height: var(--sz-40);
+      font-size: var(--fs-callout);
+    }
+    & .ant-tabs-tab-active {
+      background: var(--color-antd-bg-container);
+      box-shadow: var(--h5-panel-shadow);
+    }
+  }
+
+  & .ui-list-card--h5.ant-card {
+    --ledger-pad: var(--space-4);
+    border: 0;
+    @media (max-width: 360px) { --ledger-pad: var(--space-2); }
+    & > .ant-card-body {
+      padding: var(--space-px14) var(--ledger-pad) !important;
+    }
+    & .ui-stat-row {
+      margin: 0;
+      padding-block: var(--space-2) var(--space-4);
+      gap: var(--space-2-half);
+      @media (orientation: landscape) and (max-height: 500px) {
+        padding-block: var(--space-1);
+        gap: var(--space-1);
+      }
+    }
+    & .h5-card-list {
+      margin-inline: calc(-1 * var(--ledger-pad));
+      border-block-start: var(--border-w) solid var(--h5-line);
+      & > :is(.h5-card-row, .h5-card-button) { padding-inline: var(--ledger-pad); }
+    }
+  }
+
+  & .ui-h5-list-query {
+    gap: var(--space-3);
+    --period-preset-width: clamp(var(--sz-40), 18vw, 72px);
+    & .ui-filter-toggle.ant-btn {
+      padding-inline: var(--space-3);
+      &[aria-expanded="false"]:not(:active, :disabled) {
+        background: var(--color-antd-bg-container);
+        border-color: color-mix(in srgb, var(--color-primary) 44%, transparent);
+      }
+    }
+    & .ui-toolbar-presets .ui-period-shortcut {
+      font-size: var(--fs-14);
+      &[aria-pressed="true"] {
+        background: var(--color-antd-bg-container);
+        box-shadow: var(--h5-panel-shadow);
+      }
+    }
+    @media (max-width: 350px) {
+      gap: var(--space-1);
+      & .ui-filter-toggle.ant-btn { padding-inline: var(--space-2); }
+    }
+  }
+
+  /* 复用 SearchInput 的提交、回车和清空行为，放大镜作为输入框左侧按钮。 */
+  & .ui-h5-list-query .ui-filter-search .ant-input-group {
+    display: flex;
+    flex-direction: row-reverse;
+    background: var(--h5-mist);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 var(--border-w) var(--color-border);
+    &:focus-within { box-shadow: inset 0 0 0 var(--border-w) var(--color-primary); }
+    & .ant-input-affix-wrapper, & .ant-input {
+      --focus-glow: none;
+      background: transparent !important;
+      outline: none;
+    }
+    & .ant-input-affix-wrapper, & .ant-input-search-button {
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      padding-inline-start: 0;
+    }
+    & .ant-input-group-addon {
+      flex: none;
+      background: transparent;
+      width: var(--ui-control-height);
+      inset-inline-start: 0;
+    }
+    & .ant-input-search-button {
+      --accent-grad: transparent;
+      --on-accent: var(--ledger-search-ink, var(--color-text-secondary));
+      border-radius: var(--radius-control);
+      font-size: var(--fs-callout);
+      &:is(:hover, :active, :focus-visible) { --on-accent: var(--color-primary); }
+    }
+  }
+}
+
+:root[data-dark-surface="black"] .h5-business {
+  --ledger-search-ink: var(--tech-cyan);
+}
+
+/* 先给金额留足宽度，插画只使用右侧剩余空间。 */
+@media (orientation: portrait) {
+  :root[data-h5-period] .page-content .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat {
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    column-gap: 0;
+    padding-inline: var(--space-3);
+    border: 0;
+    --stat-base-tint: 2%;
+    & > svg[data-kind] {
+      grid-row: 1 / span 2;
+      justify-self: end;
+      width: min(100% - var(--space-1), 30cqi, var(--sz-48));
+      height: auto;
+    }
+    & .ui-stat__label {
+      color: var(--color-text-primary);
+      font-size: clamp(var(--fs-caption-1), 10cqi, var(--fs-14));
+    }
+    & .ui-stat__value {
+      grid-column: 1;
+      font-weight: 700;
+      font-size: var(--fs-title-3);
+    }
+    & .ui-stat__value:has(.ui-money) { margin-inline-end: 0; }
+    @media (max-width: 360px) { padding-inline: var(--space-2); }
+  }
+}

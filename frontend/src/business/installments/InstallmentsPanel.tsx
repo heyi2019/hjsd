@@ -4,6 +4,7 @@ import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
+import { ContractProgress } from "./contracts/ContractProgress";
 import { H5OrderDisclosure } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import { H5Contracts } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -207,15 +208,11 @@ function ContractTable({
   };
   const desktopColumns = [...columns];
   const remaining = columns.findIndex(column => columnKey(column) === "remaining");
-  if (!mobile && ["paid_amount", "receivable"].every(key => columns.some(column => columnKey(column) === key))) {
+  const showProgress = ["paid_amount", "receivable"].every(key =>
+    columns.some(column => !column.hidden && columnKey(column) === key));
+  if (!mobile && showProgress) {
     desktopColumns.splice(remaining < 0 ? columns.length : remaining + 1, 0, {
-      title: "回款进度", key: "progress", render: (_, row) => {
-        const total = Number(row.total_receivable);
-        const paid = Number(row.paid_amount);
-        if (!(total > 0) || !Number.isFinite(paid)) return "—";
-        const percent = Math.min(paid < total ? 99 : 100, Math.max(0, Math.round(paid / total * 100)));
-        return <span className="contract-progress"><progress max={100} value={percent} aria-label="回款进度" />{percent}%</span>;
-      },
+      title: "回款进度", key: "progress", render: (_, row) => <ContractProgress contract={row} />,
     });
   }
   const datePicker = <BusinessPeriodPicker
@@ -250,7 +247,7 @@ function ContractTable({
         },
       ]}
     />;
-  const table = mobile ? <H5Contracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}
+  const table = mobile ? <H5Contracts rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
     page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
     onReload={() => load()}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
@@ -277,7 +274,7 @@ function ContractTable({
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void load()} />
 
-      {mobile ? <ListPanelCard title="分期与回款" showH5Title createAction={overdueAction}
+      {mobile ? <ListPanelCard title="分期与回款" createAction={overdueAction}
         activeFilterCount={Number(Boolean(status))} filterClassName="business-ledger-filters"
         periodControl={datePicker} sortAction={sort}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>

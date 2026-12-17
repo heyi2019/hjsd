@@ -1379,7 +1379,7 @@ test.describe("手机回收分期退款链路", () => {
     await expect(sale).toBeHidden();
     await expect(inventory).toBeHidden();
     await page.goto("/#/business/collections");
-    await page.getByRole("button", { name: installment.inst_no, exact: true }).tap({ position: { x: 16, y: 16 } });
+    await page.getByRole("button", { name: installment.inst_no, exact: true }).tap();
     const drawer = page.getByRole("dialog", { name: "合约详情" });
     const actions = drawer.getByRole("button", { name: "操作", exact: true });
     const menu = page.getByRole("menu");

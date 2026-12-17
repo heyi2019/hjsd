@@ -3,6 +3,7 @@ import type { ColumnsType, ColumnType } from "antd/es/table";
 import { useId, type ReactNode } from "react";
 import type { ContractAction } from "@/business/installments/contracts/ContractRowActions";
 import { ContractNumber } from "@/business/installments/contracts/ContractNumber";
+import { ContractProgress } from "@/business/installments/contracts/ContractProgress";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { generatePath, Link, useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
@@ -19,8 +20,9 @@ import { H5CardButton, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5
 import { H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import "./H5Contracts.css";
 
-export function H5Contracts({ rows, columns, contractActions: getContractActions, error, renderDetails, ...list }: H5CardListProps<Installment> & {
+export function H5Contracts({ rows, columns, showProgress, contractActions: getContractActions, error, renderDetails, ...list }: H5CardListProps<Installment> & {
   columns: ColumnsType<Installment>; contractActions: (row: Installment) => ContractAction[]; error: boolean;
+  showProgress: boolean;
   renderDetails: (row: Installment) => ReactNode;
 }) {
   const { loading, onReload } = list;
@@ -36,7 +38,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   const close = () => navigate(-1);
   const fields = fieldsOf(columns);
   const summary = summaryFields(fields, ["inst_no", "status", "party", "remaining"]);
-  const identity = summaryFields(summary, ["inst_no", "party"]);
+  const identity = summaryFields(summary, ["party", "inst_no"]);
   const showNumber = identity.some(field => columnKey(field) === "inst_no");
   const statuses = summaryFields(summary, ["status"]);
   const amounts = summaryFields(summary, ["remaining"]).map(field => ({
@@ -83,6 +85,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
         status={statuses.length > 0 && <RecordFields fields={statuses} row={row} index={index} />}>
         {amounts.length > 0 ? <RecordFields className="h5-card-meta" row={row} index={index}
           fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount] : amounts} /> : !identity.length && "合约详情"}
+        {showProgress && <ContractProgress contract={row} emptyText={null} />}
       </H5CardButton>}
     </H5CardList>
     <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}

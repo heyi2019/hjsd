@@ -1,3 +1,5 @@
+@import "./shared/H5BusinessList.css";
+
 /* 取消单据的退款信息自带边距，外层与其他业务弹窗保持一致。 */
 :root[data-h5-period] :is(.order-cancellation-modal, .inventory-void-modal).business-registration-modal {
   & .business-registration-section { padding: var(--space-3); }
@@ -47,10 +49,14 @@
 }
 
 .h5-account-card__identity > span {
-  color: var(--color-text-secondary);
-  font-size: var(--fs-14);
+  color: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-primary-text));
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+
+:is(.inventory-h5-row, .orders-h5-row) {
+  & .h5-card-number { color: color-mix(in srgb, var(--color-primary) 65%, var(--color-primary-text)); }
+  & .h5-card-button__arrow { color: var(--color-text-secondary); }
 }
 
 /* 打开业务详情时收起台账页签。 */

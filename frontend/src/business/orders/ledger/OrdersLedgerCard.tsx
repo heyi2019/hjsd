@@ -173,7 +173,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   </>;
 
   if (mobile) return (
-    <ListPanelCard title="订单台账" showH5Title className="orders-ledger-card"
+    <ListPanelCard title="订单台账" className="orders-ledger-card"
       filterClassName="business-ledger-filters" activeFilterCount={activeFilterCount}
       primaryControl={search} filters={<>{shortcuts}{criteria}{operators}{categories}{sort}</>}
       exportAction={exportAction} stats={<>{statusFilter}{stats}</>}>

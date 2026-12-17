@@ -38,6 +38,19 @@ import { useWechatSenderNames } from "./conversations/useWechatSenderNames";
 import "@h5/customers/wechat/H5WechatRecords.css";
 import "./WechatPanel.css";
 
+function ConversationSearch({ mobile, searchRef, reset, onSubmit }: {
+  mobile: boolean; searchRef: React.RefObject<InputRef>; reset: number; onSubmit: (name: string, message: string) => void;
+}) {
+  const [draft, setDraft] = useState({ reset, name: "", message: "" });
+  if (draft.reset !== reset) setDraft({ reset, name: "", message: "" });
+  const submitSearch = () => onSubmit(draft.name, draft.message);
+  return <>
+        <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />
+        <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索聊天内容" value={draft.message} onChange={(event) => setDraft({ ...draft, message: event.target.value })} onPressEnter={submitSearch} placeholder="聊天内容关键词" maxLength={128} />
+        <PermissionButton className="ui-search-submit" permission="wechat.read" type={mobile ? undefined : "primary"} icon={mobile ? undefined : <SearchOutlined aria-hidden />} onClick={submitSearch}>搜索会话</PermissionButton>
+  </>;
+}
+
 type Props = { active?: boolean; initialCustomerId?: number };
 export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const { can } = useSession();
@@ -59,9 +72,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const followupPendingRef = useRef(false);
   const [followupPending, setFollowupPendingState] = useState(false);
   const setFollowupPending = useCallback((value: boolean) => { followupPendingRef.current = value; setFollowupPendingState(value); }, []);
-  const [keywordInput, setKeywordInput] = useState("");
+  const [searchReset, setSearchReset] = useState(0);
   const [keyword, setKeyword] = useState("");
-  const [messageKeywordInput, setMessageKeywordInput] = useState("");
   const [messageKeyword, setMessageKeyword] = useState("");
   const [messagePeriod, setMessagePeriod] = useState<[string, string] | null>(null);
   const filterPanelId = useId();
@@ -225,15 +237,15 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
 
   const clearConversationFilters = () => {
     setPage(1);
-    setKeyword(""); setKeywordInput(""); setMessageKeyword(""); setMessageKeywordInput("");
+    setKeyword(""); setSearchReset(count => count + 1); setMessageKeyword("");
     setKind(undefined); setOwnerId(undefined); setCustomerId(undefined); setLinked(undefined);
     setBusinessType(undefined); setIntention(undefined); setFollowupState(undefined);
     setFollowupStatus(undefined); setMessagePeriod(null);
   };
-  function submitSearch() {
+  function submitSearch(name: string, message: string) {
     setPage(1);
-    setKeyword(keywordInput.trim());
-    setMessageKeyword(messageKeywordInput.trim());
+    setKeyword(name.trim());
+    setMessageKeyword(message.trim());
   }
   const moreFilterCount = [kind, ownerId, customerId, linked, businessType, followupState, followupStatus, messagePeriod].filter((value) => value !== undefined && value !== null).length;
 
@@ -255,11 +267,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     {followupStatusError && <ErrorBanner error={{ message: `跟进状态加载失败：${followupStatusError}` }} retryPermission="wechat.read" retryText="重新加载状态" onRetry={() => void loadFollowupStatuses()} />}
     <div className="wechat-directory-title"><CompactPanelHeading>已同步会话</CompactPanelHeading><span>共 {total} 个</span></div>
     <GroupedToolbar mobile={mobile} mobileClassName="h5-toolbar-searches" className="wechat-search"
-      criteria={<>
-        <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />
-        <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索聊天内容" value={messageKeywordInput} onChange={(event) => setMessageKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="聊天内容关键词" maxLength={128} />
-        <PermissionButton className="ui-search-submit" permission="wechat.read" type={mobile ? undefined : "primary"} icon={mobile ? undefined : <SearchOutlined aria-hidden />} onClick={submitSearch}>搜索会话</PermissionButton>
-      </>}
+      criteria={<ConversationSearch mobile={mobile} searchRef={searchRef} reset={searchReset} onSubmit={submitSearch} />}
       tools={<>
         <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
         {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId}

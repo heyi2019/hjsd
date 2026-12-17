@@ -136,3 +136,20 @@ it("任务无进展时停止恢复并显示错误", async () => {
   expect(await screen.findByText(/任务未取得进展/)).toBeInTheDocument();
   expect(wechatApi.batchProcess).toHaveBeenCalledTimes(1);
 });
+
+it("增量任务逐条更新，完成后只补读一次完整快照", async () => {
+  vi.clearAllMocks();
+  const first = { conversation_id: 1, status: "RUNNING", processed: 0, total: 2, cursor: 0, max_message_id: 2 };
+  const task = { id: 88, status: "RUNNING", items: [first] };
+  const done = { ...first, status: "COMPLETE", processed: 2, cursor: 2 };
+  vi.mocked(wechatApi.batchList).mockResolvedValue({ items: [task] });
+  vi.mocked(wechatApi.batchProcess).mockReset()
+    .mockResolvedValueOnce({ id: 88, status: "RUNNING", item: { ...first, processed: 1, cursor: 1 } })
+    .mockResolvedValueOnce({ id: 88, status: "COMPLETE", item: done });
+  vi.mocked(wechatApi.batchGet).mockResolvedValue({ ...task, status: "COMPLETE", items: [done] });
+  renderLight(<WechatBatchAnalysis conversationIds={[]} enabled />, { user: "admin" });
+  fireEvent.click(await screen.findByRole("button", { name: "继续处理" }));
+  expect(await screen.findByText(/任务 88：已完成/)).toBeInTheDocument();
+  expect(wechatApi.batchProcess).toHaveBeenCalledTimes(2);
+  expect(wechatApi.batchGet).toHaveBeenCalledTimes(1);
+});

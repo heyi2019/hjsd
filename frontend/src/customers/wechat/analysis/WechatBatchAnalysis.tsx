@@ -47,18 +47,55 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   const notifyTerminal = (task: WechatBatch) => { if (task.status === "COMPLETE" || task.status === "PARTIAL") onComplete?.(); };
   const process = async (initial: WechatBatch, retry: boolean, token: number) => {
     let task = initial;
-    let previous: string | undefined;
-    while (session.isCurrent(token) && (task.status === "RUNNING" || (retry && task.status === "PARTIAL" && task.items.some((item) => item.status === "FAILED")))) {
-      previous ??= JSON.stringify(task);
+    const indexes = new Map(task.items.map((item, i) => [item.conversation_id, i]));
+    const shouldContinue = () => task.status === "RUNNING"
+      || (retry && task.status === "PARTIAL" && task.items.some(item => item.status === "FAILED"));
+
+    while (session.isCurrent(token) && shouldContinue()) {
+      const previous = task;
       try {
-        task = await wechatApi.batchProcess(task.id, retry);
+        const response = await wechatApi.batchProcess(task.id, retry);
         if (!session.isCurrent(token)) return;
-        update(task);
+        if (response?.id === task.id && "items" in response && Array.isArray(response.items)) {
+          // 旧版接口仍可能返回完整任务。
+          task = response;
+        } else if (response?.id === task.id && "item" in response) {
+          const item = response.item;
+          const index = item && indexes.get(item.conversation_id);
+          if (item && index !== undefined && index !== null) {
+            const items = [...task.items];
+            items[index] = item;
+            task = { ...task, status: response.status, items };
+            const unchanged = previous.status === task.status && JSON.stringify(previous.items[index]) === JSON.stringify(item);
+            if (!unchanged && shouldContinue() && task.status === "RUNNING") {
+              update(task);
+              continue;
+            }
+            // 终态、继续重试部分失败项、或进度未变时，用完整快照确认。
+          }
+          task = await wechatApi.batchGet(previous.id);
+          if (!session.isCurrent(token)) return;
+        } else {
+          task = await wechatApi.batchGet(previous.id);
+          if (!session.isCurrent(token)) return;
+        }
+        if (task?.id !== previous.id || !Array.isArray(task.items)) throw new Error("任务状态不完整，请刷新后重试");
+      } catch (err) {
+        if (session.isCurrent(token)) {
+          try {
+            const latest = await wechatApi.batchGet(previous.id);
+            if (session.isCurrent(token) && latest?.id === previous.id && Array.isArray(latest.items)) {
+              update(latest);
+              notifyTerminal(latest);
+            }
+          } catch { /* 原始错误仍需展示 */ }
+        }
+        throw err;
       }
-      catch (err) { if (session.isCurrent(token)) { try { const latest = await wechatApi.batchGet(task.id); if (session.isCurrent(token)) { update(latest); notifyTerminal(latest); } } catch { /* 原始错误仍需展示 */ } } throw err; }
-      const next = JSON.stringify(task);
-      if (next === previous) throw new Error("任务未取得进展，请刷新后重试");
-      previous = next;
+      update(task);
+      indexes.clear();
+      task.items.forEach((item, i) => indexes.set(item.conversation_id, i));
+      if (JSON.stringify(task) === JSON.stringify(previous)) throw new Error("任务未取得进展，请刷新后重试");
     }
     if (session.isCurrent(token)) notifyTerminal(task);
   };

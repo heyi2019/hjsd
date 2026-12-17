@@ -183,3 +183,21 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.getByText("新详情")).toBeInTheDocument();
   });
 });
+
+it("库存保留展开详情并回收早期收起记录和加载标记", async () => {
+  function Probe() {
+    const cache = useExecutionCache({ setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn() });
+    return <><button onClick={() => cache.expandTo(["1:1"])}>保持第一单展开</button>
+      <button onClick={() => void Promise.all(Array.from({ length: 40 }, (_, i) => cache.loadOrderExecution(i + 1, i + 1)))}>读取详情</button>
+      <span>{Object.keys(cache.orderExecutionDetails).length} 份订单详情</span>
+      <span>{cache.orderExecutionDetails[1] ? "第一单保留" : "第一单缺失"}</span>
+      <span>{Object.keys(cache.orderExecutionLoading).length} 条加载标记</span></>;
+  }
+  vi.mocked(ordersApi.executionDetail).mockImplementation(async id => ({ account: { id }, orders: [], image_previews: true } as never));
+  renderLight(<Probe />);
+  await ui.click(screen.getByText("保持第一单展开"));
+  await ui.click(screen.getByText("读取详情"));
+  expect(await screen.findByText("32 份订单详情")).toBeInTheDocument();
+  expect(screen.getByText("第一单保留")).toBeInTheDocument();
+  expect(screen.getByText("0 条加载标记")).toBeInTheDocument();
+});

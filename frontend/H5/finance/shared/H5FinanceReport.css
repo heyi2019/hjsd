@@ -36,6 +36,47 @@
   & > .ant-card-body > :is(.h5-finance-list, .h5-account-check) { padding-block: 0 var(--space-2); }
 }
 
+/* 账户自动核对与资金对账各自成卡。 */
+:root[data-h5-period] .page-content .h5-finance .ant-card.ui-list-card--h5:is(
+  .account-check-panel, .reconciliation-panel
+) {
+  --report-pad: clamp(var(--space-2), 4vw, 15px);
+  --report-line: var(--border-w) solid color-mix(in srgb, var(--funds-ink) 10%, transparent);
+  background: var(--color-antd-bg-container) !important;
+  border-radius: var(--radius-15);
+  box-shadow: var(--h5-panel-shadow);
+  color: var(--funds-ink);
+  & > .ant-card-body {
+    gap: 0;
+    padding: 0 var(--report-pad) var(--space-1) !important;
+    & > :is(.h5-finance-list, .h5-account-check) {
+      padding: 0;
+      background: transparent;
+      box-shadow: none;
+      border-radius: 0;
+    }
+    & > .ant-alert { margin-block: var(--space-2); }
+  }
+  &.account-check-panel + .reconciliation-panel { margin-top: var(--space-2-half); }
+  & .h5-finance-heading {
+    min-height: var(--sz-48);
+    font: var(--font-caption);
+    color: var(--funds-muted);
+    & h2 { color: var(--funds-ink); font-size: var(--fs-headline); font-weight: 700; }
+  }
+  /* 让整张列表借用卡片的右留白。展开按钮仍有完整热区，聚焦时不横滚表格。 */
+  & .h5-finance-list > .ui-datatable:has(.h5-record__toggle) {
+    --arrow-inset: min(var(--space-3), var(--report-pad));
+    max-width: none;
+    margin-inline-end: calc(-1 * var(--arrow-inset));
+    & .h5-record__toggle { color: var(--h5-disclosure-arrow, var(--funds-muted)); }
+    & .h5-record__summary > [data-field-key="status"] .ui-status-tag { margin-inline-end: 0; }
+    & :is(.h5-detail-panel, .ant-pagination) { margin-inline-end: var(--arrow-inset); }
+  }
+  & .h5-reconciliation-list .h5-record { column-gap: var(--space-2); }
+  & .h5-record__summary { color: var(--funds-ink); }
+}
+
 .h5-finance-heading {
   display: flex;
   align-items: center;

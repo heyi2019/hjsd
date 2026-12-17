@@ -54,7 +54,7 @@ describe("FinancePage：资金对账", () => {
     const row = within(record);
     expect(record).toHaveTextContent("经营主池（原账户）");
     expect(record).toHaveTextContent("已校准");
-    expect(record).toHaveTextContent("差异¥-10.00");
+    expect(record).toHaveTextContent("差异-¥10.00");
     expect(row.queryByRole("button", { name: "更正余额" })).toBeNull();
     await ui.click(row.getByRole("button", { name: "展开详情" }));
     expect(record).toHaveTextContent("账面余额990.00");

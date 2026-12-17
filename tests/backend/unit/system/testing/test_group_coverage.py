@@ -415,6 +415,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
        "tests/e2e/system/navigation-leaves.spec.ts") for path in (
         "frontend/H5/finance/cashflow/H5Cashflow.tsx", "frontend/H5/finance/cashflow/H5Cashflow.css",
         "frontend/H5/finance/shared/H5FinanceReport.tsx", "frontend/H5/finance/shared/H5FinanceReport.css",
+        "frontend/H5/finance/shared/H5FundsShell.css",
     )),
     *((path, "false", "selected",
        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"

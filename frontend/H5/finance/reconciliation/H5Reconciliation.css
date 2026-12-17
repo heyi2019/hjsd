@@ -1,14 +1,87 @@
-.h5-finance .h5-reconciliation-list {
-  /* 差异留在第二行。窄屏允许日期多占 8px，长金额仍可使用整行。 */
+/* 自动核对和对账记录同屏展示，收紧文字与箭头，保留原触控区域。 */
+:root[data-h5-period] .page-content .h5-finance .ant-card.ui-list-card--h5 :is(.h5-account-check, .h5-reconciliation-list) {
+  & .h5-finance-heading {
+    font-size: var(--fs-caption-1);
+    & h2 { font-size: var(--fs-callout); font-weight: 600; }
+    & button { font-size: var(--fs-footnote); }
+  }
+  & :is(.h5-check-summary, .h5-record__summary) .ui-status-tag {
+    min-height: 22px;
+    font-size: var(--fs-caption-1);
+    font-weight: 500;
+    line-height: var(--sz-20);
+  }
+  & :is(.h5-record__toggle, .ant-collapse-expand-icon) {
+    color: var(--h5-disclosure-arrow, color-mix(in srgb, var(--funds-muted) 76%, var(--color-antd-bg-container)));
+    &::after { width: 7px; height: 7px; border-width: 0 1.5px 1.5px 0; }
+  }
+}
+
+:root[data-h5-period] .h5-finance .h5-reconciliation-list {
+  & .h5-finance-heading {
+    border-bottom: 0;
+    padding-block: var(--space-2-half) var(--space-px9);
+    & > .ant-btn { padding-inline: var(--space-2-half); gap: var(--space-1); }
+  }
+  & .h5-reconciliation-open {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+    min-height: var(--ui-control-height);
+    margin-bottom: var(--space-1);
+    padding: var(--space-1) var(--space-2-half);
+    background: color-mix(in srgb, var(--chart-amber) 11%, var(--color-antd-bg-container));
+    border-radius: var(--radius-sm);
+    color: var(--warning-ink);
+    font: 400 var(--fs-caption-1)/1.5 var(--font-sans);
+    & > span {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 var(--space-1);
+      min-width: 0;
+    }
+    & .anticon { color: var(--chart-amber); font-size: var(--fs-subheadline); margin-inline-end: var(--space-half); }
+    & .ui-money { font-size: var(--fs-callout); font-weight: 600; color: inherit; white-space: normal; overflow-wrap: anywhere; }
+  }
+  & .ui-datatable--records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record) {
+    padding-block: var(--space-px5) !important;
+  }
+  /* 账户与状态在第一行，差异随金额整体换行。只排列列表配置保留的字段。 */
   & .h5-record > .h5-record__summary:first-child {
-    & > [data-field-key="difference"] { min-width: calc(50% - var(--space-3)); }
+    /* WebKit 切换横竖屏后需要按换行后的摘要高度重新排布。 */
+    height: max-content;
+    min-height: 47px;
+    row-gap: 3px;
+    & > [data-field-key="pool"] {
+      flex-basis: calc(100% - 72px);
+      & dd { font: 500 var(--fs-14)/1.57 var(--font-sans); text-wrap: balance; }
+    }
+    & > [data-field-key="status"] .ui-status-tag { width: 60px; }
     &:not(:has(> [data-field-key="pool"])) > [data-field-key="status"],
     &:not(:has(> [data-field-key="status"])) > [data-field-key="pool"] { flex-basis: 100%; }
-  }
-  & .h5-record > .h5-record__summary:first-child > [data-field-key="reconciled_on"] {
-    flex-grow: 0;
-    & dt { font: var(--font-caption); }
-    & dd { white-space: nowrap; }
+    & > [data-field-key="reconciled_on"] {
+      flex: 0 0 auto;
+      min-width: 0;
+      & dt { position: absolute; clip-path: inset(50%); }
+      & dd { font: 400 var(--fs-caption-1)/1.5 var(--font-sans); white-space: nowrap; color: var(--funds-muted); }
+    }
+    & > [data-field-key="difference"] {
+      order: 1;
+      min-width: 0;
+      justify-content: flex-end;
+      color: var(--funds-muted);
+      & dt { color: inherit; font-size: var(--fs-caption-1); }
+      & .h5-difference { font: 500 var(--fs-14)/1.3 var(--font-sans); }
+      & .ui-money { font: inherit; color: inherit; }
+    }
+    &:has([data-field-key="status"] .ant-tag-warning) .h5-difference {
+      font-size: var(--fs-callout);
+      font-weight: 600;
+      color: var(--color-warning);
+    }
   }
   & .h5-reconciliation-history {
     font-variant-numeric: tabular-nums;
@@ -40,6 +113,7 @@
 }
 
 .h5-finance .h5-account-check {
+  container-type: inline-size;
   & .h5-finance-heading {
     gap: var(--space-1);
     border: 0;
@@ -50,41 +124,72 @@
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-1);
-    padding-block-end: var(--space-2);
-    border-bottom: var(--report-line);
-    font: var(--font-caption);
-    color: var(--color-text-secondary);
+    padding-block-end: var(--space-1-half);
+    font: 400 var(--fs-caption-1)/1.5 var(--font-sans);
+    color: var(--funds-muted);
     font-variant-numeric: tabular-nums;
+    & .anticon { margin-inline-end: var(--space-1-half); }
   }
   & .ant-collapse-item + .ant-collapse-item { border-top: var(--report-line); }
-  & .h5-record-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header { padding-inline: 0; }
-  & .h5-check-summary {
+  & .h5-record-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header {
+    padding: 0;
+    gap: var(--space-2);
+    & .ant-collapse-expand-icon { flex-basis: var(--space-4); }
+  }
+  /* 整组共用流水列宽，余额按实际数字占宽，剩余空间留给账户名。 */
+  &:has(.h5-check-summary[data-many]) { --check-count-width: 56px; }
+  & .h5-check-columns, & .h5-check-summary {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-half) var(--space-2);
+    grid-template-columns: minmax(0, 1fr) max-content minmax(var(--check-count-width, 36px), max-content) 60px;
+    gap: var(--space-half) clamp(var(--space-1), 15cqi - 42px, var(--space-2-half));
     align-items: center;
     overflow-wrap: anywhere;
-    & strong { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
-    & .ui-status-tag { place-self: start end; width: calc(4em + var(--space-4)); margin: 0; }
+    & .h5-check-balance { text-align: end; }
+    & :is(.h5-check-count, .h5-check-result) { text-align: center; }
   }
-  & .h5-check-amounts {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-half) var(--space-2);
-    & > span {
-      display: flex;
-      max-width: 100%;
-      min-width: calc(4em + var(--space-4));
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 0 var(--space-1);
-      color: var(--color-text-secondary);
-      font: var(--font-caption);
-      font-variant-numeric: tabular-nums;
+  & .h5-check-columns {
+    margin-inline: calc(-1 * var(--space-1-half));
+    padding: var(--space-px5) calc(var(--sz-24) + var(--space-1-half)) var(--space-px5) var(--space-1-half);
+    background: var(--h5-mist);
+    border-radius: var(--radius-xs);
+    color: var(--funds-muted);
+    font: var(--font-caption-2);
+  }
+  & .h5-check-summary {
+    font: 450 var(--fs-14)/1.45 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--funds-ink);
+    & strong { font-weight: 400; text-wrap: balance; }
+    & .h5-check-label { font: var(--font-caption); margin-inline-end: var(--space-1); color: var(--funds-muted); }
+    & .h5-check-count { color: var(--funds-muted); font: 400 var(--fs-caption-1)/1.5 var(--font-sans); white-space: nowrap; }
+    & .ui-money { color: inherit; font-weight: 500; white-space: normal; }
+    & .ui-status-tag { width: 100%; margin: 0; padding-inline: var(--space-1); }
+  }
+  /* 长余额单独占一行，避免尾数被流水与状态挤断。 */
+  @container (width >= 298px) {
+    & .h5-check-count .h5-check-label, & .h5-check-summary:not([data-long]) .h5-check-label {
+      position: absolute;
+      clip-path: inset(50%);
     }
-    & .ui-money, & b { color: var(--color-text-primary); font-size: var(--fs-subheadline); font-weight: 600; white-space: normal; }
+    & .h5-check-summary[data-long] {
+      padding-block: var(--space-1);
+      & strong { grid-column: 1 / 3; }
+      & .h5-check-balance { grid-column: 1 / -1; }
+      & .h5-check-count { grid-area: 1 / 3; }
+      & .ui-status-tag { grid-area: 1 / 4; }
+    }
+  }
+  @container (width < 298px) {
+    & .h5-check-columns { display: none; }
+    & .h5-check-summary {
+      padding-block: var(--space-1-half);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      & strong { order: -2; flex: 1 1 calc(100% - 60px - var(--space-1)); min-width: 0; }
+      & .ui-status-tag { order: -1; width: 60px; }
+      & .h5-check-balance { text-align: start; flex: 0 0 max-content; max-width: 100%; }
+    }
   }
   & .ant-collapse-content .ant-collapse-content-box { margin-inline: 0; }
   & .h5-check-values {

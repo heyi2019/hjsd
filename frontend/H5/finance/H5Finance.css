@@ -1,3 +1,5 @@
+@import "./shared/H5FundsShell.css";
+
 /* 双列和不支持 subgrid 的窄窗，给六字账户标签及必填标志留足宽度。 */
 .h5-action-card.funds-action-modal .business-registration-group__fields > .ant-form-item > .ant-form-item-row {
   --h5-label-width: 92px;

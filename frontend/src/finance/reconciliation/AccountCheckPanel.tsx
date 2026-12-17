@@ -1,5 +1,5 @@
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
-import { H5AccountSummary } from "@h5/finance/reconciliation/H5Reconciliation";
+import { H5AccountHeading, H5AccountSummary } from "@h5/finance/reconciliation/H5Reconciliation";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReloadOutlined } from "@ant-design/icons";
 import { Descriptions, Empty, Flex, Skeleton } from "antd";
@@ -52,10 +52,7 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
     <ErrorBanner error={error} />
     {loading && <Skeleton active title={false} paragraph={{ rows: mobile ? 2 : 3 }} />}
     {active && data && <Flex vertical gap={0}>
-      {mobile && <div className="h5-check-period">
-        <span>{period}</span>
-        {data.items.length > 0 && <span>共 {data.items.length} 个账户</span>}
-      </div>}
+      {mobile && period && <H5AccountHeading period={period} count={data.items.length} />}
       {data.items.length === 0 ? (mobile ? "暂无可见账户" : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可见账户" />) : <>
         {!mobile && <div className="account-check__columns" aria-hidden="true">
           <span>资金账户</span><span>系统余额（元）</span><span>核对状态</span><span>流水笔数</span>

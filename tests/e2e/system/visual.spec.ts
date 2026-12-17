@@ -2339,7 +2339,7 @@ test.describe("UI visual baseline", () => {
       await page.route(/\/api\/finance\/overview(?:\?|$)/, route => route.fulfill({ json: {
         available: "100.00", deposit_held: "0.00", in_transit_cost: "0.00", total_funds: "100.00",
         installment_occupied: "0.00", inventory_occupied: "0.00", deposit_overlap: "0.00",
-        open_count: 1, open_difference: "20.00", period: { ...dates, ...amounts, net: "0.00" },
+        open_count: 2, open_difference: "35.00", period: { ...dates, ...amounts, net: "0.00" },
         items: [{ ...pool, pool_code: "ZJ01", pool_type: "BANK", status: "ACTIVE", is_default: true, note: null,
           income: "120.00", expense: "20.00", transfer_in: "0.00", transfer_out: "20.00",
           cash_balance: "100.00", available: "100.00", deposit_held: "0.00" }],
@@ -2347,13 +2347,21 @@ test.describe("UI visual baseline", () => {
       // 即使账内差额为零，存在异常划转仍要提示核查。
       await page.route(/\/api\/reconciliations\/internal-check(?:\?|$)/, route => route.fulfill({ json: {
         ...dates,
-        items: [{ ...pool, ...amounts, calculated_balance: "100.00", system_balance: "100.00", difference: "0.00",
-          flow_count: 1, matched: false, invalid_transfer_flows: ["ZC00041"] }],
+        items: [
+          { ...pool, ...amounts, calculated_balance: "100.00", system_balance: "100.00", difference: "0.00",
+            flow_count: 1, matched: false, invalid_transfer_flows: ["ZC00041"] },
+          { ...amounts, pool_id: 2, pool_name: "投资款荷包", opening: "123476.78",
+            calculated_balance: "123456.78", system_balance: "123456.78", difference: "0.00",
+            flow_count: 380, matched: true, invalid_transfer_flows: [] },
+          { ...amounts, pool_id: 3, pool_name: "业务周转账户", opening: "1234567890123476.78",
+            calculated_balance: "1234567890123456.78", system_balance: "1234567890123456.78", difference: "0.00",
+            flow_count: 15431, matched: true, invalid_transfer_flows: [] },
+        ],
       } }));
       await page.route(/\/api\/reconciliations\/page(?:\?|$)/, (route) => route.fulfill({ json: {
         total: 4, limit: 10, offset: 0, items: [
           { id: 1, pool_id: 1, reconciled_on: "2026-12-04", system_balance: "100.00", statement_balance: "80.00",
-            difference: "-20.00", status: "OPEN", account_label: "原账户", operator: "小林",
+            difference: "-20.00", status: "OPEN", account_label: "原账户名称含长文本", operator: "小林",
             operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-12-04T09:30:00" }] },
           { id: 2, pool_id: 1, reconciled_on: "2026-12-03", system_balance: "80.00", statement_balance: "90.00", difference: "10.00", status: "RESOLVED" },
           { id: 3, pool_id: 1, reconciled_on: "2026-12-02", system_balance: "80.00", statement_balance: "80.00",
@@ -2375,19 +2383,30 @@ test.describe("UI visual baseline", () => {
       await expect(check.getByText(/ZC00041/)).toBeHidden();
       const list = panel.locator(".h5-reconciliation-list");
       await expect(list.locator(".h5-finance-heading")).toContainText(/4\s*笔/);
+      // 累计未核销来自资金总览，不能用本页一笔差额代替。
+      await expect(list).toContainText(/未核销\s*2\s*笔.*逐笔绝对值合计\s*¥35\.00/);
       const records = list.locator(".h5-record");
       const open = records.filter({ hasText: "2026-12-04" });
       const summary = records.locator(".h5-record__summary");
       await expect(summary.locator('[data-field-key="status"] dd')).toHaveText(["未核销", "已核销", "已对平", "已校准"]);
-      await expect(summary.locator('[data-field-key="difference"] dd')).toHaveText(["¥-20.00", "¥10.00", "¥0.00", "¥5.00"]);
+      await expect(summary.locator('[data-field-key="difference"] dd')).toHaveText(["-¥20.00", "¥10.00", "¥0.00", "¥5.00"]);
       await expect(open.locator('[data-field-key="pool"] dd')).toContainText(/运营账户.*原账户/);
       const actions = list.getByRole("button", { name: /^(转为校准|核\s*销|更正余额)$/ });
-      for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 844, height: 390 }]) {
+      for (const viewport of [{ width: 320, height: 640 }, { width: 360, height: 780 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await expect(actions).toHaveCount(0);
+        await expect.poll(() => check.locator(".h5-check-summary").evaluateAll(rows => rows.length === 3 && rows.every(row => {
+          const balance = row.querySelector(".ui-money")!;
+          const count = row.querySelector(".h5-check-count")!;
+          return balance.getClientRects().length === 1 && count.getBoundingClientRect().height <= parseFloat(getComputedStyle(count).lineHeight) + 2
+            && row.scrollWidth <= row.clientWidth + 1;
+        })), { message: "余额小数位与流水笔数单位不折行，长金额不溢出" }).toBe(true);
         await expect.poll(() => records.evaluateAll(rows => {
           const tags = rows.map(row => row.querySelector(".ui-status-tag")!.getBoundingClientRect());
           return tags.length === 4 && rows.every((row, i) => {
+            const bounds = row.getBoundingClientRect();
+            const summary = row.querySelector(".h5-record__summary")!.getBoundingClientRect();
+            if (summary.top < bounds.top - 1 || summary.bottom > bounds.bottom + 1) return false;
             const arrow = row.querySelector(".h5-record__toggle")!.getBoundingClientRect();
             const amount = row.querySelector('[data-field-key="difference"]')!;
             const text = document.createRange();
@@ -2405,6 +2424,10 @@ test.describe("UI visual baseline", () => {
         await toggle.tap();
         const details = open.locator(".h5-detail-panel");
         await expect(details.locator('[data-field-key="system_balance"]')).toContainText("100.00");
+        await expect.poll(() => open.evaluate(row => {
+          const table = row.closest(".ant-table-content")!;
+          return table.scrollLeft === 0 && table.scrollWidth <= table.clientWidth + 1;
+        }), { message: "展开时保留账户名和日期，不横滚到操作列" }).toBe(true);
         await expect(details.locator('[data-field-key="statement_balance"]')).toContainText("80.00");
         await expect(details.locator('[data-field-key="operator"]')).toContainText("小林");
         await expect(details.getByRole("table", { name: "动作明细" })).toContainText("创建");

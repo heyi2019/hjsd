@@ -1,7 +1,8 @@
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FinanceList, h5FinancePagination, h5FinanceRecordLayout } from "@h5/finance/shared/H5FinanceReport";
-import { H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
+import { H5OpenReconciliations, H5ReconciliationDifference, H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
+import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { PlusOutlined } from "@ant-design/icons";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -32,7 +33,7 @@ function reconciliationStatus(row: Reconciliation) {
   };
 }
 
-export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pick<FinancePageController, "load" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
+export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pick<FinancePageController, "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
   const [conversion, setConversion] = useState<Reconciliation | null>(null);
   const [correction, setCorrection] = useState<Reconciliation | null>(null);
@@ -53,7 +54,10 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
     { title: mobile ? "日期" : "对账日期", dataIndex: "reconciled_on" },
     { title: "系统余额", key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
     { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <CalibrationHistory row={row} /> },
-    { title: "差异", key: "difference", align: "right", render: (_v, row) => <MoneyText value={row.effective_difference ?? row.difference} yuan={mobile} /> },
+    { title: "差异", key: "difference", align: "right", render: (_v, row) => {
+      const value = row.effective_difference ?? row.difference;
+      return mobile ? <H5ReconciliationDifference value={value} /> : <MoneyText value={value} />;
+    } },
     { title: "状态", dataIndex: "status", render: (_v, row) => {
       const { label, color } = reconciliationStatus(row);
       return <StatusTag status={row.status} color={mobile ? color : undefined} label={label} />;
@@ -94,6 +98,7 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
     },
   ];
   const columns = arrangeReconciliationColumns(reconciliationColumns).filter(column => column.key !== "actions" || can("deposit.post"));
+  const visible = mobile && visibleFieldKeys(columns);
   const { page, pageSize, total } = ctrl.reconciliationsPaging;
   const create = <PermissionButton permission="deposit.post" type="primary" icon={mobile ? <PlusOutlined aria-hidden /> : undefined}
     disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>;
@@ -121,6 +126,7 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       {mobile ? <H5FinanceList className="h5-reconciliation-list" title="资金对账" unit="笔"
         count={reconciliationUnavailable ? null : total} extra={create}>
+        {visible && visible.has("difference") && visible.has("status") && <H5OpenReconciliations overview={ctrl.overview} />}
         {table}
       </H5FinanceList> : table}
     </ListPanelCard>

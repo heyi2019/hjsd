@@ -1,0 +1,112 @@
+/* 缓存页仍在 DOM 内，通栏只随当前打开的资金页签生效。 */
+:root[data-h5-period] .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active .reconciliation-panel) {
+  --funds-blue: var(--color-primary);
+  --funds-ink: var(--color-text-primary);
+  --funds-muted: var(--color-text-secondary);
+
+  & .topbar.view-head {
+    min-height: calc(env(safe-area-inset-top) + clamp(52px, 10dvh, 88px));
+    padding-block: calc(env(safe-area-inset-top) + var(--space-2)) var(--space-2);
+    background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--day-scene-ambient) 32%, transparent), transparent 76%),
+      var(--day-scene-surface);
+    &::after {
+      /* 沿用系统时段图片，保留右侧的小舟，商标背后淡出。 */
+      background-image: linear-gradient(var(--day-scene-shade), var(--day-scene-shade)), var(--day-scene-image);
+      --funds-scene-mask: linear-gradient(to left, black 160px, transparent 320px);
+      @media (orientation: portrait) {
+        background-size: auto, min(87%, 480px) auto;
+        background-position: center, right 61%;
+        --funds-scene-mask: linear-gradient(to right, transparent max(13%, 100% - 480px), black 57%);
+      }
+      mask-image: var(--funds-scene-mask),
+        radial-gradient(ellipse 30% 60% at 92% 8%, rgb(0 0 0 / 14%) 40%, black);
+      mask-composite: intersect;
+    }
+    & .h5-finance-title {
+      padding-inline-start: 0;
+      font-size: var(--fs-title-3);
+      font-weight: 630;
+      letter-spacing: .02em;
+      color: var(--funds-ink);
+    }
+    & .topbar__title { align-self: start; }
+    & .topbar__brand {
+      color: var(--funds-ink);
+      font-weight: 650;
+    }
+    & .topbar__brand .app-brand__mark { color: inherit; }
+  }
+
+  & .page-content {
+    padding-top: 0;
+    padding-inline: max(var(--space-2), env(safe-area-inset-left)) max(var(--space-2), env(safe-area-inset-right));
+    padding-bottom: calc(var(--space-2) + var(--h5-nav-height) + var(--border-w) + env(safe-area-inset-bottom));
+  }
+  & .h5-finance > .ui-center-tabs > .ant-tabs-nav {
+    margin-inline: var(--space-negative-2);
+    background: var(--color-antd-bg-container);
+    &:not(:has(.ant-tabs-tab:nth-child(6))) { padding-inline: var(--space-2); }
+    & .ant-tabs-tab {
+      min-height: var(--sz-42);
+      font-size: var(--fs-14);
+      font-weight: 450;
+    }
+    & .ant-tabs-tab:not(.ant-tabs-tab-disabled) { color: var(--funds-ink); }
+    & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn {
+      color: var(--funds-blue);
+      font-weight: 600;
+    }
+    & .ant-tabs-tab-active::after {
+      width: var(--space-px36);
+      background: var(--funds-blue);
+      border-radius: 0;
+    }
+  }
+
+  & .sidebar.glass { background: color-mix(in srgb, var(--color-antd-bg-container) 96%, var(--glass)); }
+  & .sidebar .nav-item:not(.nav-item--active) { color: var(--funds-ink); }
+  & .sidebar .nav-item--active {
+    color: var(--funds-blue);
+    &::before { opacity: 0; }
+  }
+  & .sidebar [data-nav-key="me"] .nav-item__icon g {
+    stroke: currentColor;
+    fill: none;
+  }
+}
+
+:root[data-h5-period]:not([data-theme="dark"]) .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active .reconciliation-panel) {
+  --funds-blue: color-mix(in srgb, var(--color-primary) 60%, blue);
+  --funds-ink: color-mix(in srgb, var(--h5-brand-ink) 52%, color-mix(in srgb, midnightblue 32%, black));
+  --funds-muted: color-mix(in srgb, var(--funds-ink) 68%, var(--color-antd-bg-container));
+  --h5-page-background: var(--h5-mist);
+}
+
+/* AppShell 仅在配置了自选图时写入行内 --day-scene-image。飞鸟、雾色只叠加在默认日景。 */
+:root:is([data-h5-period="morning"], [data-h5-period="noon"]):not([data-theme="dark"], [style*="--day-scene-image"]) .app-shell:has(.page-enter .h5-finance .ant-tabs-tabpane-active .reconciliation-panel) .topbar.view-head {
+  &::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    top: calc(30% + env(safe-area-inset-top) * .7);
+    right: min(34%, 155px);
+    width: min(8.3%, 35px);
+    aspect-ratio: 70 / 44;
+    background: var(--funds-ink);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 44'%3E%3Cpath id='bird' d='M0 6L10 8L4 0Q14 2 15 6Q17 4 19 6L21 6L17 9Q18 13 9 19L12 12L10 10L0 13L6 9Z'/%3E%3Cuse href='%23bird' transform='translate(54 31) scale(.65)'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  &::after {
+    --funds-fog: color-mix(in srgb, var(--day-scene-surface) 54%, transparent);
+    --funds-scene-mask: linear-gradient(to right, transparent max(15%, 100% - 390px), black max(57%, 100% - 200px));
+    background-image:
+      linear-gradient(var(--funds-fog) 10%, transparent 59%, var(--funds-fog) 71%, transparent 78%, var(--funds-fog)),
+      linear-gradient(color-mix(in srgb, var(--chart-2) 52%, var(--h5-sky)) 60%, var(--h5-brand-ink) 81%, var(--glow-brand-a)),
+      var(--day-scene-image);
+    background-blend-mode: normal, color, normal;
+    background-repeat: no-repeat;
+    background-position: center, center, right 56%;
+    background-size: auto, auto, min(85%, 390px) auto;
+    @media (orientation: landscape) { background-position: center, center, right 66%; }
+  }
+}

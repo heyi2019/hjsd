@@ -131,6 +131,7 @@ SOURCE_FILES = {
     "frontend/H5/finance/reconciliation/H5Reconciliation.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/shared/H5FinanceReport.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/shared/H5FinanceReport.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "frontend/H5/finance/shared/H5FundsShell.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/cashflow/H5Cashflow.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/cashflow/H5Cashflow.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/customers/wechat_contact_identity.py": WECHAT_SPECS,

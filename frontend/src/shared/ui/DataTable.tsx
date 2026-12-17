@@ -9,7 +9,7 @@
 import { InboxOutlined } from "@ant-design/icons";
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { h5PaginationOptions } from "@h5/shared/ui/H5Pagination";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
@@ -46,7 +46,7 @@ function desktopDetailColumns<T>(columns: ColumnsType<T>): ColumnsType<T> {
   });
 }
 
-export function DataTable<T>(props: {
+function DataTableView<T>(props: {
   columns: ColumnsType<T>;
   /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
   h5Summary?: readonly string[];
@@ -235,3 +235,6 @@ export function DataTable<T>(props: {
     </div>
   );
 }
+
+// 保留行类型推断。行、列和回调等属性引用不变时跳过父组件引起的重绘。
+export const DataTable = memo(DataTableView) as typeof DataTableView;

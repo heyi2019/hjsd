@@ -93,15 +93,26 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     if (!files?.length) return;
     setImageError("");
     const token = session.current();
-    const results = await Promise.allSettled(Array.from(files).map(readFile));
+    const nextImages: string[] = [];
+    let failed = 0;
+    let attempted = 0;
+    let firstError: unknown;
+    for (const file of Array.from(files)) {
+      if (!session.isCurrent(token)) return;
+      if (nextImages.length >= limit - (currentImages.current?.length ?? 0)) break;
+      attempted += 1;
+      try {
+        nextImages.push(await readFile(file));
+      } catch (error) {
+        failed += 1;
+        firstError ??= error;
+      }
+    }
     if (!session.isCurrent(token)) return;
-    const nextImages = results.filter((result): result is PromiseFulfilledResult<string> => result.status === "fulfilled").map((result) => result.value);
-    const failed = results.length - nextImages.length;
-    const error = results.find(result => result.status === "rejected")?.reason;
-    if (error instanceof RangeError) setImageError(error.message);
+    if (firstError instanceof RangeError) setImageError(firstError.message);
     else if (failed) setImageError(`${failed} 张图片读取失败，请重新选择`);
     const remaining = Math.max(0, limit - (currentImages.current?.length ?? 0));
-    const omitted = Math.max(0, nextImages.length - remaining);
+    const omitted = files.length - attempted + Math.max(0, nextImages.length - remaining);
     if (omitted) appMessage.warning(allowVideo ? `最多添加 ${limit} 个文件，${omitted} 个未添加` : `最多添加 ${limit} 张图片，${omitted} 张未添加`);
     const added = nextImages.slice(0, remaining);
     if (added.length) {

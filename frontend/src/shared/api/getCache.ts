@@ -12,6 +12,37 @@ export type CacheAwareRequestConfig = AxiosRequestConfig & {
   bypassCache?: boolean;
 };
 
+const MAX_ENTRY_SIZE = 2 * 1024 * 1024;
+const MAX_CACHE_SIZE = 16 * 1024 * 1024;
+
+// Estimate retained JSON without serializing a second copy. Stop at the entry budget.
+function estimateResponseSize(value: unknown): number {
+  let size = 0;
+  function add(item: unknown, depth: number) {
+    if (depth > 64) {
+      size = MAX_ENTRY_SIZE + 1;
+      return;
+    }
+    size += 16;
+    if (typeof item === "string") size += item.length * 2;
+    else if (Array.isArray(item)) {
+      for (const child of item) {
+        if (size > MAX_ENTRY_SIZE) break;
+        add(child, depth + 1);
+      }
+    } else if (item && typeof item === "object") {
+      for (const key in item) {
+        if (size > MAX_ENTRY_SIZE) break;
+        if (!Object.prototype.hasOwnProperty.call(item, key)) continue;
+        size += key.length * 2 + 8;
+        add((item as Record<string, unknown>)[key], depth + 1);
+      }
+    }
+  }
+  add(value, 0);
+  return size;
+}
+
 export function installGetCache(api: AxiosInstance, baseURL: string, accessTokenKey: string, getDevUser: () => string) {
   // ---- GET 轻量缓存：并发去重 + 陈旧重验（真 SWR） ----
   // 背景：性能压测发现页面/弹窗「换页慢」主要源于 useReloadOnActive 每次切页全量重拉、
@@ -35,28 +66,39 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     expireAt: number;
   }
 
-  const responseCache = new Map<string, CacheEntry>();
+  const responseCache = new Map<string, CacheEntry & { size: number }>();
+  let retainedSize = 0;
   const pending = new Map<string, { request: Promise<CacheEntry>; refresh: boolean }>();
   let earliestExpiry = Infinity;
   let cacheGeneration = 0;
 
+  function forgetResponse(key: string) {
+    const entry = responseCache.get(key);
+    if (!entry) return;
+    responseCache.delete(key);
+    retainedSize -= entry.size;
+  }
+
   function cacheResponse(key: string, entry: CacheEntry): void {
+    forgetResponse(key);
+    const size = estimateResponseSize(entry.data) + key.length * 2;
+    if (size > MAX_ENTRY_SIZE) return;
     const cutoff = Date.now() - GET_CACHE_MAX_STALE_MS;
     // 淘汰或覆盖只会让下界偏早，最多多清扫一次，不会延长可读取期限。
     if (earliestExpiry <= cutoff) {
       earliestExpiry = Infinity;
       for (const [cachedKey, cached] of responseCache) {
-        if (cached.expireAt <= cutoff) responseCache.delete(cachedKey);
+        if (cached.expireAt <= cutoff) forgetResponse(cachedKey);
         else earliestExpiry = Math.min(earliestExpiry, cached.expireAt);
       }
     }
     earliestExpiry = Math.min(earliestExpiry, entry.expireAt);
-    responseCache.delete(key);
-    responseCache.set(key, entry);
-    while (responseCache.size > GET_CACHE_MAX_ENTRIES) {
+    responseCache.set(key, { ...entry, size });
+    retainedSize += size;
+    while (responseCache.size > GET_CACHE_MAX_ENTRIES || retainedSize > MAX_CACHE_SIZE) {
       const oldest = responseCache.keys().next().value;
       if (oldest === undefined) break;
-      responseCache.delete(oldest);
+      forgetResponse(oldest);
     }
   }
 
@@ -203,7 +245,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     if ((config as InternalAxiosRequestConfig & CacheAwareRequestConfig).refreshCache) {
       // 强刷替换普通读取，后续强刷和普通读取共用同一个在途请求。
       const current = pending.get(key);
-      responseCache.delete(key);
+      forgetResponse(key);
       const request = current?.refresh ? current.request : startCachedRequest(key, config);
       config.adapter = async () => fakeResponse(await request);
       return config;
@@ -214,7 +256,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       responseCache.delete(key);
       responseCache.set(key, cached);
     } else if (cached) {
-      responseCache.delete(key);
+      forgetResponse(key);
     }
     if (cached && cached.expireAt > now) {
       config.adapter = async () => fakeResponse(cached);
@@ -238,6 +280,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   function clearApiCache(): void {
     cacheGeneration += 1;
     responseCache.clear();
+    retainedSize = 0;
     pending.clear();
     earliestExpiry = Infinity;
   }

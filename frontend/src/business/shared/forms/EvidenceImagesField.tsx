@@ -35,14 +35,23 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
     setReadError("");
     const readingLabel = sliced.some(file => file.type?.startsWith("video/") || (file.url && isEvidenceVideo(file.url))) ? "凭证" : "图片";
     onReadStatus(sliced.length ? `${readingLabel}正在读取，请稍后提交` : "");
-    void Promise.all(sliced.map(async (file) => (
-      file.url ?? (file.originFileObj ? readEvidence(file.originFileObj, signal) : null)
-    ))).then((urls) => {
+    const prepare = async () => {
+      const ready: UploadFile[] = [];
+      const urls: string[] = [];
+      for (const file of sliced) {
+        if (signal.aborted) return;
+        const url = file.url ?? (file.originFileObj ? await readEvidence(file.originFileObj, signal) : undefined);
+        if (!url) continue;
+        urls.push(url);
+        // 编码完成后仅保留表单使用的数据，释放原始文件和旧预览引用。
+        ready.push({ uid: file.uid, name: file.name, type: file.type, status: "done", url });
+      }
       if (signal.aborted) return;
       onReadStatus("");
-      setFileList(sliced.map((file, i) => ({ ...file, url: urls[i] ?? undefined })));
-      onChange?.(urls.filter((url): url is string => Boolean(url)));
-    }).catch((error) => {
+      setFileList(ready);
+      onChange?.(urls);
+    };
+    void prepare().catch((error) => {
       if (signal.aborted) return;
       const message = error instanceof RangeError ? error.message
         : sliced.some(file => file.type?.startsWith("video/")) ? "视频读取失败，请移除或重新选择" : "图片读取失败，请移除或重新选择";

@@ -57,10 +57,19 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       }
     }
     if (!evicted.size) return;
-    for (const id of evicted) recency.current.delete(id);
+    for (const id of evicted) {
+      recency.current.delete(id);
+      accountVersions.forget(id);
+    }
+    for (const [orderId, accountId] of Object.entries(orderAccountIds.current)) {
+      if (!evicted.has(accountId)) continue;
+      const id = Number(orderId);
+      delete orderAccountIds.current[id];
+      orderVersions.forget(id);
+    }
     setExecutionDetails(current => Object.fromEntries(Object.entries(current).filter(([id]) => !evicted.has(Number(id)))));
     setOrderExecutionDetails(current => Object.fromEntries(Object.entries(current).filter(([, detail]) => !evicted.has(detail.account.id))));
-  }, [executionDetails, executionLoading, expandedOrderIds, orderExecutionLoading]);
+  }, [executionDetails, executionLoading, expandedOrderIds, orderExecutionLoading, accountVersions, orderVersions]);
 
   const startOrderRequest = (orderId: number) => {
     const previousAccount = accountLoadingByOrder.current[orderId];

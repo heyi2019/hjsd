@@ -66,7 +66,7 @@ describe("OrderDetailImageGallery", () => {
   it("相同图片同时替换时，两张图片都保留各自的结果", async () => {
     const readers: FileReader[] = [];
     vi.spyOn(globalThis, "FileReader").mockImplementation(function () {
-      const reader = { readAsDataURL: () => undefined, result: `data:image/png;base64,new-${readers.length + 1}` } as unknown as FileReader;
+      const reader = { readAsDataURL: vi.fn(), abort: vi.fn(), result: `data:image/png;base64,new-${readers.length + 1}` } as unknown as FileReader;
       readers.push(reader);
       return reader;
     });
@@ -82,7 +82,7 @@ describe("OrderDetailImageGallery", () => {
   it("替换图片读取期间删除其他图片，不会把已删除的图片恢复", async () => {
     const readers: FileReader[] = [];
     vi.spyOn(globalThis, "FileReader").mockImplementation(function () {
-      const reader = { readAsDataURL: () => undefined, result: "data:image/png;base64,replacement" } as unknown as FileReader;
+      const reader = { readAsDataURL: vi.fn(), abort: vi.fn(), result: "data:image/png;base64,replacement" } as unknown as FileReader;
       readers.push(reader);
       return reader;
     });
@@ -100,7 +100,7 @@ describe("OrderDetailImageGallery", () => {
   it("连续上传的图片读取顺序不同，也保留所有图片", async () => {
     const readers: FileReader[] = [];
     vi.spyOn(globalThis, "FileReader").mockImplementation(function () {
-      const reader = { readAsDataURL: () => undefined, result: `data:image/png;base64,${readers.length + 1}` } as unknown as FileReader;
+      const reader = { readAsDataURL: vi.fn(), abort: vi.fn(), result: `data:image/png;base64,${readers.length + 1}` } as unknown as FileReader;
       readers.push(reader);
       return reader;
     });
@@ -161,17 +161,17 @@ describe("OrderDetailImageGallery", () => {
   it("部分图片读取失败时保留成功图片并提示失败数量", async () => {
     const readers: FileReader[] = [];
     vi.spyOn(globalThis, "FileReader").mockImplementation(function () {
-      const reader = { readAsDataURL: () => undefined, result: "data:image/png;base64,ok" } as unknown as FileReader;
+      const reader = { readAsDataURL: vi.fn(), abort: vi.fn(), result: "data:image/png;base64,ok" } as unknown as FileReader;
       readers.push(reader);
       return reader;
     });
     const onChange = vi.fn();
     renderLight(<OrderDetailImageGallery images={[]} altPrefix="图片" editing onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("上传图片"), { target: { files: [new File(["1"], "1.png"), new File(["2"], "2.png")] } });
-    await act(async () => {
-      readers[0].onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>);
-      readers[1].onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>);
-    });
+    expect(readers).toHaveLength(1);
+    await act(async () => readers[0].onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>));
+    expect(readers).toHaveLength(2);
+    await act(async () => readers[1].onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
     expect(onChange).toHaveBeenCalledWith(["data:image/png;base64,ok"]);
     expect(screen.getByRole("alert")).toHaveTextContent("1 张图片读取失败，请重新选择");
   });
@@ -179,7 +179,7 @@ describe("OrderDetailImageGallery", () => {
   it("替换图片读取失败时保留原图并提示", async () => {
     let reader!: FileReader;
     vi.spyOn(globalThis, "FileReader").mockImplementation(function () {
-      reader = { readAsDataURL: () => undefined } as unknown as FileReader;
+      reader = { readAsDataURL: vi.fn(), abort: vi.fn() } as unknown as FileReader;
       return reader;
     });
     const onChange = vi.fn();

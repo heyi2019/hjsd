@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
@@ -15,7 +16,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText } from "../../shared/ui";
 import { CashflowListSummary } from "../shared/CashflowListSummary";
-import { columnKey, useListViewColumns } from "../../shared/lib/listColumns";
+import { visibleColumnKeys, useListViewColumns } from "../../shared/lib/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
@@ -31,6 +32,8 @@ import type { useCashflowResources } from "./useCashflowResources";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import type { PeriodState } from "../../shared/state/businessPeriod";
+
+const businessCodes = new Set(ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => item.value));
 
 const LEDGER_TYPE_LABEL: Record<string, string> = {
   BUSINESS: "业务资金",
@@ -98,15 +101,18 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
   const studioExpenseItems = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
   const studioIncomeItems = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
-  const studio = studioCategories(studioExpenseItems ?? [], studioIncomeItems ?? []);
-  const businessCodes = new Set(ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => item.value));
-  const cashflowCategoryOptions = [
-    { label: "业务类别", options: ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => {
-      const other = studio.options.find(option => option.value === item.value);
-      return other && other.label !== item.label ? { ...item, label: item.label + " / " + other.label } : item;
-    }) },
-    { label: "工作室类别", options: studio.options.filter(item => !businessCodes.has(item.value)) },
-  ];
+  const { studio, cashflowCategoryOptions } = useMemo(() => {
+    const studio = studioCategories(studioExpenseItems ?? [], studioIncomeItems ?? []);
+    const studioLabels = new Map(studio.options.map(item => [item.value, item.label]));
+    const businessOptions = ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => {
+      const label = studioLabels.get(item.value);
+      return label !== undefined && label !== item.label ? { ...item, label: item.label + " / " + label } : item;
+    });
+    return { studio, cashflowCategoryOptions: [
+      { label: "业务类别", options: businessOptions },
+      { label: "工作室类别", options: studio.options.filter(item => !businessCodes.has(item.value)) },
+    ] };
+  }, [studioExpenseItems, studioIncomeItems]);
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
     { title: "资金账户", key: "pool_name", render: (_v, row) => (fundsReady ? poolNames.get(row.pool_id) : undefined) ?? `账户 ${row.pool_id}` },
@@ -141,9 +147,9 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
 
   ];
   const columns = arrangeCashflowColumns(cashflowColumns);
-  const visibleKeys = new Set(columns.filter(column => !column.hidden).map(columnKey));
-  const canCopyFlowNo = visibleKeys.has("flow_no");
-  const canCopyOrderNo = visibleKeys.has("order_no");
+  const visibleKeys = mobile ? undefined : visibleColumnKeys(columns);
+  const canCopyFlowNo = visibleKeys?.has("flow_no");
+  const canCopyOrderNo = visibleKeys?.has("order_no");
   const hasIdentifiers = (row: Cashflow) => Boolean((canCopyFlowNo && row.flow_no) || (canCopyOrderNo && row.order_no));
   const renderIdentifiers = (row: Cashflow) => {
     const items = [
@@ -157,7 +163,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const table = (
     <DataTable<Cashflow>
       {...(mobile ? h5CashflowLayout(columns) : { columns })}
-      expandable={!mobile && (canCopyFlowNo || canCopyOrderNo)
+      expandable={canCopyFlowNo || canCopyOrderNo
         ? { rowExpandable: hasIdentifiers, expandedRowRender: renderIdentifiers } : undefined}
       rows={cashflowUnavailable ? [] : cashflows}
       page={cashflowPage}

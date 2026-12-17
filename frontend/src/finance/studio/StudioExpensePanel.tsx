@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
@@ -62,7 +63,9 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const flowCount = summary?.count ?? 0;
   const summaryFailed = Boolean(error || periodState.error);
   const summaryStatus = retrying || loading ? "loading" : summaryFailed ? "unavailable" : summary ? "ready" : "loading";
-  const categories = studioCategories(expenseHistory ?? expenseItems, incomeHistory ?? incomeItems);
+  const expenses = expenseHistory ?? expenseItems;
+  const incomes = incomeHistory ?? incomeItems;
+  const categories = useMemo(() => studioCategories(expenses, incomes), [expenses, incomes]);
 
   const { can } = useSession();
   const columns: ColumnsType<Cashflow> = [
@@ -181,7 +184,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       </ListPanelCard>
 
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}
-      <StudioRegisterModal pools={pools} expenseItems={expenseHistory ?? expenseItems} incomeItems={incomeHistory ?? incomeItems} actions={actions} fundsReady={ctrl?.fundsReady} />
+      <StudioRegisterModal pools={pools} expenseItems={expenses} incomeItems={incomes} actions={actions} fundsReady={ctrl?.fundsReady} />
 
       <StudioDeleteModal pools={pools} actions={deleteActions} write={write} />
 

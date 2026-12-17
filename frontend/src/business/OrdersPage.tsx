@@ -1,3 +1,4 @@
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { FieldTimeOutlined } from "@ant-design/icons";
 import "@h5/business/H5Business.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
@@ -86,7 +87,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
       }}
       trigger={["click"]}
     >
-      <PermissionButton permission="order.create" type="primary">新建订单</PermissionButton>
+      <ListActionButton permission="order.create">新建订单</ListActionButton>
     </Dropdown>
   );
 

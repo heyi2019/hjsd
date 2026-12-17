@@ -1,8 +1,8 @@
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useMemo } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
-import { PlusOutlined } from "@ant-design/icons";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -115,10 +115,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
 
   const visibleColumns = arrange(columns.filter(column => column.key !== "actions" || can("deposit.post")));
   const register = (
-    <PermissionButton
+    <ListActionButton
       permission="deposit.post"
-      type="primary"
-      icon={mobile ? <PlusOutlined aria-hidden /> : undefined}
       disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
       onClick={() => {
         openRegister();
@@ -126,7 +124,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       }}
     >
       记一笔
-    </PermissionButton>
+    </ListActionButton>
   );
   const table = (
     <DataTable<Cashflow>

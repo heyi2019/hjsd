@@ -6,7 +6,8 @@ import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
 import { Flex } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { DataTable, HelpHint, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, HelpHint, MoneyText, StatRow, StatusTag } from "../../shared/ui";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
@@ -114,9 +115,9 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
     loading={fundsLoading}
   />;
   const transfer = (
-    <PermissionButton permission="finance.transfer" type="primary" icon={mobile ? <SwapOutlined aria-hidden /> : undefined} disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
+    <ListActionButton permission="finance.transfer" icon={<SwapOutlined aria-hidden />} disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
       划转
-    </PermissionButton>
+    </ListActionButton>
   );
   return <>
     {!mobile && <div className="finance-capital-panel">{stats}</div>}

@@ -1,8 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { PlusOutlined } from "@ant-design/icons";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
-import { PermissionButton } from "@/shared/ui";
 
 /** 手机新增区会替换入口，关闭后让重新挂载的按钮避开固定顶栏。 */
 export function useOrganizationCreateTrigger(mobile: boolean, open: boolean, desktopId?: string) {
@@ -20,7 +19,7 @@ export function useOrganizationCreateTrigger(mobile: boolean, open: boolean, des
     button.focus({ preventScroll: true });
     button.scrollIntoView({ block: "center", inline: "nearest" });
   }, [id, mobile, open]);
-  return mobile ? { id, className: "h5-toolbar-action", icon: <PlusOutlined aria-hidden /> } : { id: desktopId };
+  return mobile ? id : desktopId;
 }
 
 export function useOrganizationCreateEditor(label: string, { loading, creating, unavailable }: {
@@ -29,14 +28,14 @@ export function useOrganizationCreateEditor(label: string, { loading, creating, 
   const [open, setOpen] = useState(false);
   const { mobile, editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const { firstField, triggerId } = useInlineEditorFocus(mobile, open ? "create" : null, loading || creating);
-  const trigger = useOrganizationCreateTrigger(mobile, open, triggerId("create"));
+  const createId = useOrganizationCreateTrigger(mobile, open, triggerId("create"));
 
   return {
     mobile,
     firstField,
     closeEditor: () => setOpen(false),
-    createButton: !open && <PermissionButton permission="user.manage" type="primary" disabled={loading || unavailable}
-      {...trigger} onClick={() => { setOpen(true); focusEditor(); }}>新增</PermissionButton>,
+    createButton: !open && <ListActionButton permission="user.manage" disabled={loading || unavailable}
+      id={createId} onClick={() => { setOpen(true); focusEditor(); }}>新增</ListActionButton>,
     editorProps: {
       hidden: !open,
       ref: editorRef,

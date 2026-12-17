@@ -4,6 +4,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Checkbox, Form, Input, Space } from "antd";
 import { useOrganizationCreateTrigger } from "./useOrganizationCreateEditor";
 import { ListCard } from "@/shared/ui/ListCard";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useCallback, useEffect, useState } from "react";
 import { rolesApi, type ManagedRole } from "../../shared/api/roles.api";
 import { PERMISSION_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
@@ -73,7 +74,7 @@ export function RolesPanel() {
   const { firstField, triggerId } = useInlineEditorFocus(
     mobile, open ? (editing ? `edit-${editing.code}` : "create") : null, loading || action.pending,
   );
-  const createTrigger = useOrganizationCreateTrigger(mobile, open && !editing, triggerId("create"));
+  const createId = useOrganizationCreateTrigger(mobile, open && !editing, triggerId("create"));
   const begin = (role?: ManagedRole) => {
     action.clearError();
     setEditing(role ?? null);
@@ -91,8 +92,8 @@ export function RolesPanel() {
   });
   return <ListCard className={`roles-panel settings-record-card${open ? " roles-split" : ""}`}
     headingLevel={3} title={<>已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></>}
-    extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)}
-      {...createTrigger} onClick={() => begin()}>新增</PermissionButton>}
+    extra={!open && <ListActionButton permission="user.manage" disabled={action.pending || loading || Boolean(error)}
+      id={createId} onClick={() => begin()}>新增</ListActionButton>}
     loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
     <DataTable<ManagedRole> loadFailed={Boolean(error)} className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]} columns={[

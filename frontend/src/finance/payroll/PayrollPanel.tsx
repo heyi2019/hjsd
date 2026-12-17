@@ -10,7 +10,8 @@ import { profitRuleLabel } from "@/shared/lib/labels";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { CalendarOutlined, DollarCircleOutlined, FormOutlined, PlusOutlined, WalletOutlined } from "@ant-design/icons";
+import { CalendarOutlined, DollarCircleOutlined, FormOutlined, WalletOutlined } from "@ant-design/icons";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
@@ -328,9 +329,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本期</PermissionButton>
   </>;
   const tools = canManage && <>
-    <PermissionButton type="primary" permission="payroll.manage" disabled={!month || actionsBlocked}
-      className={mobile ? "h5-toolbar-action" : undefined} icon={mobile ? <PlusOutlined aria-hidden /> : undefined}
-      onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
+    <ListActionButton permission="payroll.manage" disabled={!month || actionsBlocked}
+      onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</ListActionButton>
     <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
     <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
   </>;

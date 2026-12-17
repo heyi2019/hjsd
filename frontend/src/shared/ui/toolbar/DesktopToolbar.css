@@ -10,6 +10,36 @@
   --toolbar-export: 78px;
   --toolbar-gap: var(--space-2-half);
 }
+.page-content--desktop .ant-btn.ui-list-action {
+  gap: var(--space-1-half);
+  padding-inline: var(--space-2);
+  min-height: var(--ui-control-height);
+  font-weight: 600;
+  border-radius: var(--space-px9);
+  & .ant-btn-icon {
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    font-size: var(--fs-footnote);
+    color: var(--color-antd-bg-container);
+    background: var(--color-text-disabled);
+  }
+  &:not(:disabled, .ant-btn-disabled) {
+    color: var(--brand-soft-ink);
+    & .ant-btn-icon { background: color-mix(in srgb, var(--color-primary) 90%, var(--white)); }
+    &:is(:hover, :focus-visible, .ant-dropdown-open) { background: var(--brand-soft); }
+  }
+}
+.page-content--desktop .ant-card-extra .ui-list-action {
+  margin-inline-end: calc(-1 * var(--space-1));
+}
+:root[data-dark-surface="black"] .page-content--desktop .ant-btn.ui-list-action:not(:disabled, .ant-btn-disabled) {
+  color: var(--tech-cyan);
+  & .ant-btn-icon { background: var(--tech-cyan); }
+  &:is(:hover, :focus-visible, .ant-dropdown-open) { background: var(--tech-control-hover); }
+}
 .page-content--desktop :is(.ui-filter-bar, .ui-toolbar-period, .ui-toolbar-tools) {
   gap: var(--toolbar-gap);
 }

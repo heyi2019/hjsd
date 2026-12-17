@@ -149,14 +149,6 @@
   border-radius: 5px;
   background: linear-gradient(#429dff, #175aff);
 }
-.ledger-list > .ant-card-head .ant-btn-primary { padding-inline: 20px; }
-.ledger-list > .ant-card-head .ant-btn-primary::before {
-  content: "";
-  width: 14px;
-  height: 14px;
-  background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat,
-              linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat;
-}
 .desktop-ledger .ledger-filters {
   display: grid;
   gap: var(--space-2-half);
@@ -227,16 +219,6 @@
   & .ledger-list-title .ui-card-heading::before {
     background: linear-gradient(var(--tech-cyan), var(--tech-blue));
     box-shadow: 0 0 var(--space-2) var(--tech-edge);
-  }
-  & .ledger-list > .ant-card-head .ant-btn-primary:not(.ant-btn-dangerous, .ant-btn-loading):enabled {
-    --accent-grad: var(--tech-control-fill);
-    --on-accent: var(--tech-cyan);
-    border-color: var(--tech-edge);
-    box-shadow: 0 0 var(--space-2) var(--tech-glow);
-  }
-  & .ledger-list > .ant-card-head .ant-btn-primary:not(.ant-btn-dangerous, .ant-btn-loading):enabled:is(:hover, :focus-visible) {
-    --accent-grad: var(--tech-control-hover);
-    border-color: var(--tech-cyan);
   }
   & .ledger-categories .ant-segmented:not(.ant-segmented-disabled) .ant-segmented-item-selected:not(.ant-segmented-item-disabled) {
     color: var(--tech-cyan);

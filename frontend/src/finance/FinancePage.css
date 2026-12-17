@@ -84,10 +84,4 @@
     box-shadow: var(--desk-shadow);
   }
   & .payroll-panel .payroll-projects { border-color: var(--tech-line); }
-  & .payroll-toolbar .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled) {
-    --accent-grad: var(--tech-control-fill);
-    --on-accent: var(--tech-cyan);
-    border-color: var(--tech-edge);
-    &:is(:hover, :focus-visible) { --accent-grad: var(--tech-control-hover); }
-  }
 }

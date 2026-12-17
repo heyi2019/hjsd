@@ -1,5 +1,5 @@
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
-import { PlusOutlined } from "@ant-design/icons";
 import { useMemo, useState } from "react";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
@@ -162,9 +162,9 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         activeFilterCount={activeFilterCount}
         h5CreateInToolbar
         createAction={
-          <PermissionButton icon={<PlusOutlined aria-hidden />} permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
+          <ListActionButton permission="counterparty.manage" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
             {mobile ? "新建" : "新建合作方"}
-          </PermissionButton>
+          </ListActionButton>
         }
         stats={<StatRow illustrations={[["team", "blue"], ["calendar", "orange"], ["user", "green"]]} items={[
           { label: "合作方总数", kind: "count", amount: !loading && !error && !countsError ? counts.history ?? null : null },

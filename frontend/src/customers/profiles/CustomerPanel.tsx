@@ -1,3 +1,4 @@
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useMemo } from "react";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
@@ -11,9 +12,9 @@ import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { CustomerStatusFilter } from "../shared/CustomerStatusFilter";
 import "./CustomerPanel.css";
-import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { SearchOutlined } from "@ant-design/icons";
 import type { Customer } from "../../shared/api/types/customers";
-import { DataTable, ErrorBanner, ExportButton, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import { CustomerCreateModal } from "./CustomerCreateModal";
 import { CustomerDetailDrawer } from "./CustomerDetailDrawer";
 import { CustomerEditModal } from "./CustomerEditModal";
@@ -78,9 +79,9 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         activeFilterCount={activeFilterCount}
         h5CreateInToolbar
         createAction={
-          <PermissionButton icon={<PlusOutlined aria-hidden />} permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
+          <ListActionButton permission="customer.create" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
             {mobile ? "新建" : "新建客户"}
-          </PermissionButton>
+          </ListActionButton>
         }
         notices={
           <>

@@ -3,10 +3,15 @@ import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayPeriods, defaultDaySchedule } from "../../../frontend/src/shared/lib/daySchedule";
 
-async function expectH5ToolbarAction(button: Locator) {
+async function expectToolbarAction(button: Locator, desktop = false) {
   await expect(button).toHaveCSS("background-image", "none");
   await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(button.locator(".ant-btn-icon")).toHaveCSS("border-radius", "50%");
+  const icon = button.locator(".ant-btn-icon");
+  await expect(icon).toHaveCSS("border-radius", "50%");
+  if (desktop) {
+    await expect(icon).toHaveCSS("width", "19px");
+    await expect(icon).toHaveCSS("height", "19px");
+  }
   await expect.poll(() => button.evaluate(node =>
     node.getBoundingClientRect().height >= 36 && node.scrollWidth <= node.clientWidth + 1
   )).toBe(true);
@@ -390,9 +395,23 @@ test.describe("UI visual baseline", () => {
         await page.goto("/#/funds");
         const funds = page.getByRole("tabpanel", { name: "总览", exact: true });
         await expect(funds.locator(".metric-art").first()).toBeVisible();
-        await expect(funds.getByRole("button", { name: "划转", exact: true })).toHaveCSS("color",
-          desktop ? "rgb(89, 229, 255)" : "rgb(155, 201, 255)");
+        const transfer = funds.getByRole("button", { name: "划转", exact: true });
+        await expect(transfer).toHaveCSS("color", desktop ? "rgb(89, 229, 255)" : "rgb(155, 201, 255)");
+        await expectToolbarAction(transfer, desktop);
         await page.screenshot({ path: testInfo.outputPath(`tech-black-funds-${viewport.width}.png`), animations: "disabled" });
+        if (desktop) {
+          await page.goto("/#/customers");
+          const customers = page.getByRole("tabpanel", { name: "客户档案", exact: true });
+          await expectToolbarAction(customers.getByRole("button", { name: "新建客户", exact: true }), desktop);
+          const controls = customers.locator(".customer-list-filters").locator(
+            ".ui-filter-search, .ant-picker-range, .ui-toolbar-presets, .ui-toolbar-select, .ui-filter-multi, .ui-time-order, .ui-export-button",
+          );
+          await expect.poll(() => controls.evaluateAll(nodes => {
+            const boxes = nodes.map(node => node.getBoundingClientRect());
+            return boxes.length === 7 && boxes.every((box, i) => box.height === 36 && box.top === boxes[0].top
+              && box.right <= innerWidth && (!i || box.left >= boxes[i - 1].right));
+          }), { message: "1440px 客户档案的搜索、日期、快捷期间、状态、操作人、时序与导出同排且不重叠" }).toBe(true);
+        }
         await page.goto("/#/business/inventory");
         for (const [key, label] of [["inventory", "库存中心"], ["ledger", "订单台账"], ["collections", "分期与回款"]]) {
           const tab = page.getByRole("tab", { name: label, exact: true });
@@ -400,6 +419,7 @@ test.describe("UI visual baseline", () => {
           await expect(tab).toHaveAttribute("aria-selected", "true");
           const panel = page.getByRole("tabpanel", { name: label, exact: true });
           await expect(panel.locator(".ui-stat").first()).toBeVisible();
+          if (desktop && key !== "collections") await expectToolbarAction(panel.getByRole("button", { name: "新建订单", exact: true }), desktop);
           await page.screenshot({ path: testInfo.outputPath(`tech-black-${key}-${viewport.width}.png`), animations: "disabled" });
         }
         if (!desktop) {
@@ -548,6 +568,10 @@ test.describe("UI visual baseline", () => {
             await expect(tab).toHaveCSS("color", "rgb(89, 229, 255)");
             const header = panel.locator(file === "payroll" ? ".payroll-panel" : ".ant-card.glass > .ant-card-head").first();
             await expect(header).toHaveCSS("background-image", /radial-gradient\(/);
+            if (file !== "cashflow") {
+              const name = { studio: "记一笔", deposits: "新增占用", reconciliation: "新增对账", payroll: /登记奖金\/扣款|登记历史工资/ }[file];
+              await expectToolbarAction(panel.getByRole("button", { name, exact: true }), true);
+            }
           }
           if (file === "payroll") {
             await expect(panel.locator(".payroll-period")).toHaveText(/\d{4}-\d{2}-\d{2} 至 \d{4}-\d{2}-\d{2}/);
@@ -1067,9 +1091,9 @@ test.describe("UI visual baseline", () => {
         const mobile = width === 390;
         await page.setViewportSize({ width, height: mobile ? 844 : 960 });
         const panel = await openRoles(mobile);
+        const create = panel.getByRole("button", { name: "新增", exact: true });
+        await expectToolbarAction(create, !mobile);
         if (mobile) {
-          const create = panel.getByRole("button", { name: "新增", exact: true });
-          await expectH5ToolbarAction(create);
           await create.click();
           await panel.getByRole("region", { name: "新增角色" }).getByRole("button", { name: /^取\s*消$/ }).click();
           await expectCreateTriggerRestored(panel);
@@ -1173,7 +1197,7 @@ test.describe("UI visual baseline", () => {
         await expect(panel.locator(".ant-card-head")).toHaveCSS("background-image", /radial-gradient\(/);
         const create = panel.getByRole("button", { name: /^新\s*增$/ });
         await expect(create).toHaveCSS("color", mobile ? "rgb(155, 201, 255)" : "rgb(89, 229, 255)");
-        if (mobile) await expectH5ToolbarAction(create);
+        await expectToolbarAction(create, !mobile);
       };
       const expandDetails = async (row: ReturnType<typeof page.getByRole>) => {
         const expand = row.getByRole("button", { name: "更多字段" });
@@ -1713,7 +1737,7 @@ test.describe("UI visual baseline", () => {
         await page.getByRole("tab", { name: "工资发放" }).click();
         const settings = page.getByRole("button", { name: "发薪日设置" });
         const toolbar = page.locator(".payroll-toolbar");
-        await expectH5ToolbarAction(toolbar.getByRole("button", { name: /登记奖金\/扣款|登记历史工资/ }));
+        await expectToolbarAction(toolbar.getByRole("button", { name: /登记奖金\/扣款|登记历史工资/ }));
         await expectH5Filter(page.getByRole("tabpanel", { name: "工资发放" }).getByRole("button", { name: /^筛选/ }));
         await expect.poll(() => toolbar.getByRole("button").evaluateAll(nodes => {
           const rects = nodes.map(node => node.getBoundingClientRect());
@@ -2698,7 +2722,7 @@ test.describe("UI visual baseline", () => {
           await page.setViewportSize(viewport);
           // 资金账户、对账记录和横屏押金明细在汇总卡下方。
           if (tab === "总览" || tab === "对账" || (deposits && viewport.height === 390)) await head.scrollIntoViewIfNeeded();
-          await expectH5ToolbarAction(button);
+          await expectToolbarAction(button);
           if (!studio) {
             const heading = head.getByRole("heading", { name: title, exact: true });
             await expect.poll(async () => {

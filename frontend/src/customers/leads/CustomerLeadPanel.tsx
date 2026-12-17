@@ -1,4 +1,5 @@
-import { CloseCircleOutlined, EditOutlined, FileAddOutlined, PlusOutlined, SwapOutlined } from "@ant-design/icons";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
+import { CloseCircleOutlined, EditOutlined, FileAddOutlined, SwapOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
@@ -140,7 +141,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       activeFilterCount={Number(Boolean(createdPeriod))}
       h5CreateInToolbar
       createAction={
-        <PermissionButton icon={<PlusOutlined aria-hidden />} permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</PermissionButton>
+        <ListActionButton permission="customer.create" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</ListActionButton>
       }
       notices={
         <>

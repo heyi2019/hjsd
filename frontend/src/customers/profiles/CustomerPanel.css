@@ -2,8 +2,11 @@
 .profile-list .ui-card-heading { display: flex; align-items: center; gap: 10px; font: var(--font-card-title); }
 .profile-list .ui-card-heading::before { content: ""; background: var(--color-primary); width: 5px; height: 24px; border-radius: 4px; }
 .profile-count { color: var(--color-text-secondary); font: var(--font-caption); }
-.profile-list .customer-list-filters { display: flex; gap: 10px !important; }
-.profile-list .customer-list-filters > .ant-space-item:first-child { flex: 1 1 290px; }
+/* 1440px 默认侧栏下为时序与导出留出一组的空间。多选和窄窗沿用工具栏自然换行。 */
+.profile-list .customer-list-filters {
+  --toolbar-period: 238px;
+  --toolbar-select: 120px;
+}
 .profile-list .ui-filter-search { width: 100%; }
 .profile-list .ui-filter-search input:focus { outline: none !important; box-shadow: none !important; }
 .profile-list .ant-table .ant-table-cell { padding: 7px 10px; font-size: var(--fs-subheadline); font-variant-numeric: tabular-nums; }

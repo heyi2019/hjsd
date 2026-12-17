@@ -3,7 +3,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FinanceList, h5FinancePagination, h5FinanceRecordLayout } from "@h5/finance/shared/H5FinanceReport";
 import { H5OpenReconciliations, H5ReconciliationDifference, H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
-import { PlusOutlined } from "@ant-design/icons";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useMemo, useState } from "react";
@@ -100,8 +100,8 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
   const columns = arrangeReconciliationColumns(reconciliationColumns).filter(column => column.key !== "actions" || can("deposit.post"));
   const visible = mobile && visibleFieldKeys(columns);
   const { page, pageSize, total } = ctrl.reconciliationsPaging;
-  const create = <PermissionButton permission="deposit.post" type="primary" icon={mobile ? <PlusOutlined aria-hidden /> : undefined}
-    disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>;
+  const create = <ListActionButton permission="deposit.post"
+    disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</ListActionButton>;
   const table = <DataTable<Reconciliation>
     loadFailed={Boolean(reconciliationsError)}
     {...(mobile ? h5FinanceRecordLayout(columns, ["pool", "status", "difference", "reconciled_on"]) : { columns })}

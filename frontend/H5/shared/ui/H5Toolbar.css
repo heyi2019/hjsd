@@ -46,11 +46,6 @@
 }
 
 /* 仅工具栏入口使用圆形图标，保留原按钮热区与禁用语义。 */
-:root[data-h5-period] .page-content :is(
-  .h5-customers.h5-report-layout .ui-h5-list-query,
-  .h5-finance .studio-expense-shell .ui-h5-list-query,
-  .h5-finance :is(.h5-overview-list, .h5-deposit-list, .h5-reconciliation-list) .h5-finance-heading
-) > .ant-btn-primary,
 :root[data-h5-period] .page-content .h5-toolbar-action.ant-btn-primary {
   gap: var(--space-1);
   min-height: var(--ui-control-height);

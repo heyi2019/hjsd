@@ -1,6 +1,6 @@
 import { H5FinanceList, h5FinanceRecordLayout, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/shared/H5FinanceReport";
 import { H5DepositHistory } from "@h5/finance/deposits/H5Deposits";
-import { PlusOutlined } from "@ant-design/icons";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -111,10 +111,10 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   const totals = depositsUnavailable ? undefined : ctrl.depositTotals;
   const { page, pageSize, total } = ctrl.depositsPaging;
   const columns = arrangeDepositColumns(depositColumns).filter(column => column.key !== "actions" || can("deposit.post"));
-  const create = <PermissionButton permission="deposit.post" type="primary" icon={mobile ? <PlusOutlined aria-hidden /> : undefined}
+  const create = <ListActionButton permission="deposit.post"
     disabled={depositsUnavailable || !fundsReady} onClick={() => openDepositCreate()}>
     新增占用
-  </PermissionButton>;
+  </ListActionButton>;
   const table = <DataTable<Deposit>
     loadFailed={Boolean(depositsError)}
     className="finance-deposit-records"

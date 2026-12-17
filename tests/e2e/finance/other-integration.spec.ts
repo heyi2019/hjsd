@@ -5,6 +5,71 @@ import { selectParty } from "../support/party-selection";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
+test("工作室与押金快捷登记使用紧凑加载窗，账户失败后可重试进入表单", async ({ page }) => {
+  for (const [entry, status, field] of [
+    ["工作室收支", "正在加载登记资料…", "金额"],
+    ["押金", "正在加载资金账户…", "占用金额"],
+  ]) {
+    await page.goto("about:blank");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: /自营·回收/ })).toBeVisible();
+    const shortcut = page.getByRole("button", { name: entry, exact: true });
+    await expect(shortcut).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release!: () => void;
+    const loading = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/pools", async route => {
+      await loading;
+      await route.fulfill({ status: 503, json: { detail: "账户暂不可用" } });
+    });
+    await shortcut.click();
+    const modal = page.getByRole("dialog");
+    try {
+      await expect(modal.getByText(status)).toBeVisible();
+      await expect(modal).toHaveCSS("width", "520px");
+    } finally {
+      release();
+    }
+    const retry = modal.getByRole("alert").getByRole("button", { name: "重新加载" });
+    await expect(retry).toBeVisible();
+    await page.unroute("**/api/pools");
+    await retry.click();
+    await expect(modal.getByLabel(field, { exact: true })).toBeEnabled();
+    await modal.locator(".ant-modal-close").click();
+    await expect(modal).toBeHidden();
+  }
+});
+
+test("手机按需开启资金快捷登记，重载后可分别进入收支和押金且不改变桌面偏好", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const customize = page.getByRole("button", { name: "自定义工作台" });
+  await customize.click();
+  const drawer = page.getByRole("dialog", { name: "自定义工作台" });
+  for (const name of ["工作室收支", "押金"]) {
+    const option = drawer.getByRole("checkbox", { name });
+    await expect(option).not.toBeChecked();
+    await option.check();
+  }
+  await drawer.getByRole("button", { name: "保存布局" }).click();
+  await expect(drawer).toBeHidden();
+  await page.reload();
+  for (const [entry, field] of [["工作室收支", "金额"], ["押金", "占用金额"]]) {
+    await page.getByRole("button", { name: entry, exact: true }).click();
+    const modal = page.getByRole("dialog");
+    await expect(modal.getByLabel(field, { exact: true })).toBeEnabled();
+    await modal.locator(".ant-modal-close").click();
+    await expect(modal).toBeHidden();
+  }
+  await customize.click();
+  await drawer.getByRole("button", { name: "恢复默认" }).click();
+  await drawer.getByRole("button", { name: "保存布局" }).click();
+  await expect(page.getByRole("button", { name: "押金", exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole("button", { name: "押金", exact: true })).toBeVisible();
+});
+
 test("工资发放在桌面与窄屏切换时沿用同一期次和服务端合计", async ({ page }) => {
   await page.goto("/#/funds");
   const loaded = page.waitForResponse(response => response.url().includes("/api/payroll/periods/"));
@@ -186,6 +251,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     const afterInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     expect(afterInvalid.items).toEqual(beforeInvalid.items);
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("dialog", { name: "放弃未保存的修改？" }).getByRole("button", { name: "放弃修改" }).click();
     await expect(dialog).toBeHidden();
     await row.getByRole("button", { name: "更多" }).click();
     await expect(page.getByRole("tooltip").getByRole("button", { name: "换绑交付", exact: true })).toBeDisabled();

@@ -394,7 +394,8 @@ test.describe("UI visual baseline", () => {
         await page.screenshot({ path: testInfo.outputPath(`tech-black-workbench-${viewport.width}.png`), animations: "disabled" });
         await page.goto("/#/funds");
         const funds = page.getByRole("tabpanel", { name: "总览", exact: true });
-        await expect(funds.locator(".metric-art").first()).toBeVisible();
+        // 手机总览使用本期资金图标与浅蓝色操作文字，桌面仍使用指标插画。
+        await expect(funds.locator(desktop ? ".metric-art" : ".h5-period-icon").first()).toBeVisible();
         const transfer = funds.getByRole("button", { name: "划转", exact: true });
         await expect(transfer).toHaveCSS("color", desktop ? "rgb(89, 229, 255)" : "rgb(155, 201, 255)");
         await expectToolbarAction(transfer, desktop);
@@ -589,6 +590,11 @@ test.describe("UI visual baseline", () => {
               const toggle = row.getByRole("button", { name: "展开详情", exact: true });
               if (file === "deposits") {
                 await expect(panel.locator(".ui-stat-row .ui-stat__value")).toHaveText(["¥350.00", "¥350.00", "¥0.00", "¥0.00"]);
+                const [held, paid, released, lost] = await panel.locator(".ui-stat-row .ui-stat").evaluateAll(cards =>
+                  cards.map(card => card.getBoundingClientRect().toJSON()));
+                expect(held.bottom).toBeLessThanOrEqual(paid.top + 1);
+                expect([released.top, lost.top]).toEqual([paid.top, paid.top]);
+                expect(held.width).toBeGreaterThan(2 * paid.width);
                 await expect(panel.locator(".h5-finance-heading")).toContainText(/1\s*笔/);
                 await expect(toggle).toHaveAttribute("aria-expanded", "false");
                 await expect(row.getByRole("button", { name: /^(编辑|释放|登记损失)$/ })).toHaveCount(0);
@@ -597,6 +603,12 @@ test.describe("UI visual baseline", () => {
                 await expect(summary.locator('[data-field-key="ledger_type"] dd')).toContainText("业务");
                 await expect(summary.locator('[data-field-key="counterparty"] dd')).toContainText("CP0006");
                 await expect(summary.locator('[data-field-key="customer"] dd')).toContainText("测试客户");
+                const amounts = await summary.evaluate(node => {
+                  const rect = (key: string) => node.querySelector(`[data-field-key="${key}"] dd`)!.getBoundingClientRect();
+                  return { remaining: rect("remaining").toJSON(), paid: rect("paid_amount").toJSON() };
+                });
+                expect(amounts.remaining.bottom).toBeLessThanOrEqual(amounts.paid.top + 1);
+                expect(Math.abs(amounts.remaining.right - amounts.paid.right)).toBeLessThanOrEqual(1);
                 for (const key of ["paid_amount", "remaining"]) {
                   const field = summary.locator(`[data-field-key="${key}"]`);
                   await expect(field.locator("dd")).toHaveText("¥350.00");
@@ -861,6 +873,19 @@ test.describe("UI visual baseline", () => {
           }
         }
         await commission.screenshot({ path: testInfo.outputPath(`tech-black-message-commission-${width}.png`), animations: "disabled" });
+        if (mobile) {
+          await page.setViewportSize({ width: 195, height: 422 });
+          await waitStableGeometry(commission);
+          const body = commission.locator(".ant-modal-body");
+          await expect.poll(() => body.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+          const amount = commission.locator(".ant-descriptions").getByText("150.00", { exact: true });
+          await expect(amount).toBeInViewport({ ratio: 1 });
+          await expect.poll(() => amount.evaluate(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length;
+          })).toBe(1);
+        }
       }
 
       for (const theme of ["light", "dark"]) {
@@ -1604,14 +1629,18 @@ test.describe("UI visual baseline", () => {
         await page.setViewportSize(viewport);
         await page.goto("/#/funds");
         const funds = page.getByRole("tabpanel", { name: "总览", exact: true });
-        const metric = funds.locator(".metric-art").first();
+        const desktop = viewport.width > 640;
+        const metric = funds.locator(desktop ? ".funds-total .metric-art" : ".h5-funds-pie__title .h5-funds-wallet");
         await setTheme("light");
         await expect(metric).toBeVisible();
         const highlight = metric.locator("stop").first();
-        await expect(highlight).toHaveCSS("stop-color", "rgb(255, 255, 255)");
+        // 桌面钱包使用白色高光，手机钱包首个渐变色来自主题的 chart-2。
+        const light = desktop ? "rgb(255, 255, 255)" : "rgb(10, 132, 255)";
+        await expect(highlight).toHaveCSS("stop-color", light);
         await setTheme("dark");
         await expect(metric).toBeVisible();
-        await expect(highlight).not.toHaveCSS("stop-color", "rgb(255, 255, 255)");
+        await expect(highlight).not.toHaveCSS("stop-color", light);
+        if (!desktop) await expect(highlight).toHaveCSS("stop-color", "rgb(100, 168, 255)");
         await expect(highlight).not.toHaveCSS("stop-color", "rgb(0, 0, 0)");
         await page.goto("/#/business/inventory");
         const stock = page.locator('.ledger-metric-art[data-kind="stock"]').first();
@@ -1640,10 +1669,15 @@ test.describe("UI visual baseline", () => {
         json: { version, published_at: "2026-12-10T18:00:00+08:00" },
       }));
       const confirmed = new Set<string>();
+      const retried = new Set<string>();
       await page.route("**/api/auth/release-acknowledgement*", route => {
         const request = route.request();
         const write = request.method() === "POST";
         const platform = write ? request.postDataJSON().platform : new URL(request.url()).searchParams.get("platform");
+        if (write && !retried.has(platform)) {
+          retried.add(platform);
+          return route.fulfill({ json: { acknowledged: false } });
+        }
         if (write) confirmed.add(platform);
         return route.fulfill({ json: { acknowledged: confirmed.has(platform) } });
       });
@@ -1671,6 +1705,16 @@ test.describe("UI visual baseline", () => {
         expect(confirmed.has(platform)).toBe(false);
         const acknowledge = updated.getByRole("button", { name: "我知道了" });
         await expect(acknowledge).toHaveCSS("color", "rgb(89, 229, 255)");
+        if (platform === "h5") {
+          await page.setViewportSize({ width: 195, height: 422 });
+          await waitStableGeometry(updated);
+          await expect(acknowledge).toBeInViewport({ ratio: 1 });
+          await expect(updated.getByRole("button", { name: "收起历史记录" })).toBeInViewport({ ratio: 1 });
+        }
+        await acknowledge.click();
+        await expect(updated.getByRole("alert")).toBeInViewport({ ratio: 1 });
+        await expect(acknowledge).toBeInViewport({ ratio: 1 });
+        expect(confirmed.has(platform)).toBe(false);
         await acknowledge.click();
         await expect(updated).toBeHidden();
         expect(confirmed.has(platform)).toBe(true);
@@ -1896,17 +1940,21 @@ test.describe("UI visual baseline", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {
         await page.goto(`/#/${path}`);
-        if (path === "operations") {
+        if (path === "operations" || path === "funds") {
           await page.getByRole("tab", { name: selectedTab, exact: true }).click();
         }
         const panel = page.getByRole("tabpanel", { name: selectedTab, exact: true });
         const card = panel.locator(".ant-card").first();
         await expect(card).toBeVisible();
         await expect(page.getByText("正在准备报表…", { exact: true })).toBeHidden();
-        return card.evaluate((element) => {
+        return card.evaluate(async (element) => {
           const subnav = element.closest(".report-subtabs")?.querySelector<HTMLElement>(":scope > .ant-tabs-nav");
           const nav = (element.closest(".ui-center-tabs") ?? element.closest(".ant-tabs"))!.querySelector<HTMLElement>(":scope > .ant-tabs-nav")!;
           const [first, second] = nav.querySelectorAll<HTMLElement>(".ant-tabs-tab");
+          // 切出总览时，Ant Design 会过渡到常规页签字号。只量过渡结束后的布局。
+          await Promise.all(first.getAnimations({ subtree: true })
+            .filter(animation => animation instanceof CSSTransition)
+            .map(animation => animation.finished.catch(() => undefined)));
           // 经营中心使用带返回键的二级顶栏，按各自顶栏下沿对齐页签与首卡。
           const topbarBottom = element.closest(".main")!.querySelector(".topbar")!.getBoundingClientRect().bottom;
           return {
@@ -1923,7 +1971,14 @@ test.describe("UI visual baseline", () => {
       }
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
-        const funds = await measure("funds", "总览");
+        // 共用资金顶栏的页签应贴顶，工作室运营仍使用各中心通用的紧凑间距。
+        for (const tab of ["总览", "资金明细", "工资发放", "押金", "对账"]) {
+          const top = await measure("funds", tab);
+          expect(Math.abs(top.tabsTop), `${tab}页签紧贴顶栏`).toBeLessThanOrEqual(1);
+          expect(Math.abs(top.tabHeight - 42), `${tab}页签高度`).toBeLessThanOrEqual(1);
+          expect(Math.abs(top.cardGap - 12), `${tab}首卡间距`).toBeLessThanOrEqual(1);
+        }
+        const funds = await measure("funds", "工作室运营");
         expect(Math.abs(funds.tabsTop - 8), "顶栏与页签间距").toBeLessThanOrEqual(1);
         for (const [path, tab] of [["business/inventory", "库存中心"], ["customers", "客户档案"], ["operations", "经营损益"]]) {
           const actual = await measure(path, tab);
@@ -2410,7 +2465,7 @@ test.describe("UI visual baseline", () => {
         transfer_in: "0.00", transfer_out: "20.00", adjustment: "0.00" };
       await page.route(/\/api\/finance\/overview(?:\?|$)/, route => route.fulfill({ json: {
         available: "100.00", deposit_held: "0.00", in_transit_cost: "0.00", total_funds: "100.00",
-        installment_occupied: "0.00", inventory_occupied: "0.00", deposit_overlap: "0.00",
+        installment_occupied: "0.00",
         open_count: 2, open_difference: "35.00", period: { ...dates, ...amounts, net: "0.00" },
         items: [{ ...pool, pool_code: "ZJ01", pool_type: "BANK", status: "ACTIVE", is_default: true, note: null,
           income: "120.00", expense: "20.00", transfer_in: "0.00", transfer_out: "20.00",
@@ -2547,18 +2602,21 @@ test.describe("UI visual baseline", () => {
           ...amounts, order_id: 1, order_no: "HS0001", order_type: "HS", status: "COMPLETED", sale_date: "2026-12-04",
         }],
       } }));
-      const expectCompactFields = async (list: Locator, keys: string[]) => {
+      const expectCompactFields = async (list: Locator, keys: string[], stacked = false) => {
         for (const key of keys) {
-          const field = list.locator(`.h5-record__summary > [data-field-key="${key}"]`).first();
+          const group = stacked ? ".h5-record__fields:not(.h5-record__summary)" : ".h5-record__summary";
+          const field = list.locator(`${group} > [data-field-key="${key}"]`).first();
           await expect(field).toBeVisible();
-          await expect.poll(() => field.evaluate((node) => {
+          await expect.poll(() => field.evaluate((node, vertical) => {
             const label = node.querySelector("dt")!;
             const value = node.querySelector("dd")!.getBoundingClientRect();
             const labelBounds = label.getBoundingClientRect();
             const column = node.getBoundingClientRect();
-            const gap = getComputedStyle(label).position === "absolute" ? 0 : value.left - labelBounds.right;
-            return value.width > 0 && gap >= -1 && gap <= 8 && value.right <= column.right + 1;
-          })).toBe(true);
+            const gap = vertical ? value.top - labelBounds.bottom
+              : getComputedStyle(label).position === "absolute" ? 0 : value.left - labelBounds.right;
+            return value.width > 0 && gap >= -1 && gap <= 8 && value.right <= column.right + 1
+              && (!vertical || Math.abs(value.left - labelBounds.left) <= 1);
+          }, stacked), { message: `${key} 的金额或日期紧跟字段标签` }).toBe(true);
         }
       };
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
@@ -2566,7 +2624,11 @@ test.describe("UI visual baseline", () => {
         await page.goto("/#/funds");
         await page.getByRole("tab", { name: "总览", exact: true }).click();
         const accounts = page.locator(".finance-overview-records");
-        await expectCompactFields(accounts, ["available", "deposit_held", "income", "expense"]);
+        const firstAccount = accounts.locator(".h5-record").first();
+        await firstAccount.getByRole("button", { name: "更多字段" }).tap();
+        await expectCompactFields(firstAccount, ["available"]);
+        await expectCompactFields(firstAccount, ["deposit_held", "income", "expense"], true);
+        await firstAccount.getByRole("button", { name: "收起字段" }).tap();
         const account = accounts.locator(".h5-record__summary").first();
         const status = account.locator('[data-field-key="status"] dd');
         await expect(status).toBeVisible();
@@ -2594,7 +2656,7 @@ test.describe("UI visual baseline", () => {
             return r > Math.max(g, b) ? "red" : g > Math.max(r, b) ? "green" : "other";
           })).toBe(tone);
           await expect(row.locator('[data-field-key="occurred_on"] dd')).toHaveText("12月16日");
-          // 测真实文字边界，避免只测两格之间的间隙，漏掉格内金额靠右的情况。
+          // 量实际文字边缘，确保资金账户所在行的日期与上一行的收支金额右对齐。
           await expect.poll(() => row.evaluate(node => {
             const textBox = (key: string) => {
               const range = document.createRange();
@@ -2604,7 +2666,8 @@ test.describe("UI visual baseline", () => {
             const label = textBox("category"), value = textBox("amount");
             const pool = textBox("pool_name"), order = textBox("order_no"), date = textBox("occurred_on");
             const arrow = node.querySelector("button[aria-expanded]")!.getBoundingClientRect();
-            return Math.abs(value.left - label.right - 4) <= 1 && value.top < label.bottom && label.top < value.bottom
+            return value.left > label.right && Math.abs(value.right - date.right) <= 1
+              && value.top < label.bottom && label.top < value.bottom && value.bottom <= date.top + 1
               && pool.width > 0 && pool.right <= order.left && order.right <= date.left
               && Math.max(pool.top, order.top, date.top) < Math.min(pool.bottom, order.bottom, date.bottom)
               && Math.max(value.right, date.right) <= arrow.left + 1;
@@ -4208,10 +4271,10 @@ test.describe("资金总览触屏布局", () => {
     }];
     await page.route(/\/api\/finance\/overview(?:\?|$)/, route => route.fulfill({ json: {
       items, available: "600.00", deposit_held: "125.00", total_funds: "1000.00", installment_occupied: "75.00",
-      in_transit_cost: "250.00", deposit_overlap: "50.00", inventory_occupied: "200.00", open_count: 2, open_difference: "18.50",
+      in_transit_cost: "200.00", open_count: 2, open_difference: "18.50",
       period: {
-        start: "2026-11-21", end: "2026-12-20", as_of: "2026-12-16", opening: "500.00",
-        inflow: "210.00", outflow: "100.00", net: "110.00", adjustment: "-10.00", transfer_in: "45.00", transfer_out: "45.00",
+        start: "2026-11-21", end: "2026-12-20", as_of: "2026-12-16", opening: "-123790.00",
+        inflow: "124500.00", outflow: "100.00", net: "124400.00", adjustment: "-10.00", transfer_in: "45.00", transfer_out: "45.00",
       },
     } }));
     await page.goto("/#/funds");
@@ -4224,9 +4287,10 @@ test.describe("资金总览触屏布局", () => {
       await expect(capital).toContainText(/资金总额\s*¥1,000\.00/);
       await expect(capital).toContainText("2026-12-16");
       await expect(capital.locator(".h5-funds-pie__disc")).toBeVisible();
+      await expect(capital).not.toContainText(/在途净额|重复押金/);
       for (const [label, amount, share] of [
-        ["可用余额", "600.00", "60.0%"], ["押金占用", "125.00", "12.5%"],
-        ["库存占用", "200.00", "20.0%"], ["分期资金占用", "75.00", "7.5%"],
+        ["可用余额", "600.00", "60%"], ["押金占用", "125.00", "12.5%"],
+        ["在途成本", "200.00", "20%"], ["分期资金占用", "75.00", "7.5%"],
       ]) {
         const legend = capital.locator(".ui-stat").filter({ hasText: label });
         await expect(legend.locator(".ui-money")).toHaveText("¥" + amount);
@@ -4239,16 +4303,25 @@ test.describe("资金总览触屏布局", () => {
           return box.height <= parseFloat(getComputedStyle(share).lineHeight) + 1 && box.right <= cell.right + 1;
         })), { message: width + "px 下占比在本格内完整显示一行" }).toBe(true);
       await expect(period).toContainText("2026-11-21 至 2026-12-20");
-      await expect(period).toContainText(/转入\s*¥45\.00/);
-      await expect(period).toContainText(/转出\s*¥45\.00/);
-      await expect(period).toContainText(/校准\s*¥[-−]10\.00/);
+      const net = period.locator(".ui-stat").filter({ hasText: "本期净流入" }).locator(".ui-stat__value");
+      await expect(net).toHaveText("¥124,400.00");
+      await expect.poll(() => net.evaluate(node =>
+        getComputedStyle(node, "::before").content === '"+"' &&
+        node.getBoundingClientRect().height <= parseFloat(getComputedStyle(node).lineHeight) + 1
+      ), { message: width + "px 下正号与六位数净流入同一行" }).toBe(true);
+      await expect(period).toContainText(/转入\s*¥45(?![\d.])/);
+      await expect(period).toContainText(/转出\s*¥45(?![\d.])/);
+      await expect(period).toContainText(/校准\s*¥[-−]10(?![\d.])/);
       await expect(accounts).toHaveCount(items.length);
       for (const item of items) {
-        const row = accounts.filter({ hasText: item.pool_name });
+        const row = panel.locator(".finance-overview-records .h5-record").filter({ hasText: item.pool_name });
         await expect(row.locator('[data-field-key="status"] dd')).toHaveText("启用");
+        await expect(row.locator('[data-field-key="income"]')).toHaveCount(0);
+        await row.getByRole("button", { name: "更多字段" }).tap();
         for (const key of ["available", "deposit_held", "income", "expense"] as const) {
           await expect(row.locator('[data-field-key="' + key + '"] .ui-money').first()).toContainText(item[key]);
         }
+        await row.getByRole("button", { name: "收起字段" }).tap();
       }
       await expect.poll(() => accounts.evaluateAll(rows => rows.length > 0 && rows.every(row => {
         const box = row.getBoundingClientRect();
@@ -4467,4 +4540,84 @@ test.describe("业务列表触屏布局", () => {
     await expect(page).toHaveURL(/#\/customers\//);
     await expect(page.getByRole("dialog", { name: "合约详情" })).toHaveCount(0);
   });
+});
+
+test("建单分别读取 PC 与 H5 布局，最大化、还原及切换端别保留草稿", async ({ page }, testInfo) => {
+  await page.route("**/order-form-fields/device-layouts?order_type_code=HS", route => route.fulfill({ json: {
+    pc: { device: "pc", width: 1080, columns: 2, sections: {} },
+    h5: { device: "h5", mode: "sheet", columns: 1, sections: {} },
+  } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /自营·回收/ }).click();
+  const modal = page.locator(".business-registration-modal .ant-modal");
+  const field = modal.locator("#game_account_note");
+  await expect(modal).toHaveCSS("width", "1080px");
+  await field.fill("切换布局测试");
+  await modal.getByRole("button", { name: "最大化" }).click({ timeout: 8000 });
+  await expect(modal).toHaveCSS("width", "1440px");
+  expect(await accountFieldColumns(modal)).toBe(2);
+  await modal.getByRole("button", { name: "还原窗口" }).click({ timeout: 8000 });
+  await expect(modal).toHaveCSS("width", "1080px");
+  for (const width of [961, 960, 720, 641, 640, 480, 390, 360, 641, 1440]) {
+    await page.setViewportSize({ width, height: width === 720 ? 450 : 844 });
+    const mobile = width <= 640;
+    await expect(page.locator(mobile ? ".h5-modal-sheet" : ".pc-modal-complex")).toBeVisible();
+    await expect(modal.locator(".resizable-modal__resize-handle")).toHaveCount(mobile ? 0 : 8);
+    await expect(field).toHaveValue("切换布局测试");
+    await waitStableGeometry(modal);
+    const footer = modal.locator(".ant-modal-footer");
+    await expect(footer.getByRole("button", { name: "创建订单" }), width + "px 底部操作可达").toBeInViewport({ ratio: 1 });
+    expect(await modal.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    if ([390, 720, 1440].includes(width)) await page.screenshot({ path: testInfo.outputPath("layout-" + width + ".png") });
+  }
+});
+
+test("配置中心保存分端布局后刷新建单，PC 和 H5 各取本端设置", async ({ page, request }, testInfo) => {
+  const url = "/api/order-form-fields/device-layouts?order_type_code=HS";
+  const headers = { "X-Dev-User": "admin" };
+  const read = await request.get(url, { headers });
+  expect(read.status()).toBe(200);
+  const original = await read.json();
+  const openSettings = async (desktop: boolean) => {
+    await page.goto(desktop ? "/#/settings" : "/#/settings/config-center/field/form-fields");
+    if (desktop) {
+      await page.getByRole("tab", { name: "配置中心", exact: true }).click();
+      await page.getByTestId("center-nav-form-fields").click();
+    }
+  };
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openSettings(true);
+    const editor = page.locator(".device-layout-editor");
+    const save = async (device: string) => {
+      const result = page.waitForResponse(r => r.url().endsWith(url) && r.request().method() === "PUT");
+      await editor.getByRole("button", { name: "保存" + device + "布局" }).click();
+      expect((await result).ok()).toBeTruthy();
+    };
+    await page.getByText("PC 布局", { exact: true }).click();
+    await editor.getByText("3", { exact: true }).click();
+    await save("PC");
+    await page.getByText("H5 布局", { exact: true }).click();
+    await editor.getByText("底部弹出", { exact: true }).click();
+    await save("H5");
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("about:blank");
+      await openSettings(width > 640);
+      await page.getByText(width > 640 ? "PC 布局" : "H5 布局", { exact: true }).click();
+      await expect(editor.locator(".ant-segmented-item-selected").filter({ hasText: width > 640 ? /^3$/ : /底部弹出/ })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("editor-" + width + ".png") });
+      await page.goto("/#/");
+      await page.getByRole("button", { name: /自营·回收/ }).click();
+      const modal = page.locator(width > 640 ? ".pc-modal-columns-3 .ant-modal" : ".h5-modal-sheet .ant-modal");
+      await expect(modal).toBeVisible();
+      await waitStableGeometry(modal);
+      expect(await accountFieldColumns(modal)).toBe(width > 640 ? 3 : 1);
+    }
+  } finally {
+    for (const device of ["pc", "h5"]) {
+      expect((await request.put(url, { headers, data: original[device] ?? { device, sections: {} } })).ok()).toBeTruthy();
+    }
+  }
 });

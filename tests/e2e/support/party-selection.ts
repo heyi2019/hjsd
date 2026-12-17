@@ -5,7 +5,7 @@ export async function selectParty(page: Page, request: APIRequestContext, dialog
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const resource = kind === "customer" ? "customers" : "counterparties";
-  const search = await request.get(`${base}/${resource}/options`, { headers, params: { keyword: name, exact: "true" } });
+  const search = await request.get(`${base}/${resource}/options`, { headers, maxRetries: 1, params: { keyword: name, exact: "true" } });
   expect(search.status()).toBe(200);
   let row = (await search.json()).find((item: { display_name: string }) => item.display_name === name);
   if (!row) {

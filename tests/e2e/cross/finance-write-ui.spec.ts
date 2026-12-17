@@ -118,11 +118,14 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await dialog.getByLabel("金额").fill("10.00");
     const note = `E2E 工作室收入 ${Date.now()}`;
     await dialog.getByLabel("备注").fill(note);
-    const flow = await submitWithoutReceipt(page, "/api/cashflows", dialog.getByRole("button", { name: "登记入账" }));
+    // 提示在回执确认后短暂出现，临时库核验完成时可能已经消失。
+    const [flow] = await Promise.all([
+      submitWithoutReceipt(page, "/api/cashflows", dialog.getByRole("button", { name: "登记入账" })),
+      expect(page.getByText("收入已登记")).toBeVisible({ timeout: 10000 }),
+    ]);
     expect(flow.ledger_type).toBe("STUDIO");
     expect(flow.direction).toBe("IN");
 
-    await expect(page.getByText("收入已登记")).toBeVisible({ timeout: 10000 });
     await page.getByRole("tab", { name: "资金明细" }).click();
     await page.getByRole("button", { name: "全部" }).click();
     await page.getByRole("searchbox", { name: "流水搜索" }).fill(note);
@@ -589,7 +592,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await page.goto("/#/business/collections");
   const row = page.getByRole("row").filter({ hasText: installment.inst_no });
   await row.getByRole("button", { name: "更多" }).click();
-  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await expect(page.locator(".contract-menu:visible").getByRole("button", { name: "换绑交付" })).toBeDisabled();
   await row.getByRole("button", { name: "更多" }).click();
   await row.getByRole("button", { name: "登记收款" }).click();
   const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
@@ -607,7 +610,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   expect((await paid).status()).toBe(200);
   await expect(payment).toBeHidden();
   await row.getByRole("button", { name: "更多" }).click();
-  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await expect(page.locator(".contract-menu:visible").getByRole("button", { name: "换绑交付" })).toBeDisabled();
   await row.getByRole("button", { name: "更多" }).click();
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
@@ -724,6 +727,63 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(soldCost).toContainText(money(Number(beforeDataCenter.sold_cost) + 100));
   const saleProfit = page.getByText("订单利润", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
   await expect(saleProfit).toContainText(money(Number(beforeDataCenter.account_sale_profit) + 200));
+});
+
+test("资金收支在 PC 与 H5 分别保护明细和登记草稿，明细保存不新增流水", async ({ page, request }, info) => {
+  const account = "收支草稿-" + crypto.randomUUID().slice(0, 8);
+  const pool_id = await fundingAccount(request, API_BASE);
+  const day = "2026-11-01";
+  const post = async (path: string, data: object) => {
+    const result = await request.post(API_BASE + path, {
+      data, headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
+    });
+    expect(result.ok(), await result.text()).toBeTruthy();
+    return result.json();
+  };
+  const order = await post("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), trade_date: day, form_extra: { business_responsible_ids: [1] },
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: account, game_type: "王者荣耀" },
+  });
+  await post(`/orders/${order.id}/events`, { event_type: "BUY", pool_id, occurred_on: day, amount: "100", operator_user_ids: [1] });
+  await post(`/orders/${order.id}/cashflows`, {
+    pool_id, occurred_on: day, direction: "OUT", category: "OTHER", amount: "9.80", note: "手续费", operator_user_ids: [1],
+  });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#/business/inventory");
+    await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
+    if (width === 390) {
+      await page.getByRole("button", { name: new RegExp(order.order_no) }).first().click();
+      await page.locator(".inventory-h5-detail").getByRole("button", { name: "操作", exact: true }).click();
+      await page.getByRole("menuitem", { name: "资金收支" }).click();
+    } else {
+      await page.getByRole("row").filter({ hasText: account }).first().getByRole("button", { name: "资金收支" }).click();
+    }
+    const dialog = page.getByRole("dialog", { name: /资金收支/ });
+    const table = dialog.getByRole("table", { name: "资金明细表" });
+    const close = dialog.locator(".ant-modal-close");
+    const confirm = page.getByRole("dialog", { name: "放弃未保存的修改？" });
+    const amount = width === 390 ? "15.00" : "12.00";
+    await table.getByRole("button", { name: "编辑" }).click();
+    await table.getByLabel("编辑金额").fill(amount);
+    await expect(dialog.locator(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
+    await close.click();
+    await confirm.getByRole("button", { name: "继续编辑" }).click();
+    await expect(table.getByLabel("编辑金额")).toHaveValue(amount);
+    const draft = dialog.getByPlaceholder("请输入资金金额");
+    await draft.fill("37.00");
+    await table.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(table.getByText(amount, { exact: true })).toBeVisible();
+    await expect(draft).toHaveValue("37.00");
+    await page.screenshot({ path: info.outputPath((width === 390 ? "H5" : "PC") + "资金收支.png"), animations: "disabled" });
+    await close.click();
+    await confirm.getByRole("button", { name: "放弃修改" }).click();
+    await expect(dialog).toBeHidden();
+    const details = await request.get(`${API_BASE}/orders/${order.id}/cashflow-details?scope=manual&include_summary=true`, { headers: ADMIN });
+    expect((await details.json()).items).toMatchObject([{ amount, note: "手续费" }]);
+  }
+  // 测试单退出库存，后续用例读取的在途成本不包含本单。
+  await post(`/orders/${order.id}/events`, { event_type: "SELL", pool_id, occurred_on: day, amount: "115", operator_user_ids: [1] });
 });
 
 test("回收入库登记买号返点后售出，在途成本与利润按流水核算", { tag: "@core" }, async ({ page, request }) => {
@@ -875,7 +935,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   expect((await marked).status()).toBe(200);
   await expect(defaultDialog).toBeHidden();
   await row.getByRole("button", { name: "更多" }).click();
-  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await expect(page.locator(".contract-menu:visible").getByRole("button", { name: "换绑交付" })).toBeDisabled();
   await row.getByRole("button", { name: "更多" }).click();
   await row.getByRole("button", { name: "登记收款" }).click();
   const defaultPayment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
@@ -890,7 +950,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   expect(Number(defaultPaymentResult.installment.remaining_receivable)).toBe(110);
   await expect(defaultPayment).toBeHidden();
   await row.getByRole("button", { name: "更多" }).click();
-  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await expect(page.locator(".contract-menu:visible").getByRole("button", { name: "换绑交付" })).toBeDisabled();
   await row.getByRole("button", { name: "更多" }).click();
   await row.getByRole("button", { name: "更多" }).click();
   await page.getByRole("button", { name: "登记回收" }).click();

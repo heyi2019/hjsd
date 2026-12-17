@@ -288,15 +288,21 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
 # 未登记的文件落 SYS12，并在生成期可见（不会静默串号）。
 # ---------------------------------------------------------------------------
 E2E_FILE_TO_FUNC: dict[str, str] = {
+    "modal-workflows.spec.ts": "C01",          # 客户、合作方、需求、跟进与跨板块补关联
+    "modal-settings.spec.ts": "SYS01",         # 配置、导入、账户管理与授权
+    "modal-messages.spec.ts": "A01",           # 工作台消息、分润明细和找号
     "wechat-association.spec.ts": "C01",  # 微信会话关联客户及记录展示
     "profit-start-date.spec.ts": "F01",    # 分润起算日期的设置和保存
     "auth-login.spec.ts": "SYS01",            # 真后端账号密码登录、JWT、越权 401
+    "role-permissions.spec.ts": "SYS01",      # 真实账号、双端逐项授权与接口校验
     "role-switch.spec.ts": "SYS01",           # DEV 态角色切换与导航权限门
+    "order-resale.spec.ts": "B06",           # 售出、退款回库、再售及分润对账
     "profit-allocation-access.spec.ts": "SYS01",  # 分润查看、保存及角色撤权
     "business-write.spec.ts": "B01",          # 五类业务写入主路径（跨模块，见下）
     "upgrade-integration.spec.ts": "B06",     # 页面售出/退款/分润比例
     "finance-write-ui.spec.ts": "D02",        # 资金流水/划转/返点/分期 UI 写路径
     "inventory-rebate-nest.spec.ts": "D02",   # 返点弹窗内层编辑弹窗（Modal 嵌套 / Esc 路由）
+    "fund-actions.spec.ts": "D02",             # 资金业务入账、校准、工资与授权
     "other-integration.spec.ts": "D02",       # 划转派生流水、对账核销
     "integration.spec.ts": "SYS07",           # 真实接口 -> 页面渲染
     "smoke.spec.ts": "SYS07",                 # 外壳挂载与一级导航可达
@@ -308,9 +314,14 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
 
 # E2E 的跨模块文件：一个 spec 覆盖多个业务模块时登记，仅影响「关联模块」列。
 E2E_CROSS_MODULE: dict[str, set[str]] = {
+    "role-permissions.spec.ts": {"A", "B", "C", "D", "E", "F", "SYS"},
+    "modal-workflows.spec.ts": {"B", "C", "D"},
+    "modal-settings.spec.ts": {"A", "B", "C", "SYS"},
+    "modal-messages.spec.ts": {"A", "B", "E"},
     # 五类业务写入 + 资金闭环 + 需求池 + 通知 + 报表导出 + 审计 + 数据范围
-    "profit-allocation-access.spec.ts": {"B", "F", "SYS"},
     "business-write.spec.ts": {"B", "C", "D", "E", "SYS"},
+    "order-resale.spec.ts": {"B", "C", "D", "E"},
+    "profit-allocation-access.spec.ts": {"B", "F", "SYS"},
     "finance-write-ui.spec.ts": {"B", "D"},   # 分期收款同时动订单与资金
     "upgrade-integration.spec.ts": {"B", "D"},
     "inventory-rebate-nest.spec.ts": {"B", "D"},  # 库存页上的返点登记

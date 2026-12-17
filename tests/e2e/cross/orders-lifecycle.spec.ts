@@ -29,9 +29,10 @@ test("工作台分润消息在弹窗打开后才已读", async ({ page, request 
   } });
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
+  const pool_id = await fundingAccount(request, base);
   for (const [eventType, amount] of [["BUY", "100.00"], ["SELL", "600.00"]]) {
     const response = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-      event_type: eventType, amount, occurred_on: TRADE_DATE, operator_user_ids: [1],
+      event_type: eventType, amount, pool_id, occurred_on: TRADE_DATE, operator_user_ids: [1],
     } });
     expect(response.status(), await response.text()).toBe(201);
   }

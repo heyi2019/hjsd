@@ -272,6 +272,10 @@ test("真实微信会话展示原文并将交易群关联多个客户", async ({
     await customerSelect.fill(name);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: name }).click();
   }
+  const discard = page.getByRole("dialog", { name: "放弃未保存的修改？" });
+  await dialog.getByRole("button", { name: "关闭" }).click();
+  await discard.getByRole("button", { name: "继续编辑" }).click();
+  await expect(discard).toBeHidden();
   const saved = page.waitForResponse((response) => response.url().includes(`/wechat/conversations/${conversation.id}/customers`) && response.request().method() === "PUT");
   await dialog.getByRole("button", { name: "保存关联" }).click();
   const savedResponse = await saved;
@@ -284,6 +288,10 @@ test("真实微信会话展示原文并将交易群关联多个客户", async ({
   const followupMenu = await dropdownFor(page, followupTarget);
   await followupMenu.getByText("微信联测客户甲", { exact: false }).click();
   await followup.getByRole("textbox", { name: "跟进内容" }).fill("甲客户下周确认合作");
+  await dialog.locator(".ant-modal-close").click();
+  await discard.getByRole("button", { name: "继续编辑" }).click();
+  await expect(discard).toBeHidden();
+  await expect(followup.getByRole("textbox", { name: "跟进内容" })).toHaveValue("甲客户下周确认合作");
   const followed = page.waitForResponse((response) => response.url().includes(`/wechat/conversations/${conversation.id}/followups`) && response.request().method() === "POST");
   await followup.getByRole("button", { name: "添加跟进" }).click();
   expect((await followed).status()).toBe(201);
@@ -386,10 +394,22 @@ test("长会话默认先显示最新消息", async ({ page, request }) => {
   await expect(followups.locator(".ant-pagination-options")).toContainText("20");
   await expect(followups.getByLabel("跟进内容")).toHaveValue("下次联系");
   await dialog.getByRole("button", { name: "关闭" }).click();
+  await page.getByRole("dialog", { name: "放弃未保存的修改？" }).getByRole("button", { name: "放弃修改" }).click();
+  await expect(dialog).toBeHidden();
   const conversations = page.locator(".wechat-conversation-records");
   await changeSize(conversations, 50, "/wechat/conversations");
   await expect(conversations.locator(".ant-pagination-options")).toContainText("50");
   await expect(conversations.getByText("最新消息测试", { exact: true })).toBeVisible();
+  await page.getByRole("row").filter({ hasText: "最新消息测试" }).getByRole("button", { name: "查看聊天" }).click();
+  await page.setViewportSize({ width: 195, height: 422 });
+  const pager = messages.locator(".ant-pagination");
+  await expect(pager.locator(".ant-pagination-options")).toBeVisible();
+  for (const selector of [".ant-pagination-prev", ".ant-pagination-next", ".ant-pagination-options"]) {
+    await expect.poll(() => pager.locator(selector).evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= window.innerWidth;
+    })).toBe(true);
+  }
 });
 
 test("会话分析结果可通过页面导出", async ({ page, request }) => {
@@ -439,7 +459,8 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   const selection = row.getByRole("cell").first();
   await expect.poll(() => selection.evaluate((cell) => cell.clientWidth)).toBeLessThan(70);
   await expect(row.getByRole("cell").filter({ hasText: "微信联测私信" })).toHaveCSS("white-space", "nowrap");
-  await page.setViewportSize({ width: 740, height: 980 });
+  // 740px 已能放下默认列，在桌面端下限验证横向滚动后仍可进入会话。
+  await page.setViewportSize({ width: 641, height: 980 });
   const list = page.locator(".wechat-conversation-records .ant-table-content");
   await expect.poll(() => list.evaluate((node) => {
     node.scrollLeft = node.scrollWidth;

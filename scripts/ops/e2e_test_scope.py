@@ -41,10 +41,47 @@ SHARED_PREFIXES = (
 # 从关键业务源码选择现有的真实前后端联动规格。
 ORDER_SPECS = ("tests/e2e/cross/business-write.spec.ts", "tests/e2e/cross/orders-lifecycle.spec.ts")
 FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/other-integration.spec.ts")
+ROLE_PERMISSIONS_SPEC = "tests/e2e/settings/auth/role-permissions.spec.ts"
 AUTH_SPECS = ("tests/e2e/settings/auth/auth-login.spec.ts", "tests/e2e/settings/auth/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
+BUSINESS_MODAL_SPEC = "tests/e2e/business/modal-footer.spec.ts"
+ORDER_RESALE_SPEC = "tests/e2e/business/order-resale.spec.ts"
+FUND_ACTIONS_SPEC = "tests/e2e/finance/fund-actions.spec.ts"
+MODAL_WORKFLOWS = "tests/e2e/cross/modal-workflows.spec.ts"
+MODAL_SETTINGS = "tests/e2e/settings/modal-settings.spec.ts"
+MODAL_MESSAGES = "tests/e2e/workbench/modal-messages.spec.ts"
+MODAL_SOURCES = (
+    (MODAL_WORKFLOWS, (
+        "frontend/src/customers/", "frontend/H5/customers/", "backend/app/customers/",
+        "frontend/src/business/orders/ledger/OrderPartyLink", "backend/app/business/orders/creation/create_roles/",
+        "backend/app/business/orders/routers/order_events_router", "frontend/src/finance/deposits/", "frontend/H5/finance/deposits/", "backend/app/finance/deposits/",
+    )),
+    (MODAL_SETTINGS, (
+        "frontend/src/settings/SettingsPage", "frontend/src/settings/configCatalog", "frontend/src/settings/users/",
+        "frontend/src/settings/config_center/", "frontend/H5/settings/config_center/", "frontend/src/settings/order-import/",
+        "frontend/src/settings/lists/", "frontend/src/settings/business_dictionary/", "frontend/src/settings/auth/",
+        "frontend/H5/settings/auth/", "backend/app/settings/users/", "backend/app/settings/auth/",
+        "backend/app/settings/lists/", "backend/app/settings/options/", "backend/app/business/orders/importing/",
+    )),
+    (MODAL_MESSAGES, (
+        "frontend/src/workbench/notifications/", "frontend/src/workbench/quick-access/ai_finder/",
+        "backend/app/workbench/notifications/", "backend/app/workbench/ai_finder/",
+    )),
+)
+FUND_ACTIONS_SOURCES = (
+    "frontend/src/finance/", "frontend/H5/finance/", "backend/app/finance/",
+    "frontend/src/workbench/quick-access/QuickAccess.tsx", "frontend/src/workbench/preferences/workbenchLayout.ts",
+    "frontend/src/settings/users/RolesPanel", "backend/app/settings/users/roles_router.py",
+)
 PROFIT_ACCESS_SPEC = "tests/e2e/business/profit-allocation-access.spec.ts"
+ORDER_RESALE_SOURCES = (
+    "frontend/src/business/shared/order-create/", "frontend/src/business/shared/sale/",
+    "frontend/src/business/orders/actions/useOrderCancellation.ts", "frontend/src/business/orders/actions/OrderCancellationModals.tsx",
+    "frontend/src/business/inventory/InventoryPanel/useInventoryList.ts",
+    "backend/app/business/orders/creation/", "backend/app/business/orders/actions/stock_sale",
+    "backend/app/business/orders/event_processing/events.py",
+)
 ORDER_ACCESS_SOURCES = (
     "frontend/src/settings/users/RolesPanel", "backend/app/settings/users/roles_router.py",
     "frontend/src/business/orders/useOrdersPageController.tsx",
@@ -54,6 +91,26 @@ ORDER_ALLOCATION_SOURCES = (
     "frontend/src/business/profit_allocation/", "frontend/H5/business/orders/H5AllocationModal",
     "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx",
     "backend/app/business/profit_allocation/", "backend/app/business/orders/routers/order_events_router.py",
+)
+QUICK_REGISTER_SPEC = "tests/e2e/finance/other-integration.spec.ts"
+# 补充双端几何和退出保护检查，保留各入口原有的业务写入用例。
+BUSINESS_MODAL_SOURCES = (
+    "frontend/H5/business/H5Business.css",
+    "frontend/H5/business/installments/InstallmentActionModal.css",
+    "frontend/src/business/installments/panel-modals/",
+    "frontend/src/business/inventory/InventoryPanel/InventoryModals.tsx",
+    "frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts",
+    "frontend/src/business/inventory/InventoryPanel/useInventoryController.tsx",
+    "frontend/src/business/orders/actions/OrderCancellationModals.tsx",
+    "frontend/src/business/orders/actions/useOrderCancellation.ts",
+    "frontend/src/business/profit_allocation/OrderAllocationModal",
+    "frontend/src/business/profit_allocation/useProfitAllocation.ts",
+    "frontend/src/business/shared/cancellation/InventoryCancellationDialog.tsx",
+    "frontend/src/business/shared/operations/",
+    "frontend/src/business/shared/order-create/CreateBusinessModal.tsx",
+    "frontend/src/business/shared/order_detail/OrderDetailDialog",
+    "frontend/src/business/shared/rebate/",
+    "frontend/src/business/shared/sale/SaleModal",
 )
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
@@ -79,14 +136,17 @@ SOURCE_PREFIXES = (
     ("backend/app/business/installments/", FINANCE_SPECS),
     ("frontend/src/customers/wechat/", WECHAT_SPECS),
     ("backend/app/customers/wechat/", WECHAT_SPECS),
-    ("frontend/src/workbench/quick-access/", WECHAT_SPECS),
+    ("frontend/src/workbench/quick-access/", (*WECHAT_SPECS, QUICK_REGISTER_SPEC)),
+    ("frontend/src/workbench/preferences/", (VISUAL_SPEC, QUICK_REGISTER_SPEC)),
+    ("frontend/src/business/inventory/InventoryPanel/", MOBILE_INVENTORY_SPECS),
     ("frontend/H5/business/inventory/InventoryPanel/", MOBILE_INVENTORY_SPECS),
     ("frontend/H5/business/orders/ledger/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/orders/", ORDER_SPECS),
     ("frontend/src/business/shared/cancellation/", (*ORDER_SPECS, *FINANCE_SPECS, VISUAL_SPEC)),
     ("frontend/src/business/shared/operations/", ORDER_SPECS),
     ("frontend/H5/business/shared/order-create/", (*ORDER_SPECS, VISUAL_SPEC)),
-    ("frontend/H5/workbench/", (VISUAL_SPEC,)),
+    ("frontend/H5/workbench/", (VISUAL_SPEC, QUICK_REGISTER_SPEC)),
+    ("frontend/H5/finance/overview/", (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)),
     ("frontend/H5/operations/", REPORT_SPECS),
     ("frontend/src/operations/", REPORT_SPECS),
     ("frontend/src/business/shared/order-create/", (*ORDER_SPECS, VISUAL_SPEC)),
@@ -107,14 +167,13 @@ SOURCE_FILES = {
     "frontend/H5/business/installments/H5Contracts.css": (VISUAL_SPEC,),
     "frontend/H5/business/installments/H5Contracts.tsx": (VISUAL_SPEC,),
     "frontend/src/finance/cashflow/CashflowTab.tsx": CASHFLOW_SPECS,
+    "frontend/src/finance/FinancePage.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/overview/OverviewTab.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/overview/DesktopFundsOverview.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/overview/DesktopFundsOverview.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/overview/fundsComposition.ts": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/overview/useOverviewPools.ts": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/overview/TransferModal.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
-    "frontend/H5/finance/overview/H5FundsOverview.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
-    "frontend/H5/finance/overview/H5FundsOverview.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
-    "frontend/H5/finance/overview/H5FundsPie.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
-    "frontend/H5/finance/overview/H5FundsPie.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
-    "frontend/H5/finance/overview/H5TransferPreview.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
-    "frontend/H5/finance/overview/H5TransferPreview.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/studio/StudioExpensePanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/shared/AmountCountSummary.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/src/finance/shared/AmountCountSummary.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
@@ -135,7 +194,12 @@ SOURCE_FILES = {
     "frontend/H5/finance/cashflow/H5Cashflow.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/cashflow/H5Cashflow.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/customers/wechat_contact_identity.py": WECHAT_SPECS,
-    "backend/app/operations/reports/finance_overview.py": CASHFLOW_SPECS,
+    "backend/app/business/inventory/inventory.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "backend/app/finance/overview/balances.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "backend/app/operations/schemas.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "backend/app/operations/reports/finance_overview.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "backend/app/operations/reports/daily_pnl.py": REPORT_SPECS,
+    "backend/app/operations/reports/analysis.py": REPORT_SPECS,
     "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),
     "frontend/src/customers/CustomersPage.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/profiles/CustomerPanel.tsx": CUSTOMER_LIST_SPECS,
@@ -145,7 +209,7 @@ SOURCE_FILES = {
     "frontend/src/customers/counterparty/CounterpartyPanel.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/leads/CustomerLeadPanel.tsx": CUSTOMER_LIST_SPECS,
     "frontend/H5/customers/leads/H5LeadDetail.tsx": CUSTOMER_LIST_SPECS,
-    "frontend/src/workbench/WorkbenchPage.tsx": WECHAT_SPECS,
+    "frontend/src/workbench/WorkbenchPage.tsx": (*WECHAT_SPECS, QUICK_REGISTER_SPEC),
     "frontend/src/business/shared/rebate/RebateDetails.tsx": ("tests/e2e/cross/inventory-rebate-nest.spec.ts",),
     "frontend/src/finance/cashflow/CashflowDetails.tsx": (
         *FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", "tests/e2e/cross/inventory-rebate-nest.spec.ts",
@@ -193,7 +257,18 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             return "all", []
         if path in SHARED or path.startswith(SHARED_PREFIXES):
             return "all", []
-        if path.startswith("tests/e2e/"):
+        if path == "tests/e2e/support/modal-workflows.ts":
+            specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
+        elif path == "tests/e2e/support/import-workbook.ts":
+            specs = ("tests/e2e/cross/business-write.spec.ts", MODAL_SETTINGS, ROLE_PERMISSIONS_SPEC)
+        elif path in {
+            "tests/e2e/settings/auth/role-actions.ts", "tests/e2e/settings/auth/role-fixtures.ts",
+            "tests/e2e/settings/auth/role-pages.ts",
+        }:
+            specs = (ROLE_PERMISSIONS_SPEC,)
+        elif path == "tests/e2e/finance/fund-checks.ts":
+            specs = (FUND_ACTIONS_SPEC,)
+        elif path.startswith("tests/e2e/"):
             if not path.endswith(".spec.ts"):
                 return "all", []
             specs = (path,)
@@ -201,8 +276,18 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             specs = SOURCE_FILES.get(path) or next(
                 (specs for prefix, specs in SOURCE_PREFIXES if path.startswith(prefix)), ()
             )
+            if path.startswith(FUND_ACTIONS_SOURCES):
+                specs = (*specs, FUND_ACTIONS_SPEC)
+            if path.startswith(BUSINESS_MODAL_SOURCES):
+                specs = (*specs, BUSINESS_MODAL_SPEC)
+            if path.startswith(ORDER_RESALE_SOURCES + ORDER_ALLOCATION_SOURCES):
+                specs = (*specs, ORDER_RESALE_SPEC)
             if path.startswith(ORDER_ACCESS_SOURCES + ORDER_ALLOCATION_SOURCES):
                 specs = (*specs, PROFIT_ACCESS_SPEC)
+            specs = (*specs, *(spec for spec, prefixes in MODAL_SOURCES if path.startswith(prefixes)))
+            if path.startswith(("frontend/src/settings/users/", "backend/app/settings/users/",
+                                "backend/app/settings/auth/session.py", "frontend/src/settings/auth/UserCenterPage")):
+                specs = (*specs, ROLE_PERMISSIONS_SPEC)
         for spec in specs:
             if not (ROOT / spec).is_file():
                 return "all", []

@@ -1,0 +1,150 @@
+import { test, expect, type Locator, type Page, type TestInfo, type APIRequestContext } from "@playwright/test";
+import { createModalOrders } from "./modal-orders";
+import { contractActions, ledgerActions, openBusinessAction, stockActions, type Action } from "./modal-navigation";
+
+/** 测实际标签和输入框的矩形。帮助文字、错误信息和多行备注不计入输入框高度。 */
+async function checkLayout(dialog: Locator, action: Action) {
+  if (action === "订单详情") await expect(dialog.locator(".order-detail")).toBeVisible();
+  else {
+    await expect(dialog.locator(".ant-modal-footer button").last()).toBeVisible();
+    await expect(dialog.locator(".ant-form-item-label label").first()).toBeVisible();
+  }
+  // rc-motion 会在挂载后的帧才开始入场。动画开始前的矩形也可能是完整尺寸。
+  await dialog.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+  await expect.poll(() => dialog.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const body = element.querySelector<HTMLElement>(".ant-modal-body")!;
+    const issues: string[] = [];
+    if (/ant-zoom-(appear|enter)/.test(element.className) || Number(getComputedStyle(element).opacity) < 1) {
+      return ["入场中"];
+    }
+    if (Math.abs(rect.width - element.offsetWidth) > 1 || rect.x < -1 || rect.right > innerWidth + 1 ||
+        rect.y < -1 || rect.bottom > innerHeight + 1 || body.scrollWidth > body.clientWidth + 1) issues.push("窗口越界");
+    for (const button of element.querySelectorAll<HTMLElement>(".ant-modal-close, .ant-modal-footer button, .pc-modal-maximize")) {
+      const r = button.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (r.x < 0 || r.right > innerWidth + 1 || r.y < 0 || r.bottom > innerHeight + 1 ||
+          !button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+        issues.push("操作被挡 " + (button.innerText || button.ariaLabel));
+      }
+    }
+    for (const field of element.querySelectorAll(".ant-form-item-row")) {
+      const label = field.querySelector(".ant-form-item-label label");
+      const l = label?.getBoundingClientRect();
+      const c = field.querySelector(".ant-form-item-control-input")?.getBoundingClientRect();
+      if (!l?.width || !c?.width) continue;
+      if (Math.abs(c.left - l.right - 8) > 2 || Math.abs(l.top + l.height / 2 - c.top - c.height / 2) > 3) {
+        issues.push("标签间距或对齐 " + label?.textContent);
+      }
+    }
+    const description = element.querySelector(".order-profile-description-field .ant-input-affix-wrapper");
+    const operator = element.querySelector(".responsible-employee-select .ant-form-item-control");
+    if (description && operator && Math.abs(description.getBoundingClientRect().width - operator.getBoundingClientRect().width) > 1) {
+      issues.push("账号描述和操作人宽度不一致");
+    }
+    return issues;
+  }), { message: action + " 的操作按钮、间距和字段对齐" }).toEqual([]);
+}
+
+async function checkDiscard(page: Page, dialog: Locator, action: "描述" | "作图" | "返点") {
+  const close = dialog.locator(".ant-modal-close");
+  const confirm = page.getByRole("dialog", { name: "放弃未保存的修改？" });
+  const resume = async () => {
+    await close.click();
+    await confirm.getByRole("button", { name: "继续编辑" }).click();
+    await expect(confirm).toBeHidden();
+  };
+  if (action === "作图") {
+    const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    await dialog.locator("input[type=file]").setInputFiles({ name: "库存图片.png", mimeType: "image/png", buffer });
+    await resume();
+    await expect(dialog.locator(".ant-upload-list-item")).toHaveCount(1);
+  } else {
+    if (action === "返点") {
+      await dialog.getByRole("button", { name: "编辑", exact: true }).click();
+      const edit = dialog.getByLabel("编辑返点金额");
+      await edit.fill("11");
+      await resume();
+      await expect(edit).toHaveValue(/^11(?:\.00)?$/);
+      await dialog.getByRole("table").getByRole("button", { name: "取消", exact: true }).click();
+    }
+    const field = dialog.getByLabel(action === "描述" ? "账号描述" : "返点金额", { exact: true });
+    const value = action === "描述" ? "继续编辑保留内容" : "39";
+    await field.fill(value);
+    await resume();
+    await expect(field).toHaveValue(action === "描述" ? value : /^39(?:\.00)?$/);
+  }
+  await close.click();
+  await confirm.getByRole("button", { name: "放弃修改" }).click();
+}
+
+async function inspectBusiness(page: Page, request: APIRequestContext, info: TestInfo, mobile: boolean) {
+  test.setTimeout(180_000);
+  const orders = await createModalOrders(request);
+  const initial = mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+  const alternate = mobile ? { width: 844, height: 390 } : { width: 720, height: 450 };
+  for (const action of [...stockActions, ...ledgerActions, ...contractActions]) {
+    await test.step(action, async () => {
+      await page.setViewportSize(initial);
+      await page.goto("about:blank");
+      const dialog = await openBusinessAction(page, mobile, orders, action);
+      if (action === "取消售出" || action === "分润配置") {
+        const summary = dialog.getByLabel("账号操作摘要");
+        await expect(summary).toContainText(orders.sold.account);
+        await expect(summary).toContainText("王者荣耀");
+        await expect(summary).toContainText("100.00");
+        if (action === "取消售出") await expect(dialog.getByLabel("退款金额", { exact: true })).toHaveValue("600.00");
+      }
+      if (action === "库存详情") {
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(dialog).toContainText(orders.stock.number);
+        await expect(dialog.getByText("游戏账号信息", { exact: true }).first()).toBeVisible();
+        await dialog.scrollIntoViewIfNeeded();
+      } else await checkLayout(dialog, action);
+      await page.screenshot({ path: info.outputPath((mobile ? "H5-" : "PC-") + action + ".png"), animations: "disabled" });
+      await page.setViewportSize(alternate);
+      if (action === "库存详情") {
+        await expect(dialog).toBeVisible();
+        if (mobile) await page.getByRole("button", { name: "返回库存列表" }).tap();
+        else await page.locator(".inventory-table .ant-table-row-expand-icon-expanded").click();
+      } else {
+        await checkLayout(dialog, action);
+        if (action === "寄售（上架）") {
+          const records = dialog.getByRole("region", { name: "已上架记录" });
+          const edit = records.getByRole("button", { name: "编辑", exact: true });
+          await expect(edit).toBeEnabled();
+          // 390px 手机放大两倍的可用宽度。上架记录只允许在表格内部滚动。
+          if (mobile) await page.setViewportSize({ width: 195, height: 422 });
+          await checkLayout(dialog, action);
+          await edit.click();
+          await expect(records.getByLabel("编辑寄售价格")).toBeVisible();
+          if (mobile) {
+            await expect.poll(() => records.getByLabel("编辑上架时间")
+              .evaluate(input => input.getBoundingClientRect().width)).toBeGreaterThan(120);
+          }
+          await expect(dialog.getByRole("button", { name: "确认上架" })).toBeDisabled();
+          await checkLayout(dialog, action);
+          await records.getByRole("button", { name: "取消", exact: true }).click();
+          await expect(edit).toBeEnabled();
+        }
+        await page.setViewportSize(initial);
+        if (action === "描述" || action === "作图" || action === "返点") await checkDiscard(page, dialog, action);
+        else await dialog.locator(".ant-modal-close").click();
+      }
+      await expect(dialog).toBeHidden();
+      if (action === "订单详情") await expect(page.getByRole("dialog", { name: /分润 ·/ })).toBeVisible();
+    });
+  }
+}
+
+test("业务中心 PC 弹窗与库存展开行在桌面和半屏下可操作，关闭时保护草稿", async ({ page, request }, info) => {
+  await inspectBusiness(page, request, info, false);
+});
+
+test.describe("业务中心手机入口", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("业务中心 H5 弹窗与库存详情横竖屏可操作，返回时保护草稿", async ({ page, request }, info) => {
+    await inspectBusiness(page, request, info, true);
+  });
+});

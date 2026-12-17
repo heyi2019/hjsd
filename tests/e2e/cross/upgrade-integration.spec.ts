@@ -549,10 +549,11 @@ test.describe("手机订单台账", () => {
     } });
     expect(created.status(), await created.text()).toBe(201);
     const order = await created.json();
+    const pool_id = await fundingAccount(request, base);
     for (const [event_type, amount] of [["BUY", "100"], ["SELL", "300"]]) {
       const event = await request.post(`${base}/orders/${order.id}/events`, {
         headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-        data: { event_type, amount, occurred_on: tradeDate, operator_user_ids: [1] },
+        data: { event_type, amount, pool_id, occurred_on: tradeDate, operator_user_ids: [1] },
       });
       expect(event.status(), await event.text()).toBe(201);
     }
@@ -733,9 +734,13 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     // 代挂账号的售出弹窗标题为「售出代挂账号」（非回收/提号的「售出回收/提号账号」），用正则匹配。
     const saleModal = page.getByRole("dialog", { name: /售出.*账号/ });
     await expect(saleModal.getByText("分期付款", { exact: true })).toHaveCount(0);
+    // 先满足首付账户校验，才能覆盖代挂订单禁止分期的业务规则。
+    const pools = await (await request.get(`${base}/pools`, { headers })).json();
+    const receiptPool = pools.find((pool: { status: string }) => pool.status === "ACTIVE");
+    expect(receiptPool).toBeTruthy();
     const rejectedInstallment = await request.post(`${base}/installments/stock-sale`, {
       headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-      data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "200", down_payment: "50",
+      data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "200", down_payment: "50", pool_id: receiptPool.id,
         periods: 1, per_period: "150", first_due_on: "2027-01-01", paid_on: "2026-12-01" },
     });
     expect(rejectedInstallment.status()).toBe(422);

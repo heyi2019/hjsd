@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { importWorkbook } from "../support/import-workbook";
 import { fillOrderAccount } from "../support/order-account";
 import { chooseLedgerAction } from "../support/order-ledger";
 import { orderParticipant } from "../support/order-participant";
@@ -143,9 +143,15 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
       await create.getByRole("combobox", { name: "合作方来源" }).click();
       await page.getByTitle(supplierSource, { exact: true }).click();
     }
-    await create.locator(`#${scenario.price}`).fill(amount);
+    // 来源下拉关闭后再聚焦金额框，核实金额留在本单，避免空表单一直等待发单响应。
+    await expect(page.locator(".ant-select-dropdown:visible")).toHaveCount(0);
+    const price = create.locator("#" + scenario.price);
+    await price.click();
+    await price.fill(amount);
+    await expect(price).toHaveValue(amount);
     await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
     await page.locator("#payment_pool_id_list [role=option]").first().click();
+    await expect(price).toHaveValue(amount);
     const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
     await create.getByRole("button", { name: "创建订单" }).click();
     const response = await created;
@@ -262,6 +268,12 @@ test("客户需求页面关闭和转单与后端状态一致", async ({ page, re
   let modal = page.getByRole("dialog", { name: "关闭客户需求" });
   await modal.getByLabel("关闭原因").fill("未提交的草稿");
   await modal.getByRole("button", { name: "取消" }).click();
+  const discard = page.getByRole("dialog", { name: "放弃未保存的修改？" });
+  await discard.getByRole("button", { name: "继续编辑" }).click();
+  await expect(modal.getByLabel("关闭原因")).toHaveValue("未提交的草稿");
+  await modal.getByRole("button", { name: "取消" }).click();
+  await discard.getByRole("button", { name: "放弃修改" }).click();
+  await expect(modal).toBeHidden();
   await closeRow.getByRole("button", { name: "关闭", exact: true }).click();
   modal = page.getByRole("dialog", { name: "关闭客户需求" });
   await expect(modal.getByLabel("关闭原因")).toHaveValue("");
@@ -798,20 +810,6 @@ test("售出部分退款回库后再次取消入库按买入流水处理", async
   expect(flows.items.map((flow: { direction: string; amount: string }) => `${flow.direction}:${flow.amount}`).sort())
     .toEqual(["IN:100.00", "IN:200.00", "OUT:100.00", "OUT:50.00"]);
 });
-
-function importWorkbook(sheets: Record<string, (string | number)[][]>) {
-  return execFileSync(process.env.ERP_E2E_PYTHON ?? "python3", ["-c", `
-import json, sys
-from openpyxl import Workbook
-book = Workbook()
-book.remove(book.active)
-for title, rows in json.load(sys.stdin).items():
-    sheet = book.create_sheet(title)
-    for row in rows:
-        sheet.append(row)
-book.save(sys.stdout.buffer)
-`], { input: JSON.stringify(sheets), timeout: 30000 });
-}
 
 for (const section of ["订单详情", "操作明细", "资金明细", "返点明细"] as const) {
   test(`订单导入编辑${section}后核对凭证和撤回规则`, async ({ page, request }) => {

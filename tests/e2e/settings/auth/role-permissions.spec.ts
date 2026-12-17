@@ -1,0 +1,48 @@
+import { test, expect, type Page, type APIRequestContext, type TestInfo } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+import { preset, roleFixture } from "./role-fixtures";
+import { verifyPages } from "./role-pages";
+import { verifyRequests } from "./role-actions";
+
+async function verifyRole(page: Page, request: APIRequestContext, info: TestInfo, role: string) {
+  test.setTimeout(105000);
+  const f = await roleFixture(page, request, info, role);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const me = page.waitForResponse(r => new URL(r.url()).pathname === "/api/auth/me");
+  await page.goto("/#/workbench");
+  const user = await (await me).json();
+  expect(user.username).toBe(f.username);
+  expect(user.role).toBe(f.code);
+  expect(user.permissions.sort()).toEqual([...preset[role]].sort());
+  const surfaces = await verifyPages(page, request, info, f, errors);
+  const results = await verifyRequests(page, f, surfaces);
+  const counts = new Set(results.map(row => row.code));
+  await writeFile(info.outputPath("matrix.json"), JSON.stringify({ role, mobile: f.mobile, grants: user.permissions, surfaces, results, errors }));
+  expect([...counts].sort()).toEqual([...preset.ADMIN].sort());
+  expect(results).toHaveLength(103);
+  expect(errors).toEqual([]);
+  expect(results.filter(row => !row.ok)).toEqual([]);
+}
+
+test.describe("PC 岗位实效", () => {
+  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
+  test("PC 系统管理员逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "ADMIN"));
+  test("PC 业务经办人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "OPERATOR"));
+  test("PC 财务逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "FINANCE"));
+  test("PC 审核人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "AUDITOR"));
+  test("PC 查看人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "VIEWER"));
+  test("PC 普通员工逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "EMPLOYEE"));
+  test("PC 已保存审核人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "SAVED"));
+});
+
+test.describe("H5 岗位实效", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test("H5 系统管理员逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "ADMIN"));
+  test("H5 业务经办人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "OPERATOR"));
+  test("H5 财务逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "FINANCE"));
+  test("H5 审核人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "AUDITOR"));
+  test("H5 查看人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "VIEWER"));
+  test("H5 普通员工逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "EMPLOYEE"));
+  test("H5 已保存审核人逐项验证 103 个权限", ({ page, request }, info) => verifyRole(page, request, info, "SAVED"));
+});

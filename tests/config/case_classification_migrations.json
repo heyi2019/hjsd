@@ -332,5 +332,125 @@
     "nodeid": "tests/e2e/cross/installment-lifecycle.spec.ts::分期独有动作：未结清分期可取消并冲销",
     "old_id": "E2E-SYS12-005",
     "new_id": "E2E-B08-003"
+  },
+  {
+    "nodeid": "tests/e2e/business/order-resale.spec.ts::H5 代挂零退款回库再售后保存佣金分润",
+    "old_id": "E2E-SYS12-027",
+    "new_id": "E2E-B06-016"
+  },
+  {
+    "nodeid": "tests/e2e/business/order-resale.spec.ts::H5 回收全额退款回库再售后保存亏损分润",
+    "old_id": "E2E-SYS12-028",
+    "new_id": "E2E-B06-017"
+  },
+  {
+    "nodeid": "tests/e2e/business/order-resale.spec.ts::H5 提号售出重试后部分退款回库再售并核对分润",
+    "old_id": "E2E-SYS12-029",
+    "new_id": "E2E-B06-018"
+  },
+  {
+    "nodeid": "tests/e2e/business/order-resale.spec.ts::PC 代挂零退款回库再售后保存佣金分润",
+    "old_id": "E2E-SYS12-030",
+    "new_id": "E2E-B06-019"
+  },
+  {
+    "nodeid": "tests/e2e/business/order-resale.spec.ts::PC 回收全额退款回库再售后保存亏损分润",
+    "old_id": "E2E-SYS12-031",
+    "new_id": "E2E-B06-020"
+  },
+  {
+    "nodeid": "tests/e2e/business/order-resale.spec.ts::PC 提号售出重试后部分退款回库再售并核对分润",
+    "old_id": "E2E-SYS12-032",
+    "new_id": "E2E-B06-021"
+  },
+  {
+    "nodeid": "tests/e2e/business/profit-allocation-access.spec.ts::H5 业务经办人可查看本人订单分润，台账和消息直达均不能提交",
+    "old_id": "E2E-SYS12-025",
+    "new_id": "E2E-SYS01-015"
+  },
+  {
+    "nodeid": "tests/e2e/business/profit-allocation-access.spec.ts::H5 角色配置可授予订单分润再撤权，取消退款入口同步收回",
+    "old_id": "E2E-SYS12-033",
+    "new_id": "E2E-SYS01-016"
+  },
+  {
+    "nodeid": "tests/e2e/business/profit-allocation-access.spec.ts::PC 业务经办人可查看本人订单分润，台账和消息直达均不能提交",
+    "old_id": "E2E-SYS12-026",
+    "new_id": "E2E-SYS01-017"
+  },
+  {
+    "nodeid": "tests/e2e/business/profit-allocation-access.spec.ts::PC 角色配置可授予订单分润再撤权，取消退款入口同步收回",
+    "old_id": "E2E-SYS12-034",
+    "new_id": "E2E-SYS01-018"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::H5 业务经办人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-035",
+    "new_id": "E2E-SYS01-043"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::H5 审核人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-036",
+    "new_id": "E2E-SYS01-044"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::H5 已保存审核人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-037",
+    "new_id": "E2E-SYS01-045"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::H5 普通员工逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-038",
+    "new_id": "E2E-SYS01-046"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::H5 查看人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-039",
+    "new_id": "E2E-SYS01-047"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::H5 系统管理员逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-040",
+    "new_id": "E2E-SYS01-048"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::H5 财务逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-041",
+    "new_id": "E2E-SYS01-049"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 业务经办人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-042",
+    "new_id": "E2E-SYS01-050"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 审核人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-043",
+    "new_id": "E2E-SYS01-051"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 已保存审核人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-044",
+    "new_id": "E2E-SYS01-052"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 普通员工逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-045",
+    "new_id": "E2E-SYS01-053"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 查看人逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-046",
+    "new_id": "E2E-SYS01-054"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 系统管理员逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-047",
+    "new_id": "E2E-SYS01-055"
+  },
+  {
+    "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 财务逐项验证 103 个权限",
+    "old_id": "E2E-SYS12-048",
+    "new_id": "E2E-SYS01-056"
   }
 ]

@@ -57,6 +57,10 @@ PERM_COUNTERPARTY_MANAGE = "counterparty.manage"
 PERM_ORDER_CREATE = "order.create"
 PERM_ORDER_UPDATE = "order.update"
 PERM_ORDER_EVENT_POST = "order.event.post"
+PERM_ORDER_SALE = "order.sale"
+PERM_ORDER_CANCEL = "order.cancel"
+PERM_ORDER_ALLOCATION_READ = "order.allocation.read"
+PERM_ORDER_ALLOCATION_MANAGE = "order.allocation.manage"
 PERM_FINANCE_ORDER_EVENT_POST = "finance.order.event.post"
 PERM_FINANCE_READ = "finance.read"
 PERM_CASHFLOW_EXPORT = "cashflow.export"
@@ -72,7 +76,9 @@ PERM_REPORT_READ = "report.read"
 PERM_REPORT_EXPORT = "report.export"
 PERM_USER_MANAGE = "user.manage"
 PERM_PAYROLL_READ = "payroll.read"
+PERM_PAYROLL_READ_ALL = "payroll.read.all"
 PERM_PAYROLL_MANAGE = "payroll.manage"
+PERM_PAYROLL_CONFIRM = "payroll.confirm"
 PERM_PAYROLL_PAY = "payroll.pay"
 PERM_OPTION_SET_MANAGE = "option-set.manage"
 
@@ -96,6 +102,10 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_ORDER_CREATE,
         PERM_ORDER_UPDATE,
         PERM_ORDER_EVENT_POST,
+        PERM_ORDER_SALE,
+        PERM_ORDER_CANCEL,
+        PERM_ORDER_ALLOCATION_READ,
+        PERM_ORDER_ALLOCATION_MANAGE,
         PERM_FINANCE_ORDER_EVENT_POST,
         PERM_FINANCE_READ,
         PERM_CASHFLOW_EXPORT,
@@ -111,7 +121,9 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_REPORT_EXPORT,
         PERM_USER_MANAGE,
         PERM_PAYROLL_READ,
+        PERM_PAYROLL_READ_ALL,
         PERM_PAYROLL_MANAGE,
+        PERM_PAYROLL_CONFIRM,
         PERM_PAYROLL_PAY,
         PERM_OPTION_SET_MANAGE,
     }
@@ -130,6 +142,9 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             PERM_ORDER_CREATE,
             PERM_ORDER_UPDATE,
             PERM_ORDER_EVENT_POST,
+            PERM_ORDER_SALE,
+            PERM_ORDER_CANCEL,
+            PERM_ORDER_ALLOCATION_READ,
             PERM_FINANCE_READ,
             PERM_CASHFLOW_EXPORT,
             PERM_INSTALLMENT_EXPORT,
@@ -148,6 +163,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             PERM_DEPOSIT_POST,
             PERM_TRANSFER_POST,
             PERM_FINANCE_ORDER_EVENT_POST,
+            PERM_ORDER_SALE,
+            PERM_ORDER_CANCEL,
             PERM_AUDIT_READ,
             PERM_REPORT_READ,
             PERM_REPORT_EXPORT,
@@ -172,6 +189,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     ROLE_EMPLOYEE: frozenset(
         {
             PERM_ORDER_CREATE,
+            PERM_ORDER_ALLOCATION_READ,
             PERM_CASHFLOW_EXPORT,
             PERM_INSTALLMENT_EXPORT,
             PERM_CUSTOMER_READ,
@@ -226,9 +244,17 @@ class CurrentUser:
     def has_any(self, codes: Sequence[str]) -> bool:
         return any(code in self.permissions for code in codes)
 
+    def can_view_order_allocation(self) -> bool:
+        return self.has(PERM_ORDER_ALLOCATION_READ) and self.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ))
+
+    def can_change_action(self, category: str) -> bool:
+        if category in ("CANCEL", "REFUND"):
+            return self.has(PERM_ORDER_CANCEL)
+        return category != "SELL" or self.has(PERM_ORDER_SALE)
+
     def can_see_pool(self, pool_id: int) -> bool:
         """空授权集合视为无权限；管理员不受池范围限制。"""
-        if self.is_admin or self.owner_scope == "ALL":
+        if self.is_admin:
             return True
         return pool_id in self.pool_ids
 

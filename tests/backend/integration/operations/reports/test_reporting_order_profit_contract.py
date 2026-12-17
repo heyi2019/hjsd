@@ -232,16 +232,23 @@ def test_visible_order_profit_is_complete_while_studio_amounts_follow_pool_scope
         create_cashflow(seeded_db, pool_id=pool_id, occurred_on=D, direction="IN", ledger_type="STUDIO",
             accounting_attribute="SELF_REVENUE", category="OTHER", amount=amount, actor="pytest")
 
-    assert order_profit_detail(seeded_db, user=user)["total"]["net_profit"] == Decimal("200.00")
-    assert business_pnl_report(seeded_db, user=user)["total"]["main_profit"] == Decimal("200.00")
+    from dataclasses import replace
+    user = replace(user, permissions=frozenset({"finance.read", "report.read"}))
+    # 仅能看一个账户时，不能披露另一账户收支，也不能核算为 -100 的亏损。
+    assert order_profit_detail(seeded_db, user=user)["items"] == []
+    assert business_pnl_report(seeded_db, user=user)["total"]["main_profit"] == 0
     monthly = _month_item(monthly_pnl_report(seeded_db, from_date=D, to_date=D, user=user), "2026-10")
-    assert monthly["sales_income"] == Decimal("300.00")
+    assert monthly["sales_income"] == 0
     assert monthly["studio_other_income"] == Decimal("20.00")
-    assert monthly["operating_profit"] == Decimal("220.00")
+    assert monthly["operating_profit"] == Decimal("20.00")
     summary = data_center_summary(seeded_db, from_date=D, to_date=D, user=user)
-    assert summary["account_sale_profit"] == Decimal("200.00")
+    assert summary["account_sale_profit"] == 0
     assert summary["studio_other_income"] == Decimal("20.00")
-    assert summary["profit"] == Decimal("220.00")
+    assert summary["profit"] == Decimal("20.00")
+    authorized = replace(user, pool_ids=frozenset({1, 2}))
+    assert order_profit_detail(seeded_db, user=authorized)["total"]["net_profit"] == Decimal("200.00")
+    assert business_pnl_report(seeded_db, user=authorized)["total"]["main_profit"] == Decimal("200.00")
+    assert data_center_summary(seeded_db, from_date=D, to_date=D, user=authorized)["profit"] == Decimal("310.00")
 
 def test_report_for_export_monthly_pnl_and_order_profit(seeded_db):
     """导出统一入口：monthly-pnl / business-pnl / order-profit 三个分支。"""

@@ -171,7 +171,9 @@ def test_import_revert_resolves_team_scope_once_for_batch(seeded_client, seeded_
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200, response.text
     owner_id = seeded_db.scalar(select(Order.owner_id).where(Order.order_no == "DG0957"))
-    user = CurrentUser.build(id=owner_id, username="admin", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[42])
+    from app.settings.users.teams import create_team
+    team = create_team(seeded_db, name="导入组", description=None, actor="admin")
+    user = CurrentUser.build(id=owner_id, username="admin", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[team.id])
     reads = []
 
     def count_team_reads(conn, cursor, statement, parameters, context, executemany):
@@ -526,3 +528,30 @@ def test_sold_order_reimport_after_revert_assigns_fresh_numbers_and_posts_once(s
     batches = {batch["id"]: batch for batch in history.json()}
     assert batches[first]["status"] == "reverted" and not batches[first]["reversible"]
     assert batches[second]["status"] == "imported" and batches[second]["reversible"]
+
+
+def test_sale_import_rechecks_grants_on_preview_and_revert(seeded_client, seeded_db, headers):
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    content = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售出金额\n"
+               "KU_00956,HS0956,回收,admin,2026-07-30,100,,2026-08-03,150\n").encode()
+    request = {"data": {"pool_id": 1, "existing": "skip"}, "files": {"file": ("历史订单.csv", content, "text/csv")}}
+    limited = CurrentUser(id=1, username="admin", roles=(), owner_scope="ALL", pool_ids=frozenset({1}),
+                          permissions=frozenset({"order.create", "order.event.post", "order.update"}))
+    overrides = seeded_client.app.dependency_overrides
+    overrides[get_current_user] = lambda: limited
+    try:
+        preview = seeded_client.post("/api/order-imports/preview", **request)
+        assert preview.status_code == 200 and "无权登记售出" in preview.text
+    finally:
+        overrides.pop(get_current_user)
+    created = seeded_client.post("/api/order-imports/execute", headers=headers, **request)
+    assert created.status_code == 200, created.text
+    path = f"/api/order-imports/history/{created.json()['batch_id']}/revert"
+    overrides[get_current_user] = lambda: limited
+    try:
+        assert seeded_client.post(path).status_code == 403
+    finally:
+        overrides.pop(get_current_user)
+    assert seeded_client.post(path, headers=headers).status_code == 200

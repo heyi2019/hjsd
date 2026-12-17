@@ -18,6 +18,7 @@ import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
 import { profitRuleLabel } from "@/shared/lib/labels";
+import { useSession } from "@/shared/state/session";
 import { formExtraOrUndefined } from "../../shared/lib/formExtra";
 import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
@@ -60,6 +61,8 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     closeAllocations,
     getAllocationSession,
   } = controller;
+  const { can } = useSession();
+  const readOnly = !can("order.allocation.manage") || !can("order.allocation.read");
   const finishAllocation = () => {
     closeAllocations();
     onExit?.();
@@ -136,7 +139,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
   };
 
   const submitAllocations = async (values: AllocationFormValues) => {
-    if (!actionOrder) return;
+    if (readOnly || !actionOrder) return;
     const rows = values.allocations ?? [];
     const session = getAllocationSession();
     await write.run(async () => {
@@ -196,7 +199,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     <BusinessRegistrationModal
       h5Card
       title={actionOrder ? `分润 · ${actionOrder.order_no}` : "分润"}
-      desktopPresentation={{ icon: <PartitionOutlined aria-hidden />, addCancel: !(allocationSaved && editingSaved) }}
+      desktopPresentation={{ icon: <PartitionOutlined aria-hidden />, addCancel: !readOnly && !(allocationSaved && editingSaved) }}
       cancelText="关闭"
       cancelButtonProps={{ disabled: write.pending }}
       fieldCount={21}
@@ -204,17 +207,17 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       confirmLoading={write.pending}
       okText={allocationSaved ? editingSaved ? "保存" : "编辑" : "确定"}
       okButtonProps={{ disabled: !ruleConfigured || Boolean(allocationBlockReason) }}
-      footer={(_, { OkBtn }) => <>
+      footer={(_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
         {allocationSaved && editingSaved ? <Button disabled={write.pending} onClick={cancelEditing}>取消</Button> : null}
         <OkBtn />
       </>}
       wrapClassName="allocation-modal"
       onCancel={finishAllocation}
-      onOk={allocationSaved && !editingSaved ? startEditing : () => allocationForm.submit()}
+      onOk={readOnly ? undefined : allocationSaved && !editingSaved ? startEditing : () => allocationForm.submit()}
       formProps={{
         scope: "ALLOCATION",
         form: allocationForm,
-        disabled: write.pending || (allocationSaved && !editingSaved),
+        disabled: readOnly || write.pending || (allocationSaved && !editingSaved),
         onFinish: (values) => void submitAllocations(values as AllocationFormValues),
       }}
       renderContent={(registrationForm) => (
@@ -229,13 +232,13 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
         className="ui-form-spaced"
         type={allocationIsLoss || needsAdjustment ? "warning" : "info"}
         showIcon
-        description={allocationBlockReason ?? (needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。" : !ruleConfigured ? `该订单${ruleDateLabel}未匹配分润规则，请检查${ruleDateLabel}和规则有效期。` : companyRateEditable
+        description={allocationBlockReason ?? (readOnly ? "当前账号只能查看分润。" : needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。" : !ruleConfigured ? `该订单${ruleDateLabel}未匹配分润规则，请检查${ruleDateLabel}和规则有效期。` : companyRateEditable
           ? (!companyRateConfigured ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : "公司比例按本单填写，未分配的份额自动分给最后配置的人员。")
           : `公司比例按${ruleDateLabel}匹配，未分配的份额自动分给最后一位已选分润人员。`)}
         message={(
           <span className="allocation-profit-summary">
             <span>{companyRateEditable || !ruleConfigured ? "订单利润：" : "可分配利润："}<MoneyText value={companyRateEditable || !ruleConfigured ? allocationOrderProfit : allocationProfit} tone="auto" strong />
-              {allocationIsLoss ? "（亏损）金额分润请填负数，表示该人分担的亏损额" : null}
+              {allocationIsLoss ? readOnly ? "（亏损）" : "（亏损）金额分润请填负数，表示该人分担的亏损额" : null}
             </span>
             <Button htmlType="button" disabled={false} onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>
           </span>

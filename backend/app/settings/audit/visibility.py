@@ -1,0 +1,122 @@
+"""查询、统计及筛选候选共用的审计访问范围。保持原始快照不变。"""
+from sqlalchemy import String, and_, cast, false, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.security import (
+    PERM_COUNTERPARTY_READ, PERM_CUSTOMER_READ, PERM_FINANCE_READ, PERM_ORDER_CREATE,
+    PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_WECHAT_READ, CurrentUser,
+)
+from app.domain.enums import AuditAction
+from app.domain.foundation import AuditLog
+from app.domain.parties import Customer, CustomerLead
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow, Reconciliation
+from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.orders.rebate_links import rebate_pool_filter
+from app.shared.scope import owner_scope_ids
+
+
+def visible_audit(db: Session, stmt, user: CurrentUser):
+    if user.is_admin:
+        return stmt
+    owners = owner_scope_ids(db, user)
+    entity, key = AuditLog.entity_type, AuditLog.entity_id
+    finance = user.has(PERM_FINANCE_READ)
+    pools = user.pool_ids if finance else frozenset()
+    orders = select(Order.id)
+    if owners is not None:
+        orders = orders.where(Order.owner_id.in_(owners))
+    if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
+        orders = orders.where(false())
+
+    def restrict(kinds, query, identifier=key):
+        return or_(entity.not_in(kinds), identifier.in_(query))
+
+    for kind, model, number in (("customer", Customer, Customer.customer_no), ("lead", CustomerLead, CustomerLead.lead_no)):
+        allowed = select(number)
+        if owners is not None:
+            allowed = allowed.where(model.owner_id.in_(owners))
+        if not user.has(PERM_CUSTOMER_READ):
+            allowed = allowed.where(false())
+        stmt = stmt.where(restrict((kind,), allowed))
+
+    if not user.has(PERM_COUNTERPARTY_READ):
+        stmt = stmt.where(entity != "counterparty")
+    if not user.has(PERM_WECHAT_READ):
+        stmt = stmt.where(entity != "wechat_conversation")
+    rebates = select(RebateRecord.rebate_no).where(
+        RebateRecord.source_order_id.in_(orders), rebate_pool_filter(pools),
+    )
+    events = (
+        OrderEvent.order_id.in_(orders),
+        or_(OrderEvent.pool_id.is_(None), OrderEvent.pool_id.in_(pools)),
+        or_(OrderEvent.source_type.is_distinct_from("REBATE"), OrderEvent.source_id.in_(rebates)),
+    )
+    accounts = select(Account.stock_no).where(Account.id.in_(select(Order.account_id).where(Order.id.in_(orders))))
+    flows = select(Cashflow.flow_no).where(
+        Cashflow.pool_id.in_(pools), or_(Cashflow.order_id.is_(None), Cashflow.order_id.in_(orders)),
+    )
+    if not (user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)):
+        flows = flows.where(Cashflow.entry_source.is_distinct_from("PAYROLL"))
+        stmt = stmt.where(~entity.startswith("payroll_", autoescape=True))
+
+    # 划转快照只保存账户编码。按同一划转编号核对两侧实际账户。
+    transfers = select(Cashflow.source_id).where(
+        Cashflow.source_type == "TRANSFER", Cashflow.source_id.is_not(None),
+    ).group_by(Cashflow.source_id).having(
+        func.count() >= 2, func.bool_and(Cashflow.pool_id.in_(pools)),
+    )
+    allowed_ids = [str(value) for value in pools]
+    stmt = stmt.where(
+        or_(entity != "Pool", key.in_(allowed_ids)),
+        restrict(("transfer",), transfers),
+        restrict(("reconciliation",), select(cast(Reconciliation.id, String)).where(Reconciliation.pool_id.in_(pools))),
+        restrict(("account", "stock"), accounts),
+        restrict(("order", "order_participant", "sale_cancel", "inventory_cancel", "inventory_order_edit"),
+                 select(Order.order_no).where(Order.id.in_(orders))),
+        restrict(("order_event",), select(OrderEvent.event_no).where(*events)),
+        restrict(("inventory_event_edit",), select(cast(OrderEvent.id, String)).where(*events)),
+        restrict(("cashflow", "inventory_cashflow_edit"), flows),
+        restrict(("rebate_record",), rebates),
+        restrict(("deposit",), select(cast(Deposit.id, String)).where(Deposit.pool_id.in_(pools),
+                 or_(Deposit.source_order_id.is_(None), Deposit.source_order_id.in_(orders)))),
+        restrict(("installment", "installment_operation_operators"),
+                 select(Installment.inst_no).where(Installment.order_id.in_(orders)), func.split_part(key, ":", 1)),
+        or_(entity != "order_import_batch", AuditLog.actor == user.username),
+    )
+    if not user.can_view_order_allocation():
+        stmt = stmt.where(AuditLog.action != AuditAction.PROFIT_ALLOCATION_SET.value)
+    for kind, source in (("deposit", "DEPOSIT"), ("installment", "INSTALLMENT")):
+        blocked = select(Cashflow.source_id).where(Cashflow.source_type == source,
+            Cashflow.source_id.is_not(None), Cashflow.pool_id.not_in(pools))
+        stmt = stmt.where(~and_(entity == kind, key.in_(blocked)))
+    for snapshot in (AuditLog.before_json, AuditLog.after_json):
+        for field in ("pool_id", "refund_pool_id", "from_pool_id", "to_pool_id", "counterpart_pool_id"):
+            pool = snapshot[field].as_string()
+            stmt = stmt.where(or_(pool.is_(None), pool.in_(allowed_ids)))
+    return stmt
+
+
+def audit_snapshot(user: CurrentUser, row: AuditLog, snapshot: dict | None) -> dict | None:
+    if snapshot is None or user.is_admin:
+        return snapshot
+    if row.entity_type == "order_import_batch":
+        return {key: snapshot[key] for key in ("created", "updated", "skipped", "inventories_created") if key in snapshot}
+    if row.entity_type in {"user", "role"}:
+        return None
+    hidden = {"game_password", "secondary_images", "wallet_realname_images", "account_images"}
+    if not user.has(PERM_CUSTOMER_READ):
+        hidden.update({"contact_name", "phone", "wechat", "qq", "bound_phone", "customer_input"})
+    if not user.can_view_order_allocation():
+        hidden.add("allocations")
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {k: clean(v) for k, v in value.items() if k not in hidden}
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+        return value
+
+    return clean(snapshot)

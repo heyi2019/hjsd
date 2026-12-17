@@ -44,7 +44,7 @@ def inventory_entry_time(record: dict[str, str]) -> datetime | None:
 
 def verify_existing_order(
     order: Order, record: dict[str, str], finance: HistoricalFinance | None,
-    events: list[OrderEvent], profit: Decimal, game_type: str | None,
+    events: list[OrderEvent], profit: Decimal | None, game_type: str | None,
 ) -> None:
     """仅对与历史表事实一致的订单补库存，避免重建或修改原流水。"""
     if finance is None:
@@ -65,6 +65,8 @@ def verify_existing_order(
     actual = [(event.event_type, event.amount, event.occurred_on) for event in relevant]
     if sorted(actual) != sorted(expected):
         raise Validation("已有订单的买入或售出事件与原表不一致")
+    if finance.profit is not None and profit is None:
+        raise Validation("无权核对已有订单的代挂利润，请由可查看整单资金的人员补库存")
     if finance.profit is not None and profit != finance.profit:
         raise Validation("已有订单利润与原表不一致")
 

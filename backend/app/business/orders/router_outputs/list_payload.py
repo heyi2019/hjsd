@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+from app.core.security import CurrentUser
+from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.orders.order_sale import latest_sale_event
 from app.shared.reminder_config import read_reminder_config
@@ -38,11 +40,12 @@ from app.settings.field_definitions.classification import classification_for_ord
 
 def order_list_payload(
     db: Session, orders: list[Order], *, accounts: list[Account] | None = None,
-    allocations: LedgerAllocations | None = None,
+    allocations: LedgerAllocations | None = None, user: CurrentUser | None = None,
 ) -> list[dict]:
     """组装工作台摘要，避免列表页为每一行再请求详情。"""
     if not orders:
         return []
+    restricted = restricted_order_ids(db, orders, user)
     order_ids = [item.id for item in orders]
     outbound_times = dict(db.execute(select(Order.id, outbound_time_expression())
         .outerjoin(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))).all())
@@ -244,14 +247,14 @@ def order_list_payload(
             "operation_operator": operation_operator,
             "in_hand_time": _elapsed_label(inventory_entry_at, sale_at),
             "sale_amount": amounts.sale_amount,
-            "cost_amount": amounts.cost_amount,
+            "cost_amount": None if order.id in restricted else amounts.cost_amount,
             # 台账利润与利润分配、报表共用现金流口径：所有收入 − 所有支出，
             # 收入含返点，支出含非现金回收成本；不能用 SELL/BUY/COST 事件推导。
-            "profit_base": amounts.profit_base,
+            "profit_base": None if order.id in restricted else amounts.profit_base,
             "system_offsale_profit_date": recognition_dates.get(order.id) if order.status == "CANCELLED" else None,
             "consignment_profit_recognition_date": recognition_dates.get(order.id),
             "last_event_type": latest.event_type if latest else None,
-            "last_event_amount": latest.amount if latest else None,
+            "last_event_amount": latest.amount if latest and order.id not in restricted else None,
             "last_event_on": latest.occurred_on if latest else None,
             "installment_principal": installment.principal if installment else None,
             "installment_paid": installment.paid_amount if installment else None,

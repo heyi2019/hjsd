@@ -41,7 +41,8 @@ def visibility_filter(session: Session, user: CurrentUser):
     profit_visible = and_(
         Notification.notification_type.in_(profit_types), Notification.entity_type == "order",
         Notification.entity_id.in_(visible_orders),
-        or_(Notification.notification_type != PROFIT_PENDING, Notification.entity_id.in_(pending_orders)),
+        or_(Notification.notification_type != PROFIT_PENDING,
+            Notification.entity_id.in_(pending_orders) if user.can_view_order_allocation() else False),
     ) if user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ, PERM_REPORT_READ)) else False
     if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
         return or_(other, profit_visible)

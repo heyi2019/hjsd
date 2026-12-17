@@ -176,7 +176,7 @@ export interface AccountExecutionDetail {
   account: Account;
   orders: AccountExecutionOrder[];
   /** 账号维度财务汇总：由后端按同一份明细算好下发，前端不再自行累加。 */
-  finance_summary: ExecutionFinanceSummary;
+  finance_summary: ExecutionFinanceSummary | null;
   detail_view: OrderDetailView;
   audit?: AccountAuditEntry[];
 }

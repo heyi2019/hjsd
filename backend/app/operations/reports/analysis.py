@@ -14,6 +14,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.users import User
+from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_filters import order_id_in
 from .._shared import ZERO, _validate_date_range, cashflow_totals_by_order, period_order_query
 
@@ -52,7 +53,7 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user):
     _validate_date_range(from_date, to_date)
     if dimension in ("stock", "age"):
         ids = in_stock_order_ids_query(session, date_from=from_date, date_to=to_date, user=user)
-        return _inventory(session, ids, dimension)
+        return _inventory(session, ids.where(complete_amount_scope(user)) if user is not None else ids, dimension)
     # 各维度只关联需要的资料。游戏和渠道优先使用订单快照，空值回退当前账号。
     stmt = select(Order.id, Order.order_type, Order.trade_date, Order.owner_id)
     if dimension in ("game", "channel"):

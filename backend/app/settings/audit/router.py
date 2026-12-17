@@ -5,21 +5,21 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, and_, cast, false, func, or_, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
     PERM_AUDIT_READ,
     PERM_PAYROLL_READ,
+    PERM_PAYROLL_READ_ALL,
     CurrentUser,
 )
 from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.foundation import AuditLog
-from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.order import OrderEvent
+from app.settings.audit.visibility import audit_snapshot, visible_audit
 from app.domain.users import User
 from app.shared.user_identity import actor_display_names, actor_names
 from app.settings.audit import schemas
@@ -57,31 +57,6 @@ _RETIRED_ACTIONS = {
 }
 
 
-def _visible_audit(stmt, user: CurrentUser):
-    if not user.is_admin and user.owner_scope != "ALL":
-        allowed = [str(value) for value in user.pool_ids]
-        hidden = select(Cashflow.flow_no).where(Cashflow.pool_id.not_in(user.pool_ids))
-        stmt = stmt.where(~and_(AuditLog.entity_type.in_(("cashflow", "inventory_cashflow_edit")),
-                                AuditLog.entity_id.in_(hidden)))
-        # 老快照没有账户字段，按关联业务排除不可见账户及跨账户汇总。
-        for entity, source in (("deposit", "DEPOSIT"), ("installment", "INSTALLMENT")):
-            blocked = select(Cashflow.source_id).where(Cashflow.source_type == source,
-                Cashflow.source_id.is_not(None), Cashflow.pool_id.not_in(user.pool_ids))
-            stmt = stmt.where(~and_(AuditLog.entity_type == entity, AuditLog.entity_id.in_(blocked)))
-        blocked_events = select(cast(OrderEvent.id, String)).where(OrderEvent.pool_id.not_in(user.pool_ids),
-                                                                    OrderEvent.pool_id.is_not(None))
-        stmt = stmt.where(~and_(AuditLog.entity_type == "inventory_event_edit", AuditLog.entity_id.in_(blocked_events)))
-        for snapshot in (AuditLog.before_json, AuditLog.after_json):
-            for key in ("pool_id", "refund_pool_id", "from_pool_id", "to_pool_id"):
-                pool = snapshot[key].as_string()
-                stmt = stmt.where(or_(pool.is_(None), pool.in_(allowed)))
-    if user.has(PERM_PAYROLL_READ):
-        return stmt
-    payroll_flows = select(Cashflow.flow_no).where(Cashflow.entry_source == "PAYROLL")
-    return stmt.where(~AuditLog.entity_type.startswith("payroll_", autoescape=True),
-                      ~and_(AuditLog.entity_type == "cashflow", AuditLog.entity_id.in_(payroll_flows)))
-
-
 @router.get("/audit-logs", response_model=schemas.AuditLogListOut)
 def list_audit_logs(
     db: Annotated[Session, Depends(get_db)],
@@ -99,7 +74,7 @@ def list_audit_logs(
     offset: int = Query(default=0, ge=0),
 ) -> schemas.AuditLogListOut:
     """按对象、动作、操作人、时间查询审计轨迹。"""
-    stmt = _visible_audit(select(AuditLog).order_by(AuditLog.id.desc()), user)
+    stmt = visible_audit(db, select(AuditLog).order_by(AuditLog.id.desc()), user)
     if entity_type:
         stmt = stmt.where(AuditLog.entity_type == entity_type)
     if entity_types is not None or option_set_codes is not None or option_field_scopes is not None:
@@ -125,7 +100,7 @@ def list_audit_logs(
     if action:
         # 历史动作可能保留小写；优先精确匹配，同时保留旧调用方小写查询大写动作的行为。
         exact_exists = action != action.upper() and db.scalar(
-            _visible_audit(select(AuditLog.id).where(AuditLog.action == action).limit(1), user)
+            visible_audit(db, select(AuditLog.id).where(AuditLog.action == action).limit(1), user)
         ) is not None
         stmt = stmt.where(AuditLog.action == (action if exact_exists else action.upper()))
     if actor:
@@ -147,8 +122,8 @@ def list_audit_logs(
                 entity_id=row.entity_id,
                 actor=row.actor,
                 actor_display_name=actor_labels.get(row.actor, row.actor),
-                before=row.before_json,
-                after=row.after_json,
+                before=audit_snapshot(user, row, row.before_json),
+                after=audit_snapshot(user, row, row.after_json),
                 reason=row.reason,
                 request_id=row.request_id,
                 occurred_at=row.occurred_at,
@@ -174,7 +149,7 @@ def stats_audit_logs(
     if not wanted:
         return schemas.AuditEntityStatsOut(items=[])
     grouped = (
-        _visible_audit(select(AuditLog.entity_type.label("entity_type"), func.count().label("total_count"), func.max(AuditLog.id).label("last_id"))
+        visible_audit(db, select(AuditLog.entity_type.label("entity_type"), func.count().label("total_count"), func.max(AuditLog.id).label("last_id"))
         .where(AuditLog.entity_type.in_(set(wanted))), user)
         .group_by(AuditLog.entity_type)
         .subquery()
@@ -207,12 +182,14 @@ def list_actions(
 ) -> schemas.AuditActionListOut:
     from app.domain.enums import AuditAction
 
-    known = [action.value for action in AuditAction if user.has(PERM_PAYROLL_READ) or not action.value.startswith("PAYROLL_")]
-    observed = db.scalars(_visible_audit(select(AuditLog.action).distinct().order_by(AuditLog.action), user)).all()
+    payroll = user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)
+    known = [action.value for action in AuditAction]
+    observed = db.scalars(visible_audit(db, select(AuditLog.action).distinct().order_by(AuditLog.action), user)).all()
     return schemas.AuditActionListOut(items=[
         action for action in dict.fromkeys([*known, *observed])
         if action and action.upper() not in _RETIRED_ACTIONS
-        and (user.has(PERM_PAYROLL_READ) or not action.upper().startswith("PAYROLL_"))
+        and (payroll or not action.upper().startswith("PAYROLL_"))
+        and (user.can_view_order_allocation() or action.upper() != AuditAction.PROFIT_ALLOCATION_SET.value)
     ])
 
 
@@ -221,7 +198,7 @@ def list_entity_types(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
 ) -> schemas.AuditEntityTypeListOut:
-    observed = db.scalars(_visible_audit(select(AuditLog.entity_type).distinct().order_by(AuditLog.entity_type), user)).all()
+    observed = db.scalars(visible_audit(db, select(AuditLog.entity_type).distinct().order_by(AuditLog.entity_type), user)).all()
     return schemas.AuditEntityTypeListOut(items=[value for value in observed if value])
 
 
@@ -231,7 +208,7 @@ def list_actors(
     user: CurrentUser = read_access,
 ) -> schemas.AuditActorListOut:
     observed = [value for value in db.scalars(
-        _visible_audit(select(AuditLog.actor).distinct().order_by(AuditLog.actor), user)
+        visible_audit(db, select(AuditLog.actor).distinct().order_by(AuditLog.actor), user)
     ).all() if value]
     labels = actor_display_names(db, observed)
     return schemas.AuditActorListOut(items=[
@@ -247,7 +224,7 @@ def list_entity_ids(
     q: str = Query(default="", max_length=100),
 ) -> schemas.AuditEntityIdListOut:
     types = ["pool", "Pool"] if entity_type == "pool" else [entity_type]
-    stmt = _visible_audit(select(AuditLog.entity_id).where(
+    stmt = visible_audit(db, select(AuditLog.entity_id).where(
         AuditLog.entity_type.in_(types), AuditLog.entity_id != ""
     ), user)
     if q.strip():

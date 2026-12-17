@@ -1,7 +1,12 @@
 """订单导入的操作、资金与返点明细预检。"""
 from __future__ import annotations
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.core.errors import Validation
+from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
+from app.domain.foundation import Pool
 
 from app.business.orders.importing.parsing.cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from app.business.orders.importing.parsing.date_values import parse_date_only, parse_optional_local_time
@@ -12,6 +17,8 @@ from app.business.orders.importing.parsing.parser import ImportTable
 from .details import SECTION_LABELS
 
 def validate_financial_details(
+    session: Session,
+    user: CurrentUser,
     tables: dict[str, ImportTable],
     records: list[dict],
     sections: set[str],
@@ -19,6 +26,7 @@ def validate_financial_details(
     detail_errors: list[dict],
 ) -> None:
     """校验操作和资金明细是否保留可追溯的来源凭证。"""
+    pools = None
     for name in ("events", "cashflows", "rebates"):
         if name not in sections or any(error["sheet"] == SECTION_LABELS[name] for error in detail_errors):
             continue
@@ -28,7 +36,15 @@ def validate_financial_details(
             detail_errors.append({"sheet": exc.details.get("sheet", SECTION_LABELS[name]),
                                   "row": exc.details.get("row"), "message": exc.message})
             continue
+        if not user.has(PERM_ORDER_EVENT_POST):
+            detail_errors.append({"sheet": SECTION_LABELS[name], "message": "当前角色无权登记订单操作明细"})
+            continue
+        if pools is None:
+            pools = {code for code, pool_id in session.execute(select(Pool.code, Pool.id)) if user.can_see_pool(pool_id)}
         for sheet, row_number, item in detail_rows:
+            code = item.get("资金账户编码", "").strip()
+            if (name == "cashflows" or code) and code not in pools:
+                detail_errors.append({"sheet": sheet, "row": row_number, "message": "资金账户不存在或无权使用"})
             if name in tables:
                 old_column, current_column = CSV_DETAIL_FIELDS[name]
                 if item.get(old_column, "").strip():
@@ -50,9 +66,16 @@ def validate_financial_details(
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "events":
                 event_type = EVENT_CODES.get(item.get("动作", "").strip().upper())
+                if event_type and not user.can_change_action(event_type):
+                    detail_errors.append({"sheet": sheet, "row": row_number, "message": "无权登记该售出或退款动作"})
                 if event_type in {"BUY", "SELL", "CANCEL"}:
                     try:
-                        parse_event_amount(event_type, item.get("金额", ""))
+                        amount = parse_event_amount(event_type, item.get("金额", ""))
+                        if event_type == "CANCEL" and amount == 0:
+                            if code:
+                                detail_errors.append({"sheet": sheet, "row": row_number, "message": "零退款取消不应填写资金账户"})
+                        elif not code:
+                            detail_errors.append({"sheet": sheet, "row": row_number, "message": "资金账户不存在或无权使用"})
                     except Validation as exc:
                         detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})
             if name == "cashflows" and direction_for_cashflow_number(item.get("方向", ""), item.get("流水号", "")) is None:
@@ -66,6 +89,9 @@ def validate_financial_details(
                 if source_error:
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": source_error})
                 try:
-                    parse_cashflow_values(item, item.get("来源类型", "").strip().upper())
+                    source = item.get("来源类型", "").strip().upper()
+                    category, _, _ = parse_cashflow_values(item, source)
+                    if source == "ORDER_EVENT" and not user.can_change_action(category):
+                        detail_errors.append({"sheet": sheet, "row": row_number, "message": "无权登记该售出或退款流水"})
                 except Validation as exc:
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})

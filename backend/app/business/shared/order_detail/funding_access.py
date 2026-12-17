@@ -5,8 +5,10 @@ from app.core.security import (
 )
 
 
-def can_change_funding(user: CurrentUser, source: str, pool_id: int | None) -> bool:
+def can_change_funding(user: CurrentUser, source: str, pool_id: int | None, category: str = "") -> bool:
     if pool_id is None or not user.can_see_pool(pool_id):
+        return False
+    if source in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(category):
         return False
     if source == "DEPOSIT":
         return user.has(PERM_DEPOSIT_POST)

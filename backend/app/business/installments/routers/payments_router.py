@@ -10,11 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.business.installments._shared import get_installment
-from app.core.errors import NotFound
+from app.core.errors import NotFound, PermissionDenied
 from app.core.database import get_db
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
     PERM_ORDER_UPDATE,
+    PERM_ORDER_CANCEL,
     PERM_ORDER_EVENT_POST,
     CurrentUser,
 )
@@ -89,6 +90,8 @@ def _cancel_installment(
     idempotency_key: str,
     action: str,
 ) -> InstallmentCancelResult:
+    if not user.has(PERM_ORDER_CANCEL):
+        raise PermissionDenied("当前角色无权终止分期及退款")
     installment = get_installment(db, installment_id, user)
     record, replay = reserve_idempotency(
         db, user_id=user.id, scope=f"installments/{installment_id}/{action}",

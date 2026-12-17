@@ -32,6 +32,7 @@ export function useContractTableController(params: { contractType: string; reloa
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
   // 收款和提前结清：后端接受 order.event.post 或 finance.order.event.post 任一，取当前用户实际持有的码做门控。
+  const canCancel = can("order.cancel");
   const paymentPermission: Permission = can("order.event.post") ? "order.event.post" : "finance.order.event.post";
   const modal = useContractModalState(active);
   const {
@@ -167,10 +168,10 @@ export function useContractTableController(params: { contractType: string; reloa
     gameLabel,
     payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission,
+    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission, canCancel,
   }), [gameLabel, payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission]);
+    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission, canCancel]);
   // 列编排收敛到 controller 一次完成（arrange 引用由共享模块稳定），Panel 直接用 columns。
   const mobile = useH5Viewport();
   const showActions = mobile || can(paymentPermission) || can("order.update");

@@ -11,6 +11,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import OrderStatus
 from app.domain.parties import OrderCounterpartyRole
 from app.domain.trade_models.order import Order
+from app.shared.orders.amount_scope import restricted_amount_ids
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.scope import owner_scope_filter
@@ -59,9 +60,10 @@ def get_counterparty_detail(session: Session, counterparty_id: int, user: Curren
             item["roles"].append(role)
 
     orders = list(orders_by_id.values())
-    profits = order_cashflow_profit_by_order(session, order_ids=sold_ids)
+    restricted = restricted_amount_ids(session, sold_ids, user)
+    profits = order_cashflow_profit_by_order(session, order_ids=sold_ids - restricted)
     for item in orders:
-        item["profit"] = profits.get(item["order_id"], 0)
+        item["profit"] = None if item["order_id"] in restricted else profits.get(item["order_id"], 0)
         item["profit_recognized"] = item["order_id"] in sold_ids
 
     return {
@@ -74,7 +76,7 @@ def get_counterparty_detail(session: Session, counterparty_id: int, user: Curren
             "completed_order_count": sum(
                 item["status"] == OrderStatus.COMPLETED.value for item in orders
             ),
-            "cumulative_profit": sum((item["profit"] for item in orders), 0),
+            "cumulative_profit": None if restricted else sum(profits.values(), 0),
         },
         "orders": orders,
     }

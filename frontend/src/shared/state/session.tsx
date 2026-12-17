@@ -24,13 +24,17 @@ export const ALL_PERMISSIONS = [
   "order.create",
   "order.update",
   "order.event.post",
+  "order.sale",
+  "order.cancel",
+  "order.allocation.read",
+  "order.allocation.manage",
   "finance.read",
   "cashflow.export",
   "installment.export",
   "deposit.post",
   "finance.transfer",
   "finance.order.event.post",
-    "policy.manage",
+  "policy.manage",
   "field-definition.manage",
   "audit.read",
   "pool.manage",
@@ -40,7 +44,9 @@ export const ALL_PERMISSIONS = [
   "report.export",
   "user.manage",
   "payroll.read",
+  "payroll.read.all",
   "payroll.manage",
+  "payroll.confirm",
   "payroll.pay",
 ] as const;
 
@@ -60,6 +66,9 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "order.create",
     "order.update",
     "order.event.post",
+    "order.sale",
+    "order.cancel",
+    "order.allocation.read",
     "finance.read",
     "cashflow.export",
     "installment.export",
@@ -74,7 +83,9 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "deposit.post",
     "finance.transfer",
     "finance.order.event.post",
-        "customer.read",
+    "order.sale",
+    "order.cancel",
+    "customer.read",
     "customer.export",
     "counterparty.read",
     "audit.read",
@@ -96,7 +107,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   ],
   viewer: ["wechat.read", "wechat.export", "finance.read", "report.read", "cashflow.export", "installment.export"],
   // 普通员工保留业务录入及原有数据导出能力，不含资金、报表查看及管理权限。
-  employee: ["wechat.read", "wechat.manage", "wechat.export", "order.create", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
+  employee: ["wechat.read", "wechat.manage", "wechat.export", "order.create", "order.allocation.read", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
 };
 
 export const DEV_ROLES: { value: string; label: string }[] = [
@@ -125,6 +136,8 @@ interface SessionValue {
   /** 开发态请求以 X-Dev-User 识别，资料同步返回的用户名可能不同。 */
   dataOwnerKey: string;
   permissions: Set<string>;
+  /** 直达写操作前等待首个角色权限快照。 */
+  permissionsReady: boolean;
   can: (code: string) => boolean;
   switchUser: (user: string) => void;
   authenticated: boolean;
@@ -201,7 +214,7 @@ export function SessionProvider({
         if (!isCurrent()) return;
         if (token && !isDev) setRole(current.role.toLowerCase());
         setRoleName(current.role_name ?? null);
-        setServerPermissions(current.permissions ?? null);
+        setServerPermissions(current.permissions ?? (isDev ? ROLE_PERMISSIONS[currentDevUser()] ?? [] : null));
         setUsername(current.username);
         setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);
@@ -362,10 +375,11 @@ export function SessionProvider({
     }
   }, [endSession]);
   const value = useMemo<SessionValue>(() => {
+    const permissionsReady = !syncDevProfile || serverPermissions !== null;
     const permissions = new Set<string>(serverPermissions ?? ROLE_PERMISSIONS[role] ?? []);
     const dataOwnerKey = import.meta.env.DEV ? currentDevUser() : username;
-    return { role, roleName, username, employeeCode, displayName, teamIds, ownerScope, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
-  }, [role, roleName, serverPermissions, username, employeeCode, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
+    return { role, roleName, username, employeeCode, displayName, teamIds, ownerScope, dataOwnerKey, permissions, permissionsReady, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
+  }, [role, roleName, serverPermissions, syncDevProfile, username, employeeCode, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
   return <SessionContext.Provider key={accessRevision} value={value}>{children}</SessionContext.Provider>;
 }
 

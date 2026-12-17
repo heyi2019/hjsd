@@ -162,7 +162,7 @@ class TestSecurityScopes:
             CurrentUser.build(id=9, username="x", roles=["GHOST_ROLE"])
 
     def test_owner_scope_ids_self_and_team(self, seeded_db):
-        from app.domain.users import User
+        from app.domain.users import Team, User
 
         admin = CurrentUser.build(id=1, username="admin", roles=[ROLE_ADMIN])
         assert owner_scope_ids(seeded_db, admin) is None  # ALL 作用域不过滤
@@ -172,15 +172,18 @@ class TestSecurityScopes:
         )
         assert owner_scope_ids(seeded_db, self_scoped) == {9}
 
+        team = Team(code="scope", name="可见范围组")
+        seeded_db.add(team)
+        seeded_db.flush()
         team_scoped = CurrentUser.build(
             id=9, username="operator", roles=[ROLE_OPERATOR], owner_scope="TEAM",
-            team_ids=[3],
+            team_ids=[team.id],
         )
         seeded_db.add(
             User(
                 username="mate", display_name="同事",
                 password_hash=hash_password("mate-pwd"),
-                role=ROLE_OPERATOR, team_ids=[3],
+                role=ROLE_OPERATOR, team_ids=[team.id],
             )
         )
         seeded_db.flush()
@@ -188,6 +191,9 @@ class TestSecurityScopes:
             select(User.id).where(User.username == "mate")
         )
         assert owner_scope_ids(seeded_db, team_scoped) == {9, mate_id}
+        team.is_active = False
+        seeded_db.flush()
+        assert owner_scope_ids(seeded_db, team_scoped) == {9}
         # 无成员作用域（TEAM 但无 team_ids）退化为仅自己
         lone = CurrentUser.build(
             id=9, username="operator", roles=[ROLE_OPERATOR], owner_scope="TEAM",
@@ -219,21 +225,24 @@ class TestSecurityScopes:
 
     def test_team_scope_only_fetches_users_in_matching_teams(self, seeded_db):
         from sqlalchemy import event
-        from app.domain.users import User
+        from app.domain.users import Team, User
 
+        first, second, other = [Team(code=code, name=code) for code in ("group-a", "group-b", "other")]
+        seeded_db.add_all([first, second, other])
+        seeded_db.flush()
         matched = [
-            User(username="scope-match-a", display_name="甲", password_hash="test", role=ROLE_OPERATOR, team_ids=[3]),
-            User(username="scope-match-b", display_name="乙", password_hash="test", role=ROLE_OPERATOR, team_ids=[4, 8], is_active=False),
+            User(username="scope-match-a", display_name="甲", password_hash="test", role=ROLE_OPERATOR, team_ids=[first.id]),
+            User(username="scope-match-b", display_name="乙", password_hash="test", role=ROLE_OPERATOR, team_ids=[second.id, other.id], is_active=False),
         ]
         unrelated = [
-            User(username=f"scope-unrelated-{i}", display_name="其他", password_hash="test", role=ROLE_OPERATOR, team_ids=[9])
+            User(username=f"scope-unrelated-{i}", display_name="其他", password_hash="test", role=ROLE_OPERATOR, team_ids=[other.id])
             for i in range(25)
         ]
         seeded_db.add_all(matched + unrelated)
         seeded_db.flush()
         expected = {999999, *(item.id for item in matched)}
         team_user = CurrentUser.build(
-            id=999999, username="team", roles=[ROLE_OPERATOR], owner_scope="TEAM", team_ids=frozenset({3, 4}),
+            id=999999, username="team", roles=[ROLE_OPERATOR], owner_scope="TEAM", team_ids=frozenset({first.id, second.id}),
         )
         returned_rows = []
 

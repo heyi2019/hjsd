@@ -95,7 +95,7 @@ export function CustomerEditModal({
             options={sources.options ?? []}
           />
         </Form.Item>
-        <PartyContactFields contactLabel="联系人姓名" afterWechat={showWechatUids && (
+        <PartyContactFields readOnly={!can("customer.contact.write")} contactLabel="联系人姓名" afterWechat={showWechatUids && (
           <Form.Item label="微信 UID" tooltip="从关联的微信私信自动获取">
             <CustomerWechatUids uids={editTarget?.wechat_uids} />
           </Form.Item>
@@ -104,7 +104,7 @@ export function CustomerEditModal({
           <CustomFormField key={def.field_key} def={def} flat showValueTitle />
         ))}
         <Form.Item className="business-registration-section__field--full" name="note" label="客户备注">
-          <Input placeholder="可选填" />
+          <Input readOnly={!can("customer.contact.write")} placeholder="可选填" />
         </Form.Item>
         </BusinessRegistrationSection>
       </BusinessRegistrationModal>

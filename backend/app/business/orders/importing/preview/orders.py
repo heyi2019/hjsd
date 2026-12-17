@@ -222,6 +222,8 @@ def preview_order_import(
                     operator_error_value = sale_operator_error(record.get("售卖操作人", ""))
                     if operator_error_value is not None:
                         errors.append(operator_error_value)
+                    if action != "inventory" and finance.sale_amount is not None and not user.can_change_action("SELL"):
+                        errors.append("当前角色无权登记售出")
                     if action != "inventory" and (finance.buy_amount is not None or finance.sale_amount is not None):
                         pool_name, pool_error = finance_pool()
                         if pool_error:
@@ -258,7 +260,7 @@ def preview_order_import(
     _validate_new_references(results, records, detail_values, reference_error)
     if inventory_mode:
         validate_inventory_duplicates(session, results, records, resolve_reference)
-    validate_financial_details(tables, records, sections, actions, detail_errors)
+    validate_financial_details(session, user, tables, records, sections, actions, detail_errors)
     return {"numbering_token": numbering_token, "rows": results, "available_sections": available, "selected_sections": sorted(sections), "detail_errors": detail_errors}
 
 

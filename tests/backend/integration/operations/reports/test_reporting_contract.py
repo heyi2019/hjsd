@@ -210,7 +210,7 @@ class TestReportsApiDateParams:
             post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=amount, occurred_on=D, actor="pytest")
 
         operator = CurrentUser.build(
-            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
+            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({1})
         )
         operator_headers = {"Authorization": f"Bearer {build_access_token(operator)}"}
         profit = seeded_client.get("/api/reports/order-profit", headers=operator_headers)

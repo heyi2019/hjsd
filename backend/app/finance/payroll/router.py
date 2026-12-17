@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
-from app.core.security import PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROLL_READ, CurrentUser
+from app.core.security import PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM, PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROLL_READ, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
@@ -22,8 +22,9 @@ from sqlalchemy import select
 
 router = APIRouter(tags=["工资发放"])
 payroll_read = require_permissions(PERM_PAYROLL_READ)
-payroll_manage = require_permissions(PERM_PAYROLL_MANAGE)
-payroll_pay = require_permissions(PERM_PAYROLL_PAY)
+payroll_manage = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_MANAGE)
+payroll_confirm = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM)
+payroll_pay = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY)
 
 
 class ProjectIn(BaseModel):
@@ -117,13 +118,15 @@ def get_payroll_period(on: date | None = None, previous: bool = False,
 @router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)
 def get_payroll_month(month: str, summary_only: bool = False,
                       db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
-    return payroll_overview(db, month, summary_only=summary_only)
+    return payroll_overview(db, month, summary_only=summary_only, viewer=_user)
 
 
 @router.get("/payroll/periods/{month}/employees/{employee_id}", response_model=PayrollRowOut)
 def get_payroll_employee(month: str, employee_id: int, db: Session = Depends(get_db),
                          _user: CurrentUser = payroll_read):
-    rows = period_commissions(db, month, employee_id=employee_id)["items"]
+    if employee_id != _user.id and not _user.has(PERM_PAYROLL_READ_ALL):
+        raise NotFound("本期工资明细不存在")
+    rows = period_commissions(db, month, employee_id=employee_id, viewer=_user)["items"]
     if not rows:
         raise NotFound("本期工资明细不存在")
     return rows[0]
@@ -197,7 +200,7 @@ def add_payroll_item(month: str, user_id: int, payload: ItemIn,
 
 @router.post("/payroll/periods/{month}/employees/{user_id}/settle", response_model=PayrollRowOut)
 def settle_payroll(month: str, user_id: int, db: Session = Depends(get_db),
-                   user: CurrentUser = payroll_manage):
+                   user: CurrentUser = payroll_confirm):
     return settle_nonpositive(db, month=month, user_id=user_id, actor=user.username)
 
 

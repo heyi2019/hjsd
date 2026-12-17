@@ -75,8 +75,10 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
         "id": user.id, "username": user.username, "display_name": user.display_name,
         "role": user.roles[0] if user.roles else "VIEWER", "is_active": True,
     }
-    payload["permissions"] = sorted(user.permissions)
+    # 开发身份可能与同编号人员的角色和范围不同，返回鉴权实际采用的授权。
     role_code = user.roles[0] if user.roles else "VIEWER"
+    payload.update(role=role_code, owner_scope=user.owner_scope, team_ids=sorted(user.team_ids),
+                   pool_ids=sorted(user.pool_ids), permissions=sorted(user.permissions))
     custom_role = db.get(CustomRole, role_code)
     payload["role_name"] = configured_role_name(role_code, custom_role.name if custom_role else role_code)
     return payload

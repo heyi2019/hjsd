@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
-from app.domain.users import User
+from app.domain.users import Team, User
 
 
 def owner_scope_ids(session: Session, user: CurrentUser) -> set[int] | None:
@@ -28,7 +28,10 @@ def owner_scope_ids(session: Session, user: CurrentUser) -> set[int] | None:
     if user.owner_scope != "TEAM" or not user.team_ids:
         return {user.id}
 
-    matching_team = or_(*(cast(User.team_ids, JSONB).contains([team_id]) for team_id in user.team_ids))
+    active = session.scalars(select(Team.id).where(Team.is_active.is_(True), Team.id.in_(user.team_ids))).all()
+    if not active:
+        return {user.id}
+    matching_team = or_(*(cast(User.team_ids, JSONB).contains([team_id]) for team_id in active))
     return {user.id, *session.scalars(select(User.id).where(matching_team)).all()}
 
 
@@ -42,6 +45,8 @@ def owner_scope_filter(
 
 def team_member_ids(session: Session, team_id: int) -> set[int]:
     """按当前团队成员关系查找人员，包含停用人员的历史记录。"""
+    if not session.scalar(select(Team.is_active).where(Team.id == team_id)):
+        return set()
     return set(session.scalars(select(User.id).where(cast(User.team_ids, JSONB).contains([team_id]))).all())
 
 
@@ -53,7 +58,7 @@ def visible_pool_ids(
     """None 表示不限制；空列表表示没有可见账户。"""
     if pool_id is not None:
         return [pool_id] if user is None or user.can_see_pool(pool_id) else []
-    if user is None or user.is_admin or user.owner_scope == "ALL":
+    if user is None or user.is_admin:
         return None
     return sorted(user.pool_ids)
 

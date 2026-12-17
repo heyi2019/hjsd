@@ -1,3 +1,4 @@
+import { useSession } from "@/shared/state/session";
 /** 经营中心：经营损益 / 分润对账 / 数据中心（RPT-01）。
  * 各报表视图拆到 ./reports/*.tsx（导出按钮在各自页内），本文件只留 Tab 壳。
  * 统计周期与工作台共享。 */
@@ -26,8 +27,11 @@ const DailyCenter = lazyPage(() => import("./reports/daily/DailyCenter").then(mo
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
   const mobile = useH5Viewport();
+  const { can } = useSession();
+  const financial = can("finance.read");
   const [myEarnings, setMyEarnings] = useState(initialReportTab === "my-earnings");
-  const [activeTab, setActiveTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
+  const [requestedTab, setActiveTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
+  const activeTab = financial ? requestedTab : "commission";
   const periodState = useBusinessPeriod();
   const entryKey = JSON.stringify([initialReportTab, initialReportFrom, initialReportTo, initialReportAll]);
   const [appliedEntry, setAppliedEntry] = useState<string | null>(null);
@@ -53,7 +57,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} />,
     showAll: periodState.useAllPeriods,
   };
-  const groups = [
+  const allGroups = [
     { key: "overview", label: "经营总览", tabs: [
       { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onNavigate={onNavigate} range={reportRange} /> },
       { key: "daily", label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
@@ -78,6 +82,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     ] },
   ] as const;
+  const groups = financial ? allGroups : [{ ...allGroups[3], tabs: allGroups[3].tabs.filter(tab => tab.key === "commission") }];
   const current = groups.find(group => group.tabs.some(tab => tab.key === activeTab)) ?? groups[0];
   const selected = current.tabs.find(tab => tab.key === activeTab) ?? current.tabs[0];
   const entryReady = periodState.ready && appliedEntry === entryKey;

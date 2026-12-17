@@ -99,7 +99,7 @@ def inventory_ledger(
     accounts = [account for account, _order in pairs]
     orders = [order for _account, order in pairs]
     account_outputs = _account_outputs(db, accounts, user, loaded_orders=orders, include_images=include_images)
-    order_outputs = order_list_payload(db, orders, accounts=accounts)
+    order_outputs = order_list_payload(db, orders, accounts=accounts, user=user)
     return InventoryLedgerOut(
         items=[{"account": account, "order": order}
                for account, order in zip(account_outputs, order_outputs, strict=True)],

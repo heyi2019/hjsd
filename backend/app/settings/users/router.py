@@ -12,7 +12,7 @@ from app.settings.auth.schemas import OkOut, PublicUserOut
 from app.settings.auth.session import get_current_user
 from app.settings.users import users as user_writes
 from app.settings.users._validation import _admin
-from app.settings.users.schemas import PasswordResetRequest, UserCreate, UserUpdate
+from app.settings.users.schemas import EmployeeOption, PasswordResetRequest, UserCreate, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -23,12 +23,13 @@ def list_users(actor: CurrentUser = Depends(get_current_user), db: Session = Dep
     return [public_user(item) for item in db.scalars(select(User).order_by(User.id)).all()]
 
 
-@router.get("/options", response_model=list[PublicUserOut])
-def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> list[PublicUserOut]:
+@router.get("/options", response_model=list[EmployeeOption])
+def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> list[EmployeeOption]:
     """建单交付操作人选择器：允许可建单员工读取在职员工花名册。"""
     if not actor.has(PERM_ORDER_CREATE) and not actor.has(PERM_REPORT_READ):
         raise PermissionDenied("无权选择交付操作人")
-    return [public_user(item) for item in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all()]
+    return [EmployeeOption.model_validate(item, from_attributes=True) for item in
+            db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id))]
 
 
 @router.post("", response_model=PublicUserOut, status_code=201)

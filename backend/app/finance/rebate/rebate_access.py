@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.shared.orders.rebate_links import active_rebate_filter
+from app.domain.trade_models.order import Order
+from app.shared.orders.rebate_links import active_rebate_filter, rebate_pool_filter
 from app.shared.scope import owner_scope_filter
 
 
@@ -17,9 +18,9 @@ def list_rebates(
     source_order_id: int | None = None,
     user: CurrentUser | None = None,
 ) -> list[RebateRecord]:
-    from app.domain.trade_models.order import Order
-
     stmt = select(RebateRecord).where(active_rebate_filter())
+    if user is not None and not user.is_admin:
+        stmt = stmt.where(rebate_pool_filter(user.pool_ids))
     if source_order_id is not None:
         stmt = stmt.where(RebateRecord.source_order_id == source_order_id)
     scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
@@ -39,8 +40,10 @@ def get_rebate(
     if record is None:
         raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
     if user is not None:
-        from app.domain.trade_models.order import Order
-
+        if not user.is_admin and not for_update and not session.scalar(
+            select(RebateRecord.id).where(RebateRecord.id == rebate_id, rebate_pool_filter(user.pool_ids))
+        ):
+            raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
         scope = owner_scope_filter(Order.owner_id, user, session)
         if scope is not None:
             visible = session.scalar(

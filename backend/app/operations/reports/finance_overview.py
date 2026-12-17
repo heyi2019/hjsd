@@ -62,10 +62,10 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
     stock_orders = stock_ids.cte("in_stock_orders")
     stock_order_ids = select(stock_orders.c.id)
     deposits = deposit_totals_query(permitted_pools, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
-    inventory = in_transit_cost_query(stock_order_ids)
+    inventory = in_transit_cost_query(stock_order_ids, pool_ids=permitted_pools)
     installments = _installment_occupied_query(permitted_pools, cutoff, order_scope)
 
-    # 即使没有可见资金账户，也要返回一行，以保留可见库存成本。
+    # 无可见资金账户时仍返回一行零值汇总。
     anchor = select(
         func.count().label("open_count"),
         func.sum(func.abs(Reconciliation.difference)).label("open_difference"),

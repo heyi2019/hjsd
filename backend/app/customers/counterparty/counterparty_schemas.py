@@ -54,7 +54,7 @@ class CounterpartyOverviewOut(BaseModel):
     order_count: int
     active_order_count: int
     completed_order_count: int
-    cumulative_profit: Decimal
+    cumulative_profit: Decimal | None
 
 
 class CounterpartyOrderOut(BaseModel):
@@ -64,7 +64,7 @@ class CounterpartyOrderOut(BaseModel):
     status: str
     trade_date: date
     roles: list[str]
-    profit: Decimal
+    profit: Decimal | None
     profit_recognized: bool = False
 
 
@@ -93,7 +93,7 @@ class CounterpartyOut(BaseModel):
 
 
 class CounterpartyListOut(CounterpartyOut):
-    cumulative_profit: Decimal
+    cumulative_profit: Decimal | None
 
 
 class CounterpartyPageOut(PageOut[CounterpartyListOut]):

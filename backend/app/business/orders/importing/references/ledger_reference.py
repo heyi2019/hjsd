@@ -11,6 +11,7 @@ from app.business.orders.router_outputs.list_payload import order_list_payload
 from app.business.orders.exporting.ledger_rows import prepare_ledger_export_rows
 from app.core.csv_cells import restore_spreadsheet_csv_text
 from app.core.report_csv import report_csv
+from app.core.security import CurrentUser
 from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import merge_static_value_labels
 from app.settings.lists.scopes import SCOPE_MAP
@@ -28,10 +29,10 @@ _LABELS = {label: key for key, label, _visible in _COLUMNS}
 _MONEY = frozenset({"cost_amount", "sale_amount", "profit_base"})
 
 
-def ledger_reference_values(session: Session, orders: list[Order]) -> dict[str, dict[str, str]]:
+def ledger_reference_values(session: Session, orders: list[Order], user: CurrentUser) -> dict[str, dict[str, str]]:
     if not orders:
         return {}
-    rows = order_list_payload(session, orders)
+    rows = order_list_payload(session, orders, user=user)
     prepare_ledger_export_rows(rows)
     # 复用正式导出格式及字典，避免导入侧维护另一套状态与日期文案。
     text = report_csv({"items": rows}, columns=[("order_no", "订单号", True), *_COLUMNS],

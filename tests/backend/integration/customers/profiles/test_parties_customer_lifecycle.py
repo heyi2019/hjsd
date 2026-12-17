@@ -296,7 +296,10 @@ class TestListAndGetCustomers:
         with pytest.raises(NotFound):
             get_customer(seeded_db, other.id, _scoped_user())
         mine = _customer(seeded_db, "团队客户", owner_id=9)
-        team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM", team_ids=frozenset({77}))
+        from app.settings.users.teams import create_team
+        team = create_team(seeded_db, name="客户组", description=None, actor="admin")
+        team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM",
+                                      team_ids=frozenset({team.id}), pool_ids=frozenset({1}))
         from sqlalchemy import event
         team_queries = []
 
@@ -532,15 +535,19 @@ class TestListAndGetCustomers:
         scoped = seeded_client.get(f"{COUNTERPARTIES}/{counterparty['id']}", headers={"X-Dev-User": "employee"})
         assert scoped.status_code == 200, scoped.text
         assert scoped.json()["overview"]["order_count"] == 1
-        assert scoped.json()["overview"]["cumulative_profit"] == "350.00"
+        assert scoped.json()["overview"]["cumulative_profit"] is None
+        assert scoped.json()["orders"][0]["profit"] is None
         assert [row["order_no"] for row in scoped.json()["orders"]] == [order.order_no]
         no_orders = get_counterparty_detail(seeded_db, counterparty["id"], _scoped_user())
         assert no_orders["orders"] == []
         assert no_orders["overview"]["cumulative_profit"] == 0
         member = seeded_db.get(User, 6)
-        member.team_ids = [77]
+        from app.settings.users.teams import create_team
+        team = create_team(seeded_db, name="客户组", description=None, actor="admin")
+        team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM",
+                                      team_ids=frozenset({team.id}), pool_ids=frozenset({1}))
+        member.team_ids = [team.id]
         seeded_db.flush()
-        team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM", team_ids=frozenset({77}))
         team_detail = get_counterparty_detail(seeded_db, counterparty["id"], team_user)
         assert [row["order_no"] for row in team_detail["orders"]] == [order.order_no]
         assert team_detail["overview"]["cumulative_profit"] == Decimal("350.00")
@@ -939,3 +946,16 @@ class TestCustomerDetailRemaining:
         )
         assert remaining == [Decimal("0.00"), Decimal("800.00")]
         assert detail["overview"]["installment_remaining_total"] == Decimal("800.00")
+
+
+def test_contact_write_requires_grant_only_when_values_change(seeded_db):
+    from app.core.errors import PermissionDenied
+
+    customer = create_customer(seeded_db, display_name="联系人授权", phone="13800000000", actor="pytest")
+    editor = CurrentUser(id=45, username="editor", roles=(), owner_scope="ALL",
+                         permissions=frozenset({"customer.update"}))
+    update_customer(seeded_db, customer.id, user=editor, actor="editor", display_name="新昵称", phone=customer.phone)
+    for change in ({"phone": "13800000001"}, {"wechat": "other"}, {"note": "修改备注"}):
+        with pytest.raises(PermissionDenied):
+            update_customer(seeded_db, customer.id, user=editor, actor="editor", **change)
+    assert customer.display_name == "新昵称" and customer.phone == "13800000000"

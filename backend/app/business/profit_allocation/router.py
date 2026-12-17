@@ -10,8 +10,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import PERM_ORDER_CREATE, PERM_POLICY_MANAGE, CurrentUser
-from app.settings.auth.session import require_permissions
+from app.core.errors import PermissionDenied
+from app.core.security import (
+    PERM_ORDER_ALLOCATION_MANAGE, PERM_POLICY_MANAGE, CurrentUser,
+)
+from app.settings.auth.session import get_current_user, require_permissions
 from . import schemas
 from .write import prepare_form_allocations, set_allocations as save_allocations
 from .view import get_allocations_view
@@ -22,7 +25,18 @@ from .start_date import read_start_date, update_start_date
 
 router = APIRouter(tags=["profit-allocation"])
 manage_access = require_permissions(PERM_POLICY_MANAGE)
-read_access = require_permissions(PERM_ORDER_CREATE)
+
+
+def allocation_reader(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    if not user.can_view_order_allocation():
+        raise PermissionDenied("当前角色无权查看订单分润")
+    return user
+
+
+def allocation_editor(user: CurrentUser = Depends(allocation_reader)) -> CurrentUser:
+    if not user.has(PERM_ORDER_ALLOCATION_MANAGE):
+        raise PermissionDenied("当前角色无权编辑订单分润")
+    return user
 
 
 @router.get("/profit-allocation/start-date", response_model=schemas.ProfitStartDateOut)
@@ -78,7 +92,7 @@ def _allocation_response(view: dict) -> schemas.ProfitAllocationListOut:
 def list_allocations(
     order_id: int,
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = read_access,
+    user: CurrentUser = Depends(allocation_reader),
 ) -> schemas.ProfitAllocationListOut:
     view = get_allocations_view(db, order_id, user=user)
     return _allocation_response(view)
@@ -92,7 +106,7 @@ def convert_allocation_value(
     order_id: int,
     payload: schemas.ProfitAllocationConvertIn,
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = manage_access,
+    user: CurrentUser = Depends(allocation_editor),
 ) -> schemas.ProfitAllocationConvertOut:
     converted = convert_action_allocation(
         db,
@@ -109,7 +123,7 @@ def set_allocations(
     order_id: int,
     payload: schemas.ProfitAllocationSet,
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = manage_access,
+    user: CurrentUser = Depends(allocation_editor),
 ) -> schemas.ProfitAllocationListOut:
     items = [item.model_dump() for item in payload.items]
     if payload.amounts_changed is not None:

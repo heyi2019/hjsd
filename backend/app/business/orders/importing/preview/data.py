@@ -10,6 +10,7 @@ from app.core.security import CurrentUser, PERM_ORDER_UPDATE
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.games.game_references import game_reference_labels
+from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.scope import owner_scope_filter
 from app.business.orders.importing.references.ledger_reference import ledger_reference_values
@@ -26,7 +27,7 @@ class PreviewData:
     existing_accounts: dict[int, Account]
     game_labels: dict[str, str]
     events_by_order: dict[int, list[OrderEvent]]
-    profits: dict[int, Decimal]
+    profits: dict[int, Decimal | None]
 
 
 def load_preview_data(
@@ -49,7 +50,7 @@ def load_preview_data(
                 number for number, record in zip(numbers, records, strict=True)
                 if number in visible_orders and any(record.get(label, "").strip() for label in ledger_labels)
             }
-            references = ledger_reference_values(session, [visible_orders[number] for number in reference_numbers])
+            references = ledger_reference_values(session, [visible_orders[number] for number in reference_numbers], user)
 
     stock_frequencies = Counter(record.get("库存编号", "").strip().upper() for record in records if record.get("库存编号", "").strip())
     existing_stock_numbers = set(session.scalars(select(Account.stock_no).where(
@@ -63,7 +64,14 @@ def load_preview_data(
     if existing == "inventory" and visible_orders:
         for event in session.scalars(select(OrderEvent).where(OrderEvent.order_id.in_([order.id for order in visible_orders.values()]))).all():
             events_by_order.setdefault(event.order_id, []).append(event)
-    profits = order_cashflow_profit_by_order(session, order_ids=[order.id for order in visible_orders.values()]) if existing == "inventory" else {}
+    profits: dict[int, Decimal | None] = {}
+    if existing == "inventory" and visible_orders:
+        restricted = restricted_order_ids(session, list(visible_orders.values()), user)
+        allowed = {order.id for order in visible_orders.values()} - restricted
+        if allowed:
+            profits.update(order_cashflow_profit_by_order(session, order_ids=allowed))
+        # 不可见的利润不能按零元核对，也不能用导入结果试探真实金额。
+        profits.update(dict.fromkeys(restricted))
 
     return PreviewData(
         all_existing=all_existing, visible_existing=visible_existing, visible_orders=visible_orders,

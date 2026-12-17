@@ -157,6 +157,8 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
         payment = flow.source_type == "INSTALLMENT" and flow.category == "INSTALLMENT_PAYMENT"
         fields = item.model_fields_set & {"occurred_at", "operator_user_ids"}
         refund = flow.source_type == "ORDER_EVENT" and flow.category == "CANCEL"
+        if flow.source_type in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(flow.category):
+            raise PermissionDenied("无权更正售出或退款记录")
         if not can_correct_linked_amount(flow, user) and not user.has(PERM_ORDER_EVENT_POST):
             raise PermissionDenied("无权修改资金流水")
         if flow.source_type == "MANUAL" and not user.has(PERM_FINANCE_READ):

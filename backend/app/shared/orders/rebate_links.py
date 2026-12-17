@@ -15,6 +15,21 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 REBATE_CORRECTION_REASON = "返点误登记撤销"
 
 
+def rebate_pool_filter(pool_ids: frozenset[int]):
+    """返点事件不直接记录账户，按同一订单的实际入账流水判定。"""
+    event = aliased(OrderEvent)
+    flow = aliased(Cashflow)
+    return select(flow.id).select_from(event).join(flow, (
+        (flow.source_type == "ORDER_EVENT") & (flow.source_id == event.event_no)
+        & (flow.order_id == event.order_id)
+    )).where(
+        event.order_id == RebateRecord.source_order_id, event.event_type == "REBATE",
+        event.source_type == "REBATE", event.source_id == RebateRecord.rebate_no,
+        event.is_posted.is_(True), flow.direction == "IN", flow.category == "REBATE",
+        flow.pool_id.in_(pool_ids), flow.deleted_at.is_(None),
+    ).correlate(RebateRecord).exists()
+
+
 def active_rebate_filter():
     """有效返点：误登记撤销由对应原收入的冲销流水标识。"""
     event = aliased(OrderEvent)

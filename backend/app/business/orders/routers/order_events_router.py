@@ -11,6 +11,7 @@ from app.core.errors import NotFound, PermissionDenied
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
     PERM_ORDER_EVENT_POST,
+    PERM_ORDER_CREATE,
     PERM_ORDER_UPDATE,
     CurrentUser,
 )
@@ -25,6 +26,7 @@ from app.business.orders.router_outputs.output_schema import OrderOut
 from app.business.orders.event_processing.event_schema import EventCreate, EventPostResult
 from app.business.orders.actions.stock_sale_schema import StockSaleIn
 from app.business.orders.event_processing.event_registration import register_order_event
+from app.business.orders.event_processing.events import require_order_action
 from app.business.orders.actions.stock_sale import execute_stock_sale
 from app.shared.orders.order_access import get_order as orders_get_order
 from app.business.orders.creation.create_roles.roles import add_counterparty_role, add_customer_role
@@ -75,6 +77,9 @@ def stock_sale(
     user: CurrentUser = post_events,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> EventPostResult:
+    if not user.has(PERM_ORDER_CREATE):
+        raise PermissionDenied("库存售出需要新建订单权限")
+    require_order_action(user, "SELL")
     orders_get_order(db, order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/stock-sale", key=idempotency_key, payload=payload)
     if replay is not None:
@@ -94,8 +99,9 @@ def post_event(
     user: CurrentUser = post_events,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> EventPostResult:
-    order = orders_get_order(db, order_id, user)
     event_type = payload.event_type.strip().upper()
+    require_order_action(user, event_type)
+    order = orders_get_order(db, order_id, user)
     if user.has(PERM_FINANCE_ORDER_EVENT_POST) and not user.has(PERM_ORDER_EVENT_POST):
         if event_type not in {"BUY", "SELL"}:
             raise PermissionDenied(

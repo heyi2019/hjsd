@@ -73,7 +73,9 @@ class TestAuditLogApi:
         from app.core.security import CurrentUser
         from app.core.tokens import build_access_token
 
-        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="visible-actor", entity_id="1")
+        from app.business.orders.creation.create import create_order
+        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="admin")
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="visible-actor", entity_id=order.order_no)
         _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="payroll-only-actor", entity_id="2", entity_type="payroll_payment")
         finance = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="ALL")
         finance_headers = {"Authorization": f"Bearer {build_access_token(finance)}"}
@@ -434,11 +436,53 @@ class TestAuditStatsApi:
 
 def test_restricted_audit_checks_both_cashflow_accounts(seeded_db):
     from app.core.security import CurrentUser
-    from app.settings.audit.router import _visible_audit
+    from app.settings.audit.visibility import visible_audit
+    from app.domain.trade_models.cashflow import Cashflow
 
-    user = CurrentUser(id=999, username="limited", roles=(), permissions=frozenset(), pool_ids=frozenset({1}))
-    for key, start, end in [("visible", 1, 1), ("hidden-old", 2, 1), ("hidden-new", 1, 2)]:
+    user = CurrentUser.build(id=999, username="limited", roles=["FINANCE"], pool_ids=frozenset({1}))
+    for number in ("SR99990", "SR99991", "SR99992"):
+        seeded_db.add(Cashflow(flow_no=number, pool_id=1, occurred_on=TODAY, direction="IN", category="OTHER",
+                               accounting_attribute="OTHER_INCOME", source_type="MANUAL", amount=10,
+                               created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    for key, start, end in [("SR99990", 1, 1), ("SR99991", 2, 1), ("SR99992", 1, 2)]:
         record_audit(seeded_db, action="CASHFLOW_UPDATE", entity_type="cashflow", entity_id=key,
                      before={"pool_id": start}, after={"pool_id": end}, actor="limited-test")
     stmt = select(AuditLog.entity_id).where(AuditLog.actor == "limited-test")
-    assert seeded_db.scalars(_visible_audit(stmt, user)).all() == ["visible"]
+    assert seeded_db.scalars(visible_audit(seeded_db, stmt, user)).all() == ["SR99990"]
+
+
+def test_transfer_audit_requires_both_accounts_even_without_pool_ids_in_snapshot(seeded_db):
+    from dataclasses import replace
+    from app.core.security import CurrentUser
+    from app.finance.transfers.transfer_create import create_transfer
+    from app.settings.audit.visibility import visible_audit
+
+    transfer = create_transfer(seeded_db, source_pool_id=1, target_pool_id=2, amount="10",
+                               occurred_on=TODAY, actor="seeduser1", operator_user_ids=[1])
+    stmt = select(AuditLog.entity_id).where(AuditLog.entity_type == "transfer", AuditLog.entity_id == transfer["transfer_id"])
+    user = CurrentUser.build(id=999, username="limited", roles=["FINANCE"], owner_scope="ALL")
+    for pools in ((), (1,), (2,), (1, 2)):
+        scoped = replace(user, pool_ids=frozenset(pools))
+        assert seeded_db.scalars(visible_audit(seeded_db, stmt, scoped)).all() == (
+            [transfer["transfer_id"]] if len(pools) == 2 else []
+        )
+
+
+def test_customer_audit_scope_checks_owner_and_preserves_historical_snapshots(seeded_db):
+    from app.core.security import CurrentUser
+    from app.customers.profiles.customer_ops.writes import create_customer
+    from app.settings.audit.visibility import audit_snapshot, visible_audit
+
+    customer = create_customer(seeded_db, display_name="审计范围", owner_id=1, actor="admin")
+    row = record_audit(seeded_db, actor="admin", action="CONTACT_WRITE", entity_type="customer",
+                       entity_id=customer.customer_no, after={"phone": "13800000000"})
+    restricted = CurrentUser.build(id=999, username="other", roles=["FINANCE"])
+    own = CurrentUser.build(id=1, username="owner", roles=["FINANCE"])
+    stmt = select(AuditLog).where(AuditLog.id == row.id)
+    assert seeded_db.scalar(visible_audit(seeded_db, stmt, restricted)) is None
+    assert seeded_db.scalar(visible_audit(seeded_db, stmt, own)) == row
+    batch = record_audit(seeded_db, actor="owner", action="ORDER_IMPORT", entity_type="order_import_batch",
+                         after={"created": 1, "changed_rows": {"stocks": {"1": {"game_password": "private"}}}})
+    assert audit_snapshot(own, batch, batch.after_json) == {"created": 1}
+    assert batch.after_json["changed_rows"]["stocks"]["1"]["game_password"] == "private"

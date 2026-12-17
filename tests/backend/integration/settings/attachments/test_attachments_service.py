@@ -400,3 +400,13 @@ def test_catalog_reference_images_are_private_validated_and_deduplicated(seeded_
         svc.delete_attachment(seeded_db, a.id, user=outsider)
     svc.delete_attachment(seeded_db, a.id, user=manager)
     assert active_entries(seeded_db)[0].reference_images == [b.id]
+
+
+def test_event_attachment_requires_order_and_funding_scope(seeded_db):
+    order = _order(seeded_db)
+    target = access.AttachmentTarget("order_event", "event", order=order, pool_id=5)
+    for reader in (_user(perms=[PERM_FINANCE_READ], pool_ids=[6], owner_scope="ALL"),
+                   _user(perms=[PERM_ORDER_CREATE], pool_ids=[5])):
+        with pytest.raises(NotFound):
+            access.assert_visible(seeded_db, reader, target)
+    access.assert_visible(seeded_db, _user(perms=[PERM_FINANCE_READ], pool_ids=[5]), target)

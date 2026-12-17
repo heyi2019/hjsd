@@ -9,12 +9,15 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, PermissionDenied, Validation
-from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST
+from app.core.security import (
+    CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE,
+    PERM_ORDER_ALLOCATION_MANAGE,
+)
 from app.domain.attachments import Attachment
 from app.domain.base import Base
 from app.domain.foundation import AuditLog, Pool
 from app.domain.notifications import Notification
-from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, OrderProfitAllocation
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.orders.order_access import assert_orders_visible
@@ -51,6 +54,41 @@ def _check_external_references(session: Session, created: dict[str, list[int]]) 
             checks.append(query)
     if checks and session.execute(union_all(*checks).limit(1)).first():
         raise Validation("导入后已有其他业务关联，不能直接撤回")
+
+
+def _assert_revert_permissions(user: CurrentUser, data: dict, current: dict) -> None:
+    """从已校验的批次快照还原动作，旧批次也按当前权限检查。"""
+    created, changed = data["created_rows"], data["changed_rows"]
+    if (any(changed.values()) or data.get("updated")) and not user.has(PERM_ORDER_UPDATE):
+        raise PermissionDenied("撤回已有资料的修改需要编辑订单权限")
+    allocations = OrderProfitAllocation.__tablename__
+    if (created.get(allocations) or changed.get(allocations)) and not (
+        user.can_view_order_allocation() and user.has(PERM_ORDER_ALLOCATION_MANAGE)
+    ):
+        raise PermissionDenied("无权撤回分润变更")
+    for table in ("cashflow", "order_events"):
+        ids = {str(key) for key in created[table]} | set(changed[table])
+        for snapshot in current.values():
+            for key, row in snapshot[table].items():
+                if key not in ids:
+                    continue
+                previous = changed[table].get(key, {})
+                for pool in (row.get("pool_id"), previous.get("pool_id")):
+                    if pool is not None and not user.can_see_pool(pool):
+                        raise PermissionDenied("无权操作导入涉及的资金账户")
+                if table == "order_events":
+                    kind = row["event_type"]
+                    if not user.has(PERM_ORDER_EVENT_POST) and not (
+                        kind in {"BUY", "SELL"} and user.has(PERM_FINANCE_ORDER_EVENT_POST)
+                    ):
+                        raise PermissionDenied("无权撤回订单事件")
+                    if not user.can_change_action(kind) or not user.can_change_action(previous.get("event_type", kind)):
+                        raise PermissionDenied("无权撤回售出或退款动作")
+                elif row.get("source_type") in {"ORDER_EVENT", "INSTALLMENT"}:
+                    if not user.can_change_action(row["category"]):
+                        raise PermissionDenied("无权撤回售出或退款流水")
+                elif not user.has(PERM_ORDER_EVENT_POST):
+                    raise PermissionDenied("无权撤回导入的资金明细")
 
 
 def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
@@ -90,6 +128,7 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
         current = snapshot_orders(session, numbers)
         if any(number not in current or snapshot_digest(current[number]) != expected for number, expected in data["hashes"].items()):
             raise Validation("导入后订单或关联记录已发生变化，不能直接撤回")
+        _assert_revert_permissions(user, data, current)
         if earliest_flow:
             latest_snapshots = session.execute(
                 select(BalanceSnapshot.pool_id, func.max(BalanceSnapshot.snapshot_on))

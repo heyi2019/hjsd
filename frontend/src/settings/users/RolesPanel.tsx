@@ -16,9 +16,9 @@ import "./RolesPanel.css";
 const roleName = (role: ManagedRole) => role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name;
 const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
   { name: "AI作图", codes: ["artwork.use", "artwork.value.manage", "artwork.configure", "artwork.usage.read"] },
-  { name: "业务中心", codes: ["order.create", "order.update", "order.event.post", "installment.export"] },
+  { name: "业务中心", codes: ["order.create", "order.update", "order.event.post", "order.sale", "order.cancel", "order.allocation.read", "order.allocation.manage", "installment.export"] },
   { name: "客户中心", codes: ["wechat.read", "wechat.manage", "wechat.export", "customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
-  { name: "资金中心", codes: ["finance.read", "cashflow.export", "deposit.post", "finance.transfer", "finance.order.event.post", "payroll.read", "payroll.manage", "payroll.pay"] },
+  { name: "资金中心", codes: ["finance.read", "cashflow.export", "deposit.post", "finance.transfer", "finance.order.event.post", "payroll.read", "payroll.read.all", "payroll.manage", "payroll.confirm", "payroll.pay"] },
   { name: "经营中心", codes: ["report.read", "report.export"] },
   { name: "设置", codes: ["policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },
 ];
@@ -46,15 +46,24 @@ export function RolesPanel() {
   const selected = new Set(permissions);
   const selectedCount = assignablePermissions.filter(code => selected.has(code)).length;
   const warnings: string[] = [];
+  if (selected.has("order.allocation.manage") && !selected.has("order.allocation.read")) warnings.push("编辑订单分润还需要查看订单分润权限。");
+  if (selected.has("order.allocation.read") && !selected.has("order.create") && !selected.has("finance.read")) warnings.push("查看订单分润还需要新建订单或查看资金权限，以便读取订单台账。");
+  if (selected.has("order.sale") && !selected.has("order.create")) warnings.push("从库存售出还需要新建订单权限。");
+  if ((selected.has("order.sale") || selected.has("order.cancel")) && !selected.has("order.event.post") && !selected.has("finance.order.event.post")) warnings.push("售出和退款涉及资金过账，还需要登记订单事件或过账订单资金事件权限。");
+  if (selected.has("order.cancel") && !selected.has("order.event.post")) warnings.push("取消非分期订单还需要登记订单事件权限。");
+  if (selected.has("order.cancel") && !selected.has("order.update")) warnings.push("取消入库还需要编辑订单权限。");
   if (permissions.includes("artwork.value.manage") && !permissions.includes("artwork.use")) warnings.push("维护皮肤价值还需要使用 AI作图权限。");
   if (permissions.some(code => ["artwork.configure", "artwork.usage.read"].includes(code)) && !permissions.includes("option-set.manage")) warnings.push("作图配置和用量位于 AI 配置中，进入该设置还需要选项集管理权限。");
   if (permissions.some((permission) => ["customer.create", "customer.update", "customer.contact.write", "customer.merge"].includes(permission)) && !permissions.includes("customer.read")) warnings.push("在客户档案页面操作还需要查看客户权限。");
   if (permissions.includes("counterparty.manage") && !permissions.includes("counterparty.read")) warnings.push("在合作方页面操作还需要查看合作方权限。");
   if ((permissions.includes("wechat.manage") || permissions.includes("wechat.export")) && !permissions.includes("wechat.read")) warnings.push("管理或导出微信聊天还需要查看微信聊天权限。");
   if (permissions.includes("customer.export") && !permissions.includes("customer.read")) warnings.push("导出客户还需要查看客户权限。");
+  if (selected.has("report.read") && !selected.has("finance.read")) warnings.push("经营金额报表还需查看资金权限，分润对账可单独查看。");
   if (permissions.includes("report.export") && !permissions.includes("report.read")) warnings.push("导出经营报表还需要查看报表权限。");
   if ((permissions.includes("cashflow.export") || permissions.includes("installment.export")) && !permissions.includes("finance.read") && !permissions.includes("order.create")) warnings.push("导出分期或资金流水还需要查看对应业务数据的权限。");
-  if (permissions.some((permission) => permission === "payroll.manage" || permission === "payroll.pay") && !permissions.includes("payroll.read")) warnings.push("在工资页面操作还需要查看工资权限。");
+  if (selected.has("payroll.read.all") && !selected.has("payroll.read")) warnings.push("查看全员工资还需要查看本人工资权限。");
+  if (permissions.some(code => ["payroll.manage", "payroll.confirm", "payroll.pay"].includes(code)) && !selected.has("payroll.read.all")) warnings.push("管理工资、确认结算和发放还需要查看全员工资权限。");
+  if (permissions.some((permission) => permission === "payroll.manage" || permission === "payroll.confirm" || permission === "payroll.pay") && !permissions.includes("payroll.read")) warnings.push("在工资页面操作还需要查看工资权限。");
   if (permissions.some((permission) => permission.startsWith("payroll.")) && !permissions.includes("finance.read")) warnings.push("进入工资页面还需要查看资金权限。");
   const [editing, setEditing] = useState<ManagedRole | null>(null);
   const [copySource, setCopySource] = useState<string | undefined>();

@@ -47,7 +47,7 @@ def _sync_deposit(db: Session, order: Order, number: str, flows: list[Cashflow],
 def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal], user: CurrentUser,
                         payment_fields: dict[str, set[str]], previous_amounts: dict[int, Decimal]) -> Decimal:
     if not originals:
-        return sync_refund_amounts(db, order, [], originals, user.username, previous_amounts, payment_fields)
+        return sync_refund_amounts(db, order, [], originals, user, previous_amounts, payment_fields)
     groups = defaultdict(list)
     changed = set()
     matched = set()
@@ -73,4 +73,4 @@ def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal]
             refunds.append(rows[0])
         else:
             raise Validation("退款事件关联多笔流水，请先核对")
-    return sync_refund_amounts(db, order, refunds, originals, user.username, previous_amounts, payment_fields) if refunds or previous_amounts else Decimal("0")
+    return sync_refund_amounts(db, order, refunds, originals, user, previous_amounts, payment_fields) if refunds or previous_amounts else Decimal("0")

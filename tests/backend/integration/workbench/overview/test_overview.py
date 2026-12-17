@@ -189,7 +189,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     from app.business.orders.querying.query_summaries import workbench_order_counts
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order, OrderEvent
-    from app.domain.users import User
+    from app.domain.users import Team, User
     from app.workbench.overview.service import workbench_summary
 
     user = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF")
@@ -244,6 +244,9 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     seeded_db.get(User, 2).team_ids = [42]
     seeded_db.flush()
     team = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[42])
+    assert workbench_order_counts(seeded_db, user=team, **period) == (2, 1)
+    seeded_db.add(Team(id=42, code="OVERVIEW", name="工作台团队", is_active=True))
+    seeded_db.flush()
     assert workbench_order_counts(seeded_db, user=team, **period) == (5, 3)
     assert workbench_order_counts(seeded_db, user=team, trade_date_from=date(2027, 1, 1)) == (0, 0)
 

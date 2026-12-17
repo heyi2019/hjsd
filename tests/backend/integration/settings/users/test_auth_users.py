@@ -43,6 +43,54 @@ def _login(client: TestClient, username: str, password: str) -> str:
     return response.json()["access_token"]
 
 
+def test_order_action_permissions_apply_to_existing_session(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    _create_user(client, username="order-permissions", role="OPERATOR")
+    token = _login(client, "order-permissions", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"},
+                          json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    endpoint = "/api/orders/999999/profit-allocations"
+    base = ["order.create", "order.update", "order.event.post"]
+
+    def configure(*codes):
+        response = client.put("/api/roles/OPERATOR", headers=admin, json={
+            "name": "业务经办人", "permissions": base + list(codes),
+        })
+        assert response.status_code == 200, response.text
+        assert set(client.get("/api/auth/me", headers=auth).json()["permissions"]) == set(base + list(codes))
+
+    # 未授权时在读取订单前终止，即使持有配置全局规则的权限也不能写单。
+    configure("policy.manage")
+    assert client.get(endpoint, headers=auth).status_code == 403
+    assert client.put(endpoint, headers=auth, json={"items": []}).status_code == 403
+    configure("order.allocation.read")
+    assert client.get(endpoint, headers=auth).status_code == 404
+    assert client.put(endpoint, headers=auth, json={"items": []}).status_code == 403
+    configure("order.allocation.read", "order.allocation.manage", "order.sale", "order.cancel")
+    assert client.get("/api/profit-allocation/rules", headers=auth).status_code == 403
+    configure()
+    assert client.get(endpoint, headers=auth).status_code == 403
+    assert client.get("/api/notifications/pending-order", headers=auth).status_code == 403
+    assert client.get("/api/notifications/profit-details?ids=1", headers=auth).json() == []
+    assert client.post("/api/orders/999999/stock-sale", headers={**auth, "Idempotency-Key": "no-sale"},
+                       json={"amount": "100", "occurred_on": "2026-10-17", "pool_id": 1}).status_code == 403
+    assert client.post("/api/orders/999999/cancel", headers=auth, json={"reason": "不可取消"}).status_code == 403
+    sale = client.post("/api/installments/stock-sale", headers={**auth, "Idempotency-Key": "no-installment-sale"},
+                       json={"order_id": 999999, "periods": 1, "paid_on": "2026-10-17", "first_due_on": "2026-11-17"})
+    assert sale.status_code == 403, sale.text
+    for action in ("cancel", "order-cancel"):
+        denied = client.post(f"/api/installments/999999/{action}", headers={**auth, "Idempotency-Key": f"deny-{action}"},
+                             json={"cancelled_on": "2026-10-17", "refund_amount": "0"})
+        assert denied.status_code == 403, denied.text
+    for event in ("SELL", "CANCEL"):
+        result = client.post("/api/orders/999999/events", headers={**auth, "Idempotency-Key": f"denied-{event}"},
+                             json={"event_type": event, "amount": "10", "occurred_on": "2026-10-17",
+                                   "operator_user_ids": [1], "pool_id": 1, "reason": "撤权验证", "offset_event_id": 1})
+        assert result.status_code == 403, result.text
+
+
 def test_pool_scope_update_applies_to_existing_session(client: TestClient):
     admin = {"X-Dev-User": "admin"}
     pools = [client.post("/api/pools", headers=admin, json={"name": name})
@@ -159,6 +207,11 @@ def test_report_export_role_also_requires_report_read(client: TestClient):
         "name": "报表导出", "permissions": ["report.export", "report.read"],
     })
     assert updated.status_code == 200, updated.text
+    assert client.get("/api/reports/order-profit", headers=auth).status_code == 403
+    assert client.get("/api/reports/order-profit/export.csv", headers=auth).status_code == 403
+    assert client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={
+        "name": "报表导出", "permissions": ["report.export", "report.read", "finance.read"],
+    }).status_code == 200
     assert client.get("/api/reports/order-profit/export.csv", headers=auth).status_code == 200
 
 def test_custom_role_can_control_installment_and_cashflow_exports_independently(client: TestClient):
@@ -636,3 +689,12 @@ def test_user_service_validates_password_and_scope_id_shapes(seeded_db):
             note=None,
             actor="pytest",
         )
+
+
+def test_employee_picker_and_studio_reads_are_scoped(seeded_client):
+    employee = {"X-Dev-User": "employee"}
+    response = seeded_client.get("/api/users/options", headers=employee)
+    assert response.status_code == 200 and response.json()
+    assert set(response.json()[0]) == {"id", "employee_code", "username", "display_name", "is_active"}
+    assert seeded_client.get("/api/cashflows/studio-summary", headers=employee).status_code == 403
+    assert seeded_client.get("/api/cashflows/export.csv?ledger_type=STUDIO", headers=employee).status_code == 403

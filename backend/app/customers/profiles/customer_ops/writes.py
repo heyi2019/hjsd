@@ -5,9 +5,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 from app.core.input_validation import required_text
 from app.shared.audit import record_audit
-from app.core.errors import Conflict, ErrorCode, Validation
+from app.core.errors import Conflict, ErrorCode, PermissionDenied, Validation
 from app.shared.numbering import allocate_number
-from app.core.security import CurrentUser
+from app.core.security import PERM_CUSTOMER_CONTACT_WRITE, CurrentUser
 from app.domain.enums import AuditAction, CustomerStatus, EntityType, SequenceKey
 from app.domain.parties import Customer
 from app.shared.options.option_status import reject_disabled_options
@@ -146,6 +146,11 @@ def update_customer(
                  **(customer.form_extra or {}), **normalized_fields},
         changed_fields=normalized_fields,
     )
+
+    if user is not None and not user.has(PERM_CUSTOMER_CONTACT_WRITE) and any(
+        key in normalized_fields and getattr(customer, key) != normalized_fields[key] for key in CONTACT_FIELDS
+    ):
+        raise PermissionDenied("无权修改客户联系方式和备注")
 
     before = {name: getattr(customer, name) for name in set(CONTACT_FIELDS) | normalized_fields.keys()}
     if extras:

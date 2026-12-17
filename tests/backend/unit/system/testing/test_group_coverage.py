@@ -334,7 +334,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     )),
     (
         "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts",
     ),
     ("frontend/H5/settings/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
     ("frontend/src/settings/SettingsPage.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),

@@ -520,3 +520,16 @@ def test_release_acknowledgement_per_user_and_platform(client: TestClient, db: S
     assert client.get(url, params=data, headers={"X-Dev-User": "viewer"}).json() == {"acknowledged": False}
     logs = db.scalars(select(AuditLog).where(AuditLog.action == "RELEASE_ACKNOWLEDGE")).all()
     assert len(logs) == 1 and logs[0].actor == "admin"
+
+
+def test_dev_profile_returns_effective_scope_even_when_seeded_user_has_all(seeded_client, seeded_db):
+    from app.domain.users import User
+
+    account = seeded_db.get(User, 5)
+    account.owner_scope, account.pool_ids, account.team_ids = "ALL", [1], [2]
+    seeded_db.flush()
+    response = seeded_client.get("/api/auth/me", headers={"X-Dev-User": "viewer"})
+    assert response.status_code == 200
+    profile = response.json()
+    assert (profile["role"], profile["owner_scope"], profile["pool_ids"], profile["team_ids"]) == ("VIEWER", "SELF", [], [])
+    assert seeded_client.get("/api/reports/commission?all_people=true", headers={"X-Dev-User": "viewer"}).status_code == 403

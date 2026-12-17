@@ -471,7 +471,8 @@ def test_profit_notification_details_only_returns_visible_owned_notifications(se
     assert seeded_client.get("/api/reports/commission", headers=employee_auth).status_code == 403
     assert seeded_client.get("/api/reports/commission", params={"notification_id": mine.id}, headers=employee_auth).status_code == 404
     from app.operations.router import commission
-    limited = CurrentUser(id=1, username="admin", permissions=frozenset({"finance.read"}), owner_scope="ALL")
+    limited = CurrentUser(id=1, username="admin", owner_scope="ALL",
+                          permissions=frozenset({"finance.read"}))
     limited_report = commission(db=seeded_db, user=limited, notification_id=mine.id, from_date=None, to_date=None, mine=False, all_people=False, user_id=None)
     assert [row["user_id"] for row in limited_report["order_groups"][0]["orders"]] == [1]
     assert limited_report["order_groups"][0]["personnel_profit_base"] == Decimal("108.00")

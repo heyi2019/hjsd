@@ -80,7 +80,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
               { title: "日期", dataIndex: "trade_date" },
               { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => inline
                 ? <MoneyText value={row.profit_recognized === true ? row.profit : null} yuan emptyText="—" />
-                : money(row.profit) },
+                : row.profit == null ? "—" : money(row.profit) },
             ]}
             rows={detailData.orders ?? []}
             pageSize={20} resetKey={detailData.id}

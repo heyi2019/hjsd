@@ -78,9 +78,11 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const periodRequest = useRecoverableQuery(true);
   const actionSession = useRequestSession(`${month}:${action ?? "page"}:${target?.user_id ?? ""}`);
   const { employees, activeEmployees, error: employeeError, loading: employeesLoading, settled: employeesSettled, reloadFresh } = useEmployeeOptions();
+  const { can } = useSession();
+  const allEmployees = can("payroll.read.all");
   const displayRows = useMemo<PayrollDisplayRow[]>(() => {
     const rows = salary?.items ?? [];
-    if (!month || error) return rows;
+    if (!allEmployees || !month || error) return rows;
     const present = new Set(rows.map(row => row.user_id));
     return [...rows, ...activeEmployees.filter(employee => !present.has(employee.id)).map(employee => ({
       user_id: employee.id, user_name: employee.display_name || employee.username,
@@ -88,7 +90,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       payable: "0.00", next_carry: "0.00", paid: "0.00", remaining: "0.00", status: "DRAFT" as const,
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [], placeholder: true,
     }))];
-  }, [month, error, salary, activeEmployees]);
+  }, [allEmployees, month, error, salary, activeEmployees]);
 
   const reload = useCallback(async () => {
     if (!month) return;
@@ -211,16 +213,16 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const available = selectedPool && balances[selectedPool] ? hundredths(balances[selectedPool].available) : null;
   const actionsBlocked = periodChanging || loading || Boolean(error) || write.pending;
   const periodLocked = Boolean(action) || write.pending;
-  const { can } = useSession();
   const mobile = useH5Viewport();
   const { poolNames } = usePoolIndex(pools);
-  const canManage = can("payroll.manage");
-  const canPay = can("payroll.pay");
-  const showActions = canManage || canPay;
+  const canManage = allEmployees && can("payroll.manage");
+  const canPay = allEmployees && can("payroll.pay");
+  const canConfirm = allEmployees && can("payroll.confirm");
+  const showActions = canManage || canPay || canConfirm;
   const payable = (row: PayrollDisplayRow) => Number(row.payable) > 0 && Number(row.remaining) > 0;
   const canSettleRow = (row: PayrollDisplayRow) => !row.placeholder && !row.locked_at && Number(row.payable) === 0;
   const actionWidth = mobile ? undefined : actionColumnWidth(displayRows, row => [
-    canManage && !row.locked_at && 76, canPay && payable(row) && 72, canManage && canSettleRow(row) && 72,
+    canManage && !row.locked_at && 76, canPay && payable(row) && 72, canConfirm && canSettleRow(row) && 72,
   ]);
   const desktopPayment = !mobile && action === "payment";
   const submitLabel = mobile || !action ? "确认" : {
@@ -249,9 +251,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       return <StatusTag status={value} color={color} label={label} />;
     } },
     { title: "操作", key: "actions", width: actionWidth, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap size={8}>
-      {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
-      {payable(row) && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
-      {canSettleRow(row) && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
+      {canManage && !row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
+      {canPay && payable(row) && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
+      {canConfirm && canSettleRow(row) && <PermissionButton permission="payroll.confirm" size="small" disabled={actionsBlocked || Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
     </Space> },
   ];
 
@@ -274,7 +276,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <PayrollDetailGroup title="奖金和扣款" mobile={mobile}>
       {row.items.map(item => {
         const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
-        const remove = !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
+        const remove = canManage && !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
         return mobile ? <H5Actions as="div" key={item.id}>
           {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
         </H5Actions> : (
@@ -325,7 +327,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
     <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本期</PermissionButton>
   </>;
-  const tools = <>
+  const tools = canManage && <>
     <PermissionButton type="primary" permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
     <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
     <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
@@ -376,7 +378,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       {!mobile && !loading && !error && projects.length === 0 && <Typography.Text type="secondary">暂无工资项目</Typography.Text>}
       <Space wrap>{projects.map(project => {
-        const buttons = <>
+        const buttons = canManage && <>
           <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton>
           <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton>
         </>;

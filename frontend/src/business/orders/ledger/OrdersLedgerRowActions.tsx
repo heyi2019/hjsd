@@ -4,7 +4,7 @@ import type { Order } from "../../../shared/api/types/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import { PermissionButton } from "../../../shared/ui";
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
-import { canSellInventory } from "@/shared/lib/inventoryPermissions";
+import { canSellInventory, canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
 import { H5ActionMenu, type H5Action } from "@h5/shared/ui/H5Actions";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../../shared/operations/menu";
 
@@ -33,8 +33,8 @@ function saleAvailable(order: Order) {
 }
 
 export function hasLedgerPrimary(order: Order, can: (permission: string) => boolean) {
-  return (canSellInventory(can) && can("order.create") && saleAvailable(order))
-    || (can("order.event.post") && Boolean(order.profit_allocation_allowed));
+  return (canSellInventory(can) && saleAvailable(order))
+    || (canViewOrderAllocation(can) && Boolean(order.profit_allocation_allowed));
 }
 
 export function renderLedgerRowActions(order: Order, context: LedgerActionContext, can: (permission: string) => boolean, mobile: boolean) {
@@ -47,8 +47,8 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
   const hasInstallment = order.status === "INSTALLMENT" || Boolean(order.installment_status && order.installment_status !== "CANCELLED");
 
   const sale: H5Action[] = canSellInventory(can) ? [{
-    key: "sale", label: "售出", permission: "order.create",
-    disabled: !saleAvailable(order) || (mobile && hasInstallment),
+    key: "sale", label: "售出", permission: "order.sale",
+    disabled: !saleAvailable(order),
     run: () => context.openOrderSale(order),
   }] : [];
   const operationItems = (mobile && (!canOperate || order.account_status === "VOID") ? [] : authorizedOrderOperationItems(
@@ -72,16 +72,20 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
   };
   const finance: H5Action[] = [
     { key: "cashflow", label: "资金收支", permission: "order.event.post", disabled: !acceptsEvents, run: () => context.openRefund(order) },
-    { key: "allocation", label: "分润配置", permission: "order.event.post", disabled: !order.profit_allocation_allowed,
-      title: order.profit_allocation_allowed ? undefined : order.profit_allocation_block_reason ?? "当前订单暂不可配置分润",
-      run: () => context.openAllocations(order) },
   ];
+  if (canViewOrderAllocation(can)) finance.push({
+    key: "allocation", label: can("order.allocation.manage") ? "分润配置" : "查看分润", permission: "order.allocation.read",
+    disabled: !order.profit_allocation_allowed,
+    title: order.profit_allocation_allowed ? undefined : order.profit_allocation_block_reason ?? "当前订单暂不可配置分润",
+    run: () => context.openAllocations(order),
+  });
   const last: H5Action[] = [];
-  if (hasAccount || (!mobile && ["ACTIVE", "INSTALLMENT"].includes(order.status))) last.push({
-    key: "edit", label: "编辑", permission: "order.update", title: hasAccount ? undefined : "未关联库存账号，无法编辑账号资料",
+  if (hasAccount) last.push({
+    key: "edit", label: "编辑", permission: "order.update",
     run: () => context.openLedgerEditor(order),
   });
-  if (!systemOffsale) last.push({
+  const needsInventoryRefund = hasAccount && order.account_status === "WAITING" && !hasInstallment;
+  if (!systemOffsale && can("order.cancel") && (!needsInventoryRefund || can("order.update"))) last.push({
     key: "cancel", label: "取消", permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",
     danger: true, disabled: !acceptsEvents || Boolean(order.installment_cancel_block_reason),
     run: () => context.openCancelTransaction(order),
@@ -109,7 +113,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     if (action.danger && items.length) items.push({ type: "divider" });
     items.push(menuItem(action));
   }
-  if (!primary && !items.length) return null;
+  if (!primary && !operations.length && !secondary.some(action => !action.disabled)) return null;
   return (
     <div className="orders-ledger-actions" onClick={(event) => event.stopPropagation()}>
       {primary && <PermissionButton permission={primary.permission} type="text" size="small"

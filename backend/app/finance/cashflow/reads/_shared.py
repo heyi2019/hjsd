@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.like_pattern import like_contains
 from app.core.money import to_money
-from app.core.security import PERM_PAYROLL_READ, CurrentUser
+from app.core.security import PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser
 from app.shared.scope import owner_scope_filter, visible_pool_ids
 from app.domain.enums import CashflowLedgerType
 from app.domain.trade_models.cashflow import Cashflow
@@ -92,7 +92,7 @@ def _apply_cashflow_filters(
         pattern, escape = like_contains(keyword.lower())
         amount = amount_keyword(keyword)
         note_match = func.lower(func.coalesce(Cashflow.note, "")).like(pattern, escape=escape)
-        if user is not None and not user.has(PERM_PAYROLL_READ):
+        if user is not None and not (user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)):
             note_match = and_(or_(Cashflow.entry_source.is_(None), Cashflow.entry_source != "PAYROLL"), note_match)
         conditions = [
             func.lower(Cashflow.flow_no).like(pattern, escape=escape),

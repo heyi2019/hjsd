@@ -41,7 +41,7 @@ function actionButton(action: H5Action, id?: string) {
 export function renderInventoryRowActions(row: InventoryOrderRow, context: InventoryActionContext, can: (permission: string) => boolean) {
   const { account } = row;
   const sale: H5Action[] = canSellInventory(can) ? [{
-    key: "sale", label: "售出", permission: "order.create",
+    key: "sale", label: "售出", permission: "order.sale",
     disabled: row.account_status !== "WAITING", run: () => context.setSaleTarget(account),
   }] : [];
 
@@ -67,8 +67,8 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
       key: "edit", label: "编辑", permission: "order.update", disabled: context.editingAccount !== null,
       run: () => void context.openEditor(account, row.id),
     });
-    if (can("order.event.post") && row.order_type !== "DG") otherActions.push({
-      key: "void", label: "取消", permission: "order.event.post", danger: true,
+    if (can("order.cancel") && can("order.update") && can("order.event.post") && row.order_type !== "DG") otherActions.push({
+      key: "void", label: "取消", permission: "order.cancel", danger: true,
       disabled: account.status === "SOLD" || account.status === "VOID", run: () => context.handleInventoryAction("void", account),
     });
   }

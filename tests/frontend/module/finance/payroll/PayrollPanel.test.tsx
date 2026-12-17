@@ -45,6 +45,27 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
   });
 
+  it("仅查看本人工资时不补出其他员工，也不显示工资写操作", async ({ onTestFinished }) => {
+    const useRealSession = sessionState.useSession;
+    const session = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({
+      ...useRealSession(), can: code => code !== "payroll.read.all",
+    }));
+    onTestFinished(() => { session.mockRestore(); });
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 9, username: "other", display_name: "其他同事", is_active: true }]);
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    const row: PayrollRow = {
+      user_id: 1, user_name: "本人明细", profit: "0", bonus: "0", deduction: "0", carry: "0", result: "0",
+      gross: "0", payable: "0", next_carry: "0", paid: "0", remaining: "0", status: "DRAFT", locked_at: null,
+      pending_orders: [], items: [], orders: [], payments: [],
+    };
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16",
+      period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    expect(await screen.findByText("本人明细")).toBeVisible();
+    expect(screen.queryByText("其他同事")).toBeNull();
+    expect(screen.queryByRole("button", { name: /确认结算|奖金\/扣款|新增工资项目|发薪日设置/ })).toBeNull();
+  });
+
   describe("手机工资", () => {
     beforeEach(() => {
       const media = window.matchMedia("");

@@ -85,6 +85,8 @@ def import_events(
         event_type = EVENT_CODES.get(row.get("动作", "").strip().upper())
         if event_type is None:
             raise Validation("该操作类型须与对应来源凭证一起处理", details=details)
+        if not user.can_change_action(event_type):
+            raise Validation("无权登记该售出或退款动作", details=details)
         operation_type = OPERATION_CODES.get(row.get("运营动作", "").strip().upper()) if event_type == "OPERATE" else None
         if event_type == "OPERATE" and operation_type is None:
             raise Validation("请填写有效的运营动作", details=details)

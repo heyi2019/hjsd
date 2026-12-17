@@ -51,7 +51,7 @@ export interface CustomerOverview {
   completed_order_count: number;
   cancelled_order_count: number;
   last_trade_date?: string | null;
-  cumulative_profit: string;
+  cumulative_profit: string | null;
   installment_paid_total: string;
   installment_receivable_total: string;
   installment_remaining_total: string;
@@ -125,7 +125,7 @@ export interface CounterpartyOverview {
   order_count: number;
   active_order_count: number;
   completed_order_count: number;
-  cumulative_profit: string;
+  cumulative_profit: string | null;
 }
 
 export interface CounterpartyOrder {
@@ -135,7 +135,7 @@ export interface CounterpartyOrder {
   status: string;
   trade_date: string;
   roles: string[];
-  profit: string;
+  profit: string | null;
   profit_recognized?: boolean;
 }
 

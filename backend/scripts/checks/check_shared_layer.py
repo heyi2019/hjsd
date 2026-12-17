@@ -54,6 +54,7 @@ REGISTRY: dict[str, str] = {
     "options.option_store": "settings 训练和知识库、workbench 找号共用系统选项的初始化和事务行锁",
     "options.option_snapshots": "字典编码与历史名称解析，订单及设置导出共用",
     "options.option_status": "业务选项、客户及合作方来源和资金账户类型的停用校验",
+    "orders.amount_scope": "整单资金可见范围，供业务台账、库存和经营报表共用",
     "orders.order_access": "订单只读访问与可见性查询，business/customers/finance 共用",
     "orders.order_amounts": "订单收入/支出/利润唯一权威，business/customers/finance/operations 共用",
     "orders.order_extra_values": "合并订单、库存与历史快照的扩展字段，business/operations 共用",

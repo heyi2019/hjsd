@@ -447,3 +447,36 @@ def test_installment_actual_dates_shift_with_receipt_and_delivery(seeded_db, day
         seeded_db, entity_type="installment", entity_id=contract.inst_no)}
     assert actions[f"PAY:1:{flow.flow_no}"] == schedule.received_on
     assert actions["DELIVER"] == contract.delivered_on
+
+
+def test_refund_correction_cannot_change_stock_after_cancel_grant_removed(seeded_db):
+    import pytest
+    from app.business.orders.editing.cashflows import apply_cashflow_edits
+    from app.business.orders.editing.schemas import ExecutionCashflowEditItem
+    from app.core.errors import PermissionDenied
+    from app.core.security import CurrentUser
+    from app.shared.orders.order_amounts import can_correct_linked_amount
+
+    order, account = _recovery_order(seeded_db)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1, actor="pytest", pool_id=1)
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount="200", occurred_on=D1, actor="pytest", pool_id=1)
+    _, refund = post_event(seeded_db, order.id, event_type="CANCEL", amount="50", occurred_on=D1, actor="pytest",
+                           pool_id=1, offset_event_id=sale.id, reason="部分退款")
+    actor = CurrentUser(id=11, username="limited", roles=(), pool_ids=frozenset({1}),
+                        permissions=frozenset({"order.update", "order.event.post", "finance.read"}))
+    assert not can_correct_linked_amount(refund, actor)
+    original = order.status, account.status
+    item = ExecutionCashflowEditItem(flow_no=refund.flow_no, expected={}, amount="200")
+    with pytest.raises(PermissionDenied):
+        apply_cashflow_edits(seeded_db, account.id, order, [item], actor, checked_flows={refund.flow_no}, previous_amounts={})
+    assert (order.status, account.status) == original and refund.amount == Decimal("50")
+
+    from dataclasses import replace
+    from app.business.orders.editing.linked_amounts import sync_linked_amounts
+
+    seller = replace(actor, permissions=actor.permissions | {"order.sale"})
+    sale.amount = Decimal("50")
+    seeded_db.flush()
+    with pytest.raises(PermissionDenied):
+        sync_linked_amounts(seeded_db, order, {}, seller, {}, {sale.id: Decimal("200")})
+    assert (order.status, account.status) == original

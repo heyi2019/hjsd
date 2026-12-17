@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import PermissionDenied
-from app.core.security import PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentUser
+from app.core.security import PERM_ORDER_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from app.shared.orders.order_access import get_order as orders_get_order
@@ -27,6 +27,8 @@ def inventory_offsale(
 ) -> dict[str, bool]:
     """平台下架与库存出库共用一次请求事务。"""
     order = orders_get_order(db, order_id, user)
+    if order.order_type != "DG" and not user.has(PERM_ORDER_CANCEL):
+        raise PermissionDenied("当前角色无权取消入库及退款")
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记库存下架事件")
     if payload.pool_id is not None and not user.can_see_pool(payload.pool_id):

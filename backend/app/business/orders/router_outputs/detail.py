@@ -48,6 +48,11 @@ def _assemble_order_detail(
             "import_source_type": event.source_type,
             "import_source_id": event.source_id,
         }) for event in events
+        if event.event_type not in {"REBATE", "CANCEL"} or (
+            user.has(PERM_FINANCE_READ) and (user.is_admin or (
+                event.pool_id is not None and user.can_see_pool(event.pool_id)
+            ) or (event.event_type == "CANCEL" and event.amount == 0))
+        )
     ]
     if user.has(PERM_FINANCE_READ):
         cashflows = data.cashflows.get(order.id, [])
@@ -106,7 +111,7 @@ def _assemble_order_detail(
             event.source_id for event in events
             if event.source_type == "REBATE" and event.event_no in visible_event_numbers
         }
-        unrestricted = user.is_admin or user.owner_scope == "ALL"
+        unrestricted = user.is_admin
         output.rebates = [
             OrderRebateOut.model_validate(
                 {
@@ -142,7 +147,8 @@ def _assemble_order_detail(
             OrderScheduleOut.model_validate(item) for item in schedules
         ]
     attachment_refs = [("order", order.order_no)]
-    attachment_refs.extend(("order_event", event.event_no) for event in events)
+    attachment_refs.extend(("order_event", event.event_no) for event in events
+                           if event.pool_id is None or (user.has(PERM_FINANCE_READ) and user.can_see_pool(event.pool_id)))
     attachment_refs.extend(("installment", item.inst_no) for item in installments)
     if user.has(PERM_FINANCE_READ):
         attachment_refs.extend(

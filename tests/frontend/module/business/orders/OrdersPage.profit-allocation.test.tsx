@@ -110,6 +110,18 @@ vi.mock("rc-motion", async () => {
 
 
 describe("OrdersPage：订单分润", () => {
+  it("经办人查看分润时不可编辑，表单直接提交也不会写入", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([]));
+    await openLedger("operator");
+    await openRowMenu("HS-2026-0001", "查看分润");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(modal).getAllByLabelText("比例")[0]).toBeDisabled();
+    expect(within(modal).getByRole("button", { name: "查看订单详情" })).toBeEnabled();
+    expect(within(modal).queryByRole("button", { name: /^(编辑|保存|确定)$/ })).not.toBeInTheDocument();
+    await act(async () => { fireEvent.submit(modal.querySelector("form")!); });
+    expect(profitAllocationApi.set).not.toHaveBeenCalled();
+  });
+
   it("首次配置直接填写，已有分润须点击编辑并可取消或保存", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([]));
     await openLedger();

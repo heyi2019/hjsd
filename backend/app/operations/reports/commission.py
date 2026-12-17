@@ -24,7 +24,7 @@ from app.business.profit_allocation.terms import AllocationCandidate, Allocation
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.orders.order_sale import recognized_sale_date_expression
 from app.shared.orders.profit_allocation import allocation_block_reason
-from app.shared.scope import team_member_ids
+from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
     _validate_date_range,
@@ -56,8 +56,13 @@ def _commission_query(
     ).where(Order.id.in_(assigned))
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
+    # 分润按人员及订单归属授权，独立于整单资金报表。本人通知也沿用此范围。
+    if order_scope is not None:
+        scope = owner_scope_filter(Order.owner_id, order_scope, session)
+        if scope is not None:
+            stmt = stmt.where(scope)
     orders = period_order_query(
-        session, stmt, from_date=from_date, to_date=to_date, user=order_scope,
+        session, stmt, from_date=from_date, to_date=to_date, user=None,
         sale_date=recognized_sale_date_expression(),
     ).subquery()
     # 有效合约每单至多一份。先按订单确定售出日，再关联人员行，避免按人数反复查询事件。

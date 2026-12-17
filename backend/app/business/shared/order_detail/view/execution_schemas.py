@@ -151,6 +151,6 @@ class AccountExecutionDetailOut(BaseModel):
     image_previews: bool = False
     image_versions: dict[str, list[str]] = Field(default_factory=dict)
     orders: list[AccountExecutionOrderOut]
-    finance_summary: ExecutionFinanceSummaryOut
+    finance_summary: ExecutionFinanceSummaryOut | None
     detail_view: OrderDetailViewOut
     audit: list[AccountAuditOut] = Field(default_factory=list)

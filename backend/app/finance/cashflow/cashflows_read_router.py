@@ -11,7 +11,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import Validation
+from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import PERM_CASHFLOW_EXPORT, PERM_FINANCE_READ, PERM_ORDER_CREATE, CurrentUser
 from app.domain.enums import AuditAction
@@ -42,6 +42,10 @@ def _cashflow_filters(values: dict) -> dict:
     for key in ("ledger_type", "accounting_attribute"):
         value = filters[key]
         filters[key] = value.strip().upper() if value else None
+    if not filters["user"].has(PERM_FINANCE_READ):
+        if filters["ledger_type"] not in {None, "BUSINESS"}:
+            raise PermissionDenied("查看工作室收支需要资金查看权限")
+        filters["ledger_type"] = "BUSINESS"
     if filters["category"]:
         filters["category"] = normalize_cashflow_category(filters["category"])
     return filters
@@ -60,7 +64,7 @@ def studio_summary(
     limit: int = Query(default=200, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    user: CurrentUser = read_access,
+    user: CurrentUser = require_permissions(PERM_FINANCE_READ),
 ) -> StudioSummaryOut:
     """工作室收支面板：一次返回明细与已入账汇总。
 

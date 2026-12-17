@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session, defer
 
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
-from app.core.security import CurrentUser
+from app.core.security import PERM_FINANCE_READ, CurrentUser
+from app.shared.scope import visible_pool_ids
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
@@ -193,7 +194,7 @@ def inventory_ledger(
             facet_total += count
             if value:
                 type_counts[value] = count
-    stats = _inventory_stats_for_filter(session, matching_stock)
+    stats = _inventory_stats_for_filter(session, matching_stock, user)
     result = {"items": items, "total": stats["account_count"], "facet_total": facet_total, "type_counts": type_counts,
               "game_types": game_types, "stats": stats}
     return result
@@ -224,12 +225,17 @@ def in_stock_order_ids_query(
     return stmt
 
 
-def in_transit_cost_query(order_ids):
+def _cost_pools(user: CurrentUser | None):
+    return [] if user and not user.is_admin and not user.has(PERM_FINANCE_READ) else visible_pool_ids(user)
+
+
+def in_transit_cost_query(order_ids, *, pool_ids=None):
     """在库订单所有日期的已入账支出减收入，押金损失重分类不重复扣款。"""
     signed_amount = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
-    return select(func.coalesce(func.sum(signed_amount), 0)).where(
+    query = select(func.coalesce(func.sum(signed_amount), 0)).where(
         Cashflow.order_id.in_(order_ids), business_cashflow_filter(),
     )
+    return query.where(Cashflow.pool_id.in_(pool_ids)) if pool_ids is not None else query
 
 
 def in_transit_cost_by_entry_date(
@@ -241,12 +247,13 @@ def in_transit_cost_by_entry_date(
 ) -> Decimal:
     """按入库日期汇总仍在库账号成本，不加载库存明细。"""
     order_ids = in_stock_order_ids_query(session, date_from=date_from, date_to=date_to, user=user)
-    return to_money(session.scalar(in_transit_cost_query(order_ids)) or 0)
+    return to_money(session.scalar(in_transit_cost_query(order_ids, pool_ids=_cost_pools(user))) or 0)
 
 
 def _inventory_stats_for_filter(
     session: Session,
     filtered_orders: Any,
+    user: CurrentUser | None = None,
 ) -> dict[str, Any]:
     """按同一筛选范围汇总全部在库订单的收支、账号数与库龄。"""
     reference = date.today()
@@ -256,7 +263,7 @@ def _inventory_stats_for_filter(
         Order.id.label("order_id"), Account.inventory_entry_at,
         _open_inventory_order().label("on_ledger"), maintain_column_froms=True,
     ).cte("filtered_stocks")
-    cost = in_transit_cost_query(select(stocks.c.order_id)).scalar_subquery()
+    cost = in_transit_cost_query(select(stocks.c.order_id), pool_ids=_cost_pools(user)).scalar_subquery()
     stmt = select(
         func.count(), cost,
         func.count().filter(stocks.c.inventory_entry_at < cutoff_7),
@@ -308,7 +315,7 @@ def dashboard_inventory_summary(
         func.count().filter(stocks.c.inventory_entry_at < overdue_cutoff),
     ).select_from(stocks).where(stocks.c.on_ledger)
     if cost_limit is not None:
-        stmt = stmt.add_columns(in_transit_cost_query(select(stocks.c.id)).scalar_subquery())
+        stmt = stmt.add_columns(in_transit_cost_query(select(stocks.c.id), pool_ids=_cost_pools(user)).scalar_subquery())
     row = session.execute(stmt).one()
     summary = {"account_count": row[0], "aging_count": row[1], "overdue_count": row[2]}
     if cost_limit is not None and row[3] > cost_limit:

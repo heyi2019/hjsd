@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING
 from app.core.database import get_db
+from app.core.errors import PermissionDenied
 from app.core.security import (
     CurrentUser,
     PERM_FINANCE_READ,
@@ -48,6 +49,8 @@ def pending_profit_order(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False),
 ) -> schemas.PendingProfitOrderOut:
+    if not user.can_view_order_allocation():
+        raise PermissionDenied("当前角色无权查看订单分润")
     if notification_id is not None:
         item = db.scalar(select(Notification).where(
             Notification.id == notification_id,
@@ -79,6 +82,9 @@ def profit_notification_details(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False),
 ) -> list[schemas.ProfitNotificationDetailOut]:
+    # 个人分润通知保留，未获订单分润查看权限时不返回整单的成本或利润。
+    if not user.can_view_order_allocation():
+        return []
     notifications = db.scalars(select(Notification).where(
         Notification.id.in_(ids), Notification.recipient_user_id == user.id,
         Notification.notification_type.in_([PROFIT_ALLOCATED, PROFIT_PENDING]), Notification.entity_type == "order",

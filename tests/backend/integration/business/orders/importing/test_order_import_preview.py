@@ -137,7 +137,8 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
         monkeypatch.setattr(import_router, "read_import_tables", lambda filename, content, mapping: slow_parse(filename, content, "", mapping))
         file = UploadFile(filename="订单.csv", file=BytesIO("订单号\n".encode()))
         options = {"request": Request({"type": "http", "headers": []}), "reuse_workbook": False, "edits": ""} if handler is import_router.order_import_preview else {}
-        task = asyncio.create_task(handler(file=file, existing="skip", sections=[], db=None, user=None, **options))
+        from app.core.security import DEV_USERS
+        task = asyncio.create_task(handler(file=file, existing="skip", sections=[], db=None, user=DEV_USERS["operator"], **options))
         try:
             assert await asyncio.to_thread(started.wait, 3)
             release.set()
@@ -622,6 +623,28 @@ def test_update_preview_only_loads_ledger_for_filled_readonly_fields(seeded_clie
     assert mismatch["action"] == "error"
     assert any("成本" in error and "不一致" in error for error in mismatch["errors"])
     assert empty_count < filled_count
+
+
+def test_preview_cannot_match_hidden_order_cost_or_profit(seeded_db):
+    from datetime import date
+    from app.business.orders.creation.create import create_order
+    from app.business.orders.importing.preview.data import load_preview_data
+    from app.business.orders.importing.references.ledger_reference import reference_errors
+    from app.core.security import CurrentUser, DEV_USERS
+
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", owner_id=2)
+    user = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="ALL")
+    amounts = {"成本": "0", "利润": "0"}
+
+    def load(person, mode):
+        return load_preview_data(seeded_db, [amounts], [order.order_no], existing=mode,
+                                 inventory_mode=False, ledger_labels=set(amounts), user=person)
+
+    reference = load(user, "update").references[order.order_no]
+    assert reference["成本"] == reference["利润"] == ""
+    assert len(reference_errors(amounts, reference)) == 2
+    assert load(user, "inventory").profits[order.id] is None
+    assert load(DEV_USERS["admin"], "inventory").profits.get(order.id, 0) == 0
 
 
 def test_new_order_import_preview_rejects_unconfigured_game(seeded_client, seeded_db, headers):

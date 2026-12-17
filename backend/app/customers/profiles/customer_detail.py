@@ -19,6 +19,7 @@ from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.orders.amount_scope import restricted_amount_ids
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
@@ -210,9 +211,11 @@ def get_customer_detail(
     last_trade_date = max(
         (item["trade_date"] for item in orders), default=None
     )
-    profits = order_cashflow_profit_by_order(session, order_ids=sold_ids)
+    restricted = restricted_amount_ids(session, sold_ids, user)
+    visible = sold_ids - restricted
+    profits = order_cashflow_profit_by_order(session, order_ids=visible)
     for item in orders:
-        item["profit"] = to_money(profits.get(item["order_id"], Decimal("0.00"))) if item["order_id"] in sold_ids else None
+        item["profit"] = to_money(profits.get(item["order_id"], Decimal("0.00"))) if item["order_id"] in visible else None
     cumulative_profit = sum(profits.values(), Decimal("0.00"))
     return {
         "overview": {
@@ -229,7 +232,7 @@ def get_customer_detail(
                 item["status"] == OrderStatus.CANCELLED.value for item in orders
             ),
             "last_trade_date": last_trade_date,
-            "cumulative_profit": to_money(cumulative_profit),
+            "cumulative_profit": None if restricted else to_money(cumulative_profit),
             "installment_paid_total": paid_total,
             "installment_receivable_total": receivable_total,
             "installment_remaining_total": remaining_total,

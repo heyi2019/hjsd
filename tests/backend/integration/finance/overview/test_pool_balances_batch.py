@@ -202,8 +202,15 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
     response = seeded_client.get("/api/finance/overview", headers=viewer_headers)
     assert response.status_code == 200, response.text
     assert Decimal(response.json()["available"]) == Decimal("0")
-    assert Decimal(response.json()["in_transit_cost"]) == Decimal("50.25")
-    assert Decimal(response.json()["total_funds"]) == Decimal("50.25")
+    assert Decimal(response.json()["in_transit_cost"]) == Decimal("0")
+    assert Decimal(response.json()["total_funds"]) == Decimal("0")
+
+    from dataclasses import replace
+    from app.core.security import DEV_USERS
+    from app.operations.reports.finance_overview import finance_overview_summary
+
+    authorized = replace(DEV_USERS["viewer"], pool_ids=frozenset({pool.id}))
+    assert finance_overview_summary(seeded_db, user=authorized)["in_transit_cost"] == Decimal("50.25")
     admin = seeded_client.get("/api/finance/overview", headers=headers)
     assert Decimal(admin.json()["in_transit_cost"]) == Decimal("141.00")
     assert seeded_client.get("/api/finance/overview", headers={"X-Dev-User": "employee"}).status_code == 403

@@ -447,7 +447,10 @@ def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_
         assert listing(seeded_db, user=user, pool_id=2, limit=1) == ([], 0)
         assert listing(seeded_db, user=user, pool_id=1, limit=10) == ([first, second], 2)
         assert listing(seeded_db, user=_restricted_user(), limit=1) == ([], 0)
-        assert listing(seeded_db, user=_all_scope_user(), pool_id=2, limit=10) == (
+        from dataclasses import replace
+        assert listing(seeded_db, user=_all_scope_user(), pool_id=2, limit=10) == ([], 0)
+        authorized = replace(_all_scope_user(), pool_ids=frozenset({2}))
+        assert listing(seeded_db, user=authorized, pool_id=2, limit=10) == (
             [deposits[1] if listing is list_deposits else reconciliations[1]], 1
         )
 

@@ -37,6 +37,7 @@ export type ContractColumnsDeps = {
   setExtendTarget: Dispatch<SetStateAction<Schedule | null>>;
   openDeliver: (row: Installment) => void;
   paymentPermission: Permission;
+  canCancel: boolean;
 };
 
 export function buildContractColumns(deps: ContractColumnsDeps): {
@@ -51,7 +52,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     setWaiveTarget, setExtendTarget, openDeliver, paymentPermission,
   } = deps;
 
-  const contractActions = (row: Installment): ContractAction[] => [
+  const contractActions = (row: Installment): ContractAction[] => ([
     {
       key: "pay", label: "登记收款", permission: paymentPermission, icon: <WalletOutlined aria-hidden />,
       disabled: !can(row, "pay"),
@@ -77,7 +78,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       key: "default", label: "登记违约", permission: "order.update", danger: true,
       disabled: !can(row, "default"), run: () => { defaultForm.resetFields(); setDefaultTarget(row); },
     },
-  ];
+  ] satisfies ContractAction[]).filter(action => action.key !== "cancel" || deps.canCancel);
 
   const columns: ColumnsType<Installment> = [
     { title: "合约号", dataIndex: "inst_no", render: (_value, row) => <ContractNumber contract={row} /> },

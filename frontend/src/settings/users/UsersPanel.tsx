@@ -151,7 +151,7 @@ export function UsersPanel() {
       { title: "角色", dataIndex: "role", render: (v: string) => { const role = loaded?.roleByCode.get(v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
       { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
       { title: "团队", key: "team_ids", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => loaded?.teamById.get(id)?.name ?? id).join("、") || "-" },
-      { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => user.role === "ADMIN" || user.owner_scope === "ALL" ? "全部" : (user.pool_ids ?? []).map((id) => loaded?.poolById.get(id)?.name ?? id).join("、") || "-" },
+      { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => user.role === "ADMIN" ? "全部" : (user.pool_ids ?? []).map((id) => loaded?.poolById.get(id)?.name ?? id).join("、") || "-" },
       { title: "状态", dataIndex: "is_active", render: (v: boolean) => <StatusTag status={v ? "ACTIVE" : "DISABLED"} label={v ? "启用" : "停用"} /> },
       { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.manage" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearEditError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton><ConfirmButton
             permission="user.manage"
@@ -194,7 +194,7 @@ export function UsersPanel() {
       <Form.Item name="role" label="角色" initialValue="VIEWER" rules={[{ validator: (_rule, value: string | undefined) => roleOptions.some((option) => option.value === value && !option.disabled) ? Promise.resolve() : Promise.reject(new Error("请选择可用角色")) }]}><Select options={roleOptions} aria-label="角色" placeholder="请选择角色" className="ui-control-width-140" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
       <Form.Item name="owner_scope" label="数据范围" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
       <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
-      <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
+      <Form.Item name="pool_ids" label="可见资金账户" tooltip="非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
@@ -227,7 +227,7 @@ export function UsersPanel() {
           return team && !team.is_active ? team.name + "（已停用）" : label ?? String(value);
         }}
         options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
-      <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户"
+      <Form.Item name="pool_ids" label="可见资金账户" tooltip="非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户"
         labelRender={({ value, label }) => {
           const pool = typeof value === "number" ? loaded?.poolById.get(value) : undefined;
           return pool && pool.status === "DISABLED" ? pool.name + "（已停用）" : label ?? String(value);

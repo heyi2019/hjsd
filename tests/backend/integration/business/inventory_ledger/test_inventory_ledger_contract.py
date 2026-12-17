@@ -15,7 +15,7 @@ from sqlalchemy import select
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
 from app.domain.trade_models.order import Order
-from app.domain.users import User
+from app.domain.users import Team, User
 from app.business.inventory.inventory import inventory_ledger
 from app.business.inventory.account_create import create_account
 from app.business.orders.creation.create import create_order
@@ -228,14 +228,18 @@ class TestCreateAccountGuards:
         assert limited.source_order_no is None
 
         owner = seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).first()
-        owner.team_ids = [42042]
+        team = Team(code="ledger", name="库存组")
+        other_team = Team(code="other", name="其他组")
+        seeded_db.add_all([team, other_team])
+        seeded_db.flush()
+        owner.team_ids = [team.id]
         order.owner_id = owner.id
         seeded_db.flush()
         scoped_users = [
             CurrentUser.build(id=owner.id, username=owner.username, roles=["VIEWER"], owner_scope="SELF"),
-            CurrentUser.build(id=999999, username="team", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({42042})),
+            CurrentUser.build(id=999999, username="team", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({team.id})),
             restricted,
-            CurrentUser.build(id=999999, username="other-team", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({42043})),
+            CurrentUser.build(id=999999, username="other-team", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({other_team.id})),
         ]
         for scoped_user in scoped_users:
             expected = _account_outputs(seeded_db, [account], scoped_user)[0]
@@ -287,13 +291,16 @@ class TestCreateAccountGuards:
         assert date_filtered["type_counts"] == {"RECOVERY": 2}
 
         owner = seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).first()
-        owner.team_ids = [42042]
+        team = Team(code="facet", name="库存统计组")
+        seeded_db.add(team)
+        seeded_db.flush()
+        owner.team_ids = [team.id]
         for order in seeded_db.scalars(select(Order)).all():
             order.owner_id = owner.id
         hidden_account = _account(seeded_db, "facet-query-hit-hidden")
         create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=hidden_account.id)
         seeded_db.flush()
-        team_user = CurrentUser.build(id=999999, username="team-viewer", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({42042}))
+        team_user = CurrentUser.build(id=999999, username="team-viewer", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({team.id}))
         statements.clear()
         event.listen(connection, "before_cursor_execute", record_sql)
         try:

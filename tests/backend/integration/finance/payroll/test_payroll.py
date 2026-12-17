@@ -313,6 +313,25 @@ def test_historical_period_salary_is_manual_and_posts_account_expense(seeded_cli
     flow = seeded_db.get(Cashflow, paid.json()["cashflow_id"])
     assert flow.pool_id == 1 and flow.direction == "OUT" and Decimal(flow.amount) == 100
 
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+    scope = {"finance.read", "payroll.read"}
+    viewer = CurrentUser(id=9300, username="personal", roles=(), permissions=frozenset(scope), owner_scope="ALL")
+    url = "/api/payroll/periods/2026-09-16"
+    overrides = seeded_client.app.dependency_overrides
+    overrides[get_current_user] = lambda: viewer
+    try:
+        assert seeded_client.get(url).json()["items"] == []
+        assert seeded_client.get(url + "/employees/1").status_code == 404
+        from dataclasses import replace
+        viewer = replace(viewer, permissions=frozenset(scope | {"payroll.read.all"}))
+        other = seeded_client.get(url + "/employees/1").json()
+        assert other["payments"] == [] and Decimal(other["paid"]) == 100
+        viewer = replace(viewer, pool_ids=frozenset({1}))
+        assert seeded_client.get(url + "/employees/1").json()["payments"][0]["pool_id"] == 1
+    finally:
+        overrides.pop(get_current_user)
+
 
 def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded_client, seeded_db, headers):
     from sqlalchemy import select
@@ -783,7 +802,7 @@ def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seed
     assert studio_flow["payroll_user_id"] == 1
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
-    viewer_user = CurrentUser.build(id=5, username="viewer", roles=["VIEWER"], owner_scope="ALL")
+    viewer_user = CurrentUser.build(id=5, username="viewer", roles=["VIEWER"], owner_scope="ALL", pool_ids=frozenset({1}))
     scoped_headers = {"Authorization": f"Bearer {build_access_token(viewer_user)}"}
     viewer = seeded_client.get("/api/cashflows/studio-summary", headers=scoped_headers).json()
     viewer_flow = next(item for item in viewer["items"] if item["id"] == flow.id)
@@ -791,7 +810,7 @@ def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seed
     assert viewer_flow["note"] is None
     search = seeded_client.get("/api/cashflows", headers=scoped_headers, params={"keyword": "私密工资备注"}).json()
     assert all(item["id"] != flow.id for item in search["items"])
-    auditor = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="ALL")
+    auditor = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="ALL", pool_ids=frozenset({1}))
     audit_headers = {"Authorization": f"Bearer {build_access_token(auditor)}"}
     audit = seeded_client.get("/api/audit-logs", headers=audit_headers).json()
     assert not any(item["entity_type"].startswith("payroll_") for item in audit["items"])

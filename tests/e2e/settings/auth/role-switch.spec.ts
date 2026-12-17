@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { NAV_LABELS, navItem } from "../../support/api-stub";
 
 /**
@@ -49,8 +49,39 @@ test("普通员工(employee)看不到经营中心与资金中心导航", { tag: 
   expect(errors).toEqual([]);
 });
 
+async function commissionOnly(page: Page, info: TestInfo) {
+  // 只在当前浏览器模拟独立报表权限，避免改动其他并行用例使用的角色。
+  await page.addInitScript(() => localStorage.setItem("hj.dev-user", "viewer"));
+  await page.route("**/api/auth/me*", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), permissions: ["report.read"] } });
+  });
+  const requested: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/reports/")) requested.push(path);
+  });
+  const loaded = page.waitForResponse(response => response.url().includes("/api/reports/commission"));
+  await page.goto("/#/operations");
+  await expect(page.getByRole("tab", { name: "分润对账" })).toBeVisible();
+  const report = await loaded;
+  expect(report.status()).toBe(200);
+  expect(new URL(report.url()).searchParams.get("mine")).toBe("true");
+  await expect(page.getByRole("tab", { name: /经营总览|业务分析|资金与库存|订单利润/ })).toHaveCount(0);
+  expect([...new Set(requested)]).toEqual(["/api/reports/commission"]);
+  await page.screenshot({ path: info.outputPath("commission-only.png") });
+}
+
+test("电脑端仅有报表权限时只请求分润对账", async ({ page }, info) => {
+  await commissionOnly(page, info);
+});
+
 test.describe("手机按角色访问业务入口", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("手机仅有报表权限时只请求分润对账", async ({ page }, info) => {
+    await commissionOnly(page, info);
+  });
 
   test("普通员工从工作台进入业务、客户和个人中心", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("hj.dev-user", "employee"));

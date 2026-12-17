@@ -12,6 +12,7 @@ from typing import Any
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
+from app.shared.orders.amount_scope import complete_amount_scope
 from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
@@ -142,5 +143,6 @@ def _month_key(value: date) -> str:
 def _apply_order_scope(stmt: Select[Any], user: CurrentUser | None, session: Session) -> Select[Any]:
     if user is None:
         return stmt
+    stmt = stmt.where(complete_amount_scope(user))
     scope = owner_scope_filter(Order.owner_id, user, session)
     return stmt.where(scope) if scope is not None else stmt

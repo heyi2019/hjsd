@@ -74,8 +74,9 @@ def shift_accounting_dates(
     ).all()
 
     if user is not None and (
-        any(not can_change_funding(user, flow.source_type, flow.pool_id) for flow in flows)
+        any(not can_change_funding(user, flow.source_type, flow.pool_id, flow.category) for flow in flows)
         or any(not can_change_funding(user, "DEPOSIT", dep.pool_id) for dep in deposits)
+        or any(not user.can_change_action(event.event_type) for event in events)
         or any(event.pool_id is not None and not user.can_see_pool(event.pool_id) for event in events)
     ):
         raise PermissionDenied("无权调整全部关联资金记录的日期")

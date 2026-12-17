@@ -68,7 +68,7 @@ def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: L
     for row, (flow, _) in zip(result, rows, strict=True):
         row["amount_only"] = (flow.flow_no not in reversed_nos and
                               (((is_initial_order_cost(order, flow) or (order.order_type == "DG" and flow.category == "SELL"
-                                  and flow.accounting_attribute == "DG_REVENUE")) and user.has(PERM_ORDER_EVENT_POST))
+                                  and user.can_change_action(flow.category) and flow.accounting_attribute == "DG_REVENUE")) and user.has(PERM_ORDER_EVENT_POST))
                                or can_correct_linked_amount(flow, user)))
         row["editable_details"] = row["amount_only"] and (
             is_initial_order_cost(order, flow) or flow.category in {"INSTALLMENT_PAYMENT", "CANCEL", "SELL"})

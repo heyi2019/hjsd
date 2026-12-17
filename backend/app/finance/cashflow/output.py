@@ -11,7 +11,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.payroll import PayrollPayment, PayrollStatement
 from app.domain.users import User
-from app.core.security import PERM_PAYROLL_READ, CurrentUser
+from app.core.security import PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser
 from app.finance.cashflow.cashflow_schemas import CashflowOut
 from app.finance.cashflow.rows import flow_row
 from app.shared.operator_display import OperatorDisplay
@@ -26,7 +26,8 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUse
     )).all()) if numbers else set()
     payroll_ids = [flow["id"] for flow in flows if flow.get("entry_source") == "PAYROLL"]
     payroll = {}
-    if payroll_ids and user is not None and user.has(PERM_PAYROLL_READ):
+    show_payroll = user is not None and user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)
+    if payroll_ids and show_payroll:
         payroll = {payment.cashflow_id: (statement, person) for payment, statement, person in db.execute(
             select(PayrollPayment, PayrollStatement, User)
             .join(PayrollStatement, PayrollStatement.id == PayrollPayment.statement_id)
@@ -42,7 +43,7 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUse
         pay = payroll.get(flow["id"])
         results.append(CashflowOut.model_validate({
             **flow,
-            "note": None if flow.get("entry_source") == "PAYROLL" and user is not None and not user.has(PERM_PAYROLL_READ) else flow.get("note"),
+            "note": None if flow.get("entry_source") == "PAYROLL" and user is not None and not show_payroll else flow.get("note"),
             "payroll_month": pay[0].month.strftime("%Y-%m") if pay else None,
             "payroll_user_id": pay[0].user_id if pay else None,
             "payroll_user_name": (pay[1].display_name or pay[1].username) if pay else None,

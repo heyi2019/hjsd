@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.shared.reminder_config import read_inventory_age_limits
+from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.scope import owner_scope_filter, owner_scope_ids
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account
@@ -104,7 +105,8 @@ def _account_outputs(
         for item in db.scalars(select(User).where(User.id.in_(responsible_ids))).all()
     } if responsible_ids else {})
     age_limits = read_inventory_age_limits(db) if accounts else None
-    return [
+    restricted = restricted_order_ids(db, list(source_orders.values()), user)
+    outputs = [
         _account_output(
             account,
             source_orders.get(account.id),
@@ -121,6 +123,10 @@ def _account_outputs(
         )
         for account in accounts
     ]
+    for row in outputs:
+        if user is not None and not user.is_admin and (row.source_order_id is None or row.source_order_id in restricted):
+            row.cost_amount = None
+    return outputs
 
 
 __all__ = [

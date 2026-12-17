@@ -3,6 +3,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.schemas import RequestModel
 
 
+class EmployeeOption(BaseModel):
+    id: int
+    username: str
+    display_name: str
+    employee_code: str | None
+    is_active: bool
+
+
 class PasswordResetRequest(RequestModel):
     model_config = ConfigDict(extra="forbid")
 

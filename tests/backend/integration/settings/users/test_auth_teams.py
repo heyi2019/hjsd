@@ -280,13 +280,15 @@ def test_bearer_permissions_refresh_after_user_deactivation(client: TestClient):
 def test_current_user_owner_scope_model():
     """CurrentUser 的数据范围模型是权限隔离的底座，单独钉住。
 
-    - 管理员 / ALL 范围可见任意资金账户；
+    - 管理员可见任意账户，非管理员 ALL 范围仍按账户授权；
     - TEAM 范围按 pool_ids 判定可见性；
     - SELF 范围（pool_ids 为空）看不到任何具体池。
     """
     admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
     assert admin.is_admin is True
     assert admin.can_see_pool(999) is True
+    full = CurrentUser.build(id=9, username="all", roles=["FINANCE"], owner_scope="ALL", pool_ids=frozenset({1}))
+    assert full.can_see_pool(1) and not full.can_see_pool(2)
 
     scoped = CurrentUser.build(
         id=2, username="op", roles=["OPERATOR"], owner_scope="TEAM",
@@ -313,3 +315,23 @@ def test_is_production_normalizes_case_and_space(raw):
 @pytest.mark.parametrize("raw", ["development", "staging"])
 def test_is_production_false_for_non_prod(raw):
     assert Settings(app_env=raw, jwt_secret_key="test-secret-key-for-auth-teams-32chars").is_production is False
+
+
+def test_disabling_team_revokes_peer_scope_without_erasing_membership(seeded_db):
+    from app.shared.scope import owner_scope_ids, visible_pool_ids
+
+    team = service.create_team(seeded_db, name="临时协作", description=None, actor="admin")
+    peer = User(username="peer-scope", display_name="协作人", password_hash="unused", team_ids=[team.id])
+    seeded_db.add(peer)
+    seeded_db.flush()
+    user = CurrentUser.build(id=9001, username="leader", roles=["OPERATOR"], owner_scope="TEAM",
+                             team_ids=frozenset({team.id}), pool_ids=frozenset({7}))
+    assert peer.id in owner_scope_ids(seeded_db, user)
+    team.is_active = False
+    seeded_db.flush()
+    assert owner_scope_ids(seeded_db, user) == {user.id}
+    assert visible_pool_ids(user) == [7]
+    assert peer.team_ids == [team.id]
+    team.is_active = True
+    seeded_db.flush()
+    assert peer.id in owner_scope_ids(seeded_db, user)

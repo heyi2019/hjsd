@@ -16,6 +16,7 @@ from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
     PERM_ORDER_CREATE,
     PERM_ORDER_EVENT_POST,
+    PERM_ORDER_SALE,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -86,7 +87,7 @@ def create_stock_sale(
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut:
     """售出、建立合约与首付款在同一个请求事务中完成。"""
-    if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
+    if not user.has(PERM_ORDER_SALE) or not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
         raise PermissionDenied("当前角色无权登记售出及分期收款")
     get_order(db, payload.order_id, user)
     if payload.down_payment > 0 and payload.pool_id is not None and not user.can_see_pool(payload.pool_id):

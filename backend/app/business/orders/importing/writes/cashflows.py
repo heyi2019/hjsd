@@ -89,6 +89,8 @@ def import_cashflows(
             category, attribute, amount = parse_cashflow_values(row, source)
         except Validation as exc:
             raise Validation(exc.message, details=details) from exc
+        if source == "ORDER_EVENT" and not user.can_change_action(category):
+            raise Validation("无权登记该售出或退款流水", details=details)
         try:
             raw_date = row.get("时间", "").strip()
             occurred = parse_date_only(raw_date)

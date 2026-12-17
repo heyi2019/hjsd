@@ -49,7 +49,7 @@ from app.operations.schemas import (
 )
 
 router = APIRouter(tags=["reporting"])
-read_access = require_permissions(PERM_REPORT_READ)
+read_access = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ)
 export_access = require_permissions(PERM_REPORT_READ, PERM_REPORT_EXPORT)
 
 
@@ -110,7 +110,7 @@ def commission(
         target_order_id = db.scalar(stmt)
         if target_order_id is None:
             raise NotFound("分润通知不可用")
-        can_view_all = user.has_any((PERM_ORDER_CREATE, PERM_REPORT_READ))
+        can_view_all = user.can_view_order_allocation() and user.has_any((PERM_ORDER_CREATE, PERM_REPORT_READ))
         report = commission_reconciliation(
             db, user=user, order_id=target_order_id,
             user_id=None if can_view_all else user.id,
@@ -182,7 +182,7 @@ def order_profit(
 def export_analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = export_access,
+    user: CurrentUser = require_permissions(PERM_REPORT_READ, PERM_REPORT_EXPORT, PERM_FINANCE_READ),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     desktop_columns: bool = False,
@@ -212,6 +212,8 @@ def export_report(
     """导出当前权限范围内的报表；导出动作写入审计日志。
     mine/all_people/user_id 仅作用于分润对账，与 /reports/commission 列表同口径。
     """
+    if report_name.strip().lower() != "commission" and not user.has(PERM_FINANCE_READ):
+        raise PermissionDenied("查看经营金额需要资金查看权限")
     filename = f"{report_name}-{date.today().isoformat()}.csv"
     if report_name.strip().lower() == "order-profit":
         output, export_meta = profit_csv_file(

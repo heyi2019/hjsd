@@ -11,6 +11,7 @@ from app.core.schemas import PageOut
 from app.core.security import (
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
+    PERM_ORDER_CANCEL,
     PERM_ORDER_UPDATE,
     CurrentUser,
 )
@@ -37,7 +38,6 @@ router = APIRouter(tags=["ORD-01/02 订单与事件"])
 
 read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
 create_orders = require_permissions(PERM_ORDER_CREATE)
-update_orders = require_permissions(PERM_ORDER_UPDATE)
 
 @router.get("/orders")
 def list_orders(
@@ -54,7 +54,7 @@ def list_orders(
     if order_no is not None:
         filters = {**filters, "order_no": order_no}
     page = orders_list_orders(db, **filters, limit=limit, offset=offset, user=_user)
-    rows = order_list_payload(db, page.orders, allocations=page.allocations)
+    rows = order_list_payload(db, page.orders, allocations=page.allocations, user=_user)
     items = [OrderListOut.model_validate(item) for item in rows]
     if page.summary is not None:
         return OrderLedgerPageOut(
@@ -118,7 +118,7 @@ def get_order_ledger_row(
     user: CurrentUser = read_orders,
 ) -> OrderListOut:
     order = orders_get_order(db, order_id, user)
-    return OrderListOut.model_validate(order_list_payload(db, [order])[0])
+    return OrderListOut.model_validate(order_list_payload(db, [order], user=user)[0])
 
 
 @router.post("/orders/{order_id}/cancel", response_model=OrderOut)
@@ -126,7 +126,7 @@ def cancel_order(
     order_id: int,
     payload: OrderCancelIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = update_orders,
+    user: CurrentUser = require_permissions(PERM_ORDER_UPDATE, PERM_ORDER_CANCEL),
 ) -> OrderOut:
     order = orders_cancel_order(
         db,

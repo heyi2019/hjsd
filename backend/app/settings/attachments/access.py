@@ -117,7 +117,9 @@ def assert_visible(session: Session, user: CurrentUser, target: AttachmentTarget
             select(Order.id).where(Order.id == target.order.id, scope)
         ) is None:
             raise NotFound("附件不存在")
-    if (target.entity_type == "cashflow" or target.order is None) and target.pool_id is not None and not user.can_see_pool(target.pool_id):
+    if target.pool_id is not None and (not user.can_see_pool(target.pool_id) or (
+        target.entity_type == "order_event" and not user.has(PERM_FINANCE_READ)
+    )):
         raise NotFound("附件不存在")
     if target.entity_type == "cashflow" and target.pool_id is None:
         raise NotFound("附件不存在")

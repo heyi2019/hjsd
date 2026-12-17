@@ -28,6 +28,7 @@ import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/busine
 import { ReportsActiveContext, useReport } from "@/operations/reports/shared";
 import * as client from "@/shared/api/client";
 import { useSession } from "@/shared/state/session";
+import * as sessionState from "@/shared/state/session";
 
 it("业务周期必须由共享上下文提供", () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -139,6 +140,22 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：经营中心报表", () => {
+  it("只有报表权限时只展示独立分润对账，不加载金额报表", async () => {
+    const original = sessionState.useSession;
+    const access = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({
+      ...original(), can: code => code === "report.read",
+    }));
+    try {
+      const view = renderLight(<ReportsPage />, { user: "admin" });
+      expect(await screen.findByRole("tab", { name: "分润对账" })).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "业务分析" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "经营总览" })).not.toBeInTheDocument();
+      expect(reportsApi.orderProfit).not.toHaveBeenCalled();
+      view.unmount();
+    } finally {
+      access.mockRestore();
+    }
+  });
   it("订单利润的空筛选结果可查看全部时间并重新加载", async () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("订单利润");

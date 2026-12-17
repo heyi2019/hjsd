@@ -1,5 +1,6 @@
 import { partyContactsFromForm } from "../shared/partyContacts";
 import { Form } from "antd";
+import { useSession } from "../../shared/state/session";
 import { useCustomerColumns } from "./useCustomerColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useMemo, useState } from "react";
@@ -33,6 +34,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
   const customerStatusOptions = useOptionSet("CUSTOMER_STATUS");
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
+  const { can } = useSession();
 
   const activeDefs = fieldDefs.filter((def) => def.is_active);
   const submitCreate = async (values: Record<string, unknown>) => {
@@ -63,9 +65,8 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
       const extraValues = collectExtras(values, activeDefs, { includeEmpty: true });
       await customersApi.patch(editTarget.id, {
         display_name: values.display_name as string,
-        ...partyContactsFromForm(values),
+        ...(can("customer.contact.write") ? { ...partyContactsFromForm(values), note: (values.note as string) || null } : {}),
         source: (values.source as string) || null,
-        note: (values.note as string) || null,
         extra_values: extraValues,
       });
       appMessage.success("客户已更新");

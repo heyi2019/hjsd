@@ -187,6 +187,8 @@ def validate_event_edits(
             if db.scalar(select(Cashflow.id).where(Cashflow.source_type == CashflowSourceType.REVERSAL.value,
                                                      Cashflow.source_id == flow.flow_no)) is not None:
                 raise Validation("已冲销的返点不能编辑")
+        if not user.can_change_action(event.event_type):
+            raise PermissionDenied("无权更正售出或退款记录")
         amount_changed = item.amount != Decimal(str(event.amount))
         if flow is not None and (amount_changed or item.occurred_at is not None or item.operator_user_ids is not None):
             if not user.has(PERM_ORDER_EVENT_POST):

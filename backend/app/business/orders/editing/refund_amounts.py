@@ -8,7 +8,8 @@ from app.business.shared.cancellation.cancellation_model import (
     assert_original_funding_consistent, cancellation_direction_for_offset_type,
 )
 from app.business.shared.cancellation.refund_basis import commission_receipts
-from app.core.errors import Validation
+from app.core.errors import PermissionDenied, Validation
+from app.core.security import CurrentUser
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.domain.enums import SALE_RETURN_ORDER_TYPES
 from app.domain.trade_models.account import Account
@@ -33,8 +34,9 @@ def _sync_refund_state(order: Order, account: Account, original: OrderEvent, ful
 
 
 def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
-                        originals: dict[str, Decimal], actor: str, previous_amounts: dict[int, Decimal],
+                        originals: dict[str, Decimal], user: CurrentUser, previous_amounts: dict[int, Decimal],
                         payment_fields: dict[str, set[str]]) -> Decimal:
+    actor = user.username
     events = db.scalars(select(OrderEvent).where(
         OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
         OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL")),
@@ -89,6 +91,9 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
             continue
         if later or any((e.form_extra or {}).get("sale_cancel_finalized") for e in refunds):
             continue
+        # 更正原买卖金额也可能让部分退款转为全退，或恢复原交易。
+        if not user.can_change_action("CANCEL"):
+            raise PermissionDenied("退款状态变更需要取消退款权限")
         before = {"order_status": order.status, "account_status": account.status}
         _sync_refund_state(order, account, original, total == limit, actor)
         record_audit(db, action="ORDER_UPDATE", entity_type="order", entity_id=order.order_no, actor=actor,

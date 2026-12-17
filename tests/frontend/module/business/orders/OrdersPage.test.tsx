@@ -301,13 +301,15 @@ describe("OrdersPage：四类订单台账", () => {
     const view = renderLight(<MemoryRouter initialEntries={["/business/ledger/1"]}><OrdersPage initialTab="ledger" /></MemoryRouter>, { user: role });
     await screen.findByRole("heading", { name: "订单详情" });
     const action = screen.queryByRole("button", { name: "操作" });
-    expect(Boolean(action)).toBe(allowed);
+    expect(Boolean(action)).toBe(allowed || role === "employee");
     if (action) {
       await ui.click(action);
       const menu = await screen.findByRole("menu");
-      for (const name of ["售出", "返点", "资金收支", "分润配置", "编辑", "取消"]) {
-        expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+      for (const name of ["售出", "返点", "资金收支", "编辑", "取消"]) {
+        expect(Boolean(within(menu).queryByRole("menuitem", { name }))).toBe(allowed);
       }
+      expect(Boolean(within(menu).queryByRole("menuitem", { name: "分润配置" }))).toBe(role === "admin");
+      expect(Boolean(within(menu).queryByRole("menuitem", { name: "查看分润" }))).toBe(role !== "admin");
     }
     view.unmount();
     matchMedia.mockRestore();

@@ -349,8 +349,10 @@ def test_get_cashflow_checks_order_visible(seeded_db):
     flow = _make_flow(
         seeded_db, direction="OUT", order_id=order.id
     )
-    # owner_scope=ALL 的用户既能通过池可见性，又不触发订单 owner 校验
-    fetched = _get_cashflow(seeded_db, flow.id, user=_all_scope_user())
+    from dataclasses import replace
+    with pytest.raises(NotFound):
+        _get_cashflow(seeded_db, flow.id, user=_all_scope_user())
+    fetched = _get_cashflow(seeded_db, flow.id, user=replace(_all_scope_user(), pool_ids=frozenset({1})))
     assert fetched.id == flow.id
 
 def test_order_cashflow_rejects_cost_attribute_on_dg(seeded_db):

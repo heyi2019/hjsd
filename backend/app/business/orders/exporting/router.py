@@ -53,7 +53,7 @@ def export_orders_csv(
         raise Validation("完整回流文件不能使用自定义导出列")
     page = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
     orders = page.orders
-    rows = order_list_payload(db, orders, allocations=page.allocations)
+    rows = order_list_payload(db, orders, allocations=page.allocations, user=_user)
     if mode == "full":
         value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
         names = user_name_map(db)
@@ -98,7 +98,7 @@ def export_orders_xlsx(
     """
     page = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
     orders = page.orders
-    rows = order_list_payload(db, orders, allocations=page.allocations)
+    rows = order_list_payload(db, orders, allocations=page.allocations, user=_user)
     content, workbook_meta = build_order_workbook(db, orders, rows, _user, mode)
     record_audit(
         db,

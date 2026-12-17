@@ -54,6 +54,8 @@ def is_initial_order_cost(order: Order, flow: Cashflow) -> bool:
 
 def can_correct_linked_amount(flow: Cashflow, user: CurrentUser) -> bool:
     """详情只提供金额更正，保存时另行核验来源、原值及可用额度。"""
+    if flow.source_type in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(flow.category):
+        return False
     if not flow.source_id or flow.deleted_at or flow.ledger_type != "BUSINESS":
         return False
     if flow.source_type == "DEPOSIT":

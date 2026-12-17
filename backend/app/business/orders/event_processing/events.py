@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
 from app.business.profit_allocation.rules import assign_sale_rule
-from app.core.security import CurrentUser
+from app.core.errors import PermissionDenied
+from app.core.security import CurrentUser, PERM_ORDER_CANCEL, PERM_ORDER_SALE
 from app.core.time import now_second
 from app.domain.enums import AuditAction, EventType
 from app.domain.trade_models.cashflow import Cashflow
@@ -28,6 +29,14 @@ from .events_funding import post_event_cashflow, resolve_event_funding
 from .events_rules import _assert_event_allowed
 from .events_state import apply_event_state
 from .events_validation import _assert_event_context, _normalize_event_input
+
+
+def require_order_action(user: CurrentUser, event_type: str) -> None:
+    """售出和取消需独立授权，覆盖直接登记、库存售出、台账追加及导入。"""
+    if event_type == EventType.SELL.value and not user.has(PERM_ORDER_SALE):
+        raise PermissionDenied("当前角色无权售出订单")
+    if event_type == EventType.CANCEL.value and not user.has(PERM_ORDER_CANCEL):
+        raise PermissionDenied("当前角色无权取消订单及退款")
 
 
 def post_event(
@@ -69,6 +78,8 @@ def post_event(
     ``source_type``/``source_id`` 是可选的显式业务来源配对（如返点事件回指
     RebateRecord）；不传时事件无来源，行为与改造前一致。
     """
+    if user is not None:
+        require_order_action(user, event_type)
     (
         sale_mode,
         operation_type,

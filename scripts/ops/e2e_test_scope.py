@@ -44,6 +44,17 @@ FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/
 AUTH_SPECS = ("tests/e2e/settings/auth/auth-login.spec.ts", "tests/e2e/settings/auth/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
+PROFIT_ACCESS_SPEC = "tests/e2e/business/profit-allocation-access.spec.ts"
+ORDER_ACCESS_SOURCES = (
+    "frontend/src/settings/users/RolesPanel", "backend/app/settings/users/roles_router.py",
+    "frontend/src/business/orders/useOrdersPageController.tsx",
+    "frontend/src/business/inventory/InventoryPanel/InventoryRowActions.tsx",
+)
+ORDER_ALLOCATION_SOURCES = (
+    "frontend/src/business/profit_allocation/", "frontend/H5/business/orders/H5AllocationModal",
+    "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx",
+    "backend/app/business/profit_allocation/", "backend/app/business/orders/routers/order_events_router.py",
+)
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
 CUSTOMER_LIST_SPECS = (*WECHAT_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)
@@ -189,6 +200,8 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             specs = SOURCE_FILES.get(path) or next(
                 (specs for prefix, specs in SOURCE_PREFIXES if path.startswith(prefix)), ()
             )
+            if path.startswith(ORDER_ACCESS_SOURCES + ORDER_ALLOCATION_SOURCES):
+                specs = (*specs, PROFIT_ACCESS_SPEC)
         for spec in specs:
             if not (ROOT / spec).is_file():
                 return "all", []

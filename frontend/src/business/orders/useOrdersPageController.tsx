@@ -11,6 +11,7 @@ import { useOrderCancellation } from "./actions/useOrderCancellation";
 import { useOrderActionModals } from "./actions/useOrderActionModals";
 import { useLedgerInlineEdit } from "./ledger/useLedgerInlineEdit";
 import { mergeLedgerOrderWithDetail } from "./ledger/ledger-order-merge";
+import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
 import { useSession } from "../../shared/state/session";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { notificationsApi } from "../../shared/api/notifications.api";
@@ -25,7 +26,8 @@ export function useOrdersPageController(params: {
   initialAllocationNotificationId?: number;
 } = {}) {
   const { active = true, initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId } = params;
-  const { username } = useSession();
+  const { username, can, permissionsReady } = useSession();
+  const canViewAllocation = permissionsReady && canViewOrderAllocation(can);
 
   const normalizedInitialTab: BusinessCenterTab = initialTab ?? DEFAULT_BUSINESS_CENTER_TAB;
   const [activeTab, setActiveTab] = useState<BusinessCenterTab>(normalizedInitialTab);
@@ -72,11 +74,11 @@ export function useOrdersPageController(params: {
 
   const allocationDeepLinkOpened = useRef<number | null>(null);
   useEffect(() => {
-    if (!initialAllocationOrderId) { allocationDeepLinkOpened.current = null; return; }
+    if (!initialAllocationOrderId || !canViewAllocation) { allocationDeepLinkOpened.current = null; return; }
     if (!active || activeTab !== "ledger" || allocationDeepLinkOpened.current === initialAllocationOrderId) return;
     allocationDeepLinkOpened.current = initialAllocationOrderId;
     void openAllocations(initialAllocationOrderId);
-  }, [active, activeTab, initialAllocationOrderId, openAllocations]);
+  }, [active, activeTab, canViewAllocation, initialAllocationOrderId, openAllocations]);
 
   const { closeAllocations } = actionModals;
   useEffect(() => {

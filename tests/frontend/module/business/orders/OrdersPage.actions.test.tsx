@@ -528,7 +528,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("取消：存在买入流水时按实际金额取消入库", async () => {
     vi.mocked(ordersApi.get).mockResolvedValue({
       ...order1,
-      events: [{ id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", is_posted: true, cancellable_amount: "1000.00" }],
+      events: [{ id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "1000.00" }],
     });
     await openLedger();
     await openRowMenu("HS-2026-0001", "取消");
@@ -843,8 +843,8 @@ describe("OrdersPage：操作与筛选分支", () => {
       ...order1,
       status: "COMPLETED",
       events: [
-        { id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", is_posted: true, cancellable_amount: "1000.00" },
-        { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", is_posted: true, cancellable_amount: "500.00" },
+        { id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "1000.00" },
+        { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "500.00" },
       ],
     });
     await openLedger();

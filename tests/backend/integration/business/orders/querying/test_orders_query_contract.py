@@ -530,8 +530,14 @@ class TestGetAndListOrders:
         assert len(event_flows) == 2
         assert all(row.pool_id == allowed.id for row in execution.detail_view.finance_rows)
         assert len(execution.detail_view.finance_rows) == 2
-        # 用户已确认：整单利润仍包含不可见账户上的流水。
-        assert execution.finance_summary.net_amount == Decimal("130.00")
+        # 不能把部分流水当作整单利润，也不能借整单汇总推算其他账户。
+        assert execution.finance_summary is None
+        from app.business.orders.router_outputs.list_payload import order_list_payload
+        from app.operations.reports.profit import order_profit_detail
+
+        row = order_list_payload(seeded_db, [order], user=user)[0]
+        assert row["cost_amount"] is None and row["profit_base"] is None
+        assert order_profit_detail(seeded_db, from_date=D, to_date=D, user=user)["items"] == []
 
         admin = load_order_execution_detail(seeded_db, order.id, DEV_USERS["admin"])
         assert len(admin.detail_view.finance_rows) == 3
@@ -566,8 +572,8 @@ class TestGetAndListOrders:
         assert visible_detail.finance_summary.rebate_income == Decimal("12.00")
         detail = load_order_execution_detail(seeded_db, order.id, restricted)
         assert not detail.orders[0].rebates and not detail.detail_view.finance_rows
-        assert detail.finance_summary.rebate_income == Decimal("0.00")
-        assert detail.finance_summary.net_amount == Decimal("12.00")
+        assert detail.finance_summary is None
+        assert not any(event.event_type == "REBATE" for event in detail.orders[0].events)
 
         app = seeded_client.app
         app.dependency_overrides[get_current_user] = lambda: restricted

@@ -292,6 +292,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "profit-start-date.spec.ts": "F01",    # 分润起算日期的设置和保存
     "auth-login.spec.ts": "SYS01",            # 真后端账号密码登录、JWT、越权 401
     "role-switch.spec.ts": "SYS01",           # DEV 态角色切换与导航权限门
+    "profit-allocation-access.spec.ts": "SYS01",  # 分润查看、保存及角色撤权
     "business-write.spec.ts": "B01",          # 五类业务写入主路径（跨模块，见下）
     "upgrade-integration.spec.ts": "B06",     # 页面售出/退款/分润比例
     "finance-write-ui.spec.ts": "D02",        # 资金流水/划转/返点/分期 UI 写路径
@@ -308,6 +309,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
 # E2E 的跨模块文件：一个 spec 覆盖多个业务模块时登记，仅影响「关联模块」列。
 E2E_CROSS_MODULE: dict[str, set[str]] = {
     # 五类业务写入 + 资金闭环 + 需求池 + 通知 + 报表导出 + 审计 + 数据范围
+    "profit-allocation-access.spec.ts": {"B", "F", "SYS"},
     "business-write.spec.ts": {"B", "C", "D", "E", "SYS"},
     "finance-write-ui.spec.ts": {"B", "D"},   # 分期收款同时动订单与资金
     "upgrade-integration.spec.ts": {"B", "D"},

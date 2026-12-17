@@ -34,7 +34,7 @@ export function useInventoryColumns(context: InventoryActionContext) {
       shouldCellUpdate: (row, previous) => row.cost_amount !== previous.cost_amount,
       width: 90,
       align: "right",
-      render: (v: string) => <MoneyText value={v} />,
+      render: (v: string | null) => v == null ? "-" : <MoneyText value={v} />,
     },
     { title: "游戏/产品类型", key: "account_game_type", width: 80, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_type_label || (row.account_game_type ? gameLabel(row.account_game_type) : null)) },
     {

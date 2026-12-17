@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased, load_only
 
+from app.core.security import PERM_FINANCE_READ, PERM_PAYROLL_READ_ALL, CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.payroll import PayrollItem, PayrollPayment, PayrollSettings, PayrollStatement
 from app.domain.users import User
@@ -16,8 +17,8 @@ from .commission_orders import shares_by_period
 from .periods import commission_period
 
 
-def payroll_overview(session: Session, period: str, *, summary_only: bool = False) -> dict:
-    view = period_commissions(session, period)
+def payroll_overview(session: Session, period: str, *, summary_only: bool = False, viewer: CurrentUser | None = None) -> dict:
+    view = period_commissions(session, period, viewer=viewer)
     settings = session.get(PayrollSettings, 1)
     view["summary"] = payroll_summary(
         view["items"], date.fromisoformat(view["period_end"]),
@@ -57,7 +58,10 @@ def _payment_vouchers(flow: Cashflow, deduction: Cashflow | None) -> dict:
     }
 
 
-def period_commissions(session: Session, period: str, *, employee_id: int | None = None) -> dict:
+def period_commissions(session: Session, period: str, *, employee_id: int | None = None, viewer: CurrentUser | None = None) -> dict:
+    personal = viewer is not None and not viewer.has(PERM_PAYROLL_READ_ALL)
+    if personal:
+        employee_id = viewer.id
     start, end, earlier = commission_period(session, period)
     first_period_start = earlier[0] if earlier else start
     shares = shares_by_period(session, [*earlier, start], end)[start]
@@ -78,7 +82,7 @@ def period_commissions(session: Session, period: str, *, employee_id: int | None
     if locked_ids:
         deduction_flow = aliased(Cashflow)
         for payment, flow, deduction in session.execute(select(PayrollPayment, Cashflow, deduction_flow).options(
-            load_only(deduction_flow.id, deduction_flow.flow_no, deduction_flow.amount, deduction_flow.direction),
+            load_only(deduction_flow.id, deduction_flow.pool_id, deduction_flow.flow_no, deduction_flow.amount, deduction_flow.direction),
             load_only(Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Cashflow.occurred_on, Cashflow.note, Cashflow.amount, Cashflow.category, Cashflow.direction),
         ).join(
             Cashflow, Cashflow.id == PayrollPayment.cashflow_id).outerjoin(
@@ -109,7 +113,9 @@ def period_commissions(session: Session, period: str, *, employee_id: int | None
                                         **_payment_vouchers(flow, deduction),
                                         "operator": payment.created_by, "note": flow.note,
                                         "voided_at": payment.voided_at.isoformat() if payment.voided_at else None}
-                                       for payment, flow, deduction in entries]})
+                                       for payment, flow, deduction in entries if viewer is None or (
+                                            viewer.has(PERM_FINANCE_READ) and viewer.can_see_pool(flow.pool_id)
+                                            and (deduction is None or viewer.can_see_pool(deduction.pool_id)))]})
             continue
         entries = items_by_statement[statement.id] if statement else []
         bonus = sum((item.amount for item in entries if item.kind == "BONUS"), Decimal("0.00"))
@@ -135,4 +141,4 @@ def period_commissions(session: Session, period: str, *, employee_id: int | None
             {**detail, "direction": shares.directions.get(detail["order_id"], detail.get("direction"))}
             for detail in item.get("orders", [])
         ]
-    return {"month": period, "period_start": start.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(), "items": items, "unidentified_pending_orders": shares.unidentified}
+    return {"month": period, "period_start": start.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(), "items": items, "unidentified_pending_orders": [] if personal else shares.unidentified}

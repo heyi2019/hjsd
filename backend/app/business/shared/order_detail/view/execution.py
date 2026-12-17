@@ -95,22 +95,28 @@ def assemble_order_execution_detail(
     def flow_visible(flow: Cashflow | None) -> bool:
         return flow is not None and user.has(PERM_FINANCE_READ) and flow.pool_id is not None and user.can_see_pool(flow.pool_id)
 
+    complete = user.has(PERM_FINANCE_READ) and (user.is_admin or bool(user.pool_ids)) and all(
+        flow_visible(flow) for flow in context.order_cashflows.get(order.id, [])
+    ) and all(flow_visible(flow) for event in all_events for flow in event.cashflows)
     events = {order.id: [event.model_copy(update={
         "can_edit_funding": (
-            len(event.cashflows) <= 1 and (event.pool_id is None or user.can_see_pool(event.pool_id))
-            and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id)
+            user.can_change_action(event.event_type) and len(event.cashflows) <= 1 and (event.pool_id is None or user.can_see_pool(event.pool_id))
+            and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id, flow.category)
                     for flow in event.cashflows)
         ),
         "cashflows": [flow for flow in event.cashflows if flow_visible(flow)],
         "pool_id": event.pool_id if event.pool_id is None or (user.has(PERM_FINANCE_READ) and user.can_see_pool(event.pool_id)) else None,
-    }) for event in all_events]}
+    }) for event in all_events
+        if event.event_type not in {"REBATE", "CANCEL"} or user.is_admin
+        or (event.event_type == "CANCEL" and event.amount == 0)
+        or any(flow_visible(flow) for flow in event.cashflows)]}
     visible_cashflows = {order.id: [flow for flow in context.order_cashflows.get(order.id, []) if flow_visible(flow)]}
     visible_rebate_nos = {
         context.rebate_no_by_event_no[event.event_no]
         for event in all_events
         if event.event_no in context.rebate_no_by_event_no and any(flow_visible(flow) for flow in event.cashflows)
     }
-    unrestricted = user.has(PERM_FINANCE_READ) and (user.is_admin or user.owner_scope == "ALL")
+    unrestricted = user.has(PERM_FINANCE_READ) and user.is_admin
     visible_rebates = {order.id: [rebate for rebate in relations.rebates_by_order.get(order.id, [])
                                  if unrestricted or rebate.rebate_no in visible_rebate_nos]}
     rebate_nos = context.action_model_rebate_nos_by_order.get(order.id, set())
@@ -152,10 +158,10 @@ def assemble_order_execution_detail(
         },
     )
     outputs[0].can_shift_dates = (
-        all(event.pool_id is None or user.can_see_pool(event.pool_id) for event in all_events)
-        and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id)
+        all(user.can_change_action(event.event_type) and (event.pool_id is None or user.can_see_pool(event.pool_id)) for event in all_events)
+        and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id, flow.category)
                 for event in all_events for flow in event.cashflows)
-        and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id)
+        and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id, flow.category)
                 for flow in context.order_cashflows.get(order.id, []))
     )
     return AccountExecutionDetailOut(
@@ -168,7 +174,7 @@ def assemble_order_execution_detail(
             order_rebates=visible_rebates,
             deposit_loss_flow_nos=context.deposit_loss_flow_nos,
             noncash_by_order=preloaded.noncash if preloaded is not None else None,
-        ),
+        ) if complete else None,
         orders=outputs,
         detail_view=build_detail_view(
             outputs,

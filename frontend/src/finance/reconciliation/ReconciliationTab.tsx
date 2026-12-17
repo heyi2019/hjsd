@@ -1,3 +1,4 @@
+import { usePoolIndex } from "../shared/usePoolIndex";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FinanceList, h5FinancePagination, h5FinanceRecordLayout } from "@h5/finance/shared/H5FinanceReport";
 import { H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
@@ -36,13 +37,14 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
   const [conversion, setConversion] = useState<Reconciliation | null>(null);
   const [correction, setCorrection] = useState<Reconciliation | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
+  const { poolNames, activePoolIds } = usePoolIndex(pools);
   const { can } = useSession();
   const mobile = useH5Viewport();
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
   const { arrange: arrangeReconciliationColumns } = useListViewColumns("RECONCILIATIONS");
   const reconciliationColumns: ColumnsType<Reconciliation> = [
     { title: "资金账户", key: "pool", render: (_v, row) => {
-      const poolName = fundsReady ? pools.find((item) => item.id === row.pool_id)?.name : undefined;
+      const poolName = fundsReady ? poolNames.get(row.pool_id) : undefined;
       const current = poolName ?? `账户 ${row.pool_id}`;
       return row.account_label && row.account_label !== poolName
         ? <><span>{current}</span>（<span>{row.account_label}</span>）</>
@@ -78,7 +80,7 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
         const open = row.status === "OPEN";
         const correctable = row.adjust_balance && row.status === "RESOLVED";
         if (!open && !correctable) return null;
-        const disabled = reconciliationsLoading || !fundsReady || !pools.some(pool => pool.id === row.pool_id && pool.status === "ACTIVE");
+        const disabled = reconciliationsLoading || !fundsReady || !activePoolIds.has(row.pool_id);
         return <Space wrap size={2}>
           {correctable && <PermissionButton permission="deposit.post" size="small" disabled={disabled}
             onClick={() => setCorrection(row)}>更正余额</PermissionButton>}

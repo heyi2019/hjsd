@@ -1,3 +1,4 @@
+import { usePoolIndex } from "../shared/usePoolIndex";
 import { H5FinanceList, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/shared/H5FinanceReport";
 import { h5PayrollLayout } from "@h5/finance/payroll/H5Payroll";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
@@ -202,7 +203,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     if (action === "project") return execute(() => projectEdit ? payrollApi.updateProject(projectEdit.id, values.name, projectEdit.active) : payrollApi.createProject(values.name, values.kind));
     if (action === "settings") return execute(() => payrollApi.saveSettings(values.payday));
   }
-  const poolName = (id: number) => pools.find(pool => pool.id === id)?.name ?? `账户 ${id}`;
+  const poolName = (id: number) => poolNames.get(id) ?? `账户 ${id}`;
   const isHistorical = summary?.is_historical;
   const paymentAmount = hundredths(enteredAmount ?? "");
   const available = selectedPool && balances[selectedPool] ? hundredths(balances[selectedPool].available) : null;
@@ -210,6 +211,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const periodLocked = Boolean(action) || write.pending;
   const { can } = useSession();
   const mobile = useH5Viewport();
+  const { poolNames } = usePoolIndex(pools);
   const canManage = can("payroll.manage");
   const canPay = can("payroll.pay");
   const showActions = canManage || canPay;

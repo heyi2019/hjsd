@@ -2,7 +2,7 @@ import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ArrowDownOutlined, ArrowUpOutlined, ExportOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Checkbox, Drawer, Input, Space, Typography } from "antd";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { NamedTemplatePicker } from "../../../shared/forms/NamedTemplatePicker";
 import { useSession } from "../../../shared/state/session";
 import { useModalErrorScroll } from "../../../shared/hooks/useModalErrorScroll";
@@ -21,18 +21,26 @@ export function LedgerExportTemplate({ close, pending, download }: {
   const editor = useRef<HTMLDivElement>(null);
   const session = useRequestSession(dataOwnerKey);
   const { columns: ledgerColumns, ready } = useListViewColumns("LEDGER");
-  const available = (ledgerColumns ?? []).filter(col => col.is_visible && col.key !== "actions")
-    .sort((a, b) => a.sort_order - b.sort_order).map(({ key, label }) => ({ key, label }));
+  const { available, labelsByKey } = useMemo(() => {
+    const available = (ledgerColumns ?? []).filter(col => col.is_visible && col.key !== "actions")
+      .sort((a, b) => a.sort_order - b.sort_order).map(({ key, label }) => ({ key, label }));
+    const labelsByKey = new Map<string, string>();
+    for (const { key, label } of available) {
+      if (!labelsByKey.has(key)) labelsByKey.set(key, label);
+    }
+    return { available, labelsByKey };
+  }, [ledgerColumns]);
   const [draft, setDraft] = useState<Preset | null>(null);
   const [error, setError] = useState("");
   const errorRef = useModalErrorScroll({ message: error });
   const preset = draft ?? { filename: "订单台账", fields: available };
   const { fields } = preset;
+  const selectedKeys = new Set(fields.map(field => field.key));
   const validate = (value: Preset) => {
     if (!value.filename?.trim() || /[\\/:*?"<>|]/.test(value.filename)) return "请填写有效的文件名前缀";
     if (!Array.isArray(value.fields) || !value.fields.length) return "请至少选择一个导出字段";
     if (new Set(value.fields.map(field => field.key)).size !== value.fields.length) return "导出字段不能重复";
-    if (value.fields.some(field => !available.some(item => item.key === field.key))) return "模板包含已隐藏或已失效的列，请重新配置";
+    if (value.fields.some(field => !labelsByKey.has(field.key))) return "模板包含已隐藏或已失效的列，请重新配置";
     const labels = value.fields.map(field => field.label.trim());
     if (labels.some(label => Array.from(label).length > 128 || /[\p{C}\p{Zl}\p{Zp}]|[^\S ]/u.test(label))) return "导出列名过长或含不可显示字符";
     if (new Set(labels).size !== labels.length || labels.some(label => !label || /^[=+@-]/.test(label))) return "列名不能为空、重复或以公式符号开头";
@@ -46,7 +54,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
   const filename = <Input prefix={mobile ? "文件名前缀" : undefined} aria-label="文件名前缀" disabled={pending} value={preset.filename}
     maxLength={60} onChange={e => { setDraft({ ...preset, filename: e.target.value }); setError(""); }} />;
   const columnEditors = fields.map((field, index) => {
-    const original = available.find(item => item.key === field.key)?.label ?? "失效列";
+    const original = labelsByKey.get(field.key) ?? "失效列";
     const input = <Input disabled={pending} prefix={mobile ? original : undefined} aria-label={original + "导出列名"} maxLength={64} value={field.label}
       onChange={e => change(fields.map(item => item.key === field.key ? { ...item, label: e.target.value } : item))} />;
     const arrows = [-1, 1].map(delta => <PermissionButton key={delta} permission="report.export"
@@ -86,7 +94,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
       {error && <Alert ref={errorRef} type="error" message={error} />}
       {!mobile && <h2 className="ui-card-heading">导出字段 <small>已选 {fields.length} / {available.length}</small></h2>}
       <Space className={mobile ? undefined : "ledger-export__fields"} wrap>{available.map(item => <Checkbox key={item.key} disabled={pending}
-        checked={fields.some(field => field.key === item.key)}
+        checked={selectedKeys.has(item.key)}
         onChange={e => change(e.target.checked ? [...fields, item] : fields.filter(field => field.key !== item.key))}>{item.label}</Checkbox>)}</Space>
       {mobile ? columnEditors : fields.length > 0 && <section className="ledger-export__columns">
         <div className="ledger-export__row ledger-export__header"><span>系统字段</span><span>导出列名</span><span>调整顺序</span></div>

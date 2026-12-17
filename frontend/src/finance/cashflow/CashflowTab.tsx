@@ -1,3 +1,4 @@
+import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
 import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
@@ -86,6 +87,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     fetchCashflows, exportCashflows, cashflowExporting, cashflowTotal, cashflowPage, cashflowPageSize, setCashflowPage, cashflowTotals,
     fundsReady, cashflowsReady, cashflowLoading, cashflowError,
   } = ctrl;
+  const { poolNames } = usePoolIndex(pools);
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
   const summaryStatus = viewLoading ? "loading" : cashflowUnavailable ? "unavailable" : "ready";
@@ -107,7 +109,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   ];
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
-    { title: "资金账户", key: "pool_name", render: (_v, row) => (fundsReady ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? `账户 ${row.pool_id}` },
+    { title: "资金账户", key: "pool_name", render: (_v, row) => (fundsReady ? poolNames.get(row.pool_id) : undefined) ?? `账户 ${row.pool_id}` },
     { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => v && mobile && row.order_id ? <CashflowOrderLink orderId={row.order_id} orderNo={v} /> : v || "—" },
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },

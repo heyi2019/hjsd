@@ -1,3 +1,4 @@
+import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
 import { PlusOutlined } from "@ant-design/icons";
@@ -43,6 +44,7 @@ import { StudioRegisterModal } from "./StudioRegisterModal";
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const mobile = useH5Viewport();
+  const { poolNames } = usePoolIndex(pools);
   const { arrange, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
   const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10);
   // 与账簿同时读取历史及当前科目，共用一次词典请求和失败重试。
@@ -69,7 +71,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     {
       title: "资金账户",
       key: "pool_name",
-      render: (_v, row) => ((ctrl?.fundsReady ?? true) ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? `账户 ${row.pool_id}`,
+      render: (_v, row) => ((ctrl?.fundsReady ?? true) ? poolNames.get(row.pool_id) : undefined) ?? `账户 ${row.pool_id}`,
     },
     {
       title: "收支",

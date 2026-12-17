@@ -34,7 +34,6 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [listError, setListError] = useState(false);
   const [page, setPage] = useState(1);
   const [serverGameTypes, setServerGameTypes] = useState<string[]>([]);
-  const locallyRemovedIdsRef = useRef(new Set<number>());
   const removalOriginsRef = useRef(new Map<number, string>());
   const loadSequence = useRecoverableQuery(active);
   const businessOptions = useOptionSet("INVENTORY_BUSINESS");
@@ -80,7 +79,6 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const queryKeyRef = useRef(queryKey);
   queryKeyRef.current = queryKey;
   const markLocallyRemoved = (id: number) => {
-    locallyRemovedIdsRef.current.add(id);
     removalOriginsRef.current.set(id, queryKeyRef.current);
     setInventoryStats(null);
   };
@@ -90,7 +88,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     setListLoading(true);
     try {
       const params = { ...filters, limit: pageSize, offset: (page - 1) * pageSize };
-      const data = locallyRemovedIdsRef.current.size
+      const data = removalOriginsRef.current.size
         ? await stocksApi.inventoryLedger(params, { fresh: true })
         : await stocksApi.inventoryLedger(params);
       if (!loadSequence.isCurrent(requestId)) return;
@@ -99,17 +97,18 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
         || !Array.isArray(data.game_types) || !data.game_types.every((value) => typeof value === "string")) {
         throw new Error("库存列表数据不完整，请重新加载");
       }
-      const list = data.items
-        .filter(({ account }) => !locallyRemovedIdsRef.current.has(account.id))
-        .map(({ account, order }) => mergeInventoryAccount(order, account));
-      const freshIds = new Set(data.items.map(({ account }) => account.id));
-      removalOriginsRef.current.forEach((origin, id) => {
-        if (origin === queryKey && !freshIds.has(id)) {
-          locallyRemovedIdsRef.current.delete(id);
-          removalOriginsRef.current.delete(id);
-        }
+      const removed = removalOriginsRef.current;
+      // 只有等待服务端确认的移除项需要核对，避免每次翻页都建立整页 ID 集合。
+      const pending = new Set<number>();
+      const list: InventoryOrderRow[] = [];
+      for (const { account, order } of data.items) {
+        if (removed.has(account.id)) pending.add(account.id);
+        else list.push(mergeInventoryAccount(order, account));
+      }
+      removed.forEach((origin, id) => {
+        if (origin === queryKey && !pending.has(id)) removed.delete(id);
       });
-      if (data.items.some(({ account }) => locallyRemovedIdsRef.current.has(account.id))) {
+      if (pending.size) {
         setRows(list);
         setTotalCount(0);
         setInventoryStats(null);

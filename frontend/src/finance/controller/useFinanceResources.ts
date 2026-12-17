@@ -9,28 +9,33 @@ import type { PeriodState } from "../../shared/state/businessPeriod";
 
 /** 资金中心数据/查询层：资金账户、余额、押金、流水、对账的加载与筛选，以及派生统计。
  *  逐字切片自原 useFinancePageController，仅按职责归位；写操作见 useFinanceFormActions。 */
-export function useFinanceResources(active: boolean, periodState: PeriodState, cashflowsActive: boolean, initialCashflowKeyword?: string) {
+export function useFinanceResources(active: boolean, periodState: PeriodState, activeTab: string, initialCashflowKeyword?: string) {
   const poolResources = usePoolResources(active);
-  const depositResources = useDepositResources(active);
-  const reconciliationResources = useReconciliationResources(active);
+  const depositsActive = active && activeTab === "deposits";
+  const reconciliationsActive = active && activeTab === "reconciliations";
+  const depositResources = useDepositResources(depositsActive);
+  const reconciliationResources = useReconciliationResources(reconciliationsActive);
   const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
-  const cashflowEnabled = cashflowsActive && periodState.ready;
-  const cashflowEnabledRef = useRef(cashflowEnabled);
-  cashflowEnabledRef.current = cashflowEnabled;
+  const cashflowEnabled = active && activeTab === "cashflows" && periodState.ready;
+  const visibleResources = useRef({ depositsActive, reconciliationsActive, cashflowEnabled });
+  visibleResources.current = { depositsActive, reconciliationsActive, cashflowEnabled };
   const cashflow = useCashflowResources(cashflowEnabled, periodState, initialCashflowKeyword);
 
   const load = useCallback(async (includeCashflow = true) => {
+    const visible = visibleResources.current;
     await Promise.all([
       poolResources.loadPools(),
-      depositResources.loadDeposits(),
-      reconciliationResources.loadReconciliations(),
-      ...(includeCashflow && cashflowEnabledRef.current ? [cashflow.fetchCashflows()] : []),
+      ...(visible.depositsActive ? [depositResources.loadDeposits()] : []),
+      ...(visible.reconciliationsActive ? [reconciliationResources.loadReconciliations()] : []),
+      ...(includeCashflow && visible.cashflowEnabled ? [cashflow.fetchCashflows()] : []),
     ]);
   }, [cashflow.fetchCashflows, depositResources.loadDeposits, poolResources.loadPools, reconciliationResources.loadReconciliations]);
 
   // keep-alive：建单（initial_buy/initial_costs）与退款都会生成资金流水，重新激活时重拉避免资金中心过期。
-  useReloadOnActive(active, () => load(false));
+  useReloadOnActive(active, poolResources.loadPools);
+  useReloadOnActive(depositsActive, depositResources.loadDeposits);
+  useReloadOnActive(reconciliationsActive, reconciliationResources.loadReconciliations);
 
   // 四张统计卡全部取服务端汇总（Decimal 聚合）：前端不再对卡片浮点累加，也不再有 N+1。
   const unavailableAmount = poolResources.fundsError ? "不可用" : "—";

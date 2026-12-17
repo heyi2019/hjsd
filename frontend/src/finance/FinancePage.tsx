@@ -36,7 +36,7 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
   useEffect(() => {
     if (initialFundsTab) setActiveTab(initialFundsTab);
   }, [initialFundsTab]);
-  const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows", initialCashflowKeyword);
+  const ctrl = useFinancePageController(active, periodState, activeTab, initialCashflowKeyword);
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
   return (

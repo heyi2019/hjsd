@@ -13,7 +13,7 @@ import { CatalogImages } from "./CatalogImages";
 import { CatalogSkinPriority } from "./CatalogSkinPriority";
 import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { Checkbox, Drawer, Dropdown, Input, type InputRef, Space, Tabs } from "antd";
+import { Checkbox, Drawer, Dropdown, Input, type InputRef, Space, Tabs, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
@@ -42,6 +42,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [rarity, setRarity] = useState("");
   const [grade, setGrade] = useState("");
   const [active, setActive] = useState(true);
+  const [heroQuery, setHeroQuery] = useState("");
   const [hero, setHero] = useState<number>();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<NormalizedError | null>(null);
@@ -83,6 +84,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     setRarity(row?.rarity ?? "");
     setGrade(row?.value_grade ?? "");
     setActive(row?.is_active ?? true);
+    setHeroQuery("");
     setHero(row?.hero_id ?? undefined);
     setError(null);
   }
@@ -183,9 +185,25 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
           onClick={() => setPriority(row)}>品质与展示优先级</PermissionButton>}
     </Space> },
   ];
+  const heroLimit = 50;
+  const largeHeroList = heroOptions.length > 100;
+  const matchingHeroes = useMemo(() => {
+    if (!largeHeroList) return heroOptions;
+    const word = heroQuery.trim().toLowerCase();
+    return word ? heroOptions.filter(option => option.label.toLowerCase().includes(word)) : heroOptions;
+  }, [heroOptions, heroQuery, largeHeroList]);
+  const visibleHeroes = largeHeroList ? matchingHeroes.slice(0, heroLimit) : matchingHeroes;
+  const selectedHero = hero == null ? undefined : heroOptions.find(option => option.value === hero);
   const owner = kind === "skin" && <Select showSearch optionFilterProp="label" placeholder="所属英雄" aria-label="所属英雄"
     className="game-catalog__hero" disabled={saving} value={hero} onChange={setHero}
-    options={heroOptions} />;
+    filterOption={largeHeroList ? false : undefined}
+    searchValue={largeHeroList ? heroQuery : undefined} onSearch={largeHeroList ? setHeroQuery : undefined}
+    onOpenChange={open => { if (!open) setHeroQuery(""); }}
+    options={selectedHero && !heroQuery && !visibleHeroes.some(option => option.value === hero)
+      ? [selectedHero, ...visibleHeroes] : visibleHeroes}
+    popupRender={matchingHeroes.length > heroLimit && largeHeroList
+      ? menu => <>{menu}<Typography.Text type="secondary">输入英雄名称可查看更多结果</Typography.Text></>
+      : undefined} />;
   const titleField = <Input aria-label="标准名称" placeholder={kind === "term" ? "标准词，如全皮肤" : labels[kind] + "名称"} value={name} disabled={saving}
     maxLength={100} onChange={e => setName(e.target.value)} />;
   const aliasField = <Input aria-label={kind === "term" ? "别名" : "简称"} placeholder={kind === "term" ? "别名，如全皮、满皮" : "多个简称用逗号分隔"} value={aliases} disabled={saving}

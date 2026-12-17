@@ -799,6 +799,13 @@ describe("FinancePage：资金总览", () => {
       return [];
     });
     renderLight(<FinancePage />, { user: "admin" });
+    expect(depositsApi.page).not.toHaveBeenCalled();
+    expect(reconciliationsApi.page).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await waitFor(() => expect(depositsApi.page).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await waitFor(() => expect(reconciliationsApi.page).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("tab", { name: "总览" }));
     expect(await screen.findByRole("cell", { name: /经营主池/ }, { timeout: 1500 })).toBeInTheDocument();
     expect(screen.getAllByText("700.00").length).toBeGreaterThanOrEqual(1);
   });
@@ -811,6 +818,12 @@ describe("FinancePage：资金总览", () => {
     vi.mocked(depositRows).mockReturnValueOnce(pendingDeposits);
     vi.mocked(reconciliationRows).mockReturnValueOnce(pendingReconciliations);
     renderLight(<FinancePage />, { user: "admin" });
+
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await waitFor(() => expect(depositsApi.page).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await waitFor(() => expect(reconciliationsApi.page).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("tab", { name: "总览" }));
 
     try {
       await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00"));
@@ -896,6 +909,8 @@ describe("FinancePage：资金总览", () => {
     vi.mocked(reconciliationRows).mockRejectedValueOnce(new Error("对账加载失败"));
     renderLight(<FinancePage />, { user: "admin" });
 
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await waitFor(() => expect(depositsApi.page).toHaveBeenCalledTimes(1));
     try {
       await ui.click(screen.getByRole("tab", { name: "对账" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("对账加载失败");
@@ -964,11 +979,21 @@ describe("FinancePage：资金总览", () => {
 
     const { rerender } = renderLight(<FinancePage active />, { user: "admin" });
     await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await waitFor(() => expect(depositsApi.page).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await waitFor(() => expect(reconciliationsApi.page).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("tab", { name: "总览" }));
     rerender(<FinancePage active={false} />);
     rerender(<FinancePage active />);
     expect(await screen.findByRole("cell", { name: "经营主池" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled());
 
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    expect(await screen.findByText("CP0016")).toBeInTheDocument();
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    expect(await screen.findByText("新对账账户")).toBeInTheDocument();
+    await ui.click(screen.getByRole("tab", { name: "总览" }));
     await act(async () => {
       finishPools([{ ...pools[0], name: "旧资金账户" }]);
       finishDeposits([{ ...deposits[0], counterparty_id: 888, counterparty_no: "CP0082" }]);
@@ -979,10 +1004,10 @@ describe("FinancePage：资金总览", () => {
     expect(screen.queryByText("旧资金账户")).not.toBeInTheDocument();
     expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(screen.getByText("CP0016")).toBeInTheDocument();
+    expect(await screen.findByText("CP0016")).toBeInTheDocument();
     expect(screen.queryByText("CP0082")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("tab", { name: "对账" }));
-    expect(screen.getByText("新对账账户")).toBeInTheDocument();
+    expect(await screen.findByText("新对账账户")).toBeInTheDocument();
     expect(screen.queryByText("旧对账账户")).not.toBeInTheDocument();
   });
 
@@ -1024,6 +1049,8 @@ describe("FinancePage：资金总览", () => {
     vi.mocked(reconciliationRows).mockReturnValueOnce(pending);
     renderLight(<FinancePage />, { user: "admin" });
 
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await waitFor(() => expect(reconciliationsApi.page).toHaveBeenCalledTimes(1));
     try {
       await ui.click(screen.getByRole("tab", { name: "押金" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("押金加载失败");

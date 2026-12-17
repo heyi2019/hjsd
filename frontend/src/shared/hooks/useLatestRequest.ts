@@ -15,22 +15,20 @@ export type LatestRequest = ReturnType<typeof createLatestRequest>;
 
 export function createKeyedLatestRequest<Key>() {
   const versions = new Map<Key, number>();
-  const current = (key: Key) => {
-    if (!versions.has(key)) versions.set(key, 0);
-    return versions.get(key)!;
-  };
+  let generation = 0;
   const start = (key: Key) => {
-    const next = current(key) + 1;
+    const next = ++generation;
     versions.set(key, next);
     return next;
   };
   return {
     start,
     invalidate: (key: Key) => { start(key); },
-    current,
-    isCurrent: (key: Key, token: number) => current(key) === token,
+    forget: (key: Key) => { versions.delete(key); },
+    current: (key: Key) => versions.get(key) ?? start(key),
+    isCurrent: (key: Key, token: number) => versions.get(key) === token,
     snapshot: () => new Map(versions),
-    invalidateAll: () => { for (const key of versions.keys()) start(key); },
+    invalidateAll: () => { versions.clear(); },
   };
 }
 

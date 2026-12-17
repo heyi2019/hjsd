@@ -217,7 +217,7 @@ describe("FinancePage：资金流水", () => {
       usePreviousPeriod: () => undefined, useAllPeriods: () => undefined,
     };
     const { result, rerender } = renderHook(
-      ({ visible }) => useFinanceResources(true, period, visible),
+      ({ visible }) => useFinanceResources(true, period, visible ? "cashflows" : "overview"),
       { initialProps: { visible: false } },
     );
     const refreshAfterWrite = result.current.load;

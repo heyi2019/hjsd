@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { ListPagination } from "@/shared/ui/ListPagination";
+import { useMemo, useState } from "react";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { ColumnsType } from "antd/es/table";
@@ -23,6 +24,21 @@ const SECTION_OPTIONS: { label: string; value: ImportSection }[] = [
 ];
 const ACTION_LABEL: Record<ImportRow["action"], string> = { create: "新建", update: "更新", inventory: "补库存", skip: "跳过", error: "有错误" };
 
+
+function ImportDetailErrors({ errors }: { errors: { sheet: string; row?: number | null; message: string }[] }) {
+  const [paging, setPaging] = useState({ errors, page: 1 });
+  const page = paging.errors === errors ? paging.page : 1;
+  const pageSize = 20;
+  const offset = (page - 1) * pageSize;
+  return <section className="ui-stack" aria-label="预检明细错误">
+    {errors.length > pageSize && <Typography.Text strong>共 {errors.length} 条明细错误</Typography.Text>}
+    {errors.slice(offset, offset + pageSize).map((item, index) =>
+      <Alert key={offset + index} type="error" message={item.sheet + (item.row ? " 第 " + item.row + " 行" : "") + "：" + item.message} />
+    )}
+    {errors.length > pageSize && <ListPagination aria-label="预检明细错误分页" current={page} pageSize={pageSize}
+      total={errors.length} showSizeChanger={false} onChange={next => setPaging({ errors, page: next })} />}
+  </section>;
+}
 
 export function OrderImportPanel({ templateOnly = false }: { templateOnly?: boolean } = {}) {
   const { dataOwnerKey } = useSession();
@@ -116,7 +132,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         {!preview && <div className="import-empty">选择订单文件并预检后，在这里核对导入明细</div>}
         {preview && <>
           <Alert type={blocked ? "warning" : "info"} showIcon message={previousPreview ? "当前显示上次预览，请重新预检后再导入" : blocked ? (preview.choices ? "预检发现问题，可修改预览中开放的字段后重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
-          {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
+          {preview.detail_errors.length > 0 && <ImportDetailErrors errors={preview.detail_errors} />}
           <DataTable<ImportRow> h5Summary={["position", "order_no", "stock_no", "action", "issues"]}
             size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} pageSize={20} scroll={{ x: 700 }} columns={[
             { title: "位置", key: "position", render: (_, row) => <Space wrap>

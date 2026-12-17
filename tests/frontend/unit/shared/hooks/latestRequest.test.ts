@@ -48,4 +48,15 @@ describe("异步请求生命周期", () => {
     const next = request.start(42);
     expect(request.isCurrent(42, next)).toBe(true);
   });
+
+  it("回收订单版本后重新读同一订单，旧令牌仍然失效", () => {
+    const request = createKeyedLatestRequest<number>();
+    const old = request.start(7);
+    request.forget(7);
+    expect(request.snapshot().has(7)).toBe(false);
+    expect(request.isCurrent(7, old)).toBe(false);
+    const latest = request.current(7);
+    expect(request.isCurrent(7, latest)).toBe(true);
+    expect(request.isCurrent(7, old)).toBe(false);
+  });
 });

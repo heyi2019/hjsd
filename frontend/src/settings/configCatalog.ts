@@ -123,7 +123,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "pools",
     label: "资金账户",
-    summary: "资金账户定义与默认落账账户：钱归谁、未指定账户时统一落账到哪里",
+    summary: "管理资金账户和表单预选账户，入账前可改选",
     group: "MASTER",
     entityTypes: POOL_AUDIT_ENTITY_TYPES,
     optionSetCodes: ["POOL_TYPE"],

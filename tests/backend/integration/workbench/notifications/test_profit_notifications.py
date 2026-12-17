@@ -69,7 +69,7 @@ def _buy(seeded_db, order: Order) -> None:
     post_event(
         seeded_db,
         order.id,
-        event_type="BUY",
+        pool_id=1, event_type="BUY",
         amount=Decimal("500"),
         occurred_on=TODAY,
         actor="pytest",
@@ -79,7 +79,7 @@ def _sell(seeded_db, order: Order, *, operator_ids=None, actor: str = "seeduser1
     post_event(
         seeded_db,
         order.id,
-        event_type="SELL",
+        pool_id=1, event_type="SELL",
         amount=Decimal("800"),
         occurred_on=sold_on,
         actor=actor,
@@ -192,6 +192,7 @@ def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app,
         app.dependency_overrides[get_db] = request_session
         with TestClient(app) as client:
             result = client.post(f"/api/orders/{order_id}/events", headers={**{"X-Dev-User": "admin"}, "Idempotency-Key": uuid4().hex}, json={
+                "pool_id": 1,
                 "event_type": "SELL", "amount": "800", "occurred_on": TODAY2.isoformat(), "operator_user_ids": operator_ids,
             })
         assert result.status_code == 422, result.text
@@ -279,7 +280,7 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     sell_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
     post_event(seeded_db, order.id, event_type="CANCEL", amount="800", occurred_on=TODAY2,
                actor="pytest", offset_event_id=sell_event.id, reason="取消售出")
-    post_event(seeded_db, order.id, event_type="SELL", amount="1100", occurred_on=TODAY2,
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1100", occurred_on=TODAY2,
                actor="seeduser1", operator_user_ids=[_uid(seeded_db, "seeduser1")])
     _set_person_allocations(seeded_db, order, changed)
     rows = _notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)
@@ -363,7 +364,7 @@ def test_company_allocation_is_not_notified(seeded_db):
     assert allocated[0].recipient_user_id == recipient_id
     assert not _notifs(seeded_db, zero_share_id, PROFIT_ALLOCATED)
     loss_order = _order(seeded_db, "p3loss")
-    post_event(seeded_db, loss_order.id, event_type="BUY", amount="1000", occurred_on=TODAY, actor="pytest")
+    post_event(seeded_db, loss_order.id, pool_id=1, event_type="BUY", amount="1000", occurred_on=TODAY, actor="pytest")
     _sell(seeded_db, loss_order, operator_ids=[_uid(seeded_db, "seeduser1")])
     _set_person_allocations(seeded_db, loss_order, [{"user_id": zero_share_id, "role": "OWNER", "allocation_amount": "-100"}])
     assert len(_notifs(seeded_db, zero_share_id, PROFIT_ALLOCATED)) == 1
@@ -377,6 +378,7 @@ def test_sell_api_creates_notification_visible_in_seller_inbox(seeded_client, se
     resp = seeded_client.post(
         f"/api/orders/{order.id}/events",
         json={
+                "pool_id": 1,
             "event_type": "SELL",
             "amount": "800",
             "occurred_on": TODAY2.isoformat(),
@@ -515,11 +517,11 @@ def test_profit_notification_suspends_amount_after_sale_return(seeded_client, se
     from app.business.installments.repayments.pay import pay
     post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("900"), occurred_on=TODAY2, actor="pytest")
     contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="900", down_payment="100", periods=1, per_period="800")
-    pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY2, period_no=0, actor="pytest")
+    pay(seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY2, period_no=0, actor="pytest")
     detail, = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"}).json()
     assert detail["allocatable_profit"] is None
     assert detail["allocation_block_reason"] == "分期结束后才能配置分润"
-    pay(seeded_db, contract.id, amount=Decimal("800"), paid_on=TODAY2, period_no=1, actor="pytest")
+    pay(seeded_db, contract.id, pool_id=1, amount=Decimal("800"), paid_on=TODAY2, period_no=1, actor="pytest")
     detail, = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"}).json()
     assert detail["allocation_block_reason"] is None
     # 售出收退各 800，再售收 900，买入支出 500；公司比例为 60%。

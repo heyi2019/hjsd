@@ -68,7 +68,7 @@ def test_events_module_posts_event_without_using_facade(seeded_db):
     event, flow = events.post_event(
         seeded_db,
         order.id,
-        event_type="BUY",
+        pool_id=1, event_type="BUY",
         amount=Decimal("100"),
         occurred_on=TODAY,
         actor="pytest",

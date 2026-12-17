@@ -108,8 +108,8 @@ def test_rule_backfill_skips_locked_order_and_sale_matches_afterwards(v1_engine,
                       ends_on=date(2026, 10, 31), profit_rate=Decimal("40"), loss_rate=Decimal("50"), actor="pytest")
             account = create_account(session, game_account="rule-gap-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
             order = create_order(session, order_type="HS", trade_date=date(2026, 10, 17), account_id=account.id, actor="pytest")
-            post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
-            post_event(session, order.id, event_type="SELL", amount="160", occurred_on=date(2026, 11, 2), actor="pytest")
+            post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+            post_event(session, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=date(2026, 11, 2), actor="pytest")
             order_id = order.id
             session.commit()
 

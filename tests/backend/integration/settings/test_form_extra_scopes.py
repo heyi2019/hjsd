@@ -297,7 +297,7 @@ def _create_order(seeded_client, headers) -> dict:
             "order_type": "HS",
             "trade_date": D,
             "account_snapshot": {"game_account": f"form-extra-{D}"},
-            "initial_buy": {"amount": "100", "occurred_on": D},
+            "initial_buy": {"pool_id": 1, "amount": "100", "occurred_on": D},
         },
         headers={**headers, "Idempotency-Key": uuid4().hex},
     )
@@ -352,7 +352,7 @@ def test_profit_allocations_merge_form_extra(seeded_client, seeded_db, headers):
     # 否则请求会先被「售出日期尚未配置分润规则」拦住，测不到 form_extra 校验。
     sold = seeded_client.post(
         f"/api/orders/{order['id']}/events",
-        json={"event_type": "SELL", "amount": "160", "occurred_on": D, "operator_user_ids": [1]},
+        json={"pool_id": 1, "event_type": "SELL", "amount": "160", "occurred_on": D, "operator_user_ids": [1]},
         headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert sold.status_code == 201, sold.text

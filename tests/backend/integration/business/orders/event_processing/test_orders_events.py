@@ -40,7 +40,7 @@ class TestEventRules:
     def test_sale_rejects_explicit_empty_mode_without_posting(self, seeded_db):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
         with pytest.raises(Validation, match="sale_mode 必须为"):
-            post_event(seeded_db, order.id, event_type="SELL", sale_mode="", amount="100",
+            post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="", amount="100",
                        occurred_on=TODAY, actor="pytest")
         assert seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all() == []
         assert seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all() == []
@@ -59,7 +59,7 @@ class TestEventRules:
     def test_float_event_amount_is_normalized_without_binary_tail(self, seeded_db):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
         event, _ = post_event(
-            seeded_db, order.id, event_type="BUY", amount=0.1 + 0.2,
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount=0.1 + 0.2,
             occurred_on=TODAY, actor="pytest",
         )
         assert str(event.amount) == "0.30"
@@ -68,14 +68,14 @@ class TestEventRules:
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
         with pytest.raises(Validation):
             post_event(
-                seeded_db, order.id, event_type="BUY", amount="-100.00",
+                seeded_db, order.id, pool_id=1, event_type="BUY", amount="-100.00",
                 occurred_on=TODAY, actor="pytest",
             )
 
     def test_zero_buy_amount_is_allowed(self, seeded_db):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
         event, _ = post_event(
-            seeded_db, order.id, event_type="BUY", amount="0",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="0",
             occurred_on=TODAY, actor="pytest",
         )
         assert event.amount == 0
@@ -87,7 +87,7 @@ class TestEventRules:
         cancel_order(seeded_db, order.id, actor="pytest", reason="撤销空订单")
         with pytest.raises(Conflict):
             post_event(
-                seeded_db, order.id, event_type="BUY", amount="100",
+                seeded_db, order.id, pool_id=1, event_type="BUY", amount="100",
                 occurred_on=TODAY, actor="pytest",
             )
 
@@ -138,7 +138,7 @@ class TestEventRules:
         event, _ = post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount=Decimal("100"),
             occurred_on=TODAY,
             actor="pytest",
@@ -169,7 +169,7 @@ class TestEventRules:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="BUY",
+                pool_id=1, event_type="BUY",
                 amount=Decimal("100"),
                 occurred_on=TODAY,
                 actor="pytest",
@@ -186,7 +186,7 @@ class TestEventRules:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="SELL",
+                pool_id=1, event_type="SELL",
                 amount=Decimal("100"),
                 occurred_on=TODAY,
                 actor="pytest",
@@ -202,7 +202,7 @@ class TestEventRules:
         buy, _ = post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount=Decimal("100"),
             occurred_on=TODAY,
             actor="pytest",
@@ -210,7 +210,7 @@ class TestEventRules:
         post_event(
             seeded_db,
             order.id,
-            event_type="SELL",
+            pool_id=1, event_type="SELL",
             amount=Decimal("120"),
             occurred_on=TODAY,
             actor="pytest",
@@ -220,7 +220,7 @@ class TestEventRules:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="SELL",
+                pool_id=1, event_type="SELL",
                 amount=Decimal("10"),
                 occurred_on=TODAY,
                 actor="pytest",
@@ -306,7 +306,7 @@ class TestEventRules:
             form_extra={"bound_phone": "13700000000", "bound_phone_owner": "原买号绑定人", "intermediary_platform": "买号平台"},
         )
         post_event(
-            seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
             occurred_on=TODAY, actor="pytest",
         )
         post_event(
@@ -318,7 +318,7 @@ class TestEventRules:
         assert order.form_extra["bound_phone_owner"] == "买号绑定人"
         assert order.form_extra["intermediary_platform"] == "买号平台"
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("200"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"),
             occurred_on=TODAY, actor="pytest", portion="PROFIT",
             bound_phone="13900000001", bound_phone_owner="原卖号绑定人",
             form_extra_context={"intermediary_platform": "卖号平台", "delivery_responsible_ids": [1]},
@@ -355,7 +355,7 @@ class TestEventRules:
             seeded_db, order_type="DG", trade_date=TODAY, actor="pytest"
         )
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("200"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"),
             occurred_on=TODAY, actor="pytest", portion="GROSS", bound_phone="13900000001",
         )
         event, flow = post_event(
@@ -404,7 +404,7 @@ class TestEventRules:
         # DG 是零本金业务，业务事件组合先于资金账户解析拦截 BUY。
         with pytest.raises(Exception) as exc:
             post_event(
-                seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+                seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
                 occurred_on=TODAY, actor="pytest", portion="PRINCIPAL",
             )
         assert exc.value.code == ErrorCode.VALIDATION_ERROR

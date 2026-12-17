@@ -42,7 +42,7 @@ def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_cl
     from app.operations.reports.profit import order_profit_detail
 
     order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot=_snapshot("dg-refund-resale"))
-    sell, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=date(2026, 11, 2), actor="pytest")
+    sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=date(2026, 11, 2), actor="pytest")
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "event_type": "CANCEL", "amount": "150", "occurred_on": "2026-11-02", "offset_event_id": sell.id,
         "pool_id": sell.pool_id, "reason": "售出退款回库", "finalize_sale_cancel": True,
@@ -55,7 +55,7 @@ def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_cl
     assert account.status == "WAITING"
     assert inventory_service.inventory_ledger(seeded_db, keyword="dg-refund-resale")["total"] == 1
     assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
-    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("300"), occurred_on=date(2026, 11, 1), actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("300"), occurred_on=date(2026, 11, 1), actor="pytest")
     listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": order.order_no}).json()["items"][0]
     assert Decimal(str(listed["sale_amount"])) == Decimal("300")
     assert listed["sale_at"].startswith("2026-11-01")
@@ -89,8 +89,8 @@ def test_dg_multiple_sale_cancellations_settle_only_after_system_offsale(seeded_
                          account_snapshot=_snapshot("dg-multiple-sale-offsale"))
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                                      form_extra={"consignment_platforms": ["测试平台"]})
-    first, _ = post_event(seeded_db, order.id, event_type="SELL", amount="1600", occurred_on=date(2026, 11, 1), actor="pytest")
-    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+    first, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1600", occurred_on=date(2026, 11, 1), actor="pytest")
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="100",
                   collected_on=date(2026, 11, 1), actor="pytest")
     create_cashflow(seeded_db, order_id=order.id, pool_id=first.pool_id, occurred_on=date(2026, 11, 1), actor="pytest",
                     direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
@@ -104,7 +104,7 @@ def test_dg_multiple_sale_cancellations_settle_only_after_system_offsale(seeded_
     first_cancel = refund(first, "600", "2026-11-02", finalize=True)
     assert first_cancel.status_code == 201, first_cancel.text
     assert order_profit_detail(seeded_db)["items"] == []
-    second, _ = post_event(seeded_db, order.id, event_type="SELL", amount="1200", occurred_on=date(2026, 12, 1), actor="pytest")
+    second, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1200", occurred_on=date(2026, 12, 1), actor="pytest")
     seeded_db.commit()
     late_refund = refund(first, "100", "2026-12-02", finalize=False)
     assert late_refund.status_code == 201, late_refund.text
@@ -246,7 +246,7 @@ def test_plain_cancel_with_posted_event_is_blocked_and_account_untouched(seeded_
     post_event(
         seeded_db,
         order.id,
-        event_type="BUY",
+        pool_id=1, event_type="BUY",
         amount=Decimal("100"),
         occurred_on=D,
         actor="pytest",
@@ -306,8 +306,8 @@ def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_typ
     snapshot = {**_snapshot(f"cancel-sale-{order_type}"), "bound_phone": "13700000001"}
     order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=snapshot, form_extra={"intermediary_platform": "买号平台"})
     assert order.form_extra["bound_phone"] == "13700000001"
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
-    sell, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest", bound_phone="13900000002", form_extra_context={"intermediary_platform": "第一次售出平台", "delivery_responsible_ids": [1]})
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
+    sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest", bound_phone="13900000002", form_extra_context={"intermediary_platform": "第一次售出平台", "delivery_responsible_ids": [1]})
     assert order.form_extra["sell_intermediary_platform"] == "第一次售出平台"
     first_delivery, _ = post_event(
         seeded_db, order.id, event_type="DELIVER", delivery_direction="SELL",
@@ -321,7 +321,7 @@ def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_typ
     assert account.inventory_status == "IN_STOCK"
     assert account.id in _inventory_ids(seeded_db)
     assert order.status == "ACTIVE"
-    resold, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("220"), occurred_on=date(2026, 11, 2), actor="pytest")
+    resold, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("220"), occurred_on=date(2026, 11, 2), actor="pytest")
     assert resold.event_type == "SELL"
     assert order.form_extra["intermediary_platform"] == "买号平台"
     assert order.form_extra["bound_phone"] == "13700000001"
@@ -356,8 +356,8 @@ def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded
     order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"partial-sale-{order_type}"))
     operators = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id).limit(2)))
     operator, previous_operator = operators
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
-    sell, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest", operator_user_ids=[previous_operator.id])
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
+    sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest", operator_user_ids=[previous_operator.id])
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"event_type": "CANCEL", "amount": "150", "occurred_on": "2026-11-01", "offset_event_id": sell.id, "pool_id": sell.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
     assert response.status_code == 201, response.text
     seeded_db.flush()
@@ -366,7 +366,7 @@ def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded
     assert seeded_db.get(Account, order.account_id).status == "WAITING"
     assert order.status == "ACTIVE"
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == -50
-    resold, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("220"), occurred_on=date(2026, 10, 31), actor="pytest", operator_user_ids=[operator.id])
+    resold, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("220"), occurred_on=date(2026, 10, 31), actor="pytest", operator_user_ids=[operator.id])
     assert resold.event_type == "SELL"
     response = seeded_client.get("/api/orders", headers=headers, params={"keyword": order.order_no})
     assert response.status_code == 200, response.text
@@ -412,15 +412,15 @@ def test_partial_sale_refund_resale_profit_counts_cost_once_and_last_sale_month(
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
     order = create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot=_snapshot("resale-profit-month"))
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "event_type": "CANCEL", "amount": "50", "occurred_on": "2026-11-02", "offset_event_id": sale.id,
         "pool_id": sale.pool_id, "reason": "售出退款回库", "finalize_sale_cancel": True,
     })
     assert response.status_code == 201, response.text
     assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
-    resale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("300"), occurred_on=date(2026, 12, 1), actor="pytest")
+    resale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("300"), occurred_on=date(2026, 12, 1), actor="pytest")
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("350")
     assert not [row for row in order_profit_detail(seeded_db, from_date=D, to_date=date(2026, 11, 30))["items"] if row["order_id"] == order.id]
     item = next(row for row in order_profit_detail(seeded_db, from_date=date(2026, 12, 1))["items"] if row["order_id"] == order.id)
@@ -439,7 +439,7 @@ def test_partial_sale_refund_resale_profit_counts_cost_once_and_last_sale_month(
     })
     assert response.status_code == 201, response.text
     assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
-    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("400"), occurred_on=date(2026, 12, 10), actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("400"), occurred_on=date(2026, 12, 10), actor="pytest")
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("690")
     order.account_id = None
     seeded_db.flush()
@@ -456,8 +456,8 @@ def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_sett
     from app.shared.orders.profit_allocation import order_allocation_block_reason
 
     order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"resale-unsettled-{order_type}"))
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
     assert commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
@@ -468,14 +468,14 @@ def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_sett
     assert not commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
     post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("300"), occurred_on=D, actor="pytest")
     contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="300", down_payment="50", periods=1, per_period="250")
-    pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=D, period_no=0, actor="pytest")
+    pay(seeded_db, contract.id, pool_id=1, amount=Decimal("50"), paid_on=D, period_no=0, actor="pytest")
     assert order_allocation_block_reason(seeded_db, order) is not None
     assert not commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
     person = CurrentUser.build(id=1, username="pytest", roles=["OPERATOR"], owner_scope="ALL")
     assert personal_commission_total(seeded_db, user=person) == Decimal("0")
     export = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true"}, headers=headers)
     assert export.status_code == 200 and order.order_no not in export.text
-    pay(seeded_db, contract.id, amount=Decimal("250"), paid_on=D, period_no=1, actor="pytest")
+    pay(seeded_db, contract.id, pool_id=1, amount=Decimal("250"), paid_on=D, period_no=1, actor="pytest")
     assert order_allocation_block_reason(seeded_db, order) is None
     group, = commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
     assert group["profit_base"] == Decimal("350")
@@ -492,8 +492,8 @@ def test_sale_cancel_without_refund_returns_stock_and_preserves_sale_receipt(see
 
     order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"zero-sale-refund-{order_type}"))
     if order_type != "DG":
-        post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
     original_flows = list(seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)))
     rejected = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "event_type": "CANCEL", "amount": "0", "occurred_on": D.isoformat(), "offset_event_id": sale.id,
@@ -517,5 +517,5 @@ def test_sale_cancel_without_refund_returns_stock_and_preserves_sale_receipt(see
     assert order.status == "ACTIVE"
     assert seeded_db.get(Account, order.account_id).status == "WAITING"
     assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
-    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("300"), occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("300"), occurred_on=D, actor="pytest")
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == (Decimal("500") if order_type == "DG" else Decimal("400"))

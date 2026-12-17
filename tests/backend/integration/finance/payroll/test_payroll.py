@@ -51,7 +51,7 @@ def test_payroll_reads_sale_and_lock_once_for_mixed_commissions(seeded_db):
     for i in range(2):
         order = create_order(seeded_db, order_type="TH", owner_id=1, trade_date=start, actor="pytest")
         for kind, amount in [("BUY", "100"), ("SELL", "150")]:
-            post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=start, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount), occurred_on=start, actor="pytest")
         set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
         ids.append(order.id)
     lock_orders(seeded_db, ids[:1], month=start, actor="pytest")
@@ -90,8 +90,8 @@ def test_lock_orders_skips_settled_orders_before_recalculating_shares(seeded_db)
 
     start = date(2026, 11, 16)
     order = create_order(seeded_db, order_type="TH", owner_id=1, trade_date=start, actor="pytest")
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("50"), occurred_on=start, actor="pytest")
-    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("150"), occurred_on=start, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("50"), occurred_on=start, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("150"), occurred_on=start, actor="pytest")
     set_allocations(seeded_db, order.id, items=[
         {"user_id": 7, "role": "OWNER", "allocation_rate": "20"},
         {"user_id": 8, "role": "OWNER", "allocation_rate": "40"},
@@ -832,7 +832,7 @@ def test_system_offsale_profit_excluded_from_payroll_and_order_locks(seeded_clie
     day = date(2026, 11, 17)
     retired = create_order(seeded_db, order_type="DG", owner_id=1, trade_date=day, actor="pytest",
                            account_snapshot={"game_account": "payroll-retired"})
-    create_rebate(seeded_db, source_order_id=retired.id, rebate_type="SELL", amount="100",
+    create_rebate(seeded_db, pool_id=1, source_order_id=retired.id, rebate_type="SELL", amount="100",
                   collected_on=day, actor="pytest")
     payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=day, unlisted_at="2026-11-17T12:00")
     inventory_offsale(retired.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)

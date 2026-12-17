@@ -38,11 +38,11 @@ def _create(session, game_account: str, order_type: str = "HS", **kwargs):
 def _sell(session, order) -> None:
     """售出前必须先有采购入库记录，否则事件规则会拦下。"""
     post_event(
-        session, order.id, event_type="BUY", amount="100",
+        session, order.id, pool_id=1, event_type="BUY", amount="100",
         occurred_on=D, actor="pytest",
     )
     post_event(
-        session, order.id, event_type="SELL", amount="150",
+        session, order.id, pool_id=1, event_type="SELL", amount="150",
         occurred_on=D, actor="pytest",
     )
 

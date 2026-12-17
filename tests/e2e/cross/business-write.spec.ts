@@ -78,6 +78,12 @@ test("订单预览直接编辑账号和回收价后确认入库", { tag: "@core"
   const headers = { "X-Dev-User": "admin" };
   const account = `00${Date.now()}`;
   await openOrderImport(page);
+  const pools = await (await request.get(`${apiBase}/pools`, { headers })).json();
+  const chosen = pools.find((pool: { name: string }) => pool.name === "利润荷包");
+  const accountSelect = page.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "主表资金账户" }) });
+  await expect(accountSelect).toContainText("投资款荷包");
+  await accountSelect.locator(".ant-select-selector").click();
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: chosen.name }).click();
   await page.getByLabel("选择订单文件").setInputFiles({
     name: "待补价订单.csv", mimeType: "text/csv",
     buffer: Buffer.from("业务类型,入库时间,入库操作人,游戏账号/产品,回收价\n回收,2026-10-17,admin,待改,\n"),
@@ -95,6 +101,8 @@ test("订单预览直接编辑账号和回收价后确认入库", { tag: "@core"
   const list = await (await request.get(`${apiBase}/orders`, { headers, params: { keyword: account } })).json();
   expect(list.items).toHaveLength(1);
   expect(Number(list.items[0].cost_amount)).toBe(123.45);
+  const flows = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: list.items[0].id } })).json();
+  expect(flows.items).toMatchObject([{ pool_id: chosen.id, direction: "OUT" }]);
 });
 
 test("未售出回收和提号取消入库按实际退款保留资金明细", async ({ page, request }) => {

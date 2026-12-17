@@ -1,3 +1,4 @@
+import { fundingAccount } from "../support/funding-account";
 import { orderParticipant } from "../support/order-participant";
 import { chooseLedgerAction } from "../support/order-ledger";
 import { test, expect } from "@playwright/test";
@@ -326,7 +327,7 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
   const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    event_type: "BUY", amount: "1234567.89", occurred_on: TRADE_DATE, operator_user_ids: [1],
+    event_type: "BUY", pool_id: await fundingAccount(request, base), amount: "1234567.89", occurred_on: TRADE_DATE, operator_user_ids: [1],
     note: "这是一条较长的历史导入备注，用于核对原始订单与资金流水信息是否完整显示。",
   } });
   expect(posted.status(), await posted.text()).toBe(201);
@@ -387,7 +388,7 @@ test("提号入库直接保存新日期后，库存列表和操作明细都保�
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
   const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    event_type: "BUY", amount: "11520.00", occurred_on: "2026-12-01", operator_user_ids: [1],
+    event_type: "BUY", pool_id: await fundingAccount(request, base), amount: "11520.00", occurred_on: "2026-12-01", operator_user_ids: [1],
   } });
   expect(posted.status(), await posted.text()).toBe(201);
 

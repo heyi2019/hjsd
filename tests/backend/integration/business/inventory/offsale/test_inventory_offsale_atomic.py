@@ -124,7 +124,7 @@ def test_inventory_offsale_idempotent_retry_and_conflicting_payload(seeded_db, s
                          actor="pytest", account_snapshot={"game_account": f"retry-{order_type}"})
     buy = None
     if amount == "30":
-        buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+        buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     seeded_db.commit()
     payload = {"reason": "取消交易", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
     if amount is not None:
@@ -199,7 +199,7 @@ def test_active_platforms_are_server_derived_and_legacy_whitespace_is_consistent
 def test_financial_reversal_does_not_become_unlisting_time(seeded_db, seeded_client, headers):
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": "reversal-not-unlisting"})
-    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     post_event(seeded_db, order.id, event_type="CANCEL", amount="20", occurred_on=date(2026, 11, 2),
                actor="pytest", offset_event_id=buy.id, pool_id=buy.pool_id, reason="部分退款")
     seeded_db.commit()
@@ -355,7 +355,7 @@ def test_inventory_cancellation_conditions_use_parent_form_values(seeded_db, see
                          actor="pytest", account_snapshot={"game_account": f"condition-{order_type}-{amount}"})
     buy = None
     if order_type != "DG":
-        buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100",
+        buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100",
                             occurred_on=date(2026, 11, 1), actor="pytest")
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                          form_extra={"consignment_platforms": ["测试平台"]})
@@ -395,7 +395,7 @@ def test_plain_order_cancellation_conditions_use_reason(seeded_db, seeded_client
 def test_inventory_refund_records_selected_operators(seeded_db, seeded_client, headers):
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": "refund-operators"})
-    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100",
+    buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100",
                         occurred_on=date(2026, 11, 1), actor="pytest")
     seeded_db.commit()
     response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
@@ -415,10 +415,10 @@ def test_inventory_refund_records_selected_operators(seeded_db, seeded_client, h
 def test_cancel_event_conditions_use_reason_and_amount(seeded_db, seeded_client, headers, is_sale, dependency):
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": f"conditional-event-{is_sale}"})
-    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     source = buy
     if is_sale:
-        source, _ = post_event(seeded_db, order.id, event_type="SELL", amount="200",
+        source, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="200",
                                occurred_on=date(2026, 11, 1), actor="pytest")
     _conditional_receipt(seeded_db, "ORDERCANC" if is_sale else "INVREFUND", dependency)
     seeded_db.commit()
@@ -461,7 +461,7 @@ def test_offsale_uses_its_own_custom_fields(seeded_db, seeded_client, headers, o
                          actor="pytest", account_snapshot={"game_account": f"fields-{order_type}-{amount}"})
     buy = None
     if order_type == "HS":
-        buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100",
+        buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100",
                             occurred_on=date(2026, 11, 1), actor="pytest")
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                          form_extra={"consignment_platforms": ["测试平台"]})
@@ -504,8 +504,8 @@ def test_plain_order_cancel_cannot_skip_required_fields(seeded_db, seeded_client
 def test_sale_cancel_event_cannot_change_field_scope(seeded_db, seeded_client, headers):
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": "cancel-sale-fields"})
-    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="200",
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="200",
                          occurred_on=date(2026, 11, 1), actor="pytest")
     create_order_form_field(seeded_db, order_type_code="ORDERCANC", field_key="receipt",
                             label="取消凭据", required=True, actor="pytest")
@@ -627,7 +627,7 @@ def test_fully_refunded_consignment_can_exit_inventory_without_changing_finance(
         register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                              form_extra={"consignment_platforms": ["测试平台"]})
     for sale_amount, refund_parts in cycles:
-        sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount=sale_amount,
+        sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount=sale_amount,
                              occurred_on=date(2026, 11, 1), actor="pytest")
         for refund_amount in refund_parts:
             post_event(seeded_db, order.id, event_type="CANCEL", amount=refund_amount,
@@ -664,9 +664,9 @@ def test_fully_refunded_consignment_offsale_preserves_rebate_expense_and_profit(
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": "refunded-offsale-with-profit"})
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
-    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="100",
                   collected_on=date(2026, 11, 1), actor="pytest")
     create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=date(2026, 11, 1),
                     actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
@@ -697,9 +697,9 @@ def test_finalized_consignment_sale_can_offsale_with_retained_income(seeded_db, 
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"finalized-sale-{refund_amount}"})
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
-    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="100",
                   collected_on=date(2026, 11, 1), actor="pytest")
     create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=date(2026, 11, 1),
                     actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
@@ -747,7 +747,7 @@ def test_sale_refund_is_not_labeled_as_system_offsale_in_detail_or_export(seeded
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": "sale-refund-distinct-from-system-offsale"})
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
     seeded_db.commit()
     refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
@@ -780,7 +780,7 @@ def test_sale_refund_is_not_labeled_as_system_offsale_in_detail_or_export(seeded
 def test_refunded_consignment_offsale_rejects_unsettled_or_inconsistent_history(seeded_db, case):
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"bad-refund-{case}"})
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
     _, refund_flow = post_event(seeded_db, order.id, event_type="CANCEL", amount="600" if case == "partial" else "1600",
                                 offset_event_id=sale.id, pool_id=sale.pool_id, reason="售出退款",
@@ -790,7 +790,7 @@ def test_refunded_consignment_offsale_rejects_unsettled_or_inconsistent_history(
     elif case == "missing_refund_flow":
         seeded_db.delete(refund_flow)
     elif case == "new_unrefunded_sale":
-        post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="200",
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="200",
                    occurred_on=date(2026, 11, 3), actor="pytest")
     account = seeded_db.get(Account, order.account_id)
     order.status = "ACTIVE"
@@ -814,7 +814,7 @@ def test_cancelled_consignment_offsale_rejects_inconsistent_sale_history(seeded_
                          account_snapshot={"game_account": f"cancelled-bad-sale-{case}"})
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                          form_extra={"consignment_platforms": ["测试平台"]})
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
     _, refund_flow = post_event(seeded_db, order.id, event_type="CANCEL",
                                 amount="600" if case == "unconfirmed_partial" else "1600",
@@ -825,7 +825,7 @@ def test_cancelled_consignment_offsale_rejects_inconsistent_sale_history(seeded_
     elif case == "missing_refund_flow":
         seeded_db.delete(refund_flow)
     elif case == "new_unrefunded_sale":
-        post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="200",
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="200",
                    occurred_on=date(2026, 11, 3), actor="pytest")
     account = seeded_db.get(Account, order.account_id)
     order.status = "CANCELLED"
@@ -863,9 +863,9 @@ def test_cancelled_consignment_offsale_accepts_valid_returned_sale_history(
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"cancelled-valid-sale-{refund}"})
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
-    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="100",
                   collected_on=date(2026, 11, 1), actor="pytest")
     create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=date(2026, 11, 1),
                     actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
@@ -1018,7 +1018,7 @@ def test_other_platform_unlisting_does_not_hide_remaining_platform(seeded_db):
 def test_recovery_offsale_rolls_back_unlisting_when_refund_invalid(seeded_db):
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "atomic-recovery", "game_type": "王者荣耀"})
-    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
     seeded_db.commit()
@@ -1036,7 +1036,7 @@ def test_recovery_offsale_rolls_back_unlisting_when_refund_invalid(seeded_db):
 def test_recovery_offsale_unlists_and_reverses_buy(seeded_db):
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "atomic-recovery-success", "game_type": "王者荣耀"})
-    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
     payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
@@ -1054,7 +1054,7 @@ def test_recovery_cancellation_with_partial_refund_exits_inventory(seeded_db):
     from app.business.orders.router_outputs.list_payload import order_list_payload
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "partial-cancel", "game_type": "王者荣耀"})
-    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     seeded_db.add_all([
         Cashflow(flow_no="CF-CANCEL-OTHER-IN", pool_id=buy.pool_id, occurred_on=date(2026, 11, 1), direction="IN", category="OTHER", amount=40, order_id=order.id, created_by="pytest", updated_by="pytest"),
         Cashflow(flow_no="CF-CANCEL-OTHER-OUT", pool_id=buy.pool_id, occurred_on=date(2026, 11, 1), direction="OUT", category="OTHER", amount=10, order_id=order.id, created_by="pytest", updated_by="pytest"),
@@ -1080,7 +1080,7 @@ def test_unsold_cancellation_without_refund_keeps_existing_finance(seeded_db, ha
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": f"zero-cancel-{has_buy}", "game_type": "王者荣耀"})
     if has_buy:
-        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     payload = InventoryOffsaleIn(reason="取消交易", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="0")
     assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()

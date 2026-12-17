@@ -55,12 +55,12 @@ class TestMarkOverdue:
         inst_overdue.mark_overdue(seeded_db, as_of=today)
         assert contract.status == InstallmentStatus.OVERDUE.value
         _, schedule = inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=today, period_no=1, actor="pytest",
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=today, period_no=1, actor="pytest",
         )
         assert schedule.status == ScheduleStatus.OVERDUE.value
         assert contract.status == InstallmentStatus.OVERDUE.value
         _, schedule = inst_pay(
-            seeded_db, contract.id, amount=Decimal("200"), paid_on=today, period_no=1, actor="pytest",
+            seeded_db, contract.id, pool_id=1, amount=Decimal("200"), paid_on=today, period_no=1, actor="pytest",
         )
         assert schedule.status == ScheduleStatus.PAID.value
         assert contract.status == InstallmentStatus.ACTIVE.value
@@ -168,7 +168,7 @@ class TestMarkOverdue:
         )
         # 收过首付 → 合约 ACTIVE（区别于 PENDING 分支）
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         marked = inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
@@ -206,14 +206,14 @@ class TestMarkOverdue:
         inst_pay(
             seeded_db,
             contract.id,
-            amount=Decimal("100"),
+            pool_id=1, amount=Decimal("100"),
             paid_on=TODAY,
             period_no=0,
             actor="pytest",
         )
 
         settled = inst_settlement.settle_early(
-            seeded_db, contract.id, paid_on=TODAY, actor="pytest"
+            seeded_db, contract.id, pool_id=1, paid_on=TODAY, actor="pytest"
         )
 
         assert settled.status == InstallmentStatus.SETTLED.value
@@ -240,7 +240,7 @@ class TestMarkOverdue:
             first_due_on=PAST,
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
@@ -250,7 +250,7 @@ class TestMarkOverdue:
 
         with pytest.raises(Conflict, match="不可提前结清"):
             inst_settlement.settle_early(
-                seeded_db, contract.id, paid_on=TODAY, actor="pytest"
+                seeded_db, contract.id, pool_id=1, paid_on=TODAY, actor="pytest"
             )
 
     def test_default_requires_overdue_and_keeps_unpaid_schedules(self, seeded_db):
@@ -266,7 +266,7 @@ class TestMarkOverdue:
         inst_pay(
             seeded_db,
             contract.id,
-            amount=Decimal("100"),
+            pool_id=1, amount=Decimal("100"),
             paid_on=TODAY,
             period_no=0,
             actor="pytest",
@@ -321,7 +321,7 @@ class TestMarkOverdue:
         paid, _schedule = inst_pay(
             seeded_db,
             contract.id,
-            amount=Decimal("300"),
+            pool_id=1, amount=Decimal("300"),
             paid_on=TODAY,
             period_no=1,
             actor="collector",
@@ -365,7 +365,7 @@ class TestMarkOverdue:
         assert total_receivable(contract) == Decimal("100.00")
         with pytest.raises(Validation, match="超过剩余应收"):
             inst_pay(
-                seeded_db, contract.id, amount=Decimal("301"), paid_on=TODAY,
+                seeded_db, contract.id, pool_id=1, amount=Decimal("301"), paid_on=TODAY,
                 period_no=1, actor="pytest",
             )
 
@@ -373,7 +373,7 @@ class TestMarkOverdue:
         order = _order(seeded_db)
         contract = _contract(seeded_db, order.id, periods=1, per_period="300")
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         with pytest.raises(Validation, match="已收期"):

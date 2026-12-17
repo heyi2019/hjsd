@@ -1,4 +1,4 @@
-"""业务类型主数据服务（资金账户由 pools.get_default_pool 统一解析）。"""
+"""业务类型主数据服务。"""
 from __future__ import annotations
 from typing import cast
 from sqlalchemy import func, select

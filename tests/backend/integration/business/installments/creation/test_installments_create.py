@@ -60,7 +60,7 @@ class TestCreateInstallmentValidation:
         inst_pay(
             seeded_db,
             contract.id,
-            amount=Decimal("100"),
+            pool_id=1, amount=Decimal("100"),
             paid_on=TODAY,
             period_no=1,
             actor="pytest",

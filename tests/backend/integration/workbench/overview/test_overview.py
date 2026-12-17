@@ -166,7 +166,7 @@ def test_inventory_cost_alert_only_above_limit(seeded_db, seeded_client, headers
 
     order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", owner_id=1,
                          account_snapshot={"game_account": "inventory-cost-alert"})
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("500"), occurred_on=date.today(), actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"), occurred_on=date.today(), actor="pytest")
     setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
     if setting is None:
         setting = OptionSet(code=REMINDER_CODE, label="业务提醒", group="BUSINESS", editable=False)

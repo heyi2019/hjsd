@@ -95,15 +95,15 @@ class TestDistributionInstallmentSale:
         assert total_receivable(contract) == Decimal("1200.00")
 
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("200"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("200"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
             period_no=1, actor="pytest",
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
             period_no=2, actor="pytest",
         )
         seeded_db.commit()
@@ -174,7 +174,7 @@ class TestDistributionInstallmentSale:
         seeded_db.commit()
         with pytest.raises(Exception) as exc:
             inst_pay(
-                seeded_db, contract.id, amount=Decimal("600"), paid_on=TODAY,
+                seeded_db, contract.id, pool_id=1, amount=Decimal("600"), paid_on=TODAY,
                 period_no=1, actor="pytest",
             )
         assert exc.value.code == ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE
@@ -188,7 +188,7 @@ class TestHsStockSale:
         )
         seeded_db.commit()
         post_event(
-            seeded_db, order.id, event_type="BUY", amount=Decimal("800"),
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("800"),
             occurred_on=TODAY, actor="pytest",
         )
         seeded_db.commit()
@@ -221,11 +221,11 @@ class TestHsStockSale:
         assert str(buys[0].amount) == "800.00"
 
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
             period_no=1, actor="pytest",
         )
         seeded_db.commit()
@@ -234,7 +234,7 @@ class TestHsStockSale:
         assert contract.paid_amount == Decimal("600.00")
 
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
             period_no=2, actor="pytest",
         )
         seeded_db.commit()
@@ -283,7 +283,7 @@ class TestHsStockSale:
         )
         seeded_db.commit()
         post_event(
-            seeded_db, order.id, event_type="BUY", amount=Decimal("500"),
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
             occurred_on=TODAY, actor="pytest",
         )
         seeded_db.commit()
@@ -360,7 +360,7 @@ class TestRebate:
         with pytest.raises(Exception) as exc:
             create_rebate(
                 seeded_db,
-                source_order_id=order.id,
+                pool_id=1, source_order_id=order.id,
                 amount=Decimal("100"),
                 collected_on=TODAY,
                 actor="pytest",
@@ -389,7 +389,7 @@ class TestBusinessFinanceIntegrationApi:
         order = order_response.json()
         seeded_client.post(
             f"/api/orders/{order['id']}/events",
-            json={"event_type": "BUY", "amount": "800.00", "occurred_on": TODAY.isoformat()},
+            json={"pool_id": 1, "event_type": "BUY", "amount": "800.00", "occurred_on": TODAY.isoformat()},
             headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         # STOCK_SALE 合约必须走「分期售出」入口，普通 /api/installments 只收历史类型。

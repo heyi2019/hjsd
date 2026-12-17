@@ -35,31 +35,12 @@ def reorder_pools(session: Session, ids: list[int], expected_ids: list[int], *, 
     return ordered
 
 
-def _resolve_default_pool(active: list[Pool]) -> Pool | None:
-    marked = [pool for pool in active if pool.is_default]
-    if len(marked) == 1:
-        return marked[0]
-    return active[0] if len(active) == 1 else None
-
-
-def get_default_pool(session: Session) -> Pool | None:
-    """落账默认池：优先 `is_default` 且活动；否则回退到唯一活动池。"""
-    active = list(session.scalars(select(Pool).where(Pool.status == PoolStatus.ACTIVE.value)))
-    return _resolve_default_pool(active)
-
-
-def require_default_pool(session: Session) -> Pool:
-    """未显式指定 pool_id 时的落账池（2026-11-17 删除业务↔池路由后）。"""
-    active = list(session.scalars(select(Pool).where(Pool.status == PoolStatus.ACTIVE.value)))
-    pool = _resolve_default_pool(active)
-    if pool is None:
-        marked = [item.id for item in active if item.is_default]
-        raise Validation(
-            "未配置唯一的默认资金账户（is_default 或唯一活动池）",
-            code=ErrorCode.POOL_ROUTE_MISSING,
-            details={"active_pool_ids": [item.id for item in active], "default_pool_ids": marked},
-        )
-    return pool
+def require_pool_id(pool_id: int | None) -> int:
+    """默认标记仅用于表单预选，业务写入必须提供有效账户编号。"""
+    if pool_id is None:
+        raise Validation("请选择资金账户", details={"field": "pool_id"})
+    _validate_pool_id(pool_id)
+    return pool_id
 
 
 def _switch_default_pool(session: Session, pool: Pool) -> None:

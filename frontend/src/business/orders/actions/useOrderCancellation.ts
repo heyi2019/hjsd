@@ -105,7 +105,7 @@ export function useOrderCancellation(params: {
           offset_event_id: first?.event.id,
           [nextScope === "INVREFUND" ? "refund_amount" : "cancel_amount"]: first?.remaining,
           amount: first?.remaining ?? "0.00",
-          pool_id: first?.event.pool_id ?? (first ? poolList[0]?.id : undefined),
+          pool_id: first?.event.pool_id ?? undefined,
           operator_user_ids: defaultEmployee ? [defaultEmployee.id] : undefined,
         });
         setCancelScope(nextScope);

@@ -44,7 +44,7 @@ def _order_with_buy(seeded_db) -> int:
 def test_rebate_amount_is_explicit(seeded_db):
     record = create_rebate(
         seeded_db,
-        source_order_id=_order_with_buy(seeded_db),
+        pool_id=1, source_order_id=_order_with_buy(seeded_db),
         rebate_type="BUY",
         amount=Decimal("1000"),
         collected_on=D,

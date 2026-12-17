@@ -4,8 +4,8 @@
 -------------------------------
 TH（提号）/ DG（代挂）订单同属分销 business_mode，但其资金结算口径与自营 HS 不同：
 - 核算属性区分回收(SELF_*)与提号/代挂(TH_*/DG_*)；
-- BUY/SELL 落入同一默认业务池，同一池余额 = 收入 − 支出；
-- DG 不允许 BUY（仅全款）；未显式选择资金账户时，SELL 使用唯一默认账户。
+- BUY/SELL 落入同一指定账户，同一池余额 = 收入 − 支出；
+- DG 不允许 BUY（仅全款）；SELL 明确指定资金账户。
 
 本文件只验证**跨模块资金结算一致性**，不重复单模块规则断言。
 测试分类：服务级集成（seeded_db 校验 DB 状态）。
@@ -45,11 +45,11 @@ def test_flow_c_th_distribution_fund_settlement(seeded_db):
     )
 
     _buy_evt, buy_flow = events.post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("800"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("800"),
         occurred_on=TODAY, actor="pytest",
     )
     _sell_evt, sell_flow = events.post_event(
-        seeded_db, order.id, event_type="SELL", amount=Decimal("2000"),
+        seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("2000"),
         occurred_on=TODAY, actor="pytest",
     )
 
@@ -59,7 +59,7 @@ def test_flow_c_th_distribution_fund_settlement(seeded_db):
     assert buy_flow.direction == Direction.OUT.value
     assert sell_flow.direction == Direction.IN.value
 
-    # BUY 与 SELL 落入同一默认资金账户。
+    # BUY 与 SELL 落入同一指定资金账户。
     assert buy_flow.pool_id == sell_flow.pool_id
 
     rows = seeded_db.scalars(
@@ -95,7 +95,7 @@ def test_zero_principal_rejects_buy_with_or_without_selected_pool(seeded_db, exp
 
 
 def test_flow_c_dg_consignment_sell_and_buy_rejected(seeded_db):
-    """BIZ-FLOW-DIST-002：DG 代挂拒绝 BUY，售出默认进入唯一默认账户。"""
+    """BIZ-FLOW-DIST-002：DG 代挂拒绝 BUY，售出收入进入指定账户。"""
     dg = create_order(
         seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "flow-c-dg-001", "game_type": "王者荣耀"},
@@ -116,9 +116,9 @@ def test_flow_c_dg_consignment_sell_and_buy_rejected(seeded_db):
             occurred_on=TODAY, actor="pytest", pool_id=pool.id,
         )
 
-    # DG SELL 的核算属性为 DG_REVENUE，不指定账户时使用默认账户。
+    # DG SELL 的核算属性为 DG_REVENUE，本次指定账户收款。
     _sell_evt, sell_flow = events.post_event(
-        seeded_db, dg.id, event_type="SELL", amount=Decimal("900"),
+        seeded_db, dg.id, pool_id=1, event_type="SELL", amount=Decimal("900"),
         occurred_on=TODAY, actor="pytest",
     )
     assert sell_flow.accounting_attribute == AccountingAttribute.DG_REVENUE.value

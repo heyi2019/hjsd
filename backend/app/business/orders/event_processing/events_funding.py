@@ -18,7 +18,7 @@ from app.domain.enums import CashflowSourceType, Direction, EventType, Portion
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.order_types import get_order_type_by_code
-from app.settings.field_definitions.pools import assert_pool_usable, require_default_pool
+from app.settings.field_definitions.pools import assert_pool_usable, require_pool_id
 from app.shared.numbering import allocate_flow_no
 
 
@@ -100,7 +100,7 @@ def resolve_event_funding(
         if money == 0:
             return EventFunding(amount=money, cancel_fully_consumed=fully_refunded)
         direction = cancellation_direction_for_offset_type(offset.event_type)
-        pool_id = pool_id or offset.pool_id
+        pool_id = offset.pool_id
     else:
         direction = Direction.OUT.value if event_type == EventType.BUY.value else Direction.IN.value
 
@@ -113,7 +113,7 @@ def resolve_event_funding(
                 details={"order_type": order.order_type, "portion": portion},
             )
     accounting_attribute = accounting_attribute_for_order_event(order.order_type, event_type)
-    resolved_pool_id = pool_id or require_default_pool(session).id
+    resolved_pool_id = require_pool_id(pool_id)
     if user is not None and not user.can_see_pool(resolved_pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": resolved_pool_id})
     assert_pool_usable(session, resolved_pool_id)

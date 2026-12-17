@@ -45,7 +45,7 @@ def _account_with_order(seeded_db, name: str = "delete-target") -> tuple[int, in
         seeded_db, order_type="HS", trade_date=D, actor="pytest", account_id=account.id
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
         occurred_on=D, actor="pytest",
     )
     seeded_db.commit()
@@ -63,7 +63,7 @@ def test_delete_inventory_preserves_order_events_cashflows_and_rebate(seeded_cli
     account_id, order_id = _account_with_order(seeded_db)
     stock_no = seeded_db.get(Account, account_id).stock_no
     rebate = create_rebate(
-        seeded_db, source_order_id=order_id, amount=Decimal("5"),
+        seeded_db, pool_id=1, source_order_id=order_id, amount=Decimal("5"),
         collected_on=D, actor="pytest", rebate_type="BUY",
     )
     rebate_id = rebate.id

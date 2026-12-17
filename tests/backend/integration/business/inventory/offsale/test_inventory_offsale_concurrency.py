@@ -44,7 +44,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                     actor="pytest", account_snapshot={"game_account": f"concurrent-{order_type}", "game_type": "王者荣耀"})
                 buy = None
                 if order_type == "HS":
-                    buy, _ = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+                    buy, _ = post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
                 register_consignment(session, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                     form_extra={"consignment_platforms": ["测试平台"]})
                 payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
@@ -80,7 +80,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                     actor="pytest", account_snapshot={"game_account": f"listing-race-{order_type}", "game_type": "王者荣耀"})
                 buy = None
                 if order_type == "HS":
-                    buy, _ = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+                    buy, _ = post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
                 payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
                     unlisted_at="2026-11-02T12:00", amount="100" if buy else None,
                     pool_id=buy.pool_id if buy else None, offset_event_id=buy.id if buy else None)
@@ -121,7 +121,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                     actor="pytest", account_snapshot={"game_account": f"listing-first-{order_type}", "game_type": "王者荣耀"})
                 buy = None
                 if order_type == "HS":
-                    buy, _ = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+                    buy, _ = post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
                 payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
                     unlisted_at="2026-11-02T12:00", amount="100" if buy else None,
                     pool_id=buy.pool_id if buy else None, offset_event_id=buy.id if buy else None)
@@ -285,7 +285,7 @@ def test_ten_rebate_retries_with_same_key_create_one_record(v1_engine):
         barrier = Barrier(10, timeout=30)
         def worker(_):
             with factory() as session:
-                payload = RebateCreate(source_order_id=order_id, rebate_type="SELL", amount="30", collected_on=date(2026, 11, 1))
+                payload = RebateCreate(pool_id=1, source_order_id=order_id, rebate_type="SELL", amount="30", collected_on=date(2026, 11, 1))
                 barrier.wait()
                 result = create_rebate(payload, "same-rebate-request", session, DEV_USERS["admin"])
                 session.commit()
@@ -324,7 +324,7 @@ def test_ten_users_sell_one_stock_only_once(v1_engine):
         barrier = Barrier(10, timeout=30)
         def worker(index):
             with factory() as session:
-                payload = StockSaleIn(amount="100", occurred_on=date(2026, 11, 1))
+                payload = StockSaleIn(pool_id=1, amount="100", occurred_on=date(2026, 11, 1))
                 barrier.wait()
                 try:
                     stock_sale(order_id, payload, session, DEV_USERS["admin"], idempotency_key=f"sale-request-{index}")
@@ -371,7 +371,7 @@ def test_sale_and_cancel_compete_on_same_order(v1_engine):
                 barrier.wait()
                 try:
                     if action == "sale":
-                        stock_sale(order_id, StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
+                        stock_sale(order_id, StockSaleIn(pool_id=1, amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
                     else:
                         cancel_order(session, order_id, actor="pytest", reason="取消")
                     session.commit()
@@ -411,7 +411,7 @@ def test_ten_users_edit_same_record_without_overwrite(v1_engine, kind):
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "record-edit-race", "game_type": "王者荣耀"})
-            event, flow = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest", note="原备注")
+            event, flow = post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest", note="原备注")
             order_id, event_id, flow_no = order.id, event.id, flow.flow_no
             session.commit()
         barrier = Barrier(10, timeout=30)
@@ -466,7 +466,7 @@ def test_ten_installment_sale_retries_create_one_contract(v1_engine):
             session.add(User(id=1, username="admin", display_name="管理员", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
             session.flush()
             order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "installment-race", "game_type": "王者荣耀"})
-            post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+            post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
             order_id = order.id
             pool_id = session.scalar(select(Pool.id).where(Pool.status == "ACTIVE").limit(1))
             session.commit()
@@ -515,7 +515,7 @@ def test_sale_and_inventory_offsale_compete_on_same_order(v1_engine):
                 barrier.wait()
                 try:
                     if action == "sale":
-                        stock_sale(order_id, StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
+                        stock_sale(order_id, StockSaleIn(pool_id=1, amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
                     else:
                         inventory_offsale(order_id, InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 1), unlisted_at=datetime(2026, 11, 1, 12)), session, DEV_USERS["admin"], idempotency_key=uuid4().hex)
                     session.commit()

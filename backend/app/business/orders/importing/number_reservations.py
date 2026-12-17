@@ -49,10 +49,10 @@ def reserve_stock_numbers(session: Session, numbers: list[str]) -> None:
     session.flush()
 
 
-def preview_token(tables: dict[str, ImportTable], sections: set[str], existing: str) -> str:
+def preview_token(tables: dict[str, ImportTable], sections: set[str], existing: str, pool_id: int | None = None) -> str:
     """逐行核对实际导入内容和预排编号，忽略工作簿格式与保存时间。"""
     digest = sha256()
-    digest.update(dumps([existing, sorted(sections)]).encode())
+    digest.update(dumps([existing, sorted(sections), pool_id]).encode())
     for key in ["main", *sorted(sections)]:
         table = tables.get(key)
         if table is None:
@@ -64,7 +64,7 @@ def preview_token(tables: dict[str, ImportTable], sections: set[str], existing: 
 
 
 def prepare_template_numbers(
-    session: Session, tables: dict[str, ImportTable], sections: set[str], *, existing: str,
+    session: Session, tables: dict[str, ImportTable], sections: set[str], *, existing: str, pool_id: int | None = None,
 ) -> tuple[dict[str, ImportTable], str | None]:
     """按主表物理行建立关联。预检只读取序列，确认时再由导入事务锁定编号。"""
     main = tables["main"]
@@ -123,4 +123,4 @@ def prepare_template_numbers(
                 raise Validation("主表行号未对应到订单", details={"sheet": row.sheet, "row": row.row, "field": "主表行号"})
             details.append(ImportRow(row.sheet, row.row, (*row.values[:col], linked, *row.values[col + 1:])))
         prepared[section] = ImportTable((*table.headers[:col], "订单号", *table.headers[col + 1:]), tuple(details))
-    return prepared, preview_token(prepared, sections, existing)
+    return prepared, preview_token(prepared, sections, existing, pool_id)

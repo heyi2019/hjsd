@@ -59,7 +59,7 @@ class TestA01HsStock:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="SELL",
+                pool_id=1, event_type="SELL",
                 amount=Decimal("100"),
                 occurred_on=TODAY,
                 actor="pytest",
@@ -86,11 +86,11 @@ class TestA01HsStock:
         assert order.status == OrderStatus.ACTIVE.value  # 创建即 ACTIVE（草稿态已移除）
 
         post_event(
-            seeded_db, order.id, event_type="BUY", amount=Decimal("1000"),
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("1000"),
             occurred_on=TODAY, actor="pytest",
         )
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("1400"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("1400"),
             occurred_on=TODAY, actor="pytest", portion="PROFIT",
         )
         seeded_db.commit()
@@ -100,7 +100,7 @@ class TestA01HsStock:
         assert account.cost_amount == Decimal("1000.00")
         assert account.status == AccountStatus.SOLD.value
 
-        # 现金流：BUY 出、SELL 入，删除路由后统一落默认池（pool_01，is_default）
+        # 现金流：BUY 出、SELL 入，两笔均明确选择 pool_01
         invest = _pool(seeded_db, "pool_01")
         flows = _flows(seeded_db, invest.id)
         assert [str(flow.amount) for flow in flows] == ["1000.00", "1400.00"]
@@ -143,7 +143,7 @@ class TestA01HsStock:
         assert seeded_db.get(Order, order.id).status == OrderStatus.COMPLETED.value
         with pytest.raises(Exception) as exc:
             post_event(
-                seeded_db, order.id, event_type="SELL", amount=Decimal("100"),
+                seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
                 occurred_on=TODAY, actor="pytest",
             )
         assert exc.value.code == ErrorCode.ORDER_STATUS_CONFLICT
@@ -161,7 +161,7 @@ class TestA02ThStock:
         post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount=Decimal("1000"),
             occurred_on=TODAY,
             actor="pytest",
@@ -189,17 +189,16 @@ class TestA03DgZeroCapital:
         assert definition is not None and definition.is_zero_principal is True
         with pytest.raises(Validation, match="不允许 BUY 事件"):
             post_event(
-                seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+                seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
                 occurred_on=TODAY, actor="pytest", portion="PRINCIPAL",
             )
 
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("200"),
+            seeded_db, order.id, pool_id=2, event_type="SELL", amount=Decimal("200"),
             occurred_on=TODAY, actor="pytest", portion="GROSS",
         )
         seeded_db.commit()
-        # 删除路由后 DG 服务收入落默认池（不再分利润池）
-        default_pool = _pool(seeded_db, "pool_01")
-        flows = _flows(seeded_db, default_pool.id)
+        assert not _flows(seeded_db, _pool(seeded_db, "pool_01").id)
+        flows = _flows(seeded_db, _pool(seeded_db, "pool_02").id)
         assert len(flows) == 1
         assert str(flows[0].amount) == "200.00"

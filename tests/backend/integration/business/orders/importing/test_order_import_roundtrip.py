@@ -275,7 +275,7 @@ def test_profit_rule_only_appears_in_full_order_exports(seeded_client, seeded_db
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "分润规则导出", "game_type": "手游"})
-    post_event(seeded_db, order.id, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
     response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers,
                                  params={"keyword": order.order_no, "mode": mode})
     assert response.status_code == 200, response.text
@@ -300,7 +300,7 @@ def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_c
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "规则回流", "game_type": "手游"})
-    post_event(seeded_db, order.id, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
     exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
     assert exported.status_code == 200, exported.text
     content = _without_business_operator_from_export(exported.content, extension)
@@ -588,7 +588,7 @@ def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded
     from app.shared.orders.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+    create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                   collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
     seeded_db.commit()
     response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
@@ -633,7 +633,7 @@ def test_readable_order_export_classifies_rebate_as_finance(seeded_client, seede
     from app.finance.rebate.rebate_create import create_rebate
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12.50",
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="12.50",
                   collected_on=date(2026, 10, 18), actor="pytest")
     seeded_db.commit()
     for mode in ("readable", "full"):
@@ -661,7 +661,7 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
     from app.finance.rebate.rebate_create import create_rebate
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+    create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                   collected_on=date(2026, 10, 18), actor="pytest", note="SELF")
     seeded_db.commit()
     response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
@@ -707,7 +707,7 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "cancel-source"})
-    sale, _ = post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
+    sale, _ = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
                          occurred_on=date(2026, 10, 18), actor="pytest")
     post_event(seeded_db, original.id, event_type="CANCEL", amount="50", offset_event_id=sale.id,
                occurred_on=date(2026, 10, 19), actor="pytest", reason="售出取消")
@@ -757,7 +757,7 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "zero-refund-source"})
-    sale, _ = post_event(seeded_db, original.id, event_type="SELL", amount="200",
+    sale, _ = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", amount="200",
                          occurred_on=date(2026, 10, 18), actor="pytest")
     seeded_db.commit()
     cancelled = seeded_client.post(f"/api/orders/{original.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
@@ -830,7 +830,7 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     assert order.status == "ACTIVE"
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
     assert len(flows) == (1 if refund == "0" else 2)
-    post_event(seeded_db, original.id, event_type="SELL", amount="300", occurred_on=date(2026, 10, 20),
+    post_event(seeded_db, original.id, pool_id=1, event_type="SELL", amount="300", occurred_on=date(2026, 10, 20),
                actor="pytest")
     assert order_cashflow_profit(seeded_db, original.id) == Decimal("500") - Decimal(refund)
 
@@ -844,7 +844,7 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "delivery-source"})
-    post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
+    post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
                occurred_on=date(2026, 10, 18), actor="pytest")
     post_event(seeded_db, original.id, event_type="DELIVER", delivery_direction="SELL", note="交接完成",
                bound_phone="13900000001", bound_phone_owner="张三", occurred_on=date(2026, 10, 19), actor="pytest")
@@ -889,7 +889,7 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     from app.finance.rebate.rebates import update_rebate
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                            collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
     update_rebate(seeded_db, rebate.id, collected_at=datetime(2026, 10, 18, 14, 32), actor="pytest")
     from app.domain.trade_models.order import OrderEvent
@@ -950,7 +950,7 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     from app.finance.rebate.rebate_create import create_rebate
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                            collected_on=date(2026, 10, 18), actor="pytest")
     from integration.shared.historical_reversal import historical_reversal
     from app.domain.trade_models.order import OrderEvent
@@ -1102,7 +1102,7 @@ def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_
     from app.finance.rebate.rebate_create import create_rebate
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12.50", collected_on=date(2026, 10, 18), actor="pytest")
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="12.50", collected_on=date(2026, 10, 18), actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
     event.posted_at = datetime(2026, 10, 18, 14, 32)

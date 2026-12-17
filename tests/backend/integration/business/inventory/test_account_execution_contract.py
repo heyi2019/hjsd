@@ -44,7 +44,7 @@ def _buy(seeded_db, account, amount="500"):
         account_id=account.id,
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal(amount),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal(amount),
         occurred_on=TODAY, actor="pytest",
     )
     return order
@@ -131,7 +131,7 @@ class TestAccountsApi:
         event, _ = post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount=Decimal("300"),
             occurred_on=TODAY,
             actor="pytest",
@@ -215,7 +215,7 @@ class TestAccountsApi:
         order = _buy(seeded_db, account, amount="300")
         rebate = create_rebate(
             seeded_db,
-            source_order_id=order.id,
+            pool_id=1, source_order_id=order.id,
             amount=Decimal("300"),
             collected_on=TODAY,
             rebate_type="BUY",

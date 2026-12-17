@@ -58,8 +58,12 @@ class TestPayGuards:
     def test_payment_and_early_settlement_record_distinct_audit_actions(self, seeded_db):
         order = _order(seeded_db)
         contract = _contract(seeded_db, order.id, down_payment="100", periods=1, per_period="300")
-        inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="cashier")
-        settle_early(seeded_db, contract.id, paid_on=TODAY, actor="cashier")
+        inst_pay(seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="cashier")
+        with pytest.raises(Validation, match="请选择资金账户"):
+            inst_pay(seeded_db, contract.id, amount=Decimal("300"), paid_on=TODAY, period_no=1, actor="cashier")
+        with pytest.raises(Validation, match="请选择资金账户"):
+            settle_early(seeded_db, contract.id, paid_on=TODAY, actor="cashier")
+        settle_early(seeded_db, contract.id, pool_id=2, paid_on=TODAY, actor="cashier")
         actions = list(seeded_db.scalars(select(AuditLog.action).where(
             AuditLog.entity_type == "installment", AuditLog.entity_id == contract.inst_no,
             AuditLog.actor == "cashier",
@@ -102,7 +106,7 @@ class TestPayGuards:
         inst_pay(
             seeded_db,
             contract.id,
-            amount=Decimal("100"),
+            pool_id=1, amount=Decimal("100"),
             paid_on=TODAY,
             period_no=0,
             actor="cashier",
@@ -147,7 +151,7 @@ class TestPayGuards:
             inst_pay(
                 seeded_db,
                 contract.id,
-                amount=Decimal("0"),
+                pool_id=1, amount=Decimal("0"),
                 paid_on=TODAY,
                 actor="pytest",
             )
@@ -158,11 +162,11 @@ class TestPayGuards:
             seeded_db, order.id, down_payment="100", periods=1, per_period="500"
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
             period_no=1, actor="pytest",
         )
         return order, contract
@@ -175,7 +179,7 @@ class TestPayGuards:
         )
         with pytest.raises(Conflict) as exc:
             inst_pay(
-                seeded_db, contract.id, amount=Decimal("1"), paid_on=TODAY,
+                seeded_db, contract.id, pool_id=1, amount=Decimal("1"), paid_on=TODAY,
                 actor="pytest",
             )
         assert "不可收款" in str(exc.value)
@@ -185,7 +189,7 @@ class TestPayGuards:
         contract = _contract(seeded_db, order.id, periods=1)
         with pytest.raises(NotFound) as exc:
             inst_pay(
-                seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+                seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
                 period_no=99, actor="pytest",
             )
         assert "期次" in str(exc.value)
@@ -197,13 +201,13 @@ class TestPayGuards:
         )
         # 未指定期次：按到期日顺序取第一笔未收满 → 期次 0（首付）
         _, first = inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             actor="pytest",
         )
         assert first.period_no == 0
         # 期次 0 收满后自动落到期次 1
         _, second = inst_pay(
-            seeded_db, contract.id, amount=Decimal("50"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY,
             actor="pytest",
         )
         assert second.period_no == 1
@@ -216,7 +220,7 @@ class TestPayGuards:
             seeded_db, contract.id, period_no=1, new_due_on=date(2027, 1, 1),
             reason="客户申请", actor="pytest",
         )
-        _, schedule = inst_pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=TODAY, actor="pytest")
+        _, schedule = inst_pay(seeded_db, contract.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY, actor="pytest")
         assert schedule.period_no == 2
         assert schedule.received_amount == Decimal("50.00")
 
@@ -236,11 +240,11 @@ class TestDeliverGuards:
             seeded_db, order.id, down_payment="100", periods=1, per_period="500"
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
             period_no=1, actor="pytest",
         )
         return contract

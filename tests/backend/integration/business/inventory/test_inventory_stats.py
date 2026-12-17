@@ -16,7 +16,7 @@ def _account(seeded_db, game_account: str, *, cost: str = "0", entry_days_ago: i
                              business_mode="SELF", inventory_type="RECOVERY")
     order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", account_id=account.id)
     if Decimal(cost):
-        post_event(seeded_db, order.id, event_type="BUY", amount=cost, occurred_on=date.today(), actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=cost, occurred_on=date.today(), actor="pytest")
     if entry_days_ago is not None:
         account.inventory_entry_at = datetime.combine(date.today() - timedelta(days=entry_days_ago), time.min)
     seeded_db.flush()
@@ -26,7 +26,7 @@ def _account(seeded_db, game_account: str, *, cost: str = "0", entry_days_ago: i
 def test_ledger_stats_cover_all_filtered_rows_not_only_page(seeded_db):
     _account(seeded_db, "stats-decimal-1", cost="0.10")
     order = _account(seeded_db, "stats-decimal-2", cost="0.20")
-    create_rebate(seeded_db, source_order_id=order.id, amount="0.45", collected_on=date.today(),
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, amount="0.45", collected_on=date.today(),
                   rebate_type="BUY", actor="pytest")
     _account(seeded_db, "stats-decimal-3", cost="0.00")
     _account(seeded_db, "other-account", cost="900.00")
@@ -42,7 +42,7 @@ def test_ledger_stats_cover_all_filtered_rows_not_only_page(seeded_db):
 def test_filter_nonzero_transit_cost_preserves_keyword_and_age(seeded_db):
     positive = _account(seeded_db, "filter-cost-positive", cost="100", entry_days_ago=10)
     negative = _account(seeded_db, "filter-cost-negative", cost="10", entry_days_ago=10)
-    create_rebate(seeded_db, source_order_id=negative.id, amount="20", collected_on=date.today(), rebate_type="BUY", actor="pytest")
+    create_rebate(seeded_db, pool_id=1, source_order_id=negative.id, amount="20", collected_on=date.today(), rebate_type="BUY", actor="pytest")
     _account(seeded_db, "filter-cost-zero", entry_days_ago=10)
     _account(seeded_db, "filter-cost-recent", cost="20", entry_days_ago=2)
     _account(seeded_db, "other-cost", cost="30", entry_days_ago=10)

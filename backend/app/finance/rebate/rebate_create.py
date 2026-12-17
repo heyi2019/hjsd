@@ -13,7 +13,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, CashflowSourceType, Direction, OrderStatus, RebateType
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.cashflow.writes.create import create_cashflow
-from app.settings.field_definitions.pools import assert_pool_usable, require_default_pool
+from app.settings.field_definitions.pools import assert_pool_usable, require_pool_id
 from app.shared.audit import record_audit
 from app.shared.business_numbering import rebate_no as order_rebate_no
 from app.shared.forms.form_field_rules import validate_form_extra
@@ -76,11 +76,11 @@ def create_rebate(
     rebate_no = order_rebate_no(session, order_no=order.order_no, order_id=order.id)
     if pool_id is not None and user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
-    pool = require_default_pool(session) if pool_id is None else assert_pool_usable(session, pool_id)
+    pool = assert_pool_usable(session, require_pool_id(pool_id))
     amount = positive_amount(amount, field="amount")
     operator_ids = validate_optional_operator_ids(session, operator_user_ids)
     field_context = {
-        "source_order_id": source_order_id, "rebate_type": rebate_type, "amount": amount,
+        "source_order_id": source_order_id, "rebate_type": rebate_type, "amount": amount, "pool_id": pool.id,
         "collected_on": collected_on, "channel": channel, "note": note, "operator_user_ids": operator_ids,
     }
     checked_extra = validate_form_extra(session, order_type_code="INVREBATE", values=form_extra, context=field_context)
@@ -148,6 +148,7 @@ def create_rebate(
             "amount": str(amount),
             "event_no": event.event_no,
             "flow_no": flow.flow_no,
+            "pool_id": pool.id,
         },
     )
     return record

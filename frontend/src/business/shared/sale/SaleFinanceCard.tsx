@@ -42,7 +42,7 @@ export function SaleFinanceCard({
         )}
         {paymentMethod === "FULL" ? (
           <>
-            <CfgItem name="pool_id" label="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
+            <CfgItem name="pool_id" label="资金账户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择资金账户" }]}>
               <Select placeholder="资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
             </CfgItem>
             <CfgItem name="cashflow_note" label="资金明细备注">

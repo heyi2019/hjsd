@@ -453,7 +453,7 @@ class TestGetAndListOrders:
         from app.settings.auth.session import get_current_user
 
         order = _order(seeded_db, owner_id=2)
-        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
         seeded_db.commit()
         endpoint = f"/api/orders/{order.id}/ledger-row"
         headers = {"X-Dev-User": "admin"}
@@ -555,7 +555,7 @@ class TestGetAndListOrders:
         seeded_db.flush()
         order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", owner_id=2,
                              account_snapshot={"game_account": "rebate-scope"})
-        rebate = create_rebate(seeded_db, source_order_id=order.id, amount="12", collected_on=D,
+        rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, amount="12", collected_on=D,
                                actor="pytest", rebate_type="SELL")
         seeded_db.commit()
         visible = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({default.id}))
@@ -593,9 +593,9 @@ class TestGetAndListOrders:
 
         order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
                              account_snapshot={"game_account": "rebate-summary"})
-        create_rebate(seeded_db, source_order_id=order.id, amount="12", collected_on=D,
+        create_rebate(seeded_db, pool_id=1, source_order_id=order.id, amount="12", collected_on=D,
                       actor="pytest", rebate_type="SELL")
-        mistaken = create_rebate(seeded_db, source_order_id=order.id, amount="7", collected_on=D,
+        mistaken = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, amount="7", collected_on=D,
                                 actor="pytest", rebate_type="SELL")
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == mistaken.rebate_no))
         flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
@@ -643,8 +643,8 @@ class TestGetAndListOrders:
 
     def test_keyword_matches_buy_and_sale_prices(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
-        post_event(seeded_db, order.id, event_type="BUY", amount="5432.10", occurred_on=D, actor="pytest")
-        post_event(seeded_db, order.id, event_type="SELL", amount="6543.21", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="5432.10", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="6543.21", occurred_on=D, actor="pytest")
         for keyword in ("5,432.10", "6543.21"):
             response = seeded_client.get("/api/orders", params={"keyword": keyword}, headers=headers)
             assert response.status_code == 200, response.text
@@ -652,7 +652,7 @@ class TestGetAndListOrders:
 
     def test_keyword_matches_consignment_sale_price_not_commission(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db, order_type="DG")
-        event, _ = post_event(seeded_db, order.id, event_type="SELL", amount="200", occurred_on=D, actor="pytest", portion="GROSS")
+        event, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="200", occurred_on=D, actor="pytest", portion="GROSS")
         event.form_extra = {"sale_amount": "7800.00"}
         seeded_db.flush()
         response = seeded_client.get("/api/orders", params={"keyword": "7,800"}, headers=headers)
@@ -704,7 +704,7 @@ class TestGetAndListOrders:
         post_event(
             seeded_db,
             order.id,
-            event_type="SELL",
+            pool_id=1, event_type="SELL",
             amount=Decimal("200"),
             occurred_on=D,
             actor="pytest",
@@ -757,7 +757,7 @@ class TestGetAndListOrders:
 
         posted = _order(seeded_db)
         post_event(
-            seeded_db, posted.id, event_type="BUY", amount=Decimal("100"),
+            seeded_db, posted.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
             occurred_on=D, actor="pytest"
         )
         with pytest.raises(Validation, match="登记事件"):
@@ -801,7 +801,7 @@ class TestGetAndListOrders:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="BUY",
+                pool_id=1, event_type="BUY",
                 amount=Decimal("10"),
                 occurred_on=D,
                 actor="operator",
@@ -833,7 +833,7 @@ class TestGetAndListOrders:
         mine = _order(seeded_db, owner_id=9)
         _order(seeded_db, order_type="TH", owner_id=1)
         post_event(
-            seeded_db, mine.id, event_type="BUY", amount="100.00",
+            seeded_db, mine.id, pool_id=1, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
 
@@ -853,10 +853,10 @@ class TestGetAndListOrders:
         inventory_miss = _order(seeded_db, form_extra={"business_responsible_ids": [users[1].id]})
         sale_hit = _order(seeded_db)
         sale_miss = _order(seeded_db)
-        post_event(seeded_db, sale_hit.id, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
-        post_event(seeded_db, sale_hit.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
-        post_event(seeded_db, sale_miss.id, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
-        post_event(seeded_db, sale_miss.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[1].id])
+        post_event(seeded_db, sale_hit.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
+        post_event(seeded_db, sale_hit.id, pool_id=1, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
+        post_event(seeded_db, sale_miss.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
+        post_event(seeded_db, sale_miss.id, pool_id=1, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[1].id])
 
         assert {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id]).orders} == {inventory_hit.id}
         assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id]).orders} == {sale_hit.id}
@@ -867,12 +867,12 @@ class TestGetAndListOrders:
         users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
         # 售出事件操作人是 users[0]，但覆盖字段 sell_responsible_ids 改成 users[1]。
         overridden = _order(seeded_db, form_extra={"sell_responsible_ids": [users[1].id]})
-        post_event(seeded_db, overridden.id, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
-        post_event(seeded_db, overridden.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
+        post_event(seeded_db, overridden.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
+        post_event(seeded_db, overridden.id, pool_id=1, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
         # 无覆盖值：回退售出事件操作人 users[0]。
         plain = _order(seeded_db)
-        post_event(seeded_db, plain.id, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
-        post_event(seeded_db, plain.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
+        post_event(seeded_db, plain.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
+        post_event(seeded_db, plain.id, pool_id=1, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
 
         # 按售出操作人 users[1] 筛选：覆盖字段优先命中。
         assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[1].id]).orders} == {overridden.id}
@@ -884,20 +884,20 @@ class TestGetAndListOrders:
         inventory_by_me = _order(seeded_db, form_extra={"business_responsible_ids": [users[0].id]})
         sold_by_me = _order(seeded_db)
         post_event(
-            seeded_db, sold_by_me.id, event_type="BUY", amount="50.00",
+            seeded_db, sold_by_me.id, pool_id=1, event_type="BUY", amount="50.00",
             occurred_on=D, actor="pytest",
         )
         post_event(
-            seeded_db, sold_by_me.id, event_type="SELL", amount="100.00",
+            seeded_db, sold_by_me.id, pool_id=1, event_type="SELL", amount="100.00",
             occurred_on=D, actor="operator", operator_user_ids=[users[0].id],
         )
         both_by_me = _order(seeded_db, form_extra={"business_responsible_ids": [users[0].id]})
         post_event(
-            seeded_db, both_by_me.id, event_type="BUY", amount="50.00",
+            seeded_db, both_by_me.id, pool_id=1, event_type="BUY", amount="50.00",
             occurred_on=D, actor="pytest",
         )
         post_event(
-            seeded_db, both_by_me.id, event_type="SELL", amount="100.00",
+            seeded_db, both_by_me.id, pool_id=1, event_type="SELL", amount="100.00",
             occurred_on=D, actor="operator", operator_user_ids=[users[0].id],
         )
         foreign = _order(seeded_db, owner_id=users[0].id)
@@ -921,17 +921,17 @@ class TestGetAndListOrders:
 
         buy_by_me = _order(seeded_db, owner_id=other.id)
         post_event(
-            seeded_db, buy_by_me.id, event_type="BUY", amount="80.00",
+            seeded_db, buy_by_me.id, pool_id=1, event_type="BUY", amount="80.00",
             occurred_on=D, actor=me.username,
         )
         assigned_as_operator = _order(seeded_db, owner_id=other.id)
         post_event(
-            seeded_db, assigned_as_operator.id, event_type="BUY", amount="90.00",
+            seeded_db, assigned_as_operator.id, pool_id=1, event_type="BUY", amount="90.00",
             occurred_on=D, actor="pytest", operator_user_ids=[me.id],
         )
         foreign = _order(seeded_db, owner_id=other.id)
         post_event(
-            seeded_db, foreign.id, event_type="BUY", amount="70.00",
+            seeded_db, foreign.id, pool_id=1, event_type="BUY", amount="70.00",
             occurred_on=D, actor="pytest",
         )
         inventory_by_me = _order(seeded_db, owner_id=other.id, form_extra={"business_responsible_ids": [me.id]})
@@ -1092,7 +1092,7 @@ class TestPostEventValidation:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="BUY",
+                pool_id=1, event_type="BUY",
                 amount=Decimal("100"),
                 occurred_on=D,
                 actor="pytest",

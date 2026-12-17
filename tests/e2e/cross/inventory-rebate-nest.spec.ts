@@ -1,3 +1,4 @@
+import { fundingAccount } from "../support/funding-account";
 import { orderParticipant } from "../support/order-participant";
 import { chooseLedgerAction } from "../support/order-ledger";
 import { expect, test, type Request } from "@playwright/test";
@@ -19,7 +20,7 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   const order = (await orderRes.json()) as { id: number; order_no: string };
   const created = await request.post(`${API_BASE}/rebates`, {
     headers: { ...ADMIN, "Idempotency-Key": `rebate-${order.id}` },
-    data: { source_order_id: order.id, rebate_type: "BUY", amount: "100.00",
+    data: { source_order_id: order.id, rebate_type: "BUY", pool_id: await fundingAccount(request, API_BASE), amount: "100.00",
       collected_on: "2026-11-01", channel: "买号返点", operator_user_ids: [1] },
   });
   expect(created.status(), await created.text()).toBe(201);

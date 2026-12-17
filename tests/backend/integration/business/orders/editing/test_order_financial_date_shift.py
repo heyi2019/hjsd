@@ -129,8 +129,8 @@ def test_cancel_buy_flow_stays_in(seeded_db):
 # --------------------------------------------------------------- #6/#7/#18 平移归期同源
 def test_shifted_sale_date_rematches_profit_rule(seeded_db):
     order, _account = _recovery_order(seeded_db, trade_date=D1)
-    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
-    post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=D1, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=D1, actor="pytest")
     from app.business.profit_allocation.view import get_allocations_view
     assert get_allocations_view(seeded_db, order.id)["profit_rule"] == "profit_allocation_rule_01"
     update_order(seeded_db, order.id, actor="pytest", trade_date=D2)
@@ -140,8 +140,8 @@ def test_shifted_sale_date_rematches_profit_rule(seeded_db):
 def test_editing_sale_date_rematches_profit_rule(seeded_client, seeded_db, headers):
     old_day, new_day = date(2026, 9, 30), date(2026, 10, 1)
     order, _account = _recovery_order(seeded_db, trade_date=old_day)
-    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=old_day, actor="pytest")
-    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=old_day, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=old_day, actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=old_day, actor="pytest")
     assert seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()["profit_rule"] == "profit_allocation_rule_01"
     edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
         "id": sale.id, "expected_amount": "160", "amount": "160", "occurred_at": f"{new_day.isoformat()}T12:00:00",
@@ -260,7 +260,7 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
     order, _account = _recovery_order(seeded_db, trade_date=D1)
     event, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1,
                           actor="pytest", pool_id=1)
-    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="10",
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="10",
                            collected_on=D1 + timedelta(days=1), actor="pytest")
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="30", paid_on=D1 + timedelta(days=2),
                              expected_release_on=D1 + timedelta(days=12), source_order_id=order.id,
@@ -393,10 +393,10 @@ def test_installment_actual_dates_shift_with_receipt_and_delivery(seeded_db, day
     from app.business.installments.repayments.pay import pay
 
     order, _ = _recovery_order(seeded_db)
-    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
     contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", periods=1, first_due_on=D1)
-    pay(seeded_db, contract.id, amount=100, paid_on=D1, period_no=0, actor="pytest")
-    _, schedule = pay(seeded_db, contract.id, amount=300, paid_on=D1 + timedelta(days=3), period_no=1, actor="pytest")
+    pay(seeded_db, contract.id, pool_id=1, amount=100, paid_on=D1, period_no=0, actor="pytest")
+    _, schedule = pay(seeded_db, contract.id, pool_id=1, amount=300, paid_on=D1 + timedelta(days=3), period_no=1, actor="pytest")
     deliver(seeded_db, contract.id, delivered_on=D1 + timedelta(days=4), note="换绑", actor="pytest")
     due = schedule.due_on
     target = D1 + timedelta(days=days)

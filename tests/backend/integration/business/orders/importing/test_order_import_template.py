@@ -273,7 +273,7 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
     stream = BytesIO()
     book.save(stream)
     files = {"file": ("订单.xlsx", stream.getvalue())}
-    data = {"existing": "skip", "sections": sections, "mapping": mapping}
+    data = {"pool_id": 1, "existing": "skip", "sections": sections, "mapping": mapping}
 
     def post(action):
         return seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data, files=files)
@@ -302,7 +302,7 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
         rejected = seeded_client.post("/api/order-imports/execute", headers=headers, data=data,
                                       files={"file": ("订单.xlsx", changed.getvalue())})
         assert rejected.status_code == 422 and "重新预检" in rejected.text, rejected.text
-    for options in ({"sections": ["details"]}, {"existing": "update"}):
+    for options in ({"sections": ["details"]}, {"existing": "update"}, {"pool_id": 2}):
         rejected = seeded_client.post("/api/order-imports/execute", headers=headers,
                                       data={**data, **options}, files=files)
         assert rejected.status_code == 422 and "重新预检" in rejected.text, rejected.text
@@ -391,7 +391,7 @@ def test_edit_preview_corrects_prices_and_posts_reviewed_amounts(seeded_client, 
 
     def send(action, edits, token=""):
         return seeded_client.post(f"/api/order-imports/{action}", headers=headers,
-                                  data={"existing": "skip", "editable": "true", "edits": json.dumps(edits),
+                                  data={"pool_id": 1, "existing": "skip", "editable": "true", "edits": json.dumps(edits),
                                         "numbering_token": token},
                                   files={"file": ("订单.csv", content)})
 

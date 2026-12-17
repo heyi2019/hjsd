@@ -33,7 +33,7 @@ class TestCancelOffsetDirection:
         # 分支一：offset 指向 BUY → 方向取反为 IN（每分支独立建单）
         order_a = _order(seeded_db)
         buy_a, _ = post_event(
-            seeded_db, order_a.id, event_type="BUY", amount="100.00",
+            seeded_db, order_a.id, pool_id=1, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
         cancel_a, _ = post_event(
@@ -46,11 +46,11 @@ class TestCancelOffsetDirection:
         # 分支二：offset 指向 SELL → 方向取反为 OUT
         order_b = _order(seeded_db, order_type="TH")
         buy_event, _ = post_event(
-            seeded_db, order_b.id, event_type="BUY", amount="100.00",
+            seeded_db, order_b.id, pool_id=1, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
         sell_event, _ = post_event(
-            seeded_db, order_b.id, event_type="SELL", amount="150.00",
+            seeded_db, order_b.id, pool_id=1, event_type="SELL", amount="150.00",
             occurred_on=D, actor="pytest", offset_event_id=buy_event.id,
         )
         cancel_b, _ = post_event(
@@ -74,7 +74,7 @@ class TestCancelOffsetDirection:
     def test_cancel_requires_reason_and_th_offset(self, seeded_db):
         hs = _order(seeded_db)
         _hs_buy, _ = post_event(
-            seeded_db, hs.id, event_type="BUY", amount="100.00",
+            seeded_db, hs.id, pool_id=1, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
         with pytest.raises(Validation) as missing_reason:
@@ -92,7 +92,7 @@ class TestCancelOffsetDirection:
 
         th = _order(seeded_db, order_type="TH")
         post_event(
-            seeded_db, th.id, event_type="BUY", amount="100.00",
+            seeded_db, th.id, pool_id=1, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
         with pytest.raises(Validation) as missing_offset:
@@ -110,7 +110,7 @@ class TestCancelOffsetDirection:
             )
 
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="100.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
         with pytest.raises(Validation, match="取消操作必须填写原因"):
@@ -154,7 +154,7 @@ class TestCancelOffsetDirection:
         buy_event, _ = post_event(
             seeded_db,
             second.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount="100.00",
             occurred_on=D,
             actor="pytest",
@@ -162,7 +162,7 @@ class TestCancelOffsetDirection:
         order_event, _ = post_event(
             seeded_db,
             second.id,
-            event_type="SELL",
+            pool_id=1, event_type="SELL",
             amount="150.00",
             occurred_on=D,
             actor="pytest",
@@ -202,7 +202,7 @@ class TestAccountEffect:
         post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount="500.00",
             occurred_on=D,
             actor="buyer",
@@ -223,7 +223,7 @@ class TestAccountEffect:
         seeded_db.flush()
         order = _order(seeded_db, account_id=account.id)
         buy, _ = post_event(
-            seeded_db, order.id, event_type="BUY", amount="500.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="500.00",
             occurred_on=D, actor="pytest",
         )
         assert account.cost_amount == 500
@@ -250,7 +250,7 @@ class TestAccountEffect:
         seeded_db.flush()
         order = _order(seeded_db, account_id=account.id)
         buy, _ = post_event(
-            seeded_db, order.id, event_type="BUY", amount="500.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="500.00",
             occurred_on=D, actor="pytest",
         )
 
@@ -276,11 +276,11 @@ class TestAccountEffect:
         seeded_db.flush()
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="500.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="500.00",
             occurred_on=D, actor="pytest",
         )
         sell, _ = post_event(
-            seeded_db, order.id, event_type="SELL", amount="800.00",
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount="800.00",
             occurred_on=D, actor="pytest",
         )
         assert account.status == AccountStatus.SOLD.value

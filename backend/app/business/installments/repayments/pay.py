@@ -10,7 +10,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction
 from app.domain.cashflow_attributes import accounting_attribute_for_order_event
 from app.business.collaboration import create_cashflow
-from app.settings.field_definitions.pools import require_default_pool
+from app.settings.field_definitions.pools import require_pool_id
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
@@ -20,16 +20,8 @@ from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from ..queries import last_payment_pools
 from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
-
-
-def receipt_pool_id(session: Session, contract_number: str, selected: int | None) -> int:
-    if selected is not None:
-        return selected
-    previous = last_payment_pools(session, [contract_number]).get(contract_number)
-    return previous if previous is not None else require_default_pool(session).id
 
 
 def pay(
@@ -101,7 +93,7 @@ def pay(
     accounting_attribute = accounting_attribute_for_order_event(
         order.order_type, EventType.SELL.value
     )
-    resolved_pool_id = receipt_pool_id(session, installment.inst_no, pool_id)
+    resolved_pool_id = require_pool_id(pool_id)
     flow = create_cashflow(
         session,
         pool_id=resolved_pool_id,

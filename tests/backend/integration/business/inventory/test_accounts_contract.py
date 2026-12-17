@@ -47,7 +47,7 @@ def _buy(seeded_db, account, amount="500"):
         account_id=account.id,
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal(amount),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal(amount),
         occurred_on=TODAY, actor="pytest",
     )
     return order
@@ -284,7 +284,7 @@ class TestCreateAccountGuards:
         account = _account(seeded_db, "sold-editable")
         order = _buy(seeded_db, account, amount="500")
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("800"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("800"),
             occurred_on=TODAY, actor="pytest",
         )
 

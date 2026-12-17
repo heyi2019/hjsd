@@ -107,13 +107,13 @@ def _apply_patches(table: ImportTable, patches: dict, allowed: list[str], sectio
 
 def preview_edited_orders(
     session: Session, tables: dict[str, ImportTable], *, editable: bool, edited: bool, existing: str,
-    sections: set[str], user: CurrentUser,
+    sections: set[str], user: CurrentUser, pool_id: int | None = None,
 ) -> dict:
     main = tables["main"]
     fields = editable_fields(main) if editable and existing != "inventory" else []
     details = tables.get("details") if fields and "details" in sections else None
     try:
-        result = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
+        result = preview_order_import(session, tables, existing=existing, sections=sections, user=user, pool_id=pool_id)
     except Validation as exc:
         location = exc.details or {}
         link_error = details is not None and location.get("field") == "主表行号"
@@ -143,7 +143,7 @@ def preview_edited_orders(
             for index, row in enumerate(details.rows)
         ]
     if edited and "订单号" in main.headers:
-        result["numbering_token"] = preview_token(tables, sections, existing)
+        result["numbering_token"] = preview_token(tables, sections, existing, pool_id)
     if editable and "订单号" in main.headers:
         for section in VOUCHER_FIELDS:
             table = tables.get(section)

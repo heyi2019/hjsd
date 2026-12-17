@@ -171,12 +171,12 @@ def test_import_update_keeps_existing_order_date_and_cashflow_dates(seeded_clien
     seeded_db.commit()
     content = ("订单号,业务类型,入库操作人,入库时间,回收价\n"
                "HS0954,回收,admin,2026-07-30,100\n").encode()
-    created = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    created = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                  files={"file": ("订单.csv", content, "text/csv")})
     assert created.status_code == 200, created.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0954"))
     update = "订单号,业务类型,入库时间,订单备注\nHS0954,回收,2026-07-30,修改备注\n".encode()
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "update"},
                                 files={"file": ("订单.csv", update, "text/csv")})
     assert result.status_code == 200, result.text
     seeded_db.refresh(order)
@@ -229,8 +229,8 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
     from app.settings.field_definitions.pools import create_pool
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
-    pool = create_pool(seeded_db, name="历史导入默认账户", actor="pytest", is_default=True)
-    create_pool(seeded_db, name="其他账户", actor="pytest")
+    create_pool(seeded_db, name="历史导入默认账户", actor="pytest", is_default=True)
+    pool = create_pool(seeded_db, name="其他账户", actor="pytest")
     seeded_db.commit()
     content = (
         "订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润\n"
@@ -238,8 +238,11 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
         "TH0985,提号,admin,2026-10-02,,200,2026-10-04,admin,280,\n"
         "DG0985,代挂,admin,2026-10-03,0,0,2026-10-05,admin,1000,30\n"
     ).encode()
-    data = {"existing": "skip"}
+    data = {"pool_id": pool.id, "existing": "skip"}
     files = {"file": ("订单.csv", content, "text/csv")}
+    missing = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    assert missing.status_code == 422 and "请选择资金账户" in missing.text
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "HS0985")) is None
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
     assert preview.status_code == 200, preview.text
     assert [row["action"] for row in preview.json()["rows"]] == ["create"] * 3
@@ -326,13 +329,13 @@ def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
             return original_create(session, **kwargs)
 
         monkeypatch.setattr(historical_finance_write, "create_cashflow", create_with_other_audit)
-    create_pool(seeded_db, name="历史代挂退款账户", actor="pytest", is_default=True)
+    pool = create_pool(seeded_db, name="历史代挂退款账户", actor="pytest", is_default=True)
     seeded_db.commit()
     content = (
         "库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,库存状态,代挂利润\n"
         f"KU_00985,DG0985,分销,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,已售,{recorded_profit}\n"
     ).encode()
-    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": pool.id, "existing": "skip"},
                                   files={"file": ("历史代挂.csv", content, "text/csv")})
     assert imported.status_code == 200, imported.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
@@ -436,13 +439,13 @@ def test_historical_consignment_batch_keeps_profit_evidence_per_order(seeded_cli
     from app.operations.reports.profit import order_profit_detail
     from app.settings.field_definitions.pools import create_pool
 
-    create_pool(seeded_db, name="批量历史代挂账户", actor="pytest", is_default=True)
+    pool = create_pool(seeded_db, name="批量历史代挂账户", actor="pytest", is_default=True)
     seeded_db.commit()
     heading = "库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,库存状态,代挂利润\n"
     zero = "KU_00985,DG0985,分销,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,已售,0\n"
     paid = "KU_00986,DG0986,分销,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,已售,30\n"
     content = (heading + (zero + paid if zero_first else paid + zero)).encode()
-    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": pool.id, "existing": "skip"},
                                   files={"file": ("批量历史代挂.csv", content, "text/csv")})
     assert imported.status_code == 200, imported.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
@@ -464,12 +467,12 @@ def test_historical_consignment_batch_keeps_profit_evidence_per_order(seeded_cli
 def test_historical_main_amounts_cannot_be_imported_with_cashflow_details(seeded_client, seeded_db, headers):
     from app.settings.field_definitions.pools import create_pool
 
-    create_pool(seeded_db, name="重复导入防护账户", actor="pytest", is_default=True)
+    pool = create_pool(seeded_db, name="重复导入防护账户", actor="pytest", is_default=True)
     seeded_db.commit()
     content = ("订单号,业务类型,入库操作人,入库时间,回收价\n"
                "HS0966,回收,admin,2026-10-01,100\n").encode()
     preview = seeded_client.post("/api/order-imports/preview", headers=headers,
-                                 data={"existing": "skip", "sections": ["cashflows"]},
+                                 data={"pool_id": pool.id, "existing": "skip", "sections": ["cashflows"]},
                                  files={"file": ("订单.csv", content, "text/csv")})
     assert preview.status_code == 200, preview.text
     assert any("不能与操作、资金或返点明细同时导入" in e for e in preview.json()["rows"][0]["errors"])
@@ -477,23 +480,23 @@ def test_historical_main_amounts_cannot_be_imported_with_cashflow_details(seeded
 
 @pytest.mark.parametrize(("actor", "message"), [
     ("employee", "无权登记订单资金流水"),
-    ("operator", "无权使用默认资金账户"),
+    ("operator", "无权使用所选资金账户"),
 ])
 def test_historical_import_checks_posting_and_pool_permissions(seeded_client, seeded_db, actor, message):
     from sqlalchemy import select
     from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
-    create_pool(seeded_db, name="权限校验默认账户", actor="pytest", is_default=True)
+    pool = create_pool(seeded_db, name="权限校验默认账户", actor="pytest", is_default=True)
     seeded_db.commit()
     content = ("订单号,业务类型,入库操作人,入库时间,回收价\n"
                "HS0971,回收,admin,2026-10-01,100\n").encode()
     files = {"file": ("订单.csv", content, "text/csv")}
     headers = {"X-Dev-User": actor}
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": pool.id, "existing": "skip"}, files=files)
     assert preview.status_code == 200, preview.text
     assert any(message in error for error in preview.json()["rows"][0]["errors"])
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": pool.id, "existing": "skip"}, files=files)
     assert result.status_code == 422
     assert seeded_db.scalar(select(Order.id).where(Order.order_no == "HS0971")) is None
 
@@ -840,7 +843,7 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     seeded_db.add(other_pool)
     seeded_db.flush()
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    event, first = post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", portion="GROSS",
+    event, first = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", portion="GROSS",
                               amount="100", occurred_on=date(2026, 10, 18), actor="pytest")
     first.amount = Decimal("60.00")
     first.operator_user_ids = [11]

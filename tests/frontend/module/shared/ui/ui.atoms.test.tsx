@@ -341,9 +341,9 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
   });
 
   it("有错误码时同时给出文案与处置提示", () => {
-    render(<ErrorBanner error={{ message: "未配置唯一的默认资金账户", code: "POOL_ROUTE_MISSING" }} />);
-    expect(screen.getByText("未配置唯一的默认资金账户")).toBeInTheDocument();
-    expect(screen.getByText(/设置 → 配置中心 → 业务主数据 → 资金账户/)).toBeInTheDocument();
+    render(<ErrorBanner error={{ message: "所选资金账户不可用", code: "POOL_DISABLED" }} />);
+    expect(screen.getByText("所选资金账户不可用")).toBeInTheDocument();
+    expect(screen.getByText(/请改用启用中的资金账户/)).toBeInTheDocument();
   });
 
   it("显示接口指出的校验字段及原因", () => {

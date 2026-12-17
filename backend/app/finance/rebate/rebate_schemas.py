@@ -4,10 +4,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 
 
 class RebateCreate(RequestModel):
+    pool_id: DatabaseId
     source_order_id: int
     rebate_type: str = Field(description="BUY 买号返点 / SELL 卖号返点")
     amount: Decimal

@@ -1,3 +1,4 @@
+import { PaymentPoolField } from "../PaymentPoolField";
 import { Radio } from "antd";
 import type { FormInstance } from "antd";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -13,6 +14,7 @@ export type RebateKind = "BUY" | "SELL";
 export type RebateValues = {
   rebate_type?: RebateKind;
   amount?: string;
+  pool_id: number;
   collected_on?: string;
   operator_user_ids?: number[];
   form_extra?: Record<string, unknown>;
@@ -72,6 +74,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
         >
           <MoneyInput placeholder="请输入返点金额" />
         </CfgItem>
+        <PaymentPoolField label="资金账户" />
         <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </div>
       </BusinessRegistrationSection>

@@ -49,14 +49,14 @@ def _hs_order(seeded_db, *, account: Account | None = None) -> Order:
     )
 
 def _buy(seeded_db, order: Order, *, amount: str = "500", occurred: date = TODAY,
-         pool_id: int | None = None):
+         pool_id: int = 1):
     return post_event(
         seeded_db, order.id, event_type="BUY", amount=Decimal(amount),
         occurred_on=occurred, actor="pytest", pool_id=pool_id,
     )
 
 def _sell(seeded_db, order: Order, *, amount: str = "800", occurred: date = TODAY2,
-          pool_id: int | None = None):
+          pool_id: int = 1):
     return post_event(
         seeded_db, order.id, event_type="SELL", amount=Decimal(amount),
         occurred_on=occurred, actor="pytest", pool_id=pool_id,
@@ -304,7 +304,7 @@ def test_reopen_buy_allows_second_sell_closed_loop(seeded_db):
 
     # 重开 BUY：COMPLETED → ACTIVE，账号 SOLD → WAITING。
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("450"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("450"),
         occurred_on=date(2026, 10, 20), actor="pytest",
     )
     seeded_db.refresh(order)
@@ -314,7 +314,7 @@ def test_reopen_buy_allows_second_sell_closed_loop(seeded_db):
 
     # 再次 SELL：应放行并回到 COMPLETED。
     post_event(
-        seeded_db, order.id, event_type="SELL", amount=Decimal("700"),
+        seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("700"),
         occurred_on=date(2026, 10, 22), actor="pytest", portion="PROFIT",
     )
     seeded_db.refresh(order)
@@ -366,6 +366,6 @@ def test_second_sell_without_reopen_buy_still_rejected(seeded_db):
     seeded_db.commit()
     with pytest.raises(Validation, match="重开 BUY"):
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("700"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("700"),
             occurred_on=date(2026, 10, 22), actor="pytest", portion="PROFIT",
         )

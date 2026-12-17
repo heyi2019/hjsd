@@ -315,7 +315,7 @@ it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () =
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.create>>) => void;
     vi.mocked(ordersApi.create).mockRejectedValueOnce({
       isAxiosError: true,
-      response: { data: { code: "POOL_ROUTE_MISSING", message: "未配置唯一的默认资金账户" } },
+      response: { data: { code: "POOL_DISABLED", message: "所选资金账户不可用" } },
       message: "Request failed",
     }).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     await openTypedModal("TH");
@@ -328,10 +328,10 @@ it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () =
     await ui.type(amounts[0], "1000");
     await pickMainPool();
     await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-    expect(await screen.findByText(/设置 → 配置中心 → 业务主数据 → 资金账户/)).toBeInTheDocument();
+    expect(await screen.findByText(/请改用启用中的资金账户/)).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /创建订单/ }));
     await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText(/设置 → 配置中心 → 业务主数据 → 资金账户/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/请改用启用中的资金账户/)).not.toBeInTheDocument();
     await act(async () => { finish({ id: 31, order_no: "TH0031" } as never); });
   });
 

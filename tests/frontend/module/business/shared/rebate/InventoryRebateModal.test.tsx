@@ -10,6 +10,7 @@ import type { Account } from "@/shared/api/types/accounts";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
+import { poolsApi } from "@/shared/api/pools.api";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { resolveMock } from "@fixtures/shared/api/mock-api";
@@ -90,18 +91,27 @@ describe("InventoryRebateModal", () => {
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
   });
   it("返点登记跨日重试沿用草稿日期和幂等键", async () => {
+    resolveMock(vi.mocked(poolsApi.list), [
+      { id: 3, name: "预选账户", status: "ACTIVE", is_default: true },
+      { id: 4, name: "改选账户", status: "ACTIVE" },
+    ]);
     vi.spyOn(format, "today").mockReturnValueOnce("2026-11-30").mockReturnValue("2026-12-01");
     let finish!: (value: Awaited<ReturnType<typeof rebatesApi.create>>) => void;
     vi.mocked(rebatesApi.create).mockRejectedValueOnce(new Error("网络超时"))
       .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     await ui.type(await screen.findByLabelText("返点金额"), "80");
+    const account = await screen.findByRole("combobox", { name: "资金账户" });
+    await waitFor(() => expect(account.closest(".ant-select")).toHaveTextContent("预选账户"));
+    await ui.click(account);
+    await ui.click(await screen.findByText("改选账户", { selector: ".ant-select-item-option-content" }));
     await ui.click(screen.getByRole("button", { name: "确认登记" }));
     expect(await screen.findByText(/网络超时/)).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "确认登记" }));
     await waitFor(() => expect(rebatesApi.create).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/网络超时/)).not.toBeInTheDocument();
     const [first, retry] = vi.mocked(rebatesApi.create).mock.calls;
+    expect(first[0].pool_id).toBe(4);
     expect(retry[0].collected_on).toBe(first[0].collected_on);
     expect(retry[1]).toBe(first[1]);
     await act(async () => { finish({} as never); });

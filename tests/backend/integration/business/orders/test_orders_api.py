@@ -36,7 +36,7 @@ class TestOrdersApi:
 
     def test_rebate_time_matches_detail_and_batch_when_audit_recovers_event_link(self, seeded_db, seeded_client, headers):
         order = _order(seeded_db, order_type="DG")
-        rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12", collected_on=D, actor="pytest")
+        rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="12", collected_on=D, actor="pytest")
         update_rebate(seeded_db, rebate.id, collected_at=datetime(2026, 10, 4, 14, 30), actor="pytest")
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
         event.source_id = None
@@ -55,7 +55,7 @@ class TestOrdersApi:
         before_flows = seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all()
         before_status = order.status
         headers = {"X-Dev-User": "employee"}
-        sale = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "occurred_on": D.isoformat()})
+        sale = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()})
         listing = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": D.isoformat(),
         })
@@ -84,8 +84,8 @@ class TestOrdersApi:
 
     def test_batch_details_match_individual_detail_with_and_without_finance_permission(self, seeded_db):
         first, second = _order(seeded_db), _order(seeded_db)
-        post_event(seeded_db, first.id, event_type="BUY", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[9])
-        post_event(seeded_db, second.id, event_type="BUY", amount="200.00", occurred_on=D, actor="pytest", operator_user_ids=[1])
+        post_event(seeded_db, first.id, pool_id=1, event_type="BUY", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[9])
+        post_event(seeded_db, second.id, pool_id=1, event_type="BUY", amount="200.00", occurred_on=D, actor="pytest", operator_user_ids=[1])
         installment = Installment(inst_no="PARITY-INSTALLMENT", order_id=first.id, contract_type="STOCK_SALE", periods=1, created_by="pytest", updated_by="pytest")
         seeded_db.add(installment)
         seeded_db.flush()
@@ -309,7 +309,7 @@ class TestOrdersApi:
     def test_list_and_get_endpoints(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="100.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
         listed = seeded_client.get(
@@ -336,7 +336,7 @@ class TestOrdersApi:
         post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount="100.00",
             occurred_on=D,
             actor="login-auditor",
@@ -352,9 +352,9 @@ class TestOrdersApi:
         self, seeded_client, seeded_db, headers
     ):
         order = _order(seeded_db)
-        buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100.00", occurred_on=D,
+        buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100.00", occurred_on=D,
                             actor="pytest", operator_user_ids=[9])
-        sell, _ = post_event(seeded_db, order.id, event_type="SELL", amount="200.00", occurred_on=D,
+        sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="200.00", occurred_on=D,
                              actor="pytest", operator_user_ids=[1])
         response = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
         assert response.status_code == 200, response.text
@@ -395,14 +395,14 @@ class TestOrdersApi:
         post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount="100.00",
             occurred_on=D,
             actor="pytest",
         )
         rebate = create_rebate(
             seeded_db,
-            source_order_id=order.id,
+            pool_id=1, source_order_id=order.id,
             rebate_type="BUY",
             amount="100.00",
             collected_on=D,
@@ -469,7 +469,7 @@ def test_order_event_retry_replays_and_different_key_is_new_operation(seeded_cli
     from app.domain.trade_models.order import OrderEvent
 
     order = _order(seeded_db)
-    payload = {"event_type": "BUY", "amount": "100", "occurred_on": D.isoformat(), "note": "事件幂等"}
+    payload = {"pool_id": 1, "event_type": "BUY", "amount": "100", "occurred_on": D.isoformat(), "note": "事件幂等"}
     path = f"/api/orders/{order.id}/events"
     key = {**headers, "Idempotency-Key": "event-one"}
     missing = seeded_client.post(path, json=payload, headers=headers)
@@ -492,7 +492,7 @@ def test_order_event_retry_replays_and_different_key_is_new_operation(seeded_cli
 def test_stock_sale_retry_returns_same_event(seeded_db, seeded_client, headers):
     order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": "sale-retry", "game_type": "王者荣耀"})
     seeded_db.commit()
-    payload = {"amount": "100", "occurred_on": D.isoformat()}
+    payload = {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()}
     request_headers = {**headers, "Idempotency-Key": "sale-retry"}
     missing = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=headers)
     assert missing.status_code == 422
@@ -517,6 +517,9 @@ def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers
         payload["pool_id"] = 1
     key = "sale-replay-access"
     response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers={**headers, "Idempotency-Key": key})
+    if not explicit_pool:
+        assert response.status_code == 422 and "pool_id" in response.text
+        return
     assert response.status_code == 201, response.text
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):

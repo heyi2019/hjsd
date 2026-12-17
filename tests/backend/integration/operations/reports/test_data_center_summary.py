@@ -55,7 +55,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
     events.post_event(
         seeded_db,
         sold_order.id,
-        event_type="BUY",
+        pool_id=1, event_type="BUY",
         amount=Decimal("100.00"),
         occurred_on=TODAY,
         actor="pytest",
@@ -63,7 +63,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
     events.post_event(
         seeded_db,
         sold_order.id,
-        event_type="SELL",
+        pool_id=1, event_type="SELL",
         amount=Decimal("160.00"),
         occurred_on=TODAY,
         actor="pytest",
@@ -86,7 +86,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
     events.post_event(
         seeded_db,
         inventory_order.id,
-        event_type="BUY",
+        pool_id=1, event_type="BUY",
         amount=Decimal("70.00"),
         occurred_on=TODAY,
         actor="pytest",

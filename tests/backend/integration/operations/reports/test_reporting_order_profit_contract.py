@@ -143,8 +143,8 @@ def test_order_profit_pages_keep_full_totals_and_export(seeded_db, seeded_client
     orders = []
     for trade_day in (EARLY, D, D):
         order = _order(seeded_db, trade_date=trade_day)
-        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=trade_day, actor="pytest")
-        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=trade_day, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
         orders.append(order)
     params = {"limit": 1, "offset": 1, "sort_desc": True}
     page = seeded_client.get("/api/reports/order-profit", params=params, headers=headers)
@@ -165,8 +165,8 @@ def test_order_profit_custom_columns_use_order_and_current_account_fields(seeded
     from app.domain.lists import ListCustomColumn
 
     order = _order(seeded_db)
-    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
-    post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=D, actor="pytest")
     order.form_extra = {**(order.form_extra or {}), "profit_note": "订单编码", "shared_tag": "订单旧值"}
     order.option_label_snapshot = {"profit_note": "订单历史名称", "shared_tag": "订单旧名称"}
     account = seeded_db.get(Account, order.account_id)
@@ -190,7 +190,7 @@ def test_order_profit_custom_columns_use_order_and_current_account_fields(seeded
     assert (record["订单字段"], record["库存字段"]) == ("订单历史名称", "当前库存值")
     unbound = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", bind_inventory=False,
                            imported_order_no="DG0997")
-    post_event(seeded_db, unbound.id, event_type="SELL", amount="30", occurred_on=D, actor="pytest", historical_import=True)
+    post_event(seeded_db, unbound.id, pool_id=1, event_type="SELL", amount="30", occurred_on=D, actor="pytest", historical_import=True)
     unbound.account_snapshot = {"game_account": "历史账号", "extra_values": {"shared_tag": "账号快照值"}}
     seeded_db.commit()
     response = seeded_client.get("/api/reports/order-profit", headers=headers)
@@ -201,8 +201,8 @@ def test_order_profit_scopes_downstream_reads_to_requested_sale_dates(seeded_db,
     in_range = _order(seeded_db, trade_date=D)
     outside = _order(seeded_db, trade_date=EARLY)
     for order, day in ((in_range, D), (outside, EARLY)):
-        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
-        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=day, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=day, actor="pytest")
     captured_order_ids: list[list[int]] = []
 
     def capture_cashflow_order_ids(session, *, order_ids=None, from_date=None, to_date=None):

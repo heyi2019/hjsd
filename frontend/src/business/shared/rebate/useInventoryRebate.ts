@@ -161,6 +161,7 @@ export function useInventoryRebate(props: InventoryRebateProps) {
         await rebatesApi.create({
           source_order_id: order.order_id,
           rebate_type: kind,
+          pool_id: values.pool_id,
           amount: values.amount!,
           collected_on: values.collected_on ?? dayjs(draft.startedAt).format("YYYY-MM-DD"),
           channel: kind === "BUY" ? "买号返点" : "卖号返点",

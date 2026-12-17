@@ -31,7 +31,7 @@ def test_report_reuses_order_queries_within_request(seeded_db, report):
                              inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=account.id, actor="pytest")
     for kind, amount in [("BUY", "100.00"), ("SELL", "160.01")]:
-        events.post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=TODAY, actor="pytest")
+        events.post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount), occurred_on=TODAY, actor="pytest")
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
     with count_selects(seeded_db) as queries:
         if report == "data_center":
@@ -63,8 +63,8 @@ def test_commission_reuses_entry_dates_for_losses_without_loading_full_orders(se
     account = create_account(seeded_db, game_account="commission-dates", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=entry, account_id=account.id, actor="pytest")
-    events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=entry, actor="pytest")
-    events.post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("80"), occurred_on=TODAY, actor="pytest")
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=entry, actor="pytest")
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("80"), occurred_on=TODAY, actor="pytest")
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
     account.inventory_entry_at = datetime(2026, 9, 15, 13, 30)
     seeded_db.flush()
@@ -93,8 +93,8 @@ def test_profit_reports_reuse_sale_date_for_filter_and_result(seeded_db, report)
     bought = date(2026, 9, 30)
     for sold, amount in [(bought, "200"), (TODAY, "160.01"), (TODAY, "80")]:
         order = create_order(seeded_db, order_type="TH", trade_date=bought, actor="pytest")
-        events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=bought, actor="pytest")
-        events.post_event(seeded_db, order.id, event_type="SELL", amount=Decimal(amount), occurred_on=sold, actor="pytest")
+        events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=bought, actor="pytest")
+        events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal(amount), occurred_on=sold, actor="pytest")
 
     with count_selects(seeded_db) as queries:
         if report == "analysis":
@@ -129,8 +129,8 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
                                  inventory_type="RECOVERY", actor="pytest")
         order = create_order(seeded_db, order_type="HS", trade_date=TODAY, owner_id=1,
                              account_id=account.id, actor="pytest")
-        events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
-        events.post_event(seeded_db, order.id, event_type="SELL", amount=Decimal(sale), occurred_on=TODAY, actor="pytest")
+        events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
+        events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal(sale), occurred_on=TODAY, actor="pytest")
         account.game_type, account.channel_region = "current-game", "current-channel"
         order.account_snapshot = {"game_type": "old-game", "channel_region": ""}
         seeded_db.add(OrderCustomerRole(order_id=order.id, customer_id=buyer.id, role="BUYER"))
@@ -156,8 +156,8 @@ def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):
     buy_date, sale_date = date(2026, 9, 20), date(2026, 10, 2)
     account = create_account(seeded_db, game_account="cross-month-sale", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=buy_date, account_id=account.id, actor="pytest")
-    events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=buy_date, actor="pytest")
-    events.post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("160"), occurred_on=sale_date, actor="pytest")
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=buy_date, actor="pytest")
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("160"), occurred_on=sale_date, actor="pytest")
 
     september = order_profit_detail(seeded_db, from_date=buy_date, to_date=buy_date)
     october = order_profit_detail(seeded_db, from_date=sale_date, to_date=sale_date)
@@ -174,7 +174,7 @@ def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):
     ]
     stock = create_account(seeded_db, game_account="cross-month-stock", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     stock_order = create_order(seeded_db, order_type="HS", trade_date=buy_date, account_id=stock.id, actor="pytest")
-    events.post_event(seeded_db, stock_order.id, event_type="BUY", amount=Decimal("120"), occurred_on=buy_date, actor="pytest")
+    events.post_event(seeded_db, stock_order.id, pool_id=1, event_type="BUY", amount=Decimal("120"), occurred_on=buy_date, actor="pytest")
     account.inventory_entry_at = datetime.combine(buy_date, datetime.min.time())
     stock.inventory_entry_at = datetime(2026, 9, 21)
     seeded_db.flush()
@@ -196,7 +196,7 @@ def test_system_offsale_consignment_profit_is_recognized_on_offsale_date(seeded_
     rebate_date, offsale_date = date(2026, 11, 1), date(2026, 12, 3)
     order = create_order(seeded_db, order_type="DG", trade_date=rebate_date, actor="pytest",
                          account_snapshot={"game_account": "offsale-profit-recognition"})
-    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="100",
                   collected_on=rebate_date, actor="pytest")
     create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=rebate_date,
                     actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
@@ -305,7 +305,7 @@ def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded
 
     order = create_order(seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
                          account_snapshot={"game_account": f"inconsistent-sale-{inconsistent_state}"})
-    sale, _ = events.post_event(seeded_db, order.id, event_type="SELL", amount="1600", occurred_on=TODAY, actor="pytest")
+    sale, _ = events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1600", occurred_on=TODAY, actor="pytest")
     seeded_db.commit()
     account = seeded_db.get(Account, order.account_id)
     if inconsistent_state == "returned":
@@ -349,7 +349,7 @@ def test_historical_unbound_consignment_sale_keeps_profit_recognition(seeded_db,
     order = create_order(seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
                          bind_inventory=False, imported_order_no="DG0997")
     assert order.account_id is None
-    events.post_event(seeded_db, order.id, event_type="SELL", amount="300", occurred_on=TODAY,
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="300", occurred_on=TODAY,
                       actor="pytest", historical_import=True)
 
     detail = order_profit_detail(seeded_db, from_date=TODAY, to_date=TODAY)
@@ -367,7 +367,7 @@ def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_d
     buy_date, sale_date, payment_date = date(2026, 9, 20), date(2026, 10, 2), date(2026, 11, 2)
     account = create_account(seeded_db, game_account="cross-month-installment", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=buy_date, account_id=account.id, actor="pytest")
-    events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=buy_date, actor="pytest")
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=buy_date, actor="pytest")
     sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "order_id": order.id, "principal": "160", "down_payment": "60", "periods": 1,
         "per_period": "100", "first_due_on": payment_date.isoformat(), "paid_on": sale_date.isoformat(),
@@ -418,7 +418,7 @@ def test_installment_profit_waits_for_finished_contract(seeded_db, seeded_client
 
     account = create_account(seeded_db, game_account="installment-profit-states", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=account.id, actor="pytest")
-    events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
     sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "order_id": order.id, "principal": "160", "down_payment": "60", "periods": 1,
         "per_period": "100", "first_due_on": "2026-11-17", "paid_on": TODAY.isoformat(),
@@ -457,7 +457,7 @@ def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client
 
     account = create_account(seeded_db, game_account="closed-installment-profit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=account.id, actor="pytest")
-    events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
+    events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
     sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "order_id": order.id, "principal": "160", "down_payment": "60", "periods": 1,
         "per_period": "100", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
@@ -481,11 +481,11 @@ def test_business_pnl_and_order_profit_detail_agree_on_profit(seeded_db):
         seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
     )
     events.post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
         occurred_on=TODAY, actor="pytest",
     )
     events.post_event(
-        seeded_db, order.id, event_type="SELL", amount=Decimal("300"),
+        seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("300"),
         occurred_on=TODAY, actor="pytest",
     )
 
@@ -528,10 +528,10 @@ def test_profit_pages_and_batched_export_keep_all_totals(seeded_db, monkeypatch)
     for i in range(3):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
         for kind, amount in (("BUY", "100"), ("SELL", "160.01")):
-            events.post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount),
+            events.post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount),
                               occurred_on=TODAY, actor="pytest")
         if i == 0:
-            create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL",
+            create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL",
                           amount=Decimal("3.01"), collected_on=TODAY, actor="pytest")
     args = dict(from_date=TODAY, to_date=TODAY, user=None)
     full = export.report_for_export(seeded_db, "order-profit", sort_desc=True, **args)

@@ -209,7 +209,7 @@ def test_router_lose_deposit_not_visible(seeded_db):
 def test_router_get_rebate_endpoint(seeded_db):
     record = create_rebate(
         seeded_db,
-        source_order_id=_order_with_buy(seeded_db),
+        pool_id=1, source_order_id=_order_with_buy(seeded_db),
         rebate_type="BUY",
         amount=Decimal("1000"),
         collected_on=TODAY,
@@ -400,7 +400,7 @@ def test_pool_balances_rejects_unknown_pool(seeded_db):
 def test_router_update_rebate_endpoint(seeded_db):
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="BUY",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
         amount=Decimal("800"), collected_on=TODAY, actor="pytest",
     )
     out = update_rebate_endpoint(

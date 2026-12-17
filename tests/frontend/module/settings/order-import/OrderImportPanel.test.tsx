@@ -14,6 +14,10 @@ import { updateListColumnScope } from "@/shared/lib/listColumns";
 import type { ListScopeConfig } from "@/shared/api/types/forms";
 
 // 历史记录的网络重试用例按顺序模拟 api.get，列配置使用独立的接口替身。
+vi.mock("@/shared/api/pools.api", () => ({ poolsApi: { list: async () => [
+  { id: 7, name: "主表账户", status: "ACTIVE", is_default: true },
+  { id: 8, name: "其他账户", status: "ACTIVE" },
+] } }));
 vi.mock("@/shared/api/orders-api/list-columns", () => ({ listColumnsApi: { all: async () => [] } }));
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
@@ -86,11 +90,21 @@ it("导入模板保存并复用主表映射，修改映射后预检失效", asyn
   await ui.upload(screen.getByLabelText("选择订单文件"), new File(["采购日期"], "订单.csv", { type: "text/csv" }));
   await ui.click(screen.getByRole("button", { name: "预检文件" }));
   const body = post.mock.calls.find(call => call[0] === "/order-imports/preview")?.[1] as FormData;
+  expect(body.get("pool_id")).toBe("7");
   expect(JSON.parse(String(body.get("mapping")))).toEqual({ aliases: { 入库时间: "采购日期" }, defaults: { 业务类型: "回收" } });
   const confirm = screen.getByRole("button", { name: "确认导入" });
   expect(confirm).toBeEnabled();
   await ui.clear(screen.getByLabelText("入库时间来源列"));
   expect(confirm).toBeDisabled();
+  post.mockResolvedValueOnce({ data: { rows: [], detail_errors: [] } });
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  expect(confirm).toBeEnabled();
+  await ui.click(screen.getByRole("combobox", { name: "主表资金账户" }));
+  await ui.click(await screen.findByText("其他账户", { selector: ".ant-select-item-option-content" }));
+  expect(confirm).toBeDisabled();
+  post.mockResolvedValueOnce({ data: { rows: [], detail_errors: [] } });
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  expect((post.mock.lastCall?.[1] as FormData).get("pool_id")).toBe("8");
 });
 
 it("导入页面卸载后旧历史刷新不再请求", async () => {

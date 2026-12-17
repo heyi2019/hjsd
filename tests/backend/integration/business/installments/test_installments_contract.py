@@ -370,14 +370,14 @@ def test_cancel_distribution_installment_uses_business_specific_account_result(
     assert account.status == expected_status
     seeded_db.refresh(order)
     assert order.status == "ACTIVE"
-    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("120"), occurred_on=TODAY, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("120"), occurred_on=TODAY, actor="pytest")
     assert account.status == "SOLD"
 
 def test_installment_payment_is_cashflow_only(seeded_db):
     order = _order(seeded_db)
     contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="100", principal="100")
     inst_pay(
-        seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=1, actor="pytest"
+        seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY, period_no=1, actor="pytest"
     )
     payment_flow = seeded_db.scalar(
         select(Cashflow).where(
@@ -395,7 +395,7 @@ def test_settle_early_keeps_submitted_form_extra(seeded_db):
     from app.business.installments.repayments.settlement import settle_early
     order = _order(seeded_db)
     contract = _contract(seeded_db, order.id, principal="100", down_payment="0", periods=1, per_period="100")
-    result = settle_early(seeded_db, contract.id, paid_on=TODAY, actor="pytest", form_extra={"settlement_reference": "结清备注"})
+    result = settle_early(seeded_db, contract.id, pool_id=1, paid_on=TODAY, actor="pytest", form_extra={"settlement_reference": "结清备注"})
     seeded_db.flush()
     seeded_db.refresh(result)
     assert result.form_extra["settlement_reference"] == "结清备注"
@@ -440,11 +440,11 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     _buy(seeded_db, order.id, "100")
     post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("200"), occurred_on=TODAY, actor="pytest")
     first = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="50", periods=1, per_period="150")
-    inst_pay(seeded_db, first.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
+    inst_pay(seeded_db, first.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
     inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消售出", refund_amount=Decimal("50"), refund_pool_id=1)
     post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("250"), occurred_on=TODAY, actor="pytest")
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="250", down_payment="50", periods=1, per_period="200")
-    inst_pay(seeded_db, second.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
+    inst_pay(seeded_db, second.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
     assert any(flow.source_id == first.inst_no for flow in flows)
     assert any(flow.source_id == second.inst_no for flow in flows)
@@ -491,7 +491,7 @@ def test_cancelling_new_installment_only_refunds_its_own_payments(seeded_db):
     seeded_db.add(old_flow)
     seeded_db.flush()
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="250", down_payment="50", periods=1, per_period="200")
-    inst_pay(seeded_db, second.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
+    inst_pay(seeded_db, second.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
     result = inst_cancel(seeded_db, second.id, cancelled_on=TODAY, actor="pytest", reason="取消新合约", refund_amount=Decimal("50"), refund_pool_id=1)
     assert result["refund_amount"] == Decimal("50")
     assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == old_flow.flow_no)) is None
@@ -507,13 +507,13 @@ def test_cancelled_installment_does_not_inflate_receivable_totals(seeded_client,
     add_customer_role(seeded_db, order.id, customer.id, "BUYER", actor="pytest")
     _buy(seeded_db, order.id, "100")
     first = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="100", down_payment="50", periods=1, per_period="50")
-    inst_pay(seeded_db, first.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
+    inst_pay(seeded_db, first.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
     old_schedule = seeded_db.scalar(select(InstallmentSchedule).where(InstallmentSchedule.installment_id == first.id, InstallmentSchedule.period_no == 1))
     old_schedule.status = "OVERDUE"
     seeded_db.flush()
     inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消旧合约", refund_amount=Decimal("50"), refund_pool_id=1)
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="50", periods=1, per_period="150")
-    inst_pay(seeded_db, second.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
+    inst_pay(seeded_db, second.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
     current_period = seeded_db.scalar(select(InstallmentSchedule).where(
         InstallmentSchedule.installment_id == second.id, InstallmentSchedule.period_no == 1))
     current_period.due_on = date.today()
@@ -560,7 +560,7 @@ def test_final_period_absorbs_rounding_difference(seeded_db):
     assert [item.due_amount for item in schedules] == [Decimal("0"), Decimal("333.34"), Decimal("333.34"), Decimal("333.32")]
     assert total_receivable(contract) == Decimal("1000.00")
     for number, amount in [(1, "333.34"), (2, "333.34"), (3, "333.32")]:
-        inst_pay(seeded_db, contract.id, amount=amount, paid_on=TODAY, period_no=number, actor="pytest")
+        inst_pay(seeded_db, contract.id, pool_id=1, amount=amount, paid_on=TODAY, period_no=number, actor="pytest")
     assert contract.status == InstallmentStatus.SETTLED.value
     assert contract.paid_amount == Decimal("1000.00")
 
@@ -728,7 +728,7 @@ def test_schedule_actions_exclude_zero_and_partially_received_periods(seeded_cli
         seeded_db, order.id, contract_type="STOCK_SALE", principal="400",
         down_payment="0", periods=2, per_period="200", first_due_on=TODAY,
     )
-    inst_pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest")
+    inst_pay(seeded_db, contract.id, pool_id=1, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest")
     response = seeded_client.get(f"/api/installments/{contract.id}/schedules", headers=headers)
     assert response.status_code == 200
     schedules = {row["period_no"]: row for row in response.json()}

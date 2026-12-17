@@ -76,6 +76,7 @@ async def order_import_preview(
     file: UploadFile | None = File(None),
     workbook_ref: Annotated[str | None, Form(max_length=64)] = None,
     reuse_workbook: bool = Form(False),
+    pool_id: int | None = Form(None, gt=0),
     existing: Literal["skip", "update", "inventory"] = Form(...),
     sections: list[str] = Form(default=[]),
     edits: str = Form(""),
@@ -101,7 +102,7 @@ async def order_import_preview(
     result = await run_in_threadpool(
         lambda: preview_edited_orders(
             db, apply_import_edits(tables, edits), editable=editable, edited=bool(edits),
-            existing=existing, sections=set(sections), user=user,
+            existing=existing, sections=set(sections), user=user, pool_id=pool_id,
         )
     )
     if workbook_ref:
@@ -113,6 +114,7 @@ async def order_import_preview(
 async def order_import_execute(
     numbering_token: str | None = Form(None),
     file: UploadFile = File(...),
+    pool_id: int | None = Form(None, gt=0),
     existing: Literal["skip", "update", "inventory"] = Form(...),
     sections: list[str] = Form(default=[]),
     edits: str = Form(""),
@@ -124,7 +126,7 @@ async def order_import_execute(
         content = await file.read(MAX_FILE_BYTES + 1)
         return await run_in_threadpool(
             lambda: execute_order_import(db, read_edited_tables(file.filename or "", content, edits, mapping), existing=existing,
-                                         sections=set(sections), user=user, numbering_token=numbering_token, edited=bool(edits), file_name=file.filename or "订单文件")
+                                         sections=set(sections), user=user, pool_id=pool_id, numbering_token=numbering_token, edited=bool(edits), file_name=file.filename or "订单文件")
         )
     finally:
         await file.close()

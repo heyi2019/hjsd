@@ -54,7 +54,7 @@ def _settled_hs_installment(seeded_db):
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("500"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
         occurred_on=TODAY, actor="pytest",
     )
     inst_create.create_installment(
@@ -72,10 +72,10 @@ def _settled_hs_installment(seeded_db):
         select(Installment).where(Installment.order_id == order.id)
     ).id
     inst_pay(
-        seeded_db, contract_id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest"
+        seeded_db, contract_id, pool_id=1, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest"
     )
     inst_pay(
-        seeded_db, contract_id, amount=Decimal("500"), paid_on=TODAY, period_no=1, actor="pytest"
+        seeded_db, contract_id, pool_id=1, amount=Decimal("500"), paid_on=TODAY, period_no=1, actor="pytest"
     )
     return order
 
@@ -113,7 +113,7 @@ def test_post_event_rejects_pool_out_of_user_scope(seeded_db):
     )
     with pytest.raises(NotFound):
         post_event(
-            seeded_db, order.id, event_type="BUY", amount=Decimal("10"),
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("10"),
             occurred_on=TODAY, actor="pytest", user=restricted,
         )
 
@@ -125,7 +125,7 @@ def test_hs_sell_blocked_when_installment_exists(seeded_db):
     )
     seeded_db.commit()
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
         occurred_on=TODAY, actor="pytest",
     )
     inst_create.create_installment(
@@ -136,7 +136,7 @@ def test_hs_sell_blocked_when_installment_exists(seeded_db):
     seeded_db.commit()
     with pytest.raises(Validation, match="已建立分期合约"):
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("100"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
             occurred_on=TODAY, actor="pytest", portion="PROFIT",
         )
 
@@ -146,7 +146,7 @@ def test_hs_sell_requires_recovered_account(seeded_db):
     seeded_db.commit()
     with pytest.raises(Validation, match="回收账号售出必须关联已回收的库存账号"):
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("100"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
             occurred_on=TODAY, actor="pytest", portion="PROFIT",
         )
 
@@ -161,7 +161,7 @@ def test_hs_sell_requires_account_in_stock(seeded_db):
     seeded_db.commit()
     with pytest.raises(Validation, match="账号必须先完成回收并进入库存"):
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("100"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
             occurred_on=TODAY, actor="pytest", portion="PROFIT",
         )
 
@@ -179,7 +179,7 @@ def test_th_sell_blocked_when_installment_exists(seeded_db):
     )
     seeded_db.commit()
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
         occurred_on=TODAY, actor="pytest",
     )
     seeded_db.commit()
@@ -192,7 +192,7 @@ def test_th_sell_blocked_when_installment_exists(seeded_db):
     seeded_db.commit()
     with pytest.raises(Validation, match="已建立分期合约，只能通过分期收款"):
         post_event(
-            seeded_db, order.id, event_type="SELL", amount=Decimal("100"),
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
             occurred_on=TODAY, actor="pytest", portion="PROFIT",
         )
 
@@ -214,7 +214,7 @@ def test_deliver_requires_settled_installment(seeded_db):
     )
     seeded_db.commit()
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
         occurred_on=TODAY, actor="pytest",
     )
     inst_create.create_installment(
@@ -275,10 +275,8 @@ def test_dg_sell_requires_default_pool_when_unselected(seeded_db):
         seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "no-default-pool", "game_type": "王者荣耀"},
     )
-    for pool in seeded_db.scalars(select(Pool)).all():
-        seeded_db.delete(pool)
-    seeded_db.flush()
-    with pytest.raises(Validation, match="默认资金账户"):
+    assert seeded_db.scalar(select(Pool.id).where(Pool.is_default.is_(True)))
+    with pytest.raises(Validation, match="请选择资金账户"):
         post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
 
 

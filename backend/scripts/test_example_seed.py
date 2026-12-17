@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.domain.foundation import Pool
 
 from app.settings.field_definitions.game_types import create_game_type, list_game_types
-from app.settings.field_definitions.pools import create_pool, get_default_pool
+from app.settings.field_definitions.pools import create_pool
 
 
 def seed_example_data(session: Session, *, actor: str, stats: dict[str, int]) -> None:
@@ -16,7 +16,7 @@ def seed_example_data(session: Session, *, actor: str, stats: dict[str, int]) ->
             continue
         create_pool(session, name=name, actor=actor, pool_type=pool_type, note="测试示例")
         stats["pools_created"] += 1
-    if get_default_pool(session) is None:
+    if session.scalar(select(Pool.id).where(Pool.is_default.is_(True))) is None:
         invest = session.scalar(select(Pool).where(Pool.code == "pool_01"))
         if invest is not None:
             invest.is_default = True

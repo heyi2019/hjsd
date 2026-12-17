@@ -8,7 +8,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Checkbox, Radio, Space, Typography } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";
 import type { EditableDetail, EditableEvent, ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
-import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton } from "../../shared/ui";
+import { Select, ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton } from "../../shared/ui";
 import { OrderImportFinancePreview } from "./OrderImportFinancePreview";
 import { OrderImportRowEditor } from "./OrderImportRowEditor";
 import { OrderImportTemplate } from "./OrderImportTemplate";
@@ -49,7 +49,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
   const mobile = useH5Viewport();
   const { arrange, view: listView } = useListViewColumns("ORDER_IMPORT_HISTORY", !mobile && !templateOnly);
   const {
-    mapping, applyPreset, file, mode, sections, existing, preview: checkedPreview, previousPreview, result, error, previewing, executing, downloading,
+    pools, poolId, changePool, mapping, applyPreset, file, mode, sections, existing, preview: checkedPreview, previousPreview, result, error, previewing, executing, downloading,
     history, historyTotal, historyPage, historyPageSize, changeHistoryPage,
     historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
@@ -114,6 +114,13 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <div className="import-layout">
         <div className="ui-stack import-setup">
         {templateControls}
+        <div className="ui-stack">
+          <span>主表资金账户（生成收支时必选）</span>
+          <Select aria-label="主表资金账户" placeholder="请选择资金账户" allowClear
+            disabled={executing || pools.loading} loading={pools.loading} value={poolId} onChange={changePool}
+            options={pools.items.filter(pool => pool.status === "ACTIVE").map(pool => ({ value: pool.id, label: pool.name }))} />
+          {Boolean(pools.error) && <Typography.Link onClick={() => void pools.reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link>}
+        </div>
         <Space wrap>
           <PermissionButton permission="order.create" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
           <label>
@@ -123,7 +130,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
               <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} />
             </span>
           </label>
-          <PermissionButton permission="order.create" onClick={check} loading={previewing} disabled={!file || executing || revertingId !== null}>预检文件</PermissionButton>
+          <PermissionButton permission="order.create" onClick={check} loading={previewing} disabled={!file || pools.loading || executing || revertingId !== null}>预检文件</PermissionButton>
           <PermissionButton permission="order.create" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
         </Space>
         {error && <Alert type="error" showIcon message={error} />}

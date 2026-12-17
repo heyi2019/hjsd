@@ -264,8 +264,8 @@ it("凭证失效时结束对应会话，旧请求和错误密码不会退出新�
 
 describe("errorMessage：展示层统一文案", () => {
   it("带 code 时只展示用户可执行的中文 message", () => {
-    const err = axiosError({ responseData: { code: "POOL_ROUTE_MISSING", message: "未配置唯一的默认资金账户" } });
-    expect(errorMessage(err)).toBe("未配置唯一的默认资金账户");
+    const err = axiosError({ responseData: { code: "VALIDATION_ERROR", message: "请选择资金账户" } });
+    expect(errorMessage(err)).toBe("请选择资金账户");
   });
 
   it("无 code 时只给 message", () => {
@@ -388,7 +388,7 @@ it("订单、押金、收支和返点断连后仅向对应核单接口查询原�
     ["/deposits", () => depositsApi.create({ pool_id: 1, amount: "10", paid_on: day }, "key")],
     ["/deposits/3/returns", () => depositsApi.release(3, { amount: "10", released_on: day }, "key")],
     ["/deposits/3/losses", () => depositsApi.loss(3, { amount: "10", lost_on: day, category: "其他", reason: "损失" }, "key")],
-    ["/rebates", () => rebatesApi.create({ source_order_id: 5, amount: "10", collected_on: day, rebate_type: "SELL" }, "key")],
+    ["/rebates", () => rebatesApi.create({ source_order_id: 5, pool_id: 1, amount: "10", collected_on: day, rebate_type: "SELL" }, "key")],
   ];
   const post = vi.spyOn(api, "post");
   try {

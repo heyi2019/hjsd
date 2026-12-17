@@ -614,7 +614,7 @@ def _buy(seeded_db, order: Order) -> None:
     post_event(
         seeded_db,
         order.id,
-        event_type="BUY",
+        pool_id=1, event_type="BUY",
         amount=Decimal("500"),
         occurred_on=TODAY,
         actor="pytest",

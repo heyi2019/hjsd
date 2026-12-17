@@ -18,7 +18,7 @@ class PoolCreate(RequestModel):
     name: str = Field(min_length=1, max_length=128)
     # pool_type 是可扩展注册值，不锁死在首批枚举。
     pool_type: str = Field(default=PoolType.OTHER.value, min_length=1, max_length=32)
-    # 默认资金账户：未显式指定 pool_id 的流水落这里（全局唯一）。
+    # 仅用于表单预选，可在提交前更改
     is_default: bool = False
     note: str | None = None
 

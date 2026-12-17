@@ -1,5 +1,8 @@
 import axios from "axios";
-import { useRef, useState } from "react";
+import { poolsApi } from "@/shared/api/pools.api";
+import { useReferenceList } from "@/shared/hooks/useReferenceList";
+import { activePoolList } from "@/shared/lib/referenceOptions";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { orderImportApi, type EditKey, type ExistingOrderAction, type ImportEdits, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
@@ -29,6 +32,15 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   const [mapping, setMapping] = useState<OrderImportPreset["mapping"]>(emptyMapping);
   const rules = Object.keys(mapping.aliases).length || Object.keys(mapping.defaults).length
     ? JSON.stringify(mapping) : undefined;
+  const pools = useReferenceList("pools", poolsApi.list, loadHistory);
+  const [poolId, setPoolId] = useState<number>();
+  const initialized = useRef(false);
+  useEffect(() => {
+    if (initialized.current || !pools.settled || pools.error || pools.loading) return;
+    initialized.current = true;
+    const active = activePoolList(pools.items);
+    setPoolId(active.find(pool => pool.is_default)?.id ?? (active.length === 1 ? active[0].id : undefined));
+  }, [pools.items, pools.settled, pools.error, pools.loading]);
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<"ledger" | "details">("ledger");
   const [sections, setSections] = useState<ImportSection[]>([]);
@@ -117,11 +129,11 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
     try {
       const input = workbookRef.current ?? file;
       const activeEdits = draft ?? edits.current;
-      const data = await orderImportApi.preview(input, existing, selected, activeEdits, rules).catch(error => {
+      const data = await orderImportApi.preview(input, existing, selected, activeEdits, rules, poolId).catch(error => {
         if (typeof input !== "string" || !request.isCurrent(token) || !axios.isAxiosError(error)
           || error.response?.status !== 404 || error.response.data?.details?.workbook_expired !== true) throw error;
         workbookRef.current = undefined;
-        return orderImportApi.preview(file, existing, selected, activeEdits, rules);
+        return orderImportApi.preview(file, existing, selected, activeEdits, rules, poolId);
       });
       if (!request.isCurrent(token)) return;
       workbookRef.current = data.workbook_ref;
@@ -159,7 +171,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
     setExecuting(true);
     setError("");
     try {
-      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current, rules);
+      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current, rules, poolId);
       if (!mounted.current) return;
       setResult(data);
       setPreview(null);
@@ -222,6 +234,11 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   }
 
   return {
+    pools, poolId, changePool(value?: number) {
+      initialized.current = true;
+      invalidate();
+      setPoolId(value);
+    },
     mapping, applyPreset, file, mode, sections, existing, preview, previousPreview, result, error, previewing, executing, downloading,
     ...historyState, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,

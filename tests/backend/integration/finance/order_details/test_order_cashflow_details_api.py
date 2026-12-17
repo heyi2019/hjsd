@@ -46,7 +46,7 @@ def _active_order(seeded_db) -> int:
         account_id=account.id,
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("500"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
         occurred_on=TODAY, actor="pytest",
     )
     return order.id
@@ -85,7 +85,7 @@ def test_manual_cashflow_details_do_not_read_rebate_relations(seeded_client, see
     manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                              direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest")
     manual.entry_source = "ORDER_CASHFLOW"
-    create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="50", collected_on=TODAY, actor="pytest")
+    create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="50", collected_on=TODAY, actor="pytest")
     seeded_db.commit()
     statements = []
     def track(_conn, _cursor, statement, _params, _context, _many):
@@ -126,7 +126,7 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
     order_id = _active_order(seeded_db)
     manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                              direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest", operator_user_ids=[1])
-    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="50",
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="50",
                            collected_on=TODAY, actor="pytest", operator_user_ids=[1])
     post_event(seeded_db, order_id, event_type="SELL", amount="700", occurred_on=TODAY, actor="pytest", pool_id=1)
     for source in ("INSTALLMENT", "DEPOSIT", "TRANSFER"):
@@ -198,7 +198,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
                                direction="OUT", category="OTHER", amount="25", note="旧备注", actor="pytest", operator_user_ids=[1])
         rebate = None
     else:
-        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25",
+        rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25",
                                collected_on=TODAY, actor="pytest", operator_user_ids=[1])
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
         flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
@@ -251,7 +251,7 @@ def test_rebate_with_inconsistent_amount_is_visible_but_not_editable(seeded_clie
     from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
-    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     (action if mismatch == "event" else flow).amount = Decimal("30")
@@ -272,7 +272,7 @@ def test_rebate_with_cross_order_duplicate_flow_is_visible_but_not_editable(seed
 
     order_id = _active_order(seeded_db)
     other_order_id = _active_order(seeded_db)
-    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     flow_id = flow.id
@@ -294,7 +294,7 @@ def test_rebate_cashflow_edits_lock_rebate_once(seeded_client, seeded_db, header
     from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
-    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     flow_id = flow.id
@@ -327,7 +327,7 @@ def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_cli
     from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
-    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
     event.source_id = None
@@ -404,7 +404,7 @@ def test_order_cashflow_details_preserve_unchanged_inactive_operator(seeded_clie
     if kind == "MANUAL":
         flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY, direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest", operator_user_ids=[2])
     else:
-        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest", operator_user_ids=[2])
+        rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest", operator_user_ids=[2])
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
         flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
     seeded_db.get(User, 2).is_active = False
@@ -460,7 +460,7 @@ def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(se
                                direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
         event = None
     else:
-        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+        rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
         flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
         event.posted_at = datetime(2026, 10, 4, 9, 15)

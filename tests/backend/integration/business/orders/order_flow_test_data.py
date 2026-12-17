@@ -35,7 +35,7 @@ def _settled_hs_installment(seeded_db):
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("500"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
         occurred_on=TODAY, actor="pytest",
     )
     contract = inst_create.create_installment(
@@ -50,11 +50,11 @@ def _settled_hs_installment(seeded_db):
         actor="pytest",
     )
     inst_pay(
-        seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+        seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
         period_no=0, actor="pytest",
     )
     inst_pay(
-        seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+        seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
         period_no=1, actor="pytest",
     )
     return order

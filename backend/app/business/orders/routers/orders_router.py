@@ -51,7 +51,9 @@ def list_orders(
 ) -> OrderLedgerPageOut | PageOut[OrderListOut]:
     if include_summary:
         filters = {**filters, "include_summary": True}
-    page = orders_list_orders(db, **filters, order_no=order_no, limit=limit, offset=offset, user=_user)
+    if order_no is not None:
+        filters = {**filters, "order_no": order_no}
+    page = orders_list_orders(db, **filters, limit=limit, offset=offset, user=_user)
     rows = order_list_payload(db, page.orders, allocations=page.allocations)
     items = [OrderListOut.model_validate(item) for item in rows]
     if page.summary is not None:

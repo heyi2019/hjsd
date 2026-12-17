@@ -324,11 +324,11 @@ class TestInstallmentsApi:
             seeded_db, order.id, down_payment="100", periods=1, per_period="500"
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
             period_no=0, actor="pytest",
         )
         inst_pay(
-            seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
+            seeded_db, contract.id, pool_id=1, amount=Decimal("500"), paid_on=TODAY,
             period_no=1, actor="pytest",
         )
         blank = seeded_client.post(
@@ -592,7 +592,7 @@ def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, 
 
     order = _order(seeded_db)
     contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
-    inst_pay(seeded_db, contract.id, amount=Decimal("300"), paid_on=TODAY, period_no=1, actor="pytest")
+    inst_pay(seeded_db, contract.id, pool_id=1, amount=Decimal("300"), paid_on=TODAY, period_no=1, actor="pytest")
     url = f"/api/installments/{contract.id}/deliver"
     payload = {"delivered_on": TODAY.isoformat(), "note": "换绑交付凭证"}
     assert "proof_files" not in DeliverIn.model_validate(payload).model_dump(mode="json")

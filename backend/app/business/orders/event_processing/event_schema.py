@@ -19,7 +19,7 @@ class EventCreate(BaseModel):
     )
     amount: Decimal = Field(default=Decimal("0"))
     occurred_on: date
-    pool_id: DatabaseId | None = Field(default=None, description="显式资金账户优先于默认资金账户")
+    pool_id: DatabaseId | None = Field(default=None, description="买入和全款售出须指定资金账户，退款沿用原交易账户")
     portion: str = "PRINCIPAL"
     delivery_direction: str | None = None
     offset_event_id: int | None = None

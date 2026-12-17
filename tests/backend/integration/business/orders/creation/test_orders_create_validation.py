@@ -163,7 +163,7 @@ class TestCreateOrderValidation:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="BUY",
+                pool_id=1, event_type="BUY",
                 amount=Decimal("100"),
                 occurred_on=D,
                 actor="pytest",
@@ -271,7 +271,7 @@ class TestCreateOrderValidation:
             post_event(
                 seeded_db,
                 order.id,
-                event_type="BUY",
+                pool_id=1, event_type="BUY",
                 amount=Decimal("100"),
                 occurred_on=D,
                 actor="pytest",
@@ -294,6 +294,7 @@ class TestCreateOrderValidation:
             "portion": {},
         }
         kwargs = {
+                "pool_id": 1,
             "event_type": "BUY",
             "portion": "PRINCIPAL",
             "amount": "100.00",

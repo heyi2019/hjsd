@@ -45,7 +45,7 @@ def _buy(seeded_db, account, amount="500"):
         account_id=account.id,
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal(amount),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal(amount),
         occurred_on=TODAY, actor="pytest",
     )
     return order
@@ -65,7 +65,7 @@ class TestAccountsApi:
             owner_id=9,
         )
         post_event(
-            seeded_db, mine_order.id, event_type="BUY", amount="300",
+            seeded_db, mine_order.id, pool_id=1, event_type="BUY", amount="300",
             occurred_on=TODAY, actor="operator",
         )
 
@@ -79,7 +79,7 @@ class TestAccountsApi:
             owner_id=8,
         )
         post_event(
-            seeded_db, other_order.id, event_type="BUY", amount="400",
+            seeded_db, other_order.id, pool_id=1, event_type="BUY", amount="400",
             occurred_on=TODAY, actor="other",
         )
 
@@ -146,7 +146,7 @@ class TestAccountsApi:
         post_event(
             seeded_db,
             foreign_order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount="300",
             occurred_on=TODAY,
             actor="other",

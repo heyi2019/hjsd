@@ -8,7 +8,7 @@ from functools import lru_cache
 from sqlalchemy.orm import Session
 
 from app.business.orders.exporting.columns import ORDER_DETAIL_EXPORT_COLUMNS
-from app.core.errors import Validation
+from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.shared.numbering import ORDER_NUMBER_PATTERN, match_sequence_number
@@ -29,7 +29,7 @@ from .details import SECTION_LABELS, detail_import_warnings, preview_details
 from .financial import validate_financial_details
 from .inventory import validate_inventory_duplicates
 from app.business.orders.importing.references.reference_codes import resolve_new_account_references
-from app.settings.field_definitions.pools import require_default_pool
+from app.settings.field_definitions.pools import assert_pool_usable, require_pool_id
 
 _SUMMARY_COLUMNS = ("成本", "售出金额", "利润")
 _SECTIONS = frozenset(SECTION_LABELS)
@@ -45,12 +45,13 @@ def preview_order_import(
     existing: str,
     sections: set[str],
     user: CurrentUser,
+    pool_id: int | None = None,
 ) -> dict:
     if existing not in {"skip", "update", "inventory"} or sections - _SECTIONS:
         raise Validation("导入选项无效")
     if existing == "inventory" and "订单号" not in tables["main"].headers:
         raise Validation("已有订单补库存需要提供订单号，请使用已有订单台账")
-    tables, numbering_token = prepare_template_numbers(session, tables, sections, existing=existing)
+    tables, numbering_token = prepare_template_numbers(session, tables, sections, existing=existing, pool_id=pool_id)
     has_financial_details = any(
         key not in tables or tables[key].rows for key in sections & {"events", "cashflows", "rebates"}
     )
@@ -92,11 +93,12 @@ def preview_order_import(
         if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
             return None, "当前角色无权登记订单资金流水"
         try:
-            pool = require_default_pool(session)
-        except Validation as exc:
+            selected = require_pool_id(pool_id)
+            if not user.can_see_pool(selected):
+                return None, "当前用户无权使用所选资金账户"
+            pool = assert_pool_usable(session, selected)
+        except (Validation, NotFound) as exc:
             return None, exc.message
-        if not user.can_see_pool(pool.id):
-            return None, "当前用户无权使用默认资金账户"
         return pool.name, None
 
     @lru_cache(maxsize=None)
@@ -225,7 +227,7 @@ def preview_order_import(
                         if pool_error:
                             errors.append(pool_error)
                         else:
-                            warnings.append(f"将使用默认资金账户 {pool_name} 生成历史订单事件和资金流水")
+                            warnings.append(f"将使用所选资金账户 {pool_name} 生成历史订单事件和资金流水")
                     if action != "inventory" and match.group(1) == CONSIGNMENT_ORDER_TYPE and finance.sale_amount is not None:
                         warnings.append("代挂按代挂利润登记收入，售出金额只记录售出事件")
             if action == "inventory" and order:

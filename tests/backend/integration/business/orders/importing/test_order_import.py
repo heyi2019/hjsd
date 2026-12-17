@@ -97,10 +97,10 @@ def test_import_derives_order_date_from_inventory_entry_without_shifting_financi
         "KU_00951,HS0951,回收,admin,2026-07-30 10:25:00,100,,2026-08-03,150\n"
     ).encode()
     files = {"file": ("订单.csv", content, "text/csv")}
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
     assert preview.status_code == 200, preview.text
     assert preview.json()["rows"][0]["action"] == "create", preview.text
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
     assert result.status_code == 200, result.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0951"))
     assert order.trade_date == date(2026, 7, 30)
@@ -275,10 +275,10 @@ def test_import_uses_actual_dates_for_elapsed_time(seeded_client, seeded_db, hea
         "KU_00888,HS0988,自营,回收,admin,2026-10-01 08:30:00,100,,2026-10-03,admin,150,\n"
     ).encode()
     files = {"file": ("订单.csv", content, "text/csv")}
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
     assert preview.status_code == 200, preview.text
     assert preview.json()["rows"][0]["action"] == "create"
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
     assert result.status_code == 200, result.text
     listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": "HS0988"})
     assert listed.status_code == 200
@@ -297,7 +297,7 @@ def test_import_preserves_sale_clock_time_for_elapsed_time(seeded_client, seeded
         "KU_00883,DG0983,分销,代挂,admin,2026-10-01 08:30:00,,,2026-10-01 09:30:00,admin,100,0\n"
     ).encode()
     files = {"file": ("订单.csv", content, "text/csv")}
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
     assert result.status_code == 200, result.text
     listed = seeded_client.get("/api/orders", headers=headers, params={"limit": 500})
     assert listed.status_code == 200
@@ -333,7 +333,7 @@ def test_editing_imported_sale_time_updates_order_elapsed_time(seeded_client, se
         "库存编号,订单号,业务类型,入库操作人,入库时间,回收价,售卖时间,售出金额\n"
         "KU_00884,HS0984,回收,admin,2026-10-01 08:30:00,100,2026-10-01 14:35:00,150\n"
     ).encode()
-    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert imported.status_code == 200, imported.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0984"))
@@ -449,7 +449,7 @@ def test_historical_import_handles_zero_cost_and_unsold_orders(seeded_client, se
         "HS0965,回收,admin,2026-10-01,45,,,,,\n"
     ).encode()
     result = seeded_client.post("/api/order-imports/execute", headers=headers,
-                                data={"existing": "skip"}, files={"file": ("订单.csv", content, "text/csv")})
+                                data={"pool_id": 1, "existing": "skip"}, files={"file": ("订单.csv", content, "text/csv")})
     assert result.status_code == 200, result.text
     sold = seeded_db.scalar(select(Order).where(Order.order_no == "HS0964"))
     unsold = seeded_db.scalar(select(Order).where(Order.order_no == "HS0965"))
@@ -471,14 +471,14 @@ def test_historical_import_verifies_order_status_against_sale(seeded_client, see
     header = "订单号,业务类型,入库操作人,入库时间,回收价,售卖时间,售卖操作人,售出金额,代挂利润,订单状态\n"
     good = (header + "HS0968,回收,admin,2026-10-01,100,2026-10-03,admin,150,,已完成\n"
                      "HS0969,回收,admin,2026-10-01,45,,,,,进行中\n").encode()
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                 files={"file": ("订单.csv", good, "text/csv")})
     assert result.status_code == 200, result.text
     statuses = dict(seeded_db.execute(select(Order.order_no, Order.status).where(
         Order.order_no.in_(["HS0968", "HS0969"]))).all())
     assert statuses == {"HS0968": "COMPLETED", "HS0969": "ACTIVE"}
     bad = (header + "HS0970,回收,admin,2026-10-01,100,2026-10-03,admin,150,,进行中\n").encode()
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                  files={"file": ("订单.csv", bad, "text/csv")})
     assert preview.status_code == 200
     assert any("订单状态" in error for error in preview.json()["rows"][0]["errors"])
@@ -498,11 +498,11 @@ def test_historical_inventory_is_created_and_business_references_are_audited(see
         "KU_00123,TH0972,分销,提号,admin,2026-10-01,,100,2026-10-03,admin,150,已售,\n"
     ).encode()
     files = {"file": ("订单.csv", content, "text/csv")}
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
     assert preview.status_code == 200, preview.text
     row = preview.json()["rows"][0]
     assert row["action"] == "create" and any("库存" in warning for warning in row["warnings"])
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
     assert result.status_code == 200, result.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "TH0972"))
     account = seeded_db.get(Account, order.account_id)
@@ -519,12 +519,12 @@ def test_historical_inventory_is_created_and_business_references_are_audited(see
         "库存编号": "KU_00123", "业务模式": "分销", "库存状态": "已售",
     }
     inconsistent = content.replace(b"TH0972", b"TH0973").replace("已售,".encode(), "在库,".encode())
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                  files={"file": ("订单.csv", inconsistent, "text/csv")})
     assert preview.status_code == 200
     assert any("库存状态" in error for error in preview.json()["rows"][0]["errors"])
     wrong_mode = content.replace(b"TH0972", b"TH0974").replace("分销,提号".encode(), "自营,提号".encode())
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                  files={"file": ("订单.csv", wrong_mode, "text/csv")})
     assert preview.status_code == 200
     assert any("业务模式" in error for error in preview.json()["rows"][0]["errors"])
@@ -544,7 +544,7 @@ def test_historical_inventory_state_is_derived_from_sale_and_preserves_entry_tim
         "KU_00321,HS0971,自营,回收,admin,2026-10-02 08:30:00,100,,在库账号,,,,,\n"
         "KU_00322,DG0971,分销,代挂,admin,2026-10-02 09:45:00,0,0,,2026-10-03,admin,100,,20\n"
     ).encode()
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                 files={"file": ("订单.csv", content, "text/csv")})
     assert result.status_code == 200, result.text
     orders = {item.order_no: item for item in seeded_db.scalars(select(Order).where(Order.order_no.in_(["HS0971", "DG0971"]))).all()}
@@ -596,7 +596,7 @@ def test_add_inventory_to_existing_orders_without_recreating_financial_records(s
     seeded_db.commit()
     data = ("订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润\n"
             "TH0976,分销,提号,admin,2026-10-01,,100,2026-10-03,admin,150,\n").encode()
-    assert seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    assert seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                               files={"file": ("订单.csv", data, "text/csv")}).status_code == 200
     order = seeded_db.scalar(select(Order).where(Order.order_no == "TH0976"))
     assert order.account_id is None
@@ -606,15 +606,15 @@ def test_add_inventory_to_existing_orders_without_recreating_financial_records(s
     enriched = data.replace("订单号,".encode(), "库存编号,订单号,".encode(), 1).replace(b"TH0976,", b"KU_00421,TH0976,", 1)
     files = {"file": ("订单.csv", enriched, "text/csv")}
     changed = enriched.replace(b",150,", b",151,")
-    mismatch = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "inventory"},
+    mismatch = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "inventory"},
                                   files={"file": ("订单.csv", changed, "text/csv")})
     assert mismatch.status_code == 200
     assert any("事件与原表不一致" in error for error in mismatch.json()["rows"][0]["errors"])
     assert order.account_id is None
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "inventory"}, files=files)
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "inventory"}, files=files)
     assert preview.status_code == 200, preview.text
     assert preview.json()["rows"][0]["action"] == "inventory"
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "inventory"}, files=files)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "inventory"}, files=files)
     assert result.status_code == 200, result.text
     assert result.json()["inventories_created"] == 1
     seeded_db.refresh(order)
@@ -622,7 +622,7 @@ def test_add_inventory_to_existing_orders_without_recreating_financial_records(s
     assert (account.stock_no, account.status, account.inventory_status, account.cost_amount) == ("KU_00421", "SOLD", "OUT_OF_STOCK", 100)
     assert seeded_db.scalar(select(func.count()).select_from(OrderEvent)) == events_before
     assert seeded_db.scalar(select(func.count()).select_from(Cashflow)) == flows_before
-    repeat = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "inventory"}, files=files)
+    repeat = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "inventory"}, files=files)
     assert repeat.status_code == 200, repeat.text
     assert repeat.json()["inventories_created"] == 0 and repeat.json()["skipped"] == 1
 
@@ -654,7 +654,7 @@ def test_inventory_import_rejects_duplicate_unsold_game_accounts(seeded_client, 
     content = ("库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,游戏账号/产品\n"
                "KU_00334,HS0978,自营,回收,admin,2026-10-01,100,,相同账号\n"
                "KU_00335,TH0978,分销,提号,admin,2026-10-01,,200,相同账号\n").encode()
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                  files={"file": ("订单.csv", content, "text/csv")})
     assert preview.status_code == 200
     assert all(any("账号" in error and "在库" in error for error in row["errors"]) for row in preview.json()["rows"])
@@ -669,7 +669,7 @@ def test_inventory_import_rejects_an_account_already_in_stock(seeded_client, see
     seeded_db.commit()
     content = ("库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,游戏账号/产品\n"
                "KU_00999,HS0979,自营,回收,admin,2026-10-01,100,,已有未售账号\n").encode()
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                  files={"file": ("订单.csv", content, "text/csv")})
     assert preview.status_code == 200
     assert any("账号" in error and "在库" in error for error in preview.json()["rows"][0]["errors"])
@@ -843,15 +843,15 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     from app.domain.trade_models.order import Order, OrderEvent
     original = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": f"cancel-{order_type}-{resell}"})
-    post_event(seeded_db, original.id, event_type="BUY", amount="30" if order_type != "HS" or resell else "0",
+    post_event(seeded_db, original.id, pool_id=1, event_type="BUY", amount="30" if order_type != "HS" or resell else "0",
                occurred_on=date(2026, 10, 17), actor="pytest")
-    sale, _ = post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", amount="50",
+    sale, _ = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="50",
                          occurred_on=date(2026, 10, 18), actor="pytest")
     post_event(seeded_db, original.id, event_type="CANCEL", amount="50", offset_event_id=sale.id,
                occurred_on=date(2026, 10, 19), actor="pytest", reason="售出取消")
     latest = sale
     if resell:
-        latest, _ = post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", amount="60",
+        latest, _ = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="60",
                                occurred_on=date(2026, 10, 20), actor="pytest")
     seeded_db.commit()
     execution = seeded_client.get(f"/api/orders/{original.id}/execution-detail", headers=headers)

@@ -36,8 +36,8 @@ def _bare_order(seeded_db) -> int:
     order = create_order(
         seeded_db, order_type="TH", owner_id=1, trade_date=D, actor="pytest"
     )
-    post_event(seeded_db, order.id, event_type="BUY", amount="0", occurred_on=D, actor="pytest")
-    post_event(seeded_db, order.id, event_type="SELL", amount="1", occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="0", occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1", occurred_on=D, actor="pytest")
     return order.id
 
 

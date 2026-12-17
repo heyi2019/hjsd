@@ -157,7 +157,7 @@ def test_settle_early_rejects_settled_contract(seeded_db):
     seeded_db.flush()
     with pytest.raises(Conflict, match="不可提前结清"):
         inst_settlement.settle_early(
-            seeded_db, contract.id, paid_on=TODAY, actor="pytest"
+            seeded_db, contract.id, pool_id=1, paid_on=TODAY, actor="pytest"
         )  # 947-956
 
 def test_settle_early_rejects_when_nothing_outstanding(seeded_db):
@@ -172,7 +172,7 @@ def test_settle_early_rejects_when_nothing_outstanding(seeded_db):
     seeded_db.flush()
     with pytest.raises(Validation, match="合约没有剩余应收"):
         inst_settlement.settle_early(
-            seeded_db, contract.id, paid_on=TODAY, actor="pytest"
+            seeded_db, contract.id, pool_id=1, paid_on=TODAY, actor="pytest"
         )  # 957-967
 
 # ----------------------------------------------------------- 账号回收：处置守卫

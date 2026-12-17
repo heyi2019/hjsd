@@ -133,7 +133,7 @@ def _order_with_sell(seeded_db, order_type: str = "DG") -> int:
 def test_rebate_module_creates_record_directly(seeded_db):
     record = create_rebate(
         seeded_db,
-        source_order_id=_order_with_buy(seeded_db),
+        pool_id=1, source_order_id=_order_with_buy(seeded_db),
         rebate_type="BUY",
         amount=Decimal("1000"),
         collected_on=TODAY,
@@ -147,7 +147,7 @@ def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(
         seeded_db,
-        source_order_id=order_id,
+        pool_id=1, source_order_id=order_id,
         rebate_type="BUY",
         amount=Decimal("1000"),
         collected_on=TODAY,
@@ -174,7 +174,7 @@ def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
 
 
 def test_edit_rebate_time_updates_its_event_and_cashflow_without_changing_creation_time(seeded_db):
-    record = create_rebate(seeded_db, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
                                    amount=Decimal("100"), collected_on=TODAY, actor="pytest")
     original_created = record.created_at
     when = datetime(2026, 10, 18, 14, 32)
@@ -194,9 +194,9 @@ def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
 
     order_id = _order_with_sell(seeded_db)
     baseline = order_cashflow_profit(seeded_db, order_id)
-    mistaken = create_rebate(seeded_db, source_order_id=order_id, rebate_type="SELL",
+    mistaken = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
                                     amount=Decimal("100"), collected_on=TODAY, actor="pytest")
-    create_rebate(seeded_db, source_order_id=order_id, rebate_type="SELL",
+    create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
                           amount=Decimal("40"), collected_on=TODAY, actor="pytest")
     from integration.shared.historical_reversal import historical_reversal
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == mistaken.rebate_no))
@@ -212,7 +212,7 @@ def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
 def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
     from integration.shared.historical_reversal import historical_reversal as reverse_cashflow
 
-    record = create_rebate(seeded_db, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
                                    amount=Decimal("100"), collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
@@ -222,7 +222,7 @@ def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
 
 
 def test_rebate_time_and_correction_api(seeded_client, seeded_db, headers):
-    record = create_rebate(seeded_db, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
                                    amount=Decimal("100"), collected_on=TODAY, actor="pytest")
     seeded_db.commit()
     updated = seeded_client.patch(f"/api/rebates/{record.id}", headers=headers,
@@ -275,7 +275,7 @@ def test_create_rebate_buy_rejects_dg(seeded_db):
     order_id = _order_with_sell(seeded_db)  # DG 订单已 ACTIVE
     with pytest.raises(Validation, match="买号返点只能关联回收、提号订单"):
         create_rebate(
-            seeded_db, source_order_id=order_id, rebate_type="BUY",
+            seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
             amount=Decimal("1000"),
             collected_on=TODAY, actor="pytest",
         )  # 买号返点仅限 HS/TH，DG 不可
@@ -285,7 +285,7 @@ def test_create_rebate_buy_allows_th(seeded_db):
     """TH（提号）订单有 BUY 事件即可登记买号返点（2026-10-28 口径放开）。"""
     order_id = _order_with_buy(seeded_db, order_type="TH")
     record = create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="BUY",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
         amount=Decimal("1000"),
         collected_on=TODAY, actor="pytest",
     )
@@ -295,7 +295,7 @@ def test_create_rebate_buy_allows_th(seeded_db):
 def test_create_rebate_sell_allows_created_order_without_sell_event(seeded_db):
     order_id = _order_with_buy(seeded_db)  # HS 订单只有 BUY 事件
     record = create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="SELL",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
         amount=Decimal("1000"),
         collected_on=TODAY, actor="pytest",
     )
@@ -319,7 +319,7 @@ def test_rebate_conditions_use_real_parent_form_values(seeded_db, seeded_client,
     create_order_form_field(seeded_db, order_type_code="INVREBATE", field_key="receipt", label="返点凭据",
                             actor="pytest", required_when=condition)
     seeded_db.commit()
-    payload = {"source_order_id": order_id, "rebate_type": "SELL", "amount": "30", "collected_on": TODAY.isoformat()}
+    payload = {"pool_id": 1, "source_order_id": order_id, "rebate_type": "SELL", "amount": "30", "collected_on": TODAY.isoformat()}
     response = seeded_client.post("/api/rebates", json=payload, headers={**headers, "Idempotency-Key": "condition-missing"})
     assert response.status_code == 422 and "返点凭据" in response.text
     spoof = seeded_client.post("/api/rebates", json={**payload, "form_extra": {dependency: ""}}, headers={**headers, "Idempotency-Key": "condition-spoof"})
@@ -340,7 +340,7 @@ def test_create_rebate_sell_allows_hs_with_sell_event(seeded_db):
     """2026-10-28 口径：卖号返点不再限 DG，回收单有 SELL 事件即可。"""
     order_id = _order_with_sell(seeded_db, order_type="HS")
     record = create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="SELL",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
         amount=Decimal("1000"),
         collected_on=TODAY, actor="pytest",
     )
@@ -350,7 +350,7 @@ def test_create_rebate_sell_allows_hs_with_sell_event(seeded_db):
 # ----------------------------------------------------- get_rebate 作用域 (571-586)
 def test_get_rebate_no_user(seeded_db):
     record = create_rebate(
-        seeded_db, source_order_id=_order_with_buy(seeded_db),
+        seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db),
         rebate_type="BUY", amount=Decimal("1000"),
         collected_on=TODAY, actor="pytest",
     )
@@ -359,7 +359,7 @@ def test_get_rebate_no_user(seeded_db):
 
 def test_get_rebate_scope_hidden(seeded_db):
     record = create_rebate(
-        seeded_db, source_order_id=_order_with_buy(seeded_db),
+        seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db),
         rebate_type="BUY", amount=Decimal("1000"),
         collected_on=TODAY, actor="pytest",
     )
@@ -380,7 +380,7 @@ def test_create_rebate_rejects_cancelled_order(seeded_db):
     seeded_db.flush()
     with pytest.raises(Validation, match="不可作为返点来源"):
         create_rebate(
-            seeded_db, source_order_id=order_id, rebate_type="BUY",
+            seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
             amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
         )
 
@@ -389,7 +389,7 @@ def test_create_rebate_rejects_duplicate_operators(seeded_db):
     order_id = _order_with_buy(seeded_db)
     with pytest.raises(Validation, match="操作人不能重复选择"):
         create_rebate(
-            seeded_db, source_order_id=order_id, rebate_type="BUY",
+            seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
             amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
             operator_user_ids=[1, 1],
         )
@@ -399,7 +399,7 @@ def test_create_rebate_rejects_missing_operator(seeded_db):
     order_id = _order_with_buy(seeded_db)
     with pytest.raises(Validation, match="所选操作人不存在或已停用"):
         create_rebate(
-            seeded_db, source_order_id=order_id, rebate_type="BUY",
+            seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
             amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
             operator_user_ids=[99999],
         )
@@ -426,7 +426,7 @@ def test_create_rebate_rejects_inactive_operator(seeded_db):
     order_id = _order_with_buy(seeded_db)
     with pytest.raises(Validation, match="所选操作人不存在或已停用"):
         create_rebate(
-            seeded_db, source_order_id=order_id, rebate_type="BUY",
+            seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
             amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
             operator_user_ids=[user.id],
         )
@@ -436,7 +436,7 @@ def test_create_rebate_accepts_active_operator(seeded_db):
     user = _operator_user(seeded_db, "rb-active")
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="BUY",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
         amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
         operator_user_ids=[user.id],
     )
@@ -448,7 +448,7 @@ def test_update_rebate_syncs_event_and_flow(seeded_db):
     user = _operator_user(seeded_db, "rb-editor")
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="BUY",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
         amount=Decimal("800"), collected_on=TODAY, actor="pytest", note="旧备注",
     )
     new_day = date(2026, 10, 20)
@@ -487,7 +487,7 @@ def test_update_rebate_syncs_event_and_flow(seeded_db):
 def test_rebate_inconsistent_direct_link_blocks_profit_until_repaired(seeded_db, corrupt):
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     if corrupt == "event_amount":
@@ -511,7 +511,7 @@ def test_incomplete_rebate_audit_is_read_once_before_rejecting(seeded_db):
     from sqlalchemy import event as sql_event
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     action.source_id = None
@@ -534,7 +534,7 @@ def test_audit_with_flow_number_but_missing_event_number_blocks_duplicate_income
     from app.domain.foundation import AuditLog
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "REBATE_CREATE", AuditLog.entity_id == record.rebate_no))
@@ -549,7 +549,7 @@ def test_update_rebate_restores_missing_event_link_from_creation_audit(seeded_db
     """创建审计能明确定位原事件和流水时，修复回指后同步编辑。"""
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="BUY",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
         amount=Decimal("800"), collected_on=TODAY, actor="pytest",
     )
     event = seeded_db.scalar(
@@ -573,7 +573,7 @@ def test_update_rebate_restores_missing_event_link_from_creation_audit(seeded_db
 
 def test_update_rebate_restores_missing_flow_link_from_creation_audit(seeded_db):
     order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
                                    amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
@@ -588,7 +588,7 @@ def test_update_rebate_restores_missing_event_source_type(seeded_db):
     from app.domain.foundation import AuditLog
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
                                    amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
     event.source_type = None
@@ -604,7 +604,7 @@ def test_rebate_edit_rejects_missing_links_without_proof(seeded_db):
     from app.domain.foundation import AuditLog
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
                                    amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
     event.source_id = None
@@ -621,8 +621,8 @@ def test_rebate_edit_rejects_missing_links_without_proof(seeded_db):
 def test_rebate_edit_rejects_audit_link_pointing_to_another_rebate(seeded_db):
     from app.domain.foundation import AuditLog
     order_id = _order_with_buy(seeded_db)
-    first = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
-    second = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    first = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    second = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     first_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == first.rebate_no))
     second_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == second.rebate_no))
     second_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == second_event.event_no))
@@ -638,7 +638,7 @@ def test_rebate_edit_rejects_audit_link_pointing_to_another_rebate(seeded_db):
 def test_rebate_event_without_flow_keeps_income_and_blocks_edit(seeded_db):
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     seeded_db.delete(flow)  # 仅在隔离测试库模拟缺失流水。
@@ -652,7 +652,7 @@ def test_rebate_event_without_flow_keeps_income_and_blocks_edit(seeded_db):
 def test_standalone_rebate_does_not_conflict_with_other_proven_rebate(seeded_db):
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
-    create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     seeded_db.add(RebateRecord(rebate_no="HS0001-RB99", source_order_id=order_id, rebate_type="BUY", amount=Decimal("200"), collected_on=TODAY, created_by="pytest", updated_by="pytest"))
     seeded_db.flush()
     assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("0")
@@ -680,7 +680,7 @@ def test_other_month_audited_rebate_does_not_make_standalone_rebate_ambiguous(se
     from app.shared.orders.order_amounts import order_profit_flow_by_order
     order_id = _order_with_buy(seeded_db)
     seeded_db.add(RebateRecord(rebate_no="HS0001-RB99", source_order_id=order_id, rebate_type="BUY", amount=Decimal("200"), collected_on=TODAY, created_by="pytest", updated_by="pytest"))
-    other = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=date(2026, 11, 1), actor="pytest")
+    other = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=date(2026, 11, 1), actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == other.rebate_no))
     action.source_id = None
     seeded_db.flush()
@@ -691,7 +691,7 @@ def test_other_month_audited_rebate_does_not_make_standalone_rebate_ambiguous(se
 def test_rebate_without_idempotency_key_is_rejected(seeded_db, seeded_client, headers):
     order_id = _order_with_buy(seeded_db)
     seeded_db.commit()
-    payload = {"source_order_id": order_id, "rebate_type": "SELL", "amount": "30", "collected_on": TODAY.isoformat()}
+    payload = {"pool_id": 1, "source_order_id": order_id, "rebate_type": "SELL", "amount": "30", "collected_on": TODAY.isoformat()}
     response = seeded_client.post("/api/rebates", json=payload, headers=headers)
     assert response.status_code == 422
     assert seeded_db.scalar(select(RebateRecord).where(RebateRecord.source_order_id == order_id)) is None
@@ -700,7 +700,7 @@ def test_rebate_without_idempotency_key_is_rejected(seeded_db, seeded_client, he
 def test_rebate_retry_with_same_key_returns_original_record(seeded_db, seeded_client, headers):
     order_id = _order_with_buy(seeded_db)
     seeded_db.commit()
-    payload = {"source_order_id": order_id, "rebate_type": "SELL", "amount": "30", "collected_on": TODAY.isoformat()}
+    payload = {"pool_id": 1, "source_order_id": order_id, "rebate_type": "SELL", "amount": "30", "collected_on": TODAY.isoformat()}
     request_headers = {**headers, "Idempotency-Key": "rebate-retry-test"}
     first = seeded_client.post("/api/rebates", json=payload, headers=request_headers)
     assert first.is_success, first.text

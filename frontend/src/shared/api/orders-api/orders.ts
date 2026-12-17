@@ -101,7 +101,7 @@ function executionDetail(orderId: number, options?: ExecutionDetailOptions | Exe
 
 export const ordersApi = {
   stockSale: (orderId: number, payload: {
-    amount: string; occurred_on: string; pool_id?: number; operator_user_ids?: number[];
+    amount: string; occurred_on: string; pool_id: number; operator_user_ids?: number[];
     note?: string; bound_phone?: string; bound_phone_owner?: string; sale_amount?: string;
     customer_input?: SaleCustomerInput; delivery_form_extra?: Record<string, unknown>; form_extra?: Record<string, unknown>;
   }, key: string) => api.post<EventPostResult>(`/orders/${orderId}/stock-sale`, payload, idempotencyConfig(key)).then((r) => r.data),
@@ -215,14 +215,14 @@ export const ordersApi = {
     initial_buy?: {
       amount: string;
       occurred_on: string;
-      pool_id?: number;
+      pool_id: number;
       portion?: string;
       note?: string;
     };
     initial_costs?: {
       amount: string;
       occurred_on: string;
-      pool_id?: number;
+      pool_id: number;
       flow_category?: string;
       note?: string;
     }[];

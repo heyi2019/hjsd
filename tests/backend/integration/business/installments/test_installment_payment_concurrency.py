@@ -184,7 +184,7 @@ def test_delivery_waits_for_concurrent_final_payment(v1_engine):
                 session.commit()
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            pay(first, contract_id, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            pay(first, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(deliver_after_payment)
             try:
                 assert reading.wait(10)
@@ -218,7 +218,7 @@ def test_concurrent_deliveries_create_one_event(v1_engine):
             order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
             contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
             contract_id, order_id = contract.id, order.id
-            pay(session, contract_id, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            pay(session, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             session.commit()
         waiting = Event()
 
@@ -288,7 +288,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 try:
-                    pay(session, contract_id, amount=payment_amount, paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+                    pay(session, contract_id, pool_id=1, amount=payment_amount, paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
                     session.commit()
                     return "accepted"
                 except AppError as exc:
@@ -297,7 +297,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                     return "rejected"
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            pay(first, contract_id, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            pay(first, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(second_payment)
             assert waiting.wait(10)
             first.commit()
@@ -345,7 +345,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 return result["refund_amount"]
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            pay(first, contract_id, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            pay(first, contract_id, pool_id=1, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(cancel_after_payment)
             assert waiting.wait(10)
             first.commit()
@@ -375,7 +375,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                     return "rejected"
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            pay(first, contract_id, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            pay(first, contract_id, pool_id=1, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(waive_after_payment)
             assert waiting.wait(10)
             first.commit()
@@ -383,7 +383,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
 
         with factory() as session:
             order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "concurrent-recovery", "game_type": "王者荣耀"})
-            post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+            post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
             contract = create_installment(session, order_id=order.id, contract_type="STOCK_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
             contract.status = "OVERDUE"
             contract_id = contract.id
@@ -404,7 +404,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 return amount
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            pay(first, contract_id, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            pay(first, contract_id, pool_id=1, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(recover_after_payment)
             assert waiting.wait(10)
             first.commit()
@@ -412,7 +412,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
 
         with factory() as session:
             order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "recovered-no-payment", "game_type": "王者荣耀"})
-            post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+            post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
             contract = create_installment(session, order_id=order.id, contract_type="STOCK_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
             contract.status = "OVERDUE"
             contract_id = contract.id
@@ -451,7 +451,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 return count
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            pay(first, contract_id, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            pay(first, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(mark_after_payment)
             assert waiting.wait(10)
             first.commit()

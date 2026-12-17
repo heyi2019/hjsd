@@ -313,12 +313,12 @@ def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db
 
     stock = create_account(seeded_db, game_account="overview-sale", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="pytest")
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("70.00"), occurred_on=TODAY, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("70.00"), occurred_on=TODAY, actor="pytest")
     seeded_db.commit()
     before = seeded_client.get("/api/finance/overview", headers=headers).json()
     assert (before["available"], before["in_transit_cost"], before["total_funds"]) == ("-70.00", "70.00", "0.00")
     assert seeded_client.get("/api/reports/data-center", headers=headers).json()["in_transit_cost"] == "70.00"
-    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("160.00"), occurred_on=TODAY, actor="pytest")
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("160.00"), occurred_on=TODAY, actor="pytest")
     seeded_db.commit()
     after = seeded_client.get("/api/finance/overview", headers=headers).json()
     assert (after["available"], after["in_transit_cost"], after["total_funds"]) == ("90.00", "0.00", "90.00")
@@ -333,7 +333,7 @@ def test_refund_and_resale_use_net_order_cashflows_while_in_stock(seeded_db, see
                            inventory_type="PICKUP", actor="pytest")
     order = create_order(seeded_db, order_type="TH", account_id=stock.id, trade_date=TODAY, actor="pytest")
     def event(kind, amount, **kwargs):
-        return post_event(seeded_db, order.id, event_type=kind, amount=amount,
+        return post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=amount,
                           occurred_on=TODAY, actor="pytest", **kwargs)[0]
 
     def check(in_transit, funds, profit):

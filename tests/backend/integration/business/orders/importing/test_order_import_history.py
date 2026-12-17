@@ -119,7 +119,7 @@ def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, 
     seeded_db.commit()
     content = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售出金额\n"
                "KU_00956,HS0956,回收,admin,2026-07-30,100,,2026-08-03,150\n").encode()
-    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                    files={"file": ("历史订单.csv", content, "text/csv")})
     assert response.status_code == 200, response.text
     batch_id = response.json()["batch_id"]
@@ -227,7 +227,7 @@ def test_import_revert_checks_reconciliation_date_boundary(seeded_client, seeded
     seeded_db.commit()
     content = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,售卖时间,售出金额\n"
                "KU_00960,HS0960,回收,admin,2026-07-30,100,2026-08-03,150\n").encode()
-    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": pool.id, "existing": "skip"},
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert imported.status_code == 200, imported.text
     create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date.fromisoformat(reconciled_on),
@@ -294,7 +294,7 @@ def test_import_revert_waits_for_concurrent_reconciliation(v1_engine):
             user = CurrentUser.build(id=employee.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
             pool_id = create_pool(session, name="撤回并发对账账户", actor="pytest", is_default=True).id
             session.commit()
-            result = execute_order_import(session, parse_order_import("订单.csv", content), existing="skip", sections=set(), user=user)
+            result = execute_order_import(session, parse_order_import("订单.csv", content), existing="skip", sections=set(), user=user, pool_id=pool_id)
             batch_id = result["batch_id"]
             session.commit()
         with factory() as reconciliation, ThreadPoolExecutor(max_workers=1) as executor:
@@ -332,11 +332,11 @@ def test_import_revert_restores_updated_order_without_changing_prior_cashflows(s
     seeded_db.commit()
     initial = ("订单号,业务类型,入库操作人,入库时间,回收价,订单备注\n"
                "HS0959,回收,admin,2026-07-30,100,原备注\n").encode()
-    created = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    created = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                   files={"file": ("原订单.csv", initial, "text/csv")})
     assert created.status_code == 200, created.text
     update = "订单号,业务类型,订单备注\nHS0959,回收,新备注\n".encode()
-    changed = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
+    changed = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "update"},
                                   files={"file": ("更新.csv", update, "text/csv")})
     assert changed.status_code == 200, changed.text
     revert = seeded_client.post(f"/api/order-imports/history/{changed.json()['batch_id']}/revert", headers=headers)
@@ -420,11 +420,11 @@ def test_reverting_inventory_addition_allows_prior_import_to_be_reverted(seeded_
     seeded_db.commit()
     initial = ("订单号,业务类型,入库操作人,入库时间,回收价,提号价\n"
                "TH0958,提号,admin,2026-07-30,,100\n").encode()
-    first = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+    first = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                files={"file": ("订单.csv", initial, "text/csv")})
     assert first.status_code == 200, first.text
     enriched = initial.replace("订单号,".encode(), "库存编号,订单号,".encode(), 1).replace(b"TH0958,", b"KU_00958,TH0958,", 1)
-    second = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "inventory"},
+    second = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "inventory"},
                                 files={"file": ("库存.csv", enriched, "text/csv")})
     assert second.status_code == 200, second.text
     imported_at = clock[0]
@@ -491,7 +491,7 @@ def test_sold_order_reimport_after_revert_assigns_fresh_numbers_and_posts_once(s
                "回收,admin,2026-10-01,100,2026-10-03,admin,180\n").encode()
 
     def upload(action, token=None):
-        data = {"existing": "skip"}
+        data = {"pool_id": 1, "existing": "skip"}
         if token:
             data["numbering_token"] = token
         return seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data,

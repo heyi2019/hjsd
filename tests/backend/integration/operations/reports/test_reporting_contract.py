@@ -123,8 +123,8 @@ def test_report_export_matches_page_order(seeded_db, seeded_client, headers, rep
     orders = []
     for occurred_on in (EARLY, D, D):
         order = _order(seeded_db, trade_date=occurred_on)
-        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=occurred_on, actor="pytest")
-        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=occurred_on, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=occurred_on, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=occurred_on, actor="pytest")
         _set_equal_allocations(seeded_db, order)
         orders.append(order)
     response = seeded_client.get(f"/api/reports/{report_name}/export.csv", headers=headers,
@@ -172,12 +172,12 @@ class TestReportsApiDateParams:
     def test_from_to_query_aliases(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00",
             occurred_on=D, actor="pytest",
         )
         _direct_cost(seeded_db, order.id, "200.00", EARLY)
         post_event(
-            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="pytest",
         )
 
@@ -204,10 +204,10 @@ class TestReportsApiDateParams:
         seeded_db.flush()
         for order, amount in ((mine, "100"), (other, "200")):
             post_event(
-                seeded_db, order.id, event_type="BUY", amount=amount,
+                seeded_db, order.id, pool_id=1, event_type="BUY", amount=amount,
                 occurred_on=D, actor="pytest",
             )
-            post_event(seeded_db, order.id, event_type="SELL", amount=amount, occurred_on=D, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=amount, occurred_on=D, actor="pytest")
 
         operator = CurrentUser.build(
             id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
@@ -231,8 +231,8 @@ class TestReportsApiDateParams:
     def test_analysis_page_matches_the_full_ranking_order(self, seeded_client, seeded_db, headers):
         for uid, amount in ((1, "150"), (2, "100")):
             order = create_order(seeded_db, order_type="HS", owner_id=uid, trade_date=D, actor="pytest")
-            post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("20"), occurred_on=D, actor="pytest")
-            post_event(seeded_db, order.id, event_type="SELL", amount=Decimal(amount), occurred_on=D, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("20"), occurred_on=D, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal(amount), occurred_on=D, actor="pytest")
         url = "/api/reports/analysis"
         params = {"dimension": "ranking", "from": D.isoformat(), "to": D.isoformat()}
         whole = seeded_client.get(url, params=params, headers=headers)

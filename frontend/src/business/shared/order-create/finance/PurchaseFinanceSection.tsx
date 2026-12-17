@@ -37,7 +37,7 @@ export function PurchaseFinanceSection(props: {
         >
           <MoneyInput placeholder="请输入金额" />
         </CfgItem>
-        <CfgItem alwaysActive fixedLabel="资金账户" name="payment_pool_id" rules={[{ required: true, message: "请选择资金账户" }]}>
+        <CfgItem alwaysActive alwaysRequired fixedLabel="资金账户" name="payment_pool_id" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select placeholder="请选择资金账户" options={props.pools.map((pool) => ({ value: pool.id, label: pool.name }))} />
         </CfgItem>
       </FinancePrimaryCard>

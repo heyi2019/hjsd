@@ -73,7 +73,7 @@ class Pool(Base, AuditMixin):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=PoolStatus.ACTIVE.value
     )
-    # 落账默认池：删除业务↔池路由后，未显式指定 pool_id 的流水一律进此池。
+    # 仅用于表单预选，可在提交前更改
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

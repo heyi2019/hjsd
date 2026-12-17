@@ -1,37 +1,11 @@
-import { activePoolList } from "@/shared/lib/referenceOptions";
+import { PaymentPoolField } from "../../shared/PaymentPoolField";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useEffect, useMemo } from "react";
-import { poolsApi } from "../../../shared/api/pools.api";
-import { useReferenceList } from "../../../shared/hooks/useReferenceList";
-import { Form, Input, Typography } from "antd";
+import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../contracts/useContractTableController";
 import { InstallmentActionModal } from "./_shared";
-
-function PaymentPoolField({ previous }: { previous?: number | null }) {
-  const form = Form.useFormInstance();
-  const { items, settled, loading, error, reload } = useReferenceList("pools", poolsApi.list);
-  const active = useMemo(() => activePoolList(items), [items]);
-  const ready = settled && !loading && !error;
-  useEffect(() => {
-    if (!ready) return;
-    if (active.some((pool) => pool.id === form.getFieldValue("pool_id"))) return;
-    const suggested = previous != null
-      ? active.find((pool) => pool.id === previous)
-      : active.find((pool) => pool.is_default) ?? (active.length === 1 ? active[0] : undefined);
-    form.setFieldValue("pool_id", suggested?.id);
-  }, [active, form, previous, ready]);
-  return <CfgItem name="pool_id" label="本次收款账户" fixedLabel="本次收款账户" alwaysActive alwaysRequired
-    extra={error ? <Typography.Link onClick={() => void reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link> : undefined}
-    rules={[{ required: true, message: "请选择本次收款账户" }, { validator: async (_, value) => {
-      if (!ready || (value != null && !active.some((pool) => pool.id === value))) throw new Error("请选择可用的收款账户");
-    } }]}>
-    <Select allowClear={false} loading={loading} disabled={ready ? undefined : true} placeholder="请选择收款账户"
-      options={active.map((pool) => ({ value: pool.id, label: pool.name }))} />
-  </CfgItem>;
-}
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
   const { employees, payForm, payTarget, paymentPermission, setPayTarget, submitPay, write } = controller;

@@ -152,8 +152,8 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     orders = []
     for trade_day in (EARLY, D, D):
         order = _order(seeded_db, trade_date=trade_day)
-        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=trade_day, actor="pytest")
-        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=trade_day, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
         _set_equal_allocations(seeded_db, order)
         orders.append(order)
     params = {"all_people": "true", "user_id": 7, "limit": 1, "offset": 1, "sort_desc": "true"}
@@ -192,8 +192,8 @@ class TestCommission:
 
         for sale in ("100.01", "90.00"):
             order = _order(seeded_db)
-            post_event(seeded_db, order.id, event_type="BUY", amount="100.00", occurred_on=D, actor="pytest")
-            post_event(seeded_db, order.id, event_type="SELL", amount=sale, occurred_on=D, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100.00", occurred_on=D, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=sale, occurred_on=D, actor="pytest")
             _set_equal_allocations(seeded_db, order)
 
         user = CurrentUser.build(id=7, username="seeduser7", roles=["OPERATOR"], owner_scope="SELF")
@@ -230,8 +230,8 @@ class TestCommission:
         orders = []
         for trade_day in (EARLY, D, date(2026, 11, 4)):
             order = _order(seeded_db, trade_date=trade_day)
-            post_event(seeded_db, order.id, event_type="BUY", amount="1000.00", occurred_on=trade_day, actor="pytest")
-            post_event(seeded_db, order.id, event_type="SELL", amount="1300.00", occurred_on=trade_day, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00", occurred_on=trade_day, actor="pytest")
+            post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00", occurred_on=trade_day, actor="pytest")
             _set_equal_allocations(seeded_db, order)
             orders.append(order)
 
@@ -264,11 +264,11 @@ class TestCommission:
             account_snapshot={"game_account": "my-commission-account"},
         )
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00",
             occurred_on=D, actor="seeduser7",
         )
         post_event(
-            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="seeduser7",
         )
         _set_equal_allocations(seeded_db, order)
@@ -295,11 +295,11 @@ class TestCommission:
     def test_all_people_commission_can_be_filtered_back_to_one_person(self, seeded_db, seeded_client, headers):
         order = _order(seeded_db)
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00",
             occurred_on=D, actor="seeduser1",
         )
         post_event(
-            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="seeduser1",
         )
         _set_equal_allocations(seeded_db, order)
@@ -357,11 +357,11 @@ class TestCommission:
     def test_allocations_drill_down_and_date_filters(self, seeded_db):
         order = _order(seeded_db)
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00",
             occurred_on=D, actor="seeduser1",
         )
         post_event(
-            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="seeduser1",
         )
         policy_allocations.set_allocations(
@@ -390,11 +390,11 @@ class TestCommission:
         # 已完成订单与进行中订单都属于有效提成对账范围。
         completed = _order(seeded_db)
         post_event(
-            seeded_db, completed.id, event_type="BUY", amount="500.00",
+            seeded_db, completed.id, pool_id=1, event_type="BUY", amount="500.00",
             occurred_on=D, actor="seeduser1",
         )
         post_event(
-            seeded_db, completed.id, event_type="SELL", amount="800.00",
+            seeded_db, completed.id, pool_id=1, event_type="SELL", amount="800.00",
             occurred_on=D, actor="seeduser1",
         )
         completed.status = OrderStatus.COMPLETED.value
@@ -433,11 +433,11 @@ class TestCommission:
 
         order = _order(seeded_db)
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00",
             occurred_on=D, actor="pytest",
         )
         post_event(
-            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="pytest",
         )
         _set_equal_allocations(seeded_db, order)

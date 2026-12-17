@@ -259,7 +259,7 @@ export function PoolsPanel() {
         <BusinessRegistrationSection title="账户信息">
         <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
         <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptionsWithHistory} /></CfgItem>
-        <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked" extra={editing?.status === "ACTIVE" ? "未指定资金账户的流水进默认账户" : "请先启用账户再设置默认"}>
+        <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked" extra={editing?.status === "ACTIVE" ? "仅用于表单预选，可在提交前更改" : "请先启用账户再设置默认"}>
           <Checkbox disabled={writePending || editing?.status !== "ACTIVE"} />
         </CfgItem>
         <CfgItem name="note" label="备注"><Input.TextArea rows={3} /></CfgItem>

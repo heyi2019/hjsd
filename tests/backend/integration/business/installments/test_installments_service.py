@@ -109,7 +109,7 @@ def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
     inst_pay(
         seeded_db,
         contract.id,
-        amount=Decimal("100.00"),
+        pool_id=1, amount=Decimal("100.00"),
         paid_on=TODAY,
         period_no=0,
         actor="pytest",
@@ -233,7 +233,7 @@ def test_cancel_refunds_direct_installment_cashflows(seeded_db):
     """取消分期登记实际退款，不创建 CANCEL 订单事件。"""
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
-    inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest")
+    inst_pay(seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest")
     result = inst_cancel(
         seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
         refund_amount=Decimal("100"), refund_pool_id=1,
@@ -338,7 +338,7 @@ def test_installment_payment_cannot_be_reversed_via_generic_cashflow_api(
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
     _, schedule = inst_pay(
-        seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+        seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
         period_no=0, actor="pytest",
     )
     payment = seeded_db.scalar(select(Cashflow).where(

@@ -77,6 +77,8 @@ def confirm_create_rebate(
     user: CurrentUser = post_rebate,
 ) -> RebateOut | None:
     get_order(db, payload.source_order_id, user)
+    if not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     saved = confirmed_response(
         db, user_id=user.id, scope="rebates", key=idempotency_key, payload=payload,
     )
@@ -93,6 +95,8 @@ def create_rebate(
     user: CurrentUser = post_rebate,
 ) -> RebateOut:
     get_order(db, payload.source_order_id, user)
+    if not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     record, replay = reserve_idempotency(db, user_id=user.id, scope="rebates", key=idempotency_key, payload=payload)
     if replay is not None:
         return RebateOut.model_validate(replay)
@@ -101,6 +105,7 @@ def create_rebate(
         source_order_id=payload.source_order_id,
         rebate_type=payload.rebate_type,
         amount=payload.amount,
+        pool_id=payload.pool_id,
         collected_on=payload.collected_on,
         actor=_actor(user),
         operator_user_ids=payload.operator_user_ids,

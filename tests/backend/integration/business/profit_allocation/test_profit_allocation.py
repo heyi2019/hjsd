@@ -323,7 +323,7 @@ class TestProfitAllocation:
         items = [{"allocation_type": kind, "user_id": 1 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 25} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")]
         with pytest.raises(Exception, match="订单售出完成后才能配置分润"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items)
-        post_event(seeded_db, order.id, event_type="SELL", amount="100", portion="PROFIT", occurred_on=date(2026, 6, 1), actor="seeduser2")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="100", portion="PROFIT", occurred_on=date(2026, 6, 1), actor="seeduser2")
         policy_allocations.set_allocations(seeded_db, order.id, items=items)
         by_type = {item["allocation_type"]: item for item in get_allocations_view(seeded_db, order.id)["items"]}
         assert by_type["SELL"]["user_id"] == 2

@@ -189,7 +189,7 @@ def _active_order(seeded_db) -> int:
         account_id=account.id,
     )
     post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("500"),
+        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
         occurred_on=TODAY, actor="pytest",
     )
     return order.id
@@ -428,19 +428,19 @@ class TestFinanceApi:
             account_id=other_account.id,
         )
         post_event(
-            seeded_db, own_order.id, event_type="BUY", amount=Decimal("10"),
+            seeded_db, own_order.id, pool_id=1, event_type="BUY", amount=Decimal("10"),
             occurred_on=TODAY, actor="pytest",
         )
         post_event(
-            seeded_db, other_order.id, event_type="BUY", amount=Decimal("20"),
+            seeded_db, other_order.id, pool_id=1, event_type="BUY", amount=Decimal("20"),
             occurred_on=TODAY, actor="pytest",
         )
         create_rebate(
-            seeded_db, source_order_id=own_order.id, rebate_type="BUY", amount=Decimal("10"),
+            seeded_db, pool_id=1, source_order_id=own_order.id, rebate_type="BUY", amount=Decimal("10"),
             collected_on=TODAY, actor="pytest"
         )
         create_rebate(
-            seeded_db, source_order_id=other_order.id, rebate_type="BUY", amount=Decimal("20"),
+            seeded_db, pool_id=1, source_order_id=other_order.id, rebate_type="BUY", amount=Decimal("20"),
             collected_on=TODAY, actor="pytest"
         )
 

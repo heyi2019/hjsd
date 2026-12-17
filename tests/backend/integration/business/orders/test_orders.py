@@ -42,6 +42,7 @@ class TestOrdersApi:
         response = seeded_client.post(
             f"/api/orders/{created.json()['id']}/events",
             json={
+                "pool_id": 1,
                 "event_type": "BUY",
                 "amount": "-1.00",
                 "occurred_on": TODAY.isoformat(),
@@ -77,6 +78,7 @@ class TestOrdersApi:
         buy = seeded_client.post(
             f"/api/orders/{order['id']}/events",
             json={
+                "pool_id": 1,
                 "event_type": "BUY",
                 "amount": "1000.00",
                 "occurred_on": TODAY.isoformat(),
@@ -89,6 +91,7 @@ class TestOrdersApi:
         event = seeded_client.post(
             f"/api/orders/{order['id']}/events",
             json={
+                "pool_id": 1,
                 "event_type": "SELL",
                 "amount": "1400.00",
                 "occurred_on": TODAY.isoformat(),
@@ -126,6 +129,7 @@ class TestOrdersApi:
         response = seeded_client.post(
             f"/api/orders/{order['id']}/events",
             json={
+                "pool_id": 1,
                 "event_type": "SELL",
                 "amount": "100.00",
                 "occurred_on": TODAY.isoformat(),

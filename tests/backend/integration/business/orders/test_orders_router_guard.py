@@ -87,7 +87,7 @@ def test_create_order_initial_cost_requires_buy_on_hs_th(seeded_db):
     payload = OrderCreate(
         order_type="HS",
         trade_date=TODAY,
-        initial_costs=[InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
+        initial_costs=[InitialCostCreate(pool_id=1, amount=Decimal("0"), occurred_on=TODAY)],
     )
     with pytest.raises(Validation, match="初始费用仅适用于同时提交初始买入的回收或提号订单"):
         create_order_endpoint(payload, db=seeded_db, user=_admin(), idempotency_key="create-admin")
@@ -99,7 +99,7 @@ def test_create_order_hs_initial_buy_requires_event_perm(seeded_db):
     payload = OrderCreate(
         order_type="HS",
         trade_date=TODAY,
-        initial_buy=InitialBuyCreate(amount=Decimal("0"), occurred_on=TODAY),
+        initial_buy=InitialBuyCreate(pool_id=1, amount=Decimal("0"), occurred_on=TODAY),
     )
     with pytest.raises(PermissionDenied, match="无权登记买入事件"):
         create_order_endpoint(payload, db=seeded_db, user=_auditor(), idempotency_key="create-auditor")
@@ -109,8 +109,8 @@ def test_create_order_hs_initial_cost_requires_event_perm(seeded_db):
     payload = OrderCreate(
         order_type="HS",
         trade_date=TODAY,
-        initial_buy=InitialBuyCreate(amount=Decimal("0"), occurred_on=TODAY),
-        initial_costs=[InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
+        initial_buy=InitialBuyCreate(pool_id=1, amount=Decimal("0"), occurred_on=TODAY),
+        initial_costs=[InitialCostCreate(pool_id=1, amount=Decimal("0"), occurred_on=TODAY)],
     )
     with pytest.raises(PermissionDenied, match="无权登记费用事件"):
         create_order_endpoint(payload, db=seeded_db, user=_finance(), idempotency_key="create-finance")
@@ -124,8 +124,8 @@ def test_create_order_service_checks_funding_permission_before_creating_customer
     payload = OrderCreate(
         order_type="HS", trade_date=TODAY,
         customer_input={"display_name": "无权限客户", "role": "SELLER"},
-        initial_buy=InitialBuyCreate(amount=Decimal("10"), occurred_on=TODAY),
-        initial_costs=[InitialCostCreate(amount=Decimal("1"), occurred_on=TODAY)],
+        initial_buy=InitialBuyCreate(pool_id=1, amount=Decimal("10"), occurred_on=TODAY),
+        initial_costs=[InitialCostCreate(pool_id=1, amount=Decimal("1"), occurred_on=TODAY)],
     )
     with pytest.raises(PermissionDenied, match="无权登记费用事件"):
         create_order_transaction(seeded_db, payload, user=_finance())

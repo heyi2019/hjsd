@@ -45,7 +45,7 @@ def _buy(seeded_db, order_id: int, amount="800"):
     post_event(
         seeded_db,
         order_id,
-        event_type="BUY",
+        pool_id=1, event_type="BUY",
         amount=Decimal(amount),
         occurred_on=TODAY,
         actor="pytest",

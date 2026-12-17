@@ -9,6 +9,7 @@ export const rebatesApi = {
     source_order_id: number;
     rebate_type: "BUY" | "SELL";
     amount: string;
+    pool_id: number;
     collected_on: string;
     operator_user_ids?: number[];
     channel?: string;

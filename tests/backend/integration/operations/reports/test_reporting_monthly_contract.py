@@ -163,11 +163,11 @@ def test_monthly_pool_scope_and_date_window_filters(seeded_db):
     late = date(2026, 11, 20)
     # 窗口 [2026-10-01, 2026-10-31] 两侧各一笔返点：早于 from / 晚于 to
     create_rebate(
-        seeded_db, source_order_id=order.id, rebate_type="BUY",
+        seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY",
         amount=Decimal("30"), collected_on=EARLY, actor="pytest",
     )
     create_rebate(
-        seeded_db, source_order_id=order.id, rebate_type="BUY",
+        seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY",
         amount=Decimal("40"), collected_on=late, actor="pytest",
     )
     # 运营费用：池1窗口内 + 池2（无授权） + 池1窗口外两侧
@@ -194,8 +194,8 @@ def test_monthly_pool_scope_and_date_window_filters(seeded_db):
 class TestMonthlyPnl:
     def test_studio_income_and_cost_are_included_once_and_cross_period_reversals_follow_their_dates(self, seeded_db, seeded_client, headers):
         order = _order(seeded_db)
-        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
-        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=D, actor="pytest")
         pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
         income = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=D, direction="IN", ledger_type="STUDIO",
             accounting_attribute="SELF_REVENUE", category="OTHER", amount="20", actor="pytest")
@@ -278,12 +278,12 @@ class TestMonthlyPnl:
     def test_sell_revenue_and_sale_date_filters(self, seeded_db):
         order = _order(seeded_db)
         post_event(
-            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00",
             occurred_on=D, actor="pytest",
         )
         _direct_cost(seeded_db, order.id, "200.00", EARLY)
         post_event(
-            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="pytest",
         )
 
@@ -308,7 +308,7 @@ class TestMonthlyPnl:
         post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount="500.00",
             occurred_on=D,
             actor="pytest",
@@ -316,7 +316,7 @@ class TestMonthlyPnl:
         sell, _ = post_event(
             seeded_db,
             order.id,
-            event_type="SELL",
+            pool_id=1, event_type="SELL",
             amount="800.00",
             occurred_on=D,
             actor="pytest",
@@ -343,7 +343,7 @@ class TestMonthlyPnl:
         assert summary["sold_cost"] == 0
 
         resale_day = date(2026, 12, 2)
-        post_event(seeded_db, order.id, event_type="SELL", amount="900.00",
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="900.00",
                    occurred_on=resale_day, actor="pytest")
         monthly = monthly_pnl_report(seeded_db)
         assert [item["month"] for item in monthly["items"]] == ["2026-12"]
@@ -393,12 +393,12 @@ class TestReports:
         post_event(
             seeded_db,
             order.id,
-            event_type="BUY",
+            pool_id=1, event_type="BUY",
             amount="1000.00",
             occurred_on=date(2026, 10, 4),
             actor="pytest",
         )
-        post_event(seeded_db, order.id, event_type="SELL", amount="1500", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1500", occurred_on=D, actor="pytest")
         pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
         create_cashflow(
             seeded_db,
@@ -429,8 +429,8 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     seeded_db.add(team)
     seeded_db.flush()
     seeded_db.get(User, 7).team_ids = [team.id]
-    post_event(seeded_db, order.id, event_type='BUY', amount='100', occurred_on=EARLY, actor='pytest')
-    post_event(seeded_db, order.id, event_type='SELL', amount='160', occurred_on=D, actor='pytest')
+    post_event(seeded_db, order.id, pool_id=1, event_type='BUY', amount='100', occurred_on=EARLY, actor='pytest')
+    post_event(seeded_db, order.id, pool_id=1, event_type='SELL', amount='160', occurred_on=D, actor='pytest')
     order.owner_id = 7
     for no, direction, amount, source, attribute, category, order_id in (
         ('test-deposit-hold', 'OUT', '40', 'DEPOSIT', 'DEPOSIT', 'DEPOSIT_HOLD', order.id),

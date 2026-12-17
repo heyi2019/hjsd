@@ -8,7 +8,7 @@ export interface Pool {
   name: string;
   pool_type: string;
   status: string;
-  /** 默认资金账户：未显式指定资金账户的流水落这里（全局唯一）。 */
+  /** 仅用于表单预选，可在提交前更改 */
   is_default?: boolean;
   note?: string | null;
 }

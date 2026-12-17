@@ -82,10 +82,10 @@ def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_
             account = create_account(session, game_account="reconciliation-edit-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
             order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             if edit_kind == "order":
-                action, _ = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
+                action, _ = post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
                 rebate_id = None
             else:
-                rebate = create_rebate(session, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
+                rebate = create_rebate(session, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
                 rebate_id = rebate.id
                 action = session.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
             flow = session.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
@@ -185,7 +185,7 @@ def test_concurrent_rebate_edits_keep_record_event_and_flow_consistent(v1_engine
             account = create_account(session, game_account="rebate-concurrent", business_mode="SELF",
                                      inventory_type="RECOVERY", actor="pytest")
             order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
-            rebate = create_rebate(session, source_order_id=order.id, rebate_type="BUY", amount="100",
+            rebate = create_rebate(session, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100",
                                    collected_on=day, actor="pytest")
             rebate_id, rebate_no = rebate.id, rebate.rebate_no
             session.commit()

@@ -1,3 +1,4 @@
+import { fundingAccount } from "../support/funding-account";
 import { fillOrderAccount } from "../support/order-account";
 import { uploadDeliveryProof } from "../support/delivery-proof";
 import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
@@ -254,7 +255,7 @@ test.describe("手机订单台账", () => {
     const note = "历史导入：收购时间 2026-10-17 00:00:00，分销渠道已核对原始买入金额";
     const buy = await request.post(`${base}/orders/${order.id}/events`, {
       headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-      data: { event_type: "BUY", amount: "4650.00", occurred_on: "2026-10-17", operator_user_ids: [1], note },
+      data: { event_type: "BUY", pool_id: await fundingAccount(request, base), amount: "4650.00", occurred_on: "2026-10-17", operator_user_ids: [1], note },
     });
     expect(buy.status(), await buy.text()).toBe(201);
     const flows = await request.get(base + "/orders/" + order.id + "/cashflow-details?scope=all&include_summary=true", { headers });
@@ -412,7 +413,7 @@ test.describe("手机订单台账", () => {
     const order = await created.json();
     const bought = await request.post(`${base}/orders/${order.id}/events`, {
       headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-      data: { event_type: "BUY", amount: "100.00", occurred_on: "2026-10-17", operator_user_ids: [1] },
+      data: { event_type: "BUY", pool_id: await fundingAccount(request, base), amount: "100.00", occurred_on: "2026-10-17", operator_user_ids: [1] },
     });
     expect(bought.status(), await bought.text()).toBe(201);
     await page.goto("/#/business/ledger");
@@ -600,7 +601,7 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   } });
   expect(created.status()).toBe(201);
   const order = await created.json();
-  const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
+  const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { event_type: "BUY", pool_id: await fundingAccount(request, base), amount: "100", occurred_on: "2026-10-17" } });
   expect(buyEvent.status()).toBe(201);
   const installment = await request.post(`${base}/installments/stock-sale`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_id: order.id, principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17", paid_on: "2026-10-17" } });
   expect(installment.status()).toBe(201);
@@ -1269,11 +1270,17 @@ test.describe("手机代挂退款链路", () => {
     await page.getByRole("menuitem", { name: "返点", exact: true }).tap();
     const rebate = page.getByRole("dialog", { name: "登记返点" });
     await rebate.getByLabel("返点金额").fill("100");
+    const selectedPool = rebate.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "资金账户" }) });
+    await expect(selectedPool).toContainText("投资款荷包");
+    await selectedPool.locator(".ant-select-selector").tap();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "利润荷包" }).tap();
     const rebated = page.waitForResponse(r => r.url().endsWith("/rebates") && r.request().method() === "POST");
     await rebate.getByRole("button", { name: "确认登记" }).tap();
     const rebateResponse = await rebated;
     expect(rebateResponse.status()).toBe(201);
     expect((await rebateResponse.json()).rebate_type).toBe("SELL");
+    const accountList = await (await request.get(`${base}/pools`, { headers })).json();
+    expect(rebateResponse.request().postDataJSON().pool_id).toBe(accountList.find((pool: { name: string }) => pool.name === "利润荷包").id);
     await expect(rebate).toBeHidden();
     await detail.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "取消", exact: true }).tap();

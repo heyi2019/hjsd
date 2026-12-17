@@ -26,7 +26,7 @@ class TestInstallmentsApi:
         order = _order(seeded_db)
         contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
         for amount, operators in (("100", [1]), ("50", [2])):
-            inst_pay(seeded_db, contract.id, amount=amount, paid_on=TODAY, period_no=1,
+            inst_pay(seeded_db, contract.id, pool_id=1, amount=amount, paid_on=TODAY, period_no=1,
                      actor="pytest", note="回款备注", operator_user_ids=operators)
         response = seeded_client.get("/api/installments", headers=headers)
         assert response.status_code == 200, response.text
@@ -76,7 +76,7 @@ class TestInstallmentsApi:
     def test_payment_operator_edit_respects_cashflow_account_scope(self, seeded_client, seeded_db):
         order = _order(seeded_db, owner_id=9)
         contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
-        inst_pay(seeded_db, contract.id, amount="50", paid_on=TODAY, period_no=1,
+        inst_pay(seeded_db, contract.id, pool_id=1, amount="50", paid_on=TODAY, period_no=1,
                  actor="pytest", operator_user_ids=[1])
         from app.domain.foundation import BusinessOperationOperator
         operation = seeded_db.scalar(select(BusinessOperationOperator).where(
@@ -105,7 +105,7 @@ class TestInstallmentsApi:
     def test_default_payment_operator_matches_cashflow(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
         contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
-        inst_pay(seeded_db, contract.id, amount="50", paid_on=TODAY, period_no=1, actor="pytest")
+        inst_pay(seeded_db, contract.id, pool_id=1, amount="50", paid_on=TODAY, period_no=1, actor="pytest")
         response = seeded_client.get("/api/installments", headers=headers)
         item = next(row for row in response.json()["items"] if row["id"] == contract.id)
         payment = next(row for row in item["operation_operators"] if row["operation_key"].startswith("PAY:"))

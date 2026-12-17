@@ -73,7 +73,7 @@ def test_rebate_service_and_order_date_edit_keep_latest_data(v1_engine, concurre
             seed_foundation(session, actor="pytest", include_example_data=True)
             account = create_account(session, game_account="rebate-date-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
             order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
-            rebate = create_rebate(session, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
+            rebate = create_rebate(session, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
             action = session.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
             flow = session.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
             order_id, rebate_id, event_id, flow_id = order.id, rebate.id, action.id, flow.id
@@ -263,7 +263,7 @@ def test_order_date_shift_keeps_concurrent_rebate_date_edit(v1_engine, concurren
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             order = create_order(session, order_type="HS", trade_date=old_day, actor="pytest")
-            rebate = create_rebate(session, source_order_id=order.id, rebate_type="BUY", amount="10",
+            rebate = create_rebate(session, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="10",
                                    collected_on=old_day, actor="pytest")
             order_id, rebate_id, rebate_no = order.id, rebate.id, rebate.rebate_no
             session.commit()

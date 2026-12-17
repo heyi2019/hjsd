@@ -443,7 +443,7 @@ def test_profit_reuses_posted_rebate_links_when_legacy_rebates_exist(seeded_db):
     from app.finance.rebate.rebate_create import create_rebate
 
     order_id = _order_with_events(seeded_db, buy="100", sell="150")
-    create_rebate(seeded_db, source_order_id=order_id, rebate_type="SELL",
+    create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
                   amount=Decimal("3.01"), collected_on=D, actor="pytest")
     _add_rebate(seeded_db, order_id, "2.02")
     with count_selects(seeded_db) as queries:
@@ -465,7 +465,7 @@ def test_monthly_rebate_column_counts_action_model_rebate_like_profit_detail(see
     order_id = _order_with_events(seeded_db)  # HS，BUY+SELL，D=2026-10-17
     # 新模型返点：create_rebate 同时生成 IN 资金流水（amount 计入 sales_income）
     create_rebate(
-        seeded_db, source_order_id=order_id, rebate_type="SELL",
+        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
         amount=Decimal("250"),
         collected_on=D, actor="pytest",
     )

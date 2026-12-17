@@ -6,7 +6,6 @@ from app.core.actor import actor_name
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST
 from app.settings.attachments.service import create_attachment
-from app.settings.field_definitions.pools import require_default_pool
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
@@ -49,7 +48,7 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         counterparty_roles.append((counterparty_id, payload.counterparty_input.role))
     payment_pool_id = None
     if payload.initial_buy is not None:
-        payment_pool_id = payload.initial_buy.pool_id or require_default_pool(db).id
+        payment_pool_id = payload.initial_buy.pool_id
     form_context = order_create_form_context(payload, normalized_order_type, payment_pool_id)
     proofs = payload.business_proof_images or []
     form_context["business_proof_images"] = len(proofs) or None

@@ -299,7 +299,7 @@ def test_historical_finance_preview_rejects_invalid_rows_without_writes(seeded_c
         "DG0962,代挂,admin,2026-10-01,0,0,2026-10-03,admin,500,-10\n"
         "HS0963,回收,admin,2026-10-01,100,,2026-10-03,不存在的员工,150,\n"
     ).encode()
-    data = {"existing": "skip"}
+    data = {"pool_id": 1, "existing": "skip"}
     files = {"file": ("订单.csv", content, "text/csv")}
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
     assert preview.status_code == 200, preview.text
@@ -336,7 +336,7 @@ def test_historical_preview_reports_missing_price_and_missing_default_pool(seede
     assert preview.status_code == 200, preview.text
     first, second = preview.json()["rows"]
     assert first["action"] == "error" and any("回收价" in e for e in first["errors"])
-    assert second["action"] == "error" and any("默认资金账户" in e for e in second["errors"])
+    assert second["action"] == "error" and any("请选择资金账户" in e for e in second["errors"])
 
 
 def test_import_operator_with_separator_matches_full_name_once(seeded_db):

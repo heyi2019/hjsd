@@ -13,7 +13,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.settings.field_definitions.pools import require_default_pool
+from app.settings.field_definitions.pools import require_pool_id
 from app.shared.games.game_references import game_reference_labels
 
 from app.business.orders.importing.references.account_reference import account_reference_mismatches
@@ -38,29 +38,29 @@ from app.business.orders.importing.references.reference_codes import resolve_new
 def execute_order_import(
     session: Session, tables: dict[str, ImportTable], *, existing: str,
     sections: set[str], user: CurrentUser, file_name: str = "订单文件", numbering_token: str | None = None,
-    edited: bool = False,
+    edited: bool = False, pool_id: int | None = None,
 ) -> dict:
     # 一个文件作为一个工作单元；即使调用方捕获校验异常，已处理的行也不会残留。
     with session.begin_nested():
-        tables, planned = prepare_template_numbers(session, tables, sections, existing=existing)
+        tables, planned = prepare_template_numbers(session, tables, sections, existing=existing, pool_id=pool_id)
         expected = planned
         if not planned and edited:
-            expected = preview_token(tables, sections, existing)
+            expected = preview_token(tables, sections, existing, pool_id)
         if expected != numbering_token:
             raise Validation("导入内容、选项或预排编号已变化，请重新预检")
         main = tables["main"]
         numbers = [dict(zip(main.headers, row.values)).get("订单号", "").strip().upper() for row in main.rows]
         before = capture_before(session, numbers)
-        result = _execute_order_import(session, tables, existing=existing, sections=sections, user=user, generated=bool(planned))
+        result = _execute_order_import(session, tables, existing=existing, sections=sections, user=user, generated=bool(planned), pool_id=pool_id)
         result["batch_id"] = record_import(session, before=before, result=result, file_name=file_name, user=user)
         return result
 
 
 def _execute_order_import(
     session: Session, tables: dict[str, ImportTable], *, existing: str,
-    sections: set[str], user: CurrentUser, generated: bool = False,
+    sections: set[str], user: CurrentUser, generated: bool = False, pool_id: int | None = None,
 ) -> dict:
-    preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
+    preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user, pool_id=pool_id)
     if generated and any(row["action"] in {"skip", "update", "inventory"} for row in preview["rows"]):
         raise Validation("订单编号已被占用，请重新预检")
     if preview["detail_errors"] or any(row["errors"] for row in preview["rows"]):
@@ -76,21 +76,20 @@ def _execute_order_import(
         reserve_stock_numbers(session, [number for _row, record in inventory_rows if (number := stock_number(record))])
     # 先锁全部涉及的序列，再重新检查重号与权限，避免预检后被并发建单抢占。
     reserve_order_numbers(session, [row["order_no"] for row in preview["rows"] if row["action"] == "create"])
-    preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
+    preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user, pool_id=pool_id)
     if generated and any(row["action"] in {"skip", "update", "inventory"} for row in preview["rows"]):
         raise Validation("订单编号已被占用，请重新预检")
     if preview["detail_errors"] or any(row["errors"] for row in preview["rows"]):
         raise Validation("导入期间订单状态发生变化，请重新预检", details={"preview": preview})
     created = updated = skipped = inventories_created = 0
     auto_events = auto_flows = 0
-    finance_pool_id: int | None = None
     update_numbers = [row["order_no"] for row in preview["rows"] if row["action"] in {"update", "inventory"}]
     locked_orders = {}
     if update_numbers:
         orders = session.scalars(select(Order).where(Order.order_no.in_(update_numbers)).order_by(Order.id).with_for_update()
                                  .execution_options(populate_existing=True)).all()
         locked_orders = {order.order_no: order for order in orders}
-        locked_preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
+        locked_preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user, pool_id=pool_id)
         if (locked_preview["detail_errors"] or any(row["errors"] for row in locked_preview["rows"])
                 or [row["action"] for row in locked_preview["rows"]] != [row["action"] for row in preview["rows"]]):
             raise Validation("导入期间订单状态发生变化，请重新预检", details={"preview": locked_preview})
@@ -198,10 +197,8 @@ def _execute_order_import(
                                              finance=finance, existing_order=False)
             inventories_created += 1
         if finance is not None and (finance.buy_amount is not None or finance.sale_amount is not None):
-            if finance_pool_id is None:
-                finance_pool_id = require_default_pool(session).id
             event_count, flow_count = create_historical_finance(
-                session, order, record, finance, user=user, inventory_operators=operators, pool_id=finance_pool_id,
+                session, order, record, finance, user=user, inventory_operators=operators, pool_id=require_pool_id(pool_id),
             )
             auto_events += event_count
             auto_flows += flow_count

@@ -39,15 +39,15 @@ def _base_payload(order_type: str) -> dict:
         return {
             **base,
             "account_snapshot": {"game_account": "r9-hs-account"},
-            "initial_buy": {"amount": "100", "occurred_on": D.isoformat()},
-            "initial_costs": [{"amount": "10", "occurred_on": D.isoformat(), "flow_category": "FEE"}],
+            "initial_buy": {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()},
+            "initial_costs": [{"pool_id": 1, "amount": "10", "occurred_on": D.isoformat(), "flow_category": "FEE"}],
         }
     if order_type == "TH":
         return {
             **base,
             "account_snapshot": {"game_account": "r9-th-account"},
-            "initial_buy": {"amount": "100", "occurred_on": D.isoformat()},
-            "initial_costs": [{"amount": "10", "occurred_on": D.isoformat(), "flow_category": "FEE"}],
+            "initial_buy": {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()},
+            "initial_costs": [{"pool_id": 1, "amount": "10", "occurred_on": D.isoformat(), "flow_category": "FEE"}],
         }
     if order_type == "DG":
         return {**base, "account_snapshot": {"game_account": "r9-dg-account"}}
@@ -432,6 +432,13 @@ def test_initial_payment_pool_controls_required_receipt(seeded_client, seeded_db
     required = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert required.status_code == 422 and "付款凭据" in required.text
     payload.pop("form_extra")
-    del payload["initial_buy"]["pool_id"]  # 使用默认资金账户 1
+    del payload["initial_buy"]["pool_id"]
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422 and "initial_buy.pool_id" in missing.text
+    payload["initial_buy"]["pool_id"] = 1
+    del payload["initial_costs"][0]["pool_id"]
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422 and "initial_costs.0.pool_id" in missing.text
+    payload["initial_costs"][0]["pool_id"] = 1
     saved = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert saved.status_code == 201, saved.text

@@ -72,5 +72,9 @@
       background: var(--color-antd-bg-container);
       box-shadow: var(--h5-panel-shadow);
     }
+    &:is(.h5-business *, .h5-customers *, .h5-finance *) .ant-tabs-tab-active {
+      background: var(--h5-center-tab-fill);
+      box-shadow: none;
+    }
   }
 }

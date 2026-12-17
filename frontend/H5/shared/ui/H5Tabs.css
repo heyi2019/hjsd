@@ -1,5 +1,6 @@
 /* 跟随 H5 壳层，包含挂载到 body 的抽屉。切换、焦点和溢出菜单由 Ant Design 管理。 */
 :root[data-h5-period] {
+  --h5-center-tab-fill: color-mix(in srgb, var(--color-primary) 13%, transparent);
   & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn,
   & .ant-segmented-item-selected:not(.ant-segmented-item-disabled) {
     color: var(--color-primary-text);
@@ -102,6 +103,7 @@
   --h5-selected-fill: linear-gradient(105deg,
     color-mix(in srgb, var(--tech-blue) 17%, var(--tech-panel)),
     color-mix(in srgb, var(--tech-cyan) 12%, var(--tech-panel)));
+  --h5-center-tab-fill: var(--h5-selected-fill);
 
   & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn,
   & .ant-segmented-item-selected:not(.ant-segmented-item-disabled) {

@@ -22,6 +22,15 @@ export function availableConsignmentPlatforms<T extends { value: string }>(optio
 
 /** 展示服务端返回的当前上架记录，未加载到状态时不推测。 */
 export function activeConsignmentListings(order: AccountExecutionOrder): ConsignmentListing[] {
+  const operators = order.active_consignments.length > 1 ? new Map<number, string>() : null;
+  if (operators) {
+    for (const event of order.events) {
+      if (!operators.has(event.id)) operators.set(event.id, event.operator);
+    }
+  }
+  const operatorFor = (id: number) => operators
+    ? operators.get(id)
+    : order.events.find((event) => event.id === id)?.operator;
   return order.active_consignments.map((item) => ({
     id: `${order.order_id}:${item.event_id}:${item.platform}`,
     orderId: order.order_id,
@@ -31,7 +40,7 @@ export function activeConsignmentListings(order: AccountExecutionOrder): Consign
     ...(item.platform_label ? { platformLabel: item.platform_label } : {}),
     price: item.price,
     listedAt: formatDateTimeMinute(item.listed_at),
-    operator: order.events.find((event) => event.id === item.event_id)?.operator || "-",
+    operator: operatorFor(item.event_id) || "-",
   }));
 }
 

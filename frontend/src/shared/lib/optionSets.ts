@@ -93,6 +93,23 @@ export function optionHasBehavior(code: string, value: unknown, behavior: NonNul
   return hasOptionBehavior(getOptionSetsCache()?.[code], value, behavior);
 }
 
+// 仅索引实际展示的词典。重新加载后数组更换，旧索引随旧数组回收。
+const labelIndexes = new WeakMap<OptionItem[], Map<string, string>>();
+
+function lookupLabel(options: OptionItem[] | undefined, value: string) {
+  if (!options?.length) return undefined;
+  let labels = labelIndexes.get(options);
+  if (!labels) {
+    labels = new Map();
+    for (const item of options) {
+      // 与原先的 find 一致，重复编码以首条为准。
+      if (!labels.has(item.value)) labels.set(item.value, item.label);
+    }
+    labelIndexes.set(options, labels);
+  }
+  return labels.get(value);
+}
+
 /**
  * 同步查询：从已缓存的词典里取某个值的展示文案。
  * 未加载完成或未命中返回 null，调用方回落原硬编码映射（保证零行为变化）。
@@ -101,15 +118,10 @@ export function optionHasBehavior(code: string, value: unknown, behavior: NonNul
 function optionLabelSync(code: string, value: string | null | undefined): string | null {
   const cache = getOptionSetsCache();
   if (!value || !cache) return null;
-  const found = (cache[code] ?? []).find((item) => item.value === value)
-    ?? (cache.OPTION_ITEM_ARCHIVE ?? []).find((item) => item.value === `${code}:${value}`);
-  return found?.label ?? null;
+  return lookupLabel(cache[code], value)
+    ?? lookupLabel(cache.OPTION_ITEM_ARCHIVE, `${code}:${value}`)
+    ?? null;
 }
-
-/**
- * 组件用：按 code + value 取展示文案，未命中回落 fallback，再回落原值。
- * 词典加载完成后会触发重渲染，因此设置页改 label 后表格展示同步变化。
- */
 
 /**
  * 展示映射的统一入口（T25）：优先读选项词典，回落传入的硬编码映射，再回落原值。

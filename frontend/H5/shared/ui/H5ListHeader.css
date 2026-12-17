@@ -1,7 +1,7 @@
 /* 各中心一级页共用顶栏和页签，详情沿用原返回栏。 */
 :root[data-h5-period]:not([style*="--day-scene-image"]) { --center-scene-size: 122% auto; }
 :root[data-h5-period] .main .topbar.view-head[data-center-header] {
-  min-height: calc(env(safe-area-inset-top) + clamp(52px, 10dvh, 88px));
+  min-height: calc(env(safe-area-inset-top) + 64px);
   padding-block: calc(env(safe-area-inset-top) + var(--space-2)) var(--space-2);
   background: var(--day-scene-surface);
   &::after {
@@ -10,7 +10,7 @@
     height: auto;
     mask-image: none;
     background: linear-gradient(100deg, rgb(3 36 83 / 85%), rgb(5 44 93 / 62%) 23%, rgb(8 27 54 / 8%) 54%, rgb(8 27 54 / 55%)),
-      var(--day-scene-image) right 60% / cover no-repeat;
+      var(--day-scene-image) right 63% / cover no-repeat;
     @media (orientation: portrait) {
       background-size: auto, var(--center-scene-size, cover);
     }
@@ -61,7 +61,7 @@
     & .ant-tabs-tab {
       flex: 1 0 0;
       min-height: var(--sz-40);
-      font-size: var(--fs-callout);
+      font-size: var(--fs-subheadline);
     }
     /* 六个页签先缩短左右留白，极窄屏再缩小字号。 */
     & .ant-tabs-nav-list:has(> .ant-tabs-tab:nth-child(6)) > .ant-tabs-tab {

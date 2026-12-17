@@ -9,10 +9,31 @@
   background: linear-gradient(var(--day-scene-surface), var(--h5-mist) 260px);
 
   & .topbar.view-head {
+    min-height: calc(env(safe-area-inset-top) + 60px);
+    padding-block-start: calc(env(safe-area-inset-top) + var(--space-4));
+    margin-block-end: calc(-1 * var(--space-4));
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  & .topbar__brand { line-height: var(--sz-28); }
+  & .topbar__title {
+    margin-inline-start: auto;
+    margin-inline-end: var(--space-2);
+    justify-content: flex-end;
+  }
+  & .topbar__brand {
+    color: color-mix(in srgb, var(--chart-2) 50%, white);
+    font-size: var(--fs-subheadline);
+    line-height: var(--sz-28);
+    text-shadow: 0 1px 3px rgb(0 15 40 / 60%);
+  }
+  & .topbar__brand .app-brand__mark {
+    color: inherit;
+    background: transparent;
+    border: 1px solid currentColor;
+    box-shadow: none;
+    width: var(--sz-24);
+    height: var(--sz-24);
+  }
   &::before,
   & .topbar::after {
     content: "";

@@ -14,16 +14,17 @@ export function useNotificationDetails(isCurrent: (generation: number) => boolea
   const reset = () => { retryInFlight.current = null; setDetails({}); setFailed([]); setPending([]); setRetrying(false); };
   const load = async (ids: number[], generation: number) => {
     if (!ids.length) return;
-    setPending((current) => [...new Set([...current, ...ids])]);
+    const batch = new Set(ids);
+    setPending((current) => [...new Set([...current, ...batch])]);
     try {
       const result = await notificationsApi.profitDetails(ids);
       if (!isCurrent(generation)) return;
       setDetails((current) => ({ ...current, ...Object.fromEntries(result.map((item) => [item.notification_id, item])) }));
-      setFailed((current) => current.filter((id) => !ids.includes(id)));
+      setFailed((current) => current.filter((id) => !batch.has(id)));
     } catch {
       if (isCurrent(generation)) setFailed((current) => [...new Set([...current, ...ids])]);
     } finally {
-      if (isCurrent(generation)) setPending((current) => current.filter((id) => !ids.includes(id)));
+      if (isCurrent(generation)) setPending((current) => current.filter((id) => !batch.has(id)));
     }
   };
   const retry = async (generation: number) => {

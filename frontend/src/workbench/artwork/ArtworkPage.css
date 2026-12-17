@@ -2,6 +2,7 @@
 .art-page img { display: block; max-width: 100%; margin: auto; border-radius: 8px; }
 .art-gallery, .art-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
 .art-gallery > a, .art-picks > div { display: grid; gap: 8px; border: 1px solid #8593ab42; border-radius: 12px; padding: 10px; min-width: 0; }
+.art-gallery .art-preview-loading { min-height: 150px; }
 .art-gallery img, .art-picks img { width: 100%; height: 150px; object-fit: contain; background: #8593ab13; }
 .art-picker { --file-picker-focus-color: currentColor; --file-picker-focus-offset: 0; padding: 28px 10px; text-align: center; border: 1px dashed currentColor; border-radius: 12px; }
 .art-compose { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }

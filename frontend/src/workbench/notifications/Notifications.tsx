@@ -3,7 +3,7 @@ import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined,
 import { List, Modal, Spin, Tabs, Typography } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";
 import { useOptionSet } from "@/shared/lib/optionSets";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { NotificationCategory } from "../../shared/api/notifications.api";
 import { formatDateTimeMinute, money } from "../../shared/lib/format";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
@@ -34,6 +34,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       : item.message;
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
+  const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
   const inbox = expanded && (
       <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
         <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={[{ key: "latest", label: "最新消息" }, { key: "sale", label: "售出消息" }, { key: "inventory", label: "库存消息" }, { key: "contract", label: "合约消息" }, { key: "deposit", label: "押金消息" }]} />
@@ -59,7 +60,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
                     <span className="notification__details">{isProfit ? (detail
                       ? `成本 ${money(detail.cost_amount)} · 售出 ${money(detail.sale_amount)} · ${detail.allocation_block_reason ?? (detail.needs_adjustment ? "分润待调整" : `${item.notification_type === "PROFIT_PENDING" ? "待分配利润" : "可分配利润"} ${detail.allocatable_profit === null ? detail.rule_configured === false ? "未配置分润规则" : "未配置公司比例" : money(detail.allocatable_profit)}`)}`
-                      : pendingDetails.includes(item.id) ? "订单详情加载中" : "订单详情暂不可用") : historicalReminder(item.notification_type) ? "提醒生成时的记录，当前状态可能已变化" : ""}</span>
+                      : pendingIds.has(item.id) ? "订单详情加载中" : "订单详情暂不可用") : historicalReminder(item.notification_type) ? "提醒生成时的记录，当前状态可能已变化" : ""}</span>
                     <span className="notification__time">通知时间 {formatDateTimeMinute(item.created_at)}</span>
                   </button>
                 </List.Item>

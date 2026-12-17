@@ -23,6 +23,19 @@ function scaleFor(values: number[], currency: boolean) {
   return { ticks, y: (value: number) => 150 - (value / interval - first) * 125 / (last - first) };
 }
 
+/** 横轴严格递增时二分定位，等距沿用前一点；异常或重复坐标保留首次匹配。 */
+function nearestPoint(data: { x: number }[], x: number, ordered: boolean) {
+  if (!ordered) return data.reduce((best, point, i) => Math.abs(point.x - x) < Math.abs(data[best].x - x) ? i : best, 0);
+  let left = 0;
+  let right = data.length - 1;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (data[mid].x < x) left = mid + 1;
+    else right = mid;
+  }
+  return left > 0 && Math.abs(x - data[left - 1].x) <= Math.abs(data[left].x - x) ? left - 1 : left;
+}
+
 function trendLayout(points: Point[], unit: string, width: number, mobile: boolean, monthly: boolean) {
   const { ticks, y } = scaleFor(points.map(p => p.value), unit === "元");
   const first = points[0];
@@ -34,6 +47,7 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
     x: span ? 30 + (point.offset - first.offset) * 540 / span : 300,
     y: y(point.value),
   }));
+  const ordered = data.every((point, i) => !i || point.x > data[i - 1].x);
   const ratio = 600 / width;
   const labels: typeof data = [];
   const spacing = mobile ? (monthly ? (multiYear ? 68 : 38) : 48)
@@ -61,7 +75,7 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
   const canShowValues = !mobile && monthly && labels.length === data.length && width >= spacing
     && centers.every((x, i) => !i || x - centers[i - 1] >= spacing - 8);
   const description = data.map(p => p.date + "：" + p.display + " " + unit).join("；");
-  return { ticks, y, first, multiYear, data, ratio, labels, baseline, area, centers, canShowValues, description };
+  return { ticks, y, first, multiYear, data, ordered, ratio, labels, baseline, area, centers, canShowValues, description };
 }
 
 /** 日、月报共享绘图区。日期按真实间隔定位，缺月只画虚线，不补零或填色。 */
@@ -85,14 +99,14 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
     return () => observer.disconnect();
   }, [single]);
 
-  const { ticks, y, first, multiYear, data, ratio, labels, baseline, area, centers, canShowValues, description } =
+  const { ticks, y, first, multiYear, data, ordered, ratio, labels, baseline, area, centers, canShowValues, description } =
     useMemo(() => trendLayout(points, unit, width, mobile, monthly), [points, unit, width, mobile, monthly]);
   const active = cursor == null ? undefined : data[cursor];
   const pointAt = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     if (!bounds.width) return;
     const x = (event.clientX - bounds.left) * 600 / bounds.width;
-    setCursor(data.reduce((best, point, i) => Math.abs(point.x - x) < Math.abs(data[best].x - x) ? i : best, 0));
+    setCursor(nearestPoint(data, x, ordered));
   };
   const showValues = canShowValues && !active;
   const tip = active ? `${active.date}：${active.display} ${unit}` : "";

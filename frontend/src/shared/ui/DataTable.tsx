@@ -9,7 +9,7 @@
 import { InboxOutlined } from "@ant-design/icons";
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { h5PaginationOptions } from "@h5/shared/ui/H5Pagination";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
@@ -137,6 +137,22 @@ function DataTableView<T>(props: {
     if (!controlled && props.resetKey !== undefined) setInnerPage(1);
   }, [controlled, props.resetKey]);
 
+  const recordLayout = mobile && props.h5Summary;
+  const rightExpand = Boolean(recordLayout && props.expandable && props.h5ExpandRight);
+  const desktopDetail = !mobile && props.desktopDetail;
+  const columns = useMemo<ColumnsType<T>>(() => {
+    if (recordLayout) {
+      const records = h5RecordColumns(props.columns, recordLayout, props.h5Details);
+      return rightExpand ? [...records, Table.EXPAND_COLUMN] : records;
+    }
+    const source = desktopDetail ? desktopDetailColumns(props.columns) : props.columns;
+    return source.map(column => {
+      if (mobile ? !isActionColumn(column) : column.key !== "actions") return column;
+      const actionClass = mobile ? "h5-table-actions" : "ui-table-actions";
+      return { ...column, className: [column.className, actionClass].filter(Boolean).join(" ") };
+    });
+  }, [props.columns, props.h5Details, recordLayout, rightExpand, desktopDetail, mobile]);
+
   const noColumns = !mobile && !props.columns.length;
   const initialLoading = loading && (!refreshing || noColumns);
   const emptyContent = noColumns ? <>
@@ -171,15 +187,6 @@ function DataTableView<T>(props: {
         },
       };
   const pagination: NonNullable<TableProps<T>["pagination"]> = props.pagination ?? defaultPagination;
-  const recordLayout = mobile && props.h5Summary;
-  const desktopDetail = !mobile && props.desktopDetail;
-  const detailColumns = desktopDetail ? desktopDetailColumns(props.columns) : props.columns;
-  const columns = recordLayout ? detailColumns : detailColumns.map(column => {
-    if (mobile ? !isActionColumn(column) : column.key !== "actions") return column;
-    const actionClass = mobile ? "h5-table-actions" : "ui-table-actions";
-    return { ...column, className: [column.className, actionClass].filter(Boolean).join(" ") };
-  });
-  const rightExpand = Boolean(recordLayout && props.expandable && props.h5ExpandRight);
   const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
   const renderDesktopDetails = mobile ? undefined : props.expandable?.expandedRowRender;
   let expandable = props.expandable;
@@ -216,7 +223,7 @@ function DataTableView<T>(props: {
         <Table<T>
           aria-label={props.ariaLabel}
           size={props.size ?? "small"}
-          columns={recordLayout ? [...h5RecordColumns(props.columns, recordLayout, props.h5Details), ...(rightExpand ? [Table.EXPAND_COLUMN] : [])] : columns}
+          columns={columns}
           showHeader={!recordLayout || Boolean(props.rowSelection)}
           tableLayout={recordLayout ? "fixed" : undefined}
           dataSource={displayedRows}

@@ -46,6 +46,49 @@ export function ResizableModal({
 
   const isH5 = () => window.matchMedia(`(max-width: ${h5Breakpoint}px)`).matches;
 
+  const release = useRef<(() => void) | null>(null);
+  useEffect(() => () => release.current?.(), []);
+
+  // 第一次移动立即响应。同帧只保留最后一次后续移动，松手时补齐末次坐标。
+  const trackPointer = (id: number, apply: (event: globalThis.PointerEvent) => void) => {
+    release.current?.();
+    let frame: number | undefined;
+    let pending: globalThis.PointerEvent | undefined;
+    const flush = () => {
+      frame = undefined;
+      if (pending) apply(pending);
+      pending = undefined;
+    };
+    const move = (event: globalThis.PointerEvent) => {
+      if (event.pointerId !== id) return;
+      if (frame === undefined) {
+        apply(event);
+        frame = window.requestAnimationFrame(flush);
+      } else {
+        event.preventDefault();
+        pending = event;
+      }
+    };
+    const finish = (event: globalThis.PointerEvent) => {
+      if (event.pointerId !== id) return;
+      stop();
+      if (event.type === "pointerup") flush();
+    };
+    const stop = () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      window.removeEventListener("blur", stop);
+      release.current = null;
+    };
+    release.current = stop;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    window.addEventListener("blur", stop);
+  };
+
   const startDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (isH5() || event.pointerType !== "mouse" || event.button !== 0) return;
     if ((event.target as HTMLElement).closest("input, textarea, button, [role='combobox'], .ant-select, .ant-picker, .resizable-modal__resize-handle")) return;
@@ -69,12 +112,7 @@ export function ResizableModal({
       modal.style.margin = "0";
       modal.style.transform = "none";
     };
-    const stop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop, { once: true });
+    trackPointer(event.pointerId, move);
   };
 
   const startResize = (event: PointerEvent<HTMLElement>, direction: ResizeDirection) => {
@@ -112,12 +150,7 @@ export function ResizableModal({
       modal.style.setProperty(heightVariable, `${height}px`);
       if (getLayout) modal.setAttribute(layoutAttribute, getLayout(width));
     };
-    const stop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop, { once: true });
+    trackPointer(event.pointerId, move);
   };
 
   return (

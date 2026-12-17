@@ -3076,14 +3076,14 @@ test.describe("UI visual baseline", () => {
 
     test("手机订单台账按订单状态展示两行摘要，区分零值、亏损和缺失金额", async ({ page }) => {
       const items = [
-        { id: 101, order_no: "HS0101", order_type: "HS", business_type: "RECOVERY", status: "COMPLETED", account_id: 101, account_status: "SOLD", account_game_type: "game_legacy", account_game_type_label: "王者荣耀", account_game_account: "123450101", sale_amount: "5688.00", profit_base: "-1051.28", allocation_status: "allocated" },
+        { id: 101, order_no: "HS0101", order_type: "HS", business_type: "RECOVERY", status: "COMPLETED", account_id: 101, account_status: "SOLD", account_game_type: "game_legacy", account_game_type_label: "王者荣耀", account_game_account: "123450101", sale_amount: "5688.00", profit_base: "-1051.28", allocation_status: "allocated", sale_at: "2026-11-27T23:45:00" },
         { id: 102, order_no: "TH0102", order_type: "TH", business_type: "PICKUP", status: "COMPLETED", account_id: null, sale_amount: "0.00", profit_base: "0.00" },
-        { id: 103, order_no: "HS0103", order_type: "HS", business_type: "RECOVERY", status: "INSTALLMENT", account_game_type: "game_test", installment_status: "PENDING", installment_display_status: "OVERDUE", installment_paid: "35.54", allocation_status: "pending" },
-        { id: 104, order_no: "TH0104", order_type: "TH", business_type: "PICKUP", status: "ACTIVE", account_game_account: "12345678", inventory_entry_at: "2026-11-25T09:50:00", cost_amount: "81.17" },
+        { id: 103, order_no: "HS0103", order_type: "HS", business_type: "RECOVERY", status: "INSTALLMENT", account_game_type: "game_test", installment_status: "PENDING", installment_display_status: "OVERDUE", installment_paid: "35.54", allocation_status: "pending", sale_at: "2026-11-26T00:01:00" },
+        { id: 104, order_no: "TH0104", order_type: "TH", business_type: "PICKUP", status: "ACTIVE", account_game_account: "12345678", inventory_entry_at: "2026-11-25T09:50:00", cost_amount: "81.17", sale_at: "2026-11-25T13:00:00" },
         { id: 105, order_no: "DG0105", order_type: "DG", business_type: "CONSIGNMENT", status: "ACTIVE", business_operator: "代挂经办人" },
-        { id: 106, order_no: "HS0106", order_type: "HS", business_type: "RECOVERY", status: "CANCELLED", business_operator: "撤单经办人" },
+        { id: 106, order_no: "HS0106", order_type: "HS", business_type: "RECOVERY", status: "CANCELLED", business_operator: "撤单经办人", sale_at: "2026-11-24T09:00:00" },
         { id: 107, order_no: "TH0107", order_type: "TH", business_type: "PICKUP", status: "COMPLETED", account_id: 107, account_status: "WAITING", sale_amount: null, profit_base: "28.36" },
-      ].map((order) => ({ trade_date: "2026-11-19", ...order }));
+      ].map((order) => ({ trade_date: "2026-11-19", outbound_at: "2026-12-01T08:00:00", ...order }));
       await page.route(/\/api\/game-types(?:\?|$)/, (route) => route.fulfill({ json: [{ value: "game_test", name: "和平精英" }] }));
       await page.route(/\/api\/orders(?:\?|$)/, (route) => route.fulfill({ json: { total: items.length, items } }));
       await page.goto("/#/business/ledger");
@@ -3112,6 +3112,14 @@ test.describe("UI visual baseline", () => {
       await expect(row("TH0107")).not.toContainText(/28\.36|0\.00/);
       await expect(row("HS0101").locator(".orders-h5-row__secondary-status")).toHaveText("已分润");
       await expect(row("HS0103").locator(".orders-h5-row__secondary-status .ant-tag")).toHaveText(["逾期", "未分润"]);
+      await expect(ledger.locator("time")).toHaveText(["2026-11-27", "2026-11-26"]);
+      for (const number of ["HS0101", "HS0103"]) {
+        await expect.poll(() => row(number).evaluate(node => {
+          const date = node.querySelector("time")!.getBoundingClientRect();
+          const tags = Array.from(node.querySelectorAll(".ui-status-tag"), tag => tag.getBoundingClientRect());
+          return tags.every(tag => tag.bottom <= date.top && Math.abs(tag.right - date.right) <= 1);
+        }), { message: "售出日期在全部状态标签下方并靠右对齐" }).toBe(true);
+      }
       const themeColors = [];
       for (const theme of ["light", "dark"]) {
         await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
@@ -3169,12 +3177,13 @@ test.describe("UI visual baseline", () => {
         })).toBe(true);
       }
       await page.route(/\/api\/list-columns$/, (route) => route.fulfill({ json: [{
-        code: "LEDGER", columns: ["account_game_account", "order_no"].map((key) => ({ key, is_visible: false })),
+        code: "LEDGER", columns: ["account_game_account", "order_no", "sale_at"].map((key) => ({ key, is_visible: false })),
       }] }));
       await page.reload();
       const gameOnly = ledger.getByRole("button").filter({ hasText: "王者荣耀" });
       await expect(gameOnly.locator(".h5-account-card__identity")).toHaveText("王者荣耀");
       await expect(gameOnly).not.toContainText("HS0101");
+      await expect(ledger.locator("time")).toHaveCount(0);
       await expect(gameOnly).toContainText("5,688.00");
     });
 

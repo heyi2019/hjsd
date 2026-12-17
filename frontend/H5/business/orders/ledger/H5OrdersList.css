@@ -1,5 +1,53 @@
+:root[data-h5-period] .h5-business .orders-ledger-card.ui-list-card--h5 {
+  --card-heading-min-height: var(--sz-42);
+  --card-body-top: var(--space-1-half);
+
+  & > .ant-card-head { border-bottom-color: color-mix(in srgb, var(--h5-line) 45%, transparent); }
+
+  /* 插画独占右列，长计数在左侧换行。横屏沿用业务台账布局。 */
+  @media (orientation: portrait) {
+    & .ui-stat-row > .ui-stat {
+      & > svg[data-kind] {
+        grid-row: 1 / span 2;
+        width: min(28cqi, var(--sz-42));
+        height: min(28cqi, var(--sz-42));
+      }
+      & > .ui-stat__value { grid-column: 1; }
+    }
+  }
+}
+
+.orders-h5-row {
+  --h5-card-status-width: 4.25em;
+  padding-block: var(--space-1-half);
+
+  & .h5-card-amount + .h5-card-amount { flex-basis: 100%; }
+  & .h5-card-button__secondary { gap: var(--space-1); }
+
+  /* 日期比状态标签宽，标签保留自身宽度，三行共用右边缘。 */
+  & .h5-card-button__status,
+  & .orders-h5-row__secondary-status,
+  & .orders-h5-row__sale-date { justify-self: end; }
+}
+
 .orders-h5-row__secondary-status {
   display: grid;
   gap: var(--space-1);
-  min-width: 0;
+  min-width: var(--h5-card-status-width);
+}
+
+.orders-h5-row__sale-date {
+  color: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-primary-text));
+  font: var(--font-caption-2);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (max-width: 350px) {
+  .orders-ledger-card.ui-list-card--h5 > :is(.ant-card-head, .ant-card-body) {
+    padding-inline: var(--space-2) !important;
+  }
+  .orders-h5-list :is(.orders-h5-row, .orders-h5-row__main, .h5-card-meta) {
+    column-gap: var(--space-1);
+  }
 }

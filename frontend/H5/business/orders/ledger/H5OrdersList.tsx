@@ -30,6 +30,9 @@ export function H5OrdersList({ columns, error, onOpen, ...list }: Props) {
       const account = visible.has("account_game_account") && order.account_game_account;
       const parties = visible.has("customers") && Boolean(order.customers?.length || order.counterparties?.length);
       const allocation = visible.has("allocation_status") && order.allocation_status;
+      // 回库或取消后仍可能保留上一次售卖记录。
+      const saleDate = visible.has("sale_at") && (order.status === "COMPLETED" || order.status === "INSTALLMENT")
+        ? order.sale_at?.slice(0, 10) : null;
       const contractStatus = order.status === "INSTALLMENT" && order.installment_display_status;
       const showContractStatus = contractStatus && !["ACTIVE", "SETTLED", "CLOSED"].includes(contractStatus);
       const contractLabel = showContractStatus
@@ -49,7 +52,10 @@ export function H5OrdersList({ columns, error, onOpen, ...list }: Props) {
       return <H5AccountCard key={order.id} className="orders-h5-row" game={game} account={account}
         fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
         status={visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />}
-        secondaryStatus={secondaryStatus}>
+        secondaryStatus={saleDate ? <>
+          {secondaryStatus}
+          <time className="orders-h5-row__sale-date" dateTime={saleDate} aria-label={`售出日期：${saleDate}`}>{saleDate}</time>
+        </> : secondaryStatus}>
         <span className="h5-card-meta">
           {visible.has("order_no") && <span className="h5-card-number">{order.order_no}</span>}
           <H5OrderSummary order={order} visible={visible} />

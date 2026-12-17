@@ -2,7 +2,8 @@
 import { Tag } from "antd";
 import { statusColor } from "../lib/format";
 import { lookupOptionLabel } from "../lib/option-label-index";
-import { useOptionSet } from "../lib/optionSets";
+import { useSyncExternalStore } from "react";
+import { getOptionSetsCache, subscribeOptionLabels } from "../lib/optionSetsStore";
 
 const PARTY_LABELS: Record<string, string> = { ACTIVE: "正常", DISABLED: "已拉黑", MERGED: "已合并" };
 
@@ -56,11 +57,17 @@ const LABELS: Record<string, string> = {
  *   词典里的 label，实现「设置页改文案 → 表格同步变化」；未传或词典未命中则回落全局
  *   LABELS 映射（T25 前的行为，零回归）。
  */
+const subscribeDisabled = () => () => {};
+const emptyLabel = () => undefined;
+
 export function StatusTag(props: { status: string; label?: string; color?: string; optionSet?: string }) {
-  // 始终调用 hook（空 code 返回 null），避免条件调用违反 Hooks 规则。
-  const options = useOptionSet(props.label === undefined ? props.optionSet ?? "" : "");
+  const code = props.label == null ? props.optionSet : undefined;
+  const cfgLabel = useSyncExternalStore(
+    code ? subscribeOptionLabels : subscribeDisabled,
+    () => code ? lookupOptionLabel(getOptionSetsCache()?.[code], props.status) : undefined,
+    emptyLabel,
+  );
   const fallback = props.optionSet === "CUSTOMER_STATUS" || props.optionSet === "COUNTERPARTY_STATUS" ? PARTY_LABELS : LABELS;
-  const cfgLabel = lookupOptionLabel(options, props.status);
   return (
     <Tag className="ui-status-tag" color={props.color ?? statusColor(props.status)} bordered={false}>
       {props.label ?? cfgLabel ?? fallback[props.status] ?? props.status}

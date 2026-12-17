@@ -1,0 +1,5 @@
+.game-catalog__preview-placeholder {
+  display: inline-block;
+  inline-size: 144px;
+  min-block-size: 96px;
+}

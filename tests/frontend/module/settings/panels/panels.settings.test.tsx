@@ -387,7 +387,7 @@ describe("设置面板：游戏类型", () => {
       await ui.click(screen.getByRole("button", { name: "上传参考图" }));
       expect(await screen.findByText("旅行者 · 参考图（2）")).toBeVisible();
       expect(gameCatalogApi.upload).toHaveBeenLastCalledWith(72, files[1]);
-      expect(gameCatalogApi.image).toHaveBeenCalledWith(11);
+      expect(gameCatalogApi.image).toHaveBeenCalledWith(11, expect.any(AbortSignal));
       cleanup();
     } finally {
       vi.unstubAllGlobals();

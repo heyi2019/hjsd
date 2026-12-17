@@ -1,3 +1,5 @@
+import "./CatalogImages.css";
+import { ListPagination } from "@/shared/ui/ListPagination";
 import { PictureOutlined } from "@ant-design/icons";
 import { Image, Space } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -10,7 +12,30 @@ import { useSettingsResource } from "@/shared/state/useSettingsResource";
 import { ConfirmButton, ErrorBanner, PermissionButton } from "@/shared/ui";
 
 function CatalogPreview({ id }: { id: number }) {
-  const load = useCallback(() => gameCatalogApi.image(id), [id]);
+  const anchor = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (visible || !anchor.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      setVisible(true);
+    }, { rootMargin: "160px 0px" });
+    observer.observe(anchor.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  return visible ? <CatalogImage id={id} /> : <small ref={anchor} className="game-catalog__preview-placeholder">加载参考图…</small>;
+}
+
+function CatalogImage({ id }: { id: number }) {
+  const pending = useRef<AbortController>();
+  useEffect(() => () => pending.current?.abort(), [id]);
+  const load = useCallback(() => {
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    return gameCatalogApi.image(id, request.signal);
+  }, [id]);
   const { data, error, loading, reload } = useSettingsResource(load);
   const [src, setSrc] = useState("");
   useEffect(() => {
@@ -33,6 +58,9 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
   const [files, setFiles] = useState<File[]>([]);
   const images = entry.reference_images ?? [];
   const mobile = useH5Viewport();
+  const [page, setPage] = useState(1);
+  const pageSize = 6;
+  const current = Math.min(page, Math.max(1, Math.ceil(images.length / pageSize)));
   const heading = `${title} · 参考图（${images.length}）`;
 
   async function write(remove?: number) {
@@ -83,11 +111,13 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
     </Space>
     <ErrorBanner error={action.error} />
     <Space wrap align="start">
-      {images.map(id => <Space key={id} direction="vertical">
+      {images.slice((current - 1) * pageSize, current * pageSize).map(id => <Space key={id} direction="vertical">
         <CatalogPreview id={id} />
         <ConfirmButton permission="order-type.manage" title="移除这张参考图？" danger
           disabled={action.pending} onConfirm={() => write(id)}>移除参考图</ConfirmButton>
       </Space>)}
     </Space>
+    {images.length > pageSize && <ListPagination aria-label="参考图分页" current={current} pageSize={pageSize}
+      total={images.length} onChange={setPage} showSizeChanger={false} />}
   </div>;
 }

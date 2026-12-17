@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AnalysisLabel } from "@h5/operations/reports/H5AnalysisLabel";
 import type { ColumnsType } from "antd/es/table";
@@ -56,11 +57,12 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
       tone={key === "profit" ? "auto" : "plain"}
       strong={key === "profit" || (inventory && key === "cost")} />,
   });
+  const ranks = useMemo(() => dimension === "ranking" ? new Map(data?.map((row, index) => [row.key, index + 1])) : null, [dimension, data]);
   const numericAlign = mobile ? undefined : "right";
   const columns: ColumnsType<AnalysisRow> = [
     { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => mobile
-      ? <H5AnalysisLabel dimension={dimension} name={label(row)} index={index} />
-      : <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{index + 1}</span>}{label(row)}</span> },
+      ? <H5AnalysisLabel dimension={dimension} name={label(row)} index={(ranks?.get(row.key) ?? index + 1) - 1} />
+      : <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{ranks?.get(row.key) ?? index + 1}</span>}{label(row)}</span> },
   ];
   for (const [key, caption] of metrics) {
     if (key === "rate") {
@@ -81,7 +83,8 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={data ?? []} rowKey="key" loading={loading}
       h5Summary={columns.map(col => String(col.key))} resetKey={JSON.stringify([dimension, params])}
-      pagination={false}
+      pageSize={20}
+      pagination={(data?.length ?? 0) > 20 ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
   </ListPanelCard>;
 }

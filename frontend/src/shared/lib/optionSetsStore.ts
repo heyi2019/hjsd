@@ -1,3 +1,4 @@
+import { createReferenceRecovery } from "../reload/connectionRecovery";
 import { createChangeListeners } from "../state/changeListeners";
 import { optionSetsApi } from "../api/options.api";
 import type { OptionItem, OptionSetList } from "../api/types/common";
@@ -9,6 +10,10 @@ let cache: OptionSetMap | null = null;
 let inflight: Promise<OptionSetMap> | null = null;
 let generation = 0;
 const { subscribe, notify } = createChangeListeners();
+const labelChanges = createChangeListeners();
+let labelSubscribers = 0;
+let stopLabels: (() => void) | undefined;
+
 
 function parseOptionSets(res: OptionSetList): OptionSetMap {
   if (!res || !Array.isArray(res.items)) throw new Error("选项词典数据不完整，请重新加载");
@@ -36,6 +41,7 @@ export function loadOptionSets(): Promise<OptionSetMap> {
       if (requestGeneration !== generation) return loadOptionSets();
       const map = parseOptionSets(res);
       cache = map;
+      labelChanges.notify();
       return map;
     })
     .catch((err) => {
@@ -54,6 +60,7 @@ export function clearOptionSetsCache(): void {
   generation += 1;
   cache = null;
   inflight = null;
+  labelChanges.notify();
   notify();
 }
 
@@ -62,3 +69,36 @@ subscribeReferenceDataChanged("optionSets", clearOptionSetsCache);
 export function getOptionSetsCache(): OptionSetMap | null { return cache; }
 
 export { subscribe as subscribeOptionSets };
+
+/** 展示标签共享加载与恢复，只在标签值变化时由 useSyncExternalStore 更新。 */
+export function subscribeOptionLabels(listener: () => void) {
+  const release = labelChanges.subscribe(listener);
+  if (++labelSubscribers === 1) {
+    const recovery = createReferenceRecovery();
+    let active = true;
+    let sequence = 0;
+    const reload = () => {
+      recovery.beginRead();
+      const version = ++sequence;
+      void loadOptionSets().then(() => {
+        if (active && version === sequence) recovery.reset();
+      }).catch(error => {
+        if (active && version === sequence) recovery.wait(error, reload);
+      });
+    };
+    const unsubscribe = subscribe(reload);
+    stopLabels = () => {
+      active = false;
+      recovery.cancel();
+      unsubscribe();
+    };
+    if (!cache) reload();
+  }
+  return () => {
+    release();
+    if (--labelSubscribers === 0) {
+      stopLabels?.();
+      stopLabels = undefined;
+    }
+  };
+}

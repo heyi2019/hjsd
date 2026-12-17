@@ -126,7 +126,8 @@ export function CustomerDetailDrawer({
                     { title: "日期", dataIndex: "trade_date" },
                   ]}
                   rows={detailData.business}
-                  pagination={false}
+                  pageSize={20} resetKey={customer.id}
+                  pagination={detailData.business.length > 20 ? undefined : false}
                   emptyText="暂无关联订单"
                />
                 <h3 className="ui-title-spaced customer-detail__section-title">分期收款</h3>
@@ -141,7 +142,8 @@ export function CustomerDetailDrawer({
                     { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : !inline && "-" },
                   ]}
                   rows={detailData.installments}
-                  pagination={false}
+                  pageSize={20} resetKey={customer.id}
+                  pagination={detailData.installments.length > 20 ? undefined : false}
                   emptyText="暂无分期合约"
                />
               </>

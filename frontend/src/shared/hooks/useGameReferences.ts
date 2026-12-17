@@ -10,6 +10,12 @@ const loadGameTypes = async () => {
   return items;
 };
 
+const emptyArchive: NonNullable<ReturnType<typeof useOptionSet>> = [];
+const indexedReferences = new WeakMap<
+  Awaited<ReturnType<typeof loadGameTypes>>,
+  WeakMap<typeof emptyArchive, { games: Map<string, string>; channels: Map<string, string> }>
+>();
+
 /** 游戏和渠道编码用于存储；业务页面通过此处统一显示名称。 */
 export function useGameReferences() {
   const { items: data, loading, error: cause, reload: reloadList } = useReferenceList("gameTypes", loadGameTypes);
@@ -20,16 +26,26 @@ export function useGameReferences() {
   }, [reloadList]);
   const archive = useOptionSet("GAME_REFERENCE_ARCHIVE");
   const { games, channels } = useMemo(() => {
+    const options = archive ?? emptyArchive;
+    let byArchive = indexedReferences.get(data);
+    if (!byArchive) {
+      byArchive = new WeakMap();
+      indexedReferences.set(data, byArchive);
+    }
+    const cached = byArchive.get(options);
+    if (cached) return cached;
     const games = new Map<string, string>();
     const channels = new Map<string, string>();
-    for (const item of archive ?? []) {
+    for (const item of options) {
       (item.value.startsWith("game_") ? games : channels).set(item.value, item.label);
     }
     for (const item of data) {
       games.set(item.value, item.name);
       for (const region of item.channel_regions ?? []) channels.set(region.value, region.label);
     }
-    return { games, channels };
+    const result = { games, channels };
+    byArchive.set(options, result);
+    return result;
   }, [data, archive]);
   const gameLabel = useCallback((value: string) => games.get(value) ?? value, [games]);
   const channelLabel = useCallback((value: string) => channels.get(value) ?? value, [channels]);

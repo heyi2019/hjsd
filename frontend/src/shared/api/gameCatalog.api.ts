@@ -25,7 +25,7 @@ export const gameCatalogApi = {
       params: { file_name: file.name },
       headers: { "Content-Type": file.type || "application/octet-stream" },
     }).then(r => r.data.id),
-  image: (id: number) => api.get<Blob>(`/attachments/${id}/download`,
-    { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
+  image: (id: number, signal?: AbortSignal) => api.get<Blob>(`/attachments/${id}/download`,
+    { responseType: "blob", bypassCache: true, signal } as CacheAwareRequestConfig).then(r => r.data),
   removeImage: (id: number) => api.delete(`/attachments/${id}`),
 };

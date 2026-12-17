@@ -83,7 +83,8 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
                 : money(row.profit) },
             ]}
             rows={detailData.orders ?? []}
-            pagination={false}
+            pageSize={20} resetKey={detailData.id}
+            pagination={(detailData.orders?.length ?? 0) > 20 ? undefined : false}
             emptyText="暂无成单明细"
           />
           <PartyExtraFields scopeLabel="合作方建档" values={detailData.extra_values}

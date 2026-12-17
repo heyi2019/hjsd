@@ -18,29 +18,32 @@ from app.shared.business_period import business_period, period_start_day
 from app.finance.overview.balances import account_totals_query, deposit_totals_query, pool_balance_from_row
 
 
-def _installment_occupied_query(session: Session, user: CurrentUser, pool_ids, cutoff: date):
+def _installment_occupied_query(
+    session: Session, user: CurrentUser, permitted_pools: list[int] | None, cutoff: date,
+):
     """未结束分期按单计算尚未收回的现金投入，已回本订单不抵减其他订单。"""
     net_paid = case((Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=-Cashflow.amount)
     per_order = (
         select(func.greatest(func.sum(net_paid), 0).label("occupied"))
         .select_from(Order)
         .join(Installment, Installment.order_id == Order.id)
+        .outerjoin(Account, Account.id == Order.account_id)
         .join(Cashflow, Cashflow.order_id == Order.id)
         .where(
             Installment.status.in_((
                 InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value,
                 InstallmentStatus.OVERDUE.value, InstallmentStatus.DEFAULTED.value,
             )),
-            ~select(Account.id).where(
-                Account.id == Order.account_id, Account.inventory_status == InventoryStatus.IN_STOCK.value,
-            ).exists(),
-            Cashflow.pool_id.in_(pool_ids),
+            Account.inventory_status.is_distinct_from(InventoryStatus.IN_STOCK.value),
             Cashflow.deleted_at.is_(None),
             Cashflow.occurred_on <= cutoff,
             Cashflow.source_type.notin_((CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value)),
         )
         .group_by(Order.id)
     )
+    # 流水已通过外键归属账户，有账户权限限制时直接过滤流水。
+    if permitted_pools is not None:
+        per_order = per_order.where(Cashflow.pool_id.in_(permitted_pools))
     scope = owner_scope_filter(Order.owner_id, user, session)
     if scope is not None:
         per_order = per_order.where(scope)
@@ -60,7 +63,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     stock_order_ids = select(stock_orders.c.id)
     deposits = deposit_totals_query(permitted_pools, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
     inventory = in_transit_cost_query(stock_order_ids)
-    installments = _installment_occupied_query(session, user, pool_ids, cutoff)
+    installments = _installment_occupied_query(session, user, permitted_pools, cutoff)
 
     # 即使没有可见资金账户，也要返回一行，以保留可见库存成本。
     anchor = select(

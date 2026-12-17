@@ -94,6 +94,9 @@ let idlePrefetchStarted = false;
 /** 空闲时段逐个预加载全部页面 chunk（幂等：整体只调度一次）。 */
 export function prefetchAllPages(): void {
   if (idlePrefetchStarted) return;
+  // 节流模式及慢速网络只保留导航悬停、聚焦和实际进入时的加载。
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g") return;
   idlePrefetchStarted = true;
   const keys = Object.keys(pagePrefetchers);
   let index = 0;

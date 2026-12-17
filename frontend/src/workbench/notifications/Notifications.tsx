@@ -7,10 +7,13 @@ import { useState } from "react";
 import type { NotificationCategory } from "../../shared/api/notifications.api";
 import { formatDateTimeMinute, money } from "../../shared/lib/format";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
-import { ProfitNotificationModal } from "./ProfitNotificationModal";
+import { lazyForm } from "../../shared/ui/LazyForm";
 import { isProfitNotification, useNotifications } from "./useNotifications";
 import { H5LatestMessages } from "@h5/workbench/notifications/H5LatestMessages";
 import "./notifications.css";
+
+const ProfitNotificationModal = lazyForm(() => import("./ProfitNotificationModal")
+  .then(({ ProfitNotificationModal }) => ProfitNotificationModal));
 
 const reminderIcons = new Map([
   ["INVENTORY_AGING", DatabaseOutlined],

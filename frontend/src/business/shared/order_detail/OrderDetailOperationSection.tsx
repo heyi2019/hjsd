@@ -14,7 +14,7 @@ import { OrderDetailImageGallery } from "./OrderDetailImageGallery";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { OrderDetailSection, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
-import { defaultOperatorUserIds } from "./editing/editor-utils";
+import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
 import { hasOperationEventInput } from "./editing/execution-edit-payload";
 import { currentDevUser } from "../../../shared/api/client";
 import type { ConsignmentListing } from "../operations/consignment-logic";
@@ -120,7 +120,7 @@ export function resolveOperationEventContent(
 
 /** 运营信息展示四类动作；上架/下架允许同一账号拥有多条平台记录。 */
 export function OrderDetailOperationSection({
-  meta, editing, account, orderType, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onAddOperationRow, onRemoveOperationRow, onProfileChange, employees = [], operationEvents, activeListings, operatorUsername = currentDevUser(),
+  meta, editing, account, orderType, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onAddOperationRow, onRemoveOperationRow, onProfileChange, employees, operationEvents, activeListings, operatorUsername = currentDevUser(),
 }: {
   meta: OrderDetailMeta;
   editing?: boolean;
@@ -152,7 +152,7 @@ export function OrderDetailOperationSection({
     () => editing ? buildOperationPlatformUsage(activeListings ?? [], operationDrafts ?? {}) : null,
     [editing, activeListings, operationDrafts],
   );
-  const defaultOperatorIds = defaultOperatorUserIds(employees, operatorUsername) ?? [];
+  const { employeeOptions, defaultOperatorIds } = useOrderOperatorOptions(editing ? employees : undefined, operatorUsername);
   const rows = useMemo<OrderOperationRow[]>(() => {
     const makeRows = (operationKey: OrderOperationKey, action: string, content: OrderOperationRow["content"], occurredAt: string, operator: string) => {
       const events = operationEvents?.[operationKey] ?? [];
@@ -189,7 +189,7 @@ export function OrderDetailOperationSection({
   ] : undefined;
   const columns = platformOptionValues && unlistingOptions && isPlatformTaken ? editableOperationColumns(
     account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow,
-    onProfileChange, employees, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, mobile,
+    onProfileChange, employeeOptions, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, mobile,
   ) : OPERATION_COLUMNS;
   return <OrderDetailSection className="order-detail__section--operation" title="运营信息" aside={actions}>
     {editing && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
@@ -205,14 +205,13 @@ function editableOperationColumns(
   onOperationEdit: ((key: string, changes: Partial<OrderOperationDraft>) => void) | undefined,
   onRemoveOperationRow: ((key: string) => void) | undefined,
   onProfileChange: ((changes: Partial<Account>) => void) | undefined,
-  employees: EmployeeOption[],
+  employeeOptions: ReturnType<typeof useOrderOperatorOptions>["employeeOptions"],
   platformOptionValues: ReturnType<typeof createOperationPlatformOptions>,
   defaultOperatorIds: number[],
   unlistingOptions: ReturnType<typeof buildUnlistingOptions<ConsignmentListing>>,
   isPlatformTaken: ReturnType<typeof buildOperationPlatformUsage>,
   mobile: boolean,
 ): ColumnsType<OrderOperationRow> {
-  const employeeOptions = employees.map((employee) => ({ value: employee.id, label: employee.display_name, disabled: !employee.is_active }));
   const platformValues = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const eventExtra = (row: OrderOperationRow, draft?: OrderEventDraft) => draft?.form_extra !== undefined ? (draft.form_extra ?? {}) : (row.event?.form_extra ?? {});
   const operationType = (row: OrderOperationRow) => OPERATION_TYPE_BY_KEY[row.operationKey ?? "consignment"];

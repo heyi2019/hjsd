@@ -14,7 +14,7 @@ import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-fi
 import { useOrderFormConfig, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { hasOptionBehavior, useOptionSetWithHistory } from "../../../shared/lib/optionSets";
 import type { OrderDraft } from "./editing/editor-types";
-import { defaultOperatorUserIds } from "./editing/editor-utils";
+import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
 import { OrderDetailCustomFieldInput } from "./OrderDetailCustomFieldInput";
 import type { OrderEventDraft } from "./OrderDetail.shared";
 
@@ -92,7 +92,7 @@ export function DeliverySubSection({
   const customValues = direction === "SELL"
     ? { ...(saleEvent?.form_extra ?? {}), ...(saleEventDraft?.form_extra ?? {}) }
     : editableValues;
-  const defaultOperatorIds = defaultOperatorUserIds(employees ?? [], operatorUsername) ?? [];
+  const { employeeOptions, defaultOperatorIds } = useOrderOperatorOptions(editing ? employees : undefined, operatorUsername);
   const employeeNames = useMemo(
     () => indexEmployeeNames(employees ?? []),
     [employees],
@@ -175,7 +175,7 @@ export function DeliverySubSection({
                       aria-label="编辑交付操作人"
                       className="order-detail__delivery-responsible ui-select-wrap-values"
                       value={operatorIds}
-                      options={(employees ?? []).map((employee) => ({ value: employee.id, label: employee.display_name, disabled: !employee.is_active }))}
+                      options={employeeOptions}
                       showSearch
                       optionFilterProp="label"
                       filterOption={(input, option) => String(option?.label ?? "").toLocaleLowerCase().includes(input.trim().toLocaleLowerCase())}

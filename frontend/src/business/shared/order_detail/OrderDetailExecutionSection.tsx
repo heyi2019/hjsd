@@ -18,7 +18,7 @@ import {
   type OrderExecutionCategory,
   type OrderExecutionRow,
 } from "./OrderDetail.shared";
-import { defaultOperatorUserIds } from "./editing/editor-utils";
+import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
 import { currentDevUser } from "../../../shared/api/client";
 import { useOptionSetWithHistory } from "../../../shared/lib/optionSets";
 
@@ -54,14 +54,10 @@ export function OrderDetailExecutionSection({
 }) {
   const platformOptions = useOptionSetWithHistory("INTERMEDIARY_PLATFORM");
   const platformLabels = useMemo(() => new Map((platformOptions ?? []).map((option) => [option.value, option.label])), [platformOptions]);
-  const defaultOperatorIds = defaultOperatorUserIds(employees, operatorUsername) ?? [];
+  const { employeeOptions, defaultOperatorIds } = useOrderOperatorOptions(editing ? employees : undefined, operatorUsername);
   const sortedRows = useMemo(
     () => [...rows].sort((a, b) => CATEGORY_RANK[a.category] - CATEGORY_RANK[b.category]),
     [rows],
-  );
-  const employeeOptions = useMemo(
-    () => employees.map((employee) => ({ value: employee.id, label: employee.display_name, disabled: !employee.is_active })),
-    [employees],
   );
   const columns = useMemo<ColumnsType<OrderExecutionRow>>(() => [
     {

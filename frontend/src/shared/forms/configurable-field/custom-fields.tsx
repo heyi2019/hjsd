@@ -124,9 +124,11 @@ const ValueTitleInput = forwardRef<InputRef, InputProps>(function ValueTitleInpu
   return <Input {...props} ref={ref} title={typeof props.value === "string" ? props.value : undefined} />;
 });
 
+type TextDraft = { manual: boolean; previous?: string };
+
 /** 来源变化时只同步未手填的建单草稿，手动清空也算接管。 */
 function CopyTextDraft({ source, target, draft }: {
-  source: string; target: string; draft: { manual: boolean; previous?: string };
+  source: string; target: string; draft: TextDraft;
 }) {
   const form = Form.useFormInstance();
   const value = Form.useWatch(["form_extra", source], form);
@@ -142,38 +144,61 @@ function CopyTextDraft({ source, target, draft }: {
   return null;
 }
 
-export function CustomFormField({ def, flat = false, nested, showValueTitle = false }: { def: OrderFormField; flat?: boolean; nested?: NestedFormRecord; showValueTitle?: boolean }): ReactElement | null {
+type CustomFieldProps = {
+  def: OrderFormField;
+  flat?: boolean;
+  nested?: NestedFormRecord;
+  showValueTitle?: boolean;
+};
+
+type FieldWithDraft = CustomFieldProps & { draft: TextDraft };
+
+export function CustomFormField(props: CustomFieldProps): ReactElement {
+  // 隐藏或切换条件时保留手填标记，避免来源文本重新覆盖草稿。
+  const draft = useRef<TextDraft>({ manual: false });
+  return props.def.required_when?.field && !props.def.required
+    ? <ConditionalField {...props} draft={draft.current} />
+    : <CustomFieldControl {...props} draft={draft.current} required={props.def.required} />;
+}
+
+function ConditionalField(props: FieldWithDraft) {
+  const condition = props.def.required_when;
+  const values = useConditionDependencies(condition?.field, condition?.second?.field, props.nested);
+  return <CustomFieldControl {...props} required={isConditionActive(condition, values)} />;
+}
+
+function CustomFieldControl({ def, flat, nested, showValueTitle, draft, required }: FieldWithDraft & { required: boolean }) {
   const name = nested ? [nested.field, nested.extras, def.field_key] : flat ? def.field_key : ["form_extra", def.field_key];
-  const condition = def.required_when;
-  const dependencies = useConditionDependencies(condition?.field, condition?.second?.field, nested);
-  const required = def.required || isConditionActive(condition, dependencies);
   const sections = useContext(CustomFieldSectionsContext);
-  // 字段隐藏时控件会卸载，草稿归属随建单字段保存到本次表单关闭。
-  const draft = useRef<{ manual: boolean; previous?: string }>({ manual: false });
   const unmet = sections && !required && def.required_when && def.is_custom ? def.required_when : null;
-  if (unmet?.hide_when_unmet) return null;
   const disabled = Boolean(unmet?.readonly_when_unmet);
   const { hint, minimum, maximum, max_length, copy_from } = def.input_rules ?? {};
   const span = sections && def.input_rules?.column_span;
   const itemClass = span ? `custom-field-span-${span}` : undefined;
   const extra = disabled ? "条件未满足，当前值不会提交" : hint || undefined;
-  const baseRules = required ? [{ required: true, message: `${def.label}必填` }] : [];
-  const rules: Rule[] = def.field_type === "TEXT" ? requiredTextRules(baseRules) : baseRules;
-  if (def.field_type === "TEXT" && !disabled && max_length != null) {
-    rules.push({ validator: async (_, value) => {
-      if (typeof value === "string" && Array.from(value).length > max_length) {
-        throw new Error(`${def.label}最多填写 ${max_length} 个字符`);
-      }
-    } });
-  }
-  const options = resolveOptionItems(def.options);
-  const numericRules = [...rules];
-  if (!disabled && minimum != null) numericRules.push({ type: "number", min: minimum, message: `${def.label}不能小于 ${minimum}` });
-  if (!disabled && maximum != null) numericRules.push({ type: "number", max: maximum, message: `${def.label}不能大于 ${maximum}` });
+  const { label, field_type } = def;
+  const rules = useMemo<Rule[]>(() => {
+    const baseRules = required ? [{ required: true, message: `${label}必填` }] : [];
+    const result: Rule[] = field_type === "TEXT" ? requiredTextRules(baseRules) : baseRules;
+    if (disabled) return result;
+    if (field_type === "TEXT" && max_length != null) {
+      result.push({ validator: async (_, value) => {
+        if (typeof value === "string" && Array.from(value).length > max_length) {
+          throw new Error(`${label}最多填写 ${max_length} 个字符`);
+        }
+      } });
+    }
+    if (field_type === "NUMBER") {
+      if (minimum != null) result.push({ type: "number", min: minimum, message: `${label}不能小于 ${minimum}` });
+      if (maximum != null) result.push({ type: "number", max: maximum, message: `${label}不能大于 ${maximum}` });
+    }
+    return result;
+  }, [required, label, field_type, disabled, max_length, minimum, maximum]);
+  if (unmet?.hide_when_unmet) return null;
   switch (def.field_type) {
     case "NUMBER":
       return (
-        <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={numericRules}>
+        <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
           <InputNumber disabled={disabled} className="ui-control-full" />
         </Form.Item>
       );
@@ -199,20 +224,20 @@ export function CustomFormField({ def, flat = false, nested, showValueTitle = fa
     case "SELECT":
       return (
         <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
-          <Select disabled={disabled} options={options} allowClear />
+          <Select disabled={disabled} options={resolveOptionItems(def.options)} allowClear />
         </Form.Item>
       );
     case "MULTI_SELECT":
       return (
         <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
-          <Select disabled={disabled} mode="multiple" options={options} allowClear />
+          <Select disabled={disabled} mode="multiple" options={resolveOptionItems(def.options)} allowClear />
         </Form.Item>
       );
     default:
       return <>
-        {sections && copy_from && !flat && !nested && <CopyTextDraft key={copy_from} source={copy_from} target={def.field_key} draft={draft.current} />}
+        {sections && copy_from && !flat && !nested && <CopyTextDraft key={copy_from} source={copy_from} target={def.field_key} draft={draft} />}
         <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
-          {showValueTitle ? <ValueTitleInput disabled={disabled} /> : <Input disabled={disabled} onChange={() => { draft.current.manual = true; }} />}
+          {showValueTitle ? <ValueTitleInput disabled={disabled} /> : <Input disabled={disabled} onChange={() => { draft.manual = true; }} />}
         </Form.Item>
       </>;
   }

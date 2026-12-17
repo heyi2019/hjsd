@@ -8,8 +8,22 @@ import { captureApiSession, normalizeError } from "@/shared/api/client";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 
-type Pick = { file: File; key: string; purpose: UploadPurpose; url: string; id?: number; error?: string; saved?: boolean };
+type Pick = { file: File; key: string; purpose: UploadPurpose; id?: number; error?: string; saved?: boolean };
 type Props = { describe?: boolean; learning?: boolean; disabled?: boolean; supplement?: { id: number; revision: number; keep: number[] }; onSaved: (id: number) => void };
+
+/** 每个选图独立持有预览地址，移除、提交清空或退出时随之释放。 */
+function UploadPreview({ file }: { file: File }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return;
+    const src = URL.createObjectURL(file);
+    setUrl(src);
+    return () => URL.revokeObjectURL(src);
+  }, [file]);
+  return url ? <a href={url} target="_blank" rel="noreferrer">
+    <img src={url} alt={file.name} loading="lazy" decoding="async" />
+  </a> : null;
+}
 
 export function ArtworkUpload({ describe, learning, disabled, supplement, onSaved }: Props) {
   const mobile = useH5Viewport();
@@ -17,14 +31,9 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
   const [paired, setPaired] = useState(false);
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState("");
-  const urls = useRef(new Set<string>());
   const draft = useRef("");
   const session = useRequestSession(supplement?.revision ?? learning);
   const action = useAsyncAction();
-  useEffect(() => {
-    const current = urls.current;
-    return () => current.forEach(url => URL.revokeObjectURL(url));
-  }, []);
 
   function choose(purpose: UploadPurpose, label: string) {
     return <label className="art-picker ui-file-picker">
@@ -35,14 +44,9 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
         accept="image/jpeg,image/png,image/webp" onChange={event => {
           const selected = Array.from(event.target.files ?? []);
           event.target.value = "";
-          const picks = selected.map(file => {
-            const supported = ["image/png", "image/jpeg", "image/webp"].includes(file.type);
-            const url = supported ? URL.createObjectURL(file) : "";
-            if (url) urls.current.add(url);
-            return { file, key: requestKey(), purpose, url };
-          });
+          const picks = selected.map(file => ({ file, key: requestKey(), purpose }));
           draft.current = "";
-          setItems([...items, ...picks]);
+          setItems(current => [...current, ...picks]);
         }} />
     </label>;
   }
@@ -104,10 +108,9 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     {(!paired || !items.length) && choose(learning ? "REFERENCE" : "ACCOUNT", learning ? "＋ 选择学习样图" : "＋ 选择账号截图")}
     {paired && !!items.length && choose("PAIRED", "＋ 添加对应原图")}
     <div className="art-picks">{items.map((item, i) => <div key={item.key}>
-      {item.url && <a href={item.url} target="_blank" rel="noreferrer"><img src={item.url} alt={item.file.name} /></a>}
+      <UploadPreview file={item.file} />
       <small>{item.saved ? "已保存" : item.error ?? (item.id ? "已上传" : paired && !i ? "参考成品" : item.file.name)}</small>
       {(!paired || i || items.length === 1) ? <PermissionButton permission="artwork.use" size="small" disabled={action.pending} onClick={() => {
-        URL.revokeObjectURL(item.url); urls.current.delete(item.url);
         setItems(items.filter(x => x !== item));
       }}>{item.saved ? "收起" : "移除"}</PermissionButton> : null}
     </div>)}</div>

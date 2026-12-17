@@ -5,6 +5,7 @@ import { ErrorBanner, PermissionButton } from "@/shared/ui";
 import { useState } from "react";
 import { Alert, Checkbox, Input, Space, Spin } from "antd";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { downloadBlob } from "@/shared/api/download";
 import { artworkImage, artworkWrite, type Detail, type Runtime } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
@@ -78,11 +79,7 @@ function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; rel
       const token = session.start();
       const blob = await artworkImage(job.output_id!);
       if (!session.isCurrent(token)) return;
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `王者荣耀-${job.id}.${blob.type.split("/")[1]}`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      downloadBlob(blob, `王者荣耀-${job.id}.${blob.type.split("/")[1]}`, 60_000);
     });
   }
   return <div className="ui-stack art-detail">

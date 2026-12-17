@@ -10,7 +10,14 @@ import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import "./WechatMedia.css";
 
 type Item = { status: string; text: string | null };
-export function WechatMedia({ message, settings, canManage, onRecognitionChanged }: { message: WechatMessage; settings: RecognitionSettings | null; canManage: boolean; onRecognitionChanged?: () => void }) {
+type MediaProps = { message: WechatMessage; settings: RecognitionSettings | null; canManage: boolean; onRecognitionChanged?: () => void };
+
+export function WechatMedia(props: MediaProps) {
+  const { id, kind } = props.message;
+  return <MessageMedia key={`${id}:${kind}`} {...props} />;
+}
+
+function MessageMedia({ message, settings, canManage, onRecognitionChanged }: MediaProps) {
   const [mediaUrl, setMediaUrl] = useState("");
   const mediaAction = useAsyncAction();
   const [item, setItem] = useState<Item | null>(null);
@@ -28,7 +35,10 @@ export function WechatMedia({ message, settings, canManage, onRecognitionChanged
   useEffect(() => () => { if (mediaUrl) URL.revokeObjectURL(mediaUrl); }, [mediaUrl]);
   const loadMedia = async () => {
     const token = session.current();
-    await mediaAction.run(async () => { const blob = isVoice ? await wechatApi.voice(message.id) : await wechatApi.image(message.id); const url = URL.createObjectURL(blob); if (session.isCurrent(token)) setMediaUrl(url); else URL.revokeObjectURL(url); });
+    await mediaAction.run(async () => {
+      const blob = isVoice ? await wechatApi.voice(message.id) : await wechatApi.image(message.id);
+      if (session.isCurrent(token)) setMediaUrl(URL.createObjectURL(blob));
+    });
   };
   const download = async () => {
     const token = session.current();

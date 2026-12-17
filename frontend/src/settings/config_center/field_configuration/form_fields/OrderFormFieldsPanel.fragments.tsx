@@ -34,7 +34,7 @@ export const CONDITION_OP_OPTIONS = [
   { value: "ne", label: "不等于" },
   { value: "filled", label: "有值" },
 ];
-export const OP_TEXT: Record<string, string> = { eq: "等于", ne: "不等于", filled: "有值" };
+const OP_TEXT: Record<string, string> = { eq: "等于", ne: "不等于", filled: "有值" };
 export const FLOW_DIRECTION_OPTIONS = [
   { value: "BASE", label: "基础信息" },
   { value: "OUT", label: "支出" },

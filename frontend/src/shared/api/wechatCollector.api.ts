@@ -7,8 +7,8 @@ export type CollectorSession = { username: string; display_name: string; is_grou
 export type CollectorJob = { status: "IDLE" | "RUNNING" | "WAITING_CONFIRMATION" | "COMPLETE" | "PARTIAL" | "FAILED"; message: string; count?: number; account?: string; sync_times?: Record<string, string | null>; confirmation?: { id: string; chat: string; source: string; filename: string } };
 
 class CollectorUnavailableError extends Error {}
-export class CollectorOfflineError extends Error {}
-export class CollectorExpiredError extends CollectorUnavailableError {}
+class CollectorOfflineError extends Error {}
+class CollectorExpiredError extends CollectorUnavailableError {}
 
 async function local<T>(path: string, body?: object, session?: string, options?: { signal?: AbortSignal; timeout?: number }): Promise<T> {
   const controller = new AbortController();

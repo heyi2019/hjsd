@@ -1,6 +1,6 @@
 import { Form } from "antd";
 import dayjs from "dayjs";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { configurableLabel } from "../../../shared/lib/optionSets";
 import { employeesApi } from "../../../shared/api/org.api";
@@ -23,19 +23,21 @@ const REBATE_KIND_LABEL: Record<RebateKind, string> = {
   SELL: "卖号返点（对应售出）",
 };
 
-function sourceOrder(detail: AccountExecutionDetail | null, sourceOrderId: number | null | undefined, kind: RebateKind) {
-  const order = detail?.orders.find((item) => item.order_id === sourceOrderId);
-  if (!order || !["ACTIVE", "INSTALLMENT", "COMPLETED"].includes(order.status)) return undefined;
-  if (kind === "BUY") return ["HS", "TH"].includes(order.order_type) ? order : undefined;
-  return order;
+type SourceOrder = AccountExecutionDetail["orders"][number];
+
+function rebateKinds(order: SourceOrder | undefined): RebateKind[] {
+  if (!order || !["ACTIVE", "INSTALLMENT", "COMPLETED"].includes(order.status)) return [];
+  return ["HS", "TH"].includes(order.order_type) ? ["BUY", "SELL"] : ["SELL"];
 }
 
-export function useInventoryRebate(props: {
+export type InventoryRebateProps = {
   account: Account | null;
   onClose: () => void;
   onCreated: (account: Account) => void | Promise<void>;
-}) {
-  const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
+};
+
+export function useInventoryRebate(props: InventoryRebateProps) {
+  const [loadedOrder, setLoadedOrder] = useState<SourceOrder>();
   const [loading, setLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<{ message: string; code?: string } | null>(null);
   const [detailsAttempt, setDetailsAttempt] = useState(0);
@@ -72,7 +74,7 @@ export function useInventoryRebate(props: {
     setLoading(false);
     setError(null);
     setDetailsError(null);
-    setDetail(null);
+    setLoadedOrder(undefined);
     setRebates([]);
     setEditTarget(null);
     setEditError(null);
@@ -89,11 +91,11 @@ export function useInventoryRebate(props: {
         if (!detailsRequest.isCurrent(request)) return;
         const items = await rebatesApi.list({ source_order_id: sourceOrderId });
         if (!detailsRequest.isCurrent(request)) return;
-        setDetail(value);
+        const source = value.orders.find((item) => item.order_id === sourceOrderId);
+        setLoadedOrder(source);
         setRebates(items);
-        const firstKind: RebateKind | undefined = sourceOrder(value, sourceOrderId, "BUY") ? "BUY" : sourceOrder(value, sourceOrderId, "SELL") ? "SELL" : undefined;
         form.setFieldsValue({
-          rebate_type: firstKind,
+          rebate_type: rebateKinds(source)[0],
           amount: undefined,
         });
       })
@@ -125,11 +127,9 @@ export function useInventoryRebate(props: {
     return employeesRequest.invalidate;
   }, [accountKey, employeesAttempt, employeesRequest, open, session]);
 
-  const availableKinds = useMemo(
-    () => (["BUY", "SELL"] as RebateKind[]).filter((kind) => sourceOrder(detail, props.account?.source_order_id, kind)),
-    [detail, props.account?.source_order_id],
-  );
-  const unavailableMessage = detail?.orders.find((order) => order.order_id === sourceOrderId)?.status === "CANCELLED"
+  const order = loadedOrder?.order_id === sourceOrderId ? loadedOrder : undefined;
+  const availableKinds = rebateKinds(order);
+  const unavailableMessage = order?.status === "CANCELLED"
     ? "已取消订单不可新增返点，已有返点仍可编辑。"
     : "当前账号没有可关联的业务订单";
   const rebateOptions = (config.rebate_type?.options?.length
@@ -152,8 +152,7 @@ export function useInventoryRebate(props: {
     const account = props.account;
     if (!account || !configReady) return;
     const kind = values.rebate_type;
-    const order = kind ? sourceOrder(detail, account.source_order_id, kind) : undefined;
-    if (!kind || !order) return;
+    if (!kind || !order || !availableKinds.includes(kind)) return;
     const submittedSession = session.current();
     await createWrite.run(async () => {
       setError(null);

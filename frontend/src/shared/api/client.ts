@@ -223,7 +223,7 @@ api.interceptors.response.use(
 );
 
 /** 读取当前后端连接状态；无失败记录或已恢复时返回 null。 */
-export function backendConnectionError(): string | null {
+function backendConnectionError(): string | null {
   if (!lastNetworkFailure) return null;
   return `${lastNetworkFailure.reason}：${API_BASE}${lastNetworkFailure.url}。` +
     "请确认后端已启动且端口正确；若页面数据为空但无报错，通常是 CORS 拒绝了本端口。";

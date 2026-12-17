@@ -1,19 +1,14 @@
 import { PercentageOutlined } from "@ant-design/icons";
 import { Button, Spin } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessActionModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./RebateModal.css";
 import { RebateDetails } from "./RebateDetails";
 import { RebateRegistrationForm } from "./RebateRegistrationForm";
-import { useInventoryRebate } from "./useInventoryRebate";
+import { type InventoryRebateProps, useInventoryRebate } from "./useInventoryRebate";
 
-export function InventoryRebateModal(props: {
-  account: Account | null;
-  onClose: () => void;
-  onCreated: (account: Account) => void | Promise<void>;
-}) {
+export function InventoryRebateModal(props: InventoryRebateProps) {
   const mobile = useH5Viewport();
   const {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,

@@ -3,7 +3,7 @@ import { canSellInventory } from "@/shared/lib/inventoryPermissions";
 export const defaultLayout = { metrics: [] as string[], hidden: [] as string[] };
 export type WorkbenchLayout = typeof defaultLayout;
 
-export function workbenchMetrics(mobile: boolean, earnings: boolean) {
+function workbenchMetrics(mobile: boolean, earnings: boolean) {
   const personal = ["personal-orders", "personal-earnings", "personal-customers"];
   const remaining = ["inventory", "orders", "installments", "overdue-installments", "inventory-overdue"];
   const labels: Record<string, string> = {

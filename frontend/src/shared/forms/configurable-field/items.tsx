@@ -1,7 +1,7 @@
 /** 受配置驱动的 Form.Item 与 BusinessRegistrationField 布局项；拆分自 ConfigurableField.tsx。 */
 import { Form, Radio } from "antd";
 import type { FormItemProps, Rule } from "antd/es/form";
-import { Children, cloneElement, isValidElement } from "react";
+import { Children, cloneElement, isValidElement, useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { BusinessRegistrationField, Select } from "../../ui";
 import type { OrderFormField } from "../../api/types/forms";
@@ -10,7 +10,7 @@ import type { FieldConfigMap } from "./context";
 import { isFieldActive, fieldLabel, resolveRules, useConditionValues } from "./rules";
 import { resolveOptionItems } from "./custom-fields";
 
-export function CfgItem(props: {
+type ItemProps = {
   cfg?: FieldConfigMap;
   name: string;
   label?: string;
@@ -35,19 +35,66 @@ export function CfgItem(props: {
   className?: string;
   initialValue?: unknown;
   children: ReactNode;
-}): ReactElement | null {
-  const cfg = props.cfg ?? useFieldConfig();
-  const condValues = useConditionValues(cfg, props.name);
-  if (!props.alwaysActive && !isFieldActive(cfg, props.name)) return null;
-  const resolvedRules = resolveRules(cfg, props.name, props.rules, condValues);
-  const baseRequired = (props.rules ?? []).filter((rule) => Boolean((rule as { required?: boolean }).required));
-  const rules = props.alwaysRequired && !resolvedRules.some((rule) => Boolean((rule as { required?: boolean }).required))
-    ? [...resolvedRules, ...(baseRequired.length ? baseRequired : [{ required: true } as Rule])]
-    : resolvedRules;
+};
+
+type NestedItemProps = Pick<ItemProps, "cfg" | "name" | "label" | "fixedLabel" | "rules" | "initialValue" | "className" | "children"> & {
+  /** 保留校验提示时关闭 noStyle；嵌套的紧凑字段默认不额外占位。 */
+  noStyle?: boolean;
+};
+
+export function CfgItem(props: ItemProps) {
+  return <ConfiguredItem {...props} />;
+}
+
+/** 布局项负责标签，内层 Form.Item 负责字段名和校验。 */
+export function CfgNestedItem(props: NestedItemProps) {
+  return <ConfiguredItem {...props} nested />;
+}
+
+type FieldProps = ItemProps & { nested?: boolean; noStyle?: boolean };
+type ActiveFieldProps = FieldProps & { cfg: FieldConfigMap };
+
+function ConfiguredItem(props: FieldProps) {
+  const context = useFieldConfig();
+  const cfg = props.cfg ?? context;
+  const def = fieldConfigFor(cfg, props.name);
+  if (!props.alwaysActive && def && !def.is_active) return null;
+  return def?.required_when?.field && !def.required
+    ? <ConditionalItem {...props} cfg={cfg} />
+    : <ResolvedItem {...props} cfg={cfg} />;
+}
+
+function ConditionalItem(props: ActiveFieldProps) {
+  const values = useConditionValues(props.cfg, props.name);
+  return <ResolvedItem {...props} values={values} />;
+}
+
+function isRequired(rule: Rule) {
+  return Boolean((rule as { required?: boolean }).required);
+}
+
+function ResolvedItem(props: ActiveFieldProps & { values?: Record<string, unknown> }) {
+  const { cfg, name, rules: baseRules, alwaysRequired, values } = props;
+  const { rules, required } = useMemo(() => {
+    const resolved = resolveRules(cfg, name, baseRules, values);
+    const required = resolved.some(isRequired);
+    if (!alwaysRequired || required) return { rules: resolved, required };
+    const original = baseRules?.filter(isRequired);
+    return { rules: [...resolved, ...(original?.length ? original : [{ required: true }])], required: true };
+  }, [cfg, name, baseRules, alwaysRequired, values]);
+  const label = props.fixedLabel ?? fieldLabel(cfg, name, props.label ?? "");
+  const control = injectOptionsIfMissing(props.children, fieldConfigFor(cfg, name), required);
+  if (props.nested) return (
+    <BusinessRegistrationField className={props.className} label={label} required={required}>
+      <Form.Item noStyle={props.noStyle ?? true} name={name} rules={rules} initialValue={props.initialValue}>
+        {control}
+      </Form.Item>
+    </BusinessRegistrationField>
+  );
   return (
     <Form.Item
       name={props.name}
-      label={props.hideLabel ? undefined : props.fixedLabel ?? fieldLabel(cfg, props.name, props.label ?? "")}
+      label={props.hideLabel ? undefined : label}
       rules={rules}
       valuePropName={props.valuePropName}
       tooltip={props.tooltip}
@@ -58,7 +105,7 @@ export function CfgItem(props: {
       className={props.className}
       initialValue={props.initialValue}
     >
-      {injectOptionsIfMissing(props.children, fieldConfigFor(cfg, props.name), rules.some((rule) => Boolean((rule as { required?: boolean }).required)))}
+      {control}
     </Form.Item>
   );
 }
@@ -93,37 +140,4 @@ export function injectOptionsIfMissing(
   // 非元素 child；按可渲染元素归一化，保证单控件场景还原为元素本身。
   const elements = Children.toArray(mapped).filter(isValidElement);
   return elements.length === 1 ? elements[0] : mapped;
-}
-
-/** 受配置驱动的 BusinessRegistrationField 布局项（name 在内层 Form.Item，如「联系方式」网格内的子字段）。 */
-export function CfgNestedItem(props: {
-  cfg?: FieldConfigMap;
-  name: string;
-  /** 无配置时的兜底名称；统一术语字段应改用 fixedLabel。 */
-  label?: string;
-  /** 固定展示名称：字段键与配置仍保留，避免历史配置的旧文案影响统一业务术语。 */
-  fixedLabel?: string;
-  rules?: Rule[];
-  initialValue?: unknown;
-  className?: string;
-  /** 保留校验提示时关闭 noStyle；嵌套的紧凑字段默认不额外占位。 */
-  noStyle?: boolean;
-  children: ReactNode;
-}): ReactElement | null {
-  const cfg = props.cfg ?? useFieldConfig();
-  const condValues = useConditionValues(cfg, props.name);
-  const resolvedRules = resolveRules(cfg, props.name, props.rules, condValues);
-  if (!isFieldActive(cfg, props.name)) return null;
-  return (
-    <BusinessRegistrationField className={props.className} label={props.fixedLabel ?? fieldLabel(cfg, props.name, props.label ?? "")} required={resolvedRules.some((rule) => Boolean((rule as { required?: boolean }).required))}>
-      <Form.Item
-        noStyle={props.noStyle ?? true}
-        name={props.name}
-        rules={resolvedRules}
-        initialValue={props.initialValue}
-      >
-        {injectOptionsIfMissing(props.children, fieldConfigFor(cfg, props.name), resolvedRules.some((rule) => Boolean((rule as { required?: boolean }).required)))}
-      </Form.Item>
-    </BusinessRegistrationField>
-  );
 }

@@ -43,7 +43,7 @@ def order_list_payload(
     order_ids = [item.id for item in orders]
     outbound_times = dict(db.execute(select(Order.id, outbound_time_expression())
         .outerjoin(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))).all())
-    # 已筛选时只补本页无分配记录订单的金额和规则，不重复判定分润状态。
+    # 分润筛选后只补本页缺失的依据。工资锁定单也按当前收支显示利润，人员分润沿用快照。
     basis = allocations if allocations is not None else LedgerAllocations()
     basis.load_basis(db, orders)
     if allocations is None:

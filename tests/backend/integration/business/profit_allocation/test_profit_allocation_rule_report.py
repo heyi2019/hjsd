@@ -347,6 +347,76 @@ def test_rule_two_rescales_fixed_staff_shares(seeded_client, seeded_db, headers)
     assert audit.after_json["profit_rate"] == "30.00"
 
 
+def test_ledger_locked_allocations_skip_recalculation_and_keep_live_profit(
+    seeded_client, seeded_db, headers, monkeypatch,
+):
+    """工资快照固定人员分润，台账仅为当前页的锁定单重读实时利润。"""
+    from app.business.profit_allocation import ledger_status
+    from app.domain.payroll import PayrollOrderLock
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.finance.payroll.order_locks import lock_orders
+
+    active, older, latest = [_order_with_profit(seeded_db, sell=sell) for sell in ("1500", "1600", "1700")]
+    for oid in (active, older, latest):
+        policy_allocations.set_allocations(seeded_db, oid, items=[
+            {"user_id": 1, "role": "OWNER", "allocation_rate": "60"},
+        ])
+    lock_orders(seeded_db, [older, latest], month=date(2026, 10, 16), actor="pytest")
+    seeded_db.add(Cashflow(flow_no="after-payroll", pool_id=1, occurred_on=D, direction="OUT", category="OTHER",
+                           amount=Decimal("800.01"), order_id=latest, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    lock = seeded_db.scalar(select(PayrollOrderLock).where(PayrollOrderLock.order_id == latest))
+    assert Decimal(lock.snapshot["profit"]) == Decimal("700.00")
+    assert Decimal(lock.snapshot["amounts"]["1"]) == Decimal("420.00")
+    profits, distributed = [], []
+    aggregate = ledger_status.order_cashflow_profit_by_order
+    distribute = ledger_status.distribution_for_rule
+
+    def record_profits(db, *, order_ids):
+        profits.extend(order_ids)
+        return aggregate(db, order_ids=order_ids)
+
+    def record_distribution(rows, *args):
+        distributed.append(rows[0].order_id)
+        return distribute(rows, *args)
+
+    monkeypatch.setattr(ledger_status, "order_cashflow_profit_by_order", record_profits)
+    monkeypatch.setattr(ledger_status, "distribution_for_rule", record_distribution)
+    params = {"allocation_status": "allocated", "include_summary": True, "limit": 1}
+    response = seeded_client.get("/api/orders", headers=headers, params=params)
+    assert response.status_code == 200, response.text
+    page = response.json()
+    assert page["total"] == page["summary"]["total_count"] == 3
+    row, = page["items"]
+    assert (row["id"], row["allocation_status"], row["profit_rule"]) == (
+        latest, "allocated", lock.snapshot["rule_type"],
+    )
+    assert Decimal(row["profit_base"]) == Decimal("-100.01")
+    assert sorted(profits) == sorted([active, latest])
+    assert distributed == [active]
+    profits.clear()
+    distributed.clear()
+    pending = seeded_client.get("/api/orders", headers=headers, params={**params, "allocation_status": "pending"})
+    assert pending.status_code == 200, pending.text
+    assert pending.json()["total"] == pending.json()["summary"]["total_count"] == 0
+    assert profits == distributed == [active]
+    view = get_allocations_view(seeded_db, latest)
+    assert not view["allocation_allowed"]
+    assert {r["user_id"]: Decimal(r["allocation_amount"]) for r in view["items"]} == {None: 280, 1: 420}
+
+    # 旧快照缺少公司比例时走原有判定。即使有完整快照，未结束的分期也不能进入已分润。
+    legacy = seeded_db.scalar(select(PayrollOrderLock).where(PayrollOrderLock.order_id == older))
+    legacy.snapshot = {key: value for key, value in legacy.snapshot.items() if key != "company_rate"}
+    seeded_db.get(Order, latest).status = "INSTALLMENT"
+    seeded_db.flush()
+    distributed.clear()
+    filtered = seeded_client.get("/api/orders", headers=headers, params=params)
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["total"] == filtered.json()["summary"]["total_count"] == 2
+    assert filtered.json()["items"][0]["id"] == older
+    assert distributed == [active, older]
+
+
 def test_rule_two_restores_weights_after_full_company_share(seeded_client, seeded_db, headers):
     """公司比例经过 100% 后恢复原权重，已结算订单沿用工资快照。"""
     from app.finance.payroll.order_locks import lock_orders

@@ -32,14 +32,24 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
     by_key = {op.operation_key: op for op in item.operation_operators}
     # 旧版同一期只有一份操作人，属于最后一次操作。更早的动作不借用该操作人。
     historical = []
+    current_resale = next((row for row in item.dispositions if row.action == "RESELL"), None)
     for log in reversed(audits):
         action = _ACTIONS[log.action]
         after, before = log.after_json or {}, log.before_json or {}
+        if after.get("action") == "CONFIRM_RECOVERY":
+            action = "CONFIRM_RECOVERY"
         if log.action in _AUDIT_ONLY:
+            if after.get("action") == "RESALE_RETURN":
+                action = "RESALE_RETURN"
             if action == "RESELL" and action in by_key:
                 continue
             op = OperationOperatorOut(operation_key=f"{action}:history:{log.id}", historical_action=True,
                                       operator_user_ids=[], occurred_at=log.occurred_at, note=log.reason, audit_actor=log.actor)
+            if action == "RESELL" and after.get("occurred_on"):
+                op.occurred_at = business_timestamp(date.fromisoformat(after["occurred_on"]), log.occurred_at)
+            if action == "RESELL" and current_resale:
+                op.occurred_at = business_timestamp(current_resale.occurred_on, op.occurred_at)
+                current_resale = None
             if action == "OVERDUE":
                 op.note = f"本次新增逾期 {after.get('overdue_periods', 0)} 期"
             historical.append(op)

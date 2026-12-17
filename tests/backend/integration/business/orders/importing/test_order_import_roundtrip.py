@@ -730,6 +730,20 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
             if title == "资金明细" and row[0] == "DG0983":
                 row[1] = ("SR" if str(row[1]).startswith("SR") else "ZC") + "09830"
             sheet.append(row)
+    flows = book["资金明细"]
+    amount_column = [cell.value for cell in flows[1]].index("金额") + 1
+    refund = next(flows.cell(row, amount_column) for row in range(2, flows.max_row + 1)
+                  if str(flows.cell(row, 2).value).startswith("ZC"))
+    original_amount = refund.value
+    refund.value = "49"
+    failed = BytesIO()
+    book.save(failed)
+    rejected = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["events", "cashflows"]},
+        files={"file": ("订单.xlsx", failed.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert rejected.status_code in (400, 422), rejected.text
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0983")) is None
+    refund.value = original_amount
     output = BytesIO()
     book.save(output)
     result = seeded_client.post("/api/order-imports/execute", headers=headers,

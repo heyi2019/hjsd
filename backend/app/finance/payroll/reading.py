@@ -5,14 +5,14 @@ from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session, load_only
+from sqlalchemy.orm import Session, aliased, load_only
 
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.payroll import PayrollItem, PayrollPayment, PayrollSettings, PayrollStatement
 from app.domain.users import User
 
 from .calculation import calculate_payroll, payroll_summary
-from .commission_orders import period_shares
+from .commission_orders import shares_by_period
 from .periods import commission_period
 
 
@@ -43,9 +43,24 @@ def _prior_carry(session: Session, first_period_start: date, start: date) -> dic
     return {uid: Decimal(amount if amount is not None else "0") for uid, amount in session.execute(latest)}
 
 
+def _payment_vouchers(flow: Cashflow, deduction: Cashflow | None) -> dict:
+    # 早期工资有仅扣款退回一张凭证的情形。
+    refund_only = flow.category == "工资扣款退回"
+    if refund_only:
+        deduction = flow
+    return {
+        "gross_amount": "0.00" if refund_only else str(flow.amount),
+        "deduction_cashflow_id": deduction.id if deduction else None,
+        "deduction_flow_no": deduction.flow_no if deduction else None,
+        "deduction_amount": (str(deduction.amount if deduction.direction == "IN" else -deduction.amount)
+                             if deduction else "0.00"),
+    }
+
+
 def period_commissions(session: Session, period: str, *, employee_id: int | None = None) -> dict:
-    start, end, first_period_start = commission_period(session, period)
-    shares = period_shares(session, start, end)
+    start, end, earlier = commission_period(session, period)
+    first_period_start = earlier[0] if earlier else start
+    shares = shares_by_period(session, [*earlier, start], end)[start]
     statement_query = select(PayrollStatement).where(PayrollStatement.month == start)
     if employee_id is not None:
         statement_query = statement_query.where(PayrollStatement.user_id == employee_id)
@@ -61,12 +76,15 @@ def period_commissions(session: Session, period: str, *, employee_id: int | None
         )):
             items_by_statement[item.statement_id].append(item)
     if locked_ids:
-        for payment, flow in session.execute(select(PayrollPayment, Cashflow).options(
-            load_only(Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Cashflow.occurred_on, Cashflow.note),
+        deduction_flow = aliased(Cashflow)
+        for payment, flow, deduction in session.execute(select(PayrollPayment, Cashflow, deduction_flow).options(
+            load_only(deduction_flow.id, deduction_flow.flow_no, deduction_flow.amount, deduction_flow.direction),
+            load_only(Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Cashflow.occurred_on, Cashflow.note, Cashflow.amount, Cashflow.category, Cashflow.direction),
         ).join(
-            Cashflow, Cashflow.id == PayrollPayment.cashflow_id).where(
+            Cashflow, Cashflow.id == PayrollPayment.cashflow_id).outerjoin(
+            deduction_flow, deduction_flow.id == PayrollPayment.deduction_cashflow_id).where(
             PayrollPayment.statement_id.in_(locked_ids)).order_by(PayrollPayment.id)):
-            payments_by_statement[payment.statement_id].append((payment, flow))
+            payments_by_statement[payment.statement_id].append((payment, flow, deduction))
     user_ids = set(shares.amounts) | set(shares.pending) | set(current) | {
         uid for uid, amount in prior.items() if amount > 0
     }
@@ -79,7 +97,7 @@ def period_commissions(session: Session, period: str, *, employee_id: int | None
         statement = current.get(user.id)
         if statement and statement.locked_at:
             entries = payments_by_statement[statement.id]
-            paid = sum((payment.amount for payment, _ in entries if payment.voided_at is None), Decimal("0.00"))
+            paid = sum((payment.amount for payment, _, _ in entries if payment.voided_at is None), Decimal("0.00"))
             payable = Decimal(statement.snapshot["payable"])
             remaining = payable - paid
             status = "SETTLED" if payable == 0 else "PAID" if remaining == 0 else "PARTIAL" if paid else "UNPAID"
@@ -88,9 +106,10 @@ def period_commissions(session: Session, period: str, *, employee_id: int | None
                           "paid": str(paid), "remaining": str(remaining), "status": status,
                           "payments": [{"id": payment.id, "cashflow_id": flow.id, "flow_no": flow.flow_no, "pool_id": flow.pool_id,
                                         "occurred_on": flow.occurred_on.isoformat(), "amount": str(payment.amount),
+                                        **_payment_vouchers(flow, deduction),
                                         "operator": payment.created_by, "note": flow.note,
                                         "voided_at": payment.voided_at.isoformat() if payment.voided_at else None}
-                                       for payment, flow in entries]})
+                                       for payment, flow, deduction in entries]})
             continue
         entries = items_by_statement[statement.id] if statement else []
         bonus = sum((item.amount for item in entries if item.kind == "BONUS"), Decimal("0.00"))

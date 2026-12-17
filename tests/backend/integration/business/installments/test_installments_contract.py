@@ -860,3 +860,86 @@ def test_repayment_customer_comes_from_borrower_or_buyer(seeded_db):
     add_customer_role(seeded_db, order.id, borrower.id, "INSTALLMENT_CUSTOMER", actor="pytest")
     assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_name"] == "分期客户"
     assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_customers"] == [{"id": borrower.id, "name": "分期客户"}]
+
+
+def test_installment_must_use_contract_and_cannot_return_after_delivery(seeded_db, seeded_client, headers):
+    from uuid import uuid4
+    stock = _account(seeded_db, "installment-event-only")
+    order = _order(seeded_db, order_type="HS", account_id=stock.id)
+    _buy(seeded_db, order.id, "100")
+    seeded_db.commit()
+    url = f"/api/orders/{order.id}/events"
+    response = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "SELL", "sale_mode": "INSTALLMENT", "amount": "200", "occurred_on": TODAY.isoformat(),
+    })
+    assert response.status_code in (400, 422) and "分期" in response.text
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT",
+                         amount=Decimal("200"), occurred_on=TODAY, actor="pytest")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="200")
+    contract.status, order.status = "DELIVERED", "COMPLETED"
+    seeded_db.commit()
+    response = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": "0", "occurred_on": TODAY.isoformat(), "reason": "取消",
+        "offset_event_id": sale.id, "finalize_sale_cancel": True,
+    })
+    assert response.status_code in (400, 409, 422) and "分期" in response.text
+    seeded_db.refresh(stock)
+    assert stock.status == "SOLD"
+
+
+def test_termination_cannot_precede_payments(seeded_db):
+    from app.core.errors import Validation
+    order = _order(seeded_db)
+    contract = _contract(seeded_db, order.id)
+    inst_pay(seeded_db, contract.id, pool_id=1, amount="100", paid_on=TODAY, period_no=0, actor="pytest")
+    with pytest.raises(Validation, match="早于"):
+        inst_cancel(seeded_db, contract.id, cancelled_on=TODAY - timedelta(days=1), actor="pytest",
+                    reason="终止", refund_amount=Decimal("50"), refund_pool_id=1)
+
+
+def test_new_installment_respects_locked_sale_participant(seeded_db, monkeypatch):
+    from app.domain.payroll import PayrollOrderLock
+    from app.domain.trade_models.cashflow import OrderProfitAllocation
+    from app.business.installments.creation import create
+    stock = _account(seeded_db, "locked-stock")
+    order = _order(seeded_db, order_type="HS", account_id=stock.id)
+    _buy(seeded_db, order.id, "100")
+    participant = OrderProfitAllocation(order_id=order.id, user_id=1, role="OWNER",
+                                        allocation_type="SELL", allocation_rate=Decimal("60"))
+    seeded_db.add_all([participant, PayrollOrderLock(order_id=order.id, month=TODAY, snapshot={"amounts": {"1": "60"}},
+                                                     created_by="pytest", updated_by="pytest")])
+    seeded_db.flush()
+    monkeypatch.setattr(create, "user_id_for_actor", lambda *_: 2)
+    _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="200")
+    seeded_db.refresh(participant)
+    assert participant.user_id == 1
+
+
+def test_recovered_resale_return_and_resell_tracks_current_sale(seeded_db):
+    from app.business.installments.recovery import recover_account
+    from app.domain.trade_models.installment import InstallmentDisposition
+    stock = _account(seeded_db, "second-recovery")
+    order = _order(seeded_db, order_type="HS", account_id=stock.id)
+    _buy(seeded_db, order.id, "100")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="200")
+    contract.status = "OVERDUE"
+    seeded_db.flush()
+    recover_account(seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="回收", recovery_cost=50)
+    rows = select(InstallmentDisposition).where(InstallmentDisposition.installment_id == contract.id)
+    child_id = seeded_db.scalar(rows).related_order_id
+    from app.business.orders.editing.mutations import update_order
+    yesterday = TODAY - timedelta(days=1)
+    update_order(seeded_db, order.id, trade_date=yesterday, actor="pytest")
+    child = seeded_db.get(type(order), child_id)
+    assert child.trade_date == seeded_db.scalar(rows).occurred_on == yesterday
+    update_order(seeded_db, child_id, trade_date=TODAY, actor="pytest")
+    assert seeded_db.scalar(rows).occurred_on == TODAY
+    resale = rows.where(InstallmentDisposition.action == "RESELL")
+    sale, _ = post_event(seeded_db, child_id, event_type="SELL", pool_id=1, amount="90", occurred_on=TODAY, actor="pytest")
+    assert seeded_db.scalar(resale).occurred_on == TODAY
+    post_event(seeded_db, child_id, event_type="CANCEL", amount="90", offset_event_id=sale.id,
+               occurred_on=TODAY, reason="回库", actor="pytest")
+    assert seeded_db.scalar(resale) is None
+    later = TODAY + timedelta(days=2)
+    post_event(seeded_db, child_id, event_type="SELL", pool_id=1, amount="80", occurred_on=later, actor="pytest")
+    assert seeded_db.scalars(resale).one().occurred_on == later

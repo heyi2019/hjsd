@@ -162,7 +162,7 @@ def settle_early_installment(
         key=idempotency_key, payload=payload,
     )
     if replay is not None:
-        if not user.can_see_pool(replay["last_payment_pool_id"]):
+        if replay.get("last_payment_pool_id") is not None and not user.can_see_pool(replay["last_payment_pool_id"]):
             raise NotFound("收款账户不存在")
         return visible_replay(db, InstallmentOut.model_validate(replay), user)
     item = inst_settlement.settle_early(
@@ -170,6 +170,7 @@ def settle_early_installment(
         installment_id,
         paid_on=payload.paid_on,
         pool_id=payload.pool_id,
+        confirm_recovery=payload.confirm_recovery,
         note=payload.note,
         form_extra=payload.form_extra,
         operator_user_ids=payload.operator_user_ids,

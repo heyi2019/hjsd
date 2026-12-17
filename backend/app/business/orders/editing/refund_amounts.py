@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.business.shared.cancellation.cancellation_model import (
     assert_original_funding_consistent, cancellation_direction_for_offset_type,
 )
+from app.business.shared.cancellation.refund_basis import commission_receipts
 from app.core.errors import Validation
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.domain.enums import SALE_RETURN_ORDER_TYPES
@@ -65,19 +66,23 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         event.updated_by = actor
         record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=event.id,
                      actor=actor, before={"amount": str(changed[event.id])}, after={"amount": str(event.amount)})
+    receipts = commission_receipts(db, transactions.values()) if order.order_type == "DG" else {}
     for original in transactions.values():
         refunds = [e for e in events if e.offset_event_id == original.id and e.event_type == "CANCEL"]
         if not refunds or (original.id not in previous_amounts and not any(e.id in changed for e in refunds)):
             continue
         old = sum(changed.get(e.id, e.amount) for e in refunds)
         total = sum(e.amount for e in refunds)
-        if total > original.amount:
+        if any(e.occurred_on < original.occurred_on for e in refunds):
+            raise Validation("退款日期不能早于原交易")
+        limit = receipts.get(original.id, original.amount)
+        if total > limit:
             raise Validation("累计退款不能超过原交易金额")
         later = any(e.id > original.id for e in transactions.values())
         if original.event_type == "BUY":
             delta += old - total
-        previous = previous_amounts.get(original.id, original.amount)
-        if (old == previous) == (total == original.amount):
+        previous = previous_amounts.get(original.id, limit)
+        if (old == previous) == (total == limit):
             continue
         # 明确办理取消入库、系统下架或退货回库后，改实退额不撤销已办理的业务。
         if order.status == "CANCELLED" and ((order.form_extra or {}).get("platform_unlisted_at") or old < previous):
@@ -85,7 +90,7 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         if later or any((e.form_extra or {}).get("sale_cancel_finalized") for e in refunds):
             continue
         before = {"order_status": order.status, "account_status": account.status}
-        _sync_refund_state(order, account, original, total == original.amount, actor)
+        _sync_refund_state(order, account, original, total == limit, actor)
         record_audit(db, action="ORDER_UPDATE", entity_type="order", entity_id=order.order_no, actor=actor,
                      before=before, after={"order_status": order.status, "account_status": account.status})
     return delta

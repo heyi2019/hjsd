@@ -32,6 +32,7 @@ from app.domain.enums import (
     EventType,
 )
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.shared.cancellation.consignment_return_validation import can_offsale_after_returned_sales
@@ -40,7 +41,7 @@ from app.shared.forms.form_field_rules import validate_form_extra
 from app.shared.orders.order_access import get_order
 
 
-def cancellable_by_event(events: list[OrderEvent]) -> dict[int, Decimal]:
+def cancellable_by_event(events: list[OrderEvent], receipts: dict[int, Decimal]) -> dict[int, Decimal]:
     """每个事件的可冲销余额：`amount − Σ已冲销 CANCEL`，夹底 0；CANCEL 自身恒 0。
 
     与 `post_event` 的冲销校验同源（校验挡住超额，这里给前端展示「还能冲多少」）。
@@ -55,7 +56,10 @@ def cancellable_by_event(events: list[OrderEvent]) -> dict[int, Decimal]:
         if item.event_type == "CANCEL" or item.source_type == "INSTALLMENT_RECOVERY":
             amounts[item.id] = Decimal("0.00")
             continue
-        remaining = to_money(item.amount) - cancelled.get(item.id, Decimal("0.00"))
+        if (item.form_extra or {}).get("sale_mode") == "INSTALLMENT":
+            amounts[item.id] = Decimal("0.00")
+            continue
+        remaining = receipts.get(item.id, to_money(item.amount)) - cancelled.get(item.id, Decimal("0.00"))
         amounts[item.id] = remaining if remaining > 0 else Decimal("0.00")
     return amounts
 
@@ -126,6 +130,13 @@ def get_cancellation_offset(
             "退款只能关联已登记的交易记录",
             details={"offset_event_id": offset_event_id},
         )
+    if offset.event_type == "SELL" and (
+        (offset.form_extra or {}).get("sale_mode") == "INSTALLMENT"
+        or session.scalar(select(Installment.id).where(
+            Installment.order_id == offset.order_id, Installment.status != "CANCELLED",
+        )) is not None
+    ):
+        raise Validation("分期售出只能通过分期合约办理终止退款")
     if offset.source_type == "INSTALLMENT_RECOVERY":
         raise Validation("分期回收成本不产生资金流水，不能作为退款来源")
     if offset.event_type not in _CANCELLABLE_EVENT_TYPES:

@@ -7,6 +7,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
+from .refund_basis import commission_receipts
 from app.domain.cashflow_attributes import accounting_attribute_for_order_event
 from app.domain.enums import (
     AccountStatus,
@@ -30,7 +31,7 @@ from app.domain.foundation import AuditLog
 
 
 def _returned_sale_events(
-    events: list[OrderEvent], *, allow_recorded_rebate: bool,
+    events: list[OrderEvent], *, allow_recorded_rebate: bool, receipts: dict[int, Decimal],
 ) -> list[OrderEvent] | None:
     """每笔售出须已全额退款，或已由系统确认取消售出。"""
     sales = {event.id: event for event in events if event.event_type == EventType.SELL.value}
@@ -60,7 +61,9 @@ def _returned_sale_events(
         elif event.event_type != EventType.DELIVER.value:
             return None
     for event_id, event in sales.items():
-        amount = to_money(event.amount)
+        amount = receipts[event_id]
+        if amount == 0 and event_id not in finalized:
+            return None
         if refunded[event_id] > amount or (refunded[event_id] < amount and event_id not in finalized):
             return None
     return financial_events
@@ -114,6 +117,48 @@ def _historical_pool_corrections_match(
     return previous == current_pool
 
 
+def _amount_corrections_match(session: Session, identifier: str, start: Decimal, end: Decimal,
+                              after_id: int, *, event: bool = False) -> bool:
+    """从原始凭证沿明细更正审计逐笔核对，不接受无审计的金额变化。"""
+    if start == end:
+        return True
+    kind = (and_(AuditLog.entity_type == "inventory_event_edit", AuditLog.action == "ORDER_UPDATE") if event
+            else and_(AuditLog.entity_type == "cashflow", AuditLog.action == "CASHFLOW_UPDATE",
+                      AuditLog.after_json["entry_source"].as_string() == "ORDER_DETAIL"))
+    changes = session.scalars(select(AuditLog).where(
+        kind, AuditLog.entity_id == identifier, AuditLog.id > after_id,
+    ).order_by(AuditLog.id))
+    current = start
+    for log in changes:
+        before, after = log.before_json or {}, log.after_json or {}
+        if not isinstance(before, dict) or not isinstance(after, dict):
+            return False
+        if "amount" not in before and "amount" not in after:
+            continue
+        if to_money(before.get("amount")) != current:
+            return False
+        current = to_money(after.get("amount"))
+    return current == end
+
+
+def _corrected_direct_sale(session: Session, sale: OrderEvent, flows: list[tuple]) -> bool:
+    if len(flows) != 1 or flows[0][2] != sale.pool_id:
+        return False
+    audit = session.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_event", AuditLog.entity_id == sale.event_no,
+        AuditLog.action == AuditAction.EVENT_POST.value,
+    ).order_by(AuditLog.id.desc()).limit(1))
+    data = audit.after_json if audit else None
+    if not isinstance(data, dict) or data.get("flow_no") != flows[0][1]:
+        return False
+    try:
+        initial = to_money(data.get("amount"))
+        return (_amount_corrections_match(session, str(sale.id), initial, sale.amount, audit.id, event=True)
+                and _amount_corrections_match(session, flows[0][1], initial, flows[0][3], audit.id))
+    except (TypeError, ValueError):
+        return False
+
+
 def _historical_profit_only_sale_matches(
     session: Session, order: Order, sale: OrderEvent, flows: list[tuple[int, str, int, Decimal]],
 ) -> bool:
@@ -129,7 +174,8 @@ def _historical_profit_only_sale_matches(
             or type(details.get("pool_id")) is not int):
         return False
     try:
-        if to_money(details.get("amount")) != to_money(sale.amount):
+        if not _amount_corrections_match(session, str(sale.id), to_money(details.get("amount")),
+                                         sale.amount, audit.id, event=True):
             return False
     except (TypeError, ValueError):
         return False
@@ -182,7 +228,7 @@ def _historical_profit_only_sale_matches(
         return (flow_id in cash_ids and flow_no == following.entity_id
                 and flow_audit.get("direction") == Direction.IN.value
                 and flow_audit.get("pool_id") == details["pool_id"]
-                and to_money(flow_audit.get("amount")) == amount
+                and _amount_corrections_match(session, flow_no, to_money(flow_audit.get("amount")), amount, following.id)
                 and _historical_pool_corrections_match(session, sale, flow_no, details["pool_id"], pool_id, following.id))
     except (TypeError, ValueError):
         return False
@@ -214,7 +260,8 @@ def _cashflows_match_events(session: Session, order: Order, events: list[OrderEv
     return all(
         totals[event_no] == to_money(event.amount)
         or (event.event_type == EventType.SELL.value
-            and _historical_profit_only_sale_matches(session, order, event, event_flows[event_no]))
+            and (_historical_profit_only_sale_matches(session, order, event, event_flows[event_no])
+                 or _corrected_direct_sale(session, event, event_flows[event_no])))
         for event_no, event in expected.items()
     )
 
@@ -238,5 +285,6 @@ def can_offsale_after_returned_sales(
         Installment.order_id == order.id, Installment.status != InstallmentStatus.CANCELLED.value,
     ).limit(1)) is not None:
         return False
-    financial_events = _returned_sale_events(events, allow_recorded_rebate=allow_recorded_rebate)
+    financial_events = _returned_sale_events(events, allow_recorded_rebate=allow_recorded_rebate,
+                                             receipts=commission_receipts(session, events))
     return financial_events is not None and _cashflows_match_events(session, order, financial_events)

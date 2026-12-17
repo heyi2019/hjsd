@@ -17,6 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.operator_display import OperatorDisplay
 from app.shared.orders.order_amounts import is_deposit_loss_flow
+from app.business.shared.cancellation.refund_basis import commission_receipts
 from app.business.shared.cancellation.cancellation_model import cancellable_by_event
 
 from .execution_schemas import ExecutionCashflowOut, ExecutionEventOut
@@ -122,7 +123,7 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
     labels = OperatorDisplay.load(db, ((item.operator_user_ids, None) for item in [*events, *flows]))
     for flow in flows:
         flow.operator = labels.label(flow.operator_user_ids) or "-"
-    cancellable_amounts = cancellable_by_event(events)
+    cancellable_amounts = cancellable_by_event(events, commission_receipts(db, events))
     events_by_order: dict[int, list[ExecutionEventOut]] = {}
     for event in events:
         occurred_at, form_extra = _event_occurrence(event)

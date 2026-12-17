@@ -109,6 +109,10 @@ def _add_months(base: date, months: int) -> date:
     return date(year, month, min(base.day, monthrange(year, month)[1]))
 
 
+class MissingInstallmentOrder(NotFound):
+    """已找到合约，但关联订单缺失。"""
+
+
 def get_installment(
     session: Session, installment_id: int, user: CurrentUser | None = None, *, for_update: bool = False
 ) -> Installment:
@@ -128,6 +132,11 @@ def get_installment(
                 details={"installment_id": installment_id},
             )
     if for_update:
+        # 明细编辑、收退款与发薪都先锁订单，避免合约和流水反向等待。
+        parent = session.scalar(select(Order).where(Order.id == item.order_id).with_for_update()
+                                .execution_options(populate_existing=True))
+        if parent is None:
+            raise MissingInstallmentOrder("分期合约所属订单不存在")
         item = session.execute(
             select(Installment).where(Installment.id == installment_id)
             .with_for_update().execution_options(populate_existing=True)

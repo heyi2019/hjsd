@@ -122,8 +122,8 @@ describe("InstallmentsPanel：动作与减免", () => {
       for (const mobile of [false, true]) {
         matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
         const view = renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: role });
-        const paymentLabels = ["登记收款", "提前结清"];
-        const manageLabels = ["换绑交付", "登记回收", "终止分期并退款", "登记违约"];
+        const paymentLabels = ["登记收款", "提前结清", "终止分期并退款"];
+        const manageLabels = ["换绑交付", "登记回收", "登记违约"];
         if (mobile) {
           await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
           const drawer = await screen.findByRole("dialog", { name: "合约详情" });
@@ -214,7 +214,7 @@ describe("InstallmentsPanel：动作与减免", () => {
     expect(await screen.findByRole("button", { name: "HS0001-INS01" })).toBeVisible();
   });
 
-  it("手机财务角色只显示有权限的收款操作分区", async () => {
+  it("手机财务角色可收款和终止分期，不可交付", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -225,8 +225,24 @@ describe("InstallmentsPanel：动作与减免", () => {
     await ui.click(within(drawer).getByRole("button", { name: "操作" }));
     const menu = within(await screen.findByRole("menu"));
     expect(menu.getByRole("menuitem", { name: "登记收款" })).toBeVisible();
-    expect(menu.queryByRole("separator")).not.toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: "终止分期并退款" })).toBeVisible();
     expect(menu.queryByRole("menuitem", { name: "换绑交付" })).not.toBeInTheDocument();
+  });
+
+  it("违约后收齐仅需确认追偿结清，不再选择收款账户", async () => {
+    const [contract] = withBackendActions([{ ...installments[0], status: "DEFAULTED", remaining_receivable: "0.00" }]);
+    installmentListFixture.mockResolvedValueOnce([{ ...contract, available_actions: ["settle_early"] }]);
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>);
+    await ui.click((await screen.findAllByRole("button", { name: "更多" }))[0]);
+    await ui.click(await screen.findByRole("button", { name: "确认追偿结清" }));
+    const modal = await screen.findByRole("dialog", { name: /确认追偿结清/ });
+    expect(within(modal).queryByText(/资金账户|收款账户/)).not.toBeInTheDocument();
+    await ui.click(within(modal).getByRole("button", { name: "确认追偿结清" }));
+    await waitFor(() => expect(installmentsApi.settleEarly).toHaveBeenCalledWith(
+      contract.id, expect.objectContaining({ confirm_recovery: true }), expect.any(String),
+    ));
+    const calls = vi.mocked(installmentsApi.settleEarly).mock.calls;
+    expect(calls[calls.length - 1][1]).not.toHaveProperty("pool_id");
   });
 
   it("手机合约详情以金额格式展示大额剩余应收", async () => {

@@ -10,6 +10,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.business.collaboration import create_cashflow
+from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
@@ -23,7 +24,7 @@ from app.business.shared.cancellation.installment_cancellation import (
     CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES,
 )
 from app.domain.enums import AuditAction
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import Cashflow
 from .._shared import _merge_form_extra, configured_reason, get_installment, validate_refund_pool
 
@@ -56,6 +57,11 @@ def cancel_installment(
     order = session.get(Order, installment.order_id)
     if order is None:
         raise NotFound("分期合约所属订单不存在", details={"order_id": installment.order_id})
+    if session.scalar(select(OrderEvent.id).where(
+        OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True), OrderEvent.event_type == "SELL",
+        OrderEvent.form_extra["sale_mode"].as_string() == "INSTALLMENT", OrderEvent.occurred_on > cancelled_on,
+    )):
+        raise Validation("终止日期不能早于分期售出日期")
     if order.status not in CANCELLABLE_ORDER_STATUSES:
         raise Conflict(
             f"订单 {order.order_no} 当前状态 {order.status}，不能取消分期",
@@ -79,6 +85,8 @@ def cancel_installment(
     paid = sum((to_money(flow.amount) for flow in direct_cashflows if flow.flow_no not in reversed_cashflow_nos), Decimal("0"))
     if paid != to_money(installment.paid_amount):
         raise Validation("分期收款记录与资金流水不一致，请先核对后再取消", details={"installment_id": installment.id})
+    if any(flow.occurred_on > cancelled_on for flow in direct_cashflows if flow.flow_no not in reversed_cashflow_nos):
+        raise Validation("终止日期不能早于已登记的收款日期")
     refund_amount = to_money(refund_amount)
     if refund_amount < 0 or refund_amount > paid:
         raise Validation("退款金额不能超过已收款金额", details={"paid_amount": str(paid)})
@@ -106,6 +114,7 @@ def cancel_installment(
         order,
         actor=actor,
     )
+    reconcile_resale(session, order, actor)
     installment.updated_by = actor
     session.flush()
     operation = upsert_operation_operators(

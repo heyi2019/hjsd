@@ -35,6 +35,7 @@ from ..router_outputs._shared import (
     _operator_names,
     _event_output,
 )
+from app.business.shared.cancellation.refund_basis import commission_receipts
 from app.business.shared.cancellation.cancellation_model import cancellable_by_event
 
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
@@ -61,7 +62,7 @@ def _assert_event_replay_pool_access(db: Session, replay: dict, user: CurrentUse
 def _event_post_result(db: Session, event: OrderEvent, flow: Cashflow | None) -> EventPostResult:
     events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == event.order_id)).all())
     return EventPostResult(
-        event=_event_output(event, _operator_names(db, [event]), cancellable_by_event(events)),
+        event=_event_output(event, _operator_names(db, [event]), cancellable_by_event(events, commission_receipts(db, events))),
         cashflow_no=flow.flow_no if flow else None,
     )
 

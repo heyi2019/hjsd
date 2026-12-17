@@ -1,4 +1,5 @@
 """订单事件登记及取消售出的事务编排。"""
+from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,8 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
     event_type = payload.event_type.strip().upper()
     if "sale_cancel_finalized" in (payload.form_extra or {}):
         raise Validation("售出取消状态由系统确定")
+    if event_type == "SELL" and (payload.sale_mode or "").strip().upper() == "INSTALLMENT":
+        raise Validation("分期请通过分期售出入口办理，确保售出及合约同步登记")
     if event_type == "REBATE":
         raise Validation("返点请通过返点登记，确保同时生成收入流水")
     if payload.finalize_sale_cancel:
@@ -85,6 +88,7 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
         order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL_SELL", entity="订单")
         account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL", entity="账号")
         order.updated_by = account.updated_by = _actor(user)
+        reconcile_resale(db, order, _actor(user))
         record_audit(db, action="ORDER_CANCEL", entity_type="sale_cancel", entity_id=order.order_no,
             actor=_actor(user), before=before, after={"order_status": order.status, "account_status": account.status}, reason=payload.reason)
     return event, flow

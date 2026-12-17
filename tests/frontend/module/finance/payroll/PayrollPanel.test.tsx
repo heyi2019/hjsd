@@ -118,7 +118,7 @@ describe("工资发放", () => {
         user_id: 1, user_name: "员工乙", profit: "0", bonus: "10", deduction: "0", carry: "0",
         gross: "10", result: "10", payable: "10", next_carry: "0", paid: "0", remaining: "10",
         status: "DRAFT", locked_at: null, orders: [
-          { order_id: 8, order_no: "HS0008", rule: "profit_allocation_rule_02", direction: "LOSS", amount: "0.00" },
+          { order_id: 8, order_no: "HS0008", deferred_from: "2026-10-16", rule: "profit_allocation_rule_02", direction: "LOSS", amount: "0.00" },
           { order_id: 9, order_no: "HS0009", rule: "profit_allocation_rule_02", direction: "PROFIT", amount: "0.00" },
         ], payments: [],
         pending_orders: [{ order_id: 7, order_no: "HS0007", reason: "待调整" }],
@@ -136,7 +136,7 @@ describe("工资发放", () => {
       expect(screen.getByRole("link", { name: "前往处理" })).toHaveAttribute("href", "#/business/ledger?allocation_order_id=7");
       expect(screen.getByRole("heading", { name: "奖金和扣款" })).toBeVisible();
       expect(screen.getByText(/月奖/)).toBeVisible();
-      expect(screen.getByText(/HS0008 · 亏损规则2/)).toBeVisible();
+      expect(screen.getByText(/HS0008 · 亏损规则2.*补录分润（原期 2026-10-16 起）/)).toBeVisible();
       expect(screen.getByText(/HS0009 · 盈利规则2/)).toBeVisible();
       expect(screen.queryByRole("heading", { name: "发放记录" })).toBeNull();
       expect(screen.queryByText("本期暂无工资明细")).toBeNull();

@@ -82,7 +82,8 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     run: () => context.openLedgerEditor(order),
   });
   if (!systemOffsale) last.push({
-    key: "cancel", label: "取消", permission: "order.event.post", danger: true, disabled: !acceptsEvents,
+    key: "cancel", label: "取消", permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",
+    danger: true, disabled: !acceptsEvents || Boolean(order.installment_cancel_block_reason),
     run: () => context.openCancelTransaction(order),
   });
 

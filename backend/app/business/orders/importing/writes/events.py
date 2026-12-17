@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 
+from collections import defaultdict
+from decimal import Decimal
 import json
 import re
 
+from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -34,11 +37,14 @@ def import_events(
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记订单操作")
     rows = detail_records(tables, records, actions, section="events", label="操作明细")
-    supplied_flow_events = set()
+    supplied_amounts = defaultdict(Decimal)
     if include_cashflows:
-        supplied_flow_events = {row.get("来源编号", "").strip().upper()
-                                for _, _, row in detail_records(tables, records, actions, section="cashflows", label="资金明细")
-                                if row.get("来源类型", "").strip().upper() == "ORDER_EVENT"}
+        for sheet, row_number, row in detail_records(tables, records, actions, section="cashflows", label="资金明细"):
+            if row.get("来源类型", "").strip().upper() == "ORDER_EVENT":
+                try:
+                    supplied_amounts[row.get("来源编号", "").strip().upper()] += to_money(row.get("金额", ""))
+                except ValueError as exc:
+                    raise Validation("资金明细金额无效", details={"sheet": sheet, "row": row_number}) from exc
     for sheet, row_number, row in rows:
         sequence = row.get("事件顺序", "").strip()
         if sequence and not sequence.isdigit():
@@ -199,7 +205,11 @@ def import_events(
             added, _ = post_event(session, order.id, event_type=event_type, delivery_direction=delivery_direction,
                                   bound_phone=extra.get("bound_phone"), bound_phone_owner=extra.get("bound_phone_owner"), **kwargs)
         elif event_type in {"BUY", "SELL", "CANCEL"}:
-            defer_flow = event_no in supplied_flow_events and amount > 0
+            # 同批资金在事件之后落库，先用文件明细的合计校验退款，落库前再逐笔核对。
+            dg_sale = order.order_type == "DG" and event_type == "SELL"
+            defer_flow = amount > 0 and (event_no in supplied_amounts or (dg_sale and portion == "GROSS"))
+            if event_type == "CANCEL" and offset.event_no in deferred and order.order_type == "DG":
+                kwargs["imported_commission"] = supplied_amounts[offset.event_no]
             added, _ = post_event(session, order.id, event_type=event_type, amount=amount,
                                   portion=portion, pool_id=pool.id if pool is not None else None, sale_mode=sale_mode,
                                   offset_event_id=offset.id if offset is not None else None,
@@ -217,6 +227,7 @@ def import_events(
                     if account is not None:
                         account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL", entity="账号")
                         account.updated_by = user.username
+                    reconcile_resale(session, order, user.username)
                     record_audit(session, action="ORDER_CANCEL", entity_type="sale_cancel", entity_id=order.order_no,
                                  actor=user.username, before=before,
                                  after={"order_status": order.status, "account_status": account.status if account else None}, reason=reason)

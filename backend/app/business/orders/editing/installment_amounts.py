@@ -27,6 +27,13 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
     if contract is None:
         raise Validation("分期合约与订单不匹配")
     payments = [f for f in flows if f.category == "INSTALLMENT_PAYMENT"]
+    if contract.status == "CANCELLED" and not any(f.category == "REFUND" for f in flows):
+        cancelled_at = db.scalar(select(BusinessOperationOperator.occurred_at).where(
+            BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == number,
+            BusinessOperationOperator.operation_key == "CANCEL",
+        ))
+        if cancelled_at and any(flow.occurred_on > cancelled_at.date() for flow in payments):
+            raise Validation("分期终止日期不能早于已登记的收款日期")
     refunds = [f for f in flows if f.category == "REFUND"]
     if (any(f.direction != "IN" for f in payments) or any(f.direction != "OUT" for f in refunds)
             or len(refunds) > 1 or (refunds and contract.status != "CANCELLED")
@@ -34,6 +41,8 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
         raise Validation("分期合约与收退款流水不一致")
     paid = sum((f.amount for f in payments), Decimal("0"))
     refund = refunds[0].amount if refunds else Decimal("0")
+    if refunds and any(flow.occurred_on > refunds[0].occurred_on for flow in payments):
+        raise Validation("分期退款日期不能早于收款日期")
     if refund > paid:
         raise Validation("退款金额不能超过已收款金额")
     periods = db.scalars(select(InstallmentSchedule).where(

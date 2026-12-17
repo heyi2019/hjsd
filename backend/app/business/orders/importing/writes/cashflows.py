@@ -1,6 +1,7 @@
 """导入订单手工资金明细；来源业务流水须与来源凭证一起处理。"""
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
 from typing import NamedTuple
@@ -140,6 +141,16 @@ def import_cashflows(
     events = {event.event_no: event for event in session.scalars(select(OrderEvent).where(
         OrderEvent.event_no.in_(sources), OrderEvent.is_posted.is_(True),
     ))} if sources else {}
+    totals = defaultdict(Decimal)
+    for item in prepared:
+        if item.source == "ORDER_EVENT" and item.source_id in deferred_events:
+            totals[item.source_id] += item.amount
+    for number, total in totals.items():
+        event = events.get(number)
+        if event is None:
+            raise Validation("找不到资金明细对应的操作")
+        if event.event_type == "CANCEL" and total != event.amount:
+            raise Validation("退款资金明细合计与退款事件金额不一致", details={"event_no": number})
     offset_ids = {event.offset_event_id for number, event in events.items()
                   if number in deferred_events and event.event_type == "CANCEL" and event.offset_event_id}
     offset_types = {oid: kind for oid, kind in session.execute(
@@ -166,6 +177,8 @@ def import_cashflows(
                     if offset_type is None:
                         raise Validation("退款事件缺少关联交易", details=details)
                     expected_direction = cancellation_direction_for_offset_type(offset_type)
+                    if occurred != event.occurred_on or pool.id != event.pool_id:
+                        raise Validation("退款资金明细须与退款事件日期和资金账户一致", details=details)
                 expected_attribute = accounting_attribute_for_order_event(order.order_type, event.event_type)
                 if category != event.event_type or direction != expected_direction or attribute != expected_attribute:
                     raise Validation("资金明细类别、方向或核算属性与来源事件不一致", details=details)

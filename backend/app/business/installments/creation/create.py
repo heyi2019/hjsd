@@ -13,6 +13,7 @@ from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, trans
 from app.domain.enums import (
     AccountStatus, AuditAction, InstallmentContractType, InstallmentStatus, ScheduleStatus,
 )
+from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -81,7 +82,9 @@ def create_installment(
     )
     session.add(installment)
     session.flush()
-    if contract_type == InstallmentContractType.STOCK_SALE.value:
+    if contract_type == InstallmentContractType.STOCK_SALE.value and not session.scalar(
+        select(PayrollOrderLock.id).where(PayrollOrderLock.order_id == order.id)
+    ):
         actor_id = user_id_for_actor(session, actor)
         if actor_id is not None:
             sale_allocations = select(OrderProfitAllocation).where(

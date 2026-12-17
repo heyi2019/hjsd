@@ -31,6 +31,7 @@ from app.business.profit_allocation.ledger_status import LedgerAllocations, conf
 from app.shared.orders.profit_allocation import allocation_block_reason
 from app.business.orders.router_outputs._shared import _operator_names
 from app.business.orders.querying.outbound_time import outbound_time_expression
+from app.business.shared.cancellation.installment_cancellation import installment_cancel_block_reason
 from app.business.shared.order_detail.timestamps import sale_timestamp
 from app.settings.field_definitions.classification import classification_for_order_type
 
@@ -143,7 +144,7 @@ def order_list_payload(
         item.order_id: item
         for item in db.execute(
             select(Installment.order_id, Installment.principal, Installment.paid_amount,
-                   Installment.periods, Installment.status, Installment.created_at,
+                   Installment.periods, Installment.status, Installment.created_at, Installment.inst_no,
                    overdue_contract_condition(date.today()).label("is_overdue"))
             .where(Installment.order_id.in_(order_ids))
             # 优先选未取消的合约。仅剩取消记录时继续展示最近一次取消。
@@ -256,6 +257,9 @@ def order_list_payload(
             "installment_paid": installment.paid_amount if installment else None,
             "installment_periods": installment.periods if installment else None,
             "installment_status": installment.status if installment else None,
+            "installment_cancel_block_reason": installment_cancel_block_reason(
+                order.status, installment.status if installment else None, installment.inst_no if installment else None,
+            ),
             "installment_display_status": installment_display_status(
                 installment.status, is_overdue=installment.is_overdue,
             ) if installment else None,

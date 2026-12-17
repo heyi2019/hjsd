@@ -52,7 +52,8 @@ export function useOrderCancellation(params: {
     return (order?.events ?? [])
       .filter((event) => event.is_posted && ["BUY", "SELL"].includes(event.event_type))
       .map((event) => ({ event, remaining: event.cancellable_amount ?? "0.00" }))
-      .filter((item) => Number(item.remaining) > 0)
+      .filter(({ event, remaining }) => Number(remaining) > 0
+        || (order?.order_type === "DG" && order.status === "COMPLETED" && event.event_type === "SELL"))
       .sort((a, b) => b.event.id - a.event.id);
   };
 

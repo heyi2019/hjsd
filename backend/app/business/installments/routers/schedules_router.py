@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from app.core.database import get_db
-from app.core.errors import Conflict, NotFound, Validation
+from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
+from app.business.shared.order_detail.funding_access import can_change_funding
 from app.core.security import (
     PERM_ORDER_UPDATE,
     CurrentUser,
@@ -72,6 +73,8 @@ def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser)
             return None
     if len(flows) != 1 or flows[0].direction != ("OUT" if refund else "IN"):
         raise Conflict("无法确定唯一有效的收退款流水，不能修改操作人")
+    if not can_change_funding(user, "INSTALLMENT", flows[0].pool_id):
+        raise PermissionDenied("无权修改分期收退款操作人")
     return flows[0]
 
 

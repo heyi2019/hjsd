@@ -346,6 +346,13 @@ class TestMarkOverdue:
 
         assert paid.paid_amount == Decimal("300.00")
         assert paid.status == InstallmentStatus.DEFAULTED.value
+        from app.business.installments.recovery import recover_account
+        with pytest.raises(Validation, match="已收齐"):
+            recover_account(seeded_db, contract.id, occurred_on=TODAY, actor="risk", note="回收", recovery_cost=0)
+        closed = inst_settlement.settle_early(seeded_db, contract.id, paid_on=TODAY, actor="collector",
+                                               confirm_recovery=True)
+        assert closed.status == "SETTLED"
+        assert closed.paid_amount == Decimal("300.00")
 
     def test_installment_action_reasons_require_text_values(self, seeded_db):
         order = _order(seeded_db)

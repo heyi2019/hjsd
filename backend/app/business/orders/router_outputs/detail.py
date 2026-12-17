@@ -20,8 +20,8 @@ from app.business.orders.router_outputs._shared import (
     _event_output,
 )
 from app.business.shared.cancellation.cancellation_model import cancellable_by_event
-from app.business.shared.cancellation.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES
-from app.domain.enums import InstallmentStatus, OrderStatus
+from app.business.shared.cancellation.installment_cancellation import installment_cancel_block_reason
+from app.domain.enums import InstallmentStatus
 
 
 def _assemble_order_detail(
@@ -35,7 +35,7 @@ def _assemble_order_detail(
     output.profit_rule = rule.rule_type if rule else None
     events = data.events.get(order.id, [])
     operator_names = data.operator_names
-    cancellable = cancellable_by_event(list(events))
+    cancellable = cancellable_by_event(list(events), data.receipts)
     event_numbers = {event.id: event.event_no for event in events}
     output.events = [
         _event_output(event, operator_names, cancellable).model_copy(update={
@@ -129,13 +129,11 @@ def _assemble_order_detail(
     installments = data.installments.get(order.id, [])
     # 详情展示保留最新历史。取消操作只认该订单唯一的未取消合约。
     current = next((item for item in installments if item.status != InstallmentStatus.CANCELLED.value), None)
-    if current is not None:
-        if current.status not in CANCELLABLE_INSTALLMENT_STATUSES or order.status not in CANCELLABLE_ORDER_STATUSES:
-            output.installment_cancel_block_reason = f"合约 {current.inst_no} 当前状态不能取消"
-        else:
-            output.installment_cancel_target = OrderInstallmentCancelTarget.model_validate(current)
-    elif order.status == OrderStatus.INSTALLMENT.value:
-        output.installment_cancel_block_reason = "未找到可取消的分期合约"
+    output.installment_cancel_block_reason = installment_cancel_block_reason(
+        order.status, current.status if current else None, current.inst_no if current else None,
+    )
+    if current is not None and not output.installment_cancel_block_reason:
+        output.installment_cancel_target = OrderInstallmentCancelTarget.model_validate(current)
     installment = installments[0] if installments else None
     if installment is not None:
         output.installment = OrderInstallmentOut.model_validate(installment)

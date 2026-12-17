@@ -30,6 +30,12 @@ from app.settings.field_definitions.seeds import seed_foundation
 pytestmark = pytest.mark.db
 
 
+def _locks_order(statement: str) -> bool:
+    # 分期写入先取得订单行锁，第二个事务在这里等待，尚未进入合约锁。
+    sql = " ".join(statement.lower().split())
+    return "from orders " in sql and "for update" in sql
+
+
 def test_concurrent_installment_termination_refunds_only_once(v1_engine):
     from app.core.errors import Conflict
 
@@ -57,12 +63,12 @@ def test_concurrent_installment_termination_refunds_only_once(v1_engine):
             with factory() as session:
                 connection = session.connection()
                 def observe(_conn, _cursor, statement, _parameters, _context, _many):
-                    if "for update" in statement.lower() and "installments" in statement.lower():
+                    if _locks_order(statement):
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 cancel_installment(session, contract_id, **payload)
                 session.commit()
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             cancel_installment(first, contract_id, **payload)
             future = executor.submit(complete_again)
             assert waiting.wait(10)
@@ -114,7 +120,7 @@ def test_concurrent_operator_edits_record_the_serialized_previous_value(v1_engin
             with factory() as session:
                 connection = session.connection()
                 def observe(_conn, _cursor, statement, _parameters, _context, _many):
-                    if "for update" in statement.lower() and "installments" in statement.lower():
+                    if _locks_order(statement):
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 update_installment_operation_operators(
@@ -123,7 +129,7 @@ def test_concurrent_operator_edits_record_the_serialized_previous_value(v1_engin
                 )
                 session.commit()
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             update_installment_operation_operators(
                 contract_id, "CREATE", OperationOperatorsUpdateIn(operator_user_ids=[first_id]),
                 db=first, user=DEV_USERS["admin"],
@@ -183,7 +189,7 @@ def test_delivery_waits_for_concurrent_final_payment(v1_engine):
                 deliver(session, contract_id, delivered_on=date(2026, 11, 2), note="交付凭证", actor="pytest")
                 session.commit()
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             pay(first, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(deliver_after_payment)
             try:
@@ -226,7 +232,7 @@ def test_concurrent_deliveries_create_one_event(v1_engine):
             with factory() as session:
                 connection = session.connection()
                 def observe(_conn, _cursor, statement, _parameters, _context, _many):
-                    if "for update" in statement.lower() and "installments" in statement.lower():
+                    if _locks_order(statement):
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 try:
@@ -237,7 +243,7 @@ def test_concurrent_deliveries_create_one_event(v1_engine):
                     session.rollback()
                     return "rejected"
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             deliver(first, contract_id, delivered_on=date(2026, 11, 2), note="交付凭证", actor="pytest")
             future = executor.submit(second_delivery)
             try:
@@ -284,7 +290,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 connection = session.connection()
                 def observe(_conn, _cursor, statement, _parameters, _context, _executemany):
                     sql = statement.lower()
-                    if ("for update" in sql and "installments" in sql) or ("update document_sequences" in sql):
+                    if _locks_order(statement) or ("update document_sequences" in sql):
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 try:
@@ -296,7 +302,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                     session.rollback()
                     return "rejected"
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             pay(first, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(second_payment)
             assert waiting.wait(10)
@@ -313,7 +319,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
             contract_id = contract.id
             session.commit()
         waiting.clear()
-        with factory() as cancelling, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as cancelling:
             cancel_installment(cancelling, contract_id, cancelled_on=date(2026, 11, 2), actor="pytest", reason="取消交易", refund_amount=Decimal("0"), refund_pool_id=None)
             future = executor.submit(second_payment)
             assert waiting.wait(10)
@@ -337,14 +343,14 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 connection = session.connection()
                 def observe(_conn, _cursor, statement, _parameters, _context, _executemany):
                     sql = statement.lower()
-                    if ("for update" in sql and "installments" in sql) or "update installments" in sql or "update orders" in sql:
+                    if _locks_order(statement) or "update installments" in sql or "update orders" in sql:
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 result = cancel_installment(session, contract_id, cancelled_on=date(2026, 11, 2), actor="pytest", reason="取消交易", refund_amount=Decimal("50"), refund_pool_id=1)
                 session.commit()
                 return result["refund_amount"]
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             pay(first, contract_id, pool_id=1, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(cancel_after_payment)
             assert waiting.wait(10)
@@ -363,7 +369,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 connection = session.connection()
                 def observe(_conn, _cursor, statement, _parameters, _context, _executemany):
                     sql = statement.lower()
-                    if ("for update" in sql and "installments" in sql) or "update installment_schedules" in sql:
+                    if _locks_order(statement) or "update installment_schedules" in sql:
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 try:
@@ -374,7 +380,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                     session.rollback()
                     return "rejected"
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             pay(first, contract_id, pool_id=1, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(waive_after_payment)
             assert waiting.wait(10)
@@ -395,7 +401,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 connection = session.connection()
                 def observe(_conn, _cursor, statement, _parameters, _context, _executemany):
                     sql = statement.lower()
-                    if ("for update" in sql and "installments" in sql) or "update installments" in sql or "update accounts" in sql:
+                    if _locks_order(statement) or "update installments" in sql or "update accounts" in sql:
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
                 recover_account(session, contract_id, occurred_on=date(2026, 11, 2), actor="pytest", note="违约回收", recovery_cost=0)
@@ -403,7 +409,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 session.commit()
                 return amount
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             pay(first, contract_id, pool_id=1, amount="50", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(recover_after_payment)
             assert waiting.wait(10)
@@ -419,7 +425,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
             session.commit()
         waiting.clear()
         payment_amount = "50"
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             recover_account(first, contract_id, occurred_on=date(2026, 11, 2), actor="pytest", note="违约回收", recovery_cost=0)
             future = executor.submit(second_payment)
             assert waiting.wait(10)
@@ -450,7 +456,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                 session.commit()
                 return count
 
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             pay(first, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
             future = executor.submit(mark_after_payment)
             assert waiting.wait(10)
@@ -467,7 +473,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
             session.commit()
         waiting.clear()
         payment_amount = "100"
-        with factory() as marking, ThreadPoolExecutor(max_workers=1) as executor:
+        with ThreadPoolExecutor(max_workers=1) as executor, factory() as marking:
             assert mark_overdue(marking, as_of=date(2027, 1, 2), actor="pytest") == 1
             future = executor.submit(second_payment)
             assert waiting.wait(10)

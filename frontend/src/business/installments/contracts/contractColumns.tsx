@@ -66,11 +66,11 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       run: () => { recoverForm.resetFields(); setRecoverTarget(row); recoverForm.setFieldsValue({ occurred_on: today() }); },
     },
     {
-      key: "cancel", label: "终止分期并退款", permission: "order.event.post", danger: true, disabled: !can(row, "cancel"),
+      key: "cancel", label: "终止分期并退款", permission: paymentPermission, danger: true, disabled: !can(row, "cancel"),
       run: () => { cancelForm.resetFields(); setCancelTarget(row); cancelForm.setFieldsValue({ cancelled_on: today() }); },
     },
     {
-      key: "settle_early", label: "提前结清", permission: paymentPermission, disabled: !can(row, "settle_early"),
+      key: "settle_early", label: row.status === "DEFAULTED" ? "确认追偿结清" : "提前结清", permission: paymentPermission, disabled: !can(row, "settle_early"),
       run: () => { settleForm.resetFields(); setSettleTarget(row); settleForm.setFieldsValue({ paid_on: today() }); },
     },
     {

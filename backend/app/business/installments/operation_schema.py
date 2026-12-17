@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
+from pydantic import Field, model_validator, SerializerFunctionWrapHandler, model_serializer
 from app.core.schemas import DatabaseId, RequestModel
 
 
@@ -23,10 +23,20 @@ class PaymentIn(RequestModel):
 
 class EarlySettlementIn(RequestModel):
     paid_on: date
-    pool_id: DatabaseId
+    pool_id: DatabaseId | None = None
+    confirm_recovery: bool = False
     note: str | None = None
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+
+
+    @model_validator(mode="after")
+    def check_payment_pool(self):
+        if self.confirm_recovery and self.pool_id is not None:
+            raise ValueError("确认追偿结清不涉及收款，不能提交 pool_id")
+        if not self.confirm_recovery and self.pool_id is None:
+            raise ValueError("提前结清必须指定 pool_id")
+        return self
 
 
 class DefaultIn(RequestModel):

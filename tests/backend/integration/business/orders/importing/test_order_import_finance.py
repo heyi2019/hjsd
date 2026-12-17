@@ -297,6 +297,7 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
 @pytest.mark.parametrize(("recorded_profit", "refund", "expected_profit", "tamper"), [
     ("30", "0", "30", None), ("30", "15", "15", None), ("0", "0", "0", None),
     ("30", "0", "30", "pool_correction"),
+    ("30", "15", "10", "audited_amount"),
     ("30", "0", None, "pool_correction_unpaired"),
     ("30", "0", None, "amount"), ("30", "0", None, "missing"),
     ("30", "0", None, "relinked"), ("30", "0", None, "extra"),
@@ -350,6 +351,26 @@ def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
     assert sale.amount == Decimal("1000")
     sale_flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
     assert sum((flow.amount for flow in sale_flows), Decimal("0")) == Decimal(recorded_profit)
+    detail = seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()
+    event = next(row for row in detail["events"] if row["id"] == sale.id)
+    assert Decimal(event["cancellable_amount"]) == Decimal(recorded_profit)
+    excessive = seeded_client.post(f"/api/orders/{order.id}/events",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"event_type": "CANCEL", "amount": "31", "occurred_on": "2026-10-04",
+              "offset_event_id": sale.id, "pool_id": sale.pool_id, "reason": "超额退款", "finalize_sale_cancel": True})
+    assert excessive.status_code in {400, 422}, excessive.text
+    if tamper == "audited_amount":
+        changed = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "cashflows": [{"flow_no": sale_flows[0].flow_no, "amount": "25",
+                                         "expected": {"amount": "30.00"}}],
+        })
+        assert changed.status_code == 200, changed.text
+        seeded_db.refresh(sale)
+        assert sale.amount == Decimal("1000")
+        event = next(row for row in seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()["events"]
+                     if row["id"] == sale.id)
+        assert Decimal(event["cancellable_amount"]) == Decimal("25")
+        tamper = None
     if tamper in {"pool_correction", "pool_correction_unpaired"}:
         flow = sale_flows[0]
         targets = seeded_db.scalars(select(Pool).where(Pool.id != flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id)).all()

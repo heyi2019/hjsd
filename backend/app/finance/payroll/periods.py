@@ -29,8 +29,8 @@ def period_bounds(session: Session, key: str) -> tuple[date, date]:
     return start, end
 
 
-def commission_period(session: Session, key: str) -> tuple[date, date, date]:
-    """在期次锁内读取一次配置，计算本期边界和最早可结转期次。"""
+def commission_period(session: Session, key: str) -> tuple[date, date, list[date]]:
+    """在期次锁内只读一次配置，计算本期边界和参与补录、结转的往期。"""
     session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": PAYROLL_PERIOD_LOCK})
     try:
         day = date.fromisoformat(key)
@@ -40,12 +40,15 @@ def commission_period(session: Session, key: str) -> tuple[date, date, date]:
     start, end = calendar(day)
     if start != day:
         raise Validation("请选择有效的工资期次起始日期")
-    return start, end + timedelta(days=1), calendar(PAYROLL_START_DATE)[0]
+    return start, end + timedelta(days=1), _earlier_starts(calendar, start)
 
 
 def earlier_period_starts(session: Session, start: date) -> list[date]:
     """发薪事务已持有周期配置共享锁，沿生效日变更依次展开往期。"""
-    calendar = _calendar(session)
+    return _earlier_starts(_calendar(session), start)
+
+
+def _earlier_starts(calendar: Callable[[date], tuple[date, date]], start: date) -> list[date]:
     current = calendar(PAYROLL_START_DATE)[0]
     starts = []
     while current < start:

@@ -33,7 +33,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import InstallmentDisposition
 from app.domain.trade_models.order import Order, OrderEvent
 
-from ._shared import _merge_form_extra, get_installment, prepare_overdue_action
+from ._shared import MissingInstallmentOrder, _merge_form_extra, get_installment, prepare_overdue_action
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.inventory.account_create import create_account
 from app.settings.field_definitions.order_types import require_order_type_by_code
@@ -60,7 +60,10 @@ def recover_account(
     cost = to_money(recovery_cost, field="recovery_cost")
     if cost < 0:
         raise Validation("回收成本不能为负数")
-    installment = get_installment(session, installment_id, user, for_update=True)
+    try:
+        installment = get_installment(session, installment_id, user, for_update=True)
+    except MissingInstallmentOrder as exc:
+        raise Validation("分期合约没有所属订单") from exc
     _merge_form_extra(
         session, installment, scope="INSTRECOVER", values=form_extra,
         context={"occurred_on": occurred_on, "recovery_cost": cost, "note": note, "operator_user_ids": operator_user_ids},
@@ -71,6 +74,8 @@ def recover_account(
         InstallmentStatus.DEFAULTED.value,
     }:
         raise Validation("只有逾期或违约合约可以回收账号")
+    if to_money(installment.paid_amount) >= total_receivable(installment):
+        raise Validation("分期已收齐，请确认追偿结清，不能回收账号")
     order = session.get(Order, installment.order_id)
     if order is None:
         raise Validation("分期合约没有所属订单")

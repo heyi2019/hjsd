@@ -328,6 +328,14 @@ def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded
     assert paid.status_code == 201, paid.text
     flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "PAYROLL")))
     assert sorted((flow.direction, Decimal(flow.amount)) for flow in flows) == [("IN", Decimal("100")), ("OUT", Decimal("1000"))]
+    detail = seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).json()
+    payment = detail["payments"][0]
+    assert payment["deduction_flow_no"] == next(f.flow_no for f in flows if f.direction == "IN")
+    assert Decimal(payment["gross_amount"]) == 1000
+    assert Decimal(payment["deduction_amount"]) == 100
+    from app.domain.foundation import AuditLog
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "PAYROLL_PAYMENT"))
+    assert audit.after_json["deduction_flow_no"] == payment["deduction_flow_no"]
     voided = seeded_client.post(f"/api/payroll/payments/{paid.json()['id']}/void", headers=headers,
                                 json={"reversed_on": "2026-12-01", "reason": "误登记"})
     assert voided.status_code == 404
@@ -883,3 +891,32 @@ def test_previous_payroll_check_batches_periods_and_preserves_carry(seeded_db):
     seeded_db.flush()
     with pytest.raises(Validation, match="2026-12"):
         _assert_earlier_statements_settled(seeded_db, 1, start)
+
+
+def test_late_confirmed_order_appears_once_after_employee_lock(seeded_client, seeded_db, headers):
+    project = seeded_client.post("/api/payroll/projects", headers=headers,
+                                 json={"name": "晚到分润", "kind": "BONUS"}).json()
+    root = "/api/payroll/periods/2026-11-16/employees/1"
+    assert seeded_client.post(root + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={"project_id": project["id"], "amount": "10"}).status_code == 201
+    assert seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={"pool_id": 1, "amount": "10", "occurred_on": "2026-12-01"}).status_code == 201
+    for index, day in enumerate([date(2026, 10, 19), date(2026, 11, 17)]):
+        stock = create_account(seeded_db, game_account=f"late-{index}", business_mode="SELF",
+                               inventory_type="RECOVERY", actor="pytest")
+        order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+                             actor="pytest", account_id=stock.id)
+        for kind, amount in [("BUY", "100"), ("SELL", "150")]:
+            post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
+                       actor="pytest", pool_id=1)
+        set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
+    seeded_db.flush()
+    assert seeded_client.get(root, headers=headers).json()["orders"] == []
+    next_root = "/api/payroll/periods/2026-12-16/employees/1"
+    draft = seeded_client.get(next_root, headers=headers).json()
+    assert Decimal(draft["profit"]) == 60
+    assert {item["deferred_from"] for item in draft["orders"]} == {"2026-10-16", "2026-11-16"}
+    response = seeded_client.post(next_root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"pool_id": 1, "amount": "60", "occurred_on": "2026-12-16"})
+    assert response.status_code == 201, response.text
+    assert not period_commissions(seeded_db, "2027-01-16")["items"]

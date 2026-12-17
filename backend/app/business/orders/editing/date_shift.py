@@ -11,6 +11,8 @@ from app.core.errors import Conflict, PermissionDenied
 from app.core.security import CurrentUser
 from app.domain.foundation import BusinessOperationOperator, Pool
 from app.shared.orders.order_sale import latest_sale_event
+from app.business.shared.recovered_sale import reconcile_resale
+from .recovery_dates import shift_recovery_entry, shift_source_recovery
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
@@ -46,7 +48,7 @@ def shift_accounting_dates(
     """
     delta = (new_trade_date - order.trade_date).days
     shift = timedelta(days=delta)
-    # 分期收款和交付先锁合约；本路径已持有订单锁，遇到在办业务时退出，避免反向等待。
+    # 与分期写入统一按订单、合约的顺序加锁，遇到在办业务及时退出。
     try:
         contracts = session.scalars(
             select(Installment).where(Installment.order_id == order.id).order_by(Installment.id)
@@ -115,12 +117,16 @@ def shift_accounting_dates(
     dispositions = session.scalars(
         select(InstallmentDisposition)
         .join(Installment, Installment.id == InstallmentDisposition.installment_id)
-        .where(Installment.order_id == order.id)
+        .where(Installment.order_id == order.id, InstallmentDisposition.action == "RECOVER")
     ).all()
     for disposition in dispositions:
         if disposition.occurred_on is not None:
-            disposition.occurred_on = disposition.occurred_on + shift
-            disposition.updated_by = actor
+            shift_recovery_entry(session, disposition, disposition.occurred_on + shift, actor, user)
+    recovered_buy = next((e for e in events if e.source_type == "INSTALLMENT_RECOVERY" and e.is_posted), None)
+    if recovered_buy is not None:
+        shift_source_recovery(session, order, recovered_buy.occurred_on, actor, user)
+        session.flush()
+        reconcile_resale(session, order, actor)
 
     # #7 旧模型返点按 collected_on 归期；新模型返点走 REBATE 事件
     # （已在上面 events 平移），此处覆盖旧模型无事件的返点记录。
@@ -183,7 +189,7 @@ def _shift_operations(session: Session, contracts: list[Installment], deposits: 
             days["deposit", flow.source_id, key] = flow.occurred_on
     for row in rows:
         action, *parts = row.operation_key.split(":")
-        if action not in {"CREATE", "PAY", "CANCEL", "RELEASE", "LOSS", "DELIVER", "RECOVER", "SETTLE"}:
+        if action not in {"CREATE", "PAY", "CANCEL", "RELEASE", "LOSS", "DELIVER", "RECOVER", "SETTLE", "CONFIRM_RECOVERY"}:
             continue
         day = days.get((row.entity_type, row.entity_id, action))
         if action == "PAY" and len(parts) == 2:

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import and_, case, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.business.profit_allocation.candidates import allocation_candidates_by_order
@@ -14,7 +14,7 @@ from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
 from app.core.money import ZERO
 from app.domain.enums import InstallmentStatus
-from app.domain.payroll import PayrollOrderLock
+from app.domain.payroll import PayrollOrderLock, PayrollStatement
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
@@ -48,6 +48,7 @@ def _commission_orders(starts: list[date], end: date):
             lock.month.label("locked_month"), lock.snapshot["amounts"].label("amounts"),
             lock.snapshot["profit"].as_string().label("profit"),
             lock.snapshot["rule_type"].as_string().label("rule_type"),
+            lock.snapshot["deferred_from"].as_string().label("deferred_from"),
         )
         .outerjoin(lock, lock.order_id == Order.id)
         .where(or_(unlocked, lock.month.in_(starts)))
@@ -61,7 +62,7 @@ def _commission_orders(starts: list[date], end: date):
         select(
             order.id, order.order_no, order.order_type, order.status, order.profit_rule_id,
             order.sold_on, order.locked_month, order.amounts, order.profit, order.rule_type,
-            Installment.status, Account.inventory_entry_at, *AllocationLine.columns(),
+            order.deferred_from, Installment.status, Account.inventory_entry_at, *AllocationLine.columns(),
         )
         .outerjoin(Installment, and_(draft, Installment.order_id == order.id,
                                      Installment.status != InstallmentStatus.CANCELLED.value))
@@ -74,30 +75,32 @@ def _commission_orders(starts: list[date], end: date):
     )
 
 
-def period_shares(session: Session, start: date, end: date) -> PeriodShares:
-    return shares_by_period(session, [start], end)[start]
-
-
 def shares_by_period(session: Session, starts: list[date], end: date) -> dict[date, PeriodShares]:
     """连续期次共用一批订单和规则，锁单按快照期次，草稿按售出日归期。"""
     periods = {start: PeriodShares() for start in starts}
     if not starts:
         return periods
+    last_locks = dict(session.execute(select(
+        PayrollStatement.user_id, func.max(PayrollStatement.month),
+    ).where(PayrollStatement.locked_at.is_not(None), PayrollStatement.month >= starts[0])
+      .group_by(PayrollStatement.user_id)).all())
     order_period = {}
+    original_period = {}
     orders: dict[int, AllocationCandidate] = {}
     locked = {}
     sale_dates = {}
     entry_dates = {}
     rows = defaultdict(list)
     for (oid, number, kind, status, rule_id, sold_on, locked_month, amounts, profit, rule_type,
-         contract, entered_at, *line) in session.execute(_commission_orders(starts, end)):
+         deferred_from, contract, entered_at, *line) in session.execute(_commission_orders(starts, end)):
         if oid not in orders:
             if locked_month is not None:
                 order_period[oid] = periods[locked_month]
-                locked[oid] = (amounts, rule_type)
+                locked[oid] = (amounts, rule_type, deferred_from)
                 order_period[oid].directions[oid] = "LOSS" if Decimal(profit) < 0 else "PROFIT"
             elif allocation_block_reason(status, contract) is None:
-                order_period[oid] = periods[starts[bisect_right(starts, sold_on) - 1]]
+                original_period[oid] = starts[bisect_right(starts, sold_on) - 1]
+                order_period[oid] = periods[original_period[oid]]
                 sale_dates[oid] = sold_on
                 if entered_at is not None:
                     entry_dates[oid] = entered_at.date()
@@ -120,11 +123,12 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
     for oid, order in orders.items():
         shares = order_period[oid]
         if oid in locked:
-            amounts, rule_type = locked[oid]
+            amounts, rule_type, deferred_from = locked[oid]
             for uid, amount in amounts.items():
                 shares.amounts[int(uid)] += Decimal(amount)
                 shares.details[int(uid)].append({"order_id": oid, "order_no": order.order_no,
-                                                 "amount": amount, "rule": rule_type})
+                                                 "amount": amount, "rule": rule_type,
+                                                 **({"deferred_from": deferred_from} if deferred_from else {})})
             continue
         configured = rows.get(oid, [])
         profit = profits.get(oid, ZERO)
@@ -142,10 +146,22 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
         for row in configured:
             if row.user_id is not None:
                 by_person[row.user_id] += distribution[row.id]
+        # 未锁单第一次确认才可顺延。整单在同一工资期锁定，已锁单只走上面的快照分支。
+        original = original_period[oid]
+        latest = max((last_locks[uid] for uid in by_person if uid in last_locks), default=None)
+        extra = {}
+        if latest is not None and latest >= original:
+            index = bisect_right(starts, latest)
+            if index >= len(starts):
+                continue
+            target = periods[starts[index]]
+            target.directions[oid] = shares.directions.pop(oid)
+            shares = target
+            extra["deferred_from"] = original.isoformat()
         for uid, value in by_person.items():
             shares.amounts[uid] += value
             shares.details[uid].append({"order_id": oid, "order_no": order.order_no,
-                                        "amount": str(value), "rule": rule.rule_type})
+                                        "amount": str(value), "rule": rule.rule_type, **extra})
 
     # 只为尚无明确人员的订单补查表单负责人和动作记录。
     missing = [order.id for order, _, people, _ in issues if not people]

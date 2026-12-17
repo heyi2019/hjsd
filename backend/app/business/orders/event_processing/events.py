@@ -3,6 +3,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date, datetime
+from decimal import Decimal
+
+from app.core.errors import Validation
 from typing import Any
 
 from sqlalchemy import select
@@ -56,6 +59,7 @@ def post_event(
     allow_installment_delivery: bool = False,
     historical_import: bool = False,
     historical_cashflows_supplied: bool = False,
+    imported_commission: Decimal | None = None,
     historical_sale_at: datetime | None = None,
     allow_cancelled_system_unlist: bool = False,
     allow_zero_sale_cancel: bool = False,
@@ -111,6 +115,8 @@ def post_event(
         allow_unbound_import=historical_import and order.account_id is None,
     )
 
+    if offset is not None and occurred_on < offset.occurred_on:
+        raise Validation("退款日期不能早于原交易")
     if event_type == EventType.DELIVER.value:
         return post_delivery(
             session,
@@ -128,6 +134,7 @@ def post_event(
     funding = resolve_event_funding(
         session, order, event_type=event_type, offset=offset, pool_id=pool_id,
         amount=amount, installment_sale=installment_sale, allow_zero_sale_cancel=allow_zero_sale_cancel,
+        imported_commission=imported_commission if historical_import else None,
         portion=portion, user=user,
     )
 

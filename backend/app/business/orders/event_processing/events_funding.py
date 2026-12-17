@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.business.shared.cancellation.refund_basis import commission_receipts
 from app.business.shared.cancellation.cancellation_model import (
     assert_original_funding_consistent, cancellation_direction_for_offset_type,
 )
@@ -32,7 +33,7 @@ class EventFunding:
 
 
 def _validate_refund(
-    session: Session, offset: OrderEvent, pool_id: int | None, money: Decimal,
+    session: Session, offset: OrderEvent, pool_id: int | None, money: Decimal, limit: Decimal,
 ) -> bool:
     """核对退款账户与剩余可退金额，返回是否已全额退回。"""
     if money > 0:
@@ -53,7 +54,7 @@ def _validate_refund(
             OrderEvent.is_posted.is_(True),
         )
     ) or 0
-    remaining = to_money(offset.amount) - to_money(already_cancelled)
+    remaining = limit - to_money(already_cancelled)
     if money > remaining:
         raise Validation(
             f"退款金额超过原交易剩余可退金额 {remaining}",
@@ -76,6 +77,7 @@ def resolve_event_funding(
     amount: Any,
     installment_sale: bool,
     allow_zero_sale_cancel: bool,
+    imported_commission: Decimal | None = None,
     portion: str,
     user: CurrentUser | None,
 ) -> EventFunding:
@@ -96,7 +98,11 @@ def resolve_event_funding(
 
     fully_refunded = False
     if offset is not None:
-        fully_refunded = _validate_refund(session, offset, pool_id, money)
+        limit = to_money(offset.amount)
+        if order.order_type == "DG" and offset.event_type == "SELL":
+            limit = (commission_receipts(session, [offset])[offset.id]
+                     if imported_commission is None else imported_commission)
+        fully_refunded = _validate_refund(session, offset, pool_id, money, limit)
         if money == 0:
             return EventFunding(amount=money, cancel_fully_consumed=fully_refunded)
         direction = cancellation_direction_for_offset_type(offset.event_type)

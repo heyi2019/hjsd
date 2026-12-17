@@ -104,7 +104,8 @@ def settle_nonpositive(db: Session, *, month: str, user_id: int, actor: str) -> 
         raise Validation("存在未配置或待调整的分润，请先处理")
     if Decimal(row["payable"]) > 0:
         raise Validation("正数工资应登记发放")
-    lock_orders(db, row["order_ids"], month=start, actor=actor)
+    lock_orders(db, row["order_ids"], month=start, actor=actor,
+                    deferred={item["order_id"]: item["deferred_from"] for item in row["orders"] if item.get("deferred_from")})
     if statement is None:
         statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
         db.add(statement)
@@ -165,7 +166,8 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
             raise Validation("存在未配置或待调整的分润，请先处理")
         if Decimal(row["payable"]) <= 0:
             raise Validation("零或负数工资应确认结算")
-        lock_orders(db, row["order_ids"], month=start, actor=actor)
+        lock_orders(db, row["order_ids"], month=start, actor=actor,
+                    deferred={item["order_id"]: item["deferred_from"] for item in row["orders"] if item.get("deferred_from")})
         if statement is None:
             statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
             db.add(statement)
@@ -215,5 +217,9 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
     db.flush()
     record_audit(db, action="PAYROLL_PAYMENT", entity_type="payroll_payment", entity_id=payment.id,
                  actor=actor, after={"statement_id": statement.id, "cashflow_id": flow.id,
-                                     "amount": str(money), "pool_id": pool_id})
+                                     "amount": str(money), "pool_id": pool_id,
+                                     "flow_no": flow.flow_no, "gross_amount": str(gross_amount),
+                                     "deduction_cashflow_id": payment.deduction_cashflow_id,
+                                     "deduction_flow_no": deduction_flow.flow_no if deduction_flow else None,
+                                     "deduction_amount": str(deduction)})
     return {"id": payment.id, "cashflow_id": flow.id, "remaining": str(remaining - money)}

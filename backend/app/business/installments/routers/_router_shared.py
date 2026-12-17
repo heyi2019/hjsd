@@ -17,6 +17,7 @@ from app.domain.trade_models.order import Order
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions
+from app.shared.orders.installment_amounts import total_receivable
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition, period_is_overdue
 from app.shared.operation_operators import (
     list_operation_operators_bulk,
@@ -137,6 +138,7 @@ def _installment_outputs(
             "available_actions": actions.available_installment_actions(
                 "OVERDUE" if item.id in overdue_ids else item.status,
                 [row.action for row in dispositions_by_installment.get(item.id, [])],
+                fully_collected=item.paid_amount >= total_receivable(item),
             ),
         })
         for item in items

@@ -17,6 +17,7 @@ from app.domain.foundation import Pool
 from app.domain.users import User
 from app.settings.field_definitions.pools import assert_pool_usable
 
+from app.business.shared.cancellation.refund_basis import commission_receipts
 from app.business.shared.cancellation.cancellation_model import assert_original_funding_consistent
 from app.business.shared.order_detail.timestamps import business_timestamp
 from .events import EventEdit
@@ -187,6 +188,8 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                 if (target_order.order_type != "DG" or sale is None or flow.direction != "IN"
                         or (amount_changed and sale.pool_id != flow.pool_id)):
                     raise Validation("代挂收入与售出记录不一致")
+                if amount_changed:
+                    previous_amounts[sale.id] = commission_receipts(db, [sale])[sale.id]
             elif payment:
                 if not can_correct_linked_amount(flow, user) or pool_changed:
                     raise Validation("分期收款请核对权限、资金账户及金额")

@@ -4,14 +4,15 @@ import type { CacheAwareRequestConfig } from "./getCache";
 
 export type PayrollIssue = { order_id: number; order_no?: string; reason: string };
 export type PayrollItem = { id: number; name: string; kind: "BONUS" | "DEDUCTION"; amount: string; note: string | null };
-export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string; pool_id: number; occurred_on: string; amount: string; operator: string; note: string | null; voided_at: string | null };
+export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string; gross_amount?: string;
+  deduction_cashflow_id?: number | null; deduction_flow_no?: string | null; deduction_amount?: string; pool_id: number; occurred_on: string; amount: string; operator: string; note: string | null; voided_at: string | null };
 export type PayrollRow = {
   user_id: number; user_name: string; profit: string; bonus: string; deduction: string; carry: string; gross: string;
   result: string; payable: string; next_carry: string; paid: string; remaining: string;
   status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED"; locked_at: string | null;
   pending_orders: PayrollIssue[]; items: PayrollItem[];
   detail_required?: boolean; pending_order_count?: number;
-  orders: { order_id: number; order_no: string; amount: string; rule: string; direction?: ProfitRuleDirection | null }[];
+  orders: { order_id: number; order_no: string; amount: string; rule: string; deferred_from?: string; direction?: ProfitRuleDirection | null }[];
   payments: PayrollPayment[];
 };
 export type PayrollMonth = {

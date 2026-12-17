@@ -98,6 +98,16 @@ class TestInstallmentsApi:
             BusinessOperationOperator.operation_key == "CANCEL"))
         assert operation.occurred_at.date() == TODAY
         url = base + "/operation-operators/CANCEL"
+        from app.business.installments.routers.schedules_router import update_installment_operation_operators
+        from app.core.errors import PermissionDenied
+        from app.business.installments.operation_schema import OperationOperatorsUpdateIn
+        import pytest
+        editor = CurrentUser.build(id=9, username="editor", roles=["CUSTOM_EDITOR"], owner_scope="SELF",
+                                   pool_ids=frozenset({1, 2}), custom_permissions=frozenset({"order.update"}))
+        with pytest.raises(PermissionDenied, match="操作人"):
+            update_installment_operation_operators(
+                contract.id, operation.operation_key, OperationOperatorsUpdateIn(operator_user_ids=[2]), db=seeded_db, user=editor,
+            )
         scoped = CurrentUser.build(id=9, username="scoped-operator", roles=["OPERATOR"],
                                    owner_scope="SELF", pool_ids=frozenset({1}))
         denied = seeded_client.put(url, json={"operator_user_ids": [2]}, headers={

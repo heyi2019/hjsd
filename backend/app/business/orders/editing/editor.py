@@ -5,6 +5,7 @@
 import json
 from decimal import Decimal
 
+from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -113,7 +114,11 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         raise Validation("账号资料的并发检查缺少修改内容")
     system_offsale_change = prepare_system_offsale_time_change(db, order, event_changes)
     previous_amounts = {c.event.id: c.event.amount for c in event_changes
-                        if c.event.event_type in {"BUY", "SELL"} and c.item.amount != c.event.amount}
+                        if c.event.event_type in {"BUY", "SELL"}
+                        and (c.item.amount != c.event.amount or c.item.occurred_at is not None)}
+    if previous_amounts and order.order_type == "DG":
+        from app.business.shared.cancellation.refund_basis import commission_receipts
+        previous_amounts.update(commission_receipts(db, (c.event for c in event_changes if c.event.id in previous_amounts)))
     apply_event_edits(db, event_changes, user.username)
     if system_offsale_change is not None:
         apply_system_offsale_time_change(db, order, system_offsale_change, user.username)
@@ -127,6 +132,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         from app.shared.orders.order_sale import order_sale_dates
 
         db.flush()
+        reconcile_resale(db, order, user.username)
         sale_date = order_sale_dates(db, [order.id]).get(order.id)
         if sale_date is not None:
             assign_sale_rule(db, order, sale_date)

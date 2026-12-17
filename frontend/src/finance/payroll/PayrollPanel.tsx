@@ -261,7 +261,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
     <PayrollDetailGroup title="订单分润" mobile={mobile}>
       {row.orders.map(item => {
-        const rule = profitRuleLabel(item.rule, item.direction);
+        const rule = profitRuleLabel(item.rule, item.direction)
+          + (item.deferred_from ? ` · 补录分润（原期 ${item.deferred_from} 起）` : "");
         return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} <MoneyText value={item.amount} yuan /></div> : (
           <div key={item.order_id} className="payroll-detail__entry">
             <div>订单 {item.order_no}<small>{rule}</small></div>
@@ -289,10 +290,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       {row.payments.map(item => mobile ? <div key={item.id}>
         {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />
         <div className="payroll-detail__note">流水 {item.flow_no} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
+        {item.deduction_flow_no && <div className="payroll-detail__note">应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {item.deduction_flow_no}</div>}
         {item.note && <div className="payroll-detail__note">{item.note}</div>}
       </div> : (
         <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
-          <div>{item.occurred_on}<small>流水 {item.flow_no}</small></div>
+          <div>{item.occurred_on}<small>流水 {item.flow_no}</small>
+            {item.deduction_flow_no && <small>应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {item.deduction_flow_no}</small>}</div>
           <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
           <strong><MoneyText value={item.amount} /></strong>
           <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />

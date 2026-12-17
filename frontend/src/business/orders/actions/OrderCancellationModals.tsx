@@ -60,7 +60,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       onFinish={(values) => void submitCancelTransaction({ ...values, cancelled_on: cancelForm.getFieldValue("cancelled_on") })}
       description={cancelScope === "INVREFUND"
         ? <p className="muted">按实际退回金额登记退款（剩余可退 ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}）；取消后账号退出库存，原有资金收支仍计入利润。</p>
-        : <p className="muted">可退客户金额 ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}，退款金额将从所选付款账户支出；取消售出后账号回到库存，历史轨迹保留。</p>}
+        : <p className="muted">{cancelOrderTarget?.order_type === "DG" ? "按实收佣金扣除已退款，可退" : "可退客户金额"} ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}，退款金额将从所选付款账户支出；取消售出后账号回到库存，历史轨迹保留。</p>}
     />
   );
 }

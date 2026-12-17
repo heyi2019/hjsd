@@ -13,6 +13,7 @@ from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.cashflow import Cashflow
+from app.business.shared.cancellation.refund_basis import commission_receipts
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
@@ -33,6 +34,7 @@ class DetailBatch:
     rebate_times: dict[str, datetime] = field(default_factory=dict)
     profit_rules: dict[int, MatchedRule] = field(default_factory=dict)
     operator_names: dict[int, str] = field(default_factory=dict)
+    receipts: dict = field(default_factory=dict)
     pool_codes: dict[int, str] = field(default_factory=dict)
 
 
@@ -42,6 +44,8 @@ def load_detail_batch(db: Session, orders: Sequence[Order], user: CurrentUser) -
     from app.business.profit_allocation.rules import rules_for_orders
     data.profit_rules = rules_for_orders(db, orders)
     events = db.scalars(select(OrderEvent).where(OrderEvent.order_id.in_(ids)).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
+    consignment_ids = {order.id for order in orders if order.order_type == "DG"}
+    data.receipts = commission_receipts(db, (e for e in events if e.order_id in consignment_ids))
     for event in events:
         data.events[event.order_id].append(event)
     for start in range(0, len(events), 500):

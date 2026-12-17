@@ -62,11 +62,12 @@ export function PayModal({ controller }: { controller: ContractTableController }
 }
 
 export function SettleModal({ controller }: { controller: ContractTableController }) {
+  const recovered = controller.settleTarget?.status === "DEFAULTED";
   const { employees, settleForm, paymentPermission, settleTarget, setSettleTarget, submitSettleEarly, write } =
     controller;
   return (
     <InstallmentActionModal
-      title={settleTarget ? `提前结清 · ${settleTarget.inst_no}` : "提前结清"}
+      title={settleTarget ? `${recovered ? "确认追偿结清" : "提前结清"} · ${settleTarget.inst_no}` : "提前结清"}
       open={Boolean(settleTarget)}
       onCancel={() => setSettleTarget(null)}
       scope="INSTSETTLE"
@@ -74,17 +75,17 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       onFinish={submitSettleEarly}
       write={write}
       permission={paymentPermission}
-      submitLabel="确认提前结清"
+      submitLabel={recovered ? "确认追偿结清" : "确认提前结清"}
       employees={employees}
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          剩余应收将逐期记入本次选择的账户。
+          {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : "剩余应收将逐期记入本次选择的账户。"}
         </Typography.Paragraph>
       }
       testIdSuffix="installment-settle"
     >
-      {settleTarget && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
+      {settleTarget && !recovered && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
       <CfgItem
         name="paid_on"
         label="结清日期"

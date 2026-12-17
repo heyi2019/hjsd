@@ -825,6 +825,20 @@ def test_correct_refund_syncs_inventory_profit_and_balance(linked_order, seeded_
                                offset_event_id=original.id, pool_id=original.pool_id, actor="pytest", reason="退款")
     seeded_db.commit()
     before = pool_balance(seeded_db, refund.pool_id)["cash_balance"]
+    from datetime import timedelta
+    from uuid import uuid4
+    invalid_day = original.occurred_on - timedelta(days=1)
+    rejected = seeded_client.post(f"/api/orders/{order.id}/events",
+        headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "event_type": "CANCEL", "amount": "1", "offset_event_id": original.id, "reason": "退款早于原交易",
+            "pool_id": original.pool_id, "occurred_on": invalid_day.isoformat()})
+    assert rejected.status_code == 422 and "早于" in rejected.text, rejected.text
+    rejected = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": refund.flow_no, "occurred_at": f"{invalid_day}T12:00:00",
+                                        "expected": _cashflow_original(refund, "occurred_at")}]})
+    assert rejected.status_code == 422 and "早于" in rejected.text, rejected.text
+    seeded_db.expire_all()
+    assert event.occurred_on == refund.occurred_on == original.occurred_on
     _correct_amounts(seeded_client, headers, order, [(refund, str(original.amount))])
     seeded_db.expire_all()
     assert event.amount == refund.amount == original.amount
@@ -937,7 +951,7 @@ def test_correct_installment_payment_period_settlement_and_refund(linked_order, 
     seeded_db.expire_all()
     assert (contract.paid_amount, contract.status, second.received_amount, second.status) == (170, "ACTIVE", 70, "PARTIAL")
     assert remaining_receivable(contract) == 30
-    cancel_installment(seeded_db, contract.id, cancelled_on=order.trade_date, actor="pytest", reason="取消",
+    cancel_installment(seeded_db, contract.id, cancelled_on=max(order.trade_date, edited_day), actor="pytest", reason="取消",
                        refund_amount=Decimal("100"), refund_pool_id=buy.pool_id)
     seeded_db.commit()
     refund = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND"))

@@ -104,7 +104,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       form={cancelForm}
       onFinish={submitCancel}
       write={write}
-      permission="order.event.post"
+      permission={controller.paymentPermission}
       danger
       submitLabel="确认退款并终止分期"
       employees={employees}

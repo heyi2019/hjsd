@@ -17,7 +17,8 @@ from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.order_sale import order_sale_dates
 
 
-def lock_orders(session: Session, order_ids: list[int], *, month, actor: str) -> None:
+def lock_orders(session: Session, order_ids: list[int], *, month, actor: str,
+                deferred: dict[int, str] | None = None) -> None:
     if not order_ids:
         return
     # 按固定顺序取得订单行锁，再单独读取工资锁，才能看到等待期间其他发薪事务提交的快照。
@@ -57,6 +58,7 @@ def lock_orders(session: Session, order_ids: list[int], *, month, actor: str) ->
                 by_user[row.user_id] += amounts[row.id]
         order.profit_rule_id = rule.id
         snapshot = {
+            **({"deferred_from": deferred[order.id]} if deferred and order.id in deferred else {}),
             "profit": str(profit), "rule_type": rule.rule_type,
             "profit_rate": str(rule.profit_rate) if rule.profit_rate is not None else None,
             "loss_rate": str(rule.loss_rate) if rule.loss_rate is not None else None,

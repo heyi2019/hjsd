@@ -101,6 +101,8 @@ function ContractTable({
       DELIVER: "交付",
       RECOVER: "回收",
       RESELL: "转售",
+      RESALE_RETURN: "转售回库",
+      CONFIRM_RECOVERY: "追偿结清",
       OVERDUE: "登记逾期",
       CANCEL: "终止",
       SETTLE: "提前结清",
@@ -166,7 +168,8 @@ function ContractTable({
                 title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
                 value={ids}
                 labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
+                disabled={!can("order.update") || (Boolean(operation.flow_no) && !can("order.event.post") && !can("finance.order.event.post"))
+                  || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
                 options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
                 onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
               />

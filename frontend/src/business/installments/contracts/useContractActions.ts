@@ -162,14 +162,15 @@ export function useContractActions(params: {
   const submitSettleEarly = async (values: Record<string, unknown>) => {
     if (!settleTarget) return;
     await runAction(settleTarget.inst_no, async (isCurrent, success) => {
+        const recovered = settleTarget.status === "DEFAULTED";
         await installmentsApi.settleEarly(settleTarget.id, {
           paid_on: values.paid_on as string,
-          pool_id: Number(values.pool_id),
+          ...(recovered ? { confirm_recovery: true } : { pool_id: Number(values.pool_id) }),
           note: values.note as string | undefined,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, settleDraft.get(actionSession.current()).key);
-        success("已提前结清，剩余应收一次性收清");
+        success(recovered ? "已确认追偿结清" : "已提前结清，剩余应收一次性收清");
         if (isCurrent()) {
           setSettleTarget(null);
           settleForm.resetFields();

@@ -55,13 +55,15 @@ _RECOVER_ACTION = InstallmentDispositionAction.RECOVER.value
 
 
 def available_installment_actions(
-    status: str, disposition_actions: Iterable[str]
+    status: str, disposition_actions: Iterable[str], *, fully_collected: bool = False
 ) -> list[str]:
     """合约级可用动作（等价搬运前端 7 处判定）。
 
     返回顺序固定，前端只做 `includes` 判定，不依赖顺序。
     `disposition_actions` 为该合约已有处置记录 action 列表（RECOVER / RESELL）。
     """
+    if status == InstallmentStatus.DEFAULTED.value and fully_collected:
+        return [SETTLE_EARLY]
     actions: list[str] = []
     if status not in _PAY_BLOCKED:
         actions.append(PAY)

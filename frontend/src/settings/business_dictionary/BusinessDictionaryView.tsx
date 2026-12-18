@@ -1,5 +1,6 @@
 import { Descriptions, Typography } from "antd";
 import { createContext, useContext, useRef, type ReactNode } from "react";
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { BusinessDictionaryId } from "./businessDictionaryData";
 
@@ -52,43 +53,27 @@ function EntryGroup({ title, children, stacked = false }: { title: string; child
 export function BusinessDictionaryView({ text }: { text: Record<string, string> }) {
   const mobile = useH5Viewport();
   const contents = useRef<HTMLDivElement>(null);
-  const chapters = ["基础信息", "业务动作", "状态机", "返点规则", "分润规则", "取消模型", "入库规则"];
-  return (
-      <DictionaryTextContext.Provider value={text}>
-      <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>
-      <div className="dictionary-layout">
-      {!mobile && <nav aria-label="业务字典目录">{chapters.map((chapter, index) =>
-        <button type="button" key={chapter} onClick={() => {
-          contents.current?.querySelectorAll(".ant-descriptions-row")[index === 0 ? 0 : index + 4]?.scrollIntoView({ block: "start" });
-        }}><span aria-hidden>{String(index + 1).padStart(2, "0")}</span>{chapter}</button>
-      )}</nav>}
-      <div ref={contents}>
-      <Descriptions
-        bordered
-        size="small"
-        column={1}
-        className={mobile ? "business-dictionary__descriptions--vertical" : undefined}
-        layout={mobile ? "vertical" : "horizontal"}
-        styles={mobile ? undefined : { label: { width: 96 } }}
-      >
-        <Descriptions.Item label="业务模式">
+  const basics = [
+    { key: "业务模式", label: "业务模式", children: <>
           <EntryLine name="自营" descId="business_mode.self" />
           <EntryLine name="分销" descId="business_mode.distribution" />
-        </Descriptions.Item>
-        <Descriptions.Item label="业务类型">
+    </> },
+    { key: "业务类型", label: "业务类型", children: <>
           <EntryLine name="回收" descId="business_type.recovery" />
           <EntryLine name="提号" descId="business_type.pickup" />
           <EntryLine name="代挂" descId="business_type.consignment" />
-        </Descriptions.Item>
-        <Descriptions.Item label="产品"><DictionaryText id="product.description" /></Descriptions.Item>
-        <Descriptions.Item label="产品类型"><DictionaryText id="product.type" /></Descriptions.Item>
-        <Descriptions.Item label="增值服务">
+    </> },
+    { key: "产品", label: "产品", children: <DictionaryText id="product.description" /> },
+    { key: "产品类型", label: "产品类型", children: <DictionaryText id="product.type" /> },
+    { key: "增值服务", label: "增值服务", children: <>
           <EntryLine
             name="分期服务"
             descId="service.installment"
           />
-        </Descriptions.Item>
-        <Descriptions.Item label="业务动作">
+    </> },
+  ];
+  const sections = [
+    { key: "业务动作", label: "业务动作", children: <>
           <Typography.Paragraph type="secondary"><DictionaryText id="action.intro" /></Typography.Paragraph>
           <div className="business-dictionary__action-table">
           <EntryGroup title="账号流转" stacked>
@@ -132,8 +117,8 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
             <ActionLine category="对账与核销" action="业务与资金匹配" descId="accounting.reconciliation" />
           </EntryGroup>
           </div>
-        </Descriptions.Item>
-        <Descriptions.Item label="状态机">
+    </> },
+    { key: "状态机", label: "状态机", children: <>
           <Typography.Paragraph type="secondary"><DictionaryText id="status.intro" /></Typography.Paragraph>
           <div className="business-dictionary__action-table">
           <EntryGroup title="订单流程（内部）">
@@ -217,8 +202,8 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
             </div>
           </EntryGroup>
           </div>
-        </Descriptions.Item>
-        <Descriptions.Item label="返点规则">
+    </> },
+    { key: "返点规则", label: "返点规则", children: <>
           <EntryLine
             name="买号返点"
             descId="rebate.buy"
@@ -227,8 +212,8 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
             name="卖号返点"
             descId="rebate.sell"
           />
-        </Descriptions.Item>
-        <Descriptions.Item label="分润规则">
+    </> },
+    { key: "分润规则", label: "分润规则", children: <>
           <EntryLine
             name="适用时间"
             descId="allocation.applicable"
@@ -241,8 +226,8 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
             name="盈利规则2 / 亏损规则2"
             descId="allocation.rule2"
           />
-        </Descriptions.Item>
-        <Descriptions.Item label="取消模型">
+    </> },
+    { key: "取消模型", label: "取消模型", children: <>
           <EntryLine
             name="取消原则"
             descId="cancel.principle"
@@ -263,15 +248,36 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
             name="全额与部分"
             descId="cancel.partial"
           />
-        </Descriptions.Item>
-        <Descriptions.Item label="入库规则">
+    </> },
+    { key: "入库规则", label: "入库规则", children: <>
           <EntryLine name="首次入库" descId="inventory.first" />
           <EntryLine name="未售出重复账号" descId="inventory.unsold_duplicate" />
           <EntryLine name="已售出账号回流" descId="inventory.returned" />
           <EntryLine name="取消记录" descId="inventory.cancelled" />
-        </Descriptions.Item>
-      </Descriptions>
-      </div></div>
-      </DictionaryTextContext.Provider>
+    </> },
+  ];
+  const chapters = ["基础信息", ...sections.map(section => section.label)];
+  return (
+    <DictionaryTextContext.Provider value={text}>
+      <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>
+      {mobile ? <div className="business-dictionary__descriptions--vertical">
+        <H5Disclosure summary={chapters[0]}>
+          <Descriptions bordered size="small" column={1} layout="vertical" items={basics} />
+        </H5Disclosure>
+        {sections.map(section => <H5Disclosure key={section.key} summary={section.label}>
+          <div className="business-dictionary__chapter">{section.children}</div>
+        </H5Disclosure>)}
+      </div> : <div className="dictionary-layout">
+        <nav aria-label="业务字典目录">{chapters.map((chapter, index) =>
+          <button type="button" key={chapter} onClick={() => {
+            const row = index === 0 ? 0 : index + basics.length - 1;
+            contents.current?.querySelectorAll(".ant-descriptions-row")[row]?.scrollIntoView({ block: "start" });
+          }}><span aria-hidden>{String(index + 1).padStart(2, "0")}</span>{chapter}</button>
+        )}</nav>
+        <div ref={contents}>
+          <Descriptions bordered size="small" column={1} styles={{ label: { width: 96 } }} items={[...basics, ...sections]} />
+        </div>
+      </div>}
+    </DictionaryTextContext.Provider>
   );
 }

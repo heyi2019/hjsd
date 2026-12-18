@@ -51,7 +51,8 @@ export function AiModelSelection({ version }: { version: number }) {
   const write = useAsyncAction();
   const session = useRequestSession("models");
   const editor = useRef<HTMLDivElement>(null);
-  const { triggerId } = useInlineEditorFocus(useH5Viewport(), draft ? "features" : null, loading || write.pending, editor);
+  const mobile = useH5Viewport();
+  const { triggerId } = useInlineEditorFocus(mobile, draft ? "features" : null, loading || write.pending, editor);
   function save() {
     if (!data || !draft || !canSave || write.isPending()) return;
     const token = session.start();
@@ -88,19 +89,23 @@ export function AiModelSelection({ version }: { version: number }) {
           ? options.find(item => item.value.startsWith("deepseek:"))?.label ?? "DeepSeek 未配置"
           : data.default_model;
         const latest = data.values[feature];
-        const currentLabel = latest ? options.find(item => item.value === latest)?.label ?? "原模型不可用" : "跟随默认配置 · " + fallback;
+        const model = latest ? options.find(item => item.value === latest)?.label ?? "原模型不可用" : fallback;
+        const currentLabel = latest ? model : "跟随默认配置 · " + fallback;
         const available = !values[feature] || options.some(item => item.value === values[feature]);
         function choose(value: string) {
           setDraft(current => current && { ...current, [feature]: value === latest ? undefined : { previous: latest, value } });
         }
         return <div key={feature} className="ui-stack ai-feature">
           <strong>{labels[feature]}</strong>
-          <Select id={"ai-model-" + feature} aria-label={labels[feature]} disabled={!draft || loading || write.pending}
+          {mobile && !draft ? <>
+            {!latest && <span className="ai-feature__default">跟随默认</span>}
+            <span className="ai-feature__model">{model}</span>
+          </> : <Select id={"ai-model-" + feature} aria-label={labels[feature]} disabled={!draft || loading || write.pending}
             value={values[feature]}
             options={[{ value: "", label: "跟随默认配置 · " + fallback },
               ...options, ...(available
                 ? [] : [{ value: values[feature], label: "原模型不可用，请重新选择", disabled: true }])]}
-            onChange={choose} />
+            onChange={choose} />}
           {conflicts.includes(feature) && <Alert type="warning" showIcon
             message={available ? "这项配置已被修改，当前使用 " + currentLabel : "所选模型已不可用，请重新选择。"}
             description={<Space wrap>

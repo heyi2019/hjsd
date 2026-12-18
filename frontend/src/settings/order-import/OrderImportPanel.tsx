@@ -2,6 +2,7 @@ import { ListPagination } from "@/shared/ui/ListPagination";
 import { useMemo, useState } from "react";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import type { ColumnsType } from "antd/es/table";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -107,10 +108,21 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           disabled={executing || revertingId !== null} />
   </div>;
   if (templateOnly) return <ListCard className="order-import-panel settings-record-card" title="导入模板">{templateControls}</ListCard>;
+  const currentStep = !file ? 0 : blocked && !result ? 1 : 2;
+  const instructions = <div>订单号和库存编号在预检时自动生成。回收填回收价，提号填提号价，代挂两项留空。已售订单填写售卖时间、售卖操作人和售出金额，代挂另填代挂利润。{mode === "details" && "明细表的主表行号填 2 即对应主表第 2 行。"}</div>;
   return (
     <ListCard className="order-import-panel settings-record-card" headingLevel={2} title={<>订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></>}>
       <div className="ui-stack">
-        <div>订单号和库存编号在预检时自动生成。回收填回收价，提号填提号价，代挂两项留空。已售订单填写售卖时间、售卖操作人和售出金额，代挂另填代挂利润。{mode === "details" && "明细表的主表行号填 2 即对应主表第 2 行。"}</div>
+        {mobile ? <>
+          <ol className="order-import-steps" aria-label="导入进度">
+            {["选择文件", "预检文件", result ? "导入完成" : "确认导入"].map((label, index) =>
+              <li key={index} aria-current={index === currentStep ? "step" : undefined}
+                data-complete={index < currentStep || Boolean(result)}>
+                <span aria-hidden>{index < currentStep || result ? "✓" : index + 1}</span>{label}
+              </li>)}
+          </ol>
+          <H5Disclosure summary="文件填写说明" className="order-import-guide">{instructions}</H5Disclosure>
+        </> : instructions}
         <div className="import-layout">
         <div className="ui-stack import-setup">
         {templateControls}
@@ -121,15 +133,16 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
             options={pools.items.filter(pool => pool.status === "ACTIVE").map(pool => ({ value: pool.id, label: pool.name }))} />
           {Boolean(pools.error) && <Typography.Link onClick={() => void pools.reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link>}
         </div>
-        <Space wrap>
+        <Space wrap className="order-import-actions">
           <PermissionButton permission="order.import" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
           <label>
             <span className="order-import-file ui-file-picker">
               <span className="order-import-file__button" aria-hidden="true">选择文件</span>
-              <span className="order-import-file__name" aria-hidden="true">{file?.name ?? "尚未选择"}</span>
+              {!mobile && <span className="order-import-file__name" aria-hidden="true">{file?.name ?? "尚未选择"}</span>}
               <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} />
             </span>
           </label>
+          {mobile && file && <span className="order-import-file__name">{file.name}</span>}
           <PermissionButton permission="order.import" onClick={check} loading={previewing} disabled={!file || pools.loading || executing || revertingId !== null}>预检文件</PermissionButton>
           <PermissionButton permission="order.import" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
         </Space>

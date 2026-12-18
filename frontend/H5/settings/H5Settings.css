@@ -21,6 +21,9 @@
     border-radius: var(--radius-lg);
     box-shadow: var(--h5-panel-shadow);
   }
+}
+
+.h5-settings .h5-page-menu {
   & .h5-page-menu__link {
     position: relative;
     min-height: var(--sz-52);
@@ -31,7 +34,7 @@
     border-radius: 0;
     &:first-child { border-start-start-radius: var(--radius-lg); border-start-end-radius: var(--radius-lg); }
     &:last-child { border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); }
-    & + &::before {
+    & + .h5-page-menu__link::before {
       content: "";
       position: absolute;
       inset: 0 var(--space-4) auto calc(var(--space-4) + var(--sz-28) + var(--space-3));
@@ -77,6 +80,18 @@
 
 /* 字典已有外卡和逐节标题，业务动作下的各组沿正文边线展开。 */
 .h5-settings .business-dictionary__descriptions--vertical {
+  & > details + details { border-top: var(--border-w) solid var(--h5-line); }
+  & > details > .h5-detail-trigger {
+    min-height: var(--sz-48);
+    color: var(--color-text-primary);
+    font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
+  }
+  & > details[open] > .h5-detail-trigger { color: var(--color-primary-text); }
+  & .business-dictionary__chapter {
+    line-height: 1.65;
+    padding-bottom: var(--space-3);
+    overflow-wrap: anywhere;
+  }
   & :is(.ant-descriptions-view, .business-dictionary__action-table) {
     border: 0;
     border-radius: 0;
@@ -131,7 +146,42 @@
   border-radius: 0;
   background: transparent;
 }
-.h5-settings .ai-feature-grid .ai-feature { gap: var(--space-1); }
+.h5-settings .ai-feature-grid {
+  gap: var(--space-3);
+  & .ai-feature { gap: var(--space-1); min-width: 0; }
+  & > small { color: var(--color-text-secondary); font: var(--font-caption); }
+  &[data-editing="false"] .ai-feature {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-bottom: var(--space-3);
+    border-bottom: var(--border-w) solid var(--h5-line);
+  }
+  & .ai-feature__default {
+    color: var(--color-primary-text);
+    background: var(--h5-accent-soft);
+    font: var(--font-caption-2);
+    padding: var(--space-half) var(--space-1-half);
+    border-radius: var(--radius-2xs);
+  }
+  & .ai-feature__model {
+    grid-column: 1 / -1;
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+  & .ai-feature .ant-select-single {
+    &, & .ant-select-selector {
+      height: auto !important;
+      min-height: var(--ui-control-height);
+    }
+    & .ant-select-selection-item {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.5;
+      padding-block: var(--space-1-half);
+    }
+  }
+}
 .h5-settings .ai-model-row {
   grid-template-columns: minmax(0, 1fr) fit-content(40%) auto;
   gap: var(--space-1);
@@ -290,6 +340,59 @@
   gap: var(--space-1);
 }
 
+.h5-settings .order-import-steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+  & li { display: flex; align-items: center; gap: var(--space-1); }
+  & li + li { flex: 1; }
+  & li + li::before {
+    content: "";
+    flex: 1;
+    border-top: var(--border-w) solid var(--h5-line);
+  }
+  & span {
+    display: grid;
+    place-items: center;
+    width: var(--sz-24);
+    height: var(--sz-24);
+    border-radius: 50%;
+    background: var(--h5-mist);
+  }
+  & [aria-current] { color: var(--color-primary-text); font-weight: 600; }
+  & [aria-current] span { color: var(--on-accent); background: var(--color-primary); }
+  & [data-complete="true"] span { color: var(--color-success); background: color-mix(in srgb, currentColor 10%, transparent); }
+}
+.h5-settings .order-import-guide {
+  padding-inline: var(--space-2);
+  background: var(--h5-mist);
+  border-radius: var(--radius-sm);
+  & > div {
+    padding: 0 var(--space-1) var(--space-2);
+    color: var(--color-text-secondary);
+    font: var(--font-caption);
+  }
+}
+.h5-settings .order-import-panel {
+  & .import-setup, & .import-setup .ui-stack { gap: var(--space-2); }
+  & .order-import-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    & > .ant-space-item { min-width: 0; }
+    & .ant-btn { width: 100%; }
+    & .order-import-file { display: grid; }
+    & .ant-space-item:has(.order-import-file__name) { grid-column: 1 / -1; }
+    & .order-import-file__name { display: block; text-align: center; font: var(--font-caption); }
+  }
+}
+
 :root[data-h5-period][data-dark-surface="black"] .settings-compact-dialog {
   & .ant-modal-header { background: var(--tech-panel-light), var(--tech-panel); }
   & .ant-modal-close:not(:disabled) { color: var(--tech-cyan); }
@@ -399,7 +502,6 @@
   color: var(--color-primary-text);
   font-variant-numeric: tabular-nums;
 }
-
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .h5-record__toggle {
   position: absolute;
@@ -525,8 +627,13 @@
   flex-wrap: wrap;
 }
 .h5-settings .order-form-fields-panel .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="options"] { grid-column: 1 / -1; }
-h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="entity_type"] {
+.h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="entity_type"] {
   grid-column: 1 / -1;
+}
+.h5-settings .audit-records .h5-record__summary {
+  & [data-field-key="occurred_at"] dd { font-variant-numeric: tabular-nums; }
+  & [data-field-key="entity_id"] dd { overflow-wrap: anywhere; }
+  & :is([data-field-key="entity_id"], [data-field-key="actor"]) dt { flex-shrink: 0; }
 }
 .h5-settings .order-import-panel .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="result"] { grid-column: 1 / -1; }
 .h5-settings .game-settings-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="channel_regions"] { grid-column: 1 / -1; }
@@ -540,6 +647,10 @@ h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [
 }
 .h5-settings .version-history {
   & .version-history__version { padding: 0; }
+  & .version-history__record-title {
+    gap: var(--space-1) var(--space-2);
+    & time { font: var(--font-caption); font-variant-numeric: tabular-nums; }
+  }
   & .version-history__version + .version-history__version {
     padding-inline-start: var(--space-3);
     border-inline-start: var(--border-w) solid var(--h5-line);
@@ -561,7 +672,25 @@ h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [
 .h5-settings .theme-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
+  gap: var(--space-2);
+  --preview-gap: var(--space-2);
+  --preview-height: 68px;
+  --preview-shadow: inset 0 0 0 var(--border-w) var(--h5-line);
+
+  & .ant-radio-wrapper {
+    position: relative;
+    padding: var(--space-2);
+    & > .ant-radio {
+      position: absolute;
+      inset-inline-start: var(--space-3);
+      bottom: var(--space-3);
+    }
+    & > span:last-child {
+      width: 100%;
+      text-align: center;
+      padding-inline: 0;
+    }
+  }
 }
 /* 透明度滑条首末两项刻度各占半个标签宽度。 */
 .h5-settings .ant-card-body .ant-slider:has(.ant-slider-mark) {

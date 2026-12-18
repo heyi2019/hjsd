@@ -250,7 +250,9 @@ export function AuditPanel() {
   const entityTypeOptions = Array.from(new Set([...ENTITY_TYPE_VALUES, ...observedEntityTypes]))
     .filter(isSelectableAuditEntityType)
     .map((value) => ({ value, label: entityTypeLabel(value) }));
-  const { arrange: arrangeColumns } = useListViewColumns("AUDIT_LOG");
+  const { arrange: arrangeColumns, isVisible } = useListViewColumns("AUDIT_LOG");
+  // 未展示时间时，用仍可见的对象区分同一操作人的连续记录。
+  const summaryKey = isVisible("occurred_at") ? "occurred_at" : isVisible("entity_id") ? "entity_id" : "entity_type";
   const columns: ColumnsType<AuditLogRow> = [
     { title: "时间", dataIndex: "occurred_at",
       shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
@@ -376,7 +378,7 @@ export function AuditPanel() {
             options={actorOptions.map(({ username, display_name }) => ({ value: username, label: auditActorOption(username, display_name) }))} />
           {mobile && dateFilter}
         </>}>
-        <DataTable<AuditLogRow> loadFailed={Boolean(error)} className="settings-summary-records audit-records" h5Summary={["action", "occurred_at", "actor"]} scroll={{ x: 1100 }}
+        <DataTable<AuditLogRow> loadFailed={Boolean(error)} className="settings-summary-records audit-records" h5Summary={["action", summaryKey, "actor"]} scroll={{ x: 1100 }}
           columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <FilteredListEmpty
             subject="审计记录" clearLabel="清空审计筛选条件" onClear={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setEntityKeyword(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }} /> : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>

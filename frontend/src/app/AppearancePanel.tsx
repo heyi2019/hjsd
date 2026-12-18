@@ -27,7 +27,7 @@ export function AppearancePanel() {
           <Radio.Group className="theme-options" value={mode} onChange={(event) => setMode(event.target.value)}>
             {themeOptions.map(({ value, label }) => (
               <Radio key={value} value={value}>
-                {!mobile && <span aria-hidden className={`theme-preview theme-preview--${value}`} />}{label}
+                <span aria-hidden className={`theme-preview theme-preview--${value}`} />{label}
               </Radio>
             ))}
           </Radio.Group>

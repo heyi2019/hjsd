@@ -17,6 +17,17 @@ async function expectToolbarAction(button: Locator, desktop = false) {
   )).toBe(true);
 }
 
+async function expectAdminActions(row: Locator) {
+  const buttons = row.locator(".h5-record__actions").getByRole("button");
+  await expect(buttons).toHaveCount(3);
+  await expect.poll(() => row.evaluate(el => {
+    const summary = el.querySelector(".h5-record__summary")!.getBoundingClientRect();
+    const rects = Array.from(el.querySelectorAll(".h5-record__actions button"), button => button.getBoundingClientRect());
+    return rects.every((r, i) => r.height === 24 && r.top >= summary.bottom && r.top === rects[0].top
+      && Math.abs(r.width - rects[0].width) < 1 && (!i || r.left >= rects[i - 1].right) && r.right <= innerWidth);
+  })).toBe(true);
+}
+
 async function expectH5Filter(button: Locator) {
   await expect(button).toHaveCSS("height", "36px");
   await expect(button).toHaveCSS("border-top-width", "0px");
@@ -347,6 +358,8 @@ test.describe("UI visual baseline", () => {
         };
         await openAppearance();
         const settings = page.getByRole("radiogroup", { name: "界面主题" });
+        await expect(settings.locator(".theme-preview")).toHaveCount(4);
+        await expect(settings.locator(".theme-preview").last()).toBeVisible();
         const black = settings.getByRole("radio", { name: "科技黑", exact: true });
         await black.click();
         await expect(black).toBeChecked();
@@ -994,6 +1007,22 @@ test.describe("UI visual baseline", () => {
       }
     });
 
+    test("手机审计隐藏时间后按对象编号区分记录并尊重列显隐", async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.route("**/api/audit-logs?*", route => route.fulfill({ json: { total: 1, items: [{
+        id: 1, action: "ORDER_DELETE", entity_type: "order", entity_id: "HS0039",
+        actor: "demo", actor_display_name: "经办人", occurred_at: "2026-12-16T09:30:00",
+      }] } }));
+      await page.route("**/api/list-columns", route => route.fulfill({ json: [{
+        code: "AUDIT_LOG", columns: [{ key: "occurred_at", is_visible: false }],
+      }] }));
+      await page.goto("/#/settings/audit");
+      const row = page.getByRole("row").filter({ hasText: "删除订单" });
+      await expect(row).toContainText("HS0039");
+      await row.getByRole("button", { name: "更多字段" }).click();
+      await expect(row).not.toContainText("2026-12-16");
+    });
+
     test("科技黑下两端的审计筛选和记录详情", async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
@@ -1122,6 +1151,11 @@ test.describe("UI visual baseline", () => {
           await create.click();
           await panel.getByRole("region", { name: "新增角色" }).getByRole("button", { name: /^取\s*消$/ }).click();
           await expectCreateTriggerRestored(panel);
+          const admin = panel.getByRole("row").filter({ hasText: "系统管理员" });
+          await expect(admin.locator(".h5-record__actions button")).toHaveCount(0);
+          await admin.getByRole("button", { name: "更多字段" }).click();
+          await expect(admin.locator('[data-field-key="users"] dd')).toHaveText("1");
+          await admin.getByRole("button", { name: "收起字段" }).click();
         }
         const active = panel.getByRole("row").filter({ hasText: "财务复核员" });
         const inactive = panel.getByRole("row").filter({ hasText: "旧业务角色" });
@@ -1131,7 +1165,11 @@ test.describe("UI visual baseline", () => {
         await expect(active.getByText("启用", { exact: true })).toBeVisible();
         await expect(inactive.getByText("停用", { exact: true })).toBeVisible();
         if (mobile) {
+          await expectAdminActions(active);
           await active.getByRole("button", { name: "更多字段" }).click();
+          await active.getByRole("button", { name: /^停\s*用$/ }).click();
+          await expect(page.getByText("停用角色", { exact: true })).toBeVisible();
+          await page.locator(".ant-popconfirm").getByRole("button", { name: /^取\s*消$/ }).click();
           const details = active.locator(".h5-record > .h5-record__fields:not(:first-child)");
           await expect(details).toHaveCSS("background-image", /radial-gradient\(/);
           await expect(details.locator('[data-field-key="users"] dd')).toHaveText("2");
@@ -1247,7 +1285,10 @@ test.describe("UI visual baseline", () => {
           await panel.getByRole("button", { name: "新增", exact: true }).click();
           await panel.getByRole("region", { name: "新增用户" }).getByRole("button", { name: /^取\s*消$/ }).click();
           await expectCreateTriggerRestored(panel);
+          const reset = person.getByRole("button", { name: "重置密码" });
+          await expectAdminActions(person);
           const details = await expandDetails(person);
+          await expect(reset).toBeEnabled();
           await expect(details.locator('[data-field-key="team_ids"] dd')).toHaveText("运营团队");
         } else {
           await expect(panel.locator(".ant-table-thead th").first()).toHaveCSS("background-color", /color\(srgb/);
@@ -1358,6 +1399,8 @@ test.describe("UI visual baseline", () => {
         await expect(page.locator("html")).toHaveAttribute("data-dark-surface", "black");
         await expect(caption).toHaveCSS("background-image", /radial-gradient\(/);
         await expect(pickerButton).toHaveCSS("background-image", /linear-gradient\(/);
+        const current = panel.locator('[aria-current="step"]');
+        if (mobile) await expect(current).toContainText("选择文件");
         const history = panel.getByRole("row").filter({ hasText: "样例导入.csv" });
         if (mobile) {
           await history.getByRole("button", { name: "更多字段" }).click();
@@ -1374,6 +1417,7 @@ test.describe("UI visual baseline", () => {
           name: "待补价订单.csv", mimeType: "text/csv", buffer: Buffer.from("业务类型,回收价\n回收,"),
         });
         await expect(panel.getByText("待补价订单.csv", { exact: true })).toBeVisible();
+        if (mobile) await expect(current).toContainText("预检文件");
         await panel.getByRole("button", { name: "预检文件", exact: true }).click();
         await expect(panel.getByText("请填写回收价", { exact: true })).toBeVisible();
         const execute = panel.getByRole("button", { name: "确认导入", exact: true });
@@ -1391,6 +1435,7 @@ test.describe("UI visual baseline", () => {
         await expect(editor).toBeHidden();
         await expect(panel.getByText("预检完成，确认后执行导入", { exact: true })).toBeVisible();
         await expect(execute).toBeEnabled();
+        if (mobile) await expect(current).toContainText("确认导入");
         await expect(execute).toHaveCSS("color", "rgb(89, 229, 255)");
         await page.screenshot({ path: testInfo.outputPath(`tech-black-import-panel-${width}.png`), animations: "disabled" });
 
@@ -1494,7 +1539,7 @@ test.describe("UI visual baseline", () => {
         "/api/ai-configuration": { provider: "deepseek", model: "deepseek-flash", has_api_key: true },
         "/api/artwork-settings/model-selection": {
           revision: "visual-read", default_model: "测试视觉模型",
-          choices: [{ value: "deepseek:deepseek-flash", label: "DeepSeek Flash", features: ["acquisition", "finder"] }],
+          choices: [{ value: "deepseek:deepseek-flash", label: "DeepSeek Flash · 长名称模型版本 2026-12-18", features: ["acquisition", "finder"] }],
           values: { acquisition: "", artwork: "", description: "", finder: "" },
         },
         "/api/artwork-settings/configuration": { models: [], providers: {}, default_id: null },
@@ -1524,6 +1569,10 @@ test.describe("UI visual baseline", () => {
         await test.step(`${width}px 业务字典`, async () => {
           await openSetting("business-dictionary", "业务字典");
           const dictionary = page.locator(".business-dictionary");
+          if (mobile) {
+            await expect(dictionary.getByText("浏览器验收保留原说明", { exact: true })).toBeHidden();
+            await dictionary.getByText("基础信息", { exact: true }).click();
+          }
           await expect(dictionary.getByText("浏览器验收保留原说明", { exact: true })).toBeVisible();
           await expect(dictionary.locator(".ant-descriptions-item-label").first()).toHaveCSS("background-image", /linear-gradient\(/);
           const edit = dictionary.getByRole("button", { name: /^编\s*辑$/ });
@@ -1545,12 +1594,20 @@ test.describe("UI visual baseline", () => {
           await openSetting("ai-configuration", "AI 配置");
           const ai = page.locator(".ai-settings-tabs");
           const acquisition = ai.getByRole("combobox", { name: "AI获客分析", exact: true });
-          await expect(acquisition).toBeDisabled();
+          if (mobile) {
+            await expect(acquisition).toHaveCount(0);
+            await expect(ai.locator(".ai-feature").first()).toContainText("DeepSeek Flash");
+          } else await expect(acquisition).toBeDisabled();
           await expect(ai.locator(".ai-feature").first()).toHaveCSS("background-image", /radial-gradient\(/);
           await ai.getByRole("button", { name: "编辑功能模型", exact: true }).click();
           await expect(acquisition).toBeEnabled();
+          if (mobile) {
+            const model = ai.locator(".ai-feature").first().locator(".ant-select");
+            await expect.poll(() => model.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+          }
           await ai.getByRole("button", { name: /^取\s*消$/ }).click();
-          await expect(acquisition).toBeDisabled();
+          if (mobile) await expect(acquisition).toHaveCount(0);
+          else await expect(acquisition).toBeDisabled();
           await ai.getByRole("tab", { name: "AI 找号", exact: true }).click();
           await expect(ai.getByRole("textbox", { name: /选号网址/ })).toHaveValue("https://example.com/");
           const capture = ai.getByRole("tab", { name: "AI 获客", exact: true });

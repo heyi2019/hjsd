@@ -222,7 +222,17 @@
   height: 36px;
 }
 
+/* 人员和角色的多项操作在摘要下等宽平铺，权限过滤后的单个操作留在右侧。 */
+:root[data-h5-period] .ui-admin-table .h5-record__actions .ant-space:has(> :nth-child(2 of .ant-space-item:not(:empty, [hidden]))) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-1) !important;
+  & .ant-space-item > span > .ant-btn { width: 100%; }
+}
+
 /* 只有右侧操作栏需要移到摘要下方，展开字段继续占完整一行。 */
+.ui-admin-table .h5-record--secondary-actions:has(> .h5-record__controls .h5-record__actions .ant-space > :nth-child(2 of .ant-space-item:not(:empty, [hidden]))),
 .h5-record--secondary-actions:has(> .h5-record__controls .h5-record__actions .ant-space > :nth-child(4 of .ant-space-item:not(:empty, [hidden]))) {
   & > .h5-record__controls {
     display: contents;

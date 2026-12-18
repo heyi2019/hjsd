@@ -126,23 +126,39 @@ export function RolesPanel() {
     setOpen(false);
     await reload();
   });
+  const disabled = action.pending || loading || Boolean(error);
+  const managementActions = (role: ManagedRole) => [
+    role.code !== "ADMIN" && <ConfirmButton key="status" permission="role.manage" size="small" disabled={disabled}
+      danger={mobile && role.is_active !== false}
+      title={role.is_active === false ? "启用角色" : "停用角色"}
+      description={role.is_active === false ? "启用后该角色可重新分配和使用。" : "停用后使用该角色的用户将无法继续使用，且不能再分配该角色。"}
+      onConfirm={async () => { await action.run(async () => { await rolesApi.setStatus(role.code, role.is_active === false, role.revision); await reload(); }); }}>
+      {role.is_active === false ? "启用" : "停用"}
+    </ConfirmButton>,
+    <span key="delete" title={role.code === "ADMIN" ? "系统管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}>
+      <ConfirmButton permission="role.manage" size="small" disabled={disabled || role.code === "ADMIN" || (role.user_count ?? 0) > 0}
+        danger title="删除角色" description="删除后不可恢复；仍有用户使用的角色不能删除。"
+        onConfirm={async () => { await action.run(async () => { await rolesApi.remove(role.code, role.revision); await reload(); }); }}>删除</ConfirmButton>
+    </span>,
+  ];
   return <ListCard className={`roles-panel settings-record-card${open ? " roles-split" : ""}`}
     headingLevel={3} title={<>已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></>}
-    extra={!open && <ListActionButton permission="role.manage" disabled={action.pending || loading || Boolean(error)}
+    extra={!open && <ListActionButton permission="role.manage" disabled={disabled}
       id={createId} onClick={() => begin()}>新增</ListActionButton>}
     loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
-    <DataTable<ManagedRole> loadFailed={Boolean(error)} className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]} columns={[
+    <DataTable<ManagedRole> loadFailed={Boolean(error)} className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]}
+      columns={[
       { title: "名称", key: "name", render: (_: unknown, role: ManagedRole) => roleName(role) },
       { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => <span className="roles-permission-count">{role.permissions.length} 项</span> },
       { title: "使用人数", key: "users", render: (_: unknown, role: ManagedRole) => role.user_count ?? 0 },
       { title: "状态", key: "status", render: (_: unknown, role: ManagedRole) => <StatusTag status={role.is_active === false ? "DISABLED" : "ACTIVE"} label={role.is_active === false ? "停用" : "启用"} /> },
       { title: "操作", key: "actions", width: mobile ? undefined : actionColumnWidth(data ?? [], role => role.code === "ADMIN" ? [44] : [44, 44, 44]),
-        render: (_: unknown, role: ManagedRole) => <Space size={4} wrap>
-        {role.code !== "ADMIN" && <PermissionButton permission="role.manage" size="small" disabled={action.pending || loading || Boolean(error)} id={triggerId(`edit-${role.code}`)} onClick={() => begin(role)}>编辑</PermissionButton>}
-        {role.code !== "ADMIN" && <ConfirmButton permission="role.manage" size="small" disabled={action.pending || loading || Boolean(error)} title={role.is_active === false ? "启用角色" : "停用角色"} description={role.is_active === false ? "启用后该角色可重新分配和使用。" : "停用后使用该角色的用户将无法继续使用，且不能再分配该角色。"} onConfirm={async () => { await action.run(async () => { await rolesApi.setStatus(role.code, role.is_active === false, role.revision); await reload(); }); }}>{role.is_active === false ? "启用" : "停用"}</ConfirmButton>}
-        <span title={role.code === "ADMIN" ? "系统管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}><ConfirmButton permission="role.manage" size="small" disabled={action.pending || loading || Boolean(error) || role.code === "ADMIN" || (role.user_count ?? 0) > 0} danger title="删除角色" description="删除后不可恢复；仍有用户使用的角色不能删除。" onConfirm={async () => { await action.run(async () => { await rolesApi.remove(role.code, role.revision); await reload(); }); }}>删除</ConfirmButton></span>
-      </Space> },
+        render: (_: unknown, role: ManagedRole) => mobile && (role.code === "ADMIN" || !can("role.manage")) ? null : <Space size={4} wrap>
+          {role.code !== "ADMIN" && <PermissionButton permission="role.manage" size="small" disabled={disabled}
+            id={triggerId(`edit-${role.code}`)} onClick={() => begin(role)}>编辑</PermissionButton>}
+          {managementActions(role)}
+        </Space> },
     ]} />
     {!open && <ErrorBanner error={action.error} />}
     {open && <section role="region" aria-label={editing ? "编辑角色" : "新增角色"}>

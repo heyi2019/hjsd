@@ -515,6 +515,33 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("actions", "操作", default_fixed="right"),
         ),
     ),
+    ListScope(
+        code="WEIBO_PRODUCTS",
+        label="微博铺货·商品管理",
+        desktop_only=True,
+        columns=(
+            ListColumn("code", "我方编码"),
+            ListColumn("shelfStatus", "货源状态"),
+            ListColumn("priceAlert", "价格变动"),
+            ListColumn("latestPrice", "最新价格"),
+            ListColumn("priceUpdatedAt", "价格更新时间"),
+            ListColumn("cost", "折后提货价"),
+            ListColumn("original", "原价"),
+            ListColumn("display", "展示价"),
+            ListColumn("privatePrice", "挂售价"),
+            ListColumn("price", "微博售价"),
+            ListColumn("camp", "营地"),
+            ListColumn("system", "系统"),
+            ListColumn("peerCode", "同行原编码"),
+            ListColumn("peer", "同行名称"),
+            ListColumn("crab", "螃蟹编码"),
+            ListColumn("platform", "发布平台"),
+            ListColumn("game", "游戏"),
+            ListColumn("listedAt", "上架时间"),
+            ListColumn("capturedAt", "采集时间"),
+            ListColumn("actions", "操作", default_fixed="right"),
+        ),
+    ),
 )
 
 SCOPE_MAP: dict[str, ListScope] = {scope.code: scope for scope in LIST_SCOPES}

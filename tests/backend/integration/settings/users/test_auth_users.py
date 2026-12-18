@@ -1042,6 +1042,8 @@ def test_all_permissions_round_trip_without_implicit_grants(client: TestClient):
     from app.core.security import ALL_PERMISSIONS
     admin = {"X-Dev-User": "admin"}
     viewer = {"X-Dev-User": "viewer"}
+    roles = client.get("/api/roles", headers=admin).json()
+    assert {role["code"] for role in roles if "weibo.use" in role["permissions"]} == {"ADMIN"}
     dependencies = {"order.export": "order.read", "inventory.export": "inventory.read",
                     "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read"}
     for code in sorted(ALL_PERMISSIONS):

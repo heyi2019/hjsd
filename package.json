@@ -6,6 +6,8 @@
     "frontend"
   ],
   "scripts": {
+    "weibo:runner": "node scripts/ops/weibo_publisher/runner.mjs",
+    "weibo:verify": "node scripts/ops/weibo_publisher/verify-shim.mjs && node scripts/ops/weibo_publisher/verify-adapter.mjs && node scripts/ops/weibo_publisher/verify-sync.mjs",
     "postinstall": "patch-package --error-on-fail"
   },
   "devDependencies": {

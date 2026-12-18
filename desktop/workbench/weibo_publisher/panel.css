@@ -1,0 +1,85 @@
+:root{color-scheme:light dark;--paper:light-dark(#f2f2f7,#111318);--surface:light-dark(white,#20232b);--ink:light-dark(#1c1c1e,#fafafa);--muted:light-dark(#565e70,#c2c9d7);--line:light-dark(#dde2ec,#454c59);--brand:light-dark(#0a63d8,#86baff);--fill:light-dark(#edf5ff,#193352)}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0}
+header,section{background:var(--surface);border-bottom:1px solid var(--line)}
+header .bar,main{max-width:1120px;margin:auto;padding:16px 20px}
+.bar,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar>:last-child{margin-left:auto}
+h1,h2,p,fieldset{margin:0;padding:0;border:0}
+h1{font-size:20px} h2{font-size:16px}
+main{display:grid;grid-template-columns:1.15fr 1fr;align-items:start;gap:16px}
+section{border:1px solid var(--line);padding:20px;border-radius:16px;box-shadow:0 3px 12px #10152d05}
+section,fieldset,label{min-width:0}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:10px}
+label,fieldset .bar,textarea,details,p,.actions,#add{display:block;margin-top:14px}
+.actions,fieldset .bar{display:flex}
+#notice{grid-column:1/-1;border-radius:10px;background:var(--fill);padding:12px 16px;overflow-wrap:anywhere}
+input,textarea,button{border:1px solid var(--line);background:var(--surface);color:inherit;border-radius:9px;font:inherit;min-height:36px;padding:6px 10px}
+input,textarea{width:100%;margin-top:5px;display:block;resize:vertical}
+[hidden]{display:none}
+button,summary,a{cursor:pointer;color:var(--brand)}
+button:disabled{opacity:.52;cursor:default}
+button.primary{background:#0a63d8;color:white;border-color:transparent}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+small,span,p{color:var(--muted);font-size:13px}
+#images{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px;margin:10px 0}
+#images button{padding:2px;opacity:.45;overflow:hidden}
+#images button[aria-pressed=true]{opacity:1;border:2px solid var(--brand)}
+img{width:100%;display:block;aspect-ratio:1.5;object-fit:contain}
+article,#jobs>p{border-top:1px solid var(--line);margin-top:18px;padding-top:14px;overflow-wrap:anywhere}
+article strong{color:var(--brand)}
+[data-status=unknown] strong,[data-status=paused] strong,[data-status=duplicate] strong{color:light-dark(#985109,#ffbb68)}
+pre{white-space:pre-wrap;font:inherit}
+article img{width:84px}
+@media(max-width:820px){main{grid-template-columns:1fr;padding:12px}section{padding:14px}}
+.sync{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+.sync input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--brand)}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+@media(max-width:520px){.fields{grid-template-columns:1fr}}
+.merchant{grid-column:1/-1}
+.collection-options{min-width:0}
+#collectionSettings{border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#collectionSettings summary{font-weight:600}
+.collection-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;align-items:end;margin-top:10px}
+.collection-grid label{margin:0}
+.collection-grid .wide{grid-column:span 2}
+.collection-grid input:not([type=checkbox]),.collection-grid select{display:block;background:var(--surface);font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;min-width:0;width:100%;height:36px;margin-top:5px;padding:0 9px}
+#collectionTools .actions,#collectionStatus:not([hidden]){display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
+#collectionTools .actions small,#collectionState{flex:1 1 210px}
+#collectionState{color:var(--brand)}
+#collectionReport:not(:empty),#autoHelp:not([hidden]){display:block;margin-top:8px;overflow-wrap:anywhere}
+@media(max-width:760px){.collection-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:390px){.collection-grid{grid-template-columns:1fr}.collection-grid .wide{grid-column:1}}
+#loginTools .actions{align-items:flex-end}
+#loginTools .actions label{flex:1 1 150px;margin:0}
+#collected{max-height:310px;overflow:auto}
+#collected article{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 0 0;margin-top:12px}
+#collected article>div{flex:1 1 440px;font-size:13px}
+#viewer{border:0;padding:0;max-width:94vw;max-height:90vh;background:var(--surface);color:var(--ink);border-radius:12px}
+#viewer>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px 6px 14px;position:sticky;top:0;background:var(--surface)}
+#viewerTitle{overflow-wrap:anywhere}
+#viewer button{flex:none}
+#viewer img{width:auto;max-width:100%;aspect-ratio:auto}
+#viewer::backdrop{background:#0009}
+
+#merchantTools{margin:0}
+#usage{display:block;color:var(--brand);margin:14px 0 3px}
+#targetTools textarea{margin-top:6px}
+#merchantTools+button{color:light-dark(#a4380d,#ffbb68)}
+#jobs details button[aria-haspopup=dialog]{padding:3px;cursor:zoom-in}
+#jobs details button[aria-haspopup=dialog]:hover{border-color:var(--brand)}
+#scheduleTools{align-items:flex-end;margin:10px 0}
+#scheduleTools label{flex:1 1 230px;margin:0}
+#scheduleBar{margin-top:12px;border-radius:10px;padding:12px;background:var(--fill);overflow-wrap:anywhere}
+#scheduleBar:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#scheduleStatus{flex:1 1 220px;min-width:0}
+#scheduleStatus strong,#scheduleStatus small{display:block}
+#scheduleStatus strong{font-weight:600}
+#scheduleStatus small{margin-top:4px}
+.confirmation{width:420px;max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink)}
+.confirmation[open]{display:flex;flex-direction:column;gap:14px}
+.confirmation::backdrop{background:#0009}
+.confirmation h2{font-size:18px}
+#confirmation-message{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto}
+.confirmation .actions{margin:0;justify-content:flex-end}
+.confirmation .danger{background:#b32922}

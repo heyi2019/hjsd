@@ -1,9 +1,10 @@
+/// <reference types="vitest/jsdom" />
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
-import { useSession } from "@/shared/state/session";
+import { ROLE_PERMISSIONS, useSession } from "@/shared/state/session";
 import * as sessionApi from "@/shared/api/client";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
@@ -44,6 +45,56 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
+  it("本机电脑仅获微博铺货权限可进入工具，并能在个人布局中隐藏和恢复", async ({ onTestFinished }) => {
+    const url = location.href;
+    const prior = ROLE_PERMISSIONS.viewer;
+    const key = "workbench.layout.v1.desktop.viewer";
+    onTestFinished(() => {
+      ROLE_PERMISSIONS.viewer = prior;
+      localStorage.removeItem(key);
+      jsdom.reconfigure({ url });
+    });
+    jsdom.reconfigure({ url: "http://localhost:5188/" });
+    ROLE_PERMISSIONS.viewer = ["weibo.use"];
+    const navigate = vi.fn();
+    const mount = () => renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user: "viewer" });
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const first = mount();
+    click("微博铺货");
+    expect(navigate).toHaveBeenCalledWith("/workbench/weibo");
+    click("自定义工作台");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "微博铺货" }));
+    click("保存布局");
+    first.unmount();
+    mount();
+    expect(screen.queryByRole("button", { name: "微博铺货" })).toBeNull();
+    click("自定义工作台");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "微博铺货" }));
+    click("保存布局");
+    expect(screen.getByRole("button", { name: "微博铺货" })).toBeVisible();
+  });
+
+  it.each([
+    { scope: "本机管理员", user: "admin", mobile: false, origin: "http://127.0.0.1:5188", visible: true },
+    { scope: "无权限账号", user: "operator", mobile: false, origin: "http://127.0.0.1:5188", visible: false },
+    { scope: "手机", user: "admin", mobile: true, origin: "http://127.0.0.1:5188", visible: false },
+    { scope: "线上站点", user: "admin", mobile: false, origin: "https://yxjyzh.com", visible: true },
+    { scope: "其他本机端口", user: "admin", mobile: false, origin: "http://localhost:5199", visible: true },
+  ])("$scope 的微博铺货入口与工作台设置遵守相同的权限和端别限制", async ({ user, mobile, origin, visible }) => {
+    const url = location.href;
+    onTestFinished(() => jsdom.reconfigure({ url }));
+    jsdom.reconfigure({ url: origin + "/" });
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<WorkbenchPage />, { user });
+    expect(screen.queryAllByRole("button", { name: "微博铺货" })).toHaveLength(visible ? 1 : 0);
+    fireEvent.click(screen.getByRole("button", { name: "自定义工作台" }));
+    expect(await screen.findByRole("checkbox", { name: "AI 找号" })).toBeChecked();
+    expect(screen.queryAllByRole("checkbox", { name: "微博铺货" })).toHaveLength(visible ? 1 : 0);
+  });
+
   it("手机可按个人偏好启用工作室和押金快捷登记，保留原隐藏项并支持恢复默认", async ({ onTestFinished }) => {
     const key = "workbench.layout.v1.mobile.admin";
     localStorage.setItem(key, JSON.stringify({ hidden: ["TH"], metrics: [] }));

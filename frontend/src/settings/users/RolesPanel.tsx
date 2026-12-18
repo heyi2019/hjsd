@@ -27,7 +27,7 @@ const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
     "reconciliation.create", "reconciliation.resolve", "reconciliation.calibrate", "reconciliation.correct",
     "payroll.read", "payroll.read.all", "payroll.manage", "payroll.confirm", "payroll.pay",
   ] },
-  { name: "工作台", codes: ["notification.read", "notification.profit", "ai-finder.use"] },
+  { name: "工作台", codes: ["notification.read", "notification.profit", "ai-finder.use", "weibo.use"] },
   { name: "个人与版本", codes: ["account.self", "release.read"] },
   { name: "经营中心", codes: ["report.read", "report.export"] },
   { name: "设置", codes: ["user.manage", "user.status", "role.manage", "team.create", "team.status", "policy.read", "policy.start-date", "schedule.manage", "dictionary.update", "list-column.create", "list-column.source", "order.import", "order.import.edit", "order.import.revert", "user.update", "user.reset-password", "policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },

@@ -275,9 +275,18 @@ def clean_doc(doc: str | None) -> str:
     return d
 
 
+WEIBO_EXTENSION_TESTS = {
+    "tests/e2e/workbench/weibo-erp.spec.ts",
+    "tests/e2e/workbench/weibo-publisher.spec.ts",
+    "tests/e2e/workbench/merchant-collection.spec.ts",
+}
+
+
 def extract_method(test_type: str, relpath: str, body: str, func_id: str) -> str:
     if test_type == "UT":
         isolate = "无 DB/纯函数"
+    elif relpath in WEIBO_EXTENSION_TESTS:
+        isolate = "临时 Chromium 用户目录加载扩展，拦截外站请求，不实际发帖"
     elif test_type == "E2E":
         isolate = "真实浏览器(chromium)+独立临时 E2E 库（成功清理，失败保留供排查）"
     elif is_frontend_test(relpath):
@@ -461,6 +470,8 @@ def extract_criteria(doc: str | None, body: str, *, frontend: bool = False) -> t
 
 
 def extract_precond(relpath: str, body: str) -> str:
+    if relpath in WEIBO_EXTENSION_TESTS:
+        return "安装 Playwright Chromium，使用模拟商户后台、商品详情、模型响应和微博页面，无需账号或数据库"
     if relpath.startswith("tests/e2e/"):
         return ("vite build+preview(5181) + uvicorn(8124) + PostgreSQL 每轮独立临时库"
                 "（自动建表和播种，成功后清理，失败时保留供排查）")

@@ -1,0 +1,48 @@
+.weibo-products {
+  container-type: inline-size;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.weibo-products .ant-card-head-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.weibo-products .weibo-products__summary,
+.weibo-products td small {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-caption-1);
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+}
+.weibo-products td small {
+  display: block;
+  margin-top: var(--space-1);
+}
+.weibo-products .weibo-products__summary strong,
+.weibo-products td .weibo-products__issue {
+  color: var(--warning-ink);
+}
+.weibo-products td .weibo-products__issue,
+.weibo-products td.weibo-products__game {
+  max-width: 165px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (width < 880px) {
+  .weibo-products .weibo-products__change > span {
+    display: block;
+  }
+  .weibo-products .weibo-products__change + .weibo-products__change {
+    margin-top: var(--space-1);
+  }
+  .weibo-products td:is(.weibo-products__code, .weibo-products__shelf) small {
+    max-width: 98px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.weibo-product-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;border:0;margin:12px 0;padding:0}
+.weibo-product-fields label {display:grid;gap:4px}
+.weibo-product-fields select {height:36px;background:var(--color-surface);color:inherit;border:1px solid var(--color-border);border-radius:8px}

@@ -23,7 +23,7 @@ export const preset: Record<string, string[]> = {
     "studio.delete", "deposit.post", "deposit.update", "deposit.release", "deposit.loss",
     "reconciliation.create", "reconciliation.resolve", "reconciliation.calibrate", "reconciliation.correct", "payroll.read",
     "payroll.read.all", "payroll.manage", "payroll.confirm", "payroll.pay", "notification.read",
-    "notification.profit", "ai-finder.use", "account.self", "release.read", "report.read",
+    "notification.profit", "ai-finder.use", "weibo.use", "account.self", "release.read", "report.read",
     "report.export", "user.manage", "user.status", "role.manage", "team.create",
     "team.status", "policy.read", "policy.start-date", "schedule.manage", "dictionary.update",
     "list-column.create", "list-column.source", "order.import", "order.import.edit", "order.import.revert",

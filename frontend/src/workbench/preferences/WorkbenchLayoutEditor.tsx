@@ -16,7 +16,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
   const [error, setError] = useState("");
   const current = draft ?? layout;
   const metrics = orderedMetrics(current, mobile, can("report.read"));
-  const groups = shortcutGroups(can);
+  const groups = shortcutGroups(can, mobile);
   const visibleCount = (items: { id: string }[]) => items.filter(item => !current.hidden.includes(item.id)).length;
   const shortcuts = groups.flatMap(group => group.items);
   const move = (index: number, delta: -1 | 1) => {

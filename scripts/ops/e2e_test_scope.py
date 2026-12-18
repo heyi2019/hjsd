@@ -124,7 +124,15 @@ MOBILE_ORDER_LEDGER_SPECS = (
     "tests/e2e/cross/orders-lifecycle.spec.ts", "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC,
 )
 MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
+WEIBO_SPECS = (
+    "tests/e2e/workbench/weibo-erp.spec.ts",
+    "tests/e2e/workbench/weibo-publisher.spec.ts",
+    "tests/e2e/workbench/merchant-collection.spec.ts",
+)
 SOURCE_PREFIXES = (
+    ("desktop/workbench/weibo_publisher/", WEIBO_SPECS),
+    ("backend/app/workbench/weibo_publisher/", WEIBO_SPECS),
+    ("frontend/src/workbench/weibo_publisher/", WEIBO_SPECS),
     ("frontend/src/workbench/quick-access/ai_finder/", (VISUAL_SPEC,)),
     ("frontend/src/settings/ai_configuration/artwork/", (VISUAL_SPEC, NAVIGATION_SPEC)),
     ("frontend/src/business/installments/contracts/", (*FINANCE_SPECS, VISUAL_SPEC)),
@@ -239,6 +247,8 @@ SOURCE_FILES = {
     "frontend/src/settings/auth/useLoginBackground.ts": LOGIN_SPECS,
     "frontend/src/shared/api/loginBackground.api.ts": LOGIN_SPECS,
     "frontend/src/shared/hooks/useDayImage.ts": (VISUAL_SPEC,),
+    "frontend/src/shared/api/weiboProducts.api.ts": WEIBO_SPECS,
+    "backend/app/domain/weibo.py": WEIBO_SPECS,
     "backend/app/workbench/overview/day_schedule.py": (VISUAL_SPEC,),
     "backend/app/workbench/overview/day_schedule_images.py": (VISUAL_SPEC,),
     "backend/app/workbench/overview/router.py": (VISUAL_SPEC,),
@@ -257,7 +267,9 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             return "all", []
         if path in SHARED or path.startswith(SHARED_PREFIXES):
             return "all", []
-        if path == "tests/e2e/support/modal-workflows.ts":
+        if path == "tests/e2e/support/weibo-screenshots.ts":
+            specs = WEIBO_SPECS
+        elif path == "tests/e2e/support/modal-workflows.ts":
             specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
         elif path == "tests/e2e/support/import-workbook.ts":
             specs = ("tests/e2e/cross/business-write.spec.ts", MODAL_SETTINGS, ROLE_PERMISSIONS_SPEC)

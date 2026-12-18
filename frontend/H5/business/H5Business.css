@@ -1,8 +1,8 @@
 @import "./shared/H5BusinessList.css";
 
-/* 取消单据的退款信息自带边距，外层与其他业务弹窗保持一致。 */
+/* 取消与退款共用表单标签列和风险提示样式。 */
 :root[data-h5-period] :is(.order-cancellation-modal, .inventory-void-modal).business-registration-modal {
-  & .business-registration-section { padding: var(--space-3); }
+  & .order-cancel-meta { display: contents; }
   & .business-registration-form > .ant-typography { margin-block-end: 0; }
   @container (max-width: 300px) {
     & .business-registration-section { padding-inline: var(--space-1); }
@@ -15,12 +15,12 @@
     @supports (grid-template-columns: subgrid) {
       & .business-registration-section__fields:has(.inventory-void-fields),
       & .adaptive-form-grid.inventory-void-fields {
-        grid-template-columns: minmax(0, min(80px, 45%)) minmax(0, 1fr) !important;
+        grid-template-columns: var(--h5-label-track) minmax(0, 1fr) !important;
       }
     }
     & .adaptive-form-grid.inventory-void-fields { margin-block-end: 0; }
   }
-  & .inventory-cancellation-note {
+  & .inventory-cancellation-note, & .business-registration-form .ant-typography.ui-grid-full {
     margin-block-end: 0;
     padding: var(--space-2) var(--space-3);
     border: 0;

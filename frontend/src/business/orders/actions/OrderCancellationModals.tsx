@@ -2,9 +2,10 @@ import { countCustomFields } from "@/shared/lib/formExtra";
 import { StopOutlined } from "@ant-design/icons";
 import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
-import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
+import { CancellationFields } from "@/business/shared/cancellation/CancellationFields";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { DateField, MoneyInput, Select, BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { DateField, MoneyInput, Select, BusinessRegistrationModal, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
 import { cancelRefundIntro } from "@/business/shared/cancellation/cancellationCopy";
@@ -100,10 +101,12 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const hasEvents = Boolean(cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length);
+  const mobile = useH5Viewport();
   const customFieldCount = countCustomFields(fieldConfig.config);
   return (
       <BusinessRegistrationModal
         wrapClassName="order-cancellation-modal"
+        h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
         desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
         fieldCount={2 + (cancelInstallmentTarget ? 2 : hasEvents ? 4 : 0) + customFieldCount}
@@ -130,12 +133,14 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels} keepMounted>
         <Typography.Paragraph type="secondary" className="ui-grid-full">
           {cancelInstallmentTarget
-            ? cancelRefundIntro()
+            ? cancelRefundIntro(mobile)
             : cancelScope === "INVREFUND"
               ? "登记入库退款，退回金额进入所选资金账户，可登记部分退款。"
               : "登记售出退款，金额退还客户，可登记部分退款。"}
         </Typography.Paragraph>
-        <BusinessRegistrationSection title="取消信息">
+        <CancellationFields title="取消信息" testIdSuffix="order-cancel" customFieldCount={customFieldCount}
+          permission={cancelInstallmentTarget ? "installment.cancel" : cancelScope === "INVREFUND" ? "inventory.cancel" : "order.cancel"}
+          submitText="确认取消" pending={cancelSubmitting}>
         {cancelInstallmentTarget && <InstallmentRefundFields paidAmount={cancelInstallmentTarget.paid_amount} />}
         {cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length > 0 ? (
           <div className="order-cancel-meta">
@@ -177,8 +182,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请输入取消原因" }]}>
           <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
         </CfgItem>
-        </BusinessRegistrationSection>
-        <CustomFieldSections testIdSuffix="order-cancel" />
+        </CancellationFields>
         </FieldConfigBoundary>
       </BusinessRegistrationModal>
   );

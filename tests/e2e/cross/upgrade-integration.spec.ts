@@ -1402,8 +1402,8 @@ test.describe("手机回收分期退款链路", () => {
     await menu.getByRole("menuitem", { name: "终止分期并退款" }).tap();
     const cancellation = page.getByRole("dialog", { name: `退款登记 · ${installment.inst_no}` });
     await cancellation.getByRole("button", { name: "确认退款并终止分期" }).tap();
-    await expect(cancellation.getByText(/请填写实际退款金额|请输入实际退款金额/).first()).toBeVisible();
-    await cancellation.getByLabel("实际退款金额").fill("50");
+    await expect(cancellation.getByText(/请填写退款金额|请输入退款金额/).first()).toBeVisible();
+    await cancellation.getByLabel("退款金额", { exact: true }).fill("50");
     await cancellation.getByRole("button", { name: "确认退款并终止分期" }).tap();
     await expect(cancellation.locator(".ant-form-item-explain-error").filter({ hasText: "请选择退款账户" }).first()).toBeVisible();
     await cancellation.getByLabel("退款账户").tap();

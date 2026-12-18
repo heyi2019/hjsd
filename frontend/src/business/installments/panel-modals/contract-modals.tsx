@@ -98,6 +98,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
 }
 
 export function CancelModal({ controller }: { controller: ContractTableController }) {
+  const mobile = useH5Viewport();
   const { cancelForm, cancelTarget, employees, setCancelTarget, submitCancel, write } = controller;
   return (
     <InstallmentActionModal
@@ -115,7 +116,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          {cancelRefundIntro()}
+          {cancelRefundIntro(mobile)}
         </Typography.Paragraph>
       }
       testIdSuffix="installment-cancel"

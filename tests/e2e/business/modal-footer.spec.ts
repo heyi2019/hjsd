@@ -8,16 +8,19 @@ async function checkLayout(dialog: Locator, action: Action) {
   else {
     const profile = action === "描述" || action === "作图";
     const installment = contractActions.some(name => name === action);
-    const inline = (profile || installment || ["寄售（上架）", "返点", "资金收支", "下架"].includes(action))
+    const cancellation = ["取消入库", "取消售出", "取消分期"].includes(action);
+    const inline = (cancellation || profile || installment || ["寄售（上架）", "返点", "资金收支", "下架"].includes(action))
       && await dialog.evaluate(element => Boolean(element.closest(".h5-action-card")));
     if (inline) {
       const submit = dialog.locator("button.h5-form-submit");
       await expect(submit).toBeVisible();
       await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
-      const cardCount = installment ? (action === "换绑交付" ? 2 : 1) : (profile ? 2 : 3);
+      const cardCount = cancellation ? (action === "取消分期" ? 1 : 2) : installment ? (action === "换绑交付" ? 2 : 1) : (profile ? 2 : 3);
       await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]")).toHaveCount(cardCount);
-      await expect(dialog.locator(".h5-registration-history")).toHaveCount(installment || profile ? 0 : 1);
-      if (["下架", "终止分期并退款", "登记违约"].includes(action)) await expect(submit).toHaveClass(/ant-btn-dangerous/);
+      await expect(dialog.locator(".h5-registration-history")).toHaveCount(cancellation || installment || profile ? 0 : 1);
+      if (action === "取消分期") await expect(dialog.getByLabel("退款金额", { exact: true })).toBeVisible();
+      if (cancellation) await expect(dialog.locator(".compact-form-actions .ant-btn-default")).toBeVisible();
+      if (cancellation || ["下架", "终止分期并退款", "登记违约"].includes(action)) await expect(submit).toHaveClass(/ant-btn-dangerous/);
       const sheet = action !== "换绑交付";
       await expect.poll(() => dialog.evaluate((el, isSheet) => {
         const mode = isSheet ? ".h5-modal-sheet.h5-sheet-adaptive" : ".h5-modal-full";

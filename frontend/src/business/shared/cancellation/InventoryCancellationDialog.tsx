@@ -9,13 +9,13 @@ import {
   AdaptiveFormGrid,
   BusinessRegistrationModal,
   BusinessRegistrationGroup,
-  BusinessRegistrationSection,
   ErrorBanner,
   MoneyInput,
   Select,
 } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
-import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
+import { CancellationFields } from "@/business/shared/cancellation/CancellationFields";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { money } from "../../../shared/lib/format";
 import { compareMoney } from "../../../shared/lib/money";
@@ -78,7 +78,11 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   onFinish: (values: T) => void | Promise<void>;
 }) {
   const noteRef = useRef<HTMLDivElement>(null);
-  const focusCancel = () => noteRef.current?.closest(".ant-modal")?.querySelector<HTMLButtonElement>(".ant-modal-footer .ant-btn-default")?.focus();
+  const focusCancel = () => {
+    const dialog = noteRef.current?.closest(".ant-modal");
+    dialog?.querySelector<HTMLButtonElement>(".ant-modal-footer .ant-btn-default")?.focus();
+    dialog?.querySelector<HTMLButtonElement>(".compact-form-actions .ant-btn-default")?.focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (!props.open) return undefined;
     const timer = window.setTimeout(focusCancel, 0);
@@ -92,10 +96,12 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const fieldConfig = useOrderFormConfig(props.open ? props.scope : undefined);
   const { labels } = useOrderFormSectionLabels(props.open ? props.scope : undefined);
   const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
+  const mobile = useH5Viewport();
   const customFieldCount = countCustomFields(fieldConfig.config);
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
   return (
     <BusinessRegistrationModal desktopMinWidth={props.summary ? 900 : 720} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
+      h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
       desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
       title={props.title}
       open={props.open}
@@ -122,7 +128,10 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
     >
       <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>
       <FieldConfigBoundary scope={props.scope} state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection title="退款信息">
+        <CancellationFields title="退款信息" customFieldCount={customFieldCount}
+          permission={props.scope === "ORDERCANC" ? "order.cancel" : "inventory.cancel"}
+          submitText={props.okText} pending={props.submitting}
+          testIdSuffix={props.scope === "INVOID" ? "inv-void" : props.scope === "INVREFUND" ? "inv-refund" : "order-cancel"}>
           <BusinessRegistrationGroup>
             <AdaptiveFormGrid className="inventory-void-fields">
               {props.offsetEvents?.length ? (
@@ -183,8 +192,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
         <CfgItem className="business-registration-section__field--full" alwaysActive name="reason" label="取消原因" fixedLabel="取消原因" rules={[{ required: true, whitespace: true, message: "请填写取消原因" }]}>
           <Input.TextArea aria-label="取消原因" rows={3} placeholder="请输入取消原因" />
         </CfgItem>
-        </BusinessRegistrationSection>
-        <CustomFieldSections testIdSuffix={props.scope === "INVOID" ? "inv-void" : props.scope === "INVREFUND" ? "inv-refund" : "order-cancel"} />
+        </CancellationFields>
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );

@@ -1,0 +1,31 @@
+import { StopOutlined } from "@ant-design/icons";
+import { useContext, type ReactNode } from "react";
+import { CustomFieldSections } from "@/shared/forms/configurable-field/custom-fields";
+import { BusinessRegistrationSection, CompactActions, PermissionButton } from "@/shared/ui";
+import { H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
+
+type Props = {
+  title: string;
+  children: ReactNode;
+  testIdSuffix: string;
+  customFieldCount: number;
+  permission: "inventory.cancel" | "order.cancel" | "installment.cancel";
+  submitText: string;
+  pending?: boolean;
+};
+
+/** 取消与退款共用字段区。手机操作跟随最后一个分区，返回沿用弹窗的草稿保护。 */
+export function CancellationFields({ title, children, testIdSuffix, customFieldCount, permission, submitText, pending }: Props) {
+  const cards = useContext(H5FormCardsContext);
+  const actions = cards && <CompactActions divider={false} cancelDisabled={pending} cancelText="返回">
+    <PermissionButton permission={permission} className="h5-form-submit" type="primary" danger htmlType="submit" loading={pending}>
+      {submitText}
+    </PermissionButton>
+  </CompactActions>;
+  return <>
+    <BusinessRegistrationSection title={title} h5Icon={<StopOutlined />} h5Submit={!customFieldCount && actions}>
+      {children}
+    </BusinessRegistrationSection>
+    <CustomFieldSections testIdSuffix={testIdSuffix} afterFields={actions} />
+  </>;
+}

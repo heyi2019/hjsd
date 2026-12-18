@@ -1,3 +1,6 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useFieldConfig } from "@/shared/forms/configurable-field/context";
+import { fieldLabel } from "@/shared/forms/configurable-field/rules";
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form, Typography } from "antd";
 import { poolsApi } from "@/shared/api/pools.api";
@@ -8,13 +11,16 @@ import { CfgItem } from "@/shared/forms/configurable-field/items";
 
 /** 分期终止的实际退款，两个入口共用同一组金额和账户校验。 */
 export function InstallmentRefundFields({ paidAmount }: { paidAmount: string }) {
+  const mobile = useH5Viewport();
+  const configuredLabel = fieldLabel(useFieldConfig(), "refund_amount", "实际退款金额");
+  const label = mobile && configuredLabel === "实际退款金额" ? "退款金额" : configuredLabel;
   const { items, loading, error, settled, reload } = useReferenceList("pools", poolsApi.list);
   const active = activePoolList(items);
   const amount = Form.useWatch("refund_amount", Form.useFormInstance());
   const positive = compareMoney(String(amount ?? ""), "0") === 1;
   return <>
-    <CfgItem name="refund_amount" label="实际退款金额" alwaysActive alwaysRequired rules={[
-      { required: true, message: "请填写实际退款金额" },
+    <CfgItem name="refund_amount" label={label} fixedLabel={label} alwaysActive alwaysRequired rules={[
+      { required: true, message: mobile ? `请填写${label}` : "请填写实际退款金额" },
       { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" },
       { validator: async (_, value) => {
         if (value && /^\d+(?:\.\d{1,2})?$/.test(value) && compareMoney(value, paidAmount) === 1) throw new Error("退款金额不能超过已收款金额");

@@ -1,6 +1,7 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 业务创建弹窗：所有入口都明确指定业务类型，账号信息只在订单快照或库存关联中出现。 */
 import { FileAddOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form } from "antd";
 import dayjs from "dayjs";
 import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
@@ -15,6 +16,7 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { BusinessOrderType } from "../../../shared/api/types/orders";
 import { BusinessRegistrationModal, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";
+import { H5FormCardsContext } from "../../../shared/ui/modals/BusinessRegistrationForm";
 import { RecoveryAccountSection } from "./recovery/RecoveryAccountSection";
 import { EvidenceImagesField } from "../forms/EvidenceImagesField";
 import { CustomerSection } from "../forms/CustomerSection";
@@ -48,6 +50,7 @@ export function CreateBusinessModal(props: {
   const orderType = props.initialOrderType;
   const modalTitle = MODAL_TITLES[orderType];
   const isRecovery = orderType === "HS";
+  const recoveryCards = useH5Viewport(isRecovery);
   const isTh = orderType === "TH";
   const isDg = orderType === "DG";
   const {
@@ -247,7 +250,7 @@ export function CreateBusinessModal(props: {
       h5Card h5Create
       title={modalTitle}
       desktopPresentation={{ icon: <FileAddOutlined aria-hidden />, hint: "创建前请核对订单信息", addCancel: true }}
-      wrapClassName="order-create-modal order-registration-modal"
+      wrapClassName={`order-create-modal order-registration-modal${recoveryCards ? " h5-recovery-cards" : ""}`}
       fieldCount={21}
       open={props.open}
       onCancel={requestClose}
@@ -265,9 +268,20 @@ export function CreateBusinessModal(props: {
         id: formId,
         disabled: submitting,
         onFinish: submit,
-        onFinishFailed: () => {
+        ...(recoveryCards && { scrollToFirstError: false }),
+        onFinishFailed: ({ errorFields }) => {
           submitErrorVisible.current = true;
           setLoadError({ code: "FORM_VALIDATION", message: "请补齐必填项后再创建订单" });
+          if (recoveryCards && errorFields.length) {
+            // 先让错误分区展开再定位，避免按收起时的高度滚动到固定底栏下方。
+            const token = session.current();
+            requestAnimationFrame(() => {
+              if (!session.isCurrent(token)) return;
+              // 上传控件的 file input 不可见，定位到包含提示的整行。
+              const row = document.getElementById(formId)?.querySelector(".ant-form-item-has-error:not(.ant-form-item-hidden)");
+              row?.scrollIntoView?.({ block: "center" });
+            });
+          }
         },
         onValuesChange: (changed) => {
           if (Object.keys(changed).some((key) => /^(dg_customer_|customer_|counterparty_|supplier_)/.test(key))) choice.clear();
@@ -294,7 +308,7 @@ export function CreateBusinessModal(props: {
         <>
           <ErrorBanner error={loadError} onRetry={canRetryLookups ? () => void retryLookups() : undefined} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
-          {registrationForm}
+          <H5FormCardsContext.Provider value={recoveryCards}>{registrationForm}</H5FormCardsContext.Provider>
         </>
       )}
     >

@@ -1,10 +1,13 @@
 import { Form, type FormProps } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
+import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
+import { useFormSectionCollapse } from "../../forms/useFormSectionCollapse";
 import { FormField } from "../AdaptiveFormGrid/FormField";
 import { HelpHint } from "../HelpHint";
 import "./BusinessRegistrationForm.css";
 
 export const H5CreateContext = createContext(false);
+export const H5FormCardsContext = createContext(false);
 
 function CreateSectionIcon({ icon }: { icon?: ReactNode }) {
   const create = useContext(H5CreateContext);
@@ -76,8 +79,12 @@ export function BusinessRegistrationSection({
   children,
   className,
 }: BusinessRegistrationSectionProps) {
+  const cards = useContext(H5FormCardsContext);
+  const collapsible = cards && typeof title === "string";
+  const { root, collapsed, toggle } = useFormSectionCollapse(collapsible);
   return (
-    <section className={["business-registration-section", className].filter(Boolean).join(" ")}>
+    <section ref={root} className={["business-registration-section", className].filter(Boolean).join(" ")}
+      data-collapsed={collapsed || undefined}>
       <header className="business-registration-section__header">
         <div className="business-registration-section__heading">
           <h2 className="business-registration-section__title" aria-label={typeof title === "string" ? title : undefined}>
@@ -85,9 +92,14 @@ export function BusinessRegistrationSection({
             {title}{description ? <HelpHint label={typeof title === "string" ? title : "分区"}>{description}</HelpHint> : null}
           </h2>
         </div>
-        {action ? <div className="business-registration-section__action">{action}</div> : null}
+        {action ? <div hidden={collapsed} className="business-registration-section__action">{action}</div> : null}
+        {collapsible && <H5DisclosureButton className="h5-form-card-toggle" label={title} expanded={!collapsed} onClick={toggle}>
+          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 15l7-7 7 7" />
+          </svg>
+        </H5DisclosureButton>}
       </header>
-      <div className="business-registration-section__fields">{children}</div>
+      <div hidden={collapsed} className="business-registration-section__fields">{children}</div>
     </section>
   );
 }

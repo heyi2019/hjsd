@@ -1,7 +1,7 @@
 import { H5DeliveryIcon } from "@h5/business/shared/H5OrderIcons";
 import { ConfigProvider, Form, Input } from "antd";
 import { useEffect, useRef } from "react";
-import { AdaptiveFormGrid, BusinessRegistrationGroup, ErrorBanner, Select } from "../../../shared/ui";
+import { AdaptiveFormGrid, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { sectionLabel } from "../../../shared/forms/configurable-field/context";
 import { hasOptionBehavior, useOptionSetResource } from "../../../shared/lib/optionSets";
@@ -11,6 +11,7 @@ import "./DeliveryInfoSection.css";
 
 /** 建单时已知的账号交接条件；实际交付完成仍在订单详情中登记。 */
 export function DeliveryInfoSection(props: {
+  standalone?: boolean;
   showIntermediary?: boolean;
   employees?: EmployeeOption[];
   showSaleOperator?: boolean;
@@ -55,8 +56,9 @@ export function DeliveryInfoSection(props: {
     if (!hasOptionBehavior(platformOptions, value, "OTHER")) form.setFieldValue("intermediary_platform_other", undefined);
   };
 
+  const Container = props.standalone ? BusinessRegistrationSection : BusinessRegistrationGroup;
   return (
-    <BusinessRegistrationGroup className="delivery-info-section" title={deliveryTitle} h5Icon={<H5DeliveryIcon />}>
+    <Container className="delivery-info-section" title={deliveryTitle} h5Icon={<H5DeliveryIcon />}>
       <ErrorBanner error={optionError} onRetry={platformResource.retry} retrying={platformResource.loading || intermediaryTypeResource.loading || compensationTypeResource.loading} />
       <AdaptiveFormGrid>
         <CfgItem name="bound_phone" label="换绑手机号"><Input placeholder="可选填" /></CfgItem>
@@ -83,6 +85,6 @@ export function DeliveryInfoSection(props: {
           <ResponsibleEmployeeSelect name="operator_user_ids" label="售出操作人" employees={props.employees ?? []} />
         ) : null}
       </AdaptiveFormGrid>
-    </BusinessRegistrationGroup>
+    </Container>
   );
 }

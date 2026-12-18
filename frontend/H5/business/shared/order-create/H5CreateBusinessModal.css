@@ -18,3 +18,132 @@
   & .finance-expense-items__row { row-gap: var(--space-3); }
   & .finance-total { display: flex; align-items: baseline; gap: var(--space-1); }
 }
+
+/* 回收建单将原来的整块底板拆为同级卡片，字段仍由后台模板决定列数。 */
+:root[data-h5-period] .ant-modal-wrap.order-create-modal.h5-action-card.h5-recovery-cards {
+  & .ant-modal-body {
+    padding-block: var(--space-2-half) var(--space-3);
+    background: var(--h5-form-canvas);
+  }
+  & .business-action-modal__content {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  & .business-registration-form {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2-half);
+  }
+  & .business-registration-form > :is(.business-registration-section, .custom-field-section) {
+    padding: 0 calc(var(--space-3) + var(--border-w)) var(--space-px14);
+    border-radius: var(--radius-14);
+    background: var(--color-antd-bg-container);
+    box-shadow: var(--h5-form-shadow);
+    @container (max-width: 260px) { padding-inline: var(--space-1); }
+    &:is(.custom-field-section) { padding-top: var(--space-3); }
+    &[data-collapsed] {
+      padding-bottom: 0;
+      & .business-registration-section__header { border: 0; }
+    }
+  }
+  & .business-registration-section__header {
+    position: relative;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-1) var(--space-2-half);
+    min-height: 46px;
+    padding: 0;
+    border-color: var(--h5-form-divider);
+    & .business-registration-section__title { gap: var(--space-2); }
+    & .h5-create-form__icon { width: var(--sz-20); color: var(--h5-form-icon); }
+    /* 标题区可整行点击，说明和增加支出保留各自的操作。 */
+    & .h5-form-card-toggle {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: var(--space-px18);
+      min-height: var(--ui-control-height);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--h5-form-arrow);
+      cursor: pointer;
+      margin-inline-start: auto;
+      &[aria-expanded="false"] svg { transform: rotate(180deg); }
+      &::before { content: ""; position: absolute; inset: 0; }
+      &:focus-visible { outline: none; }
+      &:focus-visible::before { outline: 2px solid var(--color-primary); border-radius: var(--radius-xs); }
+    }
+    & .business-registration-section__action:not([hidden]) + .h5-form-card-toggle { margin-inline-start: 0; }
+    & .ant-btn { position: relative; z-index: 1; }
+  }
+  & .business-registration-section__fields[hidden],
+  & .business-registration-section__action[hidden] { display: none; }
+  & .delivery-info-section .adaptive-form-grid { grid-column: 1 / -1; }
+
+  /* 三类凭证共用卡片标题，保留原字段的标签关联和动态必填标记。 */
+  & .h5-order-proof {
+    &:has(.ant-form-item-required) .business-registration-section__title::after {
+      content: "*";
+      color: var(--color-error);
+    }
+    & .ant-form-item-row { position: relative; }
+    & .ant-form-item-label {
+      position: absolute;
+      height: 1px;
+      clip-path: inset(50%);
+      pointer-events: none;
+    }
+    & .account-secondary-images { grid-column: 1 / -1; }
+    & .ant-form-item-control { grid-column: 1 / -1; }
+    /* 三类凭证均为左图右说明。选图后只在左栏排缩略图，错误提示独占下行。 */
+    & .ant-form-item-control-input-content {
+      display: grid;
+      grid-template-columns: minmax(0, min(88px, 38%)) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-2) var(--space-px14);
+      & > [role="alert"] { grid-column: 1 / -1; }
+      & > .h5-evidence-hints {
+        display: grid;
+        font-size: var(--fs-caption-1);
+        line-height: 1.6667;
+        color: var(--h5-form-hint);
+        overflow-wrap: anywhere;
+      }
+      @container (width > 320px) {
+        &:has(.ant-upload-list-item-container) {
+          grid-template-columns: minmax(0, min(184px, 50%)) minmax(0, 1fr);
+          & .ant-upload-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+      }
+    }
+    & .ant-upload-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2);
+      &::before, &::after { display: none; }
+    }
+    & :is(.ant-upload-select, .ant-upload-list-item-container) {
+      width: 100%;
+      height: 80px;
+      margin: 0;
+    }
+    & .ant-upload-select {
+      min-height: 5em;
+      color: var(--h5-upload-ink);
+      font-size: var(--fs-footnote);
+      background: var(--h5-upload-fill);
+      border-color: var(--h5-upload-border);
+      &:hover, &:focus-within { border-color: var(--color-primary); }
+      & span[aria-hidden] { font-size: var(--fs-title-2); line-height: max(var(--sz-24), 1.09em); }
+    }
+  }
+}
+
+:root[data-h5-period][data-dark-surface="black"] .h5-action-card.order-create-modal.h5-recovery-cards .business-registration-form
+  > :is(.business-registration-section, .custom-field-section) {
+  background: var(--tech-panel-light), var(--tech-panel);
+  box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+}

@@ -506,6 +506,81 @@ it("提号新建合作方后保留联系方式", async () => {
     expect(ordersApi.create).not.toHaveBeenCalled();
   });
 
+  function mockMobileViewport() {
+    const media = window.matchMedia("(max-width: 640px)");
+    return vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+  }
+
+  it("手机回收建单按选择显示独立的二次和钱包实名凭证卡，分别收起并显示上传限制", async () => {
+    const viewport = mockMobileViewport();
+    try {
+      const fields = allFormFields().filter(field => field.order_type_code === "HS");
+      vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fields.map(field => field.field_key === "has_secondary"
+        ? { ...field, options: [{ value: "Y", label: "有" }, { value: "N", label: "无" }] } : field));
+      await openModal();
+      expect(screen.queryByText("图片或录屏")).not.toBeInTheDocument();
+      for (const [name, choice] of [["有无二次", "有"], ["钱包实名", "已注销"]]) {
+        await ui.click(await screen.findByLabelText(name));
+        await ui.click(await screen.findByText(choice, { selector: ".ant-select-item-option-content" }));
+      }
+      const secondary = screen.getByRole("button", { name: "二次凭证" });
+      const wallet = screen.getByRole("button", { name: "钱包实名凭证" });
+      expect(secondary).toHaveAttribute("aria-expanded", "true");
+      expect(wallet).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getAllByText("图片或录屏")).toHaveLength(2);
+      expect(screen.getAllByText("最多 3 个文件")).toHaveLength(2);
+      expect(screen.getAllByText("单个视频不超过 14 MB")).toHaveLength(2);
+      await ui.click(secondary);
+      expect(secondary).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getAllByText("图片或录屏")[0]).not.toBeVisible();
+      expect(screen.getAllByText("图片或录屏")[1]).toBeVisible();
+      expect(screen.getByLabelText("游戏账号")).toBeVisible();
+      await ui.click(screen.getByLabelText("有无二次"));
+      await ui.click(await screen.findByText("无", { selector: ".ant-select-item-option-content" }));
+      expect(screen.getByText("图片或录屏")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "二次凭证" })).not.toBeInTheDocument();
+      expect(wallet).toHaveAttribute("aria-expanded", "true");
+    } finally {
+      viewport.mockRestore();
+    }
+  });
+
+  it("手机回收建单五个分区默认展开，独立收起保留草稿，校验时展开错误分区", async () => {
+    const viewport = mockMobileViewport();
+    try {
+      const fields = allFormFields().filter(field => field.order_type_code === "HS");
+      vi.mocked(orderFormFieldsApi.list).mockResolvedValue([...fields, {
+        ...fields[0], id: 9002, field_key: "business_proof_images", label: "业务凭证",
+        field_type: "TEXT", options: [], required: true, section: "EXTRA",
+      }]);
+      await openModal();
+      await screen.findByText("图片或录屏");
+      const toggle = (name: string) => screen.getByRole("button", { name });
+      for (const title of ["游戏账号信息", "资金明细", "交付信息", "客户信息", "业务凭证"]) {
+        expect(toggle(title)).toHaveAttribute("aria-expanded", "true");
+      }
+      await ui.type(screen.getByLabelText("游戏账号"), "test-123");
+      await ui.click(toggle("游戏账号信息"));
+      expect(screen.getByLabelText("游戏账号")).not.toBeVisible();
+      expect(screen.getByLabelText("换绑手机号")).toBeVisible();
+      await ui.click(toggle("资金明细"));
+      expect(screen.getByPlaceholderText("请输入金额")).not.toBeVisible();
+      await ui.click(toggle("业务凭证"));
+      expect(screen.getByText("图片或录屏")).not.toBeVisible();
+      await ui.click(toggle("游戏账号信息"));
+      expect(screen.getByLabelText("游戏账号")).toHaveValue("test-123");
+      expect(toggle("资金明细")).toHaveAttribute("aria-expanded", "false");
+      await ui.click(toggle("创建订单"));
+      await waitFor(() => expect(screen.getByPlaceholderText("请输入金额")).toBeVisible());
+      expect(screen.getByText("图片或录屏")).toBeVisible();
+      expect(ordersApi.create).not.toHaveBeenCalled();
+    } finally {
+      viewport.mockRestore();
+    }
+  });
+
   it("手机未填写建单时可直接关闭，已填写时保留放弃确认", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

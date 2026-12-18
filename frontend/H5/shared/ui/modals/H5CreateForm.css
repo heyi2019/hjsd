@@ -1,6 +1,16 @@
 /* 新建表单共用字段密度，列数和弹窗模式仍由表单配置决定。 */
 :root[data-h5-period] .h5-create-form.h5-action-card {
   --h5-create-submit: color-mix(in srgb, var(--color-primary) 93%, var(--on-accent));
+  /* 分卡表单色板。白底说明文字对比度 4.69:1，上传文字对浅蓝底 5.27:1。 */
+  --h5-form-canvas: #f0f5fd;
+  --h5-form-shadow: 0 2px 7px #163d6c10, 0 1px 2px #10335908;
+  --h5-form-divider: #e7ebf1;
+  --h5-form-icon: #0965d3;
+  --h5-form-arrow: #0861ce;
+  --h5-form-hint: #687586;
+  --h5-upload-fill: #f5f9ff;
+  --h5-upload-border: #b7ccec;
+  --h5-upload-ink: #1266c9;
 
   & .ant-modal-title {
     display: flex;
@@ -91,4 +101,13 @@
 /* 深色主题的主色用于前景，作为白字按钮底色时需加深。 */
 :root[data-h5-period][data-theme="dark"] .h5-create-form.h5-action-card {
   --h5-create-submit: color-mix(in srgb, var(--accent-deep) 86%, black);
+  --h5-form-canvas: var(--h5-mist);
+  --h5-form-shadow: var(--h5-panel-shadow);
+  --h5-form-divider: var(--h5-line);
+  --h5-form-icon: var(--brand-soft-ink);
+  --h5-form-arrow: var(--h5-disclosure-open-arrow, var(--color-primary));
+  --h5-form-hint: var(--color-text-secondary);
+  --h5-upload-fill: var(--h5-accent-soft);
+  --h5-upload-border: var(--brand-border);
+  --h5-upload-ink: var(--brand-ink);
 }

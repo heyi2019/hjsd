@@ -10,3 +10,11 @@ export function H5DeliveryIcon() {
     <path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5M12 22V12L3 7m4.5-2.5 9 5" />
   </svg>;
 }
+
+export function H5OrderProofIcon() {
+  return <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2.5" y="3" width="19" height="18" rx="2.3" />
+    <circle cx="15.5" cy="8.5" r="1.5" />
+    <path d="M3 17l6-6 6 6m-1-1 3-3 4 4" />
+  </svg>;
+}

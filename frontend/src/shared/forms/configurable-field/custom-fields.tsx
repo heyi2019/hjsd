@@ -2,13 +2,14 @@
 import { Form, Input, InputNumber, Switch, Typography } from "antd";
 import type { Rule } from "antd/es/form";
 import type { InputProps, InputRef } from "antd";
-import { createContext, forwardRef, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, forwardRef, useContext, useEffect, useMemo, useRef } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { DateField, dateValueFromEvent, dateValueProps, Select } from "../../ui";
 import type { OrderFormField, SectionLayout } from "../../api/types/forms";
 import { useFieldConfig, useSectionLabels, type FieldConfigMap } from "./context";
 import { useFieldCondition, type NestedFormRecord } from "./rules";
 import { DeviceLayoutContext } from "./deviceLayout";
+import { useFormSectionCollapse } from "../useFormSectionCollapse";
 import { requiredTextRules } from "../../lib/validators";
 
 const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, string> = {
@@ -95,28 +96,14 @@ function CustomFieldSectionContent({ defs, section, testIdSuffix, className, fla
     const ranks = new Map(order.map((id, index) => [id, index]));
     return [...defs].sort((a, b) => (ranks.get(a.id) ?? order.length) - (ranks.get(b.id) ?? order.length));
   }, [defs, order]);
-  const [expanded, setExpanded] = useState<boolean>();
-  const collapsed = !(expanded ?? !layout?.collapsed);
-  const root = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const node = root.current;
-    if (!collapsed || !node) return;
-    // 折叠只隐藏控件，仍参与校验；出现错误时自动展开。
-    const revealErrors = () => {
-      if (node.querySelector(".ant-form-item-has-error, [aria-invalid=true]")) setExpanded(true);
-    };
-    revealErrors();
-    const observer = new MutationObserver(revealErrors);
-    observer.observe(node, { subtree: true, attributes: true, attributeFilter: ["class", "aria-invalid"], childList: true });
-    return () => observer.disconnect();
-  }, [collapsed, defs.length]);
+  const { root, collapsed, toggle } = useFormSectionCollapse(Boolean(layout && defs.length), layout?.collapsed);
   if (defs.length === 0) return null;
   const title = sectionLabels[section] ?? CUSTOM_SECTION_LABEL[section] ?? section;
   return (
     <section ref={root} className={["ui-stack", "custom-field-section", className].filter(Boolean).join(" ")} data-columns={device?.columns ?? layout?.columns}
       data-collapsed={collapsed || undefined} data-testid={`custom-fields${testIdSuffix ? `-${testIdSuffix}` : ""}`}>
       {layout ? <button type="button" className="custom-field-section__toggle" aria-expanded={!collapsed}
-        onClick={() => setExpanded(collapsed)}>{title}<span>{collapsed ? "展开" : "收起"}</span></button>
+        onClick={toggle}>{title}<span>{collapsed ? "展开" : "收起"}</span></button>
         : <Typography.Text type="secondary" strong>{title}</Typography.Text>}
       {sorted.map((def) => (
         <CustomFormField key={def.id} def={def} flat={flat} showValueTitle={showValueTitle} />

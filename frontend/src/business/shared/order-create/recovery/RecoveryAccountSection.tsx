@@ -3,9 +3,10 @@ import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ConfigProvider, Form, Input } from "antd";
 import type { ReactNode } from "react";
-import { useEffect, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 import { createOptionLabelFilter } from "../../forms/createOptionLabelFilter";
 import { BusinessRegistrationSection, Select } from "../../../../shared/ui";
+import { H5FormCardsContext } from "../../../../shared/ui/modals/BusinessRegistrationForm";
 import type { GameTypeOption } from "../../../../shared/api/types/org";
 import type { EmployeeOption } from "../../../../shared/api/types/org";
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
@@ -58,6 +59,8 @@ export function RecoveryAccountSection(props: {
   };
   const form = Form.useFormInstance();
   const mobile = useH5Viewport();
+  const cards = useContext(H5FormCardsContext);
+  const nestDetails = mobile && !cards;
   const { componentDisabled } = ConfigProvider.useConfig();
   const accountTitle = sectionLabel("ACCOUNT_PRODUCT", "游戏账号信息");
   const selectedGameType = Form.useWatch(fieldNames.gameType, form);
@@ -67,6 +70,12 @@ export function RecoveryAccountSection(props: {
   const showSecondaryImages = selectedSecondary === "Y" || selectedSecondary === true;
   // 钱包实名选「已注销」时才留注销佐证图。
   const showWalletRealnameImages = selectedWalletRealname === "Y";
+  const secondaryProof = showSecondaryImages && (
+    <EvidenceImagesField name={fieldNames.secondaryImages} title={cards ? "二次凭证" : "二次图片或录屏"} />
+  );
+  const walletProof = showWalletRealnameImages && (
+    <EvidenceImagesField name={fieldNames.walletRealnameImages} title={cards ? "钱包实名凭证" : "钱包实名图片或录屏"} />
+  );
   const gameOptions = useMemo(
     () => (props.gameTypes ?? []).map(item => ({ value: item.value, label: item.name })),
     [props.gameTypes],
@@ -85,7 +94,7 @@ export function RecoveryAccountSection(props: {
   }, [channelRegions, fieldNames.channelRegion, form, selectedChannelRegion]);
   const details = <>
     {props.children}
-    <DeliveryInfoSection showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
+    <DeliveryInfoSection standalone={cards} showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
   </>;
   const account = (
     <BusinessRegistrationSection className="account-section" title={accountTitle} h5Icon={<H5GameAccountIcon />}>
@@ -130,11 +139,9 @@ export function RecoveryAccountSection(props: {
         />
       </CfgItem>
       <CfgItem name={fieldNames.hasSecondary} label="有无二次">
-        <Select />
+        <Select placeholder={cards ? "请选择" : undefined} />
       </CfgItem>
-      {showSecondaryImages ? (
-        <EvidenceImagesField name={fieldNames.secondaryImages} title="二次图片或录屏" />
-      ) : null}
+      {!cards && secondaryProof}
       <CfgItem name={fieldNames.walletRealname} label="钱包实名">
         <Select
           allowClear
@@ -145,16 +152,14 @@ export function RecoveryAccountSection(props: {
           ]}
         />
       </CfgItem>
-      {showWalletRealnameImages ? (
-        <EvidenceImagesField name={fieldNames.walletRealnameImages} title="钱包实名图片或录屏" />
-      ) : null}
+      {!cards && walletProof}
       {props.businessResponsibleLabel ? <ResponsibleEmployeeSelect name="business_responsible_ids" label={props.businessResponsibleLabel} employees={props.employees ?? []} /> : null}
       <CfgItem name={fieldNames.accountNote} label="账号备注" className="business-registration-section__field--full">
         <Input placeholder="可选填" />
       </CfgItem>
       {props.accountExtras}
-      {mobile && details}
+      {nestDetails && details}
     </BusinessRegistrationSection>
   );
-  return mobile ? account : <>{account}{details}</>;
+  return nestDetails ? account : <>{account}{cards && secondaryProof}{cards && walletProof}{details}</>;
 }

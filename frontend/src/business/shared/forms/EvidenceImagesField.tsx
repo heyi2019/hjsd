@@ -1,10 +1,16 @@
 import { Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { H5OrderProofIcon } from "@h5/business/shared/H5OrderIcons";
+import { BusinessRegistrationSection, H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { useFieldConfig } from "@/shared/forms/configurable-field/context";
+import { fieldLabel, isFieldActive } from "@/shared/forms/configurable-field/rules";
 import { CfgItem } from "@/shared/forms/configurable-field/items";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { AccountEvidenceVideo } from "./AccountEvidenceVideo";
 import { evidenceAccept, isEvidenceVideo, readEvidence } from "./accountEvidence";
+
+const EVIDENCE_HINTS = ["最多 3 个文件", "支持 MP4、MOV、WebM", "单个视频不超过 14 MB"];
 
 /** 凭证上传：受控值即 data URL 数组，最多 3 个文件。二次验证、钱包实名注销与业务凭证共用。 */
 function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
@@ -14,6 +20,7 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
   onChange?: (next: string[]) => void;
   onReadStatus: (message: string) => void;
 }) {
+  const cards = useContext(H5FormCardsContext);
   const [video, setVideo] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [readError, setReadError] = useState("");
@@ -80,7 +87,9 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
       {fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
         <div>图片或录屏</div></div> : null}
     </Upload>
-    <Typography.Text type="secondary">最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB</Typography.Text>
+    {cards
+      ? <span className="h5-evidence-hints">{EVIDENCE_HINTS.map(text => <span key={text}>{text}</span>)}</span>
+      : <Typography.Text type="secondary">{EVIDENCE_HINTS.join("，")}</Typography.Text>}
     {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
     {readError ? <div role="alert"><Typography.Text type="danger">{readError}</Typography.Text></div> : null}
     </>
@@ -89,8 +98,13 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
 
 export function EvidenceImagesField({ name, title, required = false }: { name: string; title: string; required?: boolean }) {
   const status = useRef("");
+  const config = useFieldConfig();
+  const proofCard = useContext(H5FormCardsContext);
+  // 切换桌面和手机布局会卸载旧上传控件并取消读取，校验不能继续等待旧文件。
+  useLayoutEffect(() => () => { status.current = ""; }, [proofCard]);
+  if (proofCard && !required && !isFieldActive(config, name)) return null;
   const compactLabel = name === "business_proof_images" || required;
-  return (
+  const field = (
     <CfgItem name={name} label={compactLabel ? title : title + "（选填）"}
       alwaysActive={required} alwaysRequired={required}
       className={compactLabel ? "account-secondary-images" : "account-secondary-images ui-wrap-form-labels"}
@@ -101,4 +115,9 @@ export function EvidenceImagesField({ name, title, required = false }: { name: s
       <EvidenceUpload namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
+  return proofCard ? (
+    <BusinessRegistrationSection className="h5-order-proof" title={fieldLabel(config, name, title)} h5Icon={<H5OrderProofIcon />}>
+      {field}
+    </BusinessRegistrationSection>
+  ) : field;
 }

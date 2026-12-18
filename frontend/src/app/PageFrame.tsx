@@ -122,8 +122,10 @@ export function prefetchAllPages(visible: string[]): (() => void) | undefined {
       if (!stopped) scheduleNext();
     });
   }
-  scheduleNext();
+  // 首屏等待网络时主线程也会空闲。先让当前页下载和取数，悬停预取仍立即执行。
+  const startupDelay = window.setTimeout(scheduleNext, 3000);
   return () => {
+    window.clearTimeout(startupDelay);
     stopped = true;
     cancelPending?.();
   };

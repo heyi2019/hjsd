@@ -26,6 +26,8 @@ WORKDIR /app/frontend
 # 生产使用同源相对路径，由 nginx 反代 /api 到后端，浏览器零跨域
 ENV VITE_API_BASE=/api
 RUN npm run build
+# 仅预压缩带版本的静态资源，保留原文件供不接受 gzip 的客户端使用。
+RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' \) -size +1024c -exec gzip -9k {} +
 
 # 运行阶段用 alpine + apk nginx，17.7MB，替代 nginx:1.27-alpine 的 76.8MB。
 # 只跑静态文件与反代，不需要官方镜像附带的动态模块。

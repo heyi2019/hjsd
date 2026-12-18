@@ -1,6 +1,6 @@
 import { AuditOutlined, CheckCircleOutlined, MinusCircleOutlined, SafetyCertificateOutlined, SwapOutlined, UnlockOutlined, WalletOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
-import type { H5SheetMode } from "@h5/shared/ui/modals/H5Modal";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
@@ -31,8 +31,7 @@ export function poolOptions(pools: Pool[]) {
 }
 interface FundsActionModalProps {
   title: string;
-  h5Create?: boolean;
-  h5Sheet?: H5SheetMode;
+  h5FormCards?: boolean;
   fieldCount: number;
   wrapClassName?: string;
   open: boolean;
@@ -61,8 +60,7 @@ interface FundsActionModalProps {
 /** 资金登记共用弹窗，在表单外展示错误与字段配置状态，在表单内追加操作人和自定义字段。 */
 export function FundsActionModal({
   title,
-  h5Create,
-  h5Sheet,
+  h5FormCards = false,
   fieldCount,
   wrapClassName,
   open,
@@ -91,19 +89,23 @@ export function FundsActionModal({
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
+  const inline = useH5Viewport() && h5FormCards;
   const submitButton = <PermissionButton
+    className={inline ? "h5-form-submit" : undefined}
     permission={permission} type="primary" danger={danger} htmlType="submit" form={formId}
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
+  const inlineSubmit = inline && fieldConfig.ready && submitButton;
   return (
-    <BusinessRegistrationModal h5Card h5Create={h5Create} h5Sheet={h5Sheet} title={title} fieldCount={fieldCount + customFieldCount}
+    <BusinessRegistrationModal h5Card h5FormCards={h5FormCards} h5Sheet={h5FormCards && "adaptive"}
+      title={title} fieldCount={fieldCount + customFieldCount}
       wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
       desktopPresentation={{ icon: FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />, addCancel: true }}
       closable={!write.pending} maskClosable={!write.pending}
       cancelButtonProps={{ disabled: write.pending }}
       onCancel={() => { if (!write.isPending()) onCancel(); }}
-      footer={fieldConfig.ready ? submitButton : null}
-      h5FooterAction={fieldConfig.ready && compactActions
+      footer={fieldConfig.ready && !inline ? submitButton : null}
+      h5FooterAction={!inline && fieldConfig.ready && compactActions
         ? <CompactActions divider={false} cancelDisabled={write.pending}>{submitButton}</CompactActions> : undefined}
       formProps={{
         id: formId,
@@ -134,13 +136,13 @@ export function FundsActionModal({
         </>
       )}
     >
-      <BusinessRegistrationSection title="登记信息" h5Icon={<WalletOutlined />}>
+      <BusinessRegistrationSection title="登记信息" h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
       <BusinessRegistrationGroup>
       {children}
       {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
       </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
-      <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
+      <CustomFieldSections testIdSuffix={scope.toLowerCase()} afterFields={inlineSubmit} />
     </BusinessRegistrationModal>
   );
 }

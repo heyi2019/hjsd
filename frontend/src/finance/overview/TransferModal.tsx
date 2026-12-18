@@ -19,7 +19,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
     ...option, disabled: option.disabled || option.value === other,
   }));
   return (
-    <FundsActionModal h5Create h5Sheet
+    <FundsActionModal h5FormCards
       title={mobile ? "划转" : "资金账户划转"} fieldCount={6}
       open={transferOpen} onCancel={closeTransfer}
       scope="FUNDTRANSFER" form={transferForm} onFinish={submitTransfer}

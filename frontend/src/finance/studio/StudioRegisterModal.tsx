@@ -62,15 +62,17 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const customFieldCount = countCustomFields(fieldConfig.config);
   const submitButton = (
     <PermissionButton permission={editTarget ? "studio.update" : "studio.create"} type="primary" htmlType="submit" form={formId}
+      className={mobile ? "h5-form-submit" : undefined}
       loading={write.pending} disabled={!employeesReady || !fundsReady}>
       {editTarget ? "保存修改" : "登记入账"}
     </PermissionButton>
   );
+  const inlineSubmit = mobile && fieldConfig.ready && submitButton;
   return (
       <BusinessRegistrationModal
-        h5Card h5Create={!editTarget}
+        h5FormCards
         desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
-        h5Sheet
+        h5Sheet="adaptive"
         fieldCount={7 + customFieldCount}
         wrapClassName="studio-ledger-modal"
         title={editTarget ? "编辑工作室收支" : REGISTER_TITLE}
@@ -79,7 +81,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         maskClosable={!write.pending}
         onCancel={() => { if (!write.isPending()) { closeRegister(); onClose?.(); } }}
         cancelButtonProps={{ disabled: write.pending }}
-        footer={fieldConfig.ready ? submitButton : null}
+        footer={!mobile && fieldConfig.ready ? submitButton : null}
         formProps={{
           id: formId,
           className: mobile ? "studio-ledger-form" : undefined,
@@ -100,7 +102,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         )}
       >
         <FieldConfigBoundary scope="STUDIOEXP" state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection title="收支信息" h5Icon={<WalletOutlined />}>
+        <BusinessRegistrationSection title="收支信息" h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
         <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select
             options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}
@@ -137,7 +139,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         </CfgItem>
         <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
         </BusinessRegistrationSection>
-        <CustomFieldSections testIdSuffix="studio-expense" />
+        <CustomFieldSections testIdSuffix="studio-expense" afterFields={inlineSubmit} />
         </FieldConfigBoundary>
       </BusinessRegistrationModal>
   );

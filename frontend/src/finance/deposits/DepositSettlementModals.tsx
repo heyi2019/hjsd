@@ -30,7 +30,7 @@ function settlementAmountRules(label: string, remaining: string | undefined, rem
 export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { returnTarget, setReturnTarget, returnForm, submitReturn, write, employees } = ctrl;
   return (
-    <FundsActionModal
+    <FundsActionModal h5FormCards
       title="押金释放" fieldCount={3}
       open={Boolean(returnTarget)} onCancel={() => { setReturnTarget(null); returnForm.resetFields(); }}
       scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
@@ -66,7 +66,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
 export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTarget" | "setLossTarget" | "lossForm" | "submitLoss" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { lossTarget, setLossTarget, lossForm, submitLoss, write, employees } = ctrl;
   return (
-    <FundsActionModal
+    <FundsActionModal h5FormCards
       title="登记押金损失" fieldCount={5}
       open={Boolean(lossTarget)} onCancel={() => { setLossTarget(null); lossForm.resetFields(); }}
       scope="FUNDLOSS" form={lossForm} onFinish={submitLoss}

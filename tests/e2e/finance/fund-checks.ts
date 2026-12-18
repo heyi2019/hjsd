@@ -36,6 +36,28 @@ export async function capture(dialog: Locator, submit: Locator, path: string) {
   await expect(submit).toBeInViewport({ ratio: 1 });
   await expect(dialog).toHaveCSS("opacity", "1");
   await expect.poll(() => dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  const scope = await dialog.evaluate(node => node.querySelector("form")?.getAttribute("data-form-scope"));
+  if (scope && ["FUNDTRANSFER", "STUDIOEXP", "FUNDDEPOSIT", "FUNDRELEASE", "FUNDLOSS"].includes(scope)) {
+    if (dialog.page().viewportSize()!.width <= 640) {
+      await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
+      await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]").first()).toBeVisible();
+      await expect(dialog.locator(".h5-form-submit")).toHaveCount(1);
+      await expect.poll(() => submit.evaluate(button => {
+        const modal = button.closest(".ant-modal")!;
+        const body = modal.querySelector(".ant-modal-body")!;
+        const last = [...modal.querySelectorAll<HTMLElement>(".ant-form-item-row")].filter(row => row.offsetHeight).at(-1);
+        const rect = modal.getBoundingClientRect();
+        return Boolean(last && modal.closest(".h5-sheet-adaptive")
+          && Math.abs(rect.bottom - innerHeight) <= 1
+          && (body.scrollHeight > body.clientHeight + 1 ? Math.abs(rect.top) <= 1 : rect.top > 1)
+          && body.scrollWidth <= body.clientWidth + 1
+          && Math.abs(button.getBoundingClientRect().top - last.getBoundingClientRect().bottom - 12) <= 1);
+      }), { message: scope + " 贴底显示，主按钮跟随最后一行" }).toBe(true);
+    } else {
+      await expect(dialog.locator(".ant-modal-footer")).toBeVisible();
+      await expect(dialog.locator(".h5-form-submit")).toHaveCount(0);
+    }
+  }
   await dialog.page().screenshot({ path, animations: "disabled" });
 }
 

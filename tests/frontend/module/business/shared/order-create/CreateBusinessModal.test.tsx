@@ -581,6 +581,54 @@ it("提号新建合作方后保留联系方式", async () => {
     }
   });
 
+  it.each(["TH", "DG"])("手机 %s 建单分卡保留各自的参与方和资金字段，凭证可独立收起", async (orderType) => {
+    const viewport = mockMobileViewport();
+    try {
+      const pickup = orderType === "TH";
+      const party = pickup ? "供货方信息" : "委托客户";
+      const note = pickup ? "供货方备注" : "代挂备注";
+      vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
+      vi.mocked(orderFormFieldsApi.list).mockImplementation(async scope => {
+        const fields = allFormFields().filter(field => field.order_type_code === scope);
+        if (scope === orderType) fields.push({
+          ...fields[0], id: 9002, field_key: "business_proof_images", label: "业务凭证", field_type: "TEXT", options: [],
+        });
+        return fields;
+      });
+      await openTypedModal(orderType);
+      await screen.findByText("图片或录屏");
+      const toggle = (name: string) => screen.getByRole("button", { name });
+      for (const title of ["游戏账号信息", "交付信息", party, "业务凭证"]) {
+        expect(toggle(title)).toHaveAttribute("aria-expanded", "true");
+      }
+      expect(screen.getByText(pickup ? "请选择或搜索合作方" : "请选择或搜索客户")).toBeVisible();
+      await ui.type(screen.getByLabelText(note), "草稿");
+      await ui.click(toggle(party));
+      expect(screen.getByLabelText(note)).not.toBeVisible();
+      await ui.click(toggle(party));
+      expect(screen.getByLabelText(note)).toHaveValue("草稿");
+      await ui.click(screen.getByLabelText("钱包实名"));
+      await ui.click(await screen.findByText("已注销", { selector: ".ant-select-item-option-content" }));
+      await ui.click(toggle("游戏账号信息"));
+      expect(screen.getByLabelText("换绑手机号")).toBeVisible();
+      expect(toggle("钱包实名凭证")).toBeVisible();
+      await ui.click(toggle("钱包实名凭证"));
+      expect(screen.getAllByText("最多 3 个文件")[0]).not.toBeVisible();
+      expect(screen.getAllByText("最多 3 个文件")[1]).toBeVisible();
+      if (pickup) {
+        expect(toggle("资金明细")).toHaveAttribute("aria-expanded", "true");
+        expect(screen.getByText("提号金额")).toBeVisible();
+        await ui.click(screen.getByRole("button", { name: /增加支出/ }));
+        expect(screen.getByLabelText("支出备注")).toBeVisible();
+      } else {
+        expect(screen.queryByText("资金明细")).not.toBeInTheDocument();
+        expect(screen.queryByText("资金账户")).not.toBeInTheDocument();
+      }
+    } finally {
+      viewport.mockRestore();
+    }
+  });
+
   it("手机未填写建单时可直接关闭，已填写时保留放弃确认", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

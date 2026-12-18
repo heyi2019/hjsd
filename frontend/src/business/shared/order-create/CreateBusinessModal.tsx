@@ -50,7 +50,7 @@ export function CreateBusinessModal(props: {
   const orderType = props.initialOrderType;
   const modalTitle = MODAL_TITLES[orderType];
   const isRecovery = orderType === "HS";
-  const recoveryCards = useH5Viewport(isRecovery);
+  const mobile = useH5Viewport();
   const isTh = orderType === "TH";
   const isDg = orderType === "DG";
   const {
@@ -250,7 +250,7 @@ export function CreateBusinessModal(props: {
       h5Card h5Create
       title={modalTitle}
       desktopPresentation={{ icon: <FileAddOutlined aria-hidden />, hint: "创建前请核对订单信息", addCancel: true }}
-      wrapClassName={`order-create-modal order-registration-modal${recoveryCards ? " h5-recovery-cards" : ""}`}
+      wrapClassName="order-create-modal order-registration-modal"
       fieldCount={21}
       open={props.open}
       onCancel={requestClose}
@@ -268,11 +268,11 @@ export function CreateBusinessModal(props: {
         id: formId,
         disabled: submitting,
         onFinish: submit,
-        ...(recoveryCards && { scrollToFirstError: false }),
+        ...(mobile && { scrollToFirstError: false }),
         onFinishFailed: ({ errorFields }) => {
           submitErrorVisible.current = true;
           setLoadError({ code: "FORM_VALIDATION", message: "请补齐必填项后再创建订单" });
-          if (recoveryCards && errorFields.length) {
+          if (mobile && errorFields.length) {
             // 先让错误分区展开再定位，避免按收起时的高度滚动到固定底栏下方。
             const token = session.current();
             requestAnimationFrame(() => {
@@ -308,7 +308,7 @@ export function CreateBusinessModal(props: {
         <>
           <ErrorBanner error={loadError} onRetry={canRetryLookups ? () => void retryLookups() : undefined} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
-          <H5FormCardsContext.Provider value={recoveryCards}>{registrationForm}</H5FormCardsContext.Provider>
+          <H5FormCardsContext.Provider value={mobile}>{registrationForm}</H5FormCardsContext.Provider>
         </>
       )}
     >

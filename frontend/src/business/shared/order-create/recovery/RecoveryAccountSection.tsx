@@ -60,7 +60,6 @@ export function RecoveryAccountSection(props: {
   const form = Form.useFormInstance();
   const mobile = useH5Viewport();
   const cards = useContext(H5FormCardsContext);
-  const nestDetails = mobile && !cards;
   const { componentDisabled } = ConfigProvider.useConfig();
   const accountTitle = sectionLabel("ACCOUNT_PRODUCT", "游戏账号信息");
   const selectedGameType = Form.useWatch(fieldNames.gameType, form);
@@ -92,11 +91,7 @@ export function RecoveryAccountSection(props: {
       form.setFieldValue(fieldNames.channelRegion, undefined);
     }
   }, [channelRegions, fieldNames.channelRegion, form, selectedChannelRegion]);
-  const details = <>
-    {props.children}
-    <DeliveryInfoSection standalone={cards} showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
-  </>;
-  const account = (
+  return <>
     <BusinessRegistrationSection className="account-section" title={accountTitle} h5Icon={<H5GameAccountIcon />}>
       <CfgItem name={fieldNames.gameType} label="游戏类型" rules={[{ required: true, message: "游戏类型必填" }]}>
         <Select
@@ -158,8 +153,10 @@ export function RecoveryAccountSection(props: {
         <Input placeholder="可选填" />
       </CfgItem>
       {props.accountExtras}
-      {nestDetails && details}
     </BusinessRegistrationSection>
-  );
-  return nestDetails ? account : <>{account}{cards && secondaryProof}{cards && walletProof}{details}</>;
+    {cards && secondaryProof}
+    {cards && walletProof}
+    {props.children}
+    <DeliveryInfoSection standalone={cards} showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
+  </>;
 }

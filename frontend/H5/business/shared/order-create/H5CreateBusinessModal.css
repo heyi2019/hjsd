@@ -19,8 +19,8 @@
   & .finance-total { display: flex; align-items: baseline; gap: var(--space-1); }
 }
 
-/* 回收建单将原来的整块底板拆为同级卡片，字段仍由后台模板决定列数。 */
-:root[data-h5-period] .ant-modal-wrap.order-create-modal.h5-action-card.h5-recovery-cards {
+/* 三类建单共用同级卡片，字段仍由后台模板决定列数。 */
+:root[data-h5-period] .ant-modal-wrap.order-create-modal.h5-action-card.h5-create-form {
   & .ant-modal-body {
     padding-block: var(--space-2-half) var(--space-3);
     background: var(--h5-form-canvas);
@@ -142,7 +142,7 @@
   }
 }
 
-:root[data-h5-period][data-dark-surface="black"] .h5-action-card.order-create-modal.h5-recovery-cards .business-registration-form
+:root[data-h5-period][data-dark-surface="black"] .h5-action-card.order-create-modal.h5-create-form .business-registration-form
   > :is(.business-registration-section, .custom-field-section) {
   background: var(--tech-panel-light), var(--tech-panel);
   box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);

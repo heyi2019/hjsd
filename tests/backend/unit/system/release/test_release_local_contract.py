@@ -1138,6 +1138,24 @@ Running 3 tests using 2 workers
     production = {'commit': base, 'version': '1.4.2'}
     evidence = module.resume_evidence(report, log, current, '1.4.3', production)
     original_log = log.read_text()
+    gui_skip = (
+        '  -   3 [chromium] › ../tests/e2e/customers/wechat-association.spec.ts:1:5 › Mac GUI\n'
+    )
+    skipped_log = original_log.replace(
+        'Running 3 tests using 2 workers\n',
+        f'Running 4 tests using 2 workers\n{gui_skip}',
+    ).replace('  1 passed\n全量测试报告', '  1 skipped\n  1 passed\n全量测试报告')
+    with monkeypatch.context() as mocked:
+        mocked.setattr(
+            module, 'git',
+            lambda *_: 'test("Mac GUI", () => {\n'
+                       '  test.skip(process.platform !== "darwin" || process.env.ERP_E2E_MAC_GUI !== "1", "GUI");',
+        )
+        log.write_text(skipped_log)
+        assert module.resume_evidence(report, log, current, '1.4.3', production)['e2e_paths'] == evidence['e2e_paths']
+        log.write_text(skipped_log.replace(gui_skip, gui_skip.replace('customers/wechat-association', 'system/smoke')))
+        with pytest.raises(ValueError, match='缺少已声明的运行条件'):
+            module.resume_evidence(report, log, current, '1.4.3', production)
     log.write_text(original_log.replace("3617 passed in", "3617 passed, 36 subtests passed in"))
     assert module.resume_evidence(report, log, current, '1.4.3', production)['commit'] == previous
     log.write_text(original_log.replace("3617 passed in", "3617 passed, 1 subtest failed in"))

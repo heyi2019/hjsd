@@ -510,7 +510,8 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     if paths is None:
         raise ValueError('无法确认复用提交至候选的完整差异')
     harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/release/test_release_local_contract.py',
-                'frontend/H5/operations/reports/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md'}
+                'frontend/H5/operations/reports/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md',
+                'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md'}
     if any(p not in harmless and not p.startswith('tests/e2e/') for p in paths):
         raise ValueError('复用基准后存在影响已通过阶段的变更')
     if any(p.startswith('tests/e2e/') and not p.endswith('.spec.ts') for p in paths):
@@ -525,11 +526,25 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     failures = list(re.finditer(r'^\s*(\d+) failed\s*$', summary, re.M))
     if not failures:
         raise ValueError('浏览器失败清单缺失')
+    before_results = summary[:failures[-1].start()]
     tail = summary[failures[-1].end():]
+    configured_skips = re.search(r'^\s*(\d+) skipped\s*$', tail, re.M)
+    skip_count = int(configured_skips.group(1)) if configured_skips else 0
+    if skip_count:
+        skip_rows = re.findall(r'^ +\- +(\d+) \[chromium\] › \../tests/e2e/([^ :]+\.spec\.ts):(\d+):\d+ › ', before_results, re.M)
+        gui_spec = 'customers/wechat-association.spec.ts'
+        gui_lines = git('show', f'{previous}:tests/e2e/{gui_spec}').splitlines()
+        gui_guard = 'test.skip(process.platform !== "darwin" || process.env.ERP_E2E_MAC_GUI !== "1",'
+        if (len({index for index, _, _ in skip_rows}) != skip_count
+                or len({(path, line) for _, path, line in skip_rows}) != skip_count
+                or len(skip_rows) != skip_count
+                or any(path != gui_spec or int(line) >= len(gui_lines)
+                       or not gui_lines[int(line)].strip().startswith(gui_guard) for _, path, line in skip_rows)):
+            raise ValueError('浏览器跳过用例缺少已声明的运行条件')
     skipped = re.search(r'^\s*(\d+) did not run\s*$', tail, re.M)
     passed = re.search(r'^\s*(\d+) passed\b', tail, re.M)
     failure_paths = re.findall(r'\[chromium\] › \.\./tests/e2e/([^ :]+\.spec\.ts):\d+:\d+', tail[:passed.start()] if passed else '')
-    if not passed or len(failure_paths) != int(failures[-1].group(1)) or int(passed.group(1)) + len(failure_paths) + (int(skipped.group(1)) if skipped else 0) != int(merged.group(1)):
+    if not passed or len(failure_paths) != int(failures[-1].group(1)) or int(passed.group(1)) + len(failure_paths) + skip_count + (int(skipped.group(1)) if skipped else 0) != int(merged.group(1)):
         raise ValueError('浏览器测试数量或失败清单不一致')
     e2e_paths.update('tests/e2e/' + p for p in failure_paths)
     # 有未运行用例时，重跑其所属完整分片，避免误把未执行视为通过。

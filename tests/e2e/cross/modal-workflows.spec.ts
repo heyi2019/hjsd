@@ -25,7 +25,8 @@ async function parties(page: Page, request: APIRequestContext, info: TestInfo, p
     await visit();
     if (mobile) {
       await btn(new RegExp(search));
-      await btn(action);
+      await btn("操作");
+      await click(page.getByRole("menuitem", { name: action, exact: true }));
       return;
     }
     const row = page.locator("tr").filter({ hasText: search }).first();

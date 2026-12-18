@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { EllipsisOutlined } from "@ant-design/icons";
+import { partyStatusConfirmation } from "../shared/partyStatus";
 import { useSession } from "../../shared/state/session";
 import { Popover, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -24,9 +25,8 @@ function CustomerMore({ children }: { children: (close: () => void) => ReactNode
 }
 
 /** 客户列表的列展示及列表内操作入口。 */
-export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus }: {
+export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus }: {
   mobile: boolean;
-  h5Detail: boolean;
   fieldConfigResource: FieldConfigResource;
   fieldDefs: FieldConfigResource["config"][string][];
   openDetail: (row: Customer) => void;
@@ -40,27 +40,21 @@ export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fiel
 
   const extraDisplay = usePartyExtraDisplay(fieldDefs);
   const { arrange } = useListViewColumns("CUSTOMER");
-  const actions = (row: Customer, close?: () => void) => (
+  const actions = (row: Customer, close: () => void) => (
     <>
       <PermissionButton
         permission="customer.merge"
         size="small"
         disabled={row.status !== "ACTIVE"}
-        onClick={() => { close?.(); requestMerge(row); }}
+        onClick={() => { close(); requestMerge(row); }}
       >
         合并
       </PermissionButton>
       <ConfirmButton
         popupClassName="customer-status-confirm"
-        permission="customer.update"
+        {...partyStatusConfirmation(row)}
         size="small"
-        title={row.status === "ACTIVE" ? "拉黑该客户" : "解除拉黑"}
-        okText={mobile ? undefined : row.status === "ACTIVE" ? "确认拉黑" : "确认解除拉黑"}
-        description={row.status === "ACTIVE"
-          ? "拉黑后不可作为新订单参与方；历史订单、分期与需求保留。"
-          : "解除后可重新作为新订单参与方。"}
-        danger={row.status === "ACTIVE"}
-        onConfirm={async () => { await changeStatus(row); close?.(); }}
+        onConfirm={async () => { await changeStatus(row); close(); }}
       >
         {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
       </ConfirmButton>
@@ -109,13 +103,11 @@ export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fiel
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
-          {!h5Detail && <PermissionButton permission="customer.read" type={mobile ? "default" : "link"} size="small" onClick={() => void openDetail(row)}>
+          <PermissionButton permission="customer.read" type="link" size="small" onClick={() => void openDetail(row)}>
             详情
-          </PermissionButton>}
+          </PermissionButton>
           {/* 已合并为终态：仅保留详情入口，不再暴露合并 / 拉黑 / 解除拉黑，避免误判终态可再次流转（L1595）。 */}
-          {row.status !== "MERGED" && (
-            mobile ? actions(row) : <CustomerMore>{close => actions(row, close)}</CustomerMore>
-          )}
+          {row.status !== "MERGED" && <CustomerMore>{close => actions(row, close)}</CustomerMore>}
         </Space>
       ),
     },

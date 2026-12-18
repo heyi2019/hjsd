@@ -1,3 +1,45 @@
+/* 缓存页不参与配色。仅在客户或合作方档案打开时，淡蓝底色延伸到页面末尾。 */
+:root[data-h5-period]:not([data-theme="dark"]) .app-shell:has(.page-enter .ant-tabs-tabpane-active .h5-customer-detail__basic) {
+  --party-mist: color-mix(in srgb, var(--brand-50) 80%, var(--color-bg));
+  --party-blue: color-mix(in srgb, var(--color-primary) 46%, blue);
+  --h5-page-background: linear-gradient(
+    color-mix(in srgb, var(--party-mist) 99%, var(--party-blue)),
+    color-mix(in srgb, var(--party-mist) 96%, var(--party-blue))
+  );
+
+  & .h5-customer-detail {
+    --party-number: color-mix(in srgb, var(--color-primary) 42%, mediumblue);
+    --color-antd-bg-container: color-mix(in srgb, var(--white) 70%, var(--color-bg));
+    --color-text-primary: color-mix(in srgb, var(--label) 58%, black);
+    --color-text-secondary: color-mix(in srgb, var(--label) 76%, var(--glow-brand-b));
+    --h5-line: color-mix(in srgb, var(--h5-brand-ink) 8%, transparent);
+    --h5-detail-divider: var(--border-w) solid var(--h5-line);
+    --h5-panel-shadow: 0 var(--space-half) var(--space-1-half) color-mix(in srgb, var(--color-primary) 10%, transparent);
+    & .customer-detail__section-title { color: var(--color-text-primary); }
+    & .h5-customer-detail__wechat .anticon-wechat,
+    & .ui-status-tag.ant-tag-green::before { color: color-mix(in srgb, var(--chart-4) 70%, green); }
+    & .h5-customer-detail__orders .ant-table {
+      background: var(--color-antd-bg-container);
+      color: var(--color-text-primary);
+    }
+
+    /* 沿用 StatusTag 的业务色分类，仅调整浅色主题的色调和明度。 */
+    & .ui-status-tag.ant-tag-green {
+      color: color-mix(in srgb, var(--color-success) 48%, green) !important;
+      background: color-mix(in srgb, var(--chart-4) 12%, var(--color-antd-bg-container)) !important;
+    }
+    & .ui-status-tag.ant-tag-cyan {
+      --party-cyan: color-mix(in srgb, var(--color-info) 50%, var(--chart-3));
+      color: color-mix(in srgb, var(--code-badge-text) 70%, var(--color-success));
+      background: color-mix(in srgb, var(--party-cyan) 12%, var(--color-antd-bg-container)) !important;
+    }
+    & .ui-status-tag.ant-tag-red {
+      color: color-mix(in srgb, var(--color-error) 76%, red) !important;
+      background: color-mix(in srgb, red 8%, var(--color-antd-bg-container)) !important;
+    }
+  }
+}
+
 /* 客户与合作方是两列资料，需求保留单列。表格表面和分组标题由 H5DetailGroup 统一。 */
 :root[data-h5-period] .h5-customer-detail {
   --detail-inset: clamp(var(--space-3), 4vw, var(--space-4));
@@ -23,29 +65,90 @@
       font-variant-numeric: tabular-nums;
       & .ant-typography { font: inherit; }
     }
+  }
+  /* 一格容纳一组标签和值，末尾未配对的字段由 Descriptions 补足整行。 */
+  & > .h5-customer-detail__basic .ant-descriptions-view {
+    --pair-inset: var(--space-2-half);
+    padding-inline: var(--pair-inset);
+    border-radius: var(--radius-md);
+    & .ant-descriptions-row + .ant-descriptions-row { border-top: var(--h5-detail-divider); }
+    & .ant-descriptions-item {
+      padding: var(--space-1) 0;
+      height: var(--sz-30);
+      vertical-align: middle;
+      &:not(:last-child) { padding-inline-end: var(--pair-inset); }
+    }
+    & .ant-descriptions-item + .ant-descriptions-item {
+      position: relative;
+      padding-inline-start: var(--pair-inset);
+      &::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        height: var(--space-px14);
+        border-inline-start: var(--border-w) solid var(--color-border);
+      }
+    }
+    & .ant-descriptions-item-container {
+      align-items: center;
+      gap: var(--space-1);
+      overflow-wrap: anywhere;
+    }
+    & .ant-descriptions-item-label {
+      color: var(--color-text-secondary);
+      flex: none;
+      max-width: 50%;
+      white-space: normal;
+      &::after { content: none; }
+    }
+    & .ant-descriptions-item-content {
+      flex: 1;
+      min-width: 0;
+      justify-content: flex-end;
+      text-align: end;
+      font-weight: 550;
+      line-height: 1.4;
+      & .ant-typography { color: inherit; }
+    }
+    & .ant-descriptions-row:has(.ui-copyable-value) .ant-descriptions-item-content { font-weight: 650; }
+    & .ui-copyable-value {
+      gap: 0;
+      margin-inline-end: var(--space-negative-1);
+      max-width: calc(100% + var(--space-1));
+      color: var(--party-number, var(--color-primary));
+      & .ui-copyable-value__button { color: var(--color-primary); }
+    }
+    & .ui-status-tag.ant-tag-green::before {
+      content: "";
+      width: var(--space-1-half);
+      height: var(--space-1-half);
+      border-radius: 50%;
+      margin-inline-end: var(--space-1);
+      background: currentColor;
+    }
+    @media (max-width: 409px) {
+      & .ant-descriptions-item-content { font-size: var(--fs-footnote); }
+    }
+    @media (max-width: 389px) {
+      --pair-inset: var(--space-1-half);
+      & .ant-descriptions-item-label { font-size: var(--fs-caption-1); }
+    }
+    @media (max-width: 350px) {
+      & .ant-descriptions-item-content { font-size: var(--fs-caption-1); }
+    }
+  }
+  & > .h5-customer-detail__basic:has(+ .counterparty-detail-stats) .ant-descriptions-item {
+    height: var(--sz-24);
+    padding-block: var(--space-half);
+  }
+  & > .ant-descriptions:not(.h5-customer-detail__basic) .ant-descriptions-view {
     & .ant-descriptions-row:has(.ui-copyable-value) {
       background: var(--h5-accent-soft);
       & .ant-descriptions-item-content { font: 600 var(--fs-callout)/1.5 var(--font-sans); }
       & .ui-copyable-value { color: var(--color-primary-text); }
     }
-  }
-  & > .h5-customer-detail__basic .ant-descriptions-view {
-    & .ant-descriptions-item-label {
-      padding-block: var(--space-2) 0 !important;
-      vertical-align: top;
-    }
-    & .ant-descriptions-row:not(:first-child):has(> .ant-descriptions-item-label) {
-      border-top: var(--h5-detail-divider);
-    }
-    & .ant-descriptions-row:has(+ .ant-descriptions-row .ui-copyable-value) {
-      background: var(--h5-accent-soft);
-    }
-    & .ant-descriptions-item-content {
-      padding-block: var(--space-half) var(--space-2) !important;
-      vertical-align: top;
-    }
-  }
-  & > .ant-descriptions:not(.h5-customer-detail__basic) .ant-descriptions-view {
     & .ant-descriptions-row > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
       padding-block: var(--space-2-half) !important;
     }
@@ -58,7 +161,7 @@
   }
 
   & .h5-drilldown-page__actions:not(:has(button)) { display: none; }
-  & .h5-drilldown-page__header :is(.h5-customer-detail__profile-actions, .ant-space) {
+  & .h5-drilldown-page__header .ant-space {
     display: flex;
     justify-content: flex-end;
     align-items: center;
@@ -66,7 +169,7 @@
     flex-wrap: wrap;
     min-width: 0;
   }
-  & .h5-drilldown-page__header .ant-btn, & > .h5-customer-detail__basic + .ant-btn {
+  & .h5-drilldown-page__header .ant-btn {
     min-height: var(--ui-control-height);
     min-width: var(--sz-52);
     padding-inline: var(--space-3);
@@ -77,7 +180,7 @@
       color: var(--color-primary-text);
       background: var(--color-antd-bg-container);
       border-color: var(--h5-line);
-      &:is(.ant-btn-primary, .h5-customer-detail__edit, .h5-counterparty-detail__actions .ant-space-item:first-child .ant-btn) {
+      &.ant-btn-primary {
         color: var(--on-accent);
         background: var(--accent-grad);
         border-color: transparent;
@@ -90,8 +193,34 @@
       &:active { opacity: .7; }
     }
   }
-  & > .h5-customer-detail__basic + .ant-btn { width: 100%; margin-block-start: var(--space-2); }
-  & > .customer-detail__section-title { margin-block: var(--space-4) var(--space-2); }
+  & > .h5-customer-detail__wechat {
+    width: 100%;
+    min-height: var(--sz-40);
+    margin-block-start: var(--space-5);
+    padding-inline: var(--space-3);
+    border: var(--h5-detail-divider);
+    border-radius: var(--radius-md);
+    background: var(--color-antd-bg-container);
+    box-shadow: var(--h5-panel-shadow);
+    color: var(--color-text-primary);
+    font-size: var(--fs-14);
+    font-weight: 600;
+    & .anticon-wechat { color: var(--color-success); font-size: var(--fs-title-3); vertical-align: middle; }
+    & .anticon-right { margin-inline-start: auto; color: var(--color-primary); }
+  }
+  & > .customer-detail__section-title {
+    margin-block: var(--space-4) var(--space-2);
+    &:has(> .anticon)::before { content: none; }
+    & > .anticon { color: var(--color-primary); }
+  }
+  & > .h5-customer-detail__orders {
+    margin-block-start: 0;
+    border-radius: var(--radius-md);
+    box-shadow: var(--h5-panel-shadow);
+    & .ant-table-tbody > tr > td.ant-table-cell {
+      padding-block: var(--space-1) !important;
+    }
+  }
 }
 
 /* 同一张卡里展示两列指标，金额与标签相邻，长金额可整组折行。 */
@@ -115,6 +244,22 @@
   }
   & .ui-stat__label { font: var(--font-caption); color: var(--color-text-secondary); }
   & .ui-stat__value { font: 600 var(--fs-14)/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
+  &.counterparty-detail-stats {
+    margin-block-start: var(--space-px20);
+    grid-template-columns: 2fr 3fr;
+    padding: var(--space-2) 0;
+    border-radius: var(--radius-md);
+    & > .ui-stat {
+      padding: 0 var(--space-1);
+      align-items: center;
+      justify-content: center;
+      column-gap: var(--space-1-half);
+      & + .ui-stat { border-inline-start: var(--h5-detail-divider); }
+      & .anticon { font-size: var(--fs-callout); color: var(--color-primary); }
+      & .ui-stat__value { font-size: var(--fs-subheadline); min-width: 0; }
+      & .ui-money { color: var(--party-blue, var(--color-primary)); }
+    }
+  }
 }
 .h5-customers .h5-customer-detail .ui-money {
   max-width: 100%;
@@ -139,8 +284,12 @@
 .h5-customers .h5-customer-detail__orders .h5-record > .h5-record__summary {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
   grid-template-areas: "number roles status" "profit date status";
-  gap: var(--space-1) var(--space-2);
-  & > [data-field-key="order_no"] { grid-area: number; color: var(--color-primary-text); }
+  gap: 0 var(--space-2);
+  & > div { font-size: var(--fs-footnote); line-height: 1.4; }
+  & > [data-field-key="order_no"] {
+    grid-area: number;
+    & dd { color: var(--party-number, var(--color-primary)); font-weight: 650; }
+  }
   & > [data-field-key="roles"] { grid-area: roles; }
   & > [data-field-key="profit"] { grid-area: profit; }
   & > [data-field-key="trade_date"] { grid-area: date; }
@@ -148,6 +297,10 @@
     grid-area: status;
     align-self: center;
     justify-content: flex-end;
+  }
+  @media (max-width: 350px) {
+    column-gap: var(--space-1);
+    & > div { font-size: var(--fs-caption-1); }
   }
 }
 
@@ -176,7 +329,7 @@
     background: var(--tech-panel-light), var(--tech-panel);
     border-color: var(--tech-line);
   }
-  & :is(.h5-drilldown-page__header .ant-btn, .h5-customer-detail__basic + .ant-btn):not([data-confirm-danger], .ant-btn-dangerous, :disabled, .ant-btn-disabled) {
+  & :is(.h5-drilldown-page__header .ant-btn, .h5-customer-detail__wechat):not([data-confirm-danger], .ant-btn-dangerous, :disabled, .ant-btn-disabled) {
     background: var(--tech-control-fill);
     border-color: var(--tech-line);
     color: var(--tech-cyan);

@@ -14,11 +14,10 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { collectExtras } from "../shared/customer-form-extra";
 import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
 
-export function useCustomerController({ active = true, focusId, load, h5Detail = false, onStatusChanged }: {
+export function useCustomerController({ active = true, focusId, load, onStatusChanged }: {
   active?: boolean;
   focusId?: number;
   load: () => Promise<void>;
-  h5Detail?: boolean;
   onStatusChanged?: () => void;
 }) {
   const mobile = useH5Viewport();
@@ -88,13 +87,13 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
     await load();
     onStatusChanged?.();
   };
-  const { columns, arrangeColumns } = useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus });
+  const { columns, arrangeColumns } = useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus });
 
   return {
     activeDefs, actionError: write.error, actionPending: write.pending,
     arrangeColumns, cancelEdit, cancelMerge, closeDetail, clearActionError, columns,
     createOpen, customerStatusOptions, creatorOptions, creatorLabels, detailSelection,
-    editForm, editTarget, fieldConfigResource, fieldDefs, form, mergeTarget, requestEdit,
+    editForm, editTarget, fieldConfigResource, fieldDefs, form, mergeTarget, requestEdit, requestMerge, changeStatus,
     setCreateOpen, submitCreate, submitEdit, write,
   };
 }

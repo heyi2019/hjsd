@@ -809,12 +809,24 @@ describe("CustomersPage：权限门控与写操作", () => {
       expect(Boolean(screen.queryByRole("button", { name: mobile ? "新建" : "新建客户" }))).toBe(create);
       if (mobile) await ui.click(item.closest("button")!);
       const row = mobile ? (await screen.findByText("客户详情")).closest("section")! : item.closest("tr")!;
-      if (mobile) await within(row).findByText("经营概览");
-      if (!mobile) expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
-      if (!mobile && (merge || update)) await ui.click(within(row).getByRole("button", { name: "更多客户操作" }));
-      const actions = mobile ? within(row) : screen;
-      expect(Boolean(actions.queryByRole("button", { name: "合并" }))).toBe(merge);
-      expect(Boolean(actions.queryByRole("button", { name: "拉黑" }))).toBe(update);
+      if (mobile) {
+        await within(row).findByText("经营概览");
+        expect(within(row).queryByRole("button", { name: /^(编辑|合并|拉黑)$/ })).toBeNull();
+        const trigger = within(row).queryByRole("button", { name: "操作" });
+        expect(Boolean(trigger)).toBe(merge || update);
+        if (trigger) {
+          await ui.click(trigger);
+          const menu = within(await screen.findByRole("menu"));
+          expect(Boolean(menu.queryByRole("menuitem", { name: "编辑" }))).toBe(update);
+          expect(Boolean(menu.queryByRole("menuitem", { name: "合并" }))).toBe(merge);
+          expect(Boolean(menu.queryByRole("menuitem", { name: "拉黑" }))).toBe(update);
+        }
+      } else {
+        expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
+        if (merge || update) await ui.click(within(row).getByRole("button", { name: "更多客户操作" }));
+        expect(Boolean(screen.queryByRole("button", { name: "合并" }))).toBe(merge);
+        expect(Boolean(screen.queryByRole("button", { name: "拉黑" }))).toBe(update);
+      }
       view.unmount();
     }
     matchMedia.mockRestore();

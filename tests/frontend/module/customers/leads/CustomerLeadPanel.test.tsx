@@ -105,10 +105,21 @@ describe("合作方双端权限", () => {
       expect(Boolean(screen.queryByRole("button", { name: mobile ? "新建" : "新建合作方" }))).toBe(role === "admin");
       if (mobile) await ui.click(item.closest("button")!);
       const row = mobile ? (await screen.findByText("合作方详情")).closest("section")! : item.closest("tr")!;
-      if (mobile) await screen.findByText("合作方编号");
-      if (!mobile) expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
-      expect(Boolean(within(row).queryByRole("button", { name: "编辑" }))).toBe(role === "admin");
-      expect(Boolean(within(row).queryByRole("button", { name: "拉黑" }))).toBe(role === "admin");
+      if (mobile) {
+        await screen.findByText("合作方编号");
+        expect(within(row).queryByRole("button", { name: /^(编辑|合并|拉黑)$/ })).toBeNull();
+        const trigger = within(row).queryByRole("button", { name: "操作" });
+        expect(Boolean(trigger)).toBe(role === "admin");
+        if (trigger) {
+          await ui.click(trigger);
+          const menu = within(await screen.findByRole("menu"));
+          expect(menu.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["编辑", "合并", "拉黑"]);
+        }
+      } else {
+        expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
+        expect(Boolean(within(row).queryByRole("button", { name: "编辑" }))).toBe(role === "admin");
+        expect(Boolean(within(row).queryByRole("button", { name: "拉黑" }))).toBe(role === "admin");
+      }
       view.unmount();
     }
     matchMedia.mockRestore();

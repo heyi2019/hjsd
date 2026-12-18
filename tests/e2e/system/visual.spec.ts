@@ -4022,9 +4022,21 @@ test.describe("UI visual baseline", () => {
           if (width === 390) {
             await expect(page.getByRole("tab", { name: record.tab })).toBeHidden();
             const actions = page.locator(".h5-customer-detail .h5-drilldown-page__actions button:visible");
+            if (record.label !== "需求编号") {
+              await expect(actions).toHaveText(["操作"]);
+              await actions.click();
+              await expect(page.getByRole("menuitem")).toHaveText(["编辑", "合并", "拉黑"]);
+              await page.getByRole("menuitem", { name: "拉黑" }).click();
+              const confirm = page.getByRole("dialog", { name: /拉黑该/ });
+              await confirm.getByRole("button", { name: "取消" }).click();
+              await expect(confirm).toBeHidden();
+              await expect(page.getByRole("region", { name: /详情/ }).getByText("正常", { exact: true })).toBeVisible();
+            } else {
+              await expect(actions).toHaveCount(2);
+            }
             await expect.poll(() => actions.evaluateAll(buttons => {
               const boxes = buttons.map(button => button.getBoundingClientRect());
-              return boxes.length >= 2 && boxes.every((box, i) =>
+              return boxes.length > 0 && boxes.every((box, i) =>
                 box.height >= 36 && box.width >= 52 && (!i || box.left - boxes[i - 1].right >= 8));
             }), { message: record.label + " 顶部操作有足够的触控间距" }).toBe(true);
           }
@@ -4500,6 +4512,50 @@ test.describe("客户列表触屏布局", () => {
               && value.left >= text.right - 1 && value.left <= text.right + 8 && value.right <= tag.left;
           });
         }), { message: name + " " + width + "px 下状态和箭头对齐，利润金额紧跟标签" }).toBe(true);
+      }
+    }
+  });
+
+  test("手机客户与合作方详情每行两组资料，标签和值横排且长内容不越界", async ({ page }) => {
+    const contact = { display_name: "青岚工作室", contact_name: "云岫", phone: "00000440003", status: "ACTIVE",
+      creator_display_name: "dev-h5-fixture", note: "业务记录", wechat: "wx_" + "a".repeat(40) };
+    await page.route(/\/api\/customers\/20\/detail$/, route => route.fulfill({ json: {
+      customer: { ...contact, id: 20, customer_no: "CUS0020", extra_values: { credit_level: "黑名单", paid: true } },
+      overview: {}, business: [], installments: [],
+    } }));
+    await page.route(/\/api\/order-form-fields\?.*order_type_code=CUSTOMER\b/, route => route.fulfill({ json:
+      [["credit_level", "信用评级"], ["paid", "是否包赔"]].map(([field_key, label], id) =>
+        ({ id, field_key, label, is_custom: true, is_active: true, field_type: "TEXT", order_type_code: "CUSTOMER" })),
+    }));
+    await page.route(/\/api\/counterparties\/6$/, route => route.fulfill({ json: {
+      ...contact, id: 6, counterparty_no: "CP0006", type: "PEER", overview: { order_count: 0, cumulative_profit: "0.00" }, orders: [],
+    } }));
+    for (const customer of [true, false]) {
+      await page.goto(customer ? "/#/customers/profiles/20" : "/#/customers/counterparties/6");
+      const detail = page.getByRole("region", { name: customer ? "客户详情" : "合作方详情" });
+      const identity = customer ? ["客户编号", "CUS0020", "名字"] : ["合作方编号", "CP0006", "名称"];
+      const pairs = [[...identity, contact.display_name], ["联系人", "云岫", "手机", contact.phone]];
+      if (customer) pairs.push(["创建操作人", "dev-h5-fixture", "备注", "业务记录"], ["信用评级", "黑名单", "是否包赔", "是"]);
+      await expect(detail.getByText(contact.wechat, { exact: true })).toBeVisible();
+      for (const width of [390, 320, 640]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const texts of pairs) {
+          const cells = texts.map(text => detail.getByText(text, { exact: true }));
+          await expect.poll(async () => {
+            const boxes = await Promise.all(cells.map(cell => cell.boundingBox()));
+            return boxes.every((box, i) => box && box.width > 0 && box.x + box.width <= width &&
+              (!i || box.x >= boxes[i - 1]!.x + boxes[i - 1]!.width - 1) &&
+              Math.abs(box.y + box.height / 2 - boxes[0]!.y - boxes[0]!.height / 2) < 2);
+          }, { message: width + "px " + texts.join(" ") }).toBe(true);
+        }
+        const code = detail.getByText(identity[1], { exact: true });
+        expect(await code.evaluate(node => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getClientRects().length;
+        }), identity[1] + " 与复制图标同排，编号完整").toBe(1);
+        expect(await detail.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
+          [...node.querySelectorAll("td")].every(cell => cell.scrollWidth <= cell.clientWidth + 1))).toBe(true);
       }
     }
   });

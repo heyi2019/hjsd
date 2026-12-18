@@ -39,8 +39,8 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     activeDefs, actionError, actionPending, arrangeColumns, cancelEdit, cancelMerge,
     closeDetail, clearActionError, columns, createOpen, customerStatusOptions,
     creatorOptions, creatorLabels, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
-    mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
-  } = useCustomerController({ active, focusId, load, h5Detail: Boolean(h5Selection), onStatusChanged: returnToList });
+    mergeTarget, requestEdit, requestMerge, changeStatus, setCreateOpen, submitCreate, submitEdit, write,
+  } = useCustomerController({ active, focusId, load, onStatusChanged: returnToList });
   const summaryAmount = (value: number | undefined) =>
     error || summaryError ? "不可用" : summaryLoading || waitingForPeriod ? null : value ?? null;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
@@ -185,7 +185,8 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       <CustomerDetailDrawer
         selection={h5Selection ?? detailSelection}
         inline={Boolean(h5Selection)}
-        renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
+        onRequestMerge={requestMerge}
+        onChangeStatus={changeStatus}
         parent={parent}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}

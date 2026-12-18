@@ -28,6 +28,7 @@ import { useCreatorOptions } from "../shared/useCreatorOptions";
 import { useCounterpartyList } from "./useCounterpartyList";
 import { CounterpartyDetailDrawer } from "./CounterpartyDetailDrawer";
 import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
+import { partyStatusConfirmation } from "../shared/partyStatus";
 import { CounterpartyMergeModal } from "./CounterpartyMergeModal";
 import { CounterpartyFormModals } from "./CounterpartyFormModals";
 
@@ -52,6 +53,12 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
   const { detailSelection, openDetail, closeDetail } = usePartyDetailSelection<Counterparty>(active, focusId, rows);
 
   const { arrange: arrangeColumns } = useListViewColumns("COUNTERPARTY");
+  const changeStatus = async (row: Counterparty) => {
+    await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
+    appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
+    await load();
+    returnToList();
+  };
   const columns: ColumnsType<Counterparty> = [
     {
       title: "编号",
@@ -82,11 +89,12 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
-          {!h5Selection && <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row)}>
+          <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row)}>
             详情
-          </PermissionButton>}
+          </PermissionButton>
           {row.status !== "MERGED" && <>
-            <PermissionButton permission="counterparty.update" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
+            <PermissionButton permission="counterparty.update" size="small" disabled={row.status !== "ACTIVE"}
+              onClick={() => setEditTarget(row)}>
               编辑
             </PermissionButton>
             <PermissionButton permission="counterparty.merge" size="small" onClick={() => setMergeSource(row)}>
@@ -94,20 +102,9 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
             </PermissionButton>
             <ConfirmButton
               popupClassName="customer-status-confirm"
-              permission="counterparty.manage"
+              {...partyStatusConfirmation(row)}
               size="small"
-              title={row.status === "ACTIVE" ? "拉黑该合作方" : "解除拉黑"}
-              okText={mobile ? undefined : row.status === "ACTIVE" ? "确认拉黑" : "确认解除拉黑"}
-              description={row.status === "ACTIVE"
-                ? "拉黑后不可作为新订单对手方；有历史参与关系的仅可拉黑，不可删除。"
-                : "解除后可重新作为新订单对手方。"}
-              danger={row.status === "ACTIVE"}
-              onConfirm={async () => {
-                await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
-                appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
-                await load();
-                returnToList();
-              }}
+              onConfirm={() => changeStatus(row)}
             >
               {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
             </ConfirmButton>
@@ -233,12 +230,13 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       <CounterpartyDetailDrawer
         selection={h5Selection ?? detailSelection}
         inline={Boolean(h5Selection)}
-        renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
+        onRequestMerge={setMergeSource}
+        onChangeStatus={changeStatus}
         parent={parent}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
         onClose={closeDetail}
-        onRequestEdit={(target) => { returnToList(); closeDetail(); setEditTarget(target); }}
+        onRequestEdit={(target) => { if (!h5Selection) closeDetail(); setEditTarget(target); }}
       />
     </>
   );

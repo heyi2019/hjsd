@@ -2,13 +2,13 @@ import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import { IdcardOutlined } from "@ant-design/icons";
+import { BarChartOutlined, IdcardOutlined, RightOutlined, UnorderedListOutlined, WalletOutlined, WechatFilled } from "@ant-design/icons";
+import { H5PartyActions } from "@h5/customers/shared/H5PartyActions";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions } from "antd";
 import { useNavigate } from "react-router-dom";
-import type { ReactNode } from "react";
 import { PartyExtraFields } from "../shared/PartyExtraFields";
 import { customersApi } from "../../shared/api/customers.api";
 import type { Customer, CustomerBusiness, CustomerInstallment } from "../../shared/api/types/customers";
@@ -37,11 +37,13 @@ export function CustomerDetailDrawer({
   onRequestEdit,
   inline = false,
   parent = "/customers",
-  renderActions,
+  onRequestMerge,
+  onChangeStatus,
 }: {
   inline?: boolean;
   parent?: string;
-  renderActions?: (row: Customer) => ReactNode;
+  onRequestMerge: (row: Customer) => void;
+  onChangeStatus: (row: Customer) => Promise<void>;
   selection: PartyDetailSelection<Customer> | null;
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
@@ -59,8 +61,11 @@ export function CustomerDetailDrawer({
   const customer = detailData?.customer;
   const wechatAction = customer && (
     <PermissionGate permission="customer.read">
-      <PermissionButton permission="wechat.read" onClick={() => { clearDetail(); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>
+      <PermissionButton permission="wechat.read" className={inline ? "h5-customer-detail__wechat" : undefined}
+        icon={inline && <WechatFilled aria-hidden />}
+        onClick={() => { clearDetail(); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>
         查看关联微信
+        {inline && <RightOutlined aria-hidden />}
       </PermissionButton>
     </PermissionGate>
   );
@@ -70,7 +75,7 @@ export function CustomerDetailDrawer({
               <h3 className="customer-detail__section-title">基本信息</h3>
               {wechatAction}
             </div>}
-            <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} layout={inline ? "vertical" : "horizontal"} column={columns} bordered size="small">
+            <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered={!inline} colon={false} size="small">
               <Descriptions.Item label="客户编号" className="customer-detail__number">
                 <CopyableValue inline label="客户编号" value={customer.customer_no} />
               </Descriptions.Item>
@@ -83,15 +88,15 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="状态">
                 <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
               </Descriptions.Item>
-              <Descriptions.Item label="创建操作人" span={showWechatUids ? columns : 1}>{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
-              <Descriptions.Item label="备注" span={columns}>{customer.note || "-"}</Descriptions.Item>
+              <Descriptions.Item label="创建操作人" span={!inline && showWechatUids ? columns : 1}>{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
+              <Descriptions.Item label="备注" span="filled">{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
             {!desktop && wechatAction}
             <PartyExtraFields scopeLabel="客户建档" values={customer.extra_values}
               fieldDefs={fieldDefs} resource={fieldConfigResource} columns={columns} inline={inline} />
             {detailData ? (
               <>
-                <h3 className="ui-title-spaced customer-detail__section-title">经营概览</h3>
+                <h3 className="ui-title-spaced customer-detail__section-title">{inline && <BarChartOutlined aria-hidden />}经营概览</h3>
                 <StatRow
                   className={inline ? "h5-customer-detail__overview" : undefined}
                   items={[
@@ -105,7 +110,7 @@ export function CustomerDetailDrawer({
                     { label: "逾期期数", amount: detailData.overview.overdue_period_count, kind: "count", tone: detailData.overview.overdue_period_count > 0 ? "warn" : "plain" },
                   ]}
                 />
-                <h3 className="ui-title-spaced customer-detail__section-title">关联订单</h3>
+                <h3 className="ui-title-spaced customer-detail__section-title">{inline && <UnorderedListOutlined aria-hidden />}关联订单</h3>
                 <DataTable<CustomerBusiness>
                   className="h5-customer-detail__orders"
                   rowKey="order_id"
@@ -130,7 +135,7 @@ export function CustomerDetailDrawer({
                   pagination={detailData.business.length > 20 ? undefined : false}
                   emptyText="暂无关联订单"
                />
-                <h3 className="ui-title-spaced customer-detail__section-title">分期收款</h3>
+                <h3 className="ui-title-spaced customer-detail__section-title">{inline && <WalletOutlined aria-hidden />}分期收款</h3>
                 <DataTable<CustomerInstallment>
                   h5Summary={["inst_no", "display_status", "remaining_amount", "overdue_periods"]}
                   columns={[
@@ -152,10 +157,9 @@ export function CustomerDetailDrawer({
   ) : null;
   if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
     loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条客户"
-    title="客户详情" parent={parent} parentLabel="客户列表" action={customer && <div className="h5-customer-detail__profile-actions">
-      {customer.status === "ACTIVE" && <PermissionButton className="h5-customer-detail__edit" permission="customer.update" size="small" onClick={() => { clearDetail(); onRequestEdit(customer); }}>编辑</PermissionButton>}
-      {renderActions?.(customer)}
-    </div>}>
+    title="客户详情" parent={parent} parentLabel="客户列表" action={customer &&
+      <H5PartyActions key={customer.id} party={customer} onEdit={row => { clearDetail(); onRequestEdit(row); }}
+        onMerge={onRequestMerge} onChangeStatus={onChangeStatus} />}>
     {content}
   </H5DetailPage> : null;
   return (

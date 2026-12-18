@@ -2,13 +2,13 @@ import { PARTY_ROLE_LABEL } from "@/shared/lib/labels";
 import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
-import { SolutionOutlined } from "@ant-design/icons";
+import { BarChartOutlined, FileTextOutlined, SolutionOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
+import { H5PartyActions } from "@h5/customers/shared/H5PartyActions";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import type { ReactNode } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
@@ -28,10 +28,11 @@ async function fetchDetail(id: number) {
   return data;
 }
 
-export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigResource, onClose, onRequestEdit, inline = false, parent = "/customers", renderActions }: {
+export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigResource, onClose, onRequestEdit, onRequestMerge, onChangeStatus, inline = false, parent = "/customers" }: {
   inline?: boolean;
   parent?: string;
-  renderActions?: (row: Counterparty) => ReactNode;
+  onRequestMerge: (row: Counterparty) => void;
+  onChangeStatus: (row: Counterparty) => Promise<void>;
   selection: PartyDetailSelection<Counterparty> | null;
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
@@ -46,7 +47,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   const content = detailData ? (
           <>
           {desktop && <h3 className="customer-detail__section-title">基本信息</h3>}
-          <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} layout={inline ? "vertical" : "horizontal"} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
+          <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline || !mobile ? 2 : 1} bordered={!inline} colon={false} size="small">
             <Descriptions.Item label="合作方编号"><CopyableValue inline label="合作方编号" value={detailData.counterparty_no} /></Descriptions.Item>
             <Descriptions.Item label="名称">{desktop ? <strong>{detailData.display_name}</strong> : detailData.display_name}</Descriptions.Item>
             <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
@@ -55,19 +56,19 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             {detailData.merged_into_no && <Descriptions.Item label="合并至">{detailData.merged_into_no}</Descriptions.Item>}
             <Descriptions.Item label="状态"><StatusTag status={detailData.status} optionSet="COUNTERPARTY_STATUS" /></Descriptions.Item>
             <Descriptions.Item label="创建操作人">{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
-            <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{detailData.note || "-"}</Descriptions.Item>
+            <Descriptions.Item label="备注" span="filled">{detailData.note || "-"}</Descriptions.Item>
           </Descriptions>
           {desktop && detailData.overview && <h3 className="ui-title-spaced customer-detail__section-title">经营概览</h3>}
           {detailData.overview ? (
             <StatRow
               className={`counterparty-detail-stats${inline ? " h5-customer-detail__overview" : ""}`}
               items={[
-                { label: "订单数", kind: "count", amount: detailData.overview.order_count, testId: "counterparty-detail-order-count" },
-                { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money", yuan: inline, testId: "counterparty-detail-profit" },
+                { label: "订单数", icon: inline && <FileTextOutlined aria-hidden />, kind: "count", amount: detailData.overview.order_count, testId: "counterparty-detail-order-count" },
+                { label: "累计利润", icon: inline && <BarChartOutlined aria-hidden />, amount: detailData.overview.cumulative_profit, kind: "money", yuan: inline, testId: "counterparty-detail-profit" },
               ]}
             />
           ) : null}
-          <h3 className="ui-title-spaced customer-detail__section-title">成单明细</h3>
+          <h3 className="ui-title-spaced customer-detail__section-title">{inline && <UnorderedListOutlined aria-hidden />}成单明细</h3>
           <DataTable
             className={inline ? "h5-customer-detail__orders" : undefined}
             rowKey="order_id"
@@ -93,7 +94,9 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   ) : null;
   if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
     loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条合作方"
-    title="合作方详情" parent={parent} parentLabel="合作方列表" action={detailData && detailData.status !== "MERGED" && <div className="h5-customer-detail__profile-actions h5-counterparty-detail__actions">{renderActions?.(detailData)}</div>}>
+    title="合作方详情" parent={parent} parentLabel="合作方列表"
+    action={detailData && <H5PartyActions key={detailData.id} party={detailData}
+      onEdit={onRequestEdit} onMerge={onRequestMerge} onChangeStatus={onChangeStatus} />}>
     {content}
   </H5DetailPage> : null;
   return (

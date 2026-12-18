@@ -31,6 +31,7 @@ export function poolOptions(pools: Pool[]) {
 interface FundsActionModalProps {
   title: string;
   h5Create?: boolean;
+  h5Sheet?: boolean;
   fieldCount: number;
   wrapClassName?: string;
   open: boolean;
@@ -60,6 +61,7 @@ interface FundsActionModalProps {
 export function FundsActionModal({
   title,
   h5Create,
+  h5Sheet,
   fieldCount,
   wrapClassName,
   open,
@@ -93,7 +95,8 @@ export function FundsActionModal({
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
-    <BusinessRegistrationModal h5Card h5Create={h5Create} title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
+    <BusinessRegistrationModal h5Card h5Create={h5Create} h5Sheet={h5Sheet} title={title} fieldCount={fieldCount + customFieldCount}
+      wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
       desktopPresentation={{ icon: FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />, addCancel: true }}
       closable={!write.pending} maskClosable={!write.pending}
       cancelButtonProps={{ disabled: write.pending }}

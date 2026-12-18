@@ -1,11 +1,20 @@
-@media (max-width: 640px),
-  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
-  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
-  /* 分组已去掉内边距，增加支出仍占字段上方单独一行。 */
-  .order-create-modal .finance-card-with-expense-action { margin-inline: 0; }
-  .order-create-modal .finance-expense-items--embedded .finance-expense-items__action {
-    top: 0;
-    right: 0;
+:root[data-h5-period] .order-create-modal.h5-create-form {
+  /* 普通字段、主金额和动态支出共用同一条输入起线。 */
+  & .business-action-modal__content {
+    --h5-label-track: minmax(0, min(80px, var(--h5-label-limit, 45%)));
   }
-  .order-create-modal .finance-total { display: flex; align-items: baseline; gap: var(--space-1); }
+
+  & .business-registration-section__header:has(.business-registration-section__action) {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+  & .business-registration-section__action { margin-inline-start: auto; }
+  & .business-registration-section__action .ant-btn { padding-inline: var(--space-1); }
+
+  & .finance-card-with-expense-action { margin-inline: 0; }
+  & .finance-card-with-expense-action--reserved > .business-registration-group__fields { padding: 0; }
+  & .finance-expense-items--embedded:not(:has(.finance-expense-items__row)) { display: none; }
+  & .finance-expense-items__row { row-gap: var(--space-3); }
+  & .finance-total { display: flex; align-items: baseline; gap: var(--space-1); }
 }

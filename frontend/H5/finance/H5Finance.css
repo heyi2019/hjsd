@@ -59,6 +59,37 @@
   }
 }
 
+/* 记一笔新建使用标准行高，备注和多选人员仍可增高。 */
+:root[data-h5-period] .h5-create-form.studio-ledger-modal .studio-ledger-form {
+  --feedback-field-control-height: var(--ui-control-height);
+  & .ant-form-item-control-input { min-height: var(--ui-control-height); }
+  & :is(.ant-select, .ant-select-selector, .ant-picker, .ant-input-affix-wrapper, .ant-input-number) {
+    min-height: var(--ui-control-height) !important;
+    height: var(--ui-control-height) !important;
+  }
+  & .ant-select-multiple, & .ant-select-multiple .ant-select-selector { height: auto !important; }
+  & .ant-select-single .ant-select-selector :is(.ant-select-selection-item, .ant-select-selection-placeholder) {
+    line-height: calc(var(--ui-control-height) - 2 * var(--border-w));
+  }
+  & .ant-segmented {
+    height: var(--ui-control-height);
+    padding: var(--space-compact);
+    border-radius: var(--radius-xs);
+    background: var(--color-antd-bg-container);
+    & .ant-segmented-item-label {
+      height: auto;
+      min-height: 0;
+      line-height: calc(var(--ui-control-height) - 2 * (var(--space-compact) + var(--border-w)));
+    }
+    & :is(.ant-segmented-item, .ant-segmented-thumb) { border-radius: var(--radius-2xs); }
+    & :is(.ant-segmented-item-selected, .ant-segmented-thumb) {
+      background: var(--h5-center-tab-fill);
+      box-shadow: none;
+    }
+    & .ant-segmented-item-selected .ant-segmented-item-label { color: var(--color-primary-text); }
+  }
+}
+
 /* 工作室登记沿用紧凑弹窗，提交键与整个表单对齐。 */
 .h5-action-card.studio-ledger-modal .studio-ledger-form {
   /* 分区的 grid 已提供行距。 */

@@ -1,10 +1,11 @@
 import { WalletOutlined } from "@ant-design/icons";
 import { Form } from "antd";
-import type { ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import type { Pool } from "../../../../shared/api/types/finance";
 import { sumMoney } from "../../../../shared/lib/money";
 import { moneyRules } from "../../../../shared/lib/validators";
 import { BusinessRegistrationSection, MoneyInput, Select } from "../../../../shared/ui";
+import { H5CreateContext } from "../../../../shared/ui/modals/BusinessRegistrationForm";
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { fieldLabel } from "../../../../shared/forms/configurable-field/rules";
 import { sectionLabel, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
@@ -22,14 +23,17 @@ export function PurchaseFinanceSection(props: {
   alwaysActive?: boolean;
 }) {
   const config = useFieldConfig();
+  const mobileCreate = useContext(H5CreateContext);
+  const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
   const amount = Form.useWatch(props.amountName);
   const expenseItems = Form.useWatch("expense_items") as Array<{ amount?: unknown }> | undefined;
   const totalCost = sumMoney([amount, ...(expenseItems ?? []).map((item) => item.amount)]);
   const resolvedAmountLabel = fieldLabel(config, props.amountName, props.amountLabel);
 
   return (
-    <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} h5Icon={<WalletOutlined />} description={props.description}>
-      <FinancePrimaryCard>
+    <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} h5Icon={<WalletOutlined />}
+      description={props.description} action={mobileCreate && <div ref={setActionHost} />}>
+      <FinancePrimaryCard actionHost={mobileCreate ? actionHost : null}>
         <CfgItem
           alwaysActive={props.alwaysActive}
           name={props.amountName}

@@ -2013,6 +2013,22 @@ test.describe("UI visual baseline", () => {
         const account = modal.locator("#game_account");
         const draft = `未提交的${entry}草稿`;
         await waitStableGeometry(modal);
+        if (entry !== "代挂") {
+          const addExpense = modal.locator(".business-registration-section__header").getByRole("button", { name: /增加支出/ });
+          await addExpense.tap();
+          const row = modal.locator(".finance-expense-items__row");
+          await expect(row).toBeVisible();
+          const accountBox = (await account.boundingBox())!;
+          const controls = modal.locator(".finance-card-with-expense-action .ant-form-item-control:visible");
+          await expect(controls).toHaveCount(4);
+          for (const field of await controls.all()) {
+            const box = (await field.boundingBox())!;
+            expect(Math.abs(box.x - accountBox.x)).toBeLessThanOrEqual(1);
+            expect(Math.abs(box.width - accountBox.width)).toBeLessThanOrEqual(1);
+          }
+          await row.getByRole("button", { name: "删除" }).tap();
+          await expect(row).toHaveCount(0);
+        }
         await account.tap();
         await account.fill(draft);
         await checkKeyboardArea(page, account, submit, 360, 64);

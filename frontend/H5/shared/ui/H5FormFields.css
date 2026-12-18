@@ -17,7 +17,7 @@
 :root[data-h5-period] :is(
   .h5-profile .user-center__form,
   .h5-settings :is(.business-period-settings__field, .dictionary-editor.ant-form-inline),
-  .h5-action-card:is(.customer-form-modal, .h5-installment-action, .funds-action-modal, .cashflow-modal, .studio-ledger-modal) .business-registration-form,
+  .h5-action-card:is(.customer-form-modal, .h5-installment-action, .funds-action-modal, .cashflow-modal, .studio-ledger-modal, .order-create-modal.h5-create-form) .business-registration-form,
   .h5-action-card.allocation-modal .orders-allocation-row.is-action,
   .payroll-modal.adaptive-business-modal .business-registration-form,
   .h5-contract-drawer .custom-field-section
@@ -61,7 +61,7 @@
         .adaptive-form-grid, .inventory-sale-installment-fields--grid,
         .custom-field-section:not([data-collapsed])
       ):has(> .ant-form-item) {
-        grid-template-columns: fit-content(min(108px, var(--h5-label-limit, 45%))) minmax(0, 1fr);
+        grid-template-columns: var(--h5-label-track, fit-content(min(108px, var(--h5-label-limit, 45%)))) minmax(0, 1fr);
         column-gap: var(--space-2);
         & > * { grid-column: 1 / -1; }
         & > .ant-form-item:not(.ant-form-item-hidden):has(> .ant-form-item-row > .ant-form-item-label) {

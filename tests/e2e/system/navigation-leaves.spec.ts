@@ -474,7 +474,7 @@ test.describe("手机浏览", () => {
     await expect(page.getByRole("region", { name: "最新消息" })).toBeVisible();
     for (const [route, entries] of [
       ["customers", [["合作方", "新建"], ["客户需求池", "新建"]]],
-      ["funds", [["总览", "划转"], ["工作室运营", "记一笔"], ["工资发放", "新增工资项目"], ["工资发放", "发薪日设置"], ["对账", "新增对账"]]],
+      ["funds", [["总览", "划转"], ["工作室运营", "记一笔"], ["押金", "新增占用"], ["工资发放", "新增工资项目"], ["工资发放", "发薪日设置"], ["对账", "新增对账"]]],
     ] as const) {
       await page.goto("/#/" + route);
       for (const [name, action] of entries) {
@@ -485,6 +485,16 @@ test.describe("手机浏览", () => {
           await panel.getByRole("button", { name: action, exact: true }).tap();
           const dialog = page.getByRole("dialog");
           await expect(dialog).toBeVisible();
+          const shortForm = ["新建", "划转", "记一笔", "新增占用"].includes(action);
+          if (shortForm) {
+            await expect(dialog.locator(".ant-modal-footer .ant-btn-primary")).toBeInViewport();
+            await expect.poll(() => dialog.evaluate(node => {
+              const box = node.getBoundingClientRect();
+              const content = node.querySelector(".business-action-modal__content")!.getBoundingClientRect();
+              const footer = node.querySelector(".ant-modal-footer")!.getBoundingClientRect();
+              return box.top > 0 && Math.abs(box.bottom - innerHeight) < 2 && Math.abs(footer.top - content.bottom) < 2;
+            })).toBe(true);
+          }
           if (action === "划转") {
             await dialog.getByRole("button", { name: "确认划转" }).tap();
             await expect(dialog.locator(".ant-form-item-explain-error").first()).toBeVisible();
@@ -492,7 +502,8 @@ test.describe("手机浏览", () => {
           for (const size of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
             await page.setViewportSize(size);
             await expect(dialog.locator(".ant-modal-close")).toBeInViewport();
-            if (action === "新建" || action === "划转" || action === "记一笔") {
+            if (shortForm) {
+              await expect(dialog.locator(".ant-modal-footer .ant-btn-primary")).toBeInViewport();
               const fields = dialog.locator(".business-registration-form .ant-form-item-row:visible:has(> .ant-form-item-label > label)");
               await expect.poll(() => fields.count()).toBeGreaterThan(1);
               await expect.poll(() => fields.evaluateAll(rows => {

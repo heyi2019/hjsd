@@ -1,4 +1,5 @@
 import { Form, Input } from "antd";
+import { createPortal } from "react-dom";
 import { requiredMoneyRules } from "../../../../shared/lib/validators";
 import { AdaptiveFormGrid, MoneyInput, PermissionButton } from "../../../../shared/ui";
 import "./FinanceExpenseItems.css";
@@ -9,17 +10,19 @@ import "./FinanceExpenseItems.css";
  * 主资金账户由业务费用卡片负责；这里仅维护 expense_items：金额和备注。
  * 这里不负责业务类型判断，避免费用字段散落在多个表单区块。
  */
-export function FinanceExpenseItems({ className }: { className?: string }) {
+export function FinanceExpenseItems({ className, actionHost }: { className?: string; actionHost?: HTMLElement | null }) {
   return (
     <div className={["finance-expense-items", className].filter(Boolean).join(" ")}>
       <Form.List name="expense_items">
-        {(fields, { add, remove }) => (
-          <AdaptiveFormGrid className="finance-expense-items__list">
-            <div className="finance-expense-items__action">
-              <PermissionButton permission="order.create" type="link" onClick={() => add({})}>
-                + 增加支出
-              </PermissionButton>
-            </div>
+        {(fields, { add, remove }) => {
+          // 仅移动按钮，仍由同一个 Form.List 维护支出行、校验和草稿。
+          const action = (
+            <PermissionButton permission="order.create" type="link" onClick={() => add({})}>
+              + 增加支出
+            </PermissionButton>
+          );
+          return <AdaptiveFormGrid className="finance-expense-items__list">
+            {actionHost ? createPortal(action, actionHost) : <div className="finance-expense-items__action">{action}</div>}
             {fields.map((field) => (
               <div className="finance-expense-items__row" key={field.key}>
                 <Form.Item
@@ -41,8 +44,8 @@ export function FinanceExpenseItems({ className }: { className?: string }) {
                 </PermissionButton>
               </div>
             ))}
-          </AdaptiveFormGrid>
-        )}
+          </AdaptiveFormGrid>;
+        }}
       </Form.List>
     </div>
   );

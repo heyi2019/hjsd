@@ -195,7 +195,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
       status={leadStatus} actions={leadActions} />}
     {createOpen ? <BusinessRegistrationModal
-      h5Card h5Create={!editTarget}
+      h5Card h5Create={!editTarget} h5Sheet={!editTarget}
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
       cancelButtonProps={{ disabled: write.pending }}
       wrapClassName="customer-form-modal"

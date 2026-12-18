@@ -118,7 +118,7 @@ export function CounterpartyFormModals({
   return (
     <>
       <BusinessRegistrationModal
-        h5Card h5Create
+        h5Card h5Create h5Sheet
         wrapClassName="customer-form-modal"
         desktopPresentation={{ icon: <TeamOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: write.pending }}

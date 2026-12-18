@@ -1,4 +1,4 @@
-/* 新建入口只改变视觉，沿用原表单网格、弹窗模式和固定操作区。 */
+/* 新建表单共用字段密度，列数和弹窗模式仍由表单配置决定。 */
 :root[data-h5-period] .h5-create-form.h5-action-card {
   --h5-create-submit: color-mix(in srgb, var(--color-primary) 93%, var(--on-accent));
 
@@ -31,6 +31,11 @@
   }
 
   & .business-registration-form {
+    &, & :is(.business-registration-section, .business-registration-section__fields,
+      .business-registration-group__fields, .adaptive-form-grid, .custom-field-section) {
+      row-gap: var(--space-3);
+    }
+
     & :is(.ant-form-item-label > label, .business-registration-field__label, .form-field__label) {
       font-size: var(--fs-footnote) !important;
       color: var(--color-text-secondary);
@@ -70,13 +75,16 @@
     }
   }
 
+  /* 在页脚提供普通主题底色，科技黑按钮仍从 H5ActionBar 读取专用配色。 */
+  & .ant-modal-footer {
+    --accent-grad: var(--h5-create-submit);
+    &:has(.ant-btn-primary:is(:hover, :active)) {
+      --accent-grad: color-mix(in srgb, var(--h5-create-submit) 90%, black);
+    }
+  }
   & .ant-modal-footer .ant-btn-primary:not(.ant-btn-dangerous, .ant-btn-disabled, :disabled) {
-    background: var(--h5-create-submit) !important;
-    color: var(--white) !important;
-    border-color: transparent !important;
     box-shadow: none;
     &:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
-    &:is(:hover, :active) { background: color-mix(in srgb, var(--h5-create-submit) 90%, black) !important; }
   }
 }
 

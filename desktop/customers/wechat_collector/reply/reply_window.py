@@ -19,7 +19,7 @@ from desktop.customers.wechat_collector.reply.title_match import (
     contact_uid, pasted_matches, resolve_chat, title_directory, title_key,
 )
 from desktop.customers.wechat_collector.reply.title_reader import TitleReader
-from desktop.customers.wechat_collector.reply.window_dock import current_chat_window, dock_geometry, wechat_bounds
+from desktop.customers.wechat_collector.reply.window_dock import current_chat_window, dock_bounds, dock_geometry, wechat_bounds
 
 
 def generate_reply(client, conversation_id, latest, current):
@@ -100,6 +100,14 @@ class ReplyWindow(tk.Toplevel):
                            check=True, timeout=4)
         except (OSError, subprocess.SubprocessError):
             self.notice.configure(text='请打开系统设置 → 隐私与安全性 → 录屏与系统录音。')
+
+    def request_capture_permission(self):
+        """主动触发系统录屏授权弹窗，换包后重新登记当前 App。"""
+        from desktop.customers.wechat_collector import permissions as perms
+        if perms.request_screen_capture():
+            self.notice.configure(text='若弹出授权框请点“允许”，然后重启助手。')
+        else:
+            self.notice.configure(text='无法申请权限，请用「打开 Mac 录屏权限设置」手动开启。')
 
     def retry_matching(self):
         self.contacts_until = 0
@@ -414,16 +422,20 @@ class ReplyWindow(tk.Toplevel):
             self.notice.configure(text=f'识别到「{text[:36]}」，请确认会话。')
 
     def track_window(self):
-        bounds = wechat_bounds(None if self.recognize.get() else self.known_titles) if self.follow.get() else None
+        follow = self.follow.get()
+        # 前台微信窗（主窗或独立聊天窗）= 当前正在使用的窗，作为贴靠目标。
+        front_bounds = wechat_bounds(None if self.recognize.get() else self.known_titles) if follow else None
         # 首次贴靠前保留可见的等待提示，不能在用户打开助手时立刻消失。
-        if self.waiting_for_wechat and self.follow.get():
-            if not bounds:
+        if self.waiting_for_wechat and follow:
+            if not front_bounds:
                 self.after(200, self.track_window)
                 return
             self.waiting_for_wechat = False
             self.next_scan = 0
-        if self.follow.get() and not bounds and sys.platform in ('darwin', 'win32'):
-            if self.state() != 'withdrawn':
+        if follow and sys.platform in ('darwin', 'win32') and not front_bounds:
+            # 前台没有微信窗：暂停标题识别，避免误配其他窗口。
+            # 再区分：微信退到后台(窗口仍在)只暂停不隐藏；微信窗口全没了则跟随隐藏。
+            if not self.follow_hidden:
                 self.follow_hidden = True
                 self.anchor = None
                 self.title_epoch += 1
@@ -433,22 +445,23 @@ class ReplyWindow(tk.Toplevel):
                     self.clear_selection()
                     self.previous_title = self.matched_title = None
                     self.notice.configure(text='正在重新核对微信会话…')
+            if not dock_bounds() and self.state() != 'withdrawn':
                 self.withdraw()
             self.after(200, self.track_window)
             return
         folded = not self.body.winfo_manager()
         width = self.winfo_width()
-        anchor = (bounds, folded, width)
-        if bounds and anchor != self.anchor:
+        anchor = (front_bounds, folded, width)
+        if front_bounds and anchor != self.anchor:
             screen = (0, 28, self.winfo_screenwidth(), self.winfo_screenheight() - 50)
-            if 0 <= bounds[0] + bounds[2] // 2 < screen[2] and 0 <= bounds[1] < screen[3]:
-                self.geometry(dock_geometry(bounds, screen, width, folded))
+            if 0 <= front_bounds[0] + front_bounds[2] // 2 < screen[2] and 0 <= front_bounds[1] < screen[3]:
+                self.geometry(dock_geometry(front_bounds, screen, width, folded))
         self.anchor = anchor
         if self.follow_hidden:
             self.follow_hidden = False
             self.next_scan = 0
             self.deiconify()
-        self.after(100 if bounds else 300, self.track_window)
+        self.after(100 if front_bounds else 300, self.track_window)
 
     def fold(self):
         self.anchor = None

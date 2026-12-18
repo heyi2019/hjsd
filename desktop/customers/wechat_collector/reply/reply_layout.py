@@ -104,7 +104,9 @@ def build_layout(window):
         w.auto = ttk.Checkbutton(settings, text='自动识别微信标题（仅本机）',
                                  variable=w.recognize, command=w.change_mode)
         w.auto.pack(anchor='w', pady=6)
-        ttk.Button(settings, text='打开 Mac 录屏权限设置', command=w.open_capture_settings).pack(fill='x')
+        if sys.platform == 'darwin':
+            ttk.Button(settings, text='申请录屏权限（换包后点这里）', command=w.request_capture_permission).pack(fill='x')
+            ttk.Button(settings, text='打开 Mac 录屏权限设置', command=w.open_capture_settings).pack(fill='x')
         w.retry_title = ttk.Button(settings, text='重新检测并自动匹配', command=w.retry_matching)
         w.retry_title.pack(fill='x', pady=5)
     w.timer_button = ttk.Button(settings, text='每分钟同步此会话', state='disabled', command=w.toggle_reply_sync)

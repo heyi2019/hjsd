@@ -238,6 +238,28 @@ def _windows_rects():
     return found
 
 
+def dock_bounds(known_titles=()):
+    """浮窗贴靠目标：取右边缘最靠右的可见微信窗口，避免多个微信窗口轮流置前导致浮窗跳动。"""
+    if sys.platform != 'darwin':
+        return wechat_bounds(known_titles)
+    try:
+        rows = _mac_rows()
+        candidates = [
+            row for row in rows
+            if row.get('kCGWindowLayer') == 0
+            and row.get('kCGWindowOwnerName') in _MAIN_TITLES
+            and row['kCGWindowBounds']['Width'] >= 320
+            and row['kCGWindowBounds']['Height'] >= 300
+        ]
+        if candidates:
+            best = max(candidates, key=lambda row: row['kCGWindowBounds']['X'] + row['kCGWindowBounds']['Width'])
+            b = best['kCGWindowBounds']
+            return (int(b['X']), int(b['Y']), int(b['Width']), int(b['Height']))
+    except (OSError, AttributeError, ValueError, plistlib.InvalidFileException):
+        pass
+    return wechat_bounds(known_titles)
+
+
 def wechat_bounds(known_titles=()):
     try:
         if sys.platform == 'darwin':

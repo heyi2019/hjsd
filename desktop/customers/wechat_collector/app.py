@@ -28,6 +28,7 @@ from desktop.customers.wechat_collector.bridge.web_controller import WebControll
 from desktop.customers.wechat_collector.updates.update_install import acknowledge_startup, launch_update
 from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
 from desktop.customers.wechat_collector.auth.windows_protocol import register_protocol as register_windows_protocol
+from desktop.customers.wechat_collector import permissions as system_permissions
 
 
 def _selected_sessions(application):
@@ -233,6 +234,8 @@ class Application(tk.Tk):
         toolbar = ttk.Frame(root)
         toolbar.pack(anchor='w')
         ttk.Button(toolbar, text='AI 回复小窗', command=self.open_reply_window).pack(side='left')
+        if sys.platform == 'darwin':
+            ttk.Button(toolbar, text='权限设置', command=self.open_permissions).pack(side='left', padx=6)
         self.advanced_button = ttk.Button(toolbar, text='高级设置', command=self.toggle_advanced)
         self.advanced_button.pack(side='left', padx=6)
         frame = ttk.Frame(root)
@@ -314,6 +317,39 @@ class Application(tk.Tk):
             self.advanced_frame.pack_forget(); self.advanced_button.configure(text='高级设置'); self.geometry('600x180')
         else:
             self.advanced_frame.pack(fill='both', expand=True); self.advanced_button.configure(text='收起高级设置'); self.geometry('820x800')
+
+    def open_permissions(self):
+        """集中展示所有 Mac 系统权限及状态，一次性开启，避免用到才提示。"""
+        window = tk.Toplevel(self)
+        window.title('权限设置')
+        window.geometry('640x340')
+        window.transient(self)
+        head = ttk.Frame(window, padding=(16, 14, 16, 6))
+        head.pack(fill='x')
+        ttk.Label(head, text='系统权限', font=('TkDefaultFont', 13, 'bold')).pack(anchor='w')
+        ttk.Label(head, text='首次使用请逐项开启；开启后点“重新检测”确认。', wraplength=600).pack(anchor='w', pady=(4, 0))
+        rows = ttk.Frame(window, padding=(16, 6))
+        rows.pack(fill='both', expand=True)
+
+        def refresh():
+            for child in list(rows.winfo_children()):
+                child.destroy()
+            for item in system_permissions.all_permissions():
+                card = ttk.LabelFrame(rows, text=item['name'], padding=10)
+                card.pack(fill='x', pady=5)
+                line = ttk.Frame(card)
+                line.pack(fill='x')
+                text = f"{item['purpose']}\n状态：{system_permissions.status_text(item['status'])}"
+                ttk.Label(line, text=text, wraplength=420, justify='left').pack(side='left', fill='x', expand=True)
+                ttk.Button(line, text='去开启', command=lambda url=item['url']: system_permissions.open_settings(url)).pack(side='right', padx=(8, 0))
+                if item['key'] == 'screen_capture' and sys.platform == 'darwin' and item['status'] is not True:
+                    ttk.Button(line, text='申请授权', command=lambda: (system_permissions.request_screen_capture(), refresh())).pack(side='right', padx=(8, 0))
+                ttk.Label(card, text=f"位置：{item['settings_path']}", foreground='#666').pack(anchor='w', pady=(4, 0))
+
+        refresh()
+        bar = ttk.Frame(window, padding=(16, 6, 16, 14))
+        bar.pack(fill='x')
+        ttk.Button(bar, text='重新检测', command=refresh).pack(side='left')
 
     def current_auto_scope(self):
         if not self.client or not self.client.draft_scope or not self.incremental.get():
@@ -472,6 +508,9 @@ class Application(tk.Tk):
             if restored:
                 self.client = restored[0]; self.status.set('已恢复 ERP 登录。')
                 self.start_web_bridge(self.client, restored[1])
+                # Mac 打包版：登录恢复后自动拉起 AI 回复小窗，微信打开即自动贴靠跟随。
+                if sys.platform == 'darwin' and getattr(sys, 'frozen', False):
+                    self.after(0, self.open_reply_window)
             elif self.launch_server and can_authorize:
                 self.status.set('正在打开 ERP 网页进行授权。')
                 self.after(0, self.web_login)
@@ -505,6 +544,9 @@ class Application(tk.Tk):
             self.user.set(username)
             self.status.set('ERP 网页授权成功，已安全保存登录状态。' if saved else 'ERP 网页授权成功，但系统凭据保存失败；下次需重新连接。')
             self.start_web_bridge(self.client, username)
+            # Mac 打包版：首次授权成功后同样自动拉起 AI 回复小窗。
+            if sys.platform == 'darwin' and getattr(sys, 'frozen', False):
+                self.after(0, self.open_reply_window)
         self.start(action, done)
 
     def logout(self):

@@ -1,5 +1,6 @@
 import { AuditOutlined, CheckCircleOutlined, MinusCircleOutlined, SafetyCertificateOutlined, SwapOutlined, UnlockOutlined, WalletOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
+import type { H5SheetMode } from "@h5/shared/ui/modals/H5Modal";
 import type { FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
@@ -31,7 +32,7 @@ export function poolOptions(pools: Pool[]) {
 interface FundsActionModalProps {
   title: string;
   h5Create?: boolean;
-  h5Sheet?: boolean;
+  h5Sheet?: H5SheetMode;
   fieldCount: number;
   wrapClassName?: string;
   open: boolean;

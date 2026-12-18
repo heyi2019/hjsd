@@ -12,7 +12,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
   const mobile = useH5Viewport();
   const amountField = (
     <CfgItem name="amount" label="本次实收" rules={requiredPositiveMoneyRules("本次实收")}>
-      <MoneyInput />
+      <MoneyInput placeholder={mobile ? "请输入实收金额" : undefined} />
     </CfgItem>
   );
   return (
@@ -32,8 +32,9 @@ export function PayModal({ controller }: { controller: ContractTableController }
     >
       {mobile && payTarget && (
         <div className="installment-payment-summary">
-          <strong>{payTarget.order.party_name || "—"}</strong>
-          <span>剩余应收 ¥<MoneyText value={payTarget.remaining_receivable} /></span>
+          {payTarget.order.party_name && <strong>{payTarget.order.party_name}</strong>}
+          <span>剩余应收</span>
+          <MoneyText yuan strong value={payTarget.remaining_receivable} />
         </div>
       )}
       {mobile && amountField}
@@ -41,6 +42,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       <CfgItem name="period_no" label="期次（0=首付，留空按到期顺序）">
         <Select
           allowClear
+          placeholder={mobile ? "留空按到期顺序收款" : undefined}
           options={(payTarget?.schedules ?? []).map((schedule) => ({
             value: schedule.period_no,
             label: schedule.period_no === 0 ? "首付" : `第 ${schedule.period_no} 期`,

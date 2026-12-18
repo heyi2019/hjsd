@@ -6,13 +6,34 @@ import { contractActions, ledgerActions, openBusinessAction, stockActions, type 
 async function checkLayout(dialog: Locator, action: Action) {
   if (action === "订单详情") await expect(dialog.locator(".order-detail")).toBeVisible();
   else {
-    const inline = ["寄售（上架）", "返点", "资金收支"].includes(action)
+    const profile = action === "描述" || action === "作图";
+    const installment = contractActions.some(name => name === action);
+    const inline = (profile || installment || ["寄售（上架）", "返点", "资金收支", "下架"].includes(action))
       && await dialog.evaluate(element => Boolean(element.closest(".h5-action-card")));
     if (inline) {
       const submit = dialog.locator("button.h5-form-submit");
       await expect(submit).toBeVisible();
       await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
-      await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]")).toHaveCount(3);
+      const cardCount = installment ? (action === "换绑交付" ? 2 : 1) : (profile ? 2 : 3);
+      await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]")).toHaveCount(cardCount);
+      await expect(dialog.locator(".h5-registration-history")).toHaveCount(installment || profile ? 0 : 1);
+      if (["下架", "终止分期并退款", "登记违约"].includes(action)) await expect(submit).toHaveClass(/ant-btn-dangerous/);
+      const sheet = action !== "换绑交付";
+      await expect.poll(() => dialog.evaluate((el, isSheet) => {
+        const mode = isSheet ? ".h5-modal-sheet.h5-sheet-adaptive" : ".h5-modal-full";
+        const rect = el.getBoundingClientRect();
+        const body = el.querySelector(".ant-modal-body")!;
+        const needsFullHeight = !isSheet || body.scrollHeight > body.clientHeight + 1;
+        return Boolean(el.closest(mode)) && Math.abs(rect.bottom - innerHeight) <= 1
+          && (needsFullHeight ? Math.abs(rect.top) <= 1 : rect.top > 1);
+      }, sheet), { message: action + " 短表单贴底，内容超高时铺满可用屏幕" }).toBe(true);
+      if (action === "换绑交付") {
+        const proof = dialog.locator(".h5-order-proof");
+        await expect(proof.locator(".h5-evidence-hints > span")).toHaveCount(3);
+        await expect.poll(() => proof.evaluate(el =>
+          el.querySelector(".ant-upload-select")!.getBoundingClientRect().right <
+          el.querySelector(".h5-evidence-hints")!.getBoundingClientRect().left)).toBe(true);
+      }
       await submit.scrollIntoViewIfNeeded();
       await expect.poll(() => submit.evaluate(button => {
         const form = button.closest("form")!;
@@ -20,10 +41,10 @@ async function checkLayout(dialog: Locator, action: Action) {
           .filter(field => field.offsetHeight && !field.closest(".h5-registration-history")).at(-1);
         const history = button.closest(".ant-modal-body")!.querySelector(".h5-registration-history");
         const rect = button.getBoundingClientRect();
-        return Boolean(last && history && rect.bottom <= history.getBoundingClientRect().top
+        return Boolean(last && (!history || rect.bottom <= history.getBoundingClientRect().top)
           && Math.abs(rect.top - last.getBoundingClientRect().bottom - 12) <= 1
           && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)));
-      }), { message: action + " 提交按钮紧随最后一项并位于历史记录上方" }).toBe(true);
+      }), { message: action + " 主按钮紧随最后一项，已有记录排在按钮下方" }).toBe(true);
     } else await expect(dialog.locator(".ant-modal-footer button").last()).toBeVisible();
     await expect(dialog.locator(".ant-form-item-label label").first()).toBeVisible();
   }
@@ -51,7 +72,7 @@ async function checkLayout(dialog: Locator, action: Action) {
       const label = field.querySelector(".ant-form-item-label label");
       const l = label?.getBoundingClientRect();
       const c = field.querySelector(".ant-form-item-control-input")?.getBoundingClientRect();
-      if (!l?.width || !c?.width) continue;
+      if (!l?.width || !c?.width || field.closest(".h5-order-proof")) continue;
       if (Math.abs(c.left - l.right - 8) > 2 || Math.abs(l.top + l.height / 2 - c.top - c.height / 2) > 3) {
         issues.push("标签间距或对齐 " + label?.textContent);
       }

@@ -1,20 +1,54 @@
-.h5-installment-action .installment-payment-summary {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--border-w) solid var(--h5-line);
-  overflow-wrap: anywhere;
-}
+:root[data-h5-period] .h5-installment-action {
+  & .business-registration-form::before,
+  & .business-registration-form::after { display: none; }
 
-.h5-installment-action .business-registration-form::before,
-.h5-installment-action .business-registration-form::after {
-  display: none;
-}
-
-.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"], [data-form-scope="INSTRECOVER"], [data-form-scope="INSTDEFAULT"]):not(:has(.ant-form-item-label > label:not([title="减免金额"], [title="减免日期"], [title="减免原因"], [title="新到期日"], [title="展期原因"], [title="回收日期"], [title="回收成本"], [title="回收说明"], [title="违约原因"], [title="操作人"]))) .ant-form-item-row {
-  --h5-label-width: 72px;
+  /* 六字标签留出必填星号，极窄屏沿用表单的输入列宽度保护。 */
+  & .business-registration-form:is([data-form-scope="INSTPAY"], [data-form-scope="INSTSETTLE"],
+    [data-form-scope="INSTCANCEL"], [data-form-scope="INSTDELIVER"]) {
+    --h5-label-track: minmax(0, min(92px, var(--h5-label-limit, 45%)));
+  }
+  & .h5-installment-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+    & .anticon { margin-top: var(--space-1); color: var(--h5-form-icon); }
+    & .ant-typography {
+      margin: 0;
+      color: inherit;
+      font-size: var(--fs-footnote);
+      line-height: 1.6;
+    }
+    &[data-danger] {
+      padding-block: var(--space-2);
+      border-radius: var(--radius-control);
+      background: color-mix(in srgb, var(--color-error) 7%, var(--color-antd-bg-container));
+      & .anticon { color: var(--color-error); }
+    }
+  }
+  & .installment-payment-summary {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--h5-mist);
+    border-radius: var(--radius-xs);
+    font-size: var(--fs-footnote);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+    & strong { margin-inline-end: auto; color: var(--color-text-primary); }
+    & .ui-money { margin-inline-start: auto; }
+    &:has(strong) .ui-money { margin-inline-start: 0; }
+  }
+  & :is(.installment-payment-summary, .h5-installment-hint) .ui-money {
+    color: var(--color-primary-text);
+    font-weight: 600;
+    font-size: var(--fs-callout);
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+  }
 }

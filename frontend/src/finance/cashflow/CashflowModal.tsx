@@ -100,6 +100,7 @@ export function CashflowModal({
     <BusinessRegistrationModal
       ownDiscardCheck
       h5FormCards
+      h5Sheet="adaptive"
       desktopPresentation={{ icon: <TransactionOutlined aria-hidden />, addCancel: true }}
       title={!mobile && target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"

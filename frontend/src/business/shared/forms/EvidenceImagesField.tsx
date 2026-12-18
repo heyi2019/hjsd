@@ -1,6 +1,7 @@
 import { Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import "@h5/business/shared/H5OrderRegistration.css";
 import { H5OrderProofIcon } from "@h5/business/shared/H5OrderIcons";
 import { BusinessRegistrationSection, H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { useFieldConfig } from "@/shared/forms/configurable-field/context";
@@ -96,7 +97,9 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
   );
 }
 
-export function EvidenceImagesField({ name, title, required = false }: { name: string; title: string; required?: boolean }) {
+export function EvidenceImagesField({ name, title, required = false, h5Submit }: {
+  name: string; title: string; required?: boolean; h5Submit?: ReactNode;
+}) {
   const status = useRef("");
   const config = useFieldConfig();
   const proofCard = useContext(H5FormCardsContext);
@@ -116,7 +119,7 @@ export function EvidenceImagesField({ name, title, required = false }: { name: s
     </CfgItem>
   );
   return proofCard ? (
-    <BusinessRegistrationSection className="h5-order-proof" title={fieldLabel(config, name, title)} h5Icon={<H5OrderProofIcon />}>
+    <BusinessRegistrationSection className="h5-order-proof" title={fieldLabel(config, name, title)} h5Icon={<H5OrderProofIcon />} h5Submit={h5Submit}>
       {field}
     </BusinessRegistrationSection>
   ) : field;

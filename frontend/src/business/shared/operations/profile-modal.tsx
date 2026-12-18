@@ -1,4 +1,5 @@
 import { FileTextOutlined, PictureOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { Button, Form, Input, Space, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
@@ -7,7 +8,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { Account } from "../../../shared/api/types/accounts";
-import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError } from "../../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useModalDiscard } from "../../../shared/ui/modals/useModalDiscard";
@@ -38,6 +39,7 @@ export function OrderProfileModal({
   onSaved: (account: Account, target: OrderProfileTarget) => void;
   operationSource?: string;
 }) {
+  const mobile = useH5Viewport();
   const descriptionId = useId();
   const [description, setDescription] = useState("");
   const [images, setImages] = useState<UploadFile[]>([]);
@@ -161,30 +163,40 @@ export function OrderProfileModal({
 
   if (!target) return null;
 
+  const icon = target.mode === "images" ? <PictureOutlined aria-hidden /> : <FileTextOutlined aria-hidden />;
+  const viewOnly = hasExisting && !editing;
+  const actionLabel = viewOnly ? "编辑" : "保存";
+  const actionDisabled = saving || (editing && !employeesReady);
+  const handleAction = () => { if (viewOnly) setEditing(true); else void save(); };
+  const cancelButton = hasExisting && editing ? <Button disabled={saving} onClick={cancelEdit}>取消</Button> : null;
+  const submitButton = mobile && (
+    <PermissionButton permission="order.update" type="primary" className="h5-form-submit"
+      disabled={actionDisabled} loading={saving} onClick={handleAction}>
+      {actionLabel}
+    </PermissionButton>
+  );
   const dialog = (
     <BusinessRegistrationModal
       ownDiscardCheck
       wrapClassName="inventory-operation-modal"
       fieldCount={target.mode === "images" ? 1 : 2}
       desktopMinWidth={720} layoutScope="INVEDIT"
-      h5Card
+      h5FormCards
+      h5Sheet="adaptive"
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}
       desktopPresentation={{
-        icon: target.mode === "images" ? <PictureOutlined aria-hidden /> : <FileTextOutlined aria-hidden />,
+        icon,
         addCancel: !(hasExisting && editing),
       }}
       cancelText={hasExisting ? "关闭" : "取消"}
       cancelButtonProps={{ disabled: saving }}
-      okText={hasExisting && !editing ? "编辑" : "保存"}
-      footer={(_, { OkBtn }) => <>
-        {hasExisting && editing ? <Button disabled={saving} onClick={cancelEdit}>取消</Button> : null}
-        <OkBtn />
-      </>}
+      okText={actionLabel}
+      footer={mobile ? null : (_, { OkBtn }) => <>{cancelButton}<OkBtn /></>}
       confirmLoading={saving}
-      okButtonProps={{ disabled: saving || (editing && !employeesReady) }}
+      okButtonProps={{ disabled: actionDisabled }}
       onCancel={requestClose}
-      onOk={() => { if (hasExisting && !editing) setEditing(true); else void save(); }}
+      onOk={handleAction}
       formProps={{
         form,
         onValuesChange: () => { operatorChanged.current = true; },
@@ -192,48 +204,54 @@ export function OrderProfileModal({
       }}
       renderContent={(registrationForm) => (
         <>
-          <InlineError error={validationError} />
+          {!mobile && <InlineError error={validationError} />}
           {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
           <InventoryAccountSummary account={target.account} />
           {registrationForm}
         </>
       )}
     >
-        <BusinessRegistrationSection title={target.mode === "images" ? "作图信息" : "描述信息"}>
-      {target.mode === "images" ? (
-        <Space className="order-profile-description-editor" direction="vertical" size="middle">
-          <Upload
-            disabled={saving || !editing}
-            showUploadList={{ showRemoveIcon: editing && !saving }}
-            listType="picture-card"
-            accept="image/*"
-            maxCount={9}
-            fileList={images}
-            beforeUpload={() => false}
-            onChange={({ fileList }) => setImages(fileList.slice(0, 9))}
-          >
-            {editing ? <><span aria-hidden="true">＋</span><div>添加图片</div></> : null}
-          </Upload>
-        </Space>
-      ) : (
-        <Space className="order-profile-description-editor" direction="vertical" size="middle">
-          <div className="order-profile-description-field">
-            <label htmlFor={descriptionId}>账号描述</label>
-            <Input.TextArea
-              id={descriptionId}
+      <BusinessRegistrationSection title={target.mode === "images" ? "作图信息" : "描述信息"}
+        h5Icon={icon} h5Submit={!viewOnly && <>
+          <InlineError error={validationError} />
+          {cancelButton ? <div className="h5-profile-actions">{cancelButton}{submitButton}</div> : submitButton}
+        </>}>
+        {target.mode === "images" ? (
+          <Space className="order-profile-description-editor" direction="vertical" size="middle">
+            <Upload
               disabled={saving || !editing}
-              rows={8}
-              maxLength={400}
-              showCount
-              value={description}
-              placeholder="补充账号等级、资源、限制等信息"
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Space>
-      )}
+              showUploadList={{ showRemoveIcon: editing && !saving }}
+              listType="picture-card"
+              accept="image/*"
+              maxCount={9}
+              fileList={images}
+              beforeUpload={() => false}
+              onChange={({ fileList }) => setImages(fileList.slice(0, 9))}
+            >
+              {editing ? <><span aria-hidden="true">＋</span><div>添加图片</div></> : null}
+            </Upload>
+            {mobile && !images.length && <div className="h5-profile-upload-hint">最多 9 张图片<br />支持 JPG、PNG 等格式</div>}
+          </Space>
+        ) : (
+          <Space className="order-profile-description-editor" direction="vertical" size="middle">
+            <div className="order-profile-description-field">
+              <label htmlFor={descriptionId}>账号描述</label>
+              <Input.TextArea
+                id={descriptionId}
+                disabled={saving || !editing}
+                rows={8}
+                maxLength={400}
+                showCount
+                value={description}
+                placeholder="补充账号等级、资源、限制等信息"
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            </div>
+          </Space>
+        )}
         <ResponsibleEmployeeSelect key={targetKey} name="operator_user_ids" label="操作人" employees={employees} />
-        </BusinessRegistrationSection>
+        {viewOnly && submitButton}
+      </BusinessRegistrationSection>
     </BusinessRegistrationModal>
   );
   return <>{dialog}{confirmation}</>;

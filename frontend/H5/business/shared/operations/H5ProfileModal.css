@@ -1,14 +1,17 @@
-/* 描述自带标签，操作人沿用表单子网格，触屏横竖屏都使用同一列宽。 */
+/* 描述和操作人共享一条标签轨道，横屏双列也与输入框对齐。 */
 .h5-action-card .business-registration-section__fields:has(.order-profile-description-field) {
-  --description-columns: minmax(0, min(64px, 45%)) minmax(0, 1fr);
+  --h5-label-track: minmax(0, min(64px, 45%));
   & .order-profile-description-field {
-    grid-template-columns: var(--description-columns);
+    grid-template-columns: var(--h5-label-track) minmax(0, 1fr);
     padding-bottom: var(--space-4);
   }
-  & .responsible-employee-select .ant-form-item-row { grid-template-columns: var(--description-columns); }
-  @container (max-width: 520px) {
-    @supports (grid-template-columns: subgrid) {
-      & { grid-template-columns: var(--description-columns) !important; }
-    }
-  }
+  & .order-profile-description-field > label { font-size: var(--fs-footnote); }
+}
+
+.h5-form-cards .h5-profile-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  & .ant-btn { flex: 1; min-height: var(--ui-control-height); }
+  & .ant-btn.h5-form-submit { flex: 2; }
 }

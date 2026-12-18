@@ -17,13 +17,32 @@
   margin: 0;
 }
 
+.h5-action-card .order-profile-description-editor:has(.h5-profile-upload-hint) {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  @container (max-width: 260px) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.h5-action-card .h5-profile-upload-hint {
+  font-size: var(--fs-caption-1);
+  line-height: 1.8;
+  color: var(--h5-form-hint);
+}
+
 .h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card:not(:has(.ant-upload-list-item-container)) > .ant-upload-select {
   grid-column: 1 / -1;
   aspect-ratio: auto;
-  min-height: 104px;
-  color: var(--color-primary-text);
-  border-color: var(--color-primary);
-  background: var(--h5-accent-soft);
+  min-height: 80px;
+  color: var(--h5-upload-ink);
+  border-color: var(--h5-upload-border);
+  background: var(--h5-upload-fill);
+  & .ant-upload {
+    flex-direction: column;
+    gap: var(--space-1);
+    & > span { font-size: var(--fs-title-2); line-height: 1; }
+  }
 }
 
 .h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card:has(.ant-upload-list-item-container:nth-of-type(9)) > .ant-upload-select {

@@ -1,6 +1,6 @@
 import { countCustomFields } from "@/shared/lib/formExtra";
 import {
-  CheckCircleOutlined, ExportOutlined, FieldTimeOutlined, PercentageOutlined,
+  CheckCircleOutlined, ExportOutlined, FieldTimeOutlined, InfoCircleOutlined, PercentageOutlined,
   RollbackOutlined, SwapOutlined, WalletOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import "@h5/business/installments/InstallmentActionModal.css";
@@ -19,14 +19,14 @@ import type { ContractTableController } from "../contracts/useContractTableContr
 export const Modal = BusinessActionModal;
 
 const contractActions = {
-  INSTPAY: { fieldCount: 5, icon: <WalletOutlined aria-hidden /> },
-  INSTSETTLE: { fieldCount: 4, icon: <CheckCircleOutlined aria-hidden /> },
-  INSTWAIVE: { fieldCount: 4, icon: <PercentageOutlined aria-hidden /> },
-  INSTEXTEND: { fieldCount: 3, icon: <FieldTimeOutlined aria-hidden /> },
-  INSTRECOVER: { fieldCount: 4, icon: <RollbackOutlined aria-hidden /> },
-  INSTDELIVER: { fieldCount: 6, icon: <ExportOutlined aria-hidden /> },
-  INSTCANCEL: { fieldCount: 5, icon: <SwapOutlined aria-hidden /> },
-  INSTDEFAULT: { fieldCount: 2, icon: <WarningOutlined aria-hidden /> },
+  INSTPAY: { section: "收款信息", fieldCount: 5, icon: <WalletOutlined aria-hidden /> },
+  INSTSETTLE: { section: "结清信息", fieldCount: 4, icon: <CheckCircleOutlined aria-hidden /> },
+  INSTWAIVE: { section: "减免信息", fieldCount: 4, icon: <PercentageOutlined aria-hidden /> },
+  INSTEXTEND: { section: "展期信息", fieldCount: 3, icon: <FieldTimeOutlined aria-hidden /> },
+  INSTRECOVER: { section: "回收信息", fieldCount: 4, icon: <RollbackOutlined aria-hidden /> },
+  INSTDELIVER: { section: "交付信息", fieldCount: 6, icon: <ExportOutlined aria-hidden /> },
+  INSTCANCEL: { section: "退款信息", fieldCount: 5, icon: <SwapOutlined aria-hidden /> },
+  INSTDEFAULT: { section: "违约信息", fieldCount: 2, icon: <WarningOutlined aria-hidden /> },
 };
 
 export type WriteState = { error: NormalizedError | null; pending: boolean };
@@ -44,6 +44,8 @@ export interface InstallmentActionModalProps {
   danger?: boolean;
   intro?: ReactNode;
   outro?: ReactNode;
+  /** 换绑凭证在手机上独立成卡，最后一个分区承接提交按钮。 */
+  h5Proof?: (submit: ReactNode) => ReactNode;
   testIdSuffix: string;
   employees: ContractTableController["employees"];
   employeeDirectory: Pick<ContractTableController, "employeeError" | "employeesLoading" | "reloadEmployees">;
@@ -64,6 +66,7 @@ export function InstallmentActionModal({
   danger,
   intro,
   outro,
+  h5Proof,
   testIdSuffix,
   employees,
   employeeDirectory,
@@ -75,11 +78,13 @@ export function InstallmentActionModal({
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
+  const action = contractActions[scope];
   const submitButton = (
     <PermissionButton
       permission={permission}
       type="primary"
       danger={danger}
+      className={mobile ? "h5-form-submit" : undefined}
       htmlType="submit"
       form={formId}
       loading={write.pending}
@@ -87,19 +92,20 @@ export function InstallmentActionModal({
       {submitLabel}
     </PermissionButton>
   );
+  const inlineSubmit = mobile && submitButton;
+  const sectionSubmit = !customFieldCount && inlineSubmit;
   return (
     <BusinessRegistrationModal
       title={title}
-      h5Sheet={scope === "INSTWAIVE" || scope === "INSTEXTEND" || scope === "INSTDEFAULT"}
-      desktopPresentation={{ icon: contractActions[scope].icon, addCancel: true }}
+      h5Sheet={scope === "INSTDELIVER" ? false : "adaptive"}
+      desktopPresentation={{ icon: action.icon, addCancel: true }}
       cancelText="取消"
       cancelButtonProps={{ disabled: write.pending }}
-      fieldCount={contractActions[scope].fieldCount + customFieldCount}
+      fieldCount={action.fieldCount + customFieldCount}
       open={open}
       onCancel={onCancel}
       footer={mobile || !fieldConfig.ready ? null : submitButton}
-      h5FooterAction={submitButton}
-      h5Card
+      h5FormCards
       wrapClassName={mobile ? "h5-installment-action" : "installment-action-modal"}
       formProps={{
         id: formId,
@@ -123,15 +129,23 @@ export function InstallmentActionModal({
         </>
       )}
     >
-      {intro && <div className="ui-grid-full">{intro}</div>}
-      <BusinessRegistrationSection title="操作信息">
-      <BusinessRegistrationGroup>
-        {children}
-        <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
-      </BusinessRegistrationGroup>
+      {mobile && (intro || outro) && (
+        <div className="h5-installment-hint" data-danger={danger || undefined}>
+          {danger ? <WarningOutlined aria-hidden /> : <InfoCircleOutlined aria-hidden />}
+          <div>{intro}{outro}</div>
+        </div>
+      )}
+      {!mobile && intro && <div className="ui-grid-full">{intro}</div>}
+      <BusinessRegistrationSection title={mobile ? action.section : "操作信息"} h5Icon={action.icon}
+        h5Submit={!h5Proof && sectionSubmit}>
+        <BusinessRegistrationGroup>
+          {children}
+          <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
+        </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
-      <CustomFieldSections testIdSuffix={testIdSuffix} />
-      {outro && <div className="ui-grid-full">{outro}</div>}
+      {mobile && h5Proof?.(sectionSubmit)}
+      <CustomFieldSections testIdSuffix={testIdSuffix} afterFields={inlineSubmit} />
+      {!mobile && outro && <div className="ui-grid-full">{outro}</div>}
     </BusinessRegistrationModal>
   );
 }

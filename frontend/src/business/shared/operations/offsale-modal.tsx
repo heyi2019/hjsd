@@ -1,5 +1,7 @@
 import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
-import { ExportOutlined, StopOutlined } from "@ant-design/icons";
+import { RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { ExportOutlined, InfoCircleOutlined, StopOutlined } from "@ant-design/icons";
 import { Form, Input, type FormInstance } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -20,6 +22,7 @@ import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import "./offsale-modal.css";
+import "@h5/business/shared/operations/H5OffsaleModal.css";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 
 type SystemConsignment = {
@@ -55,6 +58,7 @@ export function OrderPlatformOffsaleModal(props: {
   onSystemOffsale: (payload: SystemOffsaleInput) => void | Promise<void>;
   onChanged: () => void | Promise<void>;
 }) {
+  const mobile = useH5Viewport();
   const [form] = Form.useForm();
   const accountKey = `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`;
   const write = useKeyedAsyncAction("offsale", accountKey);
@@ -156,22 +160,29 @@ export function OrderPlatformOffsaleModal(props: {
     props.onClose();
   };
 
+  const system = selectedMode === "SYSTEM";
+  const title = system ? "出库" : "下架";
+  const icon = system ? <ExportOutlined aria-hidden /> : <StopOutlined aria-hidden />;
+  const submitButton = (
+    <PermissionButton permission="order.update" danger type="primary" aria-label={`确认${title}`}
+      className={mobile ? "h5-form-submit" : undefined} loading={submitting} disabled={!configReady} onClick={() => form.submit()}>
+      确认{title}
+    </PermissionButton>
+  );
   return (
     <BusinessRegistrationModal
       wrapClassName="inventory-operation-modal"
+      h5FormCards
+      h5Sheet="adaptive"
       fieldCount={4 + customFieldCount} desktopMinWidth={900}
-      title={selectedMode === "SYSTEM" ? "出库" : "下架"}
-      desktopPresentation={{ icon: selectedMode === "SYSTEM" ? <ExportOutlined aria-hidden /> : <StopOutlined aria-hidden />, addCancel: true }}
+      title={title}
+      desktopPresentation={{ icon, addCancel: true }}
       cancelText="取消"
       cancelButtonProps={{ disabled: submitting }}
       open={open}
       destroyOnHidden
       onCancel={close}
-      footer={
-          <PermissionButton permission="order.update" danger type="primary" aria-label={selectedMode === "SYSTEM" ? "确认出库" : "确认下架"} loading={submitting} disabled={!configReady} onClick={() => form.submit()}>
-            {selectedMode === "SYSTEM" ? "确认出库" : "确认下架"}
-          </PermissionButton>
-      }
+      footer={mobile ? null : submitButton}
       formProps={{
         className: "offsale-form",
         scope: "INVOID",
@@ -184,47 +195,62 @@ export function OrderPlatformOffsaleModal(props: {
           <ErrorBanner error={error} />
           <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
           {props.account ? <InventoryAccountSummary account={props.account} /> : null}
-          <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>
+          {mobile ? (
+            <p className="h5-offsale-hint" role="status">
+              <InfoCircleOutlined aria-hidden />
+              {system ? "出库后账号将退出库存，订单利润按出库日期核算。" : "仅下架所选平台，账号仍在库存中，不结算利润。"}
+            </p>
+          ) : <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>}
           {registrationForm}
-          <DataTable
-            size="small"
-            pagination={false}
-            scroll={{ x: "max-content" }}
-            rowKey="id"
-            rows={displayRecords}
-            emptyText="暂无可下架的平台"
-            columns={[
-              { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => row.platformLabel ?? value },
-              { title: "上架时间", dataIndex: "listedAt" },
-              { title: "操作人", dataIndex: "operator", render: (value?: string) => value || "-" },
-              { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
-            ]}
-          />
+          <RegistrationHistory title="已上架平台">
+            <DataTable
+              className="offsale-platforms"
+              size="small"
+              pagination={false}
+              h5Summary={["platform", "listedAt", "operator", "actions"]}
+              scroll={{ x: "max-content" }}
+              rowKey="id"
+              rows={displayRecords}
+              emptyText="暂无可下架的平台"
+              columns={[
+                { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => row.platformLabel ?? value },
+                { title: "上架时间", dataIndex: "listedAt" },
+                { title: "操作人", dataIndex: "operator", render: (value?: string) => value || "-" },
+                { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
+              ]}
+            />
+          </RegistrationHistory>
         </>
       )}
     >
       <OffsaleFormInitializer form={form} open={open} accountKey={accountKey} initialListingId={props.initialListingId} />
       <FieldConfigBoundary scope="INVOID" state={fieldConfig} labels={labels} keepMounted>
-      <BusinessRegistrationSection title="下架信息">
+      <BusinessRegistrationSection title={mobile ? `${title}信息` : "下架信息"} h5Icon={icon}
+        h5Submit={!customFieldCount && submitButton}>
         <BusinessRegistrationGroup className="offsale-fields">
           <CfgItem name="listing_id" label="下架平台" rules={[{ required: true, message: "请选择下架平台" }]}>
             <Select
               aria-label="下架平台"
               placeholder="请选择要下架的平台"
               onChange={(value) => setSelectedMode(value === "SYSTEM" ? "SYSTEM" : "PLATFORM")}
-              options={displayRecords.map((record) => ({ value: record.id, label: `${record.platformLabel ?? record.platform}（上架于 ${record.listedAt}）` }))}
+              optionLabelProp={mobile ? "platformName" : undefined}
+              options={displayRecords.map((record) => ({
+                value: record.id,
+                platformName: record.platformLabel ?? record.platform,
+                label: `${record.platformLabel ?? record.platform}（上架于 ${record.listedAt}）`,
+              }))}
             />
           </CfgItem>
           <CfgItem name="unlisted_at" label="下架时间" rules={[{ required: true, message: "请选择下架时间" }]}>
             <DateField aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
           </CfgItem>
           <CfgItem name="reason" label="下架原因" rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
-            <Input aria-label="下架原因" placeholder="请输入平台下架原因" />
+            <Input aria-label="下架原因" placeholder={mobile && system ? "请输入出库原因" : "请输入平台下架原因"} />
           </CfgItem>
           <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
         </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
-      <CustomFieldSections testIdSuffix="inv-platform-offsale" />
+      <CustomFieldSections testIdSuffix="inv-platform-offsale" afterFields={mobile && submitButton} />
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );

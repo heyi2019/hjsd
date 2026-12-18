@@ -1,0 +1,19 @@
+.h5-form-cards .h5-offsale-hint {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-half);
+  margin: 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-footnote);
+  line-height: 1.6;
+  & .anticon { color: var(--h5-form-icon); }
+}
+
+.h5-form-cards .offsale-platforms .h5-record__fields {
+  & [data-field-key="listedAt"] { grid-column: 1 / -1; }
+  & .h5-record__actions { grid-column: 2; justify-self: end; }
+  @container (max-width: 260px) {
+    & { grid-template-columns: minmax(0, 1fr); }
+    & .h5-record__actions { grid-column: 1; }
+  }
+}

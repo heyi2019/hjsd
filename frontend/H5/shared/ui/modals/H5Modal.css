@@ -4,10 +4,11 @@
   justify-content: end;
   height: var(--h5-modal-height, 100dvh);
   bottom: auto;
+  &.h5-sheet-adaptive { --h5-sheet-top-gap: 0px; }
   & .ant-modal, & .ant-modal-content {
     height: auto;
     min-height: 0;
-    max-height: calc(var(--h5-modal-height, 100dvh) - var(--space-4));
+    max-height: calc(var(--h5-modal-height, 100dvh) - var(--h5-sheet-top-gap, var(--space-4)));
   }
   & .ant-modal-content { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   & .ant-modal-body { overflow-y: auto; }

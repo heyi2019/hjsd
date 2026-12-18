@@ -1,4 +1,5 @@
 import { Input, Typography } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
@@ -49,6 +50,8 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
 }
 
 export function DeliverModal({ controller }: { controller: ContractTableController }) {
+  const mobile = useH5Viewport();
+  const proof = { name: "proof_files", title: "换绑凭证", required: true };
   const { deliverForm, deliverTarget, employees, setDeliverTarget, submitDeliver, write } = controller;
   return (
     <InstallmentActionModal
@@ -64,6 +67,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       employees={employees}
       employeeDirectory={controller}
       testIdSuffix="installment-deliver-extra"
+      h5Proof={submit => <EvidenceImagesField {...proof} h5Submit={submit} />}
       outro={
         <Typography.Paragraph type="secondary">
           仅已结清合约可交付；交付不涉及金额，不生成现金流水，也不再确认收入。
@@ -85,7 +89,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       >
         <DateField />
       </CfgItem>
-      <EvidenceImagesField name="proof_files" title="换绑凭证" required />
+      {!mobile && <EvidenceImagesField {...proof} />}
       <CfgItem name="delivery_note" label="换绑说明">
         <Input.TextArea rows={2} />
       </CfgItem>

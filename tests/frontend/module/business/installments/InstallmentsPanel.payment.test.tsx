@@ -305,7 +305,9 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.type(optionalNumber, "17");
       await ui.clear(optionalNumber);
       const confirmPayment = within(modal).getByRole("button", { name: /确认收款/ });
-      expect(confirmPayment.closest(".ant-modal-footer")).not.toBeNull();
+      expect(modal.querySelector(".ant-modal-footer")).toBeNull();
+      expect(confirmPayment).toHaveClass("h5-form-submit");
+      expect(optionalNumber.closest(".custom-field-section")).toContainElement(confirmPayment);
       await ui.click(confirmPayment);
       await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalledWith(1,
         expect.objectContaining({ form_extra: { receipt: "凭据A" } }), expect.any(String),

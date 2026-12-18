@@ -38,6 +38,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
   const dialog = (
     <BusinessActionModal
       h5FormCards
+      h5Sheet="adaptive"
       title="登记返点"
       desktopPresentation={{ icon: <PercentageOutlined aria-hidden />, addCancel: true }}
       fieldCount={3 + customFieldCount}

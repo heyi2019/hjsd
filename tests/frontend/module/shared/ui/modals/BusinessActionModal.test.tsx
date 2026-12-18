@@ -6,6 +6,7 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
 import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
+import { h5Modal } from "@h5/shared/ui/modals/H5Modal";
 import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 import { DatePicker } from "antd";
 
@@ -54,6 +55,16 @@ vi.mock("rc-motion", async () => {
 });
 
 describe("BusinessActionModal", () => {
+  it("自适应底部弹窗可增高至全屏，普通弹窗与后台全屏模板保持原布局", () => {
+    const adaptive = h5Modal(undefined, "adaptive", true, false);
+    expect(adaptive).toContain("h5-modal-sheet");
+    expect(adaptive).toContain("h5-sheet-adaptive");
+    expect(h5Modal(undefined, true, true, false)).not.toContain("h5-sheet-adaptive");
+    const full = h5Modal({ device: "h5", mode: "full", sections: {} }, "adaptive", true, false);
+    expect(full).toContain("h5-modal-full");
+    expect(full).not.toContain("h5-sheet-adaptive");
+  });
+
   it("菜单打开的弹窗每次关闭后都将焦点归还当次入口", async () => {
     const panel = (open: boolean) => <>
       <button>第一行运营</button>

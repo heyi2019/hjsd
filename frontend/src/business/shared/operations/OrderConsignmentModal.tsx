@@ -238,6 +238,7 @@ export function OrderConsignmentModal(props: {
       fieldCount={4 + customFieldCount}
       desktopMinWidth={900}
       h5FormCards
+      h5Sheet="adaptive"
       title="登记寄售"
       desktopPresentation={{ icon: <TagOutlined aria-hidden />, addCancel: !editTarget }}
       cancelText="取消"

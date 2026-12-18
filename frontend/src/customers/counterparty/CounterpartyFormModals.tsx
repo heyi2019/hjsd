@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PartyContactFields } from "../shared/PartyContactFields";
 import { partyContactsFromForm, partyContactInitialValues } from "../shared/partyContacts";
 import { ContactsOutlined, EditOutlined, TeamOutlined } from "@ant-design/icons";
@@ -28,6 +29,7 @@ export function CounterpartyFormModals({
   onCloseEdit: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const mobile = useH5Viewport();
   const sources = useOptionSetResource("SUPPLIER_SOURCE", Boolean(open || editTarget));
   const sourceHistory = useOptionSetWithHistory("SUPPLIER_SOURCE");
   const editSourceOptions = sourceHistory && editTarget?.source && !sourceHistory.some((item) => item.value === editTarget.source)
@@ -105,24 +107,24 @@ export function CounterpartyFormModals({
   };
 
   const createAction = (
-    <PermissionButton permission="counterparty.create" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
+    <PermissionButton permission="counterparty.create" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={createFormId} loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
       建档
     </PermissionButton>
   );
 
   const saveAction = (
-    <PermissionButton permission="counterparty.update" type="primary" htmlType="submit" form={editFormId} loading={write.pending} disabled={!fieldConfigReady}>
+    <PermissionButton permission="counterparty.update" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={editFormId} loading={write.pending} disabled={!fieldConfigReady}>
       保存
     </PermissionButton>
   );
   return (
     <>
       <BusinessRegistrationModal
-        h5Card h5Create h5Sheet
+        h5FormCards h5Sheet="adaptive"
         wrapClassName="customer-form-modal"
         desktopPresentation={{ icon: <TeamOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: write.pending }}
-        title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={createAction} h5FooterAction={createAction}
+        title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={mobile ? null : createAction}
         formProps={{
           id: createFormId,
           disabled: write.pending,
@@ -142,7 +144,7 @@ export function CounterpartyFormModals({
           </>
         )}
       >
-        <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />}>
+        <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />} h5Submit={!activeExtraCount && createAction}>
         <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
           <Input />
         </CfgItem>
@@ -154,11 +156,11 @@ export function CounterpartyFormModals({
         </CfgItem>
         <PartyContactFields configured showQQ={false} />
         </BusinessRegistrationSection>
-        <CustomFieldSection testIdSuffix="counterparty-create" />
+        <CustomFieldSection testIdSuffix="counterparty-create" afterFields={mobile && createAction} />
       </BusinessRegistrationModal>
 
       <BusinessRegistrationModal
-        h5Card
+        h5FormCards h5Sheet="adaptive"
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
         fieldCount={7 + activeExtraCount}
@@ -173,8 +175,7 @@ export function CounterpartyFormModals({
           onCloseEdit();
           editForm.resetFields();
         }}
-        footer={saveAction}
-        h5FooterAction={saveAction}
+        footer={mobile ? null : saveAction}
         destroyOnHidden
         formProps={{
           id: editFormId,
@@ -204,7 +205,7 @@ export function CounterpartyFormModals({
           </>
         )}
       >
-        <BusinessRegistrationSection title="合作方信息">
+        <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />} h5Submit={!activeExtraCount && saveAction}>
         <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
           <Input />
         </Form.Item>
@@ -216,7 +217,7 @@ export function CounterpartyFormModals({
           <Input placeholder="可选填" />
         </Form.Item>
         </BusinessRegistrationSection>
-        <CustomFieldSection testIdSuffix="counterparty-edit" />
+        <CustomFieldSection testIdSuffix="counterparty-edit" afterFields={mobile && saveAction} />
       </BusinessRegistrationModal>
     </>
   );

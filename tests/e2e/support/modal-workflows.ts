@@ -33,6 +33,23 @@ export function workflow(page: Page, request: APIRequestContext, info: TestInfo)
   async function send(name: string, label: string | RegExp, path: string | RegExp) {
     const submit = button(dialog, label);
     await submit.click({ trial: true });
+    if (await dialog.evaluate(node => Boolean(node.closest(".customer-form-modal:not(.customer-merge-modal)")))) {
+      if (mobile) {
+        await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
+        await expect(dialog.locator(".h5-form-submit")).toHaveCount(1);
+        await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]").first()).toBeVisible();
+        await expect.poll(() => submit.evaluate(btn => {
+          const modal = btn.closest(".ant-modal")!;
+          const body = modal.querySelector(".ant-modal-body")!;
+          const last = [...body.querySelectorAll<HTMLElement>(".ant-form-item-row")].filter(row => row.offsetHeight).at(-1);
+          const rect = modal.getBoundingClientRect();
+          return Boolean(last && modal.closest(".h5-sheet-adaptive") && Math.abs(rect.bottom - innerHeight) <= 1
+            && body.scrollWidth <= body.clientWidth + 1 && rect.top >= -1
+            && (body.scrollHeight <= body.clientHeight + 1 || rect.top <= 1)
+            && Math.abs(btn.getBoundingClientRect().top - last.getBoundingClientRect().bottom - 12) <= 1);
+        }), { message: name + " 自适应贴底，按钮跟随最后一项" }).toBe(true);
+      } else await expect(dialog.locator(".ant-modal-footer")).toBeVisible();
+    }
     await shot(name);
     const [response] = await Promise.all([
       page.waitForResponse(response => response.request().method() !== "GET" && (typeof path === "string"

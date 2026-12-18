@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PartyContactFields } from "../shared/PartyContactFields";
 import { partyContactInitialValues } from "../shared/partyContacts";
 import { IdcardOutlined } from "@ant-design/icons";
@@ -35,15 +36,16 @@ export function CustomerEditModal({
   const { can } = useSession();
   const showWechatUids = can("wechat.read");
   const formId = useId();
+  const mobile = useH5Viewport();
   const sources = useOptionSetResource("CUSTOMER_SOURCE");
   const saveAction = (
-    <PermissionButton permission="customer.update" type="primary" htmlType="submit" form={formId} loading={pending} disabled={!fieldConfigResource.ready}>
+    <PermissionButton permission="customer.update" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={formId} loading={pending} disabled={!fieldConfigResource.ready}>
       保存
     </PermissionButton>
   );
   return (
       <BusinessRegistrationModal
-        h5Card
+        h5FormCards h5Sheet="adaptive"
         desktopPresentation={{ icon: <IdcardOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: pending }}
         wrapClassName="customer-form-modal"
@@ -53,8 +55,7 @@ export function CustomerEditModal({
         closable={!pending}
         maskClosable={!pending}
         onCancel={onCancel}
-        footer={saveAction}
-        h5FooterAction={saveAction}
+        footer={mobile ? null : saveAction}
         destroyOnHidden
         formProps={{
           id: formId,
@@ -82,7 +83,7 @@ export function CustomerEditModal({
           </>
         )}
       >
-        <BusinessRegistrationSection className="customer-create-section" title="客户信息">
+        <BusinessRegistrationSection title="客户信息" h5Icon={<IdcardOutlined />} h5Submit={saveAction}>
         <Form.Item name="display_name" label="名字" rules={[{ required: true }]}>
           <Input />
         </Form.Item>

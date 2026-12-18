@@ -2,10 +2,17 @@
   padding-inline: var(--space-2);
 }
 
-.h5-action-card.customer-form-modal .customer-create-section {
-  border: 0;
-  padding: 0;
-  box-shadow: none;
+/* 关闭和转单沿用取消与确认，操作区放在最后一个可配置分区内。 */
+.customer-form-modal.h5-form-cards .compact-form-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  & .ant-btn { min-height: var(--ui-control-height); }
+  & .ant-btn.h5-form-submit { flex: 1; min-width: 0; white-space: normal; height: auto; }
+}
+
+.customer-form-modal.h5-form-cards [data-collapsed] > .compact-form-actions {
+  margin-bottom: var(--space-3);
 }
 
 .h5-action-card.customer-form-modal .form-cols-2 {

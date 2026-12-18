@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PartyContactFields } from "../shared/PartyContactFields";
 import { IdcardOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Input } from "antd";
@@ -31,6 +32,7 @@ export function CustomerCreateModal({
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
+  const mobile = useH5Viewport();
   const sources = useOptionSetResource("CUSTOMER_SOURCE");
   const initializedFields = useRef(new Set<string>());
   useEffect(() => {
@@ -46,13 +48,13 @@ export function CustomerCreateModal({
     }
   }, [createOpen, activeDefs, fieldConfigResource.ready, form]);
   const createAction = (
-    <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={CUSTOMER_CREATE_FORM_ID} loading={pending} disabled={!fieldConfigResource.ready}>
+    <PermissionButton permission="customer.create" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={CUSTOMER_CREATE_FORM_ID} loading={pending} disabled={!fieldConfigResource.ready}>
       建档
     </PermissionButton>
   );
   return (
       <BusinessRegistrationModal
-        h5Card h5Create
+        h5FormCards h5Sheet="adaptive"
         desktopPresentation={{ icon: <UserAddOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: pending }}
         title="新建客户"
@@ -62,8 +64,7 @@ export function CustomerCreateModal({
         onCancel={() => onCancel()}
         wrapClassName="customer-create-modal customer-form-modal"
         fieldCount={6 + activeDefs.length}
-        footer={createAction}
-        h5FooterAction={createAction}
+        footer={mobile ? null : createAction}
         formProps={{
           disabled: pending,
           id: CUSTOMER_CREATE_FORM_ID,
@@ -83,7 +84,8 @@ export function CustomerCreateModal({
           </>
         )}
       >
-        <BusinessRegistrationSection className="customer-create-section" title="客户信息" h5Icon={<IdcardOutlined />} description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
+        <BusinessRegistrationSection title="客户信息" h5Icon={<IdcardOutlined />} h5Submit={createAction}
+          description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
           <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
             <Input />
           </CfgItem>

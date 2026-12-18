@@ -2179,21 +2179,29 @@ test.describe("UI visual baseline", () => {
       await page.getByRole("tabpanel", { name: "客户档案" }).getByRole("button", { name: "新建", exact: true }).tap();
       const modal = page.getByRole("dialog", { name: "新建客户" });
       const submit = modal.getByRole("button", { name: "建档" });
+      const body = modal.locator(".ant-modal-body");
+      const scrollToEnd = () => body.evaluate(node => { node.scrollTop = node.scrollHeight; });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await waitStableGeometry(modal);
         await expect(page.getByRole("navigation", { name: "主导航" })).toBeHidden();
         await expect(submit).toBeEnabled();
+        await expect(modal.locator(".ant-modal-footer")).toHaveCount(0);
+        await scrollToEnd();
         await expect(submit).toBeInViewport({ ratio: 1 });
-        const content = (await modal.locator(".ant-modal-content").boundingBox())!;
-        const before = (await submit.boundingBox())!;
-        expect(before.x - content.x).toBeLessThanOrEqual(10);
-        expect(content.x + content.width - before.x - before.width).toBeLessThanOrEqual(10);
-        expect(content.y + content.height - before.y - before.height).toBeLessThanOrEqual(6);
-        await modal.locator(".ant-modal-body").evaluate((node) => { node.scrollTop = node.scrollHeight; });
-        expect((await submit.boundingBox())!.y).toBeCloseTo(before.y, 0);
+        const note = (await modal.getByLabel("客户备注").boundingBox())!;
+        const action = (await submit.boundingBox())!;
+        expect(action.y - note.y - note.height).toBeCloseTo(12, 0);
+        expect(action.width).toBeGreaterThanOrEqual(viewport.width - 44);
+        await submit.tap({ trial: true });
       }
-      // CDP 仅支持 Chromium。WebKit 的模拟视口无刘海，仍核对操作栏最小留白。
+      // 记录无刘海时的卡片间距，确认横屏只额外避让一次安全区。
+      const margins = () => submit.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { left: Math.round(rect.left), right: Math.round(innerWidth - rect.right), bottom: Math.round(innerHeight - rect.bottom) };
+      });
+      await scrollToEnd();
+      const base = await margins();
       const insets = browserName === "chromium" ? { left: 44, right: 32, bottom: 21 } : null;
       if (insets) {
         const session = await page.context().newCDPSession(page);
@@ -2203,11 +2211,14 @@ test.describe("UI visual baseline", () => {
       await expect(close).toHaveCSS("width", "44px");
       await expect(close).toHaveCSS("height", "44px");
       await expect.poll(() => close.evaluate(node => innerWidth - node.getBoundingClientRect().right)).toBeGreaterThanOrEqual(insets?.right ?? 0);
-      await expect.poll(() => submit.evaluate(node => {
-        const rect = node.getBoundingClientRect();
-        return { left: Math.round(rect.left), right: Math.round(innerWidth - rect.right), bottom: Math.round(innerHeight - rect.bottom) };
-      }), { message: "横屏提交按钮只避让一次左右和底部安全区" }).toEqual(insets ?? { left: 8, right: 8, bottom: 4 });
+      await expect.poll(async () => { await scrollToEnd(); return margins(); }).toEqual(insets ? {
+        left: base.left + insets.left, right: base.right + insets.right, bottom: base.bottom + insets.bottom - 4,
+      } : base);
+      const toggle = modal.locator(".h5-form-card-toggle").first();
+      await toggle.tap();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await submit.tap();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
       await expect(modal.locator(".ant-form-item-has-error").first()).toBeVisible();
       await modal.locator(".ant-modal-close").tap();
       await expect(modal).toBeHidden();

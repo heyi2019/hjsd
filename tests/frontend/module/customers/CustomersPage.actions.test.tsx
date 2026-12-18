@@ -182,9 +182,11 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(openForm);
       const modal = await screen.findByRole("dialog");
       await ui.type(within(modal).getByLabelText("名称"), "新建合作方草稿");
-      const footer = modal.querySelector<HTMLElement>(".ant-modal-footer");
-      expect(footer).toBeInTheDocument();
-      await ui.click(within(footer!).getByRole("button", { name: "建档" }));
+      expect(modal.querySelector(".ant-modal-footer")).toBeNull();
+      expect(modal.closest(".h5-sheet-adaptive")).toBeInTheDocument();
+      const submit = within(modal).getByRole("button", { name: "建档" });
+      expect(submit.closest("form")).toBe(within(modal).getByLabelText("名称").closest("form"));
+      await ui.click(submit);
       await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(
         expect.objectContaining({ display_name: "新建合作方草稿" }),
       ));

@@ -98,18 +98,20 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   ];
 
   const createAction = (
-    <PermissionButton permission={editTarget ? "lead.update" : "lead.create"} type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
+    <PermissionButton permission={editTarget ? "lead.update" : "lead.create"} type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
   );
 
+  const closeExtraCount = countExtra(closeConfig.config);
+  const convertExtraCount = countExtra(convertConfig.config);
   const closeActions = (
-    <CompactActions cancelDisabled={write.pending}>
-      <PermissionButton permission="lead.close" type="primary" htmlType="submit" form={closeFormId} loading={write.pending} disabled={!employeesReady}>确认关闭</PermissionButton>
+    <CompactActions divider={!mobile} cancelDisabled={write.pending}>
+      <PermissionButton permission="lead.close" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={closeFormId} loading={write.pending} disabled={!employeesReady}>确认关闭</PermissionButton>
     </CompactActions>
   );
 
   const convertActions = (
-    <CompactActions cancelDisabled={write.pending}>
-      <PermissionButton permission="lead.convert" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
+    <CompactActions divider={!mobile} cancelDisabled={write.pending}>
+      <PermissionButton permission="lead.convert" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
   const emptyText = <CustomerListEmpty subject="需求" unavailable={Boolean(error)}
@@ -195,7 +197,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
       status={leadStatus} actions={leadActions} />}
     {createOpen ? <BusinessRegistrationModal
-      h5Card h5Create={!editTarget} h5Sheet={!editTarget}
+      h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
       cancelButtonProps={{ disabled: write.pending }}
       wrapClassName="customer-form-modal"
@@ -205,8 +207,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       closable={!write.pending}
       maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; customerSearch.close(); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
-      footer={createAction}
-      h5FooterAction={createAction}
+      footer={mobile ? null : createAction}
       formProps={{
         id: createFormId,
         scope: "LEAD",
@@ -228,7 +229,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       )}
     >
       <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
-      <BusinessRegistrationSection title="需求信息" h5Icon={<ProfileOutlined />}>
+      <BusinessRegistrationSection title="需求信息" h5Icon={<ProfileOutlined />} h5Submit={!activeExtraCount && createAction}>
       <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />
       <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
       <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
@@ -241,17 +242,17 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <CfgItem name="target" label="需求目标" className="business-registration-section__field--full" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
       <CfgItem name="note" fixedLabel="需求备注" className="business-registration-section__field--full"><Input.TextArea rows={2} /></CfgItem>
       </BusinessRegistrationSection>
-      <CustomFieldSection testIdSuffix="lead-create" />
+      <CustomFieldSection testIdSuffix="lead-create" afterFields={mobile && createAction} />
     </BusinessRegistrationModal> : null}
     {closeTarget ? <BusinessRegistrationModal
-      h5Card
+      h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: <CloseCircleOutlined aria-hidden /> }}
       wrapClassName="customer-form-modal"
-      title="关闭客户需求" fieldCount={2 + countExtra(closeConfig.config)} open
+      cancelButtonProps={{ disabled: write.pending }}
+      title="关闭客户需求" fieldCount={2 + closeExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
-      footer={closeConfig.ready ? closeActions : null}
-      h5FooterAction={closeActions}
+      footer={!mobile && closeConfig.ready ? closeActions : null}
       formProps={{
         disabled: write.pending,
         id: closeFormId,
@@ -269,21 +270,21 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         </>
       )}
     >
-      <BusinessRegistrationSection title="关闭信息">
+      <BusinessRegistrationSection title="关闭信息" h5Icon={<CloseCircleOutlined />} h5Submit={!closeExtraCount && closeActions}>
       <CfgItem name="reason" label="关闭原因" rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationSection>
-      <CustomFieldSection testIdSuffix="lead-close" />
+      <CustomFieldSection testIdSuffix="lead-close" afterFields={mobile && closeActions} />
     </BusinessRegistrationModal> : null}
     {convertTarget ? <BusinessRegistrationModal
-      h5Card
+      h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }}
       wrapClassName="customer-form-modal"
-      title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + countExtra(convertConfig.config)} open
+      cancelButtonProps={{ disabled: write.pending }}
+      title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + convertExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
-      footer={convertConfig.ready ? convertActions : null}
-      h5FooterAction={convertActions}
+      footer={!mobile && convertConfig.ready ? convertActions : null}
       formProps={{
         disabled: write.pending,
         id: convertFormId,
@@ -305,7 +306,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         </>
       )}
     >
-      <BusinessRegistrationSection title="转单信息">
+      <BusinessRegistrationSection title="转单信息" h5Icon={<SwapOutlined />} h5Submit={!convertExtraCount && convertActions}>
       <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id || "待关联"}</Form.Item>
       {!convertTarget.customer_id && <Form.Item name="convert_customer_id" label="补充客户" rules={[{ required: true, message: "请选择本单客户后再转单" }]}>
         <Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
@@ -320,7 +321,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       </Form.Item>}
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationSection>
-      <CustomFieldSection testIdSuffix="lead-convert" />
+      <CustomFieldSection testIdSuffix="lead-convert" afterFields={mobile && convertActions} />
     </BusinessRegistrationModal> : null}
   </section>;
 }

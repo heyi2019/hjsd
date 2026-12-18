@@ -17,7 +17,7 @@
 :root[data-h5-period] :is(
   .h5-profile .user-center__form,
   .h5-settings :is(.business-period-settings__field, .dictionary-editor.ant-form-inline),
-  .h5-action-card:is(.customer-form-modal, .h5-installment-action, .funds-action-modal, .cashflow-modal, .studio-ledger-modal, .order-create-modal.h5-create-form) .business-registration-form,
+  .h5-action-card:is(.customer-form-modal, .h5-installment-action, .funds-action-modal, .cashflow-modal, .studio-ledger-modal, .order-registration-modal.h5-create-form) .business-registration-form,
   .h5-action-card.allocation-modal .orders-allocation-row.is-action,
   .payroll-modal.adaptive-business-modal .business-registration-form,
   .h5-contract-drawer .custom-field-section

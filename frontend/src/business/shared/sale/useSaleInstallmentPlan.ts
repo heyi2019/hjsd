@@ -7,7 +7,7 @@ import { compareMoney } from "../../../shared/lib/money";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { resizeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
 
-export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
+export function useSaleInstallmentPlan(form: FormInstance, accountKey: string, refreshSuggestedAmount: boolean) {
   const session = useRequestSession(accountKey);
   const paymentMethod = Form.useWatch("payment_method", form) ?? "FULL";
   const saleAmount = Form.useWatch("amount", form);
@@ -35,12 +35,14 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     let cancelled = false;
     const token = session.current();
     const timer = window.setTimeout(() => {
+      // 自动回填的旧金额不能作为手填约束，否则改期数后末期可能为零或负数。
+      const isAutoAmount = perPeriod === undefined || (lastAutoPeriodAmount.current !== undefined && compareMoney(String(perPeriod), lastAutoPeriodAmount.current) === 0);
       void installmentsApi.previewSalePlan({
         sale_amount: String(saleAmount),
         down_payment: String(downPayment ?? 0),
         service_fee: String(serviceFee ?? 0),
         periods: count,
-        ...(perPeriod == null || perPeriod === "" ? {} : { per_period: String(perPeriod) }),
+        ...(perPeriod == null || perPeriod === "" || (refreshSuggestedAmount && isAutoAmount) ? {} : { per_period: String(perPeriod) }),
       }).then((result) => {
         if (cancelled || !session.isCurrent(token)) return;
         setPlan(result);
@@ -51,7 +53,6 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
           lastAutoPeriodFee.current = nextFee;
         }
         const nextAmount = result.per_period;
-        const isAutoAmount = perPeriod === undefined || (lastAutoPeriodAmount.current !== undefined && compareMoney(String(perPeriod), lastAutoPeriodAmount.current) === 0);
         if (isAutoAmount) {
           form.setFieldValue("per_period", nextAmount);
           lastAutoPeriodAmount.current = nextAmount;
@@ -64,7 +65,7 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [accountKey, downPayment, form, periodServiceFee, perPeriod, periods, saleAmount, serviceFee, session]);
+  }, [accountKey, downPayment, form, periodServiceFee, perPeriod, periods, refreshSuggestedAmount, saleAmount, serviceFee, session]);
 
   useEffect(() => {
     if (paymentMethod !== "INSTALLMENT") return;

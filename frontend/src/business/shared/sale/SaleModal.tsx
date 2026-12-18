@@ -1,3 +1,7 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5GameAccountIcon, H5SaleCartIcon } from "@h5/business/shared/H5OrderIcons";
+import { BusinessRegistrationSection, H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
+import "@h5/business/shared/sale/H5SaleModal.css";
 import { activePoolList, currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
 import { ShoppingCartOutlined } from "@ant-design/icons";
 import { appMessage } from "../../../shared/ui/appFeedback";
@@ -75,6 +79,7 @@ type SaleWrapperProps = Pick<InventorySaleModalProps, "account" | "onClose" | "o
  */
 function InventorySaleModalBase(props: InventorySaleModalProps) {
   const { account, inventoryType, title = "售出账号", buyerInfoTitle = "买家信息" } = props;
+  const mobile = useH5Viewport();
   const resolvedType = inventoryType;
   const isConsignment = resolvedType === "CONSIGNMENT";
   const [pools, setPools] = useState<Pool[]>([]);
@@ -94,7 +99,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const { username } = useSession();
   const open = Boolean(props.account);
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
-  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, resolvePeriodServiceFee } = useSaleInstallmentPlan(form, accountKey);
+  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, resolvePeriodServiceFee } = useSaleInstallmentPlan(form, accountKey, mobile);
 
   const loadLookups = useCallback(async () => {
     const token = session.current();
@@ -218,9 +223,9 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
 
   return (
     <BusinessRegistrationModal
-      h5Card
+      h5Card h5Create
       title={title}
-      desktopPresentation={{ icon: <ShoppingCartOutlined aria-hidden />, hint: "售出前请核对账号与收款信息", addCancel: true }}
+      desktopPresentation={{ icon: mobile ? <H5SaleCartIcon /> : <ShoppingCartOutlined aria-hidden />, hint: "售出前请核对账号与收款信息", addCancel: true }}
       fieldCount={21}
       open={open}
       className="inventory-sale-modal"
@@ -239,6 +244,18 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         scope: saleScope ?? "",
         form,
         onFinish: submit,
+        ...(mobile && {
+          scrollToFirstError: false,
+          onFinishFailed: ({ errorFields }) => {
+            const first = errorFields[0];
+            if (!first) return;
+            const token = session.current();
+            // 等待折叠卡片展开，再将错误字段滚到固定页脚上方。
+            requestAnimationFrame(() => {
+              if (session.isCurrent(token)) form.scrollToField(first.name, { block: "center" });
+            });
+          },
+        }),
         disabled: submitting,
         onValuesChange: (changed) => { if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear(); },
       }}
@@ -247,16 +264,21 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           <ErrorBanner error={error} />
           <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
-          <InventoryAccountSummary account={props.account} />
+          {!mobile && <InventoryAccountSummary account={account} />}
           <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
-            {registrationForm}
+            <H5FormCardsContext.Provider value={mobile}>{registrationForm}</H5FormCardsContext.Provider>
           </FieldConfigScope>
         </>
       )}
     >
+      {mobile && (
+        <BusinessRegistrationSection title="账号摘要" h5Icon={<H5GameAccountIcon />} className="h5-sale-summary">
+          <InventoryAccountSummary account={account} yuan />
+        </BusinessRegistrationSection>
+      )}
       <SaleCustomerNotice consignment={isConsignment} />
       <CustomerSection key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
-      <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator active={open} />
+      <DeliveryInfoSection standalone={mobile} showIntermediary employees={employees} showSaleOperator active={open} />
       <SaleFinanceCard
         isConsignment={isConsignment}
         paymentMethod={paymentMethod}

@@ -624,6 +624,99 @@ describe("库存售出三表单分支", () => {
     }), expect.any(String)));
   });
 
+  function mockSaleMobileViewport() {
+    const media = window.matchMedia("(max-width: 640px)");
+    return vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+  }
+
+  it("手机提号售出默认展开四张卡，分期计划独立折叠并保留首付", async () => {
+    const viewport = mockSaleMobileViewport();
+    try {
+      renderLight(<PickupSaleModal account={{ ...accounts[0], inventory_type: "PICKUP" }} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+      const toggle = (name: string) => screen.getByRole("button", { name });
+      await screen.findByLabelText("售出金额");
+      for (const title of ["账号摘要", "买家信息", "交付信息", "资金明细"]) {
+        expect(toggle(title)).toHaveAttribute("aria-expanded", "true");
+      }
+      await ui.click(screen.getByText("分期付款"));
+      fireEvent.change(screen.getByLabelText("首付金额"), { target: { value: "300" } });
+      await ui.click(toggle("资金明细"));
+      expect(screen.getByLabelText("第 1 期到期日")).toBeVisible();
+      await ui.click(toggle("分期计划"));
+      expect(screen.getByLabelText("第 1 期到期日")).not.toBeVisible();
+      await ui.click(toggle("资金明细"));
+      expect(screen.getByLabelText("首付金额")).toHaveValue("300.00");
+      await ui.click(screen.getByText("全款"));
+      expect(screen.queryByRole("button", { name: "分期计划" })).toBeNull();
+    } finally {
+      viewport.mockRestore();
+    }
+  });
+
+  it("手机代挂售出展开委托方和佣金信息，仅收取佣金并保留实际售出金额", async () => {
+    const viewport = mockSaleMobileViewport();
+    try {
+      renderLight(<ConsignmentSaleModal account={{ ...accounts[0], inventory_type: "CONSIGNMENT" }} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+      await screen.findByLabelText("利润");
+      for (const name of ["账号摘要", "委托方信息", "交付信息", "资金明细"]) {
+        expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "true");
+      }
+      expect(screen.queryByText("分期付款")).toBeNull();
+      expect(screen.getByText("仅佣金入账")).toBeVisible();
+      await chooseBuyer(ui);
+      fireEvent.change(screen.getByLabelText("售出金额（仅记录）"), { target: { value: "1500" } });
+      fireEvent.change(screen.getByLabelText("利润"), { target: { value: "120" } });
+      expect(screen.getByLabelText("售出金额（仅记录）")).toHaveValue("1,500.00");
+      await ui.click(screen.getByLabelText("资金账户"));
+      await ui.click(await screen.findByText(/利润池/));
+      await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+      await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledWith(21, expect.objectContaining({
+        amount: "120", sale_amount: "1500", customer_input: expect.objectContaining({ role: "CONSIGNOR" }),
+      }), expect.any(String)));
+      expect(installmentsApi.stockSale).not.toHaveBeenCalled();
+    } finally {
+      viewport.mockRestore();
+    }
+  });
+
+  it("手机回收售出分卡保留草稿，改期数重新试算并显示末期应收", async () => {
+    const viewport = mockSaleMobileViewport();
+    try {
+      const preview = vi.mocked(installmentsApi.previewSalePlan).mockImplementation(async ({ periods, per_period }) => ({
+        principal: "1500.01", down_payment: "0.00", service_fee: "0.00", periods,
+        base_amount: "1500.01", total_schedule_amount: "1500.01", per_period_service_fee: "0.00",
+        per_period: per_period ?? (periods === 1 ? "1500.01" : "500.01"),
+        last_period: periods === 1 ? "1500.01" : "499.99", per_period_matches: true,
+      }));
+      renderLight(<RecoverySaleModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+      const toggle = (name: string) => screen.getByRole("button", { name });
+      const amount = await screen.findByLabelText("售出金额");
+      for (const title of ["账号摘要", "买家信息", "交付信息", "资金明细"]) {
+        expect(toggle(title)).toHaveAttribute("aria-expanded", "true");
+      }
+      expect(screen.queryByRole("button", { name: "分期计划" })).toBeNull();
+      fireEvent.change(amount, { target: { value: "1500.01" } });
+      await ui.click(screen.getByText("分期付款"));
+      expect(toggle("分期计划")).toHaveAttribute("aria-expanded", "true");
+      await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("1,500.01"));
+      fireEvent.change(screen.getByLabelText("分期期数"), { target: { value: "3" } });
+      await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("500.01"));
+      expect(await screen.findByText("¥499.99")).toBeVisible();
+      const date = screen.getByLabelText("第 3 期到期日");
+      await ui.click(toggle("分期计划"));
+      expect(date).not.toBeVisible();
+      expect(amount).toHaveValue("1,500.01");
+      await ui.click(toggle("分期计划"));
+      expect(date).toBeVisible();
+      fireEvent.change(screen.getByLabelText("每期金额"), { target: { value: "501" } });
+      await waitFor(() => expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ per_period: "501" })));
+    } finally {
+      viewport.mockRestore();
+    }
+  });
+
   it("分期售出金额字段拒绝超过两位小数", async () => {
     vi.mocked(installmentsApi.previewSalePlan).mockReturnValue(new Promise(() => {}));
     renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });

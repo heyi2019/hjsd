@@ -1,0 +1,131 @@
+@import "../H5OrderRegistration.css";
+
+:root[data-h5-period] .h5-create-form .inventory-sale-modal {
+  & .h5-sale-summary .inventory-account-summary {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px var(--space-2-half);
+    padding-block: 1px 2px;
+    margin: 0;
+    font-size: var(--fs-footnote);
+    line-height: 22px;
+    & > div > span { min-width: max-content; }
+    & strong { font-size: var(--fs-14); font-weight: 550; }
+    & > div:first-child strong { color: var(--brand-soft-ink); }
+    & .ui-money { color: inherit; font: inherit; white-space: normal; }
+    @container (max-width: 300px) {
+      & > div { flex-direction: column; align-items: start; gap: 0; }
+    }
+  }
+
+  & .inventory-sale-cashflow {
+    margin-top: 0;
+    & .business-registration-section__action { margin-inline-start: auto; }
+    & .ant-form-item-label > label[title="售出金额（仅记录）"] {
+      max-inline-size: 5em;
+      line-height: 18px;
+      text-wrap: balance;
+    }
+    & .h5-sale-commission-note {
+      padding: var(--space-1) var(--space-2);
+      border-radius: var(--radius-xs);
+      background: var(--h5-accent-soft);
+      color: var(--brand-soft-ink);
+      font-size: var(--fs-caption-1);
+      font-weight: 500;
+    }
+    & .h5-sale-commission :is(.ant-form-item-label > label, input:not(:placeholder-shown)) {
+      color: var(--brand-soft-ink);
+      font-weight: 600;
+    }
+    & .adaptive-form-grid { grid-column: 1 / -1; }
+    & .inventory-sale-installment-fields--grid { row-gap: var(--space-3); }
+    & input[inputmode]:not(:placeholder-shown) { text-align: end; }
+    & .ant-radio-group {
+      display: flex;
+      padding: 3px;
+      width: 100%;
+      border-radius: var(--radius-control);
+      background: var(--h5-mist);
+      & .ant-radio-button-wrapper {
+        display: flex;
+        flex: 1;
+        justify-content: center;
+        align-items: center;
+        padding-inline: var(--space-1);
+        min-height: 32px;
+        height: auto;
+        line-height: 1.4;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        &:not(.ant-radio-button-wrapper-disabled) { color: var(--color-text-secondary); }
+        box-shadow: none;
+        &::before { display: none; }
+        &:has(input:focus-visible) { outline: 2px solid var(--color-primary); }
+        &.ant-radio-button-wrapper-checked {
+          background: color-mix(in srgb, var(--color-primary) 10%, var(--h5-mist));
+          color: var(--color-primary-text);
+          font-weight: 550;
+          &::after {
+            content: "";
+            order: -1;
+            width: 10px;
+            height: 5px;
+            margin: 0 7px 3px 0;
+            border: solid currentColor;
+            border-width: 0 0 1.5px 1.5px;
+            transform: rotate(-45deg);
+          }
+        }
+      }
+    }
+  }
+
+  & .h5-sale-plan {
+    & .business-registration-section__heading { flex: none; }
+    & .business-registration-section__action {
+      margin-inline-start: auto;
+      flex: 0 1 auto;
+      min-width: 0;
+      font-weight: 400;
+      text-align: end;
+      color: var(--color-text-secondary);
+      font-size: var(--fs-footnote);
+      & .ui-money { color: var(--brand-soft-ink); font-size: var(--fs-14); font-weight: 600; }
+    }
+    & .h5-sale-plan__grid {
+      display: grid;
+      grid-column: 1 / -1;
+      gap: var(--space-2-half);
+      padding: 0 1px 2px;
+      font-size: var(--fs-14);
+      font-variant-numeric: tabular-nums;
+      container-type: inline-size;
+    }
+    & .h5-sale-plan__row {
+      display: grid;
+      grid-template-columns: min(19%, 66px) minmax(0, 1fr) min(28%, 96px);
+      gap: var(--space-2);
+      align-items: center;
+      & > :last-child { text-align: end; }
+      & .ant-form-item { margin: 0; min-width: 0; }
+      & .ant-picker-suffix { color: var(--color-text-tertiary); }
+      & .ui-money { font: inherit; font-weight: 550; white-space: normal; overflow-wrap: anywhere; }
+      @container (max-width: 300px) {
+        grid-template-columns: 21% minmax(0, 1fr) 27%;
+        gap: var(--space-1);
+        & > :first-child { font-size: var(--fs-footnote); }
+        & .ant-picker { padding-inline: var(--space-1); }
+      }
+    }
+    & .h5-sale-plan__labels {
+      color: var(--color-text-secondary);
+      font-size: var(--fs-caption-1);
+      line-height: 18px;
+      & > :nth-child(2) { text-align: center; }
+      & [aria-hidden] { color: var(--color-error); }
+    }
+  }
+}

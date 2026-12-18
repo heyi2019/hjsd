@@ -18,3 +18,18 @@ export function H5OrderProofIcon() {
     <path d="M3 17l6-6 6 6m-1-1 3-3 4 4" />
   </svg>;
 }
+
+export function H5SaleCartIcon() {
+  return <svg aria-hidden width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2 3h2.5l2.8 12.1a1 1 0 0 0 1 .8h10.2a1 1 0 0 0 1-.8L22 6H5.3" />
+    <circle cx="9" cy="20" r="1.1" />
+    <circle cx="18" cy="20" r="1.1" />
+  </svg>;
+}
+
+export function H5PlanCalendarIcon({ size = 20 }: { size?: number }) {
+  return <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round">
+    <rect x="3" y="5" width="18" height="16" rx="2.5" />
+    <path d="M7.5 3v4m9-4v4M3 10h18M8 14h.2M12 14h.2M16 14h.2M8 17.5h.2M12 17.5h.2" />
+  </svg>;
+}

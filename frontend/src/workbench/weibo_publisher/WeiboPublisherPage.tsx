@@ -1,4 +1,4 @@
-import { Alert, Space, Spin, Tabs, Typography } from "antd";
+import { Alert, Spin, Tabs, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -7,9 +7,10 @@ import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ToolPageHeader } from "@/shared/ui/ToolPageHeader";
 import { weiboWorkbenchApi, type WeiboState, type WeiboAction } from "@/shared/api/weiboWorkbench.api";
 import { SharedProducts } from "./SharedProducts";
-import { CollectionSettings, collectionPlan } from "./CollectionSettings";
+import { collectionPlan } from "./CollectionSettings";
 import { PublisherActivity } from "./PublisherActivity";
 import { CommandStatus } from "./CommandStatus";
+import { CollectionWorkbench } from "./CollectionWorkbench";
 import "./WeiboPublisherPage.css";
 
 const sections = [
@@ -34,11 +35,11 @@ function Publisher() {
   const [state, setState] = useState<WeiboState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<Section>("capture");
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
   const [notice, setNotice] = useState("");
   const [commandKey, setCommandKey] = useState(0);
+  const [workerOnline, setWorkerOnline] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -48,6 +49,13 @@ function Publisher() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const check = () => void weiboWorkbenchApi.worker().then(w => setWorkerOnline(w.status === "RUNNING")).catch(() => setWorkerOnline(false));
+    check();
+    const timer = window.setInterval(check, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // 保存整份状态（发布频率等），带 revision 乐观锁。
   async function saveSettings(interval: string, daily: string) {
@@ -60,10 +68,10 @@ function Publisher() {
   }
 
   // 保存采集计划与定价规则到 state（执行器下次采集时读取）。
-  async function saveCollection(plan: ReturnType<typeof collectionPlan>, markup: string) {
+  async function saveCollection(plan: ReturnType<typeof collectionPlan>, markup: string, topics: string) {
     if (!state) return;
     const saved = await weiboWorkbenchApi.save({ ...state,
-      settings: { ...state.settings, collectionPlan: plan,
+      settings: { ...state.settings, collectionPlan: plan, topics,
         markup: { ...plan.pricing, markup } } });
     setState(saved);
     setNotice("采集设置已保存，本机执行器下次运行时生效。");
@@ -74,7 +82,9 @@ function Publisher() {
     setActing(true); setNotice("");
     try {
       const command = await weiboWorkbenchApi.submit(action, payload);
-      setNotice(`已下发任务（编号 ${command.id}），本机执行器将自动领取执行。`);
+      setNotice(action === "openLogin"
+        ? "已打开登录页面，请在弹出的浏览器窗口完成登录；登录态会保留，之后无需重复登录。"
+        : `已下发任务（编号 ${command.id}），本机执行器将自动领取执行。`);
       setCommandKey(n => n + 1);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "下发失败");
@@ -92,12 +102,12 @@ function Publisher() {
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="weibo.use" onClick={() => void load()}>重试</PermissionButton>} />}
     {notice && <Alert type="info" showIcon closable message={notice} onClose={() => setNotice("")} />}
     <Tabs activeKey={section} items={sections} onChange={key => setSection(key as Section)} />
-    {section === "capture" && <Space wrap>
-      <PermissionButton permission="weibo.use" loading={acting} onClick={() => void submit("collect", { pages: 1 })}>采集号库</PermissionButton>
-      <PermissionButton permission="weibo.use" onClick={() => setSettingsOpen(true)}>氪金联盟采集设置</PermissionButton>
+    {section === "capture" && state && <>
+      <CollectionWorkbench state={state} onSave={saveCollection} onSubmit={submit}
+        acting={acting} workerOnline={workerOnline} />
       <PermissionButton permission="weibo.use" loading={acting} onClick={() => void submit("syncPrice", { pages: 1 })}>同步价格和状态</PermissionButton>
-    </Space>}
-    {section === "capture" && <CommandStatus refreshKey={commandKey} />}
+      <CommandStatus refreshKey={commandKey} />
+    </>}
     {section === "products" && <SharedProducts />}
     {["queue", "records", "settings"].includes(section) && state && <PublisherActivity
       section={section as "queue" | "records" | "settings"}
@@ -108,11 +118,6 @@ function Publisher() {
       onRefresh={() => void load()}
       refreshPending={loading}
       error={error}
-    />}
-    {settingsOpen && state && <CollectionSettings
-      settings={state.settings}
-      onSave={saveCollection}
-      close={() => setSettingsOpen(false)}
     />}
     {!state && <Alert type="warning" showIcon message="工作台状态尚未加载，请重试。" />}
   </section>;

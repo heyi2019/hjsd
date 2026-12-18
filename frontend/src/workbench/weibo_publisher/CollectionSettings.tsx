@@ -6,14 +6,14 @@ import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import type { WeiboSettings } from "@/shared/api/weiboWorkbench.api";
 
-const defaults = {minCost:"", maxCost:"", system:"", within:"all", from:"", until:"", pages:"1",
+export const collectionDefaults = {minCost:"", maxCost:"", system:"", within:"all", from:"", until:"", pages:"1",
   mode:"percent", markup:"10", fixed:"", tiers:"0 10", enabled:false, times:""};
-type Form = typeof defaults;
+export type CollectionForm = typeof collectionDefaults;
 type Pricing = {mode:string; fixed?:string; markup?:string; tiers?:{min:string;rate:string}[]};
 function decimal(text:string, digits:number) {
   return new RegExp("^\\d{1," + digits + "}(\\.\\d{1,2})?$").test(text);
 }
-export function collectionPlan(form:Form) {
+export function collectionPlan(form:CollectionForm) {
   const {minCost,maxCost,system,within,from,until,mode,markup,fixed,enabled} = form;
   if ([minCost,maxCost].some(v => v && !decimal(v,9)) || (minCost && maxCost && Number(minCost)>Number(maxCost)))
     throw new Error("请核对折后提货价区间，金额最多两位小数。");
@@ -50,23 +50,23 @@ type Props = {
 export function CollectionSettings({settings,onSave,close}:Props) {
   const {dataOwnerKey} = useSession();
   const key = "weibo.collection.draft."+dataOwnerKey;
-  const [form,setForm] = useState<Form>(() => {
-    try {return {...defaults,...JSON.parse(localStorage.getItem(key) || "{}")};} catch {return defaults;}
+  const [form,setForm] = useState<CollectionForm>(() => {
+    try {return {...collectionDefaults,...JSON.parse(localStorage.getItem(key) || "{}")};} catch {return collectionDefaults;}
   });
   const action = useAsyncAction();
   useEffect(()=>{
     const plan = settings.collectionPlan as Plan | null;
     if (!localStorage.getItem(key)) {
-      if (plan) setForm({...defaults,...plan.filters,pages:String(plan.pages),...plan.pricing,
-        tiers:plan.pricing.tiers?.map(t=>t.min+" "+t.rate).join("\n") || defaults.tiers,
+      if (plan) setForm({...collectionDefaults,...plan.filters,pages:String(plan.pages),...plan.pricing,
+        tiers:plan.pricing.tiers?.map(t=>t.min+" "+t.rate).join("\n") || collectionDefaults.tiers,
         enabled:plan.enabled,times:(plan.times || []).join("、")});
-      else if (settings.markup && typeof settings.markup.markup === "string") setForm({...defaults,markup:settings.markup.markup});
+      else if (settings.markup && typeof settings.markup.markup === "string") setForm({...collectionDefaults,markup:settings.markup.markup});
     }
   },[key,settings.collectionPlan,settings.markup]);
   const plan = settings.collectionPlan as Plan | null;
   const status = [plan?.enabled && plan.next ? "下次采集 "+new Date(plan.next).toLocaleString() : "本机自动采集已关闭",
     settings.collectionReport].filter(Boolean).join(" · ");
-  function input(name:Exclude<keyof Form,"enabled">,label:string,type="text") {
+  function input(name:Exclude<keyof CollectionForm,"enabled">,label:string,type="text") {
     return <label>{label}<Input type={type} value={form[name]} onChange={e=>setForm({...form,[name]:e.target.value})}/></label>;
   }
   function select(name:"system"|"within"|"mode",label:string,options:string[][]) {

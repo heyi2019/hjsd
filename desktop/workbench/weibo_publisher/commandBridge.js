@@ -53,6 +53,15 @@ async function dispatch(action, payload, report) {
       const result = await resolve(payload.id, payload.choice, payload.postUrl || "");
       return { result };
     }
+    case "openLogin": {
+      // 唯一需要「跳出去」的动作：打开第三方登录页供人工登录，登录态留在浏览器配置。
+      const platform = payload.platform === "weibo" ? "weibo" : "merchant";
+      const url = platform === "weibo"
+        ? "https://weibo.com/"
+        : "https://kejinlianmeng.com/u/login";
+      const tab = await chrome.tabs.create({ url, active: true });
+      return { platform, url, tabId: tab.id };
+    }
     case "findPost": {
       const { jobs = [] } = await chrome.storage.local.get("jobs");
       const job = jobs.find(j => j.id === payload.id);

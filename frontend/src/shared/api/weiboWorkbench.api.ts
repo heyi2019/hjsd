@@ -54,7 +54,8 @@ const COMMANDS = "/workbench/weibo/commands";
 
 export type WeiboAction =
   | "collect" | "syncPrice" | "downloadOriginals" | "collage" | "generateCopy"
-  | "publish" | "preview" | "bookSchedule" | "cancelSchedule" | "lookup" | "resolve" | "editPost";
+  | "publish" | "preview" | "bookSchedule" | "cancelSchedule" | "lookup" | "resolve" | "editPost"
+  | "openLogin";
 
 export interface WeiboCommand {
   id: number;
@@ -76,7 +77,7 @@ export const commandActionText: Record<string, string> = {
   collect: "采集号库", syncPrice: "同步价格", downloadOriginals: "下载原图",
   collage: "拼图", generateCopy: "生成文案", publish: "发布", preview: "预填",
   bookSchedule: "预约发布", cancelSchedule: "取消预约", lookup: "查帖",
-  resolve: "核对处置", editPost: "编辑原帖",
+  resolve: "核对处置", editPost: "编辑原帖", openLogin: "打开登录页",
 };
 
 function checkState(data: WeiboState): WeiboState {

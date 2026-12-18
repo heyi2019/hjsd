@@ -67,12 +67,26 @@ it("手机直接打开铺货链接时管理员也只看到工作台", async () =
   expect(await screen.findByText("工作台首页")).toBeVisible();
 });
 
-it("采集页下发命令给本机执行器", async () => {
+it("采集工作台展示完整采集条件与三个动作按钮，并按参数下发命令", async () => {
   visit();
-  expect(await screen.findByRole("button", { name: "采集号库" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "采集号库" }));
-  await waitFor(() => expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("collect", { pages: 1 }));
+  expect(await screen.findByText("采集条件与定价")).toBeVisible();
+  expect(screen.getByText("目标超话")).toBeVisible();
+  expect(screen.getByRole("button", { name: "只采集" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "采集并入队" }));
+  await waitFor(() => expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("collect",
+    expect.objectContaining({ pages: 1, batch: true, existing: false })));
   expect(await screen.findByText(/已下发任务/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "已采集入队" }));
+  await waitFor(() => expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("collect",
+    expect.objectContaining({ batch: false, existing: true })));
+});
+
+it("登录第三方是唯一跳出场景：下发 openLogin 并提示在浏览器完成", async () => {
+  visit();
+  fireEvent.click(await screen.findByRole("button", { name: "登录氪金联盟" }));
+  await waitFor(() => expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("openLogin", { platform: "merchant" }));
+  expect(await screen.findByText(/请在弹出的浏览器窗口完成登录/)).toBeVisible();
+  expect(screen.queryByText(/已下发任务/)).toBeNull();
 });
 
 it("发布队列按状态过滤任务，发布频率走 state API 保存", async () => {

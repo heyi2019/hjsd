@@ -12,11 +12,12 @@ export function OrderPartyLink({ order, onSaved }: { order: Order; onSaved: () =
   const role = order.order_type === "TH" && order.supplier_linked === false ? "PEER" : missingOrderCustomerRole(order);
   if (!role) return null;
   const label = role === "PEER" ? "供货方" : "客户";
-  const canLink = role === "PEER" ? can("counterparty.read") && can("order.link.counterparty") : can("customer.read") && can("order.link.customer");
+  const permission = role === "PEER" ? "order.link.counterparty" : "order.link.customer";
+  const canLink = can(role === "PEER" ? "counterparty.read" : "customer.read") && can(permission);
   return <span onClick={(event) => event.stopPropagation()}>
     <span>待关联{label === "供货方" ? "供货方" : ""}</span>
-    {canLink && <PermissionButton permission={role === "PEER" ? "order.link.counterparty" : "order.link.customer"} type="link" size="small" aria-label={`补关联${label} ${order.order_no}`} onClick={() => setOpen(true)}>补{label}</PermissionButton>}
-    {canLink && open && <PartyLinkModal key={`${order.id}:${role}`} label={label} orderNo={order.order_no}
+    {canLink && <PermissionButton permission={permission} type="link" size="small" aria-label={`补关联${label} ${order.order_no}`} onClick={() => setOpen(true)}>补{label}</PermissionButton>}
+    {canLink && open && <PartyLinkModal key={`${order.id}:${role}`} label={label} permission={permission} orderNo={order.order_no}
       save={(id) => role === "PEER" ? ordersApi.addCounterpartyRole(order.id, id) : ordersApi.addCustomerRole(order.id, id, role)}
       onClose={() => setOpen(false)} onSaved={onSaved} />}
   </span>;

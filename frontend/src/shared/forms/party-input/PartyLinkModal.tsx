@@ -7,7 +7,7 @@ import { customersApi, counterpartiesApi } from "../../api/customers.api";
 import { usePartyOptionSearch } from "./usePartyOptionSearch";
 import { useAsyncAction } from "../../hooks/useAsyncAction";
 import { useRequestSession } from "../../hooks/useLatestRequest";
-import { BusinessRegistrationModal, ErrorBanner, InlineError, Select } from "../../ui";
+import { BusinessRegistrationModal, ErrorBanner, InlineError, PermissionButton, Select } from "../../ui";
 
 async function findCustomers(keyword: string) {
   const rows = await customersApi.options(keyword);
@@ -22,6 +22,7 @@ async function findCounterparties(keyword: string) {
 
 type PartyLinkProps = {
   label: "供货方" | "合作方" | "客户";
+  permission: "order.link.customer" | "order.link.counterparty" | "deposit.link";
   orderNo?: string;
   save: (partyId: number) => Promise<unknown>;
   onSaved: () => Promise<void>;
@@ -29,7 +30,7 @@ type PartyLinkProps = {
 };
 
 /** 调用方按业务目标设置 key，切换记录时清空选择和提交状态。 */
-export function PartyLinkModal({ label, orderNo, save, onClose, onSaved }: PartyLinkProps) {
+export function PartyLinkModal({ label, permission, orderNo, save, onClose, onSaved }: PartyLinkProps) {
   const mobile = useH5Viewport();
   const [form] = Form.useForm<{ party_id: number }>();
   const options = usePartyOptionSearch(label === "客户" ? findCustomers : findCounterparties);
@@ -62,8 +63,12 @@ export function PartyLinkModal({ label, orderNo, save, onClose, onSaved }: Party
         options={rows} />
     </Form.Item>;
   return <BusinessRegistrationModal {...modal} size="compact" title={title} fieldCount={1}
+    h5Sheet="adaptive" h5Card h5Create footer={mobile ? null : undefined}
     desktopPresentation={{ icon: <LinkOutlined aria-hidden /> }} formProps={{ form }}
     renderContent={(content) => <>{notices}{content}</>}>
     {field}
+    {mobile && <PermissionButton permission={permission} block type="primary" loading={write.pending} onClick={modal.onOk}>
+      {modal.okText}
+    </PermissionButton>}
   </BusinessRegistrationModal>;
 }

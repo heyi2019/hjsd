@@ -145,7 +145,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
         count={depositsUnavailable ? null : total} extra={create}>
         {table}
       </H5FinanceList> : table}
-    </ListPanelCard>{canLink && linkTarget !== null && <PartyLinkModal key={linkTarget} label="合作方"
+    </ListPanelCard>{canLink && linkTarget !== null && <PartyLinkModal key={linkTarget} label="合作方" permission="deposit.link"
       save={(id) => depositsApi.linkCounterparty(linkTarget, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
   );
 }

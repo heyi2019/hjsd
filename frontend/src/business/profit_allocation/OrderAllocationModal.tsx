@@ -1,4 +1,5 @@
-import { PartitionOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { FundOutlined, PartitionOutlined } from "@ant-design/icons";
 import { Alert, Button, Form } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
@@ -6,10 +7,12 @@ import { InventoryAccountSummary } from "../shared/inventory/InventoryAccountSum
 import "./OrderAllocationModal.css";
 import "@h5/business/orders/H5AllocationModal.css";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import {
   BusinessRegistrationModal,
   BusinessRegistrationSection,
+  CompactActions,
+  PermissionButton,
   ErrorBanner,
   MoneyText,
 } from "../../shared/ui";
@@ -19,7 +22,7 @@ import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
 import { profitRuleLabel } from "@/shared/lib/labels";
 import { useSession } from "@/shared/state/session";
-import { formExtraOrUndefined } from "../../shared/lib/formExtra";
+import { countCustomFields, formExtraOrUndefined } from "../../shared/lib/formExtra";
 import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
 import type { useProfitAllocation } from "./useProfitAllocation";
@@ -197,10 +200,44 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     allocationIsLoss ? "LOSS" : "PROFIT",
   );
   const ruleDateLabel = allocationIsLoss ? "入库日期" : "出库日期";
+  const mobile = useH5Viewport();
+  const config = useOrderFormConfig(allocationOpen ? "ALLOCATION" : undefined);
+  const { labels } = useOrderFormSectionLabels(allocationOpen ? "ALLOCATION" : undefined);
+  const hasExtra = countCustomFields(config.config) > 0;
+  const showFields = ruleConfigured && !allocationBlockReason;
+  const viewingSaved = allocationSaved && !editingSaved;
+  const actionText = allocationSaved ? editingSaved ? "保存" : "编辑" : "确定";
+  const onConfirm = readOnly ? undefined : viewingSaved ? startEditing : () => allocationForm.submit();
+  const primary = mobile && !readOnly && <PermissionButton permission="order.allocation.manage" className="h5-form-submit"
+    type="primary" disabled={!showFields || write.pending} loading={write.pending} onClick={onConfirm}>
+    {actionText}
+  </PermissionButton>;
+  const actions = mobile && (readOnly || editingSaved
+    ? <CompactActions divider={false} cancelText={readOnly ? "关闭" : "取消"} cancelDisabled={write.pending}
+        onCancel={readOnly ? finishAllocation : cancelEditing}>{primary}</CompactActions>
+    : primary);
+  const summary = (
+    <Alert
+      className="ui-form-spaced"
+      type={allocationIsLoss || needsAdjustment ? "warning" : "info"}
+      showIcon
+      description={allocationBlockReason ?? (readOnly ? "当前账号只能查看分润。" : needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。" : !ruleConfigured ? `该订单${ruleDateLabel}未匹配分润规则，请检查${ruleDateLabel}和规则有效期。` : companyRateEditable
+        ? (!companyRateConfigured ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : "公司比例按本单填写，未分配的份额自动分给最后配置的人员。")
+        : `公司比例按${ruleDateLabel}匹配，未分配的份额自动分给最后一位已选分润人员。`)}
+      message={(
+        <span className="allocation-profit-summary">
+          <span>{companyRateEditable || !ruleConfigured ? "订单利润：" : "可分配利润："}<MoneyText value={companyRateEditable || !ruleConfigured ? allocationOrderProfit : allocationProfit} tone="auto" strong />
+            {allocationIsLoss ? readOnly ? "（亏损）" : "（亏损）金额分润请填负数，表示该人分担的亏损额" : null}
+          </span>
+          <Button htmlType="button" disabled={false} onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>
+        </span>
+      )}
+    />
+  );
   return (
     <>
     <BusinessRegistrationModal
-      h5Card
+      h5FormCards h5Sheet="adaptive"
       title={actionOrder ? `分润 · ${actionOrder.order_no}` : "分润"}
       desktopPresentation={{ icon: <PartitionOutlined aria-hidden />, addCancel: !readOnly && !(allocationSaved && editingSaved) }}
       cancelText="关闭"
@@ -208,19 +245,19 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       fieldCount={8}
       open={allocationOpen}
       confirmLoading={write.pending}
-      okText={allocationSaved ? editingSaved ? "保存" : "编辑" : "确定"}
-      okButtonProps={{ disabled: !ruleConfigured || Boolean(allocationBlockReason) }}
-      footer={(_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
+      okText={actionText}
+      okButtonProps={{ disabled: !showFields }}
+      footer={mobile ? null : (_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
         {allocationSaved && editingSaved ? <Button disabled={write.pending} onClick={cancelEditing}>取消</Button> : null}
         <OkBtn />
       </>}
       wrapClassName="allocation-modal"
       onCancel={finishAllocation}
-      onOk={readOnly ? undefined : allocationSaved && !editingSaved ? startEditing : () => allocationForm.submit()}
+      onOk={onConfirm}
       formProps={{
         scope: "ALLOCATION",
         form: allocationForm,
-        disabled: readOnly || write.pending || (allocationSaved && !editingSaved),
+        disabled: readOnly || write.pending || viewingSaved,
         onFinish: (values) => void submitAllocations(values as AllocationFormValues),
       }}
       renderContent={(registrationForm) => (
@@ -231,36 +268,27 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
         </>
       )}
     >
-      <Alert
-        className="ui-form-spaced"
-        type={allocationIsLoss || needsAdjustment ? "warning" : "info"}
-        showIcon
-        description={allocationBlockReason ?? (readOnly ? "当前账号只能查看分润。" : needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。" : !ruleConfigured ? `该订单${ruleDateLabel}未匹配分润规则，请检查${ruleDateLabel}和规则有效期。` : companyRateEditable
-          ? (!companyRateConfigured ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : "公司比例按本单填写，未分配的份额自动分给最后配置的人员。")
-          : `公司比例按${ruleDateLabel}匹配，未分配的份额自动分给最后一位已选分润人员。`)}
-        message={(
-          <span className="allocation-profit-summary">
-            <span>{companyRateEditable || !ruleConfigured ? "订单利润：" : "可分配利润："}<MoneyText value={companyRateEditable || !ruleConfigured ? allocationOrderProfit : allocationProfit} tone="auto" strong />
-              {allocationIsLoss ? readOnly ? "（亏损）" : "（亏损）金额分润请填负数，表示该人分担的亏损额" : null}
-            </span>
-            <Button htmlType="button" disabled={false} onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>
-          </span>
-        )}
-      />
-      {ruleConfigured && !allocationBlockReason ? <BusinessRegistrationSection title={ruleName}><AllocationFields
-        allocationCandidates={allocationCandidates}
-        allocationForm={allocationForm}
-        companyRateEditable={companyRateEditable}
-        employeeOptions={employeeOptions}
-        overrideFlags={allocationOverrideFlags}
-        orderProfit={allocationOrderProfit}
-        onEdited={handleEdited}
-        onPeopleChanged={handlePeopleChanged}
-        watchedRows={watchedRows}
-      /></BusinessRegistrationSection> : null}
-      <FieldConfigScope scope="ALLOCATION" active={allocationOpen}>
-        <CustomFieldSections testIdSuffix="order-allocation" />
-      </FieldConfigScope>
+      {mobile ? <BusinessRegistrationSection title="利润概览" h5Icon={<FundOutlined />}
+        h5Submit={!showFields && !hasExtra && actions}>
+        {summary}
+      </BusinessRegistrationSection> : summary}
+      {showFields ? <BusinessRegistrationSection title={ruleName} h5Icon={<PartitionOutlined />}
+        h5Submit={!hasExtra && actions}>
+        <AllocationFields
+          allocationCandidates={allocationCandidates}
+          allocationForm={allocationForm}
+          companyRateEditable={companyRateEditable}
+          employeeOptions={employeeOptions}
+          overrideFlags={allocationOverrideFlags}
+          orderProfit={allocationOrderProfit}
+          onEdited={handleEdited}
+          onPeopleChanged={handlePeopleChanged}
+          watchedRows={watchedRows}
+        />
+      </BusinessRegistrationSection> : null}
+      <FieldConfigBoundary scope="ALLOCATION" state={config} labels={labels} keepMounted>
+        <CustomFieldSections testIdSuffix="order-allocation" afterFields={actions} />
+      </FieldConfigBoundary>
     </BusinessRegistrationModal>
     {allocationOpen && actionOrder && showOrderDetail && <OrderDetailDialog orderId={actionOrder.id} onClose={() => setShowOrderDetail(false)} onPartyNavigate={onNavigate ? (path) => { closeAllocations(); onNavigate(path.replace(/^\//, "")); } : undefined} />}
     </>

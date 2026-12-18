@@ -20,6 +20,46 @@
   padding-inline: var(--space-3);
 }
 
+/* 删除前逐项核对所选流水，长账户名只在值列内换行。 */
+.h5-action-card.studio-delete-modal {
+  & .studio-delete-amount {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+    padding-bottom: var(--space-3);
+    border-bottom: var(--border-w) solid var(--h5-line);
+    font: var(--font-card-title);
+    & .ui-money {
+      font-size: var(--fs-title-2);
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+  & .studio-delete-details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+    margin: var(--space-3) 0;
+    font: var(--font-body-s);
+    & dt { color: var(--color-text-secondary); }
+    & dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+  }
+  & .studio-delete-impact {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1-half);
+    margin: 0;
+    padding: var(--space-2);
+    border-radius: var(--radius-xs);
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 8%, transparent);
+    font: var(--font-caption);
+  }
+}
+
 /* 记一笔已有独立的双行标题，保留说明，图标与其他新建入口对齐。 */
 .h5-create-form.studio-ledger-modal .ant-modal-title .studio-ledger-head {
   gap: var(--space-2);

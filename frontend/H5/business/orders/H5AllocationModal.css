@@ -1,5 +1,6 @@
 .h5-action-card.allocation-modal .ant-alert:has(.allocation-profit-summary) {
-  margin-block-start: 0;
+  grid-column: 1 / -1;
+  margin-block: 0;
   padding: var(--space-2) var(--space-3);
   border: 0;
   & .ant-alert-icon {
@@ -21,7 +22,12 @@
 .h5-action-card.allocation-modal .orders-allocation-row.is-action {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-3);
+  grid-column: 1 / -1;
+  gap: var(--space-3);
+  & + .orders-allocation-row {
+    border-top: var(--border-w) solid var(--h5-line);
+    padding-block-start: var(--space-3);
+  }
 }
 
 @container (max-width: 520px) {
@@ -34,8 +40,10 @@
   grid-column: 1 / -1;
 }
 
-.h5-action-card.allocation-modal .business-registration-form:not(:has(.orders-allocation-row .ant-form-item-label > label:not([title="入库"], [title="售出"], [title="运营"], [title="比例"], [title="金额"]))) .orders-allocation-row.is-action .ant-form-item .ant-form-item-row {
-  --h5-label-width: 56px;
+.h5-action-card.allocation-modal .business-registration-form {
+  --h5-label-track: minmax(0, min(56px, var(--h5-label-limit, 45%)));
+  &:has(label[title="公司分润比例"]) { --h5-label-track: minmax(0, min(92px, var(--h5-label-limit, 45%))); }
+  & .ui-control-width-120 { width: 100%; }
 }
 
 .h5-action-card.allocation-modal .orders-allocation-row .ant-input-affix-wrapper {

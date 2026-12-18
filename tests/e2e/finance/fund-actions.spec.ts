@@ -62,6 +62,15 @@ async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
   await balance(pool.id, "编辑后", start + 2480);
   await rowAction(panel, category, /^删\s*除$/);
   await expect(dialog).toContainText("24.80");
+  if (page.viewportSize()!.width <= 640) {
+    await expect(dialog.locator(".studio-delete-amount")).toContainText("收入金额¥24.80");
+    await expect(dialog.locator(".studio-delete-details dd")).toHaveText([flow.flow_no, flow.occurred_on, pool.name]);
+    await expect(dialog.getByText("删除后将重新计算收支合计和账户余额。")).toBeVisible();
+    await button(dialog, /^取\s*消$/).click();
+    await expect(dialog).toBeHidden();
+    await balance(pool.id, "取消删除后", start + 2480);
+    await rowAction(panel, category, /^删\s*除$/);
+  }
   await submit(dialog, /确认删除/, "/cashflows/" + flow.id, 204, info.outputPath("工作室删除.png"));
   await expect(panel.getByText(flow.flow_no, { exact: true })).toHaveCount(0);
   await balance(pool.id, "删除后", start);

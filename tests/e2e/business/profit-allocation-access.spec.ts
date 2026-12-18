@@ -117,7 +117,7 @@ async function changeAccess(page: Page, request: APIRequestContext, mobile: bool
     await rate.fill(String(100 - Number(view.company_rate)));
     await expect(dialog.getByLabel("金额").nth(index)).toHaveValue(view.allocatable_profit);
     const saving = worker.waitForResponse(r => r.url().endsWith("/profit-allocations") && r.request().method() === "PUT");
-    await dialog.locator(".ant-modal-footer .ant-btn-primary")[action]();
+    await dialog.getByRole("button", { name: /^确\s*定$/ })[action]();
     const response = await saving;
     expect(response.status(), await response.text()).toBe(200);
     await expect(dialog).toBeHidden();

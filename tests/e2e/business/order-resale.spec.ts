@@ -102,7 +102,7 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
     } else await target.getByRole("button", { name: "售出", exact: true }).click();
     const sale = page.getByRole("dialog", { name: /售出.*账号/ });
     await selectParty(page, request, sale, "customer", (resale ? "新买家" : "买家") + suffix);
-    const field = kind === "DG" ? sale.getByPlaceholder("请输入利润（代挂佣金）") : sale.getByLabel("售出金额");
+    const field = kind === "DG" ? sale.getByLabel("利润", { exact: true }) : sale.getByLabel("售出金额");
     await field.fill(amount);
     const button = sale.getByRole("button", { name: "确认售出" });
     const keys: Array<string | null> = [];
@@ -147,7 +147,7 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
   expect(recipient).toBeGreaterThanOrEqual(0);
   await dialog.getByLabel("比例").nth(recipient).fill(checks.remaining(initial.company_rate));
   await expect(dialog.getByLabel("金额").nth(recipient)).toHaveValue(initial.allocatable_profit);
-  await send(dialog.locator(".ant-modal-footer .ant-btn-primary"), path + "/profit-allocations", "PUT");
+  await send(dialog.getByRole("button", { name: /^确\s*定$/ }), path + "/profit-allocations", "PUT");
   await expect(dialog).toBeHidden();
   await checks.verifySplit(order, plan.expected);
   await checks.check(order, account, "保存分润", payments, true);
@@ -155,7 +155,20 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
   await ledger("分润配置");
   await expect(dialog.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
   await expect(dialog.getByLabel("金额").nth(recipient)).toHaveValue(initial.allocatable_profit);
-  await captureDialog(dialog, dialog.getByRole("button", { name: "编辑", exact: true }), info.outputPath("allocation.png"));
+  const edit = dialog.getByRole("button", { name: "编辑", exact: true });
+  await captureDialog(dialog, edit, info.outputPath("allocation.png"));
+  if (mobile) {
+    const amount = dialog.getByLabel("金额").nth(recipient);
+    await edit.tap();
+    await amount.fill("0");
+    await dialog.getByRole("button", { name: "取消", exact: true }).tap();
+    await expect(amount).toHaveValue(initial.allocatable_profit);
+    await expect(amount).toBeDisabled();
+    await edit.tap();
+    await send(dialog.getByRole("button", { name: "保存", exact: true }), path + "/profit-allocations", "PUT");
+    await expect(dialog).toBeHidden();
+    await checks.verifySplit(order, plan.expected);
+  }
 }
 
 test.describe("PC 订单闭环", () => {

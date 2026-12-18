@@ -9,7 +9,8 @@ async function checkLayout(dialog: Locator, action: Action) {
     const profile = action === "描述" || action === "作图";
     const installment = contractActions.some(name => name === action);
     const cancellation = ["取消入库", "取消售出", "取消分期"].includes(action);
-    const inline = (cancellation || profile || installment || ["寄售（上架）", "返点", "资金收支", "下架"].includes(action))
+    const allocation = action === "分润配置";
+    const inline = (allocation || cancellation || profile || installment || ["寄售（上架）", "返点", "资金收支", "下架"].includes(action))
       && await dialog.evaluate(element => Boolean(element.closest(".h5-action-card")));
     if (inline) {
       const submit = dialog.locator("button.h5-form-submit");
@@ -17,7 +18,7 @@ async function checkLayout(dialog: Locator, action: Action) {
       await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
       const cardCount = cancellation ? (action === "取消分期" ? 1 : 2) : installment ? (action === "换绑交付" ? 2 : 1) : (profile ? 2 : 3);
       await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]")).toHaveCount(cardCount);
-      await expect(dialog.locator(".h5-registration-history")).toHaveCount(cancellation || installment || profile ? 0 : 1);
+      await expect(dialog.locator(".h5-registration-history")).toHaveCount(allocation || cancellation || installment || profile ? 0 : 1);
       if (action === "取消分期") await expect(dialog.getByLabel("退款金额", { exact: true })).toBeVisible();
       if (cancellation) await expect(dialog.locator(".compact-form-actions .ant-btn-default")).toBeVisible();
       if (cancellation || ["下架", "终止分期并退款", "登记违约"].includes(action)) await expect(submit).toHaveClass(/ant-btn-dangerous/);
@@ -87,6 +88,40 @@ async function checkLayout(dialog: Locator, action: Action) {
     }
     return issues;
   }), { message: action + " 的操作按钮、间距和字段对齐" }).toEqual([]);
+}
+
+/** 手机键盘占用下半屏时，末行备注与保存操作应一起留在正文可视范围内。 */
+async function checkCashflowKeyboard(dialog: Locator) {
+  const field = dialog.getByLabel("收支备注", { exact: true });
+  await dialog.locator(".h5-form-submit").click();
+  const error = dialog.getByText("请输入收支备注", { exact: true });
+  await expect(error).toBeVisible();
+  await expect.poll(() => error.evaluate(node => Math.round(parseFloat(getComputedStyle(node).fontSize)))).toBe(12);
+  await field.focus();
+  await dialog.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: 300 },
+      offsetTop: { configurable: true, value: 40 },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  try {
+    await expect.poll(() => field.evaluate(input => {
+      const body = input.closest(".ant-modal-body")!;
+      const bounds = body.getBoundingClientRect();
+      const button = body.querySelector(".h5-form-submit")!.getBoundingClientRect();
+      return bounds.bottom <= 341 && input.getBoundingClientRect().top >= bounds.top - 1
+        && button.bottom <= bounds.bottom + 1;
+    })).toBe(true);
+  } finally {
+    await dialog.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Reflect.deleteProperty(viewport, "height");
+      Reflect.deleteProperty(viewport, "offsetTop");
+      viewport.dispatchEvent(new Event("resize"));
+    });
+  }
 }
 
 async function checkDiscard(page: Page, dialog: Locator, action: "描述" | "作图" | "返点") {
@@ -171,6 +206,7 @@ async function inspectBusiness(page: Page, request: APIRequestContext, info: Tes
           await expect(edit).toBeEnabled();
         }
         await page.setViewportSize(initial);
+        if (mobile && action === "资金收支") await checkCashflowKeyboard(dialog);
         if (action === "描述" || action === "作图" || action === "返点") await checkDiscard(page, dialog, action);
         else await dialog.locator(".ant-modal-close").click();
       }

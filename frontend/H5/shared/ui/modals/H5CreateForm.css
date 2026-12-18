@@ -57,6 +57,32 @@
     & :is(.ant-select-selection-item, .ant-segmented-item-label) {
       font-size: var(--fs-14);
     }
+    & .ant-form-item-label > label.ant-form-item-required::before {
+      flex: none;
+      margin-inline-end: var(--space-1);
+      font-size: var(--fs-footnote);
+      line-height: 1;
+      color: var(--color-error);
+    }
+
+    /* 多选和多行备注按内容增高，单行控件共用最小触控高度。 */
+    & :is(.ant-picker, .ant-input-affix-wrapper, .ant-input-number,
+      .ant-select > .ant-select-selector, input.ant-input-outlined:not(.ant-input-affix-wrapper > *)) {
+      min-height: var(--ui-control-height);
+    }
+    & .money-input :is(.ant-input-prefix, .ant-input-suffix) {
+      font-size: var(--fs-14);
+      color: var(--color-text-secondary);
+    }
+    & :is(.ant-form-item-extra, .ant-form-item-explain) {
+      margin-block-start: var(--space-1);
+      min-height: 0;
+      font: var(--font-caption-2);
+      overflow-wrap: anywhere;
+    }
+    & .ant-form-item-extra { color: var(--h5-form-hint); }
+    & .ant-form-item-explain-error { color: var(--color-error); }
+
     & .ant-picker-input > input { background: transparent !important; }
     /* iOS 原生输入沿用 responsive.css 的防缩放规则。 */
     @supports not (-webkit-touch-callout: none) {

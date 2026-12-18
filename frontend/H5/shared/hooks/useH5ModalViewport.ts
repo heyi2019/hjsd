@@ -13,9 +13,18 @@ export function useH5ModalViewport() {
       style.removeProperty("--h5-modal-top");
     };
     let frame = 0;
+    let observed: Element | null = null;
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => schedule());
+    const watch = (item: Element | null) => {
+      if (item === observed) return;
+      observer?.disconnect();
+      observed = item;
+      if (item) observer?.observe(item);
+    };
     const sync = () => {
       frame = 0;
       if (viewport.scale !== 1 || viewport.height <= 0 || viewport.height >= window.innerHeight - 1) {
+        watch(null);
         clear();
         return;
       }
@@ -23,11 +32,26 @@ export function useH5ModalViewport() {
       style.setProperty("--h5-modal-top", `${Math.max(0, viewport.offsetTop)}px`);
       const field = document.activeElement;
       const body = field?.closest(".ant-modal-body");
-      if (!field || !body || !field.matches("input, textarea, [contenteditable=true]")) return;
+      if (!field || !body || !field.matches("input, textarea, [contenteditable=true]")) {
+        watch(null);
+        return;
+      }
+      const item = field.closest(".h5-create-form .business-registration-form .ant-form-item");
+      watch(item);
       const bounds = body.getBoundingClientRect();
-      const input = field.getBoundingClientRect();
-      if (input.bottom > bounds.bottom) body.scrollTop += input.bottom - bounds.bottom;
-      else if (input.top < bounds.top) body.scrollTop -= bounds.top - input.top;
+      // 输入框优先。空间允许时连同校验提示和紧随末行的操作一起露出。
+      const input = (item?.querySelector(".ant-form-item-control-input") ?? field).getBoundingClientRect();
+      const row = item?.getBoundingClientRect();
+      const submit = item?.closest("form")?.querySelector(".h5-form-submit")?.getBoundingClientRect();
+      let bottom = input.bottom;
+      if (row && row.bottom - input.top <= bounds.height) {
+        bottom = Math.max(bottom, row.bottom);
+        if (submit && submit.top >= row.bottom && submit.top - row.bottom <= 16 && submit.bottom - input.top <= bounds.height) {
+          bottom = submit.bottom;
+        }
+      }
+      if (input.top < bounds.top) body.scrollTop -= bounds.top - input.top;
+      else if (bottom > bounds.bottom) body.scrollTop += bottom - bounds.bottom;
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(sync);
@@ -40,6 +64,7 @@ export function useH5ModalViewport() {
       viewport.removeEventListener("resize", schedule);
       viewport.removeEventListener("scroll", schedule);
       document.removeEventListener("focusin", schedule);
+      observer?.disconnect();
       cancelAnimationFrame(frame);
       clear();
     };

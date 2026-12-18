@@ -1,3 +1,4 @@
+import { RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -222,12 +223,21 @@ export function OrderConsignmentModal(props: {
     }
   };
 
+  const submitButton = (
+    <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting}
+      className={mobile ? "h5-form-submit" : undefined} onClick={() => form.submit()}
+      disabled={Boolean(editTarget) || !configReady || platformResource.loading || Boolean(platformResource.error)
+        || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey}>
+      确认上架
+    </PermissionButton>
+  );
+  const extras = <CustomFieldSections testIdSuffix="inventory-consignment" afterFields={mobile && submitButton} />;
   return (<>
     <BusinessRegistrationModal
       wrapClassName="inventory-operation-modal"
       fieldCount={4 + customFieldCount}
       desktopMinWidth={900}
-      h5Card
+      h5FormCards
       title="登记寄售"
       desktopPresentation={{ icon: <TagOutlined aria-hidden />, addCancel: !editTarget }}
       cancelText="取消"
@@ -235,11 +245,7 @@ export function OrderConsignmentModal(props: {
       open={open && !offsaleTarget}
       destroyOnHidden
       onCancel={close}
-      footer={
-          <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting} disabled={Boolean(editTarget) || !configReady || platformResource.loading || Boolean(platformResource.error) || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey} onClick={() => form.submit()}>
-            确认上架
-          </PermissionButton>
-      }
+      footer={mobile ? null : submitButton}
       formProps={{
         className: "consignment-compact-form",
         scope: "CONSIGN",
@@ -259,7 +265,8 @@ export function OrderConsignmentModal(props: {
       )}
     >
       <FieldConfigBoundary scope="CONSIGN" state={fieldConfig} labels={labels} keepMounted>
-      <BusinessRegistrationSection className="consignment-fields" title="寄售信息" description="每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。">
+      <BusinessRegistrationSection className="consignment-fields" title="寄售信息" h5Icon={<TagOutlined />} h5Submit={!customFieldCount && submitButton}
+        description="每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。">
       <CfgItem
         name="platform_ids"
         label="寄售平台"
@@ -290,41 +297,44 @@ export function OrderConsignmentModal(props: {
       </CfgItem>
       <ResponsibleEmployeeSelect key={actionKey} name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationSection>
-      <section ref={editRegion} aria-label="已上架记录">
-        <Form form={editForm} component={false} disabled={submitting}>
-        <DataTable<ListedPlatform> loadFailed={Boolean(listingError)}
-          className="inventory-consignment-records-table"
-          size="small"
-          loading={listingLoading}
-          pagination={false}
-          rowKey="id"
-          rows={listed}
-          scroll={listed.length > 5 ? { x: "max-content", y: 180 } : { x: "max-content" }}
-          emptyText={listingError || !listingReady ? "上架记录不可用，请重新加载" : "暂无上架记录"}
-          columns={[
-            { title: "上架平台", dataIndex: "platform", width: 140, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="platform" rules={[{ required: true, message: "请选择平台" }]}><Select aria-label="编辑上架平台" options={[{ value: row.platform, label: row.platformLabel ?? row.platform }, ...availablePlatforms]} /></Form.Item> : row.platformLabel ?? value },
-            { title: "寄售价格", dataIndex: "price", width: 120, align: mobile ? "left" : "right", render: (value: number | string | null, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="price" rules={moneyRules("寄售价格")}><MoneyInput aria-label="编辑寄售价格" /></Form.Item> : value == null ? "-" : <MoneyText value={value} tone="plain" /> },
-            { title: "上架时间", dataIndex: "listedAt", width: 210, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="listedAt" rules={[{ required: true, message: "请选择时间" }]}><DateField aria-label="编辑上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} /></Form.Item> : value },
-            { title: "操作人", dataIndex: "operator", width: 120, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="operatorIds"><EmployeeSelectControl aria-label="编辑上架操作人" mode="multiple" employees={employees} /></Form.Item> : value },
-            ...(mobile || can("order.update") ? [{
-              title: "操作", key: "actions", width: 100,
-              render: (_: unknown, row: ListedPlatform) => editTarget?.id === row.id ? (
-                <Space className="consignment-record-actions" size={8}>
-                  <PermissionButton permission="order.update" type="link" size="small" loading={submitting} onClick={() => void saveEdit()}>保存</PermissionButton>
-                  <PermissionButton permission="order.update" type="link" size="small" disabled={submitting} onClick={() => { setEditTarget(null); setError(null); }}>取消</PermissionButton>
-                </Space>
-              ) : (
-                <Space className="consignment-record-actions" size={8}>
-                  <PermissionButton id={triggerId(encodeURIComponent(row.id))} permission="order.update" type="link" size="small" disabled={!row.event || Boolean(editTarget) || submitting} onClick={() => startEdit(row)}>编辑</PermissionButton>
-                  <PermissionButton permission="order.update" type="link" size="small" disabled={Boolean(editTarget) || submitting} onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton>
-                </Space>
-              ),
-            }] : []),
-          ]}
-        />
-        </Form>
-      </section>
-      <CustomFieldSections testIdSuffix="inventory-consignment" />
+      {mobile && extras}
+      <RegistrationHistory title="已上架平台">
+        <section ref={editRegion} aria-label="已上架记录">
+          <Form form={editForm} component={false} disabled={submitting}>
+          <DataTable<ListedPlatform> loadFailed={Boolean(listingError)}
+            className="inventory-consignment-records-table"
+            size="small"
+            loading={listingLoading}
+            pagination={false}
+            rowKey="id"
+            rows={listed}
+            scroll={listed.length > 5 ? { x: "max-content", y: 180 } : { x: "max-content" }}
+            emptyText={listingError || !listingReady ? "上架记录不可用，请重新加载" : "暂无上架记录"}
+            columns={[
+              { title: "上架平台", dataIndex: "platform", width: 140, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="platform" rules={[{ required: true, message: "请选择平台" }]}><Select aria-label="编辑上架平台" options={[{ value: row.platform, label: row.platformLabel ?? row.platform }, ...availablePlatforms]} /></Form.Item> : row.platformLabel ?? value },
+              { title: "寄售价格", dataIndex: "price", width: 120, align: mobile ? "left" : "right", render: (value: number | string | null, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="price" rules={moneyRules("寄售价格")}><MoneyInput aria-label="编辑寄售价格" /></Form.Item> : value == null ? "-" : <MoneyText value={value} tone="plain" /> },
+              { title: "上架时间", dataIndex: "listedAt", width: 210, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="listedAt" rules={[{ required: true, message: "请选择时间" }]}><DateField aria-label="编辑上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} /></Form.Item> : value },
+              { title: "操作人", dataIndex: "operator", width: 120, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="operatorIds"><EmployeeSelectControl aria-label="编辑上架操作人" mode="multiple" employees={employees} /></Form.Item> : value },
+              ...(mobile || can("order.update") ? [{
+                title: "操作", key: "actions", width: 100,
+                render: (_: unknown, row: ListedPlatform) => editTarget?.id === row.id ? (
+                  <Space className="consignment-record-actions" size={8}>
+                    <PermissionButton permission="order.update" type="link" size="small" loading={submitting} onClick={() => void saveEdit()}>保存</PermissionButton>
+                    <PermissionButton permission="order.update" type="link" size="small" disabled={submitting} onClick={() => { setEditTarget(null); setError(null); }}>取消</PermissionButton>
+                  </Space>
+                ) : (
+                  <Space className="consignment-record-actions" size={8}>
+                    <PermissionButton id={triggerId(encodeURIComponent(row.id))} permission="order.update" type="link" size="small" disabled={!row.event || Boolean(editTarget) || submitting} onClick={() => startEdit(row)}>编辑</PermissionButton>
+                    <PermissionButton permission="order.update" type="link" size="small" disabled={Boolean(editTarget) || submitting} onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton>
+                  </Space>
+                ),
+              }] : []),
+            ]}
+          />
+          </Form>
+        </section>
+      </RegistrationHistory>
+      {!mobile && extras}
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
     <OrderPlatformOffsaleModal

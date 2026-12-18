@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { chooseLedgerAction } from "../support/order-ledger";
 import type { ModalOrders } from "./modal-orders";
 
-export const stockActions = ["建单", "库存详情", "寄售（上架）", "下架", "描述", "作图", "售出", "返点", "取消入库"] as const;
+export const stockActions = ["建单", "库存详情", "寄售（上架）", "下架", "描述", "作图", "售出", "返点", "资金收支", "取消入库"] as const;
 export const ledgerActions = ["分润配置", "订单详情", "取消售出", "取消分期"] as const;
 export const contractActions = ["登记收款", "提前结清", "减免", "展期", "登记回收", "换绑交付", "终止分期并退款", "登记违约"] as const;
 export type Action = (typeof stockActions | typeof ledgerActions | typeof contractActions)[number];

@@ -2,6 +2,7 @@ import type { MobileLayout } from "@/shared/api/types/forms";
 import "../H5ActionCard.css";
 import "./H5Modal.css";
 import "./H5CreateForm.css";
+import "./H5FormCards.css";
 
 /** H5 不读取桌面宽度与列数。简短操作从底部打开，完整登记表保持全屏。 */
 export function h5Modal(layout: MobileLayout | undefined, compact: boolean, card: boolean, footer: boolean) {

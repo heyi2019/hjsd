@@ -1,3 +1,6 @@
+import { useContext, type ReactNode } from "react";
+import { H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { PercentageOutlined } from "@ant-design/icons";
 import { PaymentPoolField } from "../PaymentPoolField";
 import { Radio } from "antd";
 import type { FormInstance } from "antd";
@@ -20,7 +23,9 @@ export type RebateValues = {
   form_extra?: Record<string, unknown>;
 };
 
-export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, unavailableMessage, employees, labels, onSubmit, submitting, onChange }: {
+export function RebateRegistrationForm({ submitButton, hasCustomFields, config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, unavailableMessage, employees, labels, onSubmit, submitting, onChange }: {
+  submitButton: ReactNode;
+  hasCustomFields: boolean;
   onChange: () => void;
   config: ReturnType<typeof useOrderFormConfig>["config"];
   configReady: boolean;
@@ -36,6 +41,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
   onSubmit: (values: RebateValues) => void | Promise<void>;
   submitting: boolean;
 }) {
+  const cards = useContext(H5FormCardsContext);
   return (
   <FieldConfigContext.Provider value={config}>
     <BusinessRegistrationForm
@@ -52,7 +58,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
       onValuesChange={onChange}
     >
       <FieldConfigStatus scope="INVREBATE" ready={configReady} error={configError} retry={retryConfig} />
-      <BusinessRegistrationSection title="返点信息">
+      <BusinessRegistrationSection title="返点信息" h5Icon={<PercentageOutlined />} h5Submit={!hasCustomFields && submitButton}>
       <CfgItem
         name="rebate_type"
         className="ui-wrap-form-labels"
@@ -60,9 +66,11 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
         rules={[{ required: true, message: "请选择一种返点类型" }]}
       >
         <Radio.Group
+          optionType={cards ? "button" : "default"}
+          className={cards ? "h5-form-choice" : undefined}
           options={rebateOptions}
           onChange={(event) => {
-                  const kind = event.target.value as RebateKind;
+            const kind = event.target.value as RebateKind;
             form.setFieldsValue({ rebate_type: kind });
           }}
         />
@@ -80,7 +88,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
         <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </div>
       </BusinessRegistrationSection>
-      <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-rebate" /></SectionLabelsContext.Provider>
+      <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-rebate" afterFields={submitButton} /></SectionLabelsContext.Provider>
     </BusinessRegistrationForm>
   </FieldConfigContext.Provider>
   );

@@ -1,5 +1,6 @@
 import { focusFirstModalField } from "./focusFirstModalField";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
+import { H5CreateContext, H5FormCardsContext } from "./BusinessRegistrationForm";
 import { h5Modal } from "@h5/shared/ui/modals/H5Modal";
 import { DesktopMaximize, desktopFooter, desktopModal, type DesktopPresentation, type DesktopWidth } from "./desktop/DesktopModal";
 import { DeviceLayoutContext } from "../../forms/configurable-field/deviceLayout";
@@ -39,6 +40,10 @@ export type BusinessActionModalProps = ModalProps & {
   fieldCount?: number;
   h5FooterAction?: ReactNode;
   h5Card?: boolean;
+  /** 新建样式也供独立管理登记与明细表单的组合弹窗使用。 */
+  h5Create?: boolean;
+  /** 分区卡片包含新建样式、折叠按钮和独立的明细区。 */
+  h5FormCards?: boolean;
   /** 仅桌面登记弹窗使用，保留业务自定义按钮和 antd 默认按钮的行为。 */
   desktopPresentation?: DesktopPresentation;
 };
@@ -61,6 +66,8 @@ export function BusinessActionModal({
   modalRender,
   h5FooterAction,
   h5Card = false,
+  h5Create = false,
+  h5FormCards = false,
   desktopPresentation,
   footer,
   ...props
@@ -69,6 +76,11 @@ export function BusinessActionModal({
   const busy = Boolean(props.confirmLoading || props.cancelButtonProps?.disabled);
   const onCancel = busy ? undefined : cancel;
   const mobile = useH5Viewport();
+  const cards = mobile && h5FormCards;
+  const create = mobile && (h5Create || cards);
+  const mobileTitle = create && typeof title === "string" && desktopPresentation?.icon
+    ? <><span className="h5-create-form__icon" aria-hidden>{desktopPresentation.icon}</span>{title}</>
+    : title;
   const open = props.open;
   const { data: layouts } = useScopedReference("formSections", open ? layoutScope : undefined,
     orderFormFieldsApi.deviceLayouts, undefined);
@@ -77,11 +89,12 @@ export function BusinessActionModal({
   const expandable = !mobile && pc.expandable && !modalRender;
   useEffect(() => { if (!open || !expandable) setMaximized(false); }, [open, expandable]);
   const styleExistingFooter = useContext(H5ActionFooterContext);
-  const hasH5Footer = h5FooterAction != null || ((styleExistingFooter || h5Card) && footer !== null);
+  const hasH5Footer = h5FooterAction != null || ((styleExistingFooter || h5Card || cards) && footer !== null);
   const instanceClass = `business-action-modal--${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const mergedWrapClassName = [
     "adaptive-business-modal", "business-registration-modal", instanceClass, wrapClassName,
-    ...(mobile ? h5Modal(layouts?.h5, h5Sheet ?? size === "compact", h5Card, hasH5Footer) : pc.classes),
+    create && "h5-create-form", cards && "h5-form-cards",
+    ...(mobile ? h5Modal(layouts?.h5, h5Sheet ?? size === "compact", h5Card || cards, hasH5Footer) : pc.classes),
     expandable && maximized && "pc-modal-expanded",
   ].filter(Boolean).join(" ");
   const resolvedWidth = mobile ? "100%" : pc.width;
@@ -172,7 +185,7 @@ export function BusinessActionModal({
         closable={busy ? false : props.closable}
         footer={mobile ? h5FooterAction ?? footer : desktopFooter(footer, desktopPresentation)}
         onCancel={onCancel}
-        title={mobile || title == null ? title : <OverlayTitle icon={desktopPresentation?.icon ?? <FormOutlined />}>
+        title={mobile || title == null ? mobileTitle : <OverlayTitle icon={desktopPresentation?.icon ?? <FormOutlined />}>
           <span className="resizable-modal__drag-handle">{title}</span>
         </OverlayTitle>}
         width={resolvedWidth}
@@ -181,7 +194,9 @@ export function BusinessActionModal({
       >
         <div ref={setContentRoot} className="business-action-modal__content">
           <DeviceLayoutContext.Provider value={mobile ? layouts?.h5 : layouts?.pc}>
-            {children}
+            <H5CreateContext.Provider value={create}>
+              <H5FormCardsContext.Provider value={cards}>{children}</H5FormCardsContext.Provider>
+            </H5CreateContext.Provider>
           </DeviceLayoutContext.Provider>
         </div>
       </Modal>

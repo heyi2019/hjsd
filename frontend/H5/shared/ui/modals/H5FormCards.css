@@ -1,0 +1,144 @@
+:root[data-h5-period] .h5-form-cards.h5-create-form {
+  /* 普通字段、主金额和动态支出共用同一条输入起线。 */
+  & .business-action-modal__content {
+    --h5-label-track: minmax(0, min(80px, var(--h5-label-limit, 45%)));
+  }
+}
+
+/* 表单外的摘要与历史明细保持独立，避免多套表单嵌套。 */
+:root[data-h5-period] .ant-modal-wrap.h5-form-cards.h5-action-card.h5-create-form {
+  & .ant-modal-body {
+    padding-block: var(--space-2-half) var(--space-3);
+    background: var(--h5-form-canvas);
+  }
+  & .business-action-modal__content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2-half);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  & .business-action-modal__content > :is(.business-registration-form, .business-registration-section) { margin: 0; }
+  & .business-registration-form {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2-half);
+  }
+  & .business-action-modal__content > .business-registration-section,
+  & .business-registration-form > :is(.business-registration-section, .custom-field-section) {
+    min-width: 0;
+    border: 0;
+    row-gap: var(--space-3);
+    padding: 0 calc(var(--space-3) + var(--border-w)) var(--space-px14);
+    border-radius: var(--radius-14);
+    background: var(--color-antd-bg-container);
+    box-shadow: var(--h5-form-shadow);
+    @container (max-width: 260px) { padding-inline: var(--space-1); }
+    &:is(.custom-field-section) { padding-top: var(--space-3); }
+    &[data-collapsed] {
+      padding-bottom: 0;
+      & .business-registration-section__header { border: 0; }
+    }
+  }
+  /* 登记按钮紧跟输入区，记录可独立折叠，保持校验错误时的入口。 */
+  & .ant-btn.h5-form-submit {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: var(--ui-control-height);
+    margin: 0;
+    border-radius: var(--radius-xs);
+    box-shadow: none;
+    font: 600 var(--fs-subheadline)/1.4 var(--font-sans);
+    --accent-grad: var(--h5-create-submit);
+  }
+  & :is(.business-registration-section, .custom-field-section)[data-collapsed]:has(> .h5-form-submit) {
+    padding-bottom: var(--space-3);
+    row-gap: 0;
+  }
+  & .business-registration-section__header {
+    position: relative;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-1) var(--space-2-half);
+    min-height: 46px;
+    padding: 0;
+    border-color: var(--h5-form-divider);
+    & .business-registration-section__title { gap: var(--space-2); }
+    & .h5-create-form__icon { width: var(--sz-20); color: var(--h5-form-icon); }
+    /* 标题区可整行点击，说明和增加支出保留各自的操作。 */
+    & .h5-form-card-toggle {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: var(--space-px18);
+      min-height: var(--ui-control-height);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--h5-form-arrow);
+      cursor: pointer;
+      margin-inline-start: auto;
+      &[aria-expanded="false"] svg { transform: rotate(180deg); }
+      &::before { content: ""; position: absolute; inset: 0; }
+      &:focus-visible { outline: none; }
+      &:focus-visible::before { outline: 2px solid var(--color-primary); border-radius: var(--radius-xs); }
+    }
+    & .business-registration-section__action:not([hidden]) + .h5-form-card-toggle { margin-inline-start: 0; }
+    & .ant-btn { position: relative; z-index: 1; }
+  }
+  & .business-registration-section__fields[hidden],
+  & .business-registration-section__action[hidden] { display: none; }
+  & .h5-registration-history .business-registration-section__fields {
+    grid-template-columns: minmax(0, 1fr);
+    & > section { min-width: 0; grid-column: 1 / -1; margin: 0; }
+  }
+  & .ant-radio-group.h5-form-choice {
+    display: flex;
+    padding: 3px;
+    width: 100%;
+    border-radius: var(--radius-control);
+    background: var(--h5-mist);
+    & .ant-radio-button-wrapper {
+      display: flex;
+      flex: 1;
+      justify-content: center;
+      align-items: center;
+      padding-inline: var(--space-1);
+      min-height: 32px;
+      height: auto;
+      line-height: 1.4;
+      border: 0;
+      border-radius: var(--radius-xs);
+      background: transparent;
+      &.ant-radio-button-wrapper-disabled { color: var(--color-text-tertiary); cursor: not-allowed; }
+      &:not(.ant-radio-button-wrapper-disabled) { color: var(--color-text-secondary); }
+      box-shadow: none;
+      &::before { display: none; }
+      &:has(input:focus-visible) { outline: 2px solid var(--color-primary); }
+      &.ant-radio-button-wrapper-checked {
+        background: color-mix(in srgb, var(--color-primary) 10%, var(--h5-mist));
+        color: var(--color-primary-text);
+        font-weight: 550;
+        &::after {
+          content: "";
+          order: -1;
+          width: 10px;
+          height: 5px;
+          margin: 0 7px 3px 0;
+          border: solid currentColor;
+          border-width: 0 0 1.5px 1.5px;
+          transform: rotate(-45deg);
+        }
+      }
+    }
+  }
+  & .money-input input:not(:placeholder-shown) { text-align: end; }
+}
+
+:root[data-h5-period][data-dark-surface="black"] .h5-action-card.h5-form-cards.h5-create-form :is(.business-registration-form, .business-action-modal__content)
+  > :is(.business-registration-section, .custom-field-section) {
+  background: var(--tech-panel-light), var(--tech-panel);
+  box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+}

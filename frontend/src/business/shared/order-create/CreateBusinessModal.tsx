@@ -16,7 +16,6 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { BusinessOrderType } from "../../../shared/api/types/orders";
 import { BusinessRegistrationModal, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";
-import { H5FormCardsContext } from "../../../shared/ui/modals/BusinessRegistrationForm";
 import { RecoveryAccountSection } from "./recovery/RecoveryAccountSection";
 import { EvidenceImagesField } from "../forms/EvidenceImagesField";
 import { CustomerSection } from "../forms/CustomerSection";
@@ -247,7 +246,7 @@ export function CreateBusinessModal(props: {
   return (
     <>
     <BusinessRegistrationModal
-      h5Card h5Create
+      h5FormCards
       title={modalTitle}
       desktopPresentation={{ icon: <FileAddOutlined aria-hidden />, hint: "创建前请核对订单信息", addCancel: true }}
       wrapClassName="order-create-modal order-registration-modal"
@@ -308,7 +307,7 @@ export function CreateBusinessModal(props: {
         <>
           <ErrorBanner error={loadError} onRetry={canRetryLookups ? () => void retryLookups() : undefined} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
-          <H5FormCardsContext.Provider value={mobile}>{registrationForm}</H5FormCardsContext.Provider>
+          {registrationForm}
         </>
       )}
     >

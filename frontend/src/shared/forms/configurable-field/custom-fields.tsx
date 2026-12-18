@@ -69,7 +69,7 @@ export function CustomFieldSectionsProvider({ children, layouts }: { children: R
 
 /** 渲染当前作用域（FieldConfigContext）下的自定义字段区块；无自定义字段时不渲染。
  *  值通过 CustomFormField 归集到 form_extra.<field_key>，随表单提交上报。 */
-export function CustomFieldSection(props: { testIdSuffix?: string; section?: OrderFormField["section"] } = {}): ReactElement | null {
+export function CustomFieldSection(props: { afterFields?: ReactNode; testIdSuffix?: string; section?: OrderFormField["section"] } = {}): ReactElement | null {
   const cfg = useFieldConfig();
   const cached = useContext(CustomFieldSectionsContext);
   const section = props.section ?? "EXTRA";
@@ -83,10 +83,10 @@ export function CustomFieldSection(props: { testIdSuffix?: string; section?: Ord
       .sort((a, b) => a.sort_order - b.sort_order);
   }, [cached, cfg, section, positioned]);
   if (positioned) return null;
-  return <CustomFieldSectionContent defs={defs} section={props.section ?? "EXTRA"} testIdSuffix={props.testIdSuffix} />;
+  return <CustomFieldSectionContent defs={defs} section={props.section ?? "EXTRA"} testIdSuffix={props.testIdSuffix} afterFields={props.afterFields} />;
 }
 
-function CustomFieldSectionContent({ defs, section, testIdSuffix, className, flat, showValueTitle }: { showValueTitle?: boolean; flat?: boolean; defs: OrderFormField[]; section: string; testIdSuffix?: string; className?: string }): ReactElement | null {
+function CustomFieldSectionContent({ defs, section, testIdSuffix, className, flat, showValueTitle, afterFields }: { afterFields?: ReactNode; showValueTitle?: boolean; flat?: boolean; defs: OrderFormField[]; section: string; testIdSuffix?: string; className?: string }): ReactElement | null {
   const sectionLabels = useSectionLabels();
   const device = useContext(DeviceLayoutContext);
   const layout = useSectionLayouts()[section];
@@ -108,6 +108,7 @@ function CustomFieldSectionContent({ defs, section, testIdSuffix, className, fla
       {sorted.map((def) => (
         <CustomFormField key={def.id} def={def} flat={flat} showValueTitle={showValueTitle} />
       ))}
+      {afterFields}
     </section>
   );
 }
@@ -125,7 +126,7 @@ export function FlatCustomFields({ fields, showValueTitle }: { fields: OrderForm
 }
 
 /** 在没有固定板块布局的表单中展示所有已配置的自定义字段。 */
-export function CustomFieldSections({ testIdSuffix, excludeSections = [], className }: { testIdSuffix?: string; excludeSections?: string[]; className?: string }): ReactElement {
+export function CustomFieldSections({ testIdSuffix, excludeSections = [], className, afterFields }: { afterFields?: ReactNode; testIdSuffix?: string; excludeSections?: string[]; className?: string }): ReactElement {
   const cfg = useFieldConfig();
   const cached = useContext(CustomFieldSectionsContext);
   const excluded = new Set(excludeSections);
@@ -133,7 +134,8 @@ export function CustomFieldSections({ testIdSuffix, excludeSections = [], classN
   const layouts = useSectionLayouts();
   const ordered = [...sections].filter(([section]) => !excluded.has(section) || layouts[section]?.position)
     .sort(([left], [right]) => (layouts[left]?.position ?? 0) - (layouts[right]?.position ?? 0));
-  return <>{ordered.map(([section, defs]) => <CustomFieldSectionContent key={section} section={section}
+  return <>{ordered.map(([section, defs], index) => <CustomFieldSectionContent key={section} section={section}
+    afterFields={index === ordered.length - 1 ? afterFields : undefined}
     defs={defs} className={className}
     testIdSuffix={testIdSuffix ? `${testIdSuffix}-${section.toLowerCase()}` : undefined} />)}</>;
 }

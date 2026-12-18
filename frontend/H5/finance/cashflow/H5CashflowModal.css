@@ -1,0 +1,24 @@
+:root[data-h5-period] .cashflow-modal.h5-form-cards .cashflow-details {
+  & .ui-amount-count-summary__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  & .ui-amount-count-summary__card {
+    grid-template-areas: "label count" "amount amount";
+    gap: var(--space-1);
+    align-items: center;
+    padding: var(--space-2) var(--space-2-half);
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: var(--h5-mist);
+  }
+  & .ui-amount-count-summary__count {
+    background: none;
+    padding: 0;
+    font-size: var(--fs-caption-1);
+  }
+  & .ui-amount-count-summary__amount {
+    font-size: var(--fs-callout);
+    font-variant-numeric: tabular-nums;
+  }
+}

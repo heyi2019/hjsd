@@ -1,6 +1,8 @@
 import { TransactionOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
-import { Form, Input } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import "@h5/finance/cashflow/H5CashflowModal.css";
+import { Form, Input, Radio } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useModalDiscard } from "../../shared/ui/modals/useModalDiscard";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -9,7 +11,7 @@ import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } fr
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { normalizeError } from "../../shared/api/client";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, MoneyInput, PermissionButton, Select as UiSelect } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
@@ -30,6 +32,7 @@ export function CashflowModal({
   onClose,
   onCreated,
 }: CashflowModalProps) {
+  const mobile = useH5Viewport();
   const scope = "REFUND";
   const [form] = Form.useForm<CashflowFormValues>();
   const write = useKeyedAsyncAction("cashflow-create", String(target?.orderId ?? "closed"));
@@ -85,12 +88,20 @@ export function CashflowModal({
   const { requestClose, confirmation } = useModalDiscard(open, busy, close,
     () => entryDirty.current || detailDirty, target?.orderId);
 
+  const directions = [{ value: "IN", label: "收入" }, { value: "OUT", label: "支出" }];
+  const submitLabel = detailDirty ? "请先保存或取消明细" : "保存";
+  const submitDisabled = !fieldConfig.ready || detailDirty || detailSaving;
+  const inlineSubmit = mobile && (
+    <PermissionButton permission="order.event.post" type="primary" className="h5-form-submit" loading={submitting} disabled={submitDisabled} onClick={() => form.submit()}>
+      {submitLabel}
+    </PermissionButton>
+  );
   const dialog = (
     <BusinessRegistrationModal
       ownDiscardCheck
-      h5Card
+      h5FormCards
       desktopPresentation={{ icon: <TransactionOutlined aria-hidden />, addCancel: true }}
-      title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
+      title={!mobile && target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"
       desktopMinWidth={summary ? 900 : 720}
       fieldCount={fieldCount}
@@ -99,9 +110,9 @@ export function CashflowModal({
       cancelText="取消"
       cancelButtonProps={{ disabled: busy }}
       closable={!busy}
-      footer={(_, { OkBtn }) => <OkBtn />}
-      okButtonProps={{ disabled: !fieldConfig.ready || detailDirty || detailSaving }}
-      okText={detailDirty ? "请先保存或取消明细" : "保存"}
+      footer={mobile ? null : (_, { OkBtn }) => <OkBtn />}
+      okButtonProps={{ disabled: submitDisabled }}
+      okText={submitLabel}
       onCancel={requestClose}
       onOk={() => void form.submit()}
       formProps={{
@@ -123,12 +134,11 @@ export function CashflowModal({
       )}
     >
       <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection title="收支信息">
+        <BusinessRegistrationSection title="收支信息" h5Icon={<TransactionOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
         <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
-          <UiSelect
-            aria-label="资金流向"
-            options={[{ value: "IN", label: "收入" }, { value: "OUT", label: "支出" }]}
-          />
+          {mobile
+            ? <Radio.Group aria-label="资金流向" className="h5-form-choice" optionType="button" options={directions} />
+            : <UiSelect aria-label="资金流向" options={directions} />}
         </CfgItem>
         {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={users} /> : null}
         <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
@@ -146,7 +156,7 @@ export function CashflowModal({
           <Input placeholder="请输入收支备注" />
         </CfgItem>
         </BusinessRegistrationSection>
-        <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
+        <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} afterFields={inlineSubmit} />
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );

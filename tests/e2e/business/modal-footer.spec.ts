@@ -6,7 +6,25 @@ import { contractActions, ledgerActions, openBusinessAction, stockActions, type 
 async function checkLayout(dialog: Locator, action: Action) {
   if (action === "订单详情") await expect(dialog.locator(".order-detail")).toBeVisible();
   else {
-    await expect(dialog.locator(".ant-modal-footer button").last()).toBeVisible();
+    const inline = ["寄售（上架）", "返点", "资金收支"].includes(action)
+      && await dialog.evaluate(element => Boolean(element.closest(".h5-action-card")));
+    if (inline) {
+      const submit = dialog.locator("button.h5-form-submit");
+      await expect(submit).toBeVisible();
+      await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
+      await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]")).toHaveCount(3);
+      await submit.scrollIntoViewIfNeeded();
+      await expect.poll(() => submit.evaluate(button => {
+        const form = button.closest("form")!;
+        const last = [...form.querySelectorAll<HTMLElement>(".ant-form-item-control-input")]
+          .filter(field => field.offsetHeight && !field.closest(".h5-registration-history")).at(-1);
+        const history = button.closest(".ant-modal-body")!.querySelector(".h5-registration-history");
+        const rect = button.getBoundingClientRect();
+        return Boolean(last && history && rect.bottom <= history.getBoundingClientRect().top
+          && Math.abs(rect.top - last.getBoundingClientRect().bottom - 12) <= 1
+          && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)));
+      }), { message: action + " 提交按钮紧随最后一项并位于历史记录上方" }).toBe(true);
+    } else await expect(dialog.locator(".ant-modal-footer button").last()).toBeVisible();
     await expect(dialog.locator(".ant-form-item-label label").first()).toBeVisible();
   }
   // rc-motion 会在挂载后的帧才开始入场。动画开始前的矩形也可能是完整尺寸。

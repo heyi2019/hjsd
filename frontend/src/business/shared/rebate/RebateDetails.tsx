@@ -1,4 +1,5 @@
-import { Form, Space, Typography } from "antd";
+import { RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { Form, Space } from "antd";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -66,23 +67,25 @@ export function RebateDetails({ mobile, rebates, employees, editTarget, editForm
     },
   ];
   return (
-    <section ref={editRegion} className="inventory-rebate-details ui-stack" aria-label="返点明细">
-      {mobile ? <Typography.Text strong>返点明细</Typography.Text> : <h2 className="business-registration-section__title">返点明细</h2>}
-      <ErrorBanner error={editError} />
-      <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting} onValuesChange={onChange}>
-        <DataTable<Rebate>
-          ariaLabel="返点明细表"
-          className="inventory-rebate-table ui-editable-records"
-          h5Summary={["amount", "rebate_type", "collected_on", "operator", "actions"]}
-          columns={arrangeRebateColumns(mobile || can("order.event.post") ? rebateColumns : rebateColumns.filter(column => column.key !== "actions"))}
-          rows={rebates}
-          rowKey="id"
-          size="small"
-          pagination={false}
-          scroll={{ x: mobile ? "max-content" : 698 }}
-          emptyText="暂无返点明细"
-        />
-      </Form>
-    </section>
+    <RegistrationHistory title="返点记录">
+      <section ref={editRegion} className="inventory-rebate-details ui-stack" aria-label="返点明细">
+        {!mobile && <h2 className="business-registration-section__title">返点明细</h2>}
+        <ErrorBanner error={editError} />
+        <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting} onValuesChange={onChange}>
+          <DataTable<Rebate>
+            ariaLabel="返点明细表"
+            className="inventory-rebate-table ui-editable-records"
+            h5Summary={["amount", "rebate_type", "collected_on", "operator", "actions"]}
+            columns={arrangeRebateColumns(mobile || can("order.event.post") ? rebateColumns : rebateColumns.filter(column => column.key !== "actions"))}
+            rows={rebates}
+            rowKey="id"
+            size="small"
+            pagination={false}
+            scroll={{ x: mobile ? "max-content" : 698 }}
+            emptyText="暂无返点明细"
+          />
+        </Form>
+      </section>
+    </RegistrationHistory>
   );
 }

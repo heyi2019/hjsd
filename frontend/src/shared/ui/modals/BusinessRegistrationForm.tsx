@@ -1,6 +1,8 @@
+import { HistoryOutlined } from "@ant-design/icons";
 import { Form, type FormProps } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
+import { useRequestSession } from "../../hooks/useLatestRequest";
 import { useFormSectionCollapse } from "../../forms/useFormSectionCollapse";
 import { FormField } from "../AdaptiveFormGrid/FormField";
 import { HelpHint } from "../HelpHint";
@@ -38,9 +40,21 @@ export function BusinessRegistrationForm<Values = Record<string, unknown>>({
   children,
   ...props
 }: BusinessRegistrationFormProps<Values>) {
+  const cards = useContext(H5FormCardsContext);
+  const validation = useRequestSession(props.form);
+  const revealFirstError = cards && scrollToFirstError && props.form && !props.onFinishFailed;
   return (
     <Form
       {...props}
+      onFinishFailed={revealFirstError ? ({ errorFields }) => {
+        const first = errorFields[0];
+        if (!first) return;
+        const token = validation.start();
+        // 等折叠区展开后再定位，避免按收起时的高度滚到页脚下方。
+        requestAnimationFrame(() => {
+          if (validation.isCurrent(token)) props.form?.scrollToField(first.name, { block: "center" });
+        });
+      } : props.onFinishFailed}
       onFinish={onFinish ? (values) => {
         if (values && typeof values === "object") {
           const cleaned = Object.fromEntries(Object.entries(values).filter(([key]) => !key.startsWith("__field_config_ready_")));
@@ -52,7 +66,7 @@ export function BusinessRegistrationForm<Values = Record<string, unknown>>({
       labelAlign={labelAlign}
       labelCol={labelCol}
       wrapperCol={wrapperCol}
-      scrollToFirstError={scrollToFirstError}
+      scrollToFirstError={revealFirstError ? false : scrollToFirstError}
       className={["ui-form-spaced", "business-registration-form", className].filter(Boolean).join(" ")}
       data-form-scope={scope}
     >
@@ -64,6 +78,7 @@ export function BusinessRegistrationForm<Values = Record<string, unknown>>({
 export type BusinessRegistrationSectionProps = {
   title: ReactNode;
   h5Icon?: ReactNode;
+  h5Submit?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   children?: ReactNode;
@@ -74,6 +89,7 @@ export type BusinessRegistrationSectionProps = {
 export function BusinessRegistrationSection({
   title,
   h5Icon,
+  h5Submit,
   description,
   action,
   children,
@@ -100,8 +116,18 @@ export function BusinessRegistrationSection({
         </H5DisclosureButton>}
       </header>
       <div hidden={collapsed} className="business-registration-section__fields">{children}</div>
+      {cards && h5Submit}
     </section>
   );
+}
+
+/** 明细沿用原来的表单实例和编辑权限，仅在手机分卡时添加折叠标题。 */
+export function RegistrationHistory({ title, children }: { title: string; children: ReactNode }) {
+  const cards = useContext(H5FormCardsContext);
+  if (!cards) return <>{children}</>;
+  return <BusinessRegistrationSection title={title} className="h5-registration-history" h5Icon={<HistoryOutlined />}>
+    {children}
+  </BusinessRegistrationSection>;
 }
 
 export type BusinessRegistrationGroupProps = {

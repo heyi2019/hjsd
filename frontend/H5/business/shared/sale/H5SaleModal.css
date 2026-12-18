@@ -1,24 +1,4 @@
-@import "../H5OrderRegistration.css";
-
 :root[data-h5-period] .h5-create-form .inventory-sale-modal {
-  & .h5-sale-summary .inventory-account-summary {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 13px var(--space-2-half);
-    padding-block: 1px 2px;
-    margin: 0;
-    font-size: var(--fs-footnote);
-    line-height: 22px;
-    & > div > span { min-width: max-content; }
-    & strong { font-size: var(--fs-14); font-weight: 550; }
-    & > div:first-child strong { color: var(--brand-soft-ink); }
-    & .ui-money { color: inherit; font: inherit; white-space: normal; }
-    @container (max-width: 300px) {
-      & > div { flex-direction: column; align-items: start; gap: 0; }
-    }
-  }
-
   & .inventory-sale-cashflow {
     margin-top: 0;
     & .business-registration-section__action { margin-inline-start: auto; }
@@ -42,45 +22,6 @@
     & .adaptive-form-grid { grid-column: 1 / -1; }
     & .inventory-sale-installment-fields--grid { row-gap: var(--space-3); }
     & input[inputmode]:not(:placeholder-shown) { text-align: end; }
-    & .ant-radio-group {
-      display: flex;
-      padding: 3px;
-      width: 100%;
-      border-radius: var(--radius-control);
-      background: var(--h5-mist);
-      & .ant-radio-button-wrapper {
-        display: flex;
-        flex: 1;
-        justify-content: center;
-        align-items: center;
-        padding-inline: var(--space-1);
-        min-height: 32px;
-        height: auto;
-        line-height: 1.4;
-        border: 0;
-        border-radius: var(--radius-xs);
-        background: transparent;
-        &:not(.ant-radio-button-wrapper-disabled) { color: var(--color-text-secondary); }
-        box-shadow: none;
-        &::before { display: none; }
-        &:has(input:focus-visible) { outline: 2px solid var(--color-primary); }
-        &.ant-radio-button-wrapper-checked {
-          background: color-mix(in srgb, var(--color-primary) 10%, var(--h5-mist));
-          color: var(--color-primary-text);
-          font-weight: 550;
-          &::after {
-            content: "";
-            order: -1;
-            width: 10px;
-            height: 5px;
-            margin: 0 7px 3px 0;
-            border: solid currentColor;
-            border-width: 0 0 1.5px 1.5px;
-            transform: rotate(-45deg);
-          }
-        }
-      }
-    }
   }
 
   & .h5-sale-plan {

@@ -47,7 +47,7 @@ export function SaleFinanceCard({
         </CfgItem>
         {!isConsignment && (
           <CfgItem name="payment_method" label="付款方式" initialValue="FULL">
-            <Radio.Group optionType="button" buttonStyle="solid" />
+            <Radio.Group className={cards ? "h5-form-choice" : undefined} optionType="button" buttonStyle="solid" />
           </CfgItem>
         )}
         {paymentMethod === "FULL" ? (

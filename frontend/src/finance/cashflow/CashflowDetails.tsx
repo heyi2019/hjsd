@@ -1,7 +1,8 @@
+import { H5FormCardsContext, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { orderCashflowsApi, type OrderCashflowDetail, type OrderCashflowDetails, type OrderCashflowSnapshot } from "../../shared/api/orderCashflows.api";
 import type { EmployeeOption } from "../../shared/api/types/org";
@@ -64,6 +65,7 @@ export function CashflowDetails(props: CashflowDetailsProps) {
 function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyChange, editDisabled, refreshKey, scope, showTitle = true, h5DetailTable = false, orderEditor }: CashflowDetailsProps) {
   const { can } = useSession();
   const mobile = useH5Viewport();
+  const cards = useContext(H5FormCardsContext);
   const showDetailTable = h5DetailTable && mobile;
   const canRead = can("finance.detail.read");
   const [details, setDetails] = useState<OrderCashflowDetails | null>(null);
@@ -199,19 +201,21 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
   };
   const title = scope === "manual" ? "资金收支明细" : "资金明细";
   const summary = details?.summary;
-  return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
-    {showTitle && (mobile ? <Typography.Text strong>{title}</Typography.Text> : <DetailSectionHeading title={title} />)}
-    {canRead ? <AmountCountSummary status={summaryStatus} separateCounts={mobile} yuan={showDetailTable} items={[
-      { label: "总支出", countLabel: "支出", amount: summary?.total_out, count: summary?.count_out, direction: "expense" },
-      { label: "总收入", countLabel: "收入", amount: summary?.total_in, count: summary?.count_in, direction: "income" },
-    ]} /> : null}
-    {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
-    <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
-    {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
-      disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
-      {showDetailTable ? <H5DetailTable {...table} compact className="cashflow-details-table" />
-        : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
-          h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}
-    </Form> : null}
-  </section>;
+  return <RegistrationHistory title="历史明细">
+    <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
+      {showTitle && !cards && (mobile ? <Typography.Text strong>{title}</Typography.Text> : <DetailSectionHeading title={title} />)}
+      {canRead ? <AmountCountSummary status={summaryStatus} separateCounts={mobile && !cards} yuan={showDetailTable || cards} items={[
+        { label: "总支出", countLabel: "支出", amount: summary?.total_out, count: summary?.count_out, direction: "expense" },
+        { label: "总收入", countLabel: "收入", amount: summary?.total_in, count: summary?.count_in, direction: "income" },
+      ]} /> : null}
+      {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
+      <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
+      {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
+        disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
+        {showDetailTable ? <H5DetailTable {...table} compact className="cashflow-details-table" />
+          : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
+            h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}
+      </Form> : null}
+    </section>
+  </RegistrationHistory>;
 }

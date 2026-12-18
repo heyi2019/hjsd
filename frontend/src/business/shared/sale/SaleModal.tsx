@@ -1,6 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5GameAccountIcon, H5SaleCartIcon } from "@h5/business/shared/H5OrderIcons";
-import { BusinessRegistrationSection, H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { H5SaleCartIcon } from "@h5/business/shared/H5OrderIcons";
 import "@h5/business/shared/sale/H5SaleModal.css";
 import { activePoolList, currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
 import { ShoppingCartOutlined } from "@ant-design/icons";
@@ -223,7 +222,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
 
   return (
     <BusinessRegistrationModal
-      h5Card h5Create
+      h5FormCards
       title={title}
       desktopPresentation={{ icon: mobile ? <H5SaleCartIcon /> : <ShoppingCartOutlined aria-hidden />, hint: "售出前请核对账号与收款信息", addCancel: true }}
       fieldCount={21}
@@ -264,18 +263,13 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           <ErrorBanner error={error} />
           <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
-          {!mobile && <InventoryAccountSummary account={account} />}
+          <InventoryAccountSummary account={account} />
           <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
-            <H5FormCardsContext.Provider value={mobile}>{registrationForm}</H5FormCardsContext.Provider>
+            {registrationForm}
           </FieldConfigScope>
         </>
       )}
     >
-      {mobile && (
-        <BusinessRegistrationSection title="账号摘要" h5Icon={<H5GameAccountIcon />} className="h5-sale-summary">
-          <InventoryAccountSummary account={account} yuan />
-        </BusinessRegistrationSection>
-      )}
       <SaleCustomerNotice consignment={isConsignment} />
       <CustomerSection key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
       <DeliveryInfoSection standalone={mobile} showIntermediary employees={employees} showSaleOperator active={open} />

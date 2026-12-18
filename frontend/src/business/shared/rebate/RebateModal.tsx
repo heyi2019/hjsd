@@ -28,9 +28,16 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
   const { requestClose, confirmation } = useModalDiscard(open, submitting || editSubmitting, close,
     () => entryChanged.current || Boolean(editTarget && editChanged.current), target);
 
+  const submitButton = (
+    <PermissionButton permission="order.event.post" type="primary" aria-label="确认登记"
+      className={mobile ? "h5-form-submit" : undefined} loading={submitting}
+      disabled={!configReady || loading || !availableKinds.length} onClick={() => form.submit()}>
+      确认登记
+    </PermissionButton>
+  );
   const dialog = (
     <BusinessActionModal
-      h5Card
+      h5FormCards
       title="登记返点"
       desktopPresentation={{ icon: <PercentageOutlined aria-hidden />, addCancel: true }}
       fieldCount={3 + customFieldCount}
@@ -41,11 +48,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       layoutScope="INVREBATE" desktopMinWidth={720}
       cancelText="取消"
       cancelButtonProps={{ disabled: submitting || editSubmitting }}
-      footer={
-        <PermissionButton permission="order.event.post" type="primary" aria-label="确认登记" loading={submitting} disabled={!configReady || loading || !availableKinds.length} onClick={() => form.submit()}>
-          确认登记
-        </PermissionButton>
-      }
+      footer={mobile ? null : submitButton}
     >
       <ErrorBanner error={error} />
       <ErrorBanner error={detailsError} />
@@ -53,6 +56,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       <InventoryAccountSummary account={props.account} />
       {detailsError ? <Button onClick={retryDetails}>重试加载</Button> : loading ? <Spin size="small" /> : (
         <RebateRegistrationForm
+          submitButton={mobile ? submitButton : null} hasCustomFields={customFieldCount > 0}
           onChange={() => { entryChanged.current = true; }}
           config={config} configReady={configReady} configError={configError} retryConfig={retryConfig}
           form={form} formId={formId} rebateOptions={rebateOptions} availableKinds={availableKinds} unavailableMessage={unavailableMessage}

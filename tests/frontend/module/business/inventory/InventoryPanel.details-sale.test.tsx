@@ -47,8 +47,15 @@ beforeEach(() => { ui = setupInventoryWrite(); });
 
 async function chooseBuyer(user: ReturnType<typeof userEvent.setup>) {
   resolveMock(vi.mocked(customersApi.get), { id: 7, display_name: "买家A", source: "微博" });
-  await user.click(screen.getByLabelText("客户"));
-  await user.click(await screen.findByRole("option", { name: "C0007 · 买家A" }));
+  vi.mocked(customersApi.options).mockResolvedValue([{ id: 7, customer_no: "C0007", display_name: "买家A" }]);
+  const picker = screen.getByRole("combobox", { name: "客户", exact: true });
+  await user.click(picker);
+  const option = await waitFor(() => {
+    const list = document.getElementById(picker.getAttribute("aria-controls") ?? "");
+    expect(list).not.toBeNull();
+    return within(list!).getByRole("option");
+  });
+  await user.click(option);
   await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(7));
 }
 

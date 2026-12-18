@@ -48,7 +48,8 @@ beforeEach(() => { ui = setupInventoryWrite(); });
 async function chooseBuyer(user: ReturnType<typeof userEvent.setup>) {
   resolveMock(vi.mocked(customersApi.get), { id: 7, display_name: "买家A", source: "微博" });
   vi.mocked(customersApi.options).mockResolvedValue([{ id: 7, customer_no: "C0007", display_name: "买家A" }]);
-  const picker = screen.getByRole("combobox", { name: "客户", exact: true });
+  const picker = document.querySelector<HTMLInputElement>('input[role="combobox"][id$="customer_id"]');
+  if (!picker) throw new Error("缺少买家下拉控件");
   await user.click(picker);
   const option = await waitFor(() => {
     const list = document.getElementById(picker.getAttribute("aria-controls") ?? "");

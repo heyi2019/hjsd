@@ -168,6 +168,9 @@ export const OWNER_SCOPE_LABEL: Record<string, string> = {
 };
 
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
+  release_acknowledgement: "版本确认",
+  ai_finder_training_release: "找号训练发布",
+  order_form_layout: "表单布局",
   GameCatalogEntry: "游戏资料条目",
   ai_configuration: "人工智能配置",
   ai_finder_glossary: "找号词库",
@@ -307,6 +310,9 @@ export const STUDIO_INCOME_ITEM_SET = "STUDIO_INCOME_ITEM";
 /** 审计动作中文名：与 backend/app/domain/enums.py AuditAction 对齐（随枚举增补）。
  *  后端 option_sets 的 AUDIT_ACTION 为只读死字典，未覆盖的新动作由本表兜底翻译。 */
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  RELEASE_ACKNOWLEDGE: "确认版本说明",
+  IMPORT_CORRECTION: "更正导入批次",
+  REBATE_RETURN: "退回返点",
   ARTWORK_CLAIM: "领取作图任务",
   ARTWORK_CONFIG: "更新作图配置",
   ARTWORK_DEVICE_ACTIVE: "更新作图设备状态",
@@ -445,6 +451,22 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   OPTION_SET_CREATE: "新建选项词典",
   OPTION_SET_UPDATE: "编辑选项词典",
   OPTION_SET_DELETE: "删除选项词典",
+};
+
+export const INSTALLMENT_OPERATION_LABEL: Record<string, string> = {
+  CREATE: "建单",
+  PAY: "收款",
+  DELIVER: "交付",
+  RECOVER: "回收",
+  RESELL: "转售",
+  RESALE_RETURN: "转售回库",
+  CONFIRM_RECOVERY: "追偿结清",
+  OVERDUE: "登记逾期",
+  CANCEL: "终止",
+  SETTLE: "提前结清",
+  DEFAULT: "登记违约",
+  WAIVE: "减免",
+  EXTEND: "展期",
 };
 
 /** 违约处置文案的回落值；词典加载后由选项词典接管（改造前即为这些文案）。 */

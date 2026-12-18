@@ -74,7 +74,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "查看当前版本及已发布的更新记录",
     group: "OPS",
     readOnly: true,
-    entityTypes: [],
+    entityTypes: ["release_acknowledgement"],
   },
   {
     key: "game-knowledge",
@@ -91,7 +91,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     group: "OPS",
     anyPermission: ["option-set.manage", "artwork.configure", "artwork.usage.read"],
     entityTypes: [
-      "ai_configuration", "ai_search_configuration", "ai_training_sample", "ai_finder_sample",
+      "ai_configuration", "ai_search_configuration", "ai_training_sample", "ai_finder_sample", "ai_finder_training_release",
       "ai_model_selection", "openai_network", "artwork_config", "artwork_device",
       "wechat_collector_settings", "wechat_recognition_settings", "wechat_batch_settings", "wechat_lead_rules",
     ],
@@ -110,7 +110,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "业务表单的字段：选填/必填、停用/启用、增删自定义字段",
     group: "FIELD",
     permission: "field-definition.manage",
-    entityTypes: ["order_form_field", "order_form_section_label"],
+    entityTypes: ["order_form_field", "order_form_section_label", "order_form_layout"],
   },
   {
     key: "list-columns",

@@ -1,7 +1,10 @@
 import { Popover, Typography } from "antd";
-import { auditFundFields, auditActorName, auditActorOption, auditConfigName, auditObjectName, auditObjectSearchCodes, auditReason, isActiveAuditAction, isActiveAuditEntityType, isSelectableAuditEntityType } from "./auditLabels";
+import {
+  auditFundFields, auditActorName, auditActorOption, auditConfigName, auditObjectName, auditObjectNames,
+  auditObjectQuery, auditObjectSearchCodes, auditReason, isActiveAuditAction, isActiveAuditEntityType, isSelectableAuditEntityType,
+} from "./auditLabels";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { useCachedListScopes, useListDefaults, useListViewColumns } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 审计查询：按对象、动作、操作人、时间追溯操作记录，数据范围由后端权限控制。 */
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -15,7 +18,7 @@ import { normalizeError } from "../../shared/api/client";
 import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSet, useOptionSetWithHistory } from "../../shared/lib/optionSets";
-import { useListViewColumns } from "../../shared/lib/listColumns";
+import { useFormScopes } from "../config_center/field_configuration/form_fields/formScopes";
 import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, configItemLabel, POOL_AUDIT_ENTITY_TYPES, SETTINGS_ITEMS } from "../configCatalog";
 
 // 旧对象仍用于历史行归类，筛选菜单和查询只使用在用的配置关联。
@@ -40,11 +43,14 @@ const STATUS_ACTION_FILTER_LABEL: Record<string, string> = {
   GAME_TYPE_DEFAULT: "设置或取消默认游戏类型",
 };
 function actionFilterLabel(value: string): string {
-  if (STATUS_ACTION_FILTER_LABEL[value]) return STATUS_ACTION_FILTER_LABEL[value];
-  const label = configurableLabel("AUDIT_ACTION", value, AUDIT_ACTION_LABEL);
-  if (label === "删除" && value === "ACCOUNT_DELETE") return "删除账号";
-  if (label === "删除" && value === "ORDER_DELETE") return "删除订单";
-  if (label === "取消" && value === "ORDER_CANCEL") return "取消订单";
+  const code = value.toUpperCase();
+  if (STATUS_ACTION_FILTER_LABEL[code]) return STATUS_ACTION_FILTER_LABEL[code];
+  const configured = configurableLabel("AUDIT_ACTION", value, AUDIT_ACTION_LABEL);
+  // 历史词典里有把编码原样当作名称的条目。
+  const label = configured === value ? AUDIT_ACTION_LABEL[code] ?? value : configured;
+  if (label === "删除" && code === "ACCOUNT_DELETE") return "删除账号";
+  if (label === "删除" && code === "ORDER_DELETE") return "删除订单";
+  if (label === "取消" && code === "ORDER_CANCEL") return "取消订单";
   return label;
 }
 
@@ -90,7 +96,7 @@ function recoveryTarget(row: AuditLogRow): { href: string; label: string } | nul
 }
 
 function auditActionLabel(row: AuditLogRow): string {
-  const action = row.action ?? "";
+  const action = row.action?.toUpperCase() ?? "";
   const after = row.after && typeof row.after === "object" ? row.after as Record<string, unknown> : {};
   if (action === "POOL_DISABLE") {
     if (after.status === "ACTIVE") return "启用资金账户";
@@ -108,7 +114,7 @@ function auditActionLabel(row: AuditLogRow): string {
     if (after.is_default === false) return "取消默认游戏类型";
     return "变更游戏类型默认状态";
   }
-  return actionFilterLabel(action);
+  return actionFilterLabel(row.action ?? "");
 }
 import { DataTable, ErrorBanner, Select } from "../../shared/ui";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
@@ -137,6 +143,9 @@ export function AuditPanel() {
   const [toDate, setToDate] = useState("");
   const [actionOptions, setActionOptions] = useState<string[]>(Object.keys(AUDIT_ACTION_LABEL));
   const [observedEntityTypes, setObservedEntityTypes] = useState<string[]>([]);
+  const lists = useCachedListScopes();
+  const { scopes: forms } = useFormScopes(entityType.startsWith("order_form_") || rows.some(row => row.entity_type?.startsWith("order_form_")));
+  const objectNames = useMemo(() => auditObjectNames(forms, lists), [forms, lists]);
   const [actorOptions, setActorOptions] = useState<Array<{ username: string; display_name: string }>>([]);
   const [actorOptionsError, setActorOptionsError] = useState<{ message: string; code?: string } | null>(null);
   const [actorOptionsAttempt, setActorOptionsAttempt] = useState(0);
@@ -208,8 +217,9 @@ export function AuditPanel() {
     const timer = window.setTimeout(async () => {
       try {
         const prefix = entityTypeLabel(entityType) + " #";
-        const query = entityKeyword.startsWith(prefix) ? entityKeyword.slice(prefix.length) : entityKeyword;
-        const codes = new Set(auditObjectSearchCodes(entityType, query));
+        const keyword = entityKeyword.startsWith(prefix) ? entityKeyword.slice(prefix.length) : entityKeyword;
+        const query = auditObjectQuery(entityType, keyword.trim());
+        const codes = new Set(auditObjectSearchCodes(objectNames, entityType, query));
         const keywords = [...new Set([query, ...codes])];
         const ids = new Set<string>();
         // 主查询在前，别名结果按原顺序合并；切换搜索后不再启动下一批。
@@ -229,7 +239,7 @@ export function AuditPanel() {
       finally { if (active) setEntityIdsLoading(false); }
     }, entityKeyword ? 200 : 0);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [entityType, entityKeyword, entityIdsAttempt]);
+  }, [entityType, entityKeyword, entityIdsAttempt, objectNames]);
   const display = new Map(useOptionSet("BUSINESS_OVERVIEW_REMINDERS")?.map(({ value, label }) => [value, label]));
   const withCode = (key: string, label: string, code?: string | null) =>
     display.get(key) === "1" && code && code !== label ? `${label}（${code}）` : label;
@@ -264,7 +274,7 @@ export function AuditPanel() {
       render: (_, row) => {
         const type = row.entity_type ?? "";
         const id = row.entity_id ?? "";
-        const name = auditObjectName(type, id, entityTypeLabel(type) || "对象", row.after);
+        const name = auditObjectName(objectNames, type, id, entityTypeLabel(type) || "对象", row.after, row.before);
         if (!id || name === id || name.endsWith(` #${id}`)) return name;
         return <Popover trigger="click" title="完整对象编号" content={
           <Typography.Text className="audit-object-number" copyable={{ text: id, tooltips: ["复制编号", "已复制"] }}>{id}</Typography.Text>
@@ -359,7 +369,7 @@ export function AuditPanel() {
           <Select allowClear showSearch filterOption={false} aria-label="对象编号" className="audit-filter-select audit-entity-id-select"
             placeholder={entityNumberPlaceholder} disabled={!entityType} loading={entityIdsLoading} value={entityId || undefined}
             onSearch={setEntityKeyword} onChange={(value) => { setEntityId(value ?? ""); setEntityKeyword(""); }}
-            options={entityIds.map((value) => ({ value, label: auditObjectName(entityType, value, entityTypeLabel(entityType)) }))} notFoundContent={entityIdsLoading ? "加载中" : "没有匹配的编号"} />
+            options={entityIds.map((value) => ({ value, label: auditObjectName(objectNames, entityType, value, entityTypeLabel(entityType)) }))} notFoundContent={entityIdsLoading ? "加载中" : "没有匹配的编号"} />
           <Select
             allowClear
             showSearch

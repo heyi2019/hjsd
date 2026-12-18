@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { AuditPanel } from "@/settings/audit/AuditPanel";
 import { auditApi } from "@/shared/api/reports.api";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
+import { updateListColumnScope } from "@/shared/lib/listColumns";
 import type { AuditLogRow } from "@/shared/api/types/ops";
 import { listResponse } from "@fixtures/shared/api/api-responses";
 
@@ -36,6 +38,10 @@ beforeEach(() => {
   vi.mocked(auditApi.list).mockResolvedValue(listResponse(rows));
   vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE"]);
   vi.mocked(auditApi.entityTypes).mockResolvedValue([]);
+  vi.mocked(orderFormFieldsApi.scopes).mockResolvedValue([
+    { code: "CUSTOMER", label: "客户建档", group: "PARTY" },
+    { code: "HS", label: "回收建单", group: "ORDER" },
+  ]);
   vi.mocked(auditApi.actors).mockResolvedValue([{ username: "old-account", display_name: "离职员工" }, { username: "admin", display_name: "审计经办人" }]);
   vi.mocked(auditApi.entityIds).mockImplementation(async (_type, keyword) => ["HS0067", "不存在", "1", "10"].filter((id) => id.includes(keyword)));
 });
@@ -68,6 +74,65 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getByText(/（notification_recipient）/)).toBeVisible();
     view.unmount();
     clearOptionSetsCache();
+  });
+
+  it("版本确认在列表和筛选显示中文，点开仍可核对原始编号", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse(["h5", "pc"].map((platform, i) => ({
+      ...rows[0], id: i + 1, action: "RELEASE_ACKNOWLEDGE", entity_type: "release_acknowledgement",
+      entity_id: `7:${platform}:1.7.1`,
+    }))));
+    vi.mocked(auditApi.actions).mockResolvedValue(["RELEASE_ACKNOWLEDGE"]);
+    renderLight(<AuditPanel />, { user: "admin" });
+    expect(await screen.findAllByText("确认版本说明")).toHaveLength(2);
+    expect(screen.getAllByText("版本确认")).toHaveLength(2);
+    expect(screen.getByText("电脑端 1.7.1 · 用户 #7")).toBeVisible();
+    expect(screen.queryByText("7:h5:1.7.1")).toBeNull();
+    await ui.click(screen.getByText("手机端 1.7.1 · 用户 #7"));
+    expect(await screen.findByText("7:h5:1.7.1")).toBeVisible();
+    await ui.click(document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("确认版本说明", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "RELEASE_ACKNOWLEDGE" })));
+    vi.mocked(auditApi.entityIds).mockImplementation(async (_type, keyword) => keyword === ":h5:" ? ["7:h5:1.7.1"] : []);
+    await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("版本确认", { selector: ".ant-select-item-option-content" }));
+    await selectEntityId("手机端", "手机端 1.7.1 · 用户 #7");
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_id: "7:h5:1.7.1" })));
+  });
+
+  it("报表名随列配置加载，分期动作保留期次与流水编号，历史动作兼容小写", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([
+      { ...rows[0], action: "REPORT_EXPORT", entity_type: "report_export", entity_id: "order-profit" },
+      { ...rows[0], id: 2, action: "ORDER_UPDATE", entity_type: "installment_operation_operators", entity_id: "HS0052-FQ:PAY:2:SR00123" },
+      { ...rows[0], id: 3, action: "import_correction", entity_type: "order_import_batch", entity_id: "91" },
+    ]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await screen.findByText("导出报表");
+    act(() => updateListColumnScope({ code: "RPT_ORDER_PROFIT", label: "报表·订单利润明细", columns: [] }));
+    expect(await screen.findByText("订单利润明细")).toBeVisible();
+    expect(screen.getByText("HS0052-FQ · 第2期收款 · SR00123")).toBeVisible();
+    expect(screen.getByText("更正导入批次")).toBeVisible();
+  });
+
+  it("训练发布、表单布局和排序记录使用中文名称，中文搜索仍按原编号查询", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([
+      { ...rows[0], action: "OPTION_SET_UPDATE", entity_type: "ai_finder_training_release",
+        entity_id: "honor_of_kings_20261215", actor_display_name: "release" },
+      { ...rows[0], id: 2, action: "ORDER_FORM_FIELD_CHANGE", entity_type: "order_form_layout", entity_id: "HS.h5" },
+      { ...rows[0], id: 3, action: "POOL_UPDATE", entity_type: "Pool", entity_id: "order" },
+    ]));
+    vi.mocked(auditApi.entityIds).mockImplementation(async (_type, keyword) => keyword === "HS.h5" ? ["HS.h5"] : []);
+    renderLight(<AuditPanel />, { user: "admin" });
+    expect(await screen.findByText("王者荣耀 · 2026-12-15")).toBeVisible();
+    expect(screen.getByText("找号训练发布")).toBeVisible();
+    expect(screen.getByText("发布程序")).toBeVisible();
+    expect(screen.getByText("资金账户排序")).toBeVisible();
+    expect(await screen.findByText("回收建单 · 手机端")).toBeVisible();
+    await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("表单布局", { selector: ".ant-select-item-option-content" }));
+    await selectEntityId("回收建单", "回收建单 · 手机端");
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_type: "order_form_layout", entity_id: "HS.h5",
+    })));
   });
 
   it("对象编号随类型联动并在切换类型时清空", async () => {
@@ -266,11 +331,11 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getAllByText("新建订单").length).toBeGreaterThan(0);
     expect(screen.getByText("订单")).toBeInTheDocument();
     for (const [code, label, displayId = code] of [
-      ["BUSINESS_PERIOD", "当期设置"],
+      ["BUSINESS_PERIOD", "当期设置", "当期设置"],
       ["BUSINESS_OVERVIEW_REMINDERS", "业务提醒", "业务提醒"],
       ["CUSTOMER_SOURCE", "客户建档", "客户来源"],
       ["POOL_TYPE", "资金账户", "资金账户类型"],
-      ["BUSINESS_DICTIONARY_TEXT", "业务字典"],
+      ["BUSINESS_DICTIONARY_TEXT", "业务字典", "业务字典"],
       ["UNKNOWN_DICTIONARY", "选项词典"],
     ]) {
       if (displayId !== code) expect(screen.queryByText(code)).toBeNull();
@@ -401,25 +466,25 @@ describe("AuditPanel：审计记录", () => {
     }]));
     renderLight(<AuditPanel />, { user: "admin" });
 
-    const row = (await screen.findByText("CUSTOMER")).closest("tr") as HTMLElement;
+    const row = (await screen.findByText("客户建档")).closest("tr") as HTMLElement;
     expect(within(row).getByText("表单字段")).toBeInTheDocument();
     expect(within(row).getByText("表单板块")).toBeInTheDocument();
 
     const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
     await ui.click(configSelect);
     await ui.click(await screen.findByText("表单字段", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: "order_form_field,order_form_section_label" })));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: "order_form_field,order_form_section_label,order_form_layout" })));
   });
 
   it("客户自定义选择字段显示与客户建档和表单字段共用的归属", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([
-      { ...rows[0], id: 11, entity_type: "order_form_field", entity_id: "CUSTOMER.credit", after: { is_custom: true, field_type: "SELECT" } },
-      { ...rows[0], id: 12, entity_type: "order_form_field", entity_id: "CUSTOMER.name", after: { is_custom: false, field_type: "SELECT" } },
+      { ...rows[0], id: 11, entity_type: "order_form_field", entity_id: "CUSTOMER.credit", after: { label: "信用等级", is_custom: true, field_type: "SELECT" } },
+      { ...rows[0], id: 12, entity_type: "order_form_field", entity_id: "CUSTOMER.name", before: { label: "客户姓名" }, after: { is_custom: false, field_type: "SELECT" } },
     ]));
     renderLight(<AuditPanel />, { user: "admin" });
-    const customerOption = (await screen.findByText("CUSTOMER.credit")).closest("tr") as HTMLElement;
+    const customerOption = (await screen.findByText("客户建档 · 信用等级")).closest("tr") as HTMLElement;
     expect(within(customerOption).getByText("客户建档 / 表单字段")).toBeInTheDocument();
-    const ordinaryField = screen.getByText("CUSTOMER.name").closest("tr") as HTMLElement;
+    const ordinaryField = screen.getByText("客户建档 · 客户姓名").closest("tr") as HTMLElement;
     expect(within(ordinaryField).getAllByText("表单字段")).toHaveLength(2);
   });
 
@@ -533,11 +598,14 @@ describe("AuditPanel：审计记录", () => {
   it("资金审计展示流水号和更正前后金额", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], action: "CASHFLOW_UPDATE",
       entity_type: "cashflow", entity_id: "SR00123", before: { amount: "100.00", pool_id: 1 },
-      after: { flow_no: "SR00123", amount: "120.00", pool_id: 1 } }]));
+      after: { flow_no: "SR00123", amount: "120.00", pool_id: 1, entry_source: "ORDER_CASHFLOW", direction: "IN" } }]));
     renderLight(<AuditPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "资金明细" }));
     expect(await screen.findByText(/100.00 → 120.00/)).toBeVisible();
     expect(screen.getByText(/流水号.*SR00123/)).toBeVisible();
+    expect(screen.getByText(/资金账户编号.*1/)).toBeVisible();
+    expect(screen.getByText(/来源.*订单收支/)).toBeVisible();
+    expect(screen.getByText(/收支.*收入/)).toBeVisible();
   });
 
   it("已停用动作从筛选移除，保留其他扩展动作", async () => {

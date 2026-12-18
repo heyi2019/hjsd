@@ -73,6 +73,9 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
     "platform_unlist_scope": {"SYSTEM": "本系统", "PLATFORM": "平台"},
     # 审计对象类型（前端 labels.ts ENTITY_TYPE_LABEL + 写点补充）
     "entity_type": {
+        "release_acknowledgement": "版本确认",
+        "ai_finder_training_release": "找号训练发布",
+        "order_form_layout": "表单布局",
         "order": "订单",
         "order_event": "订单事件",
         "account": "账号",
@@ -101,6 +104,9 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
     },
     # 审计动作（前端 labels.ts AUDIT_ACTION_LABEL，随枚举增补同步）
     "action": {
+        "RELEASE_ACKNOWLEDGE": "确认版本说明",
+        "IMPORT_CORRECTION": "更正导入批次",
+        "REBATE_RETURN": "退回返点",
         "ARTWORK_CLAIM": "领取作图任务",
         "ARTWORK_CONFIG": "更新作图配置",
         "ARTWORK_DEVICE_ACTIVE": "更新作图设备状态",

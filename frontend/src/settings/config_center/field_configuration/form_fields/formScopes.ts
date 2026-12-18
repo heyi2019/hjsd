@@ -20,10 +20,11 @@ const FORM_SCOPE_GROUP_LABEL: Record<string, string> = {
 export type FormScopeRow = { code: string; label: string; group: string };
 
 /** 从后端拉取作用域注册表；接口失败时保持空列表，不伪造本地定义。 */
-export function useFormScopes(): { scopes: FormScopeRow[]; loading: boolean } {
+export function useFormScopes(enabled = true): { scopes: FormScopeRow[]; loading: boolean } {
   const [scopes, setScopes] = useState<FormScopeRow[]>([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     orderFormFieldsApi
       .scopes()
@@ -31,8 +32,8 @@ export function useFormScopes(): { scopes: FormScopeRow[]; loading: boolean } {
       .catch(() => { if (!cancelled) setScopes([]); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
-  return { scopes, loading };
+  }, [enabled]);
+  return { scopes, loading: enabled && loading };
 }
 
 /** 按模块分组生成下拉选项；输入即后端注册表，不额外补造作用域。 */

@@ -1,3 +1,6 @@
+import type { FormScope, ListScopeConfig } from "@/shared/api/types/forms";
+import { INSTALLMENT_OPERATION_LABEL, USER_ROLE_LABEL } from "@/shared/lib/labels";
+
 // 仅限制动作筛选。历史行仍用完整字典，不能因数据库存在旧记录而重新开放选项。
 const INACTIVE_AUDIT_ACTIONS = new Set([
   "INSTALLMENT_PAYMENT_PENDING",
@@ -10,7 +13,7 @@ const INACTIVE_AUDIT_ACTIONS = new Set([
   "WECHAT_ATTACHMENT_UPLOAD",
   "ACCOUNT_DELETE", "ORDER_DELETE", "EVENT_CREATE",
   "DEPOSIT_DELETE", "DEPOSIT_CANCEL",
-  "REBATE_DELETE", "REBATE_SETTLE", "REBATE_REVERSE", "REBATE_VOID",
+  "REBATE_DELETE", "REBATE_SETTLE", "REBATE_REVERSE", "REBATE_VOID", "REBATE_RETURN",
   "CASHFLOW_REVERSE", "FIELD_DEFINITION_CHANGE", "EXCEPTION_APPROVE",
   "ROUTE_UPDATE", "DEV_NOTE_NORMALIZE", "DEV_LABEL_NORMALIZE", "IMPORT_CORRECTION",
 ]);
@@ -48,12 +51,17 @@ const AUDIT_OBJECT_NAMES = new Map([
   ["ai_search_configuration:AI_SEARCH_WEBSITE", "找号网站"],
   ["dictionary_migration:CONSIGNMENT_CODE_MIGRATION_V1", "寄售编码迁移第一版"],
   ["dictionary_migration:DICTIONARY_CODE_MIGRATION_V1", "字典编码迁移第一版"],
-  ["role:AUDITOR", "审核人"],
+  ["ai_finder_training_release:honor_of_kings_20261215", "王者荣耀 · 2026-12-15"],
+  ["Pool:order", "资金账户排序"],
+  ["pool:order", "资金账户排序"],
+  ["GameTypeOption:order", "游戏类型排序"],
+  ["OrderTypeDef:order", "业务类型排序"],
   ["wechat_sync_task_list:list", "列表"],
   ["profit_allocation_rule:start_date", "分润起算日期"],
   ["list_export:CASHFLOW", "资金流水"],
   ["list_export:CUSTOMER", "客户列表"],
   ["list_export:INVENTORY", "库存台账"],
+  ["list_export:INSTALLMENT", "分期合约"],
   ["list_export:LEDGER", "订单台账"],
   ["list_column_config:AUDIT_LOG", "审计记录"],
   ["list_column_config:COUNTERPARTY", "合作方"],
@@ -66,12 +74,19 @@ const AUDIT_OBJECT_NAMES = new Map([
   ["list_column_config:REBATE_DETAIL", "返点明细"],
   ["list_column_config:RECONCILIATIONS", "对账"],
   ["option_set:BUSINESS_OVERVIEW_REMINDERS", "业务提醒"],
+  ["option_set:BUSINESS_PERIOD", "当期设置"],
+  ["option_set:BUSINESS_DICTIONARY_TEXT", "业务字典"],
+  ["option_set:WORKBENCH_DAY_SCHEDULE", "欢迎语与背景"],
+  ["option_set:COMPENSATION_TYPE", "赔付类型"],
+  ["option_set:COUNTERPARTY_TYPE", "合作方类型"],
+  ["option_set:INTERMEDIARY_PLATFORM", "中介平台"],
   ["option_set:CUSTOMER_SOURCE", "客户来源"],
   ["option_set:CUSTOM_FIELD_DICTIONARIES", "自定义字段词典"],
   ["option_set:INTERMEDIARY_TYPE", "中介类型"],
   ["option_set:LEAD_TYPE", "需求类型"],
   ["option_set:POOL_TYPE", "资金账户类型"],
   ["option_set:STUDIO_EXPENSE_ITEM", "工作室支出科目"],
+  ["option_set:STUDIO_INCOME_ITEM", "工作室收入科目"],
   ["option_set:SUPPLIER_SOURCE", "供应商来源"],
   ["order_form_field:DG.business_proof_images", "代挂业务凭证"],
   ["order_form_field:HS.business_proof_images", "回收业务凭证"],
@@ -79,6 +94,7 @@ const AUDIT_OBJECT_NAMES = new Map([
 ]);
 
 const SYSTEM_ACTORS = new Map([
+  ["release", "发布程序"],
   ["system", "系统"],
   ["local-sync", "本地同步"],
   ["migration", "数据迁移"],
@@ -110,25 +126,91 @@ const TRAINING_NAMES = new Map([
   ["AI_TRAINING_DESCRIPTION", "描述训练样本"],
 ]);
 
-export function auditObjectName(type: string, id: string, label: string, snapshot?: unknown) {
+const DEVICES = new Map([["h5", "手机端"], ["pc", "电脑端"]]);
+
+/** 列表和中文检索共用同一份名称。表单、报表的可用范围来自已加载的注册表。 */
+export function auditObjectNames(forms: readonly FormScope[], lists: readonly ListScopeConfig[]) {
+  const names = new Map(AUDIT_OBJECT_NAMES);
+  for (const [code, label] of Object.entries(USER_ROLE_LABEL)) names.set("role:" + code, label);
+  for (const { code, label } of forms) {
+    names.set("order_form_section_label:" + code, label);
+    for (const [device, name] of DEVICES) {
+      names.set(`order_form_layout:${code}.${device}`, `${label} · ${name}`);
+    }
+  }
+  for (const { code, label, columns } of lists) {
+    if (!label) continue;
+    const name = auditConfigName(label);
+    names.set("list_column_config:" + code, name);
+    for (const column of columns ?? []) {
+      if (column.custom) names.set(`list_column_config:${code}.${column.key}`, `${name} · ${column.label}`);
+    }
+    if (code.startsWith("RPT_")) {
+      const report = code.replace(/^RPT_(ANALYSIS_)?/, "").toLowerCase().replace(/_/g, "-");
+      names.set("report_export:" + report, name.replace(/^报表·/, ""));
+    }
+  }
+  return names;
+}
+
+function snapshotText(snapshot: unknown, key: string) {
+  const value = (snapshot as Record<string, unknown> | null)?.[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function auditObjectName(names: ReadonlyMap<string, string>, type: string, id: string, label: string, after?: unknown, before?: unknown) {
   if (!id) return "-";
-  const fixed = AUDIT_OBJECT_NAMES.get(`${type}:${id}`);
+  if (type === "release_acknowledgement") {
+    const match = /^(\d+):(pc|h5):(.+)$/.exec(id);
+    if (match) return `${DEVICES.get(match[2])} ${match[3]} · 用户 #${match[1]}`;
+  }
+  if (type === "installment_operation_operators") {
+    const [contract, action, period, reference] = id.split(":");
+    const operation = INSTALLMENT_OPERATION_LABEL[action];
+    if (operation) {
+      const prefix = period === "history" ? "历史" : period === "0" ? "首付" : period ? `第${period}期` : "";
+      return [contract, prefix + operation, reference].filter(Boolean).join(" · ");
+    }
+  }
+  if (type === "GameCatalogEntry" && /^learn-\d+$/.test(id)) return "资料学习 #" + id.slice(6);
+  if (type === "role") {
+    const name = snapshotText(after, "name") || snapshotText(before, "name");
+    if (name && name !== id) return name;
+  }
+  if (type === "order_form_field" || type === "list_column_config") {
+    const field = snapshotText(after, "label") || snapshotText(before, "label");
+    const scope = id.split(".")[0];
+    const name = names.get((type === "order_form_field" ? "order_form_section_label:" : "list_column_config:") + scope);
+    if (field && id.includes(".")) return name ? `${name} · ${field}` : field;
+  }
+  const fixed = names.get(`${type}:${id}`);
   if (fixed) return fixed;
   if (/^[1-9]\d*$/.test(id)) return `${label} #${id}`;
   const custom = type === "option_set" && id.startsWith("CUSTOM_");
   const uuid = custom ? id.slice(7) : id;
   if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(uuid)) return id;
-  const code = (snapshot as { code?: string } | null)?.code;
-  const name = custom ? "自定义词典" : type === "ai_training_sample" ? TRAINING_NAMES.get(code ?? "") : undefined;
+  const code = snapshotText(after, "code") || snapshotText(before, "code");
+  const name = custom ? "自定义词典" : type === "ai_training_sample" ? TRAINING_NAMES.get(code) : undefined;
   return `${name ?? label} · ${uuid.slice(0, 8)}`;
 }
 
+/** 将端别还原为编号中的片段，避免为每一张表单单独请求一次。 */
+export function auditObjectQuery(type: string, query: string) {
+  if (query && (type === "release_acknowledgement" || type === "order_form_layout")) {
+    for (const [code, name] of DEVICES) {
+      if (name.includes(query) && query !== "端") return type === "order_form_layout" ? "." + code : `:${code}:`;
+    }
+    if (query === "端") return "";
+  }
+  return query;
+}
+
 // 中文名称只用于匹配。候选编号必须由服务端按当前用户的可见记录返回。
-export function auditObjectSearchCodes(type: string, keyword: string) {
+export function auditObjectSearchCodes(names: ReadonlyMap<string, string>, type: string, keyword: string) {
   const prefix = type + ":";
   const query = keyword.trim();
   if (!query) return [];
-  return Array.from(AUDIT_OBJECT_NAMES)
+  return Array.from(names)
     .filter(([key, label]) => key.startsWith(prefix) && label.includes(query))
     .map(([key]) => key.slice(prefix.length));
 }
@@ -152,16 +234,18 @@ export function auditFundFields(before: unknown, after: unknown) {
   const next = (after ?? {}) as Record<string, unknown>;
   if (!next.flow_no && !old.flow_no && !next.flow_nos && !next.pool_id && !old.pool_id) return [];
   const fields = [
-    ["order_no", "订单号"], ["order_id", "订单 ID"], ["inst_no", "分期编号"],
-    ["operator_user_ids", "操作人 ID"], ["flow_operator_user_ids", "流水操作人 ID"],
+    ["order_no", "订单号"], ["order_id", "订单记录编号"], ["inst_no", "分期编号"],
+    ["operator_user_ids", "操作人编号"], ["flow_operator_user_ids", "流水操作人编号"],
     ["event_no", "事件编号"], ["flow_no", "流水号"], ["flow_nos", "关联流水"],
-    ["pool_id", "资金账户 ID"], ["direction", "收支"], ["amount", "金额"],
+    ["pool_id", "资金账户编号"], ["direction", "收支"], ["amount", "金额"],
     ["refund_amount", "退款金额"], ["paid_total", "累计收款"], ["occurred_at", "业务时间"],
     ["occurred_on", "业务日期"], ["created_at", "创建时间"], ["entry_source", "来源"],
   ];
   const display = (value: unknown) => {
     if (Array.isArray(value)) return value.join("、") || "无";
     if (value === "ORDER_DETAIL") return "订单详情";
+    if (value === "ORDER_CASHFLOW") return "订单收支";
+    if (value === "PAYROLL") return "工资发放";
     if (value === "FINANCE") return "资金中心";
     if (value === "IN") return "收入";
     if (value === "OUT") return "支出";

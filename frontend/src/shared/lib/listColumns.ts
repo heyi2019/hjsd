@@ -16,6 +16,18 @@ import type { ColumnMark, ListScopeConfig } from "../api/types/forms";
 const scopeCache = new Map<string, ListScopeConfig>();
 const scopeRevisions = new Map<string, number>();
 const { subscribe, notify: emit } = createChangeListeners();
+let scopeSnapshot: readonly ListScopeConfig[] = [];
+
+function publishScopes() {
+  scopeSnapshot = Array.from(scopeCache.values());
+  emit();
+}
+
+/** 复用表格加载的作用域及列名，不额外请求列表配置。 */
+export function useCachedListScopes() {
+  return useSyncExternalStore(subscribe, () => scopeSnapshot);
+}
+
 let inflight: Promise<void> | null = null;
 let revision = 0;
 let loadFailed = false;
@@ -54,7 +66,7 @@ function fetchAll(): Promise<void> {
     .finally(() => {
       inflight = null;
       defaultsSettled = true;
-      emit();
+      publishScopes();
     });
   return inflight;
 }
@@ -63,7 +75,7 @@ function fetchAll(): Promise<void> {
 export function updateListColumnScope(scope: ListScopeConfig): void {
   scopeRevisions.set(scope.code, ++revision);
   scopeCache.set(scope.code, scope);
-  emit();
+  publishScopes();
 }
 
 type ListColumnIdentity = { key?: unknown; dataIndex?: unknown };

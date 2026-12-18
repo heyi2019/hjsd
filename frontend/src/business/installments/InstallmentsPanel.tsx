@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Dayjs } from "dayjs";
 import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
 import { formatDateTimeMinute } from "../../shared/lib/format";
-import { INSTALLMENT_STATUS_LABEL, INSTALLMENT_DISPOSITION_LABEL } from "../../shared/lib/labels";
+import { INSTALLMENT_STATUS_LABEL, INSTALLMENT_DISPOSITION_LABEL, INSTALLMENT_OPERATION_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, Select, StatRow } from "../../shared/ui";
 import { useContractTableController } from "./contracts/useContractTableController";
@@ -96,22 +96,7 @@ function ContractTable({
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const operationLabel = (operation: InstallmentOperationOperator, withDetails = true) => {
     const [action, period] = operation.operation_key.split(":");
-    const label: Record<string, string> = {
-      CREATE: "建单",
-      PAY: "收款",
-      DELIVER: "交付",
-      RECOVER: "回收",
-      RESELL: "转售",
-      RESALE_RETURN: "转售回库",
-      CONFIRM_RECOVERY: "追偿结清",
-      OVERDUE: "登记逾期",
-      CANCEL: "终止",
-      SETTLE: "提前结清",
-      DEFAULT: "登记违约",
-      WAIVE: "减免",
-      EXTEND: "展期",
-    };
-    if (!withDetails) return action === "CANCEL" && operation.direction === "OUT" ? "终止退款" : label[action] ?? action;
+    if (!withDetails) return action === "CANCEL" && operation.direction === "OUT" ? "终止退款" : INSTALLMENT_OPERATION_LABEL[action] ?? action;
     if (action === "PAY") {
       const details = [
         operation.period_no == null ? null : operation.period_no === 0 ? "首付" : `第${operation.period_no}期`,
@@ -120,7 +105,7 @@ function ContractTable({
       return details.length ? `收款（${details.join("，")}）` : "收款";
     }
     const suffix = operation.new_due_on ? `，到期日${operation.new_due_on}` : "";
-    return period ? `${label[action] ?? action}（第${period}期${suffix}）` : label[action] ?? action;
+    return period ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（第${period}期${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
   };
   const renderDetails = (row: Installment) => {
     const operationOperators = row.operation_operators ?? [];

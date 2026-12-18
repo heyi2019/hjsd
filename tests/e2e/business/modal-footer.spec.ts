@@ -124,6 +124,21 @@ async function checkCashflowKeyboard(dialog: Locator) {
   }
 }
 
+async function checkPickerPopups(dialog: Locator, action: "建单" | "登记收款") {
+  const page = dialog.page();
+  const field = action === "建单" ? dialog.getByRole("combobox", { name: "钱包实名" }) : dialog.getByLabel("收款日期");
+  const popup = page.locator(action === "建单" ? ".h5-select-sheet:visible" : ".h5-date-picker-popup:visible");
+  await field.tap();
+  await expect(popup).toBeVisible();
+  await expect.poll(() => popup.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth + 1 && Math.abs(box.bottom - innerHeight + 8) <= 2;
+  })).toBe(true);
+  await field.press("Escape");
+  await expect(popup).toBeHidden();
+  await expect(dialog).toBeVisible();
+}
+
 async function checkDiscard(page: Page, dialog: Locator, action: "描述" | "作图" | "返点") {
   const close = dialog.locator(".ant-modal-close");
   const confirm = page.getByRole("dialog", { name: "放弃未保存的修改？" });
@@ -179,6 +194,7 @@ async function inspectBusiness(page: Page, request: APIRequestContext, info: Tes
         await expect(dialog.getByText("游戏账号信息", { exact: true }).first()).toBeVisible();
         await dialog.scrollIntoViewIfNeeded();
       } else await checkLayout(dialog, action);
+      if (mobile && (action === "建单" || action === "登记收款")) await checkPickerPopups(dialog, action);
       await page.screenshot({ path: info.outputPath((mobile ? "H5-" : "PC-") + action + ".png"), animations: "disabled" });
       await page.setViewportSize(alternate);
       if (action === "库存详情") {

@@ -1,3 +1,4 @@
+import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { counterpartyLabel } from "./partyLabels";
 import { Form, Input } from "antd";
 import { useCallback, useContext, useEffect, useRef } from "react";
@@ -15,7 +16,8 @@ import { H5FormCardsContext } from "../../ui/modals/BusinessRegistrationForm";
 export function CounterpartyField({ required, selectedId, selectedLabel, permission, requiredMessage, fixedType, onInteraction, sourceFieldKey = "__supplier_source" }: { required: boolean; selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; requiredMessage?: string; fixedType?: string; onInteraction?: () => void; sourceFieldKey?: string }) {
   const mobile = useH5Viewport();
   const cards = useContext(H5FormCardsContext);
-  const findCounterparties = useCallback((keyword: string) => counterpartiesApi.options(undefined, keyword), []);
+  const findCounterparties = useCallback((keyword: string) => cards
+    ? counterpartiesApi.options(undefined, keyword, false, true) : counterpartiesApi.options(undefined, keyword), [cards]);
   const { form, creating, options, searchText, open, setOpen, selected, picker, search, select, editName, create } =
     usePartyPicker("counterparty", findCounterparties, counterpartyLabel, false);
   const types = useOptionSetResource("COUNTERPARTY_TYPE", creating);
@@ -91,7 +93,9 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
         notFoundContent={options.loading ? "正在搜索…" : options.error
           ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
           : "未找到匹配的合作方"}
-        options={options.rows.map((row) => ({ value: row.id, label: counterpartyLabel(row) }))}
+        options={options.rows.map((row) => ({ value: row.id, label: counterpartyLabel(row), row }))}
+      optionRender={cards ? (option) => <H5PartyOption name={option.data.row.display_name}
+        number={option.data.row.counterparty_no} contactHint={option.data.row.contact_hint} /> : undefined}
         labelRender={({ value, label }) => label ?? (selected?.id === value ? selected.label : null) ?? (value === selectedId ? selectedLabel : null) ?? `#${value}`}
       />
     </CfgItem>}

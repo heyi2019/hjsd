@@ -80,3 +80,21 @@
     }
   }
 }
+
+.h5-order-proof .h5-evidence-error {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  & .ui-data-retry { min-height: var(--ui-control-height); }
+}
+.h5-order-proof .ant-upload-list-item-actions > :is(a, button) {
+  min-width: var(--ui-control-height);
+  min-height: var(--ui-control-height);
+  color: var(--on-accent);
+}
+@media (hover: none) {
+  .h5-order-proof .ant-upload-list-item-actions { opacity: 1; }
+  .h5-order-proof .ant-upload-list-item-thumbnail::before { opacity: .45; }
+}

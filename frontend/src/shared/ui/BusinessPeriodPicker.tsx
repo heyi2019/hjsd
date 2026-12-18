@@ -54,7 +54,7 @@ export function BusinessPeriodPicker(props: BusinessPeriodPickerProps) {
       aria-label={props.label ?? "当期日期区间"} className={props.className}
       placeholder={props.placeholder ?? ["开始日期", "结束日期"]} format="YYYY-MM-DD"
       separator={mobile ? "至" : undefined}
-      size="small" placement="bottomLeft" classNames={{ popup: { root: "compact-date-range-picker" } }}
+      size="small" placement="bottomLeft" classNames={{ popup: { root: mobile ? "compact-date-range-picker h5-date-picker-popup" : "compact-date-range-picker" } }}
       value={shared ? toRange(period) : props.value} allowClear={!shared} allowEmpty={shared ? [true, true] : undefined} disabled={disabled}
       onChange={next => {
         const range: Range | null = next?.[0] && next[1] ? [next[0], next[1]] : null;

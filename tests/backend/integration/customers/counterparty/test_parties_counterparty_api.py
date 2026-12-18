@@ -195,7 +195,7 @@ class TestCounterpartyGuards:
             Counterparty(counterparty_no=f"CPX{index:04d}", display_name=f"渠道相似{index:02d}", type="PLATFORM")
             for index in range(25)
         ])
-        exact = Counterparty(counterparty_no="CPXEXACT", display_name="渠道", type="PLATFORM")
+        exact = Counterparty(counterparty_no="CPXEXACT", display_name="渠道", type="PLATFORM", wechat="studio1234")
         same_name = Counterparty(counterparty_no="CPXDUP", display_name="渠道", type="PLATFORM")
         seeded_db.add_all([exact, same_name, Counterparty(counterparty_no="CPXOTHER", display_name="渠道", type="PEER"),
                            Counterparty(counterparty_no="CPXINACTIVE", display_name="渠道", type="PLATFORM", status="DISABLED")])
@@ -209,6 +209,16 @@ class TestCounterpartyGuards:
         assert match.status_code == 200, match.text
         assert match.json() == [{"id": exact.id, "counterparty_no": "CPXEXACT", "display_name": "渠道"},
                                 {"id": same_name.id, "counterparty_no": "CPXDUP", "display_name": "渠道"}]
+        hints = seeded_client.get(
+            f"{COUNTERPARTIES}/options",
+            params={"type": "PLATFORM", "keyword": "渠道", "exact": True, "include_contact_hint": True},
+            headers=headers,
+        )
+        assert hints.status_code == 200, hints.text
+        assert hints.json() == [
+            {**match.json()[0], "contact_hint": "微信 ····1234"},
+            {**match.json()[1], "contact_hint": None},
+        ]
         literal = seeded_client.get(f"{COUNTERPARTIES}/options", params={"type": "PLATFORM", "keyword": "%"}, headers=headers)
         assert literal.json() == []
 

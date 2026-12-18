@@ -65,6 +65,10 @@ class CustomerOptionOut(BaseModel):
     display_name: str
 
 
+class CustomerPickerOptionOut(CustomerOptionOut):
+    contact_hint: str | None = None
+
+
 class CustomerOut(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property

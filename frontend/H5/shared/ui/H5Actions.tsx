@@ -1,3 +1,5 @@
+import { AuditOutlined, DeleteOutlined, EditOutlined, EllipsisOutlined, MergeOutlined,
+  ShoppingCartOutlined, StopOutlined, WalletOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { Dropdown, Space, type MenuProps } from "antd";
 import { useSession, type Permission } from "@/shared/state/session";
@@ -26,6 +28,12 @@ export type H5Action = {
   run: () => void;
 };
 
+const ACTION_ICONS: Record<string, typeof EditOutlined> = {
+  edit: EditOutlined, sale: ShoppingCartOutlined, merge: MergeOutlined, status: StopOutlined,
+  cancel: StopOutlined, void: StopOutlined, delete: DeleteOutlined,
+  allocation: AuditOutlined, cashflow: WalletOutlined, rebate: WalletOutlined,
+};
+
 export function H5ActionMenu({ actions, onOpen }: { actions: H5Action[]; onOpen?: () => void }) {
   const { can } = useSession();
   const allowed = actions.filter((action) => can(action.permission));
@@ -33,8 +41,10 @@ export function H5ActionMenu({ actions, onOpen }: { actions: H5Action[]; onOpen?
 
   const regular = allowed.filter((action) => !action.danger);
   const destructive = allowed.filter((action) => action.danger);
-  const item = ({ key, label, title, danger, disabled, run }: H5Action) =>
-    ({ key, label, title, danger, disabled, onClick: run });
+  const item = ({ key, label, title, danger, disabled, run }: H5Action) => {
+    const Icon = ACTION_ICONS[key] ?? (danger ? StopOutlined : EllipsisOutlined);
+    return { key, label, title, icon: <Icon aria-hidden />, danger, disabled, onClick: run };
+  };
   const items: MenuProps["items"] = regular.map(item);
   if (regular.length && destructive.length) items.push({ type: "divider" });
   items.push(...destructive.map(item));

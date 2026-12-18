@@ -70,6 +70,10 @@
       .ant-select > .ant-select-selector, input.ant-input-outlined:not(.ant-input-affix-wrapper > *)) {
       min-height: var(--ui-control-height);
     }
+    & .money-input {
+      & input { font-variant-numeric: tabular-nums; }
+      & .ant-input-suffix { flex: none; }
+    }
     & .money-input :is(.ant-input-prefix, .ant-input-suffix) {
       font-size: var(--fs-14);
       color: var(--color-text-secondary);

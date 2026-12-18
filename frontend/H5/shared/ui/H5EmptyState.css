@@ -1,0 +1,27 @@
+.h5-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+  font: var(--font-body-s);
+
+  & > .anticon {
+    display: grid;
+    place-items: center;
+    width: var(--ui-control-height);
+    height: var(--ui-control-height);
+    border-radius: var(--radius-md);
+    background: var(--h5-accent-soft);
+    color: var(--color-primary-text);
+    font-size: var(--fs-headline);
+  }
+}
+
+/* 数据不可用时沿用业务页错误提示，省去空目录图标。 */
+.h5-empty-state:has([data-list-unavailable]) {
+  display: block;
+  padding: 0;
+  & > .anticon { display: none; }
+}

@@ -1,4 +1,4 @@
-import { Typography, Upload } from "antd";
+import { Image, Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "@h5/business/shared/H5OrderRegistration.css";
@@ -22,9 +22,10 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
   onReadStatus: (message: string) => void;
 }) {
   const cards = useContext(H5FormCardsContext);
+  const [preview, setPreview] = useState("");
   const [video, setVideo] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
-  const [readError, setReadError] = useState("");
+  const [readError, setReadError] = useState<{ message: string; retryable: boolean } | null>(null);
   const beginRead = useFileReadSignal(null);
   useEffect(() => {
     setFileList((current) => {
@@ -40,7 +41,7 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
     const signal = beginRead();
     const sliced = next.fileList.slice(0, 3);
     setFileList(sliced);
-    setReadError("");
+    setReadError(null);
     const readingLabel = sliced.some(file => file.type?.startsWith("video/") || (file.url && isEvidenceVideo(file.url))) ? "凭证" : "图片";
     onReadStatus(sliced.length ? `${readingLabel}正在读取，请稍后提交` : "");
     const prepare = async () => {
@@ -64,7 +65,7 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
       const message = error instanceof RangeError ? error.message
         : sliced.some(file => file.type?.startsWith("video/")) ? "视频读取失败，请移除或重新选择" : "图片读取失败，请移除或重新选择";
       onReadStatus(message);
-      setReadError(message);
+      setReadError({ message, retryable: !(error instanceof RangeError) });
     });
   };
   return (
@@ -72,6 +73,12 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
     <Upload
       id={id}
       listType="picture-card"
+      onPreview={cards ? (file) => { if (file.url) setPreview(file.url); } : undefined}
+      showUploadList={cards ? {
+        showPreviewIcon: file => Boolean(file.url),
+        previewIcon: <span aria-label="预览凭证">预览</span>,
+        removeIcon: <span aria-label="移除凭证">移除</span>,
+      } : undefined}
       accept={evidenceAccept}
       multiple
       itemRender={(node, file, _, actions) => file.url && isEvidenceVideo(file.url)
@@ -91,8 +98,13 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
     {cards
       ? <span className="h5-evidence-hints">{EVIDENCE_HINTS.map(text => <span key={text}>{text}</span>)}</span>
       : <Typography.Text type="secondary">{EVIDENCE_HINTS.join("，")}</Typography.Text>}
+    {cards && preview && <span hidden><Image src={preview} alt="凭证图片"
+      preview={{ visible: true, onVisibleChange: (visible) => { if (!visible) setPreview(""); } }} /></span>}
     {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
-    {readError ? <div role="alert"><Typography.Text type="danger">{readError}</Typography.Text></div> : null}
+    {readError ? <div role="alert" className={cards ? "h5-evidence-error" : undefined}>
+      <Typography.Text type="danger">{readError.message}</Typography.Text>
+      {cards && readError.retryable && <button type="button" className="ui-data-retry" onClick={() => handleChange({ fileList })}>重试读取</button>}
+    </div> : null}
     </>
   );
 }

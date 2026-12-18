@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { PartyMergeDialog } from "../shared/PartyMergeDialog";
 import { Alert, Form, Input } from "antd";
 import { useCallback } from "react";
@@ -18,7 +20,9 @@ export function CounterpartyMergeModal({ source, onCancel, onMerged }: {
   const [form] = Form.useForm();
   const write = useAsyncAction();
   const session = useRequestSession(source.id);
-  const findCounterparties = useCallback((keyword: string) => counterpartiesApi.options(source.type, keyword), [source.type]);
+  const mobile = useH5Viewport();
+  const findCounterparties = useCallback((keyword: string) => mobile
+    ? counterpartiesApi.options(source.type, keyword, false, true) : counterpartiesApi.options(source.type, keyword), [source.type, mobile]);
   const { rows, error, loading, search, retry } = usePartyOptionSearch(findCounterparties);
   const { selectSearch } = usePartySelectSearchInput(search);
 
@@ -39,7 +43,9 @@ export function CounterpartyMergeModal({ source, onCancel, onMerged }: {
     <Form.Item name="target_counterparty_id" label="目标合作方" rules={[{ required: true, message: "请选择目标合作方" }]}>
       <Select showSearch filterOption={false} loading={loading} {...selectSearch}
         placeholder="搜索编号或名称"
-        options={rows.filter(row => row.id !== source.id).map(row => ({ value: row.id, label: `${row.counterparty_no} ${row.display_name}` }))} />
+        optionRender={mobile ? ({ data }) => <H5PartyOption name={data.row.display_name}
+          number={data.row.counterparty_no} contactHint={data.row.contact_hint} /> : undefined}
+        options={rows.filter(row => row.id !== source.id).map(row => ({ value: row.id, label: `${row.counterparty_no} ${row.display_name}`, row }))} />
     </Form.Item>
     <Form.Item name="reason" label="合并原因" rules={[{ required: true, whitespace: true, message: "请填写合并原因" }]}>
       <Input.TextArea rows={2} maxLength={500} />

@@ -14,7 +14,8 @@
  * 仅 React 18 下需把 ref 类型一并透传。 */
 import { Select as AntdSelect } from "antd";
 import type { SelectProps } from "antd";
-import { forwardRef } from "react";
+import { H5FormCardsContext } from "./modals/BusinessRegistrationForm";
+import { forwardRef, useContext } from "react";
 import "./Select.css";
 
 type SelectRef = React.ElementRef<typeof AntdSelect>;
@@ -22,7 +23,11 @@ export type AppSelectProps = Omit<SelectProps, "popupClassName">;
 
 export const Select = forwardRef<SelectRef, AppSelectProps>((props, ref) => {
   const { classNames, virtual, popupMatchSelectWidth, className, ...restProps } = props;
-  const mergedPopup = ["ui-select-pop", classNames?.popup?.root].filter(Boolean).join(" ");
+  const h5Cards = useContext(H5FormCardsContext);
+  // 搜索框留在触发控件内，搜索结果就近打开，避免遮挡输入和软键盘。
+  const searchable = props.showSearch ?? Boolean(props.mode);
+  const sheet = h5Cards && !searchable && !props.getPopupContainer;
+  const mergedPopup = ["ui-select-pop", sheet && "h5-select-sheet", classNames?.popup?.root].filter(Boolean).join(" ");
   return (
     <AntdSelect
       {...restProps}

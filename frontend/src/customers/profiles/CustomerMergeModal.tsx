@@ -1,8 +1,9 @@
+import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { PartyMergeDialog } from "../shared/PartyMergeDialog";
 import { QuestionCircleOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { customersApi } from "../../shared/api/customers.api";
 import type { Customer } from "../../shared/api/types/customers";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -11,8 +12,6 @@ import { usePartySelectSearchInput } from "../../shared/forms/party-input/usePar
 import { usePartyOptionSearch } from "../../shared/forms/party-input/usePartyOptionSearch";
 import { Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
-
-const findMergeCustomers = (keyword: string) => customersApi.options(keyword);
 
 export function CustomerMergeModal({
   mergeTarget,
@@ -26,6 +25,8 @@ export function CustomerMergeModal({
   onMerged: () => Promise<void>;
 }) {
   const mobile = useH5Viewport();
+  const findMergeCustomers = useCallback((keyword: string) => mobile
+    ? customersApi.options(keyword, false, true) : customersApi.options(keyword), [mobile]);
   const [mergeForm] = Form.useForm();
   const session = useRequestSession(mergeTarget?.id ?? null);
   const { rows, error, loading, search, retry } = usePartyOptionSearch(findMergeCustomers, Boolean(mergeTarget), "客户选项数据不完整，请重新加载");
@@ -72,9 +73,11 @@ export function CustomerMergeModal({
         placeholder="输入客户编号、姓名或联系方式搜索"
         filterOption={false}
         {...selectSearch}
+        optionRender={mobile ? ({ data }) => <H5PartyOption name={data.row.display_name}
+          number={data.row.customer_no} contactHint={data.row.contact_hint} /> : undefined}
         options={rows
           .filter((row) => row.id !== mergeTarget?.id)
-          .map((row) => ({ value: row.id, label: `${row.customer_no} ${row.display_name}` }))}
+          .map((row) => ({ value: row.id, label: `${row.customer_no} ${row.display_name}`, row }))}
       />
     </Form.Item>
     <Form.Item name="reason" label="合并原因" rules={[{ required: true }]}>

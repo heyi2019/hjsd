@@ -1,0 +1,22 @@
+/* 由触发控件接管焦点和选择，弹层沿用组件原有的关闭与键盘逻辑。 */
+:root[data-h5-period] :is(.h5-select-sheet, .h5-date-picker-popup):not(.ant-select-dropdown-hidden, .ant-picker-dropdown-hidden) {
+  position: fixed;
+  inset: auto var(--space-2) max(env(safe-area-inset-bottom), var(--space-2),
+    calc(100dvh - var(--h5-modal-height, 100dvh) - var(--h5-modal-top, 0px))) !important;
+  width: min(calc(100% - var(--space-4)), 30rem);
+  max-width: none;
+  min-width: 0 !important;
+  margin-inline: auto;
+}
+:root[data-h5-period] .h5-date-picker-popup {
+  width: fit-content;
+  max-width: calc(100% - var(--space-4));
+  & .ant-picker-panel-container {
+    max-height: min(70dvh, var(--h5-modal-height, 100dvh), 30rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  & .ant-picker-range-arrow { display: none; }
+  & .ant-picker-panel { max-width: calc(100vw - var(--space-4)); }
+  & :is(.ant-picker-date-panel, .ant-picker-content) { max-width: 100%; }
+}

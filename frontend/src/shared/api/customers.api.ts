@@ -7,8 +7,8 @@ import type { Counterparty, Customer, CustomerDetail, CustomerSummary, Duplicate
 type CreatedDateFilter = { created_from?: string; created_to?: string };
 type CustomerFilterParams = CreatedDateFilter & { keyword?: string; status?: string; created_by?: string[]; mine_orders?: boolean; trade_date_from?: string; trade_date_to?: string };
 type CustomerListParams = CustomerFilterParams & { limit?: number; offset?: number; sort_desc?: boolean };
-export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name">;
-export type CounterpartyOption = Pick<Counterparty, "id" | "counterparty_no" | "display_name">;
+export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name"> & { contact_hint?: string | null };
+export type CounterpartyOption = Pick<Counterparty, "id" | "counterparty_no" | "display_name"> & { contact_hint?: string | null };
 
 const customerPage = (params?: CustomerListParams) =>
   api.get<PageResponse<Customer>>("/customers", {
@@ -18,8 +18,8 @@ const customerPage = (params?: CustomerListParams) =>
 
 export const customersApi = {
   get: (id: number) => api.get<Customer>(`/customers/${id}`, { refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  options: (keyword = "", exact = false) => {
-    const config: CacheAwareRequestConfig = { params: { keyword, ...(exact ? { exact: true } : {}) }, ...(exact ? { refreshCache: true } : {}) };
+  options: (keyword = "", exact = false, includeContactHint = false) => {
+    const config: CacheAwareRequestConfig = { params: { keyword, ...(exact ? { exact: true } : {}), ...(includeContactHint ? { include_contact_hint: true } : {}) }, ...(exact ? { refreshCache: true } : {}) };
     return api.get<CustomerOption[]>("/customers/options", config).then((r) => r.data);
   },
   optionsByIds: (ids: number[]) => api.get<CustomerOption[]>("/customers/options/by-ids", { params: { ids }, paramsSerializer: { indexes: null }, refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
@@ -50,8 +50,8 @@ export const customersApi = {
 };
 
 export const counterpartiesApi = {
-  options: (type?: string, keyword = "", exact = false) => {
-    const config: CacheAwareRequestConfig = { params: { type, keyword, ...(exact ? { exact: true } : {}) }, ...(exact ? { bypassCache: true } : {}) };
+  options: (type?: string, keyword = "", exact = false, includeContactHint = false) => {
+    const config: CacheAwareRequestConfig = { params: { type, keyword, ...(exact ? { exact: true } : {}), ...(includeContactHint ? { include_contact_hint: true } : {}) }, ...(exact ? { bypassCache: true } : {}) };
     return api.get<CounterpartyOption[]>("/counterparties/options", config).then((r) => r.data);
   },
   page: (params?: CreatedDateFilter & { type?: string; status?: string; created_by?: string[]; keyword?: string; limit?: number; offset?: number; sort_desc?: boolean }) =>

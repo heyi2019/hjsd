@@ -62,11 +62,16 @@ def list_counterparties(
     return list(session.scalars(stmt.order_by(Counterparty.created_at.desc() if sort_desc else Counterparty.created_at.asc(), Counterparty.id.desc() if sort_desc else Counterparty.id.asc())).all())
 
 
-def list_counterparty_options(session: Session, *, type: str | None = None, keyword: str = "", exact: bool = False):
+def list_counterparty_options(
+    session: Session, *, type: str | None = None, keyword: str = "", exact: bool = False,
+    include_contact_hint: bool = False,
+):
     name = keyword.strip()
     stmt = select(Counterparty.id, Counterparty.counterparty_no, Counterparty.display_name).where(
         Counterparty.status == CounterpartyStatus.ACTIVE.value,
     )
+    if include_contact_hint:
+        stmt = stmt.add_columns(Counterparty.phone, Counterparty.wechat, Counterparty.qq)
     types = session.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE"))
     if types is not None:
         enabled = [item["value"] for item in types.options or [] if isinstance(item, dict) and not item.get("disabled") and "value" in item]

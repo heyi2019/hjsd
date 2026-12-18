@@ -35,8 +35,8 @@ from app.settings.auth.session import require_permissions
 from app.domain.enums import AuditAction
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
-from app.customers.profiles.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
-from app.customers._common import to_customer_out
+from app.customers.profiles.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerPickerOptionOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
+from app.customers._common import party_contact_hint, to_customer_out
 from app.shared.user_identity import actor_display_names
 from app.shared.scope import owner_scope_filter
 from app.customers._filters import customer_filters
@@ -124,17 +124,23 @@ def customer_summary(
     ))
 
 
-@router.get("/customers/options", response_model=list[CustomerOptionOut])
+@router.get("/customers/options", response_model=list[CustomerPickerOptionOut], response_model_exclude_unset=True)
 def customer_options(
     keyword: str = Query(default="", max_length=128),
     exact: bool = Query(default=False),
+    include_contact_hint: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> list[CustomerOptionOut]:
+) -> list[CustomerPickerOptionOut]:
     _limit_customer_access(user, "options", 120)
     name = keyword.strip()
     items = parties_list_customers(db, keyword=None if exact else name or None, exact_name=name if exact else None, status="ACTIVE", user=user, limit=20, sort_desc=True)
-    return [CustomerOptionOut.model_validate(item) for item in items]
+    return [
+        CustomerPickerOptionOut.model_validate(item).model_copy(
+            update={"contact_hint": party_contact_hint(item.phone, item.wechat, item.qq)}
+        ) if include_contact_hint else CustomerPickerOptionOut.model_validate(item)
+        for item in items
+    ]
 
 
 @router.get("/customers/options/by-ids", response_model=list[CustomerOptionOut])

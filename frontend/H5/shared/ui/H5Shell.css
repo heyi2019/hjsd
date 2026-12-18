@@ -8,6 +8,8 @@
 @import "./H5ChoiceControls.css";
 @import "./H5CopyableValue.css";
 @import "./H5Select.css";
+@import "./H5PickerPopup.css";
+@import "./H5Feedback.css";
 @import "./H5Toolbar.css";
 
 /* 仅 H5 启用。时段由 useDayPeriod 和问候语一起更新，门户浮层也能继承。 */

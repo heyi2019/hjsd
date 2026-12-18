@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { appMessage } from "./appFeedback";
 /** 破坏性/不可逆操作的统一按钮：二次确认 + loading + 防重 + 权限门控。
  *
@@ -30,6 +31,7 @@ export function ConfirmButton(
   } & Omit<ButtonProps, "onClick" | "loading">,
 ) {
   const { permission, title, description, okText, cancelText, popupClassName, danger, onConfirm, children, ...rest } = props;
+  const mobile = useH5Viewport();
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   // 受控开关：确认完成后显式关闭。交给 Popconfirm 自行关闭时，
@@ -53,7 +55,7 @@ export function ConfirmButton(
   };
   const trigger = (
     <Popconfirm
-      classNames={{ root: popupClassName }}
+      classNames={{ root: mobile ? ["h5-pop-confirm", popupClassName].filter(Boolean).join(" ") : popupClassName }}
       open={open}
       onOpenChange={(next) => {
         if (!pending) setOpen(next);
@@ -62,7 +64,8 @@ export function ConfirmButton(
       description={description}
       okText={okText ?? "确认"}
       cancelText={cancelText ?? "取消"}
-      okButtonProps={{ danger }}
+      okButtonProps={mobile ? { danger, loading: pending } : { danger }}
+      cancelButtonProps={mobile ? { disabled: pending } : undefined}
       // 进行中禁止再次唤出确认，避免叠加提交。
       disabled={Boolean(rest.disabled) || pending}
       onConfirm={() => void handleConfirm()}

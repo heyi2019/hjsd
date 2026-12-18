@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { App, ConfigProvider } from "antd";
 import { AppFeedbackBridge } from "./shared/ui/appFeedback";
 import zhCN from "antd/locale/zh_CN";
@@ -43,6 +44,7 @@ function ThemedApp() {
   const { mode, resolvedMode } = useTheme();
   useH5ModalSwipe();
   useH5ModalViewport();
+  const mobile = useH5Viewport();
   return (
     <ConfigProvider
       locale={zhCN}
@@ -53,7 +55,7 @@ function ThemedApp() {
       // 收口到全局后，局部冗余一并移除，杜绝同类遗漏。
       button={{ autoInsertSpace: false }}
     >
-      <App>
+      <App message={mobile ? { duration: 3.5, maxCount: 2 } : undefined}>
         <AppFeedbackBridge />
         <ConnectionNotice />
         <SessionProvider>

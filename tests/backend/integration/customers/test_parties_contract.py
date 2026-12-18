@@ -175,6 +175,11 @@ def test_customer_options_only_return_matching_active_customer_identifiers(seede
     response = seeded_client.get("/api/customers/options", params={"keyword": "搜索目标"}, headers=headers)
     assert response.status_code == 200, response.text
     assert response.json() == [{"id": customer.id, "customer_no": customer.customer_no, "display_name": "搜索目标"}]
+    hints = seeded_client.get(
+        "/api/customers/options", params={"keyword": "搜索目标", "include_contact_hint": True}, headers=headers,
+    )
+    assert hints.status_code == 200, hints.text
+    assert hints.json() == [{**response.json()[0], "contact_hint": "手机 ····1234"}]
 
 
 def test_customer_export_requires_export_permission(seeded_client):

@@ -12,6 +12,8 @@ import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { h5PaginationOptions } from "@h5/shared/ui/H5Pagination";
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
+import { H5EmptyState } from "@h5/shared/ui/H5EmptyState";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { h5RecordColumns, isActionColumn } from "@h5/shared/ui/H5TableRecord";
 import { DataState } from "./DataState";
@@ -159,11 +161,13 @@ function DataTableView<T>(props: {
     <strong>当前没有可显示的列</strong>
     <span>请在「设置 → 配置中心 → 字段配置 → 列表字段」勾选需要显示的列，或联系管理员。</span>
   </> : props.emptyText ?? "暂无数据";
+  const mobileList = mobile && controlled && Boolean(props.h5Summary);
   const tableState = (
     <DataState loading={initialLoading} loadingLabel="正在加载数据"
       className={initialLoading ? "ui-table-loading" : noColumns ? "ui-datatable ui-datatable__empty" : "ui-datatable__empty"}
-      loadingContent={mobile ? <Spin /> : <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>}
-      emptyText={<>{!mobile && <InboxOutlined aria-hidden className="ui-table-empty-icon" />}{emptyContent}</>} />
+      loadingContent={mobile ? mobileList ? <H5ListSkeleton rows={3} /> : <Spin /> : <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>}
+      emptyText={mobileList && !props.loadFailed ? <H5EmptyState>{emptyContent}</H5EmptyState>
+        : <>{!mobile && <InboxOutlined aria-hidden className="ui-table-empty-icon" />}{emptyContent}</>} />
   );
   if (!mobile && props.loadFailed && !loading && !displayedRows.length) return null;
   if (noColumns || (initialLoading && !showHeaderWhileLoading)) return tableState;

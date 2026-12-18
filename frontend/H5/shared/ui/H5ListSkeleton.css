@@ -1,4 +1,5 @@
 /* 移动端列表骨架屏卡片 */
+.h5-list-skeleton { width: 100%; }
 .h5-list-skeleton__card {
   padding: var(--space-3, 12px);
   border-radius: var(--radius-md, 8px);

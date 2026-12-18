@@ -1,0 +1,37 @@
+:root[data-h5-period] {
+  & .h5-modal-confirm .ant-modal-content {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+    max-height: calc(100dvh - var(--space-6));
+    overflow-y: auto;
+  }
+  & .h5-modal-confirm .ant-modal-header { background: var(--color-antd-bg-container) !important; }
+  & .h5-confirm-danger .confirm-dialog__warning { color: var(--color-error); }
+  & .h5-modal-confirm .ant-modal-footer {
+    display: flex;
+    gap: var(--space-2);
+    & .ant-btn {
+      flex: 1;
+      min-width: 0;
+      min-height: var(--ui-control-height);
+      height: auto;
+      margin: 0;
+      white-space: normal;
+    }
+  }
+  & .h5-pop-confirm {
+    max-width: calc(100vw - var(--space-4));
+    & .ant-popconfirm-message-text { overflow-wrap: anywhere; }
+    & .ant-popconfirm-buttons .ant-btn { min-height: var(--ui-control-height); }
+  }
+  & .ant-message {
+    top: calc(max(env(safe-area-inset-top), var(--space-2)) + var(--h5-modal-top, 0px)) !important;
+    & .ant-message-notice-content {
+      max-width: min(32rem, calc(100vw - var(--space-4)));
+      text-align: start;
+      border-radius: var(--radius-md);
+      font: var(--font-body-s);
+      overflow-wrap: anywhere;
+    }
+  }
+}

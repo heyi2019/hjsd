@@ -18,7 +18,7 @@ import { appMessage } from "../appFeedback";
  * 注意：本组件由父级用 open 受控，成功/失败后均由父级决定是否关闭；组件自身不在成功时自动关闭。
  */
 import { Modal } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { normalizeError } from "../../api/client";
 
@@ -35,19 +35,22 @@ export function ConfirmDialog(props: {
 }) {
   const { open, title, description, okText, cancelText, danger, onConfirm, onCancel, className } = props;
   const mobile = useH5Viewport();
+  const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
   // 关闭时复位 pending，避免下次打开残留 loading。
   useEffect(() => {
     if (!open) setPending(false);
   }, [open]);
   const handleConfirm = async () => {
-    if (pending) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     try {
       await onConfirm();
     } catch (err) {
       appMessage.error(normalizeError(err).message);
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   };
@@ -67,8 +70,9 @@ export function ConfirmDialog(props: {
       okButtonProps={{ danger, loading: pending }}
       cancelButtonProps={{ disabled: pending }}
       maskClosable={false}
-      keyboard
-      className={["heijin-fast-confirm", className].filter(Boolean).join(" ")}
+      keyboard={!mobile || !pending}
+      closable={mobile ? !pending : undefined}
+      className={["heijin-fast-confirm", mobile && danger && "h5-confirm-danger", className].filter(Boolean).join(" ")}
     >
       {description}
     </Modal>

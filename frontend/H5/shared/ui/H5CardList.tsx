@@ -2,6 +2,7 @@ import { RightOutlined } from "@ant-design/icons";
 import { H5Pagination } from "./H5Pagination";
 import { useId, type ReactNode } from "react";
 import { MoneyText } from "@/shared/ui/MoneyText";
+import { H5EmptyState } from "./H5EmptyState";
 import { H5ListSkeleton } from "./H5ListSkeleton";
 import { DataState } from "@/shared/ui/DataState";
 import { H5PullToRefresh } from "./H5PullToRefresh";
@@ -29,10 +30,11 @@ export function H5CardList<T>({ rows, loading, page, pageSize, total, onPageChan
   return <>
     <H5PullToRefresh onRefresh={onReload} disabled={loading}>
       <section className={className ? `h5-card-list ${className}` : "h5-card-list"} aria-label={label} aria-busy={loading}>
-        {!errorText && rows.map(children)}
-        <DataState className={loading ? undefined : "h5-card-list__notice"} loading={loading}
+        {(!errorText || loading) && rows.map(children)}
+        <DataState className={loading ? undefined : "h5-card-list__notice"} loading={loading && rows.length === 0}
           loadingLabel="正在加载" loadingContent={<H5ListSkeleton rows={Math.min(pageSize, 5)} />}
-          errorText={errorText} onRetry={onReload} emptyText={rows.length ? null : emptyText} />
+          errorText={loading ? null : errorText} onRetry={onReload}
+          emptyText={rows.length || emptyText == null ? null : <H5EmptyState>{emptyText}</H5EmptyState>} />
       </section>
     </H5PullToRefresh>
     {!errorText && total > 0 && <H5Pagination aria-label={label ? label + "分页" : "列表分页"} current={page}

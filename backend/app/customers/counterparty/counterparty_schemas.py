@@ -17,6 +17,10 @@ class CounterpartyOptionOut(BaseModel):
     display_name: str
 
 
+class CounterpartyPickerOptionOut(CounterpartyOptionOut):
+    contact_hint: str | None = None
+
+
 class CounterpartyCreate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 

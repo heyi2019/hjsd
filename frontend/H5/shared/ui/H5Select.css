@@ -78,3 +78,17 @@
     }
   }
 }
+
+:root[data-h5-period] .h5-party-option {
+  display: grid;
+  gap: var(--space-half);
+  padding-block: var(--space-half);
+  & strong { font: var(--font-card-title); overflow-wrap: anywhere; }
+  & .h5-party-option__details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    color: var(--color-text-secondary);
+    font: var(--font-caption-2);
+  }
+}

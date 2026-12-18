@@ -1,6 +1,7 @@
+import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { customerLabel } from "./partyLabels";
 import { Form, Input } from "antd";
-import { useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect } from "react";
 import { customersApi } from "../../api/customers.api";
 import { CfgItem } from "../configurable-field/items";
 import { useFieldConfig } from "../configurable-field/context";
@@ -11,11 +12,11 @@ import { usePartyPicker } from "./usePartyPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FormCardsContext } from "../../ui/modals/BusinessRegistrationForm";
 
-const findCustomers = (keyword: string) => customersApi.options(keyword);
-
 export function CustomerField({ selectedId, selectedLabel, permission, required = false, alwaysActive = false, onInteraction, sourceFieldKey = "__customer_source" }: { selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; required?: boolean; alwaysActive?: boolean; onInteraction?: () => void; sourceFieldKey?: string }) {
   const mobile = useH5Viewport();
   const cards = useContext(H5FormCardsContext);
+  const findCustomers = useCallback((keyword: string) => cards
+    ? customersApi.options(keyword, false, true) : customersApi.options(keyword), [cards]);
   const { form, creating, options, searchText, open, setOpen, selected, picker, search, select, editName, create } =
     usePartyPicker("customer", findCustomers, customerLabel, true);
   const sources = useOptionSetResource("CUSTOMER_SOURCE", creating);
@@ -61,7 +62,9 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
       notFoundContent={options.loading ? "正在搜索…" : options.error
           ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
           : "未找到匹配的客户"}
-      options={options.rows.map((row) => ({ value: row.id, label: customerLabel(row) }))}
+      options={options.rows.map((row) => ({ value: row.id, label: customerLabel(row), row }))}
+      optionRender={cards ? (option) => <H5PartyOption name={option.data.row.display_name}
+        number={option.data.row.customer_no} contactHint={option.data.row.contact_hint} /> : undefined}
       labelRender={({ value, label }) => label ?? (selected?.id === value ? selected.label : (value === selectedId ? selectedLabel : "") || `#${value}`)}
     />
   </CfgItem>}

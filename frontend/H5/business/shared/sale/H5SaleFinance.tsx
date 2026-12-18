@@ -1,21 +1,8 @@
 import { H5PlanCalendarIcon } from "../H5OrderIcons";
-import { Form, type InputProps } from "antd";
-import { useState } from "react";
+import { Form } from "antd";
 import { InstallmentDueDate } from "@/business/shared/forms/InstallmentScheduleFields";
 import type { SaleInstallmentPlan } from "@/shared/api/installments.api";
-import { money } from "@/shared/lib/format";
-import { isMoneyString } from "@/shared/lib/money";
-import { BusinessRegistrationSection, MoneyInput, MoneyText } from "@/shared/ui";
-
-/** 千分位仅用于展示，编辑、校验和提交始终使用原始金额。 */
-export function H5SaleMoneyInput({ value, onFocus, onBlur, ...props }: InputProps) {
-  const [editing, setEditing] = useState(false);
-  return <MoneyInput {...props}
-    value={!editing && isMoneyString(value) ? money(value) : value}
-    onFocus={(event) => { setEditing(true); onFocus?.(event); }}
-    onBlur={(event) => { setEditing(false); onBlur?.(event); }}
-  />;
-}
+import { BusinessRegistrationSection, MoneyText } from "@/shared/ui";
 
 export function H5SalePlan({ plan }: { plan: SaleInstallmentPlan | null }) {
   return (

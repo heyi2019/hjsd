@@ -34,3 +34,14 @@
     border-color: var(--tech-cyan);
   }
 }
+
+.h5-actions-menu {
+  & .ant-dropdown-menu-item {
+    gap: var(--space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .ant-dropdown-menu-item-icon { color: var(--brand-soft-ink); }
+  & .ant-dropdown-menu-item-danger .ant-dropdown-menu-item-icon { color: var(--color-error); }
+  & .ant-dropdown-menu-item-disabled .ant-dropdown-menu-item-icon { color: inherit; }
+}

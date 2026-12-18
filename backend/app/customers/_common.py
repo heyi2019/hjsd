@@ -16,6 +16,15 @@ CONTACT_FIELDS: tuple[str, ...] = ("contact_name", "phone", "wechat", "qq", "not
 _UNSET = object()
 
 
+def party_contact_hint(phone: str | None, wechat: str | None, qq: str | None) -> str | None:
+    """选择档案时仅展示一个联系方式的尾号，继续通过原档案权限查看完整资料。"""
+    for label, value in (("手机", phone), ("微信", wechat), ("QQ", qq)):
+        if value and (contact := value.strip()):
+            suffix = contact[-4:] if len(contact) > 4 else ""
+            return f"{label} ····{suffix}"
+    return None
+
+
 def created_range_conditions(column: Any, created_from: date | None, created_to: date | None) -> list[Any]:
     conditions = []
     if created_from is not None:

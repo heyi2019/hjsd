@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from app.customers._common import party_contact_hint
 from app.core.write_revision import check_revision
 from app.shared.idempotency import reserve_idempotency
 from fastapi import APIRouter, Header, Depends, Query
@@ -23,7 +24,7 @@ from app.core.security import (
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
-from app.customers.counterparty.counterparty_schemas import CounterpartyCreate, CounterpartyOptionOut, CounterpartyOut, CounterpartyUpdate
+from app.customers.counterparty.counterparty_schemas import CounterpartyCreate, CounterpartyOut, CounterpartyPickerOptionOut, CounterpartyUpdate
 from app.customers.counterparty.counterparties import (
     create_counterparty as parties_create_counterparty,
     get_counterparty as parties_get_counterparty,
@@ -78,17 +79,24 @@ def list_counterparties_page(
     )
 
 
-@router.get("/counterparties/options", response_model=list[CounterpartyOptionOut])
+@router.get("/counterparties/options", response_model=list[CounterpartyPickerOptionOut], response_model_exclude_unset=True)
 def counterparty_options(
     type: str | None = Query(default=None),
     keyword: str = Query(default="", max_length=128),
     exact: bool = Query(default=False),
+    include_contact_hint: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: CurrentUser = read_counterparties,
-) -> list[CounterpartyOptionOut]:
-    return [CounterpartyOptionOut.model_validate(item) for item in parties_list_counterparty_options(
-        db, type=type, keyword=keyword, exact=exact,
-    )]
+) -> list[CounterpartyPickerOptionOut]:
+    items = parties_list_counterparty_options(
+        db, type=type, keyword=keyword, exact=exact, include_contact_hint=include_contact_hint,
+    )
+    return [
+        CounterpartyPickerOptionOut.model_validate(item).model_copy(
+            update={"contact_hint": party_contact_hint(item.phone, item.wechat, item.qq)}
+        ) if include_contact_hint else CounterpartyPickerOptionOut.model_validate(item)
+        for item in items
+    ]
 
 
 @router.get("/counterparties/{counterparty_id}", response_model=CounterpartyOut)

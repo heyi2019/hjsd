@@ -12,7 +12,9 @@
 
 ## 启动执行器
 
-ERP 后端运行后，双击项目 `desktop/微博铺货.command`，或在项目根目录执行 `npm run weibo:runner`。执行器用 Playwright 持久化配置（默认 `http://127.0.0.1:8123` 的 ERP，可用 `--erp` 指定其他地址），登录态保存在 `runtime/weibo-publisher/browser`，该目录应纳入本机备份。可用 `--dev-user`（开发）或 `--token`（生产）指定 ERP 身份。
+执行器由 ERP 后端自动托管：启动后端时 `main.py` 的 lifespan 拉起 Node 执行器守护线程，崩溃自动重启，后端退出时一并停止。**无需手动启动**。铺货页「执行器与任务」面板显示在线状态与最近任务结果，可据此判断是否需要登录第三方平台。
+
+如需单独运行（调试）：`npm run weibo:runner`（可用 `--erp`/`--dev-user`/`--token`/`--port` 指定参数）。注意同一浏览器 profile 只能被一个实例占用，后端托管已运行时不要手动再开一个。执行器用 Playwright 持久化配置，默认连本地 ERP `http://127.0.0.1:8123`，登录态保存在 `runtime/weibo-publisher/browser`，该目录应纳入本机备份。
 
 首次使用在专用浏览器登录氪金联盟与微博。「王者荣耀交易」页面提示关注超话后才能发帖，执行器不会自动关注。登录前核对微博账号，任务运行时不要切换账号。执行器不读取密码或导出登录凭证。
 

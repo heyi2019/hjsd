@@ -60,6 +60,12 @@ def put_state(payload: schemas.StateIn, db: DB,
 command_router = APIRouter(prefix="/workbench/weibo/commands", tags=["微博铺货执行命令"])
 
 
+@command_router.get("/worker", response_model_exclude_none=True)
+def worker_state(user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    from app.workbench.weibo_publisher.worker import worker_status
+    return worker_status()
+
+
 @command_router.post("/claim", response_model_exclude_none=True)
 def claim(payload: schemas.CommandClaim, db: DB,
           user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.ClaimOut:

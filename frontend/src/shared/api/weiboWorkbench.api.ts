@@ -67,6 +67,18 @@ export interface WeiboCommand {
   attempt: number;
 }
 
+export const commandStatusText: Record<string, string> = {
+  QUEUED: "等待执行器领取", RUNNING: "执行中", SUCCEEDED: "已完成",
+  FAILED: "执行失败", CANCELLED: "已取消",
+};
+
+export const commandActionText: Record<string, string> = {
+  collect: "采集号库", syncPrice: "同步价格", downloadOriginals: "下载原图",
+  collage: "拼图", generateCopy: "生成文案", publish: "发布", preview: "预填",
+  bookSchedule: "预约发布", cancelSchedule: "取消预约", lookup: "查帖",
+  resolve: "核对处置", editPost: "编辑原帖",
+};
+
 function checkState(data: WeiboState): WeiboState {
   if (!data || typeof data.revision !== "string" || !Array.isArray(data.jobs) || !data.settings)
     throw new Error("工作台状态不完整，请刷新重试。");
@@ -89,6 +101,9 @@ export const weiboWorkbenchApi = {
   },
   async cancel(id: number, signal?: AbortSignal): Promise<WeiboCommand> {
     return (await api.post<WeiboCommand>(`${COMMANDS}/${id}/cancel`, {}, { signal })).data;
+  },
+  async worker(signal?: AbortSignal): Promise<{ status: string; pid: number | null; runner: string }> {
+    return (await api.get<{ status: string; pid: number | null; runner: string }>(`${COMMANDS}/worker`, { signal })).data;
   },
 };
 

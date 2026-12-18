@@ -9,6 +9,7 @@ import { weiboWorkbenchApi, type WeiboState, type WeiboAction } from "@/shared/a
 import { SharedProducts } from "./SharedProducts";
 import { CollectionSettings, collectionPlan } from "./CollectionSettings";
 import { PublisherActivity } from "./PublisherActivity";
+import { CommandStatus } from "./CommandStatus";
 import "./WeiboPublisherPage.css";
 
 const sections = [
@@ -37,6 +38,7 @@ function Publisher() {
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
   const [notice, setNotice] = useState("");
+  const [commandKey, setCommandKey] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -73,6 +75,7 @@ function Publisher() {
     try {
       const command = await weiboWorkbenchApi.submit(action, payload);
       setNotice(`已下发任务（编号 ${command.id}），本机执行器将自动领取执行。`);
+      setCommandKey(n => n + 1);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "下发失败");
     } finally { setActing(false); }
@@ -83,7 +86,7 @@ function Publisher() {
   return <section className="ui-stack weibo-publisher" aria-label="微博铺货">
     <div className="weibo-publisher__bar">
       <ToolPageHeader title="微博铺货" parent="/workbench" parentLabel="工作台" />
-      <Typography.Text type="secondary">授权账号共享商品，变价已读按账号记录。采集与发布由本机执行器完成。</Typography.Text>
+      <Typography.Text type="secondary">授权账号共享商品，变价已读按账号记录。采集与发布由后端托管的本机执行器自动完成。</Typography.Text>
       {can("artwork.use") && <Link to="/workbench/artwork/describe/samples" target="_blank" rel="noopener noreferrer">打开 AI 描述学习库 ↗</Link>}
     </div>
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="weibo.use" onClick={() => void load()}>重试</PermissionButton>} />}
@@ -94,6 +97,7 @@ function Publisher() {
       <PermissionButton permission="weibo.use" onClick={() => setSettingsOpen(true)}>氪金联盟采集设置</PermissionButton>
       <PermissionButton permission="weibo.use" loading={acting} onClick={() => void submit("syncPrice", { pages: 1 })}>同步价格和状态</PermissionButton>
     </Space>}
+    {section === "capture" && <CommandStatus refreshKey={commandKey} />}
     {section === "products" && <SharedProducts />}
     {["queue", "records", "settings"].includes(section) && state && <PublisherActivity
       section={section as "queue" | "records" | "settings"}

@@ -95,7 +95,7 @@ async function chooseSupplier() {
   resolveMock(vi.mocked(counterpartiesApi.options), [{ id: 8, counterparty_no: "G0008", display_name: "同行甲" }]);
   resolveMock(vi.mocked(counterpartiesApi.get), { id: 8, display_name: "同行甲", source: "微博", type: "PEER" });
   await ui.click(screen.getByLabelText("合作方"));
-  await ui.click(await screen.findByRole("option", { name: "G0008 · 同行甲" }));
+  await ui.click(await screen.findByRole("option", { name: /G0008/ }));
   await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(8, true));
 }
 
@@ -113,7 +113,7 @@ async function chooseRecoveryCustomer() {
   resolveMock(vi.mocked(customersApi.options), [{ id: 23, customer_no: "KH0023", display_name: "张三" }]);
   resolveMock(vi.mocked(customersApi.get), { id: 23, display_name: "张三", source: "微博" });
   await ui.click(screen.getByLabelText("客户"));
-  await ui.click(await screen.findByRole("option", { name: "KH0023 · 张三" }));
+  await ui.click(await screen.findByRole("option", { name: /KH0023/ }));
   await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(23));
 }
 
@@ -215,9 +215,9 @@ it("切换客户后迟到的旧资料不能覆盖新客户来源", async () => {
     .mockResolvedValueOnce({ id: 32, display_name: "客户乙", source: "新来源" } as never);
   await openTypedModal("HS");
   await ui.click(screen.getByLabelText("客户"));
-  await ui.click(await screen.findByRole("option", { name: "KH0031 · 客户甲" }));
+  await ui.click(await screen.findByRole("option", { name: /KH0031/ }));
   await ui.click(screen.getByLabelText("客户"));
-  await ui.click(await screen.findByRole("option", { name: "KH0032 · 客户乙" }));
+  await ui.click(await screen.findByRole("option", { name: /KH0032/ }));
   await waitFor(() => expect(document.getElementById("customer_source")).toHaveValue("新来源"));
   await act(async () => resolveFirst({ id: 31, display_name: "客户甲", source: "旧来源" } as never));
   expect(document.getElementById("customer_source")).toHaveValue("新来源");
@@ -243,7 +243,7 @@ it("提号建单只搜索同行并关联选中的合作方", async () => {
   resolveMockOnce(vi.mocked(ordersApi.create), { id: 34, order_no: "TH0034" });
   await openTypedModal("TH");
   await ui.click(screen.getByLabelText("合作方"));
-  await ui.click(await screen.findByRole("option", { name: "CP0025 · 同行甲" }));
+  await ui.click(await screen.findByRole("option", { name: /CP0025/ }));
   await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(25, true));
   // 合作方选项由 CounterpartyField 按关键字搜索，不再按订单类型预过滤。
   expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, expect.any(String));

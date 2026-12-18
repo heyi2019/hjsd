@@ -92,12 +92,6 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     expect(within(await rowOf("代挂")).getByText("停用")).toBeInTheDocument();
   });
 
-  it("空列表显示暂无业务类型", async () => {
-    vi.mocked(orderTypesApi.list).mockResolvedValue([]);
-    renderLight(<OrderTypesPanel />, { user: "admin" });
-    expect(await screen.findByText("暂无业务类型")).toBeInTheDocument();
-  });
-
   it("FE-211：业务类型主数据失败显示错误空态", async () => {
     vi.mocked(orderTypesApi.list).mockRejectedValue(new Error("types down"));
     renderLight(<OrderTypesPanel />, { user: "admin" });

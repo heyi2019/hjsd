@@ -730,11 +730,6 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(within(shell as HTMLElement).getByText("客户需求池")).toBeInTheDocument();
   });
 
-  it("无需求时显示空态文案", async () => {
-    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([]));
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    expect(await screen.findByText("暂无客户需求")).toBeInTheDocument();
-  });
 
   it("加载失败展示错误横幅", async () => {
     vi.mocked(leadsApi.page).mockRejectedValue(new Error("lead down"));

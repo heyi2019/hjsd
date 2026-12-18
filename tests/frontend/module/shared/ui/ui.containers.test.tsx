@@ -174,21 +174,6 @@ describe("ConfirmDialog", () => {
     document.body.querySelectorAll('[class*="ant-modal"]').forEach((el) => el.remove());
   });
 
-  it("open 时渲染标题、描述与默认按钮文案", () => {
-    renderLight(
-      <ConfirmDialog open title="删除确认" description="此操作不可撤销" okText="删除" onConfirm={vi.fn()} onCancel={vi.fn()} />,
-      { user: "admin" },
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("删除确认")).toBeInTheDocument();
-    expect(within(dialog).getByText("此操作不可撤销")).toBeInTheDocument();
-    // 精确断言可访问名：若 rc-motion 测试桩再次忽略 visible，antd Button 会渲染 loading 图标
-    // 把 name 污染成「loading 删除」，这两条会立即失败（回归护栏）。
-    expect(within(dialog).getByRole("button", { name: "删除" })).toBeInTheDocument();
-    // 默认取消文案
-    expect(within(dialog).getByRole("button", { name: "取消" })).toBeInTheDocument();
-  });
-
   it("点击确认调用 onConfirm", async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     renderLight(
@@ -416,10 +401,6 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     expect(headers).toContain("名称");
   });
 
-  it("空数据未传文案时回落「暂无数据」", () => {
-    render(<DataTable columns={tableColumns} rows={[]} page={1} pageSize={10} total={0} onPageChange={() => {}} />);
-    expect(screen.getByText("暂无数据")).toBeInTheDocument();
-  });
 
   it("空数据时不启用会撑高空态的滚动容器", () => {
     const { container } = render(

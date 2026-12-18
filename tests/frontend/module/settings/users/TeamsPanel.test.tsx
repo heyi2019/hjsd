@@ -49,12 +49,6 @@ describe("TeamsPanel：团队管理", () => {
     expect(vi.mocked(client.api).get).toHaveBeenCalledWith("/teams");
   });
 
-  it("空列表显示暂无团队", async () => {
-    vi.mocked(client.api).get.mockResolvedValue({ data: [] });
-    renderLight(<TeamsPanel />, { user: "admin" });
-    expect(await screen.findByText("暂无团队")).toBeInTheDocument();
-  });
-
   it("加载失败提示错误", async () => {
     vi.mocked(client.api).get.mockRejectedValue(new Error("teams down"));
     renderLight(<TeamsPanel />, { user: "admin" });

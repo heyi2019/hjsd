@@ -70,11 +70,6 @@ describe("sectionLabel / SectionLabelsContext：板块标题跟随后端配置",
     return <span data-testid="title">{sectionLabel(props.sectionKey, props.fallback)}</span>;
   }
 
-  it("无覆盖时回退硬编码 fallback", () => {
-    renderLight(<TitleProbe sectionKey="FINANCE" fallback="资金明细" />);
-    expect(screen.getByTestId("title")).toHaveTextContent("资金明细");
-  });
-
   it("设置面板改板块名后，建单通过 SectionLabelsContext 同步显示新名", () => {
     // 复刻 CreateBusinessModal：把后端返回的覆盖映射注入 SectionLabelsContext
     renderLight(

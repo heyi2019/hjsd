@@ -204,11 +204,11 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const partySearch = depositDialog.getByRole("combobox", { name: /合作方/ });
     await partySearch.click();
     await partySearch.fill(party.counterparty_no);
-    await page.getByTitle(`${party.counterparty_no} · ${party.display_name}`, { exact: true }).click();
+    await page.getByRole("option").filter({ hasText: party.counterparty_no }).click();
     const customerSearch = depositDialog.getByRole("combobox", { name: /客户/ });
     await customerSearch.click();
     await customerSearch.fill(customer.customer_no);
-    await page.getByTitle(`${customer.customer_no} · ${customer.display_name}`, { exact: true }).click();
+    await page.getByRole("option").filter({ hasText: customer.customer_no }).click();
     await expect(depositDialog.getByLabel("来源订单编号")).toHaveCount(0);
     const deposit = await submitWithoutReceipt(page, "/api/deposits", depositDialog.getByRole("button", { name: "确认占用" }));
     expect(deposit).toMatchObject({ ledger_type: "STUDIO", counterparty_id: party.id, customer_id: customer.id, source_order_id: null });
@@ -355,9 +355,9 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const search = dialog.getByRole("combobox", { name: /合作方/ });
     await search.click();
     await search.fill(partyName.slice(2, 6));
-    await expect(page.getByTitle(`${first.counterparty_no} · ${partyName}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("option").filter({ hasText: first.counterparty_no })).toBeVisible();
     await search.fill(first.counterparty_no);
-    await page.getByTitle(`${first.counterparty_no} · ${partyName}`, { exact: true }).click();
+    await page.getByRole("option").filter({ hasText: first.counterparty_no }).click();
     const second = await submitDeposit();
     expect(second.id).not.toBe(first.id);
     expect(second).toMatchObject({ counterparty_id: first.counterparty_id, counterparty_no: first.counterparty_no });

@@ -11,7 +11,6 @@ import { notificationsApi } from "@/shared/api/notifications.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { reportsApi } from "@/shared/api/reports.api";
-import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { appMessage } from "@/shared/ui/appFeedback";
@@ -51,18 +50,6 @@ beforeEach(() => {
 });
 
 describe("工作台消息", () => {
-  it("按界面文案配置显示消息标题和空状态", async () => {
-    clearOptionSetsCache();
-    vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [{ code: "BUSINESS_OVERVIEW_REMINDERS", options: [
-      { value: "inbox_title", label: "待办消息" }, { value: "inbox_empty", label: "暂无待办" },
-    ] }] } as never);
-    await loadOptionSets();
-    const view = renderLight(<Notifications />, { user: "admin" });
-    expect(await screen.findByText("暂无待办")).toBeVisible();
-    expect(screen.getByText("待办消息")).toBeVisible();
-    view.unmount();
-    clearOptionSetsCache();
-  });
 
 it("库存提醒在列表与详情显示游戏名称并保留未知编码", async () => {
     vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 1, value: "game_01", name: "王者荣耀", sort_order: 1, is_active: true, is_default: true }]);

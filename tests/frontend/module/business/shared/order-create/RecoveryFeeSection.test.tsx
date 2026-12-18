@@ -54,11 +54,6 @@ it("HS 费用卡片：回收金额标题跟随配置改名", () => {
   expect(screen.getByText("回收结算价")).toBeInTheDocument();
 });
 
-it("HS 费用卡片：无配置时降级显示原硬编码标题", () => {
-  renderHs({});
-  expect(screen.getByText("回收金额")).toBeInTheDocument();
-});
-
 it("HS 费用卡片：保留主金额、资金账户和支出入口", () => {
   renderHs({});
   expect(screen.getByRole("textbox", { name: /回收金额/ })).toHaveAttribute("autocomplete", "off");

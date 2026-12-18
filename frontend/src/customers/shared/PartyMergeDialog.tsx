@@ -25,18 +25,19 @@ type Props = {
 export function PartyMergeDialog({ title, scope, permission, open, form, formClassName, write, candidates, onCancel, onFinish, children }: Props) {
   const mobile = useH5Viewport();
   const formId = useId();
-  const actions = <CompactActions cancelDisabled={write.pending}>
-    <PermissionButton permission={permission} type="primary" danger htmlType="submit" form={formId} loading={write.pending}>
+  const actions = <CompactActions divider={!mobile} cancelDisabled={write.pending}>
+    <PermissionButton permission={permission} type="primary" danger className={mobile ? "h5-form-submit" : undefined}
+      htmlType="submit" form={formId} loading={write.pending}>
       确认合并
     </PermissionButton>
   </CompactActions>;
   return <BusinessRegistrationModal
-    h5Card open={open} title={title} wrapClassName="customer-form-modal customer-merge-modal"
+    h5FormCards h5Sheet="adaptive" open={open} title={title} wrapClassName="customer-form-modal customer-merge-modal"
     desktopPresentation={{ icon: <MergeOutlined aria-hidden /> }}
     fieldCount={mobile ? undefined : 2}
     closable={!write.pending} maskClosable={!write.pending}
     onCancel={() => { if (!write.isPending()) onCancel(); }}
-    footer={actions} h5FooterAction={actions}
+    footer={mobile ? null : actions}
     formProps={{ id: formId, form, scope, disabled: write.pending, colon: false, className: formClassName, onFinish }}
     renderContent={content => <>
       <InlineError error={write.error} />
@@ -44,6 +45,10 @@ export function PartyMergeDialog({ title, scope, permission, open, form, formCla
       {content}
     </>}
   >
-    <BusinessRegistrationSection title="合并信息">{children}</BusinessRegistrationSection>
+    <BusinessRegistrationSection title="合并信息" h5Icon={<MergeOutlined />}>
+      {children}
+      {/* 收起时同步隐藏确认按钮，避免在看不到合并提示时提交。 */}
+      {mobile && actions}
+    </BusinessRegistrationSection>
   </BusinessRegistrationModal>;
 }

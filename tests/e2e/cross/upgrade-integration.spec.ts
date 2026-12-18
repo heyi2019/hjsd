@@ -528,8 +528,10 @@ test.describe("手机订单台账", () => {
     await actions.tap();
     await menu.getByRole("menuitem", { name: "资金收支", exact: true }).tap();
     const cashflow = page.getByRole("dialog", { name: /资金收支/ });
-    const manualSummary = cashflow.locator(".ui-amount-count-summary__separate");
-    await expect(manualSummary.locator("strong")).toHaveText(["0 笔", "0 笔"]);
+    const manualSummary = cashflow.locator(".ui-amount-count-summary__cards");
+    for (const direction of ["expense", "income"]) {
+      await expect(manualSummary.locator(`[data-direction="${direction}"] .ui-amount-count-summary__count`)).toHaveText(/^0\D*$/);
+    }
     const saveCashflow = cashflow.getByRole("button", { name: /^保\s*存$/ });
     await expect(saveCashflow).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => {
@@ -767,7 +769,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await saleModal.getByRole("heading", { name: "委托方信息" }).click();
     await expect(page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")).toHaveCount(0);
 
-    const commission = saleModal.getByPlaceholder("请输入利润（代挂佣金）");
+    const commission = saleModal.locator("input[id$=_amount]:not([id$=_sale_amount])");
     await saleModal.getByLabel("售出金额（仅记录）").fill("1000");
     await commission.fill("-1");
 
@@ -940,7 +942,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     const resale = page.getByRole("dialog", { name: "售出代挂账号" });
     await selectParty(page, request, resale, "customer", buyerName);
     await resale.getByLabel("售出金额（仅记录）").fill("1500");
-    await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
+    await resale.locator("input[id$=_amount]:not([id$=_sale_amount])").fill("300");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await resale.getByRole("button", { name: "确认售出" }).click();
     expect((await resold).status()).toBe(201);
@@ -1189,13 +1191,19 @@ test.describe("手机提号分期链路", () => {
     await expect(menu.getByRole("menuitem", { name: "换绑交付" })).toBeDisabled();
     await menu.getByRole("menuitem", { name: "登记收款" }).tap();
     const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
-    await payment.getByLabel("本次实收").fill("200");
+    const receivedAmount = payment.getByLabel("本次实收");
+    await receivedAmount.fill("200");
     const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await payment.getByRole("button", { name: "确认收款" }).tap();
-    expect((await rejected).status()).toBe(422);
-    await expect(payment.getByText("收款金额超过剩余应收")).toBeVisible();
+    const rejectedResponse = await rejected;
+    expect(rejectedResponse.status()).toBe(422);
+    expect(await rejectedResponse.json()).toMatchObject({ code: "PAYMENT_EXCEEDS_RECEIVABLE" });
+    await expect(payment.getByRole("alert")).toBeVisible();
     expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(2);
-    await payment.getByLabel("本次实收").fill("150");
+    await receivedAmount.focus();
+    await expect(receivedAmount).toHaveValue("200");
+    await receivedAmount.fill("150");
+    await expect(receivedAmount).toHaveValue("150");
     const paid = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await payment.getByRole("button", { name: "确认收款" }).tap();
     const paidResponse = await paid;
@@ -1262,7 +1270,7 @@ test.describe("手机代挂退款链路", () => {
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出代挂账号" });
     await selectParty(page, request, sale, "customer", customer);
-    await sale.getByPlaceholder("请输入利润（代挂佣金）").fill("200");
+    await sale.locator("input[id$=_amount]:not([id$=_sale_amount])").fill("200");
     const sold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await sale.getByRole("button", { name: "确认售出" }).tap();
     expect((await sold).status()).toBe(201);
@@ -1291,11 +1299,15 @@ test.describe("手机代挂退款链路", () => {
     await page.getByRole("menuitem", { name: "取消", exact: true }).tap();
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("手机退款回库");
-    await cancellation.getByLabel("退款金额").fill("250");
+    const refundAmount = cancellation.getByLabel("退款金额");
+    await refundAmount.fill("250");
     await cancellation.getByRole("button", { name: "确认取消" }).tap();
-    await expect(cancellation.getByText("退款金额不能超过 ¥200.00")).toBeVisible();
+    await expect(refundAmount).toHaveAttribute("aria-invalid", "true");
     expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(2);
-    await cancellation.getByLabel("退款金额").fill("80");
+    await refundAmount.focus();
+    await expect(refundAmount).toHaveValue("250");
+    await refundAmount.fill("80");
+    await expect(refundAmount).toHaveValue("80");
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认取消" }).tap();
     expect((await cancelled).status()).toBe(201);
@@ -1310,7 +1322,7 @@ test.describe("手机代挂退款链路", () => {
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const resale = page.getByRole("dialog", { name: "售出代挂账号" });
     await selectParty(page, request, resale, "customer", customer);
-    await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
+    await resale.locator("input[id$=_amount]:not([id$=_sale_amount])").fill("300");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await resale.getByRole("button", { name: "确认售出" }).tap();
     expect((await resold).status()).toBe(201);

@@ -482,11 +482,16 @@ def test_local_release_provisions_only_restored_drill_before_schema_check():
 
 
 def test_server_drill_uses_candidate_runtime_and_cleans_it_before_exit():
-    """新依赖使用候选镜像演练，镜像构建不得接触生产快照。"""
+    """候选源码每次挂载，缓存层只安装候选锁文件中的依赖。"""
     source = (PROJECT_ROOT / "scripts/ops/production_drill_remote.sh").read_text(encoding="utf-8")
     assert source.index('docker build ') < source.index('pg_dump')
-    assert 'heijin-drill:$token' in source
-    assert 'docker image rm "$candidate_image"' in source
+    assert 'sha256sum backend/Dockerfile backend/requirements.lock.txt' in source
+    assert 'heijin-drill-runtime:$runtime_key' in source
+    assert '--target runtime-deps' in source
+    assert 'docker image rm "$candidate_image"' not in source
+    assert 'rm -rf -- "$stage"' in source
+    dockerfile = (PROJECT_ROOT / "backend/Dockerfile").read_text(encoding="utf-8")
+    assert dockerfile.index("FROM runtime-deps AS runtime") < dockerfile.index("COPY backend/app")
     assert '--entrypoint python3 "$candidate_image"' in source
 
 

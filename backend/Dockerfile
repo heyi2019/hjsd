@@ -43,7 +43,7 @@ RUN pip install --no-cache-dir --break-system-packages \
     && rm -rf /root/.cache/pip /tmp/*
 
 # ── 运行层 ─────────────────────────────────────────────────
-FROM python:3.12-alpine
+FROM python:3.12-alpine AS runtime-deps
 
 # tzdata 不可省：alpine 默认无时区库，缺失会让 datetime.now() 落 UTC，与国内 +8 差 8 小时，
 # 跨日订单/对账日期会错位。libstdc++ 为 greenlet(SQLAlchemy asyncio) 等 C++ 扩展运行时依赖。
@@ -63,6 +63,8 @@ ENV PYTHONUNBUFFERED=1 \
 # 从 builder 带已 strip、已删 pyc 的依赖 + 控制台脚本（alembic/uvicorn）。
 COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
 COPY --from=builder /usr/local/bin /usr/local/bin
+
+FROM runtime-deps AS runtime
 
 # 只拷运行所需的后端源码；统一版本位于构建上下文根目录。
 COPY backend/app ./app

@@ -766,7 +766,8 @@ test("资金收支在 PC 与 H5 分别保护明细和登记草稿，明细保存
     const amount = width === 390 ? "15.00" : "12.00";
     await table.getByRole("button", { name: "编辑" }).click();
     await table.getByLabel("编辑金额").fill(amount);
-    await expect(dialog.locator(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
+    const register = dialog.locator(width === 390 ? ".h5-form-submit" : ".ant-modal-footer .ant-btn-primary");
+    await expect(register).toBeDisabled();
     await close.click();
     await confirm.getByRole("button", { name: "继续编辑" }).click();
     await expect(table.getByLabel("编辑金额")).toHaveValue(amount);

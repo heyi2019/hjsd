@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -665,6 +666,48 @@ def test_changed_backend_test_runs_only_its_file_locally(monkeypatch, capsys):
     target = "tests/backend/integration/finance/shared/test_finance_api.py"
     selected = _list_changed_tests(monkeypatch, capsys, [target])
     assert [path for path in selected if path.startswith("tests/backend/")] == [target]
+
+
+def test_changed_paths_file_selects_tail_of_large_list_without_splitting_paths(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    target = "tests/backend/integration/finance/shared/test_finance_api.py"
+    paths = [f"docs/{'release-' * 16}{index}.md" for index in range(2500)]
+    paths.extend(["docs/发布,\nbackend/app/domain/example.py", target])
+    listing = tmp_path / "changed paths.json"
+    listing.write_text(json.dumps(paths, ensure_ascii=False), encoding="utf-8")
+    assert listing.stat().st_size > 256_000
+    monkeypatch.setattr(rr.sys, "argv", [
+        "run_regression.py", "changed", "--backend-only", "--list", "--changed-paths-file", str(listing),
+    ])
+    assert rr.main() == 0
+    selected = capsys.readouterr().out.splitlines()
+    assert [path for path in selected if path.startswith("tests/backend/")] == [target]
+
+    listing.write_text(json.dumps([target, "backend/app/finance/"]), encoding="utf-8")
+    assert rr.main() == 0
+    selected = capsys.readouterr().out
+    assert "结构性变更降级全量" not in selected
+    assert target in selected
+
+
+def test_changed_paths_file_rejects_bad_input_and_competing_sources(tmp_path, monkeypatch, capsys):
+    listing = tmp_path / "changed paths.json"
+    argv = ["run_regression.py", "changed", "--backend-only", "--list", "--changed-paths-file", str(listing)]
+    for invalid in ("[]", "[123]", '[""]', '["../outside.py"]', '["/absolute.py"]', "not json"):
+        listing.write_text(invalid, encoding="utf-8")
+        monkeypatch.setattr(rr.sys, "argv", argv)
+        with pytest.raises(SystemExit) as exc:
+            rr.main()
+        assert exc.value.code == 2
+        assert "无法读取 --changed-paths-file" in capsys.readouterr().err
+
+    listing.write_text('["VERSION"]', encoding="utf-8")
+    monkeypatch.setattr(rr.sys, "argv", [*argv, "--changed-paths", "VERSION"])
+    with pytest.raises(SystemExit) as exc:
+        rr.main()
+    assert exc.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
 
 
 def test_shared_fixture_changes_use_structural_selection():

@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -19,6 +21,46 @@ async function selected(paths: string, ...args: string[]): Promise<string> {
 }
 
 describe.concurrent("前端变更选测", () => {
+  it("从 JSON 读取完整变更路径，保留分隔字符并选择大清单末尾的业务板块", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "frontend-changed-paths-"));
+    try {
+      const file = path.join(folder, "changed paths.json");
+      const paths = Array.from({ length: 2500 }, (_, index) => `docs/${"release-".repeat(16)}${index}.md`);
+      paths.push("docs/发布,\nfrontend/src/shared/lib/money.ts", "frontend/src/customers/");
+      writeFileSync(file, JSON.stringify(paths), "utf8");
+      expect(statSync(file).size).toBeGreaterThan(256_000);
+      const { stdout } = await execFileAsync(process.execPath, ["scripts/testing/test-changed.mjs", "--list"], {
+        cwd: frontend,
+        encoding: "utf8",
+        env: { ...process.env, CI: "true", TEST_CHANGED_PATHS: undefined, TEST_CHANGED_PATHS_FILE: file },
+      });
+      expect(stdout).toContain("tests/frontend/module/customers");
+      expect(stdout).not.toContain("npm run test:full:all");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("拒绝无效的 JSON 路径文件和同时指定两个变更来源", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "frontend-changed-paths-"));
+    try {
+      const file = path.join(folder, "changed paths.json");
+      const execute = (paths?: string) => execFileAsync(process.execPath, ["scripts/testing/test-changed.mjs", "--list"], {
+        cwd: frontend,
+        encoding: "utf8",
+        env: { ...process.env, TEST_CHANGED_PATHS: paths, TEST_CHANGED_PATHS_FILE: file },
+      });
+      for (const invalid of ["[]", "[123]", '[""]', '["../outside.ts"]', '["/absolute.ts"]', "not json"]) {
+        writeFileSync(file, invalid, "utf8");
+        await expect(execute()).rejects.toMatchObject({ stderr: expect.stringContaining("无法读取变更路径") });
+      }
+      writeFileSync(file, '["VERSION"]', "utf8");
+      await expect(execute("VERSION")).rejects.toMatchObject({ stderr: expect.stringContaining("只能指定一个") });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it.each(["package.json", "package-lock.json", "patches/rc-field-form+2.7.1.patch"])(
     "%s 影响工作区依赖，选择完整前端回归",
     async (changed) => {

@@ -1848,10 +1848,15 @@ test.describe("UI visual baseline", () => {
             && (!i || rect.left >= rects[i - 1].right) && nodes[i].scrollWidth <= nodes[i].clientWidth + 1);
         }), { message: "工资登记、项目和发薪日设置同排且文字完整" }).toBe(true);
         await settings.click();
-        const submit = page.locator(".payroll-modal .ant-modal-footer .ant-btn-primary");
-        await expect(submit).toBeVisible();
+        const dialog = page.getByRole("dialog", { name: "设置发薪日" });
+        const submit = dialog.locator(".h5-form-submit");
+        await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
+        await expect(submit).toBeInViewport({ ratio: 1 });
         await expect(submit).toHaveCSS("height", "36px");
-        await expect(submit).toHaveCSS("background-image", /linear-gradient/);
+        await expect.poll(() => submit.evaluate(node => {
+          const { backgroundColor, backgroundImage } = getComputedStyle(node);
+          return backgroundColor !== "rgba(0, 0, 0, 0)" || backgroundImage !== "none";
+        })).toBe(true);
       }
     });
 

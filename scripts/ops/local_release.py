@@ -319,11 +319,8 @@ def release_diff_paths(base: str, commit: str) -> list[str] | None:
     try:
         subprocess.run(['git', 'merge-base', '--is-ancestor', base, commit], cwd=ROOT, check=True, capture_output=True)
         result = subprocess.run(['git', 'diff', '--name-only', '-z', '--no-renames', base, commit], cwd=ROOT, check=True, capture_output=True)
-        paths = result.stdout.decode('utf-8').split('\0')
-        paths = sorted(set(filter(None, paths)))
-        if not paths or sum(len(p.encode('utf-8')) + 1 for p in paths) > 20000 or any(',' in p or '\n' in p or '\r' in p for p in paths):
-            return None
-        return paths
+        paths = sorted({path for path in result.stdout.decode('utf-8').split('\0') if path})
+        return paths or None
     except (subprocess.SubprocessError, UnicodeError, OSError):
         return None
 
@@ -333,10 +330,13 @@ def backend_selection_understood(paths: list[str]) -> bool:
     env['PYTHONPATH'] = os.pathsep.join((str(ROOT / 'dependencies/python313-runtime'), str(ROOT / 'backend')))
     env['CI'] = 'true'
     try:
-        result = subprocess.run([PY313, 'run_regression.py', 'changed', '--backend-only', '--list',
-                                 '--changed-paths', ','.join(paths)], cwd=ROOT / 'backend', env=env,
-                                capture_output=True, text=True, timeout=30)
-        return result.returncode == 0 and '结构性变更降级全量' not in result.stdout
+        with tempfile.TemporaryDirectory(prefix='heijin-release-selection-') as directory:
+            path_file = Path(directory) / 'backend-paths.json'
+            path_file.write_text(json.dumps(paths, ensure_ascii=False), encoding='utf-8')
+            result = subprocess.run([PY313, 'run_regression.py', 'changed', '--backend-only', '--list',
+                                     '--changed-paths-file', str(path_file)], cwd=ROOT / 'backend', env=env,
+                                    capture_output=True, text=True, timeout=30)
+            return result.returncode == 0 and '结构性变更降级全量' not in result.stdout
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -680,21 +680,24 @@ def release_versions(commit: str, version: str, production: dict) -> dict:
             'h5_before': before, 'h5_after': after}
 
 
-def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]:
+def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) -> list[tuple[str, Path, list[str]]]:
     backend = ROOT / "backend"
     frontend = ROOT / "frontend"
     venv = backend / ".venv" / "bin"
     selected = bool(plan and plan.get('mode') == 'selected')
     unit = bool(plan and plan.get('mode') == 'unit')
-    backend_paths = ','.join(plan.get('backend_paths', plan['paths'])) if selected else ''
-    frontend_paths = ','.join(plan.get('frontend_paths', plan['paths'])) if selected else ''
+    backend_args = [PY313, 'run_regression.py', 'changed' if selected else 'ci', '--backend-only', '--parallel']
+    frontend_args = ['npm', 'run', 'test:full:all']
+    if selected:
+        backend_args = ['env', 'CI=true', 'HEIJIN_LOCAL_RELEASE=1', *backend_args,
+                        '--changed-paths-file', str(selection_dir / 'backend-paths.json')]
+        frontend_paths_file = selection_dir / 'frontend-paths.json'
+        frontend_args = ['env', f'TEST_CHANGED_PATHS_FILE={frontend_paths_file}', 'npm', 'run', 'test:changed']
     backend_test = ("后端单元测试", ROOT, ["bash", "scripts/ops/test-local.sh", "tests/backend/unit", "-n", "4", "--dist=loadfile", "-q"]) if unit else (
-        "后端选测" if selected else "后端全量", backend,
-        [*(['env', 'CI=true', 'HEIJIN_LOCAL_RELEASE=1'] if selected else []), PY313, 'run_regression.py', 'changed' if selected else 'ci', '--backend-only', '--parallel', *(['--changed-paths', backend_paths] if selected else [])],
+        "后端选测" if selected else "后端全量", backend, backend_args,
     )
     frontend_test = ("前端单元测试", frontend, ['npm', 'run', 'test:unit']) if unit else (
-        "前端选测" if selected else "前端全量", frontend,
-        ['env', 'TEST_CHANGED_PATHS=' + frontend_paths, 'npm', 'run', 'test:changed'] if selected else ['npm', 'run', 'test:full:all'],
+        "前端选测" if selected else "前端全量", frontend, frontend_args,
     )
     commands = [
         ("测试依赖", ROOT, ["python3", "backend/scripts/setup_test_environment.py", "--check"]),
@@ -934,7 +937,8 @@ def run_serial_gate(cwd: Path, args: list[str], env: dict[str, str]) -> list[str
 
 def run_gates(commit: str, version: str, plan: dict | None = None, versions: dict | None = None) -> tuple[list[str], str]:
     base_env = dict(os.environ)
-    for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB", "HEIJIN_E2E_SHARDS"):
+    for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
+                "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE"):
         base_env.pop(key, None)
     base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
     env = dict(base_env)
@@ -947,7 +951,13 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
     run_dir = Path(tempfile.mkdtemp(prefix=f"{version}-{commit[:12]}-{started:%Y%m%dT%H%M%SZ}-", dir=reports))
     path = run_dir / "release-test-report.md"
 
-    commands = gate_commands(plan) if plan else gate_commands()
+    if plan and plan['mode'] == 'selected':
+        for target in ('backend', 'frontend'):
+            paths = plan.get(f'{target}_paths', plan['paths'])
+            (run_dir / f'{target}-paths.json').write_text(json.dumps(paths, ensure_ascii=False), encoding='utf-8')
+        commands = gate_commands(plan, selection_dir=run_dir)
+    else:
+        commands = gate_commands(plan) if plan else gate_commands()
     gates = ["依赖锁文件一致性", *[entry[0] for entry in commands], "线上结构恢复演练"]
     statuses = {gate: "未执行" for gate in gates}
     durations: dict[str, float] = {}
@@ -1082,6 +1092,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             for sig, handler in previous_signals.items():
                 signal.signal(sig, handler)
 
+    parallel = os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not reused
     succeeded = False
     try:
         scheduled = ["测试依赖", *backend_titles, *frontend_titles, "前端生产构建"]
@@ -1089,7 +1100,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             raise RuntimeError("发布门禁与执行计划不匹配")
         run_step(gates[0], lambda: check_locks(base_env))
         run_step("测试依赖", lambda: run_command("测试依赖"))
-        if os.environ.get("HEIJIN_RELEASE_PARALLEL") == "1" and not reused:
+        if parallel:
             run_parallel()
         else:
             for title, _, _ in commands[1:-1]:
@@ -1101,6 +1112,8 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
     finally:
         finished = datetime.now(timezone.utc)
         result = "通过" if succeeded else "失败"
+        path_escapes = str.maketrans({'|': '&#124;', '\n': '&#10;', '\r': '&#13;'})
+        changed_paths = ', '.join(item.translate(path_escapes) for item in plan.get('paths', [])) if plan else ''
         report = [
             "# ERP 发布前测试报告",
             "",
@@ -1121,12 +1134,14 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             f"| 浏览器日志 SHA256 | `{plan['resume']['browser']['log_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器日志 SHA256 | 无 |",
             f"| 浏览器结果 SHA256 | `{plan['resume']['browser']['result_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器结果 SHA256 | 无 |",
             "| 通道 | 本地发布 |",
+            f"| 门禁运行方式 | {'前后端并行' if parallel else '串行'} |",
             f"| 范围 | {scope}、{'浏览器 E2E' if '浏览器 E2E' in by_title else '无浏览器 E2E'}及发布预检 |",
             f"| 基准提交 | `{plan.get('base') or '线上提交无法确认' if plan else '未提供'}` |",
             f"| 全量原因 | {(plan.get('reason') or ('线上提交无法确认' if plan.get('mode') == 'full' and not plan.get('base') else '无')) if plan else '未提供'} |",
-            f"| 变更文件 | {', '.join(path.replace('|', '&#124;') for path in plan.get('paths', [])) or '无法确认或无变更' if plan else '未提供'} |",
+            f"| 变更文件 | {(changed_paths or '无法确认或无变更') if plan else '未提供'} |",
             f"| 开始时间 | {started.isoformat(timespec='seconds')} |",
             f"| 结束时间 | {finished.isoformat(timespec='seconds')} |",
+            f"| 门禁总耗时 | {(finished - started).total_seconds():.1f} 秒 |",
             f"| 结果 | {result} |",
             "",
             "| 阶段 | 结果 |",

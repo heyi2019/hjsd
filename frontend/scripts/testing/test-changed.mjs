@@ -15,6 +15,7 @@
  *
  * CI（frontend-gate）通过 TEST_CHANGED_PATHS 注入本次 commit diff 作为变更源：
  * checkout 后工作区恒为干净，靠 git status 会误判成「无前端变更」。
+ * 本地发布通过 TEST_CHANGED_PATHS_FILE 传入完整的 UTF-8 JSON 路径数组。
  *
  * 选档规则（2026-11-04 起测试家在仓库根 tests/frontend/）：
  *   - 变更落在 `frontend/src/<domain>/` → 跑该 domain 对应的区域（tests/frontend/<kind>/<区域>）
@@ -31,7 +32,7 @@
  * 约束：禁裸 npx（项目纪律），直接调用本地 node_modules/.bin/vitest。
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -102,6 +103,7 @@ if (head.includes("--help")) {
       "用法：node scripts/testing/test-changed.mjs [--list] [--ci] [-- <额外 vitest 参数>]",
       "",
       "按 git 工作区变更自动选择测试文件或区域（tests/frontend/<kind>/<区域>）。",
+      "可通过 TEST_CHANGED_PATHS_FILE 指定 UTF-8 JSON 路径数组文件，或通过 TEST_CHANGED_PATHS 指定逗号分隔的路径。",
       "本地列表组件按依赖选测，其他共享层、全局配置及 CI 共享改动运行完整前端测试。",
       "--ci 在无可定位的前端变更时运行 quick 测试。",
     ].join("\n"),
@@ -121,7 +123,23 @@ function changedPaths() {
   //   ② GitHub Actions：CI checkout 后 git status 恒为空，由 frontend-gate 计算
   //      commit diff 并注入，否则会误判成「无前端变更」而跳过全部测试。
   // 本地正常使用时不要设置，以免绕开真实 git 状态。
+  const file = process.env.TEST_CHANGED_PATHS_FILE;
   const override = process.env.TEST_CHANGED_PATHS;
+  if (file !== undefined) {
+    if (override !== undefined) {
+      throw new Error("TEST_CHANGED_PATHS_FILE 与 TEST_CHANGED_PATHS 只能指定一个");
+    }
+    const contents = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(file));
+    const paths = JSON.parse(contents);
+    // 发布计划用末尾的斜杠表示整个目录，交给既有区域映射处理。
+    if (!Array.isArray(paths) || paths.length === 0 || paths.some((path) =>
+      typeof path !== "string" || path.includes("\0") ||
+      (path.endsWith("/") ? path.slice(0, -1) : path).split("/").some(part => ["", ".", ".."].includes(part)),
+    )) {
+      throw new Error("TEST_CHANGED_PATHS_FILE 必须包含非空的仓库相对路径 JSON 数组");
+    }
+    return paths;
+  }
   if (override !== undefined) {
     return override
       .split(",")
@@ -142,9 +160,15 @@ function changedPaths() {
 }
 
 /** 仓库根相对路径（tests/… 与 frontend/… 同一坐标系）。 */
-const repoChanges = changedPaths().filter((path) =>
-  path.startsWith("frontend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
-);
+let repoChanges;
+try {
+  repoChanges = changedPaths().filter((path) =>
+    path.startsWith("frontend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
+  );
+} catch (error) {
+  console.error(`无法读取变更路径：${error.message}`);
+  process.exit(1);
+}
 
 if (repoChanges.length === 0 && !ci) {
   console.log("未发现前端/测试变更，无需跑前端测试。");

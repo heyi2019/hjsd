@@ -486,13 +486,23 @@ test.describe("手机浏览", () => {
           const dialog = page.getByRole("dialog");
           await expect(dialog).toBeVisible();
           const shortForm = ["新建", "划转", "记一笔", "新增占用"].includes(action);
+          const submit = dialog.locator(".h5-form-submit");
           if (shortForm) {
-            await expect(dialog.locator(".ant-modal-footer .ant-btn-primary")).toBeInViewport();
+            await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
+            await expect(submit).toBeVisible();
             await expect.poll(() => dialog.evaluate(node => {
               const box = node.getBoundingClientRect();
-              const content = node.querySelector(".business-action-modal__content")!.getBoundingClientRect();
-              const footer = node.querySelector(".ant-modal-footer")!.getBoundingClientRect();
-              return box.top > 0 && Math.abs(box.bottom - innerHeight) < 2 && Math.abs(footer.top - content.bottom) < 2;
+              const body = node.querySelector(".ant-modal-body")!;
+              const mode = node.closest(".h5-modal-sheet.h5-sheet-adaptive");
+              return Boolean(mode) && Math.abs(box.bottom - innerHeight) < 2
+                && (body.scrollHeight > body.clientHeight + 1 ? Math.abs(box.top) < 2 : box.top > 0);
+            })).toBe(true);
+            await submit.scrollIntoViewIfNeeded();
+            await expect(submit).toBeInViewport({ ratio: 1 });
+            await expect.poll(() => submit.evaluate(button => {
+              const controls = [...button.closest("form")!.querySelectorAll<HTMLElement>(".ant-form-item-control-input")];
+              const last = controls.filter(field => field.offsetHeight).at(-1);
+              return Boolean(last && Math.abs(button.getBoundingClientRect().top - last.getBoundingClientRect().bottom - 12) <= 1);
             })).toBe(true);
           }
           if (action === "划转") {
@@ -503,7 +513,8 @@ test.describe("手机浏览", () => {
             await page.setViewportSize(size);
             await expect(dialog.locator(".ant-modal-close")).toBeInViewport();
             if (shortForm) {
-              await expect(dialog.locator(".ant-modal-footer .ant-btn-primary")).toBeInViewport();
+              await submit.scrollIntoViewIfNeeded();
+              await expect(submit).toBeInViewport({ ratio: 1 });
               const fields = dialog.locator(".business-registration-form .ant-form-item-row:visible:has(> .ant-form-item-label > label)");
               await expect.poll(() => fields.count()).toBeGreaterThan(1);
               await expect.poll(() => fields.evaluateAll(rows => {

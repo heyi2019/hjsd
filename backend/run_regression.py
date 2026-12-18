@@ -13,6 +13,7 @@ CI（backend-gate）默认按 main-ci-cd 注入的变更路径选测；命中核
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -734,6 +735,18 @@ def run_lint(runner: str, *, update_baseline: bool) -> int:
     return 1
 
 
+def read_changed_paths_file(path: Path) -> list[str]:
+    paths = json.loads(path.read_text(encoding="utf-8"))
+    # 发布计划会添加以斜杠结尾的目录范围，交给原有映射完整处理。
+    if not isinstance(paths, list) or not paths or any(
+        not isinstance(item, str) or "\x00" in item
+        or any(part in ("", ".", "..") for part in item.removesuffix("/").split("/"))
+        for item in paths
+    ):
+        raise ValueError("必须是非空的仓库相对路径 JSON 数组")
+    return paths
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="执行按业务域 / 模块 / 测试类型 / 跨模块拆分的后端回归"
@@ -743,7 +756,7 @@ def main() -> int:
         choices=[*GROUPS, "changed", "all", "ci", "lint", "cross", "fe", *MODULES, "ut", "it", "e2e"],
         help="回归分组：业务域名=板块档；A-F/SYS=模块档；ut/it/e2e=类型档；"
              "cross=跨模块流程；ci/all=全量；fe=前端全量(四档)；lint=静态检查；"
-             "changed=按 git 变更或 --changed-paths 选组",
+             "changed=按 git 变更或显式变更路径选组",
     )
     parser.add_argument("--type", choices=["ut", "it", "e2e"],
                         help="与模块档组合：仅跑该模块的某类型（如 B --type ut）")
@@ -753,10 +766,15 @@ def main() -> int:
     parser.add_argument(
         "--update-baseline", action="store_true", help="仅用于 lint：把当前存量告警写入基线"
     )
-    parser.add_argument(
-        "--changed-paths", default="",
+    change_source = parser.add_mutually_exclusive_group()
+    change_source.add_argument(
+        "--changed-paths",
         help="逗号分隔的变更路径（CI 由 main-ci-cd 注入原始 push 范围）；"
              "缺省时回退 git status --short（本地开发）",
+    )
+    change_source.add_argument(
+        "--changed-paths-file", type=Path,
+        help="UTF-8 JSON 数组文件，包含仓库相对路径（本地发布使用）",
     )
     parser.add_argument(
         "--parallel", action="store_true",
@@ -801,7 +819,13 @@ def main() -> int:
             return 0
         return run_frontend_full()
     if args.group == "changed":
-        if args.changed_paths:
+        if args.changed_paths_file is not None:
+            try:
+                paths_changed = read_changed_paths_file(args.changed_paths_file)
+            except (OSError, ValueError) as exc:
+                parser.error(f"无法读取 --changed-paths-file：{exc}")
+            source = "--changed-paths-file 注入"
+        elif args.changed_paths:
             paths_changed = [x.strip() for x in args.changed_paths.split(",") if x.strip()]
             source = "--changed-paths 注入"
         else:

@@ -205,9 +205,9 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
     assert "--parallel" in backend_gate
     commit = "a" * 40
     monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.delenv("HEIJIN_RELEASE_PARALLEL", raising=False)
+    monkeypatch.setenv("HEIJIN_RELEASE_PARALLEL", "0")
     monkeypatch.setenv("HEIJIN_E2E_SHARDS", "3")
-    monkeypatch.setattr(module, "start_parallel_gate", lambda *_: pytest.fail("默认发布不得并行"))
+    monkeypatch.setattr(module, "start_parallel_gate", lambda *_: pytest.fail("串行模式不得启动并行阶段"))
     monkeypatch.setattr(module, "check_locks", lambda _env: None)
     monkeypatch.setattr(module, "check_production_schema", lambda _env: "b" * 64)
     monkeypatch.setattr(module, "git", lambda operation, *_: commit if operation == "rev-parse" else "")
@@ -259,6 +259,8 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         assert "H5 版本变化 | 线上版本无法确认 → 1.0.0" in report
         assert "| 后端全量 | 通过 |" in report
         assert "| 前端全量 | 通过 |" in report
+        assert "| 门禁运行方式 | 串行 |" in report
+        assert re.search(r"\| 门禁总耗时 \| \d+\.\d 秒 \|", report)
         assert "| 阶段耗时 | 秒 |" in report
         assert re.search(r"\| 后端全量 \| \d+\.\d \|", report)
         assert re.search(r"\| 前端全量 \| \d+\.\d \|", report)
@@ -313,7 +315,7 @@ elif role == 'build':
 """
     roles = {"后端全量": "backend", "浏览器 E2E": "browser", "前端生产构建": "build"}
     monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.setenv("HEIJIN_RELEASE_PARALLEL", "1")
+    monkeypatch.delenv("HEIJIN_RELEASE_PARALLEL", raising=False)
     monkeypatch.setattr(module, "gate_commands", lambda: [
         (title, tmp_path, [sys.executable, "-c", script, str(tmp_path), roles.get(title, "other")])
         for title, _, _ in original_commands
@@ -329,6 +331,8 @@ elif role == 'build':
     completed, digest = module.run_gates(commit, "1.0.1")
     assert completed == module.required_gates()[:-1]
     assert digest == "b" * 64
+    report = next((tmp_path / "outputs/local-release/reports").glob("*/release-test-report.md"))
+    assert "| 门禁运行方式 | 前后端并行 |" in report.read_text(encoding="utf-8")
 
 
 def test_release_failure_stops_parallel_gate_and_blocks_build(tmp_path, monkeypatch):
@@ -978,7 +982,7 @@ def test_release_plan_rejects_changed_manifest(monkeypatch):
 
 def test_release_report_keeps_full_fallback_reason_and_known_base(tmp_path, monkeypatch):
     import importlib.util
-    monkeypatch.delenv('HEIJIN_RELEASE_PARALLEL', raising=False)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
     spec = importlib.util.spec_from_file_location('release_full_reason', PROJECT_ROOT / 'scripts/ops/local_release.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -997,24 +1001,91 @@ def test_release_report_keeps_full_fallback_reason_and_known_base(tmp_path, monk
     assert module.run_gates('a' * 40, '1.0.2', static)[0] == module.required_gates(static)[:-1]
 
 
-def test_selected_release_gates_use_same_complete_diff():
+def test_selected_release_gates_use_same_complete_diff(tmp_path, monkeypatch):
     import importlib.util
+    import json
+    from pathlib import Path
+
     spec = importlib.util.spec_from_file_location('release_selected_gates', PROJECT_ROOT / 'scripts/ops/local_release.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    plan = {'mode': 'selected', 'base': 'b' * 40, 'paths': ['backend/app/finance/example.py', 'frontend/src/finance/Test.tsx']}
-    gates = {name: args for name, _, args in module.gate_commands(plan)}
-    paths = ','.join(plan['paths'])
-    assert gates['后端选测'][-2:] == ['--changed-paths', paths]
+    commit = 'a' * 40
+    paths = [f"frontend/src/workbench/{'目录' * 24}/{index},记录.tsx" for index in range(2100)]
+    plan = {'mode': 'selected', 'base': 'b' * 40, 'paths': paths,
+            'backend_paths': [*paths, 'backend/app/workbench/'],
+            'frontend_paths': [*paths, 'frontend/src/workbench/']}
+    gates = {name: args for name, _, args in module.gate_commands(plan, selection_dir=tmp_path)}
+    assert gates['后端选测'][-2:] == ['--changed-paths-file', str(tmp_path / 'backend-paths.json')]
     assert 'CI=true' in gates['后端选测']
     assert 'HEIJIN_LOCAL_RELEASE=1' in gates['后端选测']
-    assert 'TEST_CHANGED_PATHS=' + paths in gates['前端选测']
+    assert f'TEST_CHANGED_PATHS_FILE={tmp_path / "frontend-paths.json"}' in gates['前端选测']
     assert gates['前端选测'][-2:] == ['run', 'test:changed']
     assert 'test:e2e:parallel' in gates['浏览器 E2E']
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    monkeypatch.setenv('TEST_CHANGED_PATHS', '过期输入')
+    monkeypatch.setenv('TEST_CHANGED_PATHS_FILE', '过期路径')
+    monkeypatch.setattr(module, 'git', lambda operation, *_: commit if operation == 'rev-parse' else '')
+    monkeypatch.setattr(module, 'check_locks', lambda _env: None)
+    monkeypatch.setattr(module, 'check_production_schema', lambda _env: 'c' * 64)
+    executed = []
+
+    def run_gate(_cwd, args, env):
+        assert 'TEST_CHANGED_PATHS' not in env and 'TEST_CHANGED_PATHS_FILE' not in env
+        if '--changed-paths-file' in args:
+            path_file = Path(args[-1])
+            assert json.loads(path_file.read_text(encoding='utf-8')) == plan['backend_paths']
+            executed.append('backend')
+        if args[-1] == 'test:changed':
+            path_file = Path(args[1].split('=', 1)[1])
+            assert json.loads(path_file.read_text(encoding='utf-8')) == plan['frontend_paths']
+            executed.append('frontend')
+        return []
+
+    monkeypatch.setattr(module, 'run_serial_gate', run_gate)
+    assert module.run_gates(commit, '1.0.2', plan)[0] == module.required_gates(plan)[:-1]
+    assert executed == ['backend', 'frontend']
+
     unit_gates = {name: args for name, _, args in module.gate_commands({'mode': 'unit', 'severity': 'P2', 'base': 'b' * 40, 'paths': ['docs/example.md']})}
     assert 'test:unit' in unit_gates['前端单元测试']
     assert 'tests/backend/unit' in unit_gates['后端单元测试']
     assert '浏览器 E2E' not in unit_gates
+
+
+def test_release_diff_keeps_large_git_path_list_and_applies_risk_rules(monkeypatch):
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location('release_large_diff', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    base, candidate = 'b' * 40, 'a' * 40
+    paths = sorted(f"frontend/src/workbench/{'报表' * 20}/{index:04d},统计.ts" for index in range(2200))
+    assert len('\0'.join(paths).encode('utf-8')) > 131072
+
+    def git_or_dry_run(args, **kwargs):
+        if args[1] == 'merge-base':
+            assert args[-2:] == [base, candidate]
+            return subprocess.CompletedProcess(args, 0)
+        if args[1] == 'diff':
+            return subprocess.CompletedProcess(args, 0, ('\0'.join(paths) + '\0').encode('utf-8'))
+        path_file = Path(args[-1])
+        assert args[-2] == '--changed-paths-file'
+        assert json.loads(path_file.read_text(encoding='utf-8')) == paths
+        return subprocess.CompletedProcess(args, 0, '选测：workbench')
+
+    monkeypatch.setattr(module.subprocess, 'run', git_or_dry_run)
+    assert module.release_diff_paths(base, candidate) == paths
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['mode'] == 'selected'
+    assert plan['paths'] == paths
+    module.validate_test_plan(plan, candidate, {'commit': base})
+
+    paths.insert(0, 'backend/alembic/versions/0001_baseline.py')
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['severity'] == 'P0'
+    assert 'backend/alembic/' in plan['reason']
 
 
 def test_release_resume_reuses_only_passed_stages_and_retests_failed_scopes(tmp_path, monkeypatch):

@@ -14,20 +14,37 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "frontend"
 
-# 2026-12-08 双分片实测的规格内执行时间（秒）；新规格保守估算，始终参与分片。
+# 取自 2026-12-18 V1.7.1 完整浏览器报告，按规格累计用例执行秒数。
+# 跳过的规格保留基础估算，新规格也一律纳入分片。
+DEFAULT_SPEC_SECONDS = 15
 SPEC_SECONDS = {
-    "cross/upgrade-integration.spec.ts": 149,
-    "system/visual.spec.ts": 105,
-    "cross/business-write.spec.ts": 104,
-    "cross/finance-write-ui.spec.ts": 81,
-    "finance/other-integration.spec.ts": 77,
-    "cross/orders-lifecycle.spec.ts": 18,
-    "cross/inventory-rebate-nest.spec.ts": 10,
-    "system/navigation-leaves.spec.ts": 8,
+    "system/visual.spec.ts": 291,
+    "cross/upgrade-integration.spec.ts": 162,
+    "settings/modal-settings.spec.ts": 139,
+    "finance/fund-actions.spec.ts": 130,
+    "cross/business-write.spec.ts": 124,
+    "business/order-resale.spec.ts": 117,
+    "business/modal-footer.spec.ts": 104,
+    "cross/finance-write-ui.spec.ts": 94,
+    "finance/other-integration.spec.ts": 84,
+    "cross/modal-workflows.spec.ts": 62,
+    "settings/auth/role-permissions.spec.ts": 62,
+    "customers/wechat-association.spec.ts": 52,
+    "system/navigation-leaves.spec.ts": 36,
+    "cross/orders-lifecycle.spec.ts": 35,
+    "workbench/modal-messages.spec.ts": 14,
+    "cross/inventory-rebate-nest.spec.ts": 14,
+    "business/profit-allocation-access.spec.ts": 13,
+    "cross/integration.spec.ts": 9,
+    "system/fallback.spec.ts": 5,
+    "settings/auth/role-switch.spec.ts": 3,
+    "settings/profit-start-date.spec.ts": 2,
 }
 
 
-def balance_specs(paths: list[str], weights: dict[str, float], default_seconds: float = 15, count: int = 2) -> list[list[str]]:
+def balance_specs(
+    paths: list[str], weights: dict[str, float], default_seconds: float = DEFAULT_SPEC_SECONDS, count: int = 2,
+) -> list[list[str]]:
     """按耗时递减放入当前较轻分片；同一规格保持在一个独立库中。"""
     if count not in (2, 3, 4) or len(paths) < count:
         raise ValueError("分片数必须为 2、3 或 4，且不能超过规格数量")
@@ -88,7 +105,12 @@ def main() -> int:
                     f"--test-list={test_list}",
                     *sys.argv[1:],
                 ]
-                print(f"启动 E2E 分片 {index + 1}/{count}，后端端口 {ports[index * 2]}，前端端口 {ports[index * 2 + 1]}", flush=True)
+                estimated = sum(SPEC_SECONDS.get(path, DEFAULT_SPEC_SECONDS) for path in shards[index])
+                print(
+                    f"启动 E2E 分片 {index + 1}/{count}，{len(shards[index])} 个规格，预估 {estimated} 秒"
+                    f"，后端端口 {ports[index * 2]}，前端端口 {ports[index * 2 + 1]}",
+                    flush=True,
+                )
                 processes.append(subprocess.Popen(command, cwd=FRONTEND, env=env))
             results = [process.wait() for process in processes]
         except BaseException:

@@ -1,4 +1,5 @@
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { EditOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import type { Reconciliation } from "../../../shared/api/types/finance";
@@ -54,8 +55,12 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
       if (session.isCurrent(token)) onClose();
     });
   };
-  return <BusinessRegistrationModal<CorrectionValues> open h5Card title="更正校准余额" fieldCount={4}
-    wrapClassName="funds-action-modal"
+  const mobile = useH5Viewport();
+  const submitButton = <PermissionButton permission="reconciliation.correct" type="primary" loading={write.pending}
+    className={mobile ? "h5-form-submit" : undefined}
+    disabled={stale || !change || change === "0.00"} onClick={() => form.submit()}>确认更正</PermissionButton>;
+  return <BusinessRegistrationModal<CorrectionValues> open h5FormCards h5Sheet="adaptive" title="更正校准余额" fieldCount={4}
+    wrapClassName="funds-action-modal calibration-correction-modal"
     desktopPresentation={{ icon: <EditOutlined aria-hidden />, addCancel: true }}
     closable={!write.pending} maskClosable={!write.pending} cancelButtonProps={{ disabled: write.pending }}
     onCancel={() => {
@@ -63,11 +68,11 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
       onClose();
       if (stale) void refreshAfterFinanceWrite(load, "对账记录刷新失败，请重试");
     }}
-    footer={<PermissionButton permission="reconciliation.correct" type="primary" loading={write.pending}
-      disabled={stale || !change || change === "0.00"} onClick={() => form.submit()}>确认更正</PermissionButton>}
+    footer={mobile ? null : submitButton}
     formProps={{ form, disabled: write.pending, onFinish: submit }}>
     <InlineError error={write.error} />
-    <BusinessRegistrationSection title={row.account_label + " · " + row.reconciled_on}>
+    <BusinessRegistrationSection title={row.account_label + " · " + row.reconciled_on}
+      h5Icon={<EditOutlined />} h5Submit={submitButton}>
       <p className="muted">填写当时核实的余额。之后的收支照常计算，后续校准保持不变。</p>
       <BusinessRegistrationGroup>
         <Form.Item label="原校准余额"><MoneyText value={previous} /> 元</Form.Item>

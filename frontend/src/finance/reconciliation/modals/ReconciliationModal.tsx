@@ -42,7 +42,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   const eligible = canCalibrate && showReason && difference !== undefined && Boolean(date && date <= today());
   const adjust = eligible && approved === key;
   return (
-    <FundsActionModal
+    <FundsActionModal h5FormCards
       title={canRecord ? "新增资金对账" : "校准余额"} fieldCount={7} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={(values) => {

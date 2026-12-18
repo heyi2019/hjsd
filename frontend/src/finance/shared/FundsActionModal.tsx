@@ -95,7 +95,9 @@ export function FundsActionModal({
     permission={permission} type="primary" danger={danger} htmlType="submit" form={formId}
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
-  const inlineSubmit = inline && fieldConfig.ready && submitButton;
+  const inlineSubmit = inline && fieldConfig.ready && (compactActions
+    ? <CompactActions divider={false} cancelDisabled={write.pending}>{submitButton}</CompactActions>
+    : submitButton);
   return (
     <BusinessRegistrationModal h5Card h5FormCards={h5FormCards} h5Sheet={h5FormCards && "adaptive"}
       title={title} fieldCount={fieldCount + customFieldCount}
@@ -105,8 +107,6 @@ export function FundsActionModal({
       cancelButtonProps={{ disabled: write.pending }}
       onCancel={() => { if (!write.isPending()) onCancel(); }}
       footer={fieldConfig.ready && !inline ? submitButton : null}
-      h5FooterAction={!inline && fieldConfig.ready && compactActions
-        ? <CompactActions divider={false} cancelDisabled={write.pending}>{submitButton}</CompactActions> : undefined}
       formProps={{
         id: formId,
         name: formId,

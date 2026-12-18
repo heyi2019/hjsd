@@ -1,4 +1,5 @@
 import { CheckCircleOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Descriptions, Flex, Spin } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../../shared/api/client";
@@ -7,7 +8,7 @@ import type { CalibrationPreview, Reconciliation } from "../../../shared/api/typ
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { isMoneyString, sumMoney } from "../../../shared/lib/money";
-import { BusinessActionModal, InlineError, MoneyText, PermissionButton } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationSection, InlineError, MoneyText, PermissionButton } from "../../../shared/ui";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { refreshAfterFinanceWrite } from "../../shared/refreshAfterFinanceWrite";
 
@@ -54,7 +55,29 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
       if (session.isCurrent(token)) onClose();
     });
   };
-  return <BusinessActionModal open h5Card size="compact" title="对账差异转为校准"
+  const mobile = useH5Viewport();
+  const submitButton = <PermissionButton permission="reconciliation.calibrate" type="primary" loading={write.pending}
+    className={mobile ? "h5-form-submit" : undefined}
+    disabled={!retry && (!preview || unchanged)} onClick={submit}>{retry ? "重新预览" : "确认转为校准"}</PermissionButton>;
+  const heading = row.account_label + " · " + row.reconciled_on;
+  const content = <Flex vertical gap="middle" className="calibration-preview">
+    {!mobile && <strong>{heading}</strong>}
+    <InlineError error={error ?? write.error} />
+    {!preview && !error && <Spin aria-label="正在预览校准余额" />}
+    {preview && <>
+      <Descriptions column={1} size="small" items={[
+        { key: "original", label: "登记时系统余额", children: <MoneyText value={row.system_balance} /> },
+        { key: "actual", label: "登记时实际余额", children: <MoneyText value={preview.statement_balance} /> },
+        { key: "difference", label: "登记差异", children: <MoneyText value={row.difference} /> },
+        { key: "current", label: "当前余额", children: <MoneyText value={preview.current_balance} /> },
+        { key: "after", label: "校准后余额", children: <MoneyText value={preview.projected_balance} strong /> },
+      ]} />
+      {row.reason && <p>差异原因：{row.reason}</p>}
+      {unchanged ? <Alert type="info" showIcon message="差异已消除，无需校准，请核查后核销" /> :
+        <p className="muted">按登记时的实际余额校准，保留之后的收支。原记录将标为已校准，不新增收支流水。</p>}
+    </>}
+  </Flex>;
+  return <BusinessActionModal open h5FormCards h5Sheet="adaptive" size="compact" title="对账差异转为校准"
     desktopPresentation={{ icon: <CheckCircleOutlined aria-hidden />, addCancel: true }}
     closable={!write.pending} maskClosable={!write.pending} cancelButtonProps={{ disabled: write.pending }}
     onCancel={() => {
@@ -62,24 +85,10 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
       onClose();
       if (retry) void refreshAfterFinanceWrite(load, "对账记录刷新失败，请重试");
     }}
-    footer={<PermissionButton permission="reconciliation.calibrate" type="primary" loading={write.pending}
-      disabled={!retry && (!preview || unchanged)} onClick={submit}>{retry ? "重新预览" : "确认转为校准"}</PermissionButton>}>
-    <Flex vertical gap="middle">
-      <strong>{row.account_label} · {row.reconciled_on}</strong>
-      <InlineError error={error ?? write.error} />
-      {!preview && !error && <Spin aria-label="正在预览校准余额" />}
-      {preview && <>
-        <Descriptions column={1} size="small" items={[
-          { key: "original", label: "登记时系统余额", children: <MoneyText value={row.system_balance} /> },
-          { key: "actual", label: "登记时实际余额", children: <MoneyText value={preview.statement_balance} /> },
-          { key: "difference", label: "登记差异", children: <MoneyText value={row.difference} /> },
-          { key: "current", label: "当前余额", children: <MoneyText value={preview.current_balance} /> },
-          { key: "after", label: "校准后余额", children: <MoneyText value={preview.projected_balance} strong /> },
-        ]} />
-        {row.reason && <p>差异原因：{row.reason}</p>}
-        {unchanged ? <Alert type="info" showIcon message="差异已消除，无需校准，请核查后核销" /> :
-          <p className="muted">按登记时的实际余额校准，保留之后的收支。原记录将标为已校准，不新增收支流水。</p>}
-      </>}
-    </Flex>
+    footer={mobile ? null : submitButton}>
+    {mobile ? <BusinessRegistrationSection title={heading} h5Icon={<CheckCircleOutlined />}>
+      {content}
+      {submitButton}
+    </BusinessRegistrationSection> : content}
   </BusinessActionModal>;
 }

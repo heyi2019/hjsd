@@ -5,6 +5,19 @@
   }
 }
 
+/* 保留成对的取消与确认按钮，操作区放在最后一个可配置分区内。 */
+.h5-form-cards .compact-form-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  & .ant-btn { min-height: var(--ui-control-height); }
+  & .ant-btn.h5-form-submit { flex: 1; min-width: 0; white-space: normal; height: auto; }
+}
+
+.h5-form-cards [data-collapsed] > .compact-form-actions {
+  margin-bottom: var(--space-3);
+}
+
 /* 表单外的摘要与历史明细保持独立，避免多套表单嵌套。 */
 :root[data-h5-period] .ant-modal-wrap.h5-form-cards.h5-action-card.h5-create-form {
   & .ant-modal-body {

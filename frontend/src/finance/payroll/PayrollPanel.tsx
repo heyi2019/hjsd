@@ -28,7 +28,7 @@ import { compareMoney, hundredths } from "../../shared/lib/money";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
-import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { PayrollEmployeeDetails } from "./PayrollEmployeeDetails";
 import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
@@ -226,6 +226,13 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     canManage && !row.locked_at && 76, canPay && payable(row) && 72, canConfirm && canSettleRow(row) && 72,
   ]);
   const desktopPayment = !mobile && action === "payment";
+  const actionIcon = {
+    item: <DollarCircleOutlined aria-hidden />,
+    payment: <WalletOutlined aria-hidden />,
+    project: <FormOutlined aria-hidden />,
+    settings: <CalendarOutlined aria-hidden />,
+  }[action ?? "item"];
+  const submitDisabled = action === "payment" && !fundsReady;
   const submitLabel = mobile || !action ? "确认" : {
     item: isHistorical ? "确认" : "确认登记",
     payment: "确认登记发放",
@@ -403,19 +410,15 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       {content}
     </ListPanelCard>
     <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
+      h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
       desktopPresentation={{
-        icon: {
-          item: <DollarCircleOutlined aria-hidden />,
-          payment: <WalletOutlined aria-hidden />,
-          project: <FormOutlined aria-hidden />,
-          settings: <CalendarOutlined aria-hidden />,
-        }[action ?? "item"],
+        icon: actionIcon,
         hint: desktopPayment ? "仅登记发放，不自动转账" : undefined,
       }}
       wrapClassName="payroll-modal" open={Boolean(action)}
       okText={submitLabel} cancelText="取消"
       onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending}
-      okButtonProps={{ disabled: action === "payment" && !fundsReady }}
+      okButtonProps={{ disabled: submitDisabled }}
       cancelButtonProps={{ disabled: desktopPayment && write.pending }}
       maskClosable={!write.pending} closable={!write.pending} destroyOnHidden
       formProps={{
@@ -439,7 +442,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
           {mobile && <span>仅登记发放，不自动转账</span>}
         </div>
       ) : <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>)}
-      <BusinessRegistrationSection title="工资信息">
+      <BusinessRegistrationSection title="工资信息" h5Icon={actionIcon} h5Submit={
+        <CompactActions divider={false} cancelDisabled={write.pending}>
+          <PermissionButton permission={action === "payment" ? "payroll.pay" : "payroll.manage"} type="primary"
+            htmlType="submit" className="h5-form-submit" loading={write.pending} disabled={submitDisabled}>{submitLabel}</PermissionButton>
+        </CompactActions>
+      }>
       {action === "item" && <>
         {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}>
           {mobile || isHistorical

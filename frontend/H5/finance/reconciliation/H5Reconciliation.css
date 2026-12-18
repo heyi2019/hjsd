@@ -212,3 +212,42 @@
   }
   & .account-check__warning { margin: var(--space-2) 0 0; color: var(--warning-ink); }
 }
+
+.h5-form-cards .business-registration-section__fields:has(> .calibration-preview) {
+  row-gap: var(--space-3);
+}
+
+.h5-form-cards .calibration-preview {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  & p { margin: 0; }
+  /* 优先整笔金额换到下一行，只有金额自身超过卡片宽度时才拆行。 */
+  & .ant-descriptions-item-container { flex-wrap: wrap; column-gap: var(--space-2); }
+  & .ant-descriptions-item-content {
+    flex: 1 1 max-content;
+    min-width: 0;
+    justify-content: flex-end;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  & .ui-money { white-space: normal; overflow-wrap: anywhere; }
+}
+
+.calibration-correction-modal.h5-form-cards .ui-money,
+.reconciliation-modal.h5-form-cards [aria-live="polite"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.calibration-correction-modal.h5-form-cards .business-registration-section__fields > .muted {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.reconciliation-modal.h5-form-cards .reconciliation-modal__difference {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  & strong { font-variant-numeric: tabular-nums; }
+  & p { margin: var(--space-1) 0 0; }
+}

@@ -6,7 +6,7 @@ import { FundsActionModal } from "../../shared/FundsActionModal";
 export function ResolveReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "resolveTarget" | "setResolveTarget" | "resolveForm" | "resolveReconciliation" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { resolveTarget, setResolveTarget, resolveForm, resolveReconciliation, write, employees } = ctrl;
   return (
-    <FundsActionModal
+    <FundsActionModal h5FormCards
       title="核销对账差异" fieldCount={2}
       open={Boolean(resolveTarget)} onCancel={() => { setResolveTarget(null); resolveForm.resetFields(); }}
       scope="FUNDCLEAR" form={resolveForm} onFinish={resolveReconciliation}

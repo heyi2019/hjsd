@@ -1,3 +1,17 @@
+.payroll-modal.h5-form-cards .business-registration-form {
+  /* 实发金额的六字标签需要同时容纳必填标记。 */
+  &:has(.payroll-payment-summary) {
+    --h5-label-track: minmax(0, min(94px, var(--h5-label-limit, 45%)));
+  }
+  & > .ant-typography { margin: 0; padding-inline: var(--space-3); overflow-wrap: anywhere; }
+  & .ant-input-number { width: 100%; }
+  & .ant-alert { grid-column: 1 / -1; }
+  @container (max-width: 260px) {
+    --h5-label-limit: 30%;
+    & .ant-picker { padding-inline: var(--space-1); }
+  }
+}
+
 .payroll-modal.adaptive-business-modal .payroll-payment-summary {
   display: grid;
   gap: var(--space-1);
@@ -9,6 +23,7 @@
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
   & > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); }
+  & .ui-money { white-space: normal; overflow-wrap: anywhere; }
   & strong { color: var(--color-text-primary); font: var(--font-card-title); }
 }
 

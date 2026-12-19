@@ -1,5 +1,6 @@
 """预览和确认共用主表与明细修改，按原始行顺序定位，编号由系统生成。"""
 from dataclasses import replace
+from datetime import date
 from json import loads
 
 from sqlalchemy.orm import Session
@@ -136,7 +137,15 @@ def preview_edited_orders(
         indices = {field: main.headers.index(field) for field in fields}
         for index, (source, target) in enumerate(zip(main.rows, result["rows"], strict=True)):
             target["edit_index"] = index
-            target["values"] = {label: source.values[col] for label, col in indices.items()}
+            target["values"] = {}
+            for label, col in indices.items():
+                value = source.values[col]
+                if label.endswith("时间") and len(value.strip()) == 10:
+                    try:
+                        value = date.fromisoformat(value.strip()).isoformat() + " 00:00"
+                    except ValueError:
+                        pass  # 无效原值保留在预览中，供用户修正。
+                target["values"][label] = value
     if details and "主表行号" in details.headers:
         result["choices"]["主表行号"] = [str(row.row) for row in main.rows]
         result["choices"]["有无二次"] = ["有", "无"]

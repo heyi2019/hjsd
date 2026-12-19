@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.business.collaboration import create_cashflow
+from app.business.collaboration import create_cashflow, create_rebate, update_rebate
 from app.business.orders.event_processing.events import post_event
 from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, CONSIGNMENT_ORDER_TYPE, Direction
@@ -16,7 +16,7 @@ from app.business.orders.importing.parsing.ledger_finance import HistoricalFinan
 def create_historical_finance(
     session: Session, order: Order, record: dict[str, str], finance: HistoricalFinance,
     *, user: CurrentUser, inventory_operators: list[int] | None, pool_id: int,
-) -> tuple[int, int]:
+) -> tuple[int, int, int]:
     event_count = flow_count = 0
     if finance.buy_amount is not None:
         assert finance.buy_on is not None
@@ -52,6 +52,38 @@ def create_historical_finance(
                 form_extra_scope=None,
             )
             flow_count += 1
-    return event_count, flow_count
+    rebate_count = 0
+    for direction, amount, timestamp, attribute in (
+        (Direction.IN.value, finance.extra_income, finance.extra_income_at, AccountingAttribute.OTHER_INCOME.value),
+        (Direction.OUT.value, finance.extra_expense, finance.extra_expense_at, AccountingAttribute.OTHER_EXPENSE.value),
+    ):
+        if not amount:
+            continue
+        assert timestamp is not None
+        flow = create_cashflow(
+            session, pool_id=pool_id, occurred_on=timestamp.date(), direction=direction,
+            category="OTHER", accounting_attribute=attribute, amount=amount,
+            order_id=order.id, source_type=CashflowSourceType.MANUAL.value,
+            entry_source="ORDER_CASHFLOW", operator_user_ids=inventory_operators,
+            actor=user.username, user=user, form_extra_scope=None,
+        )
+        flow_count += 1
+        flow.created_at = timestamp
+        session.flush()
+    for kind, amount, timestamp in (("BUY", finance.buy_rebate, finance.buy_rebate_at),
+                                    ("SELL", finance.sell_rebate, finance.sell_rebate_at)):
+        if not amount:
+            continue
+        assert timestamp is not None
+        rebate = create_rebate(
+            session, source_order_id=order.id, amount=amount, rebate_type=kind,
+            collected_on=timestamp.date(),
+            pool_id=pool_id, operator_user_ids=inventory_operators, actor=user.username, user=user,
+        )
+        update_rebate(session, rebate.id, collected_at=timestamp, actor=user.username, user=user)
+        rebate_count += 1
+        event_count += 1
+        flow_count += 1
+    return event_count, flow_count, rebate_count
 
 

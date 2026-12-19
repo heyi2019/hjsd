@@ -1248,3 +1248,139 @@ def test_preview_keeps_linked_and_reversed_financial_records_readonly(section, t
     changes = json.dumps({f"{section}:0": {"备注": "变更"}})
     with pytest.raises(Validation, match="预览修改字段"):
         read_edited_tables("凭证.xlsx", output.getvalue(), changes)
+
+
+def test_main_extra_cashflows_and_rebates_attach_to_orders(seeded_client, seeded_db, headers):
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.deposit_rebate import RebateRecord
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.settings.field_definitions.pools import create_pool
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+
+    pool = create_pool(seeded_db, name="主表收支返点", actor="pytest")
+    seeded_db.commit()
+    content = (
+        "业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润,收入,收入时间,支出,支出时间,买号返点,买号返点时间,卖号返点,卖号返点时间\n"
+        "回收,admin,2026-10-01,100,,2026-10-03,admin,150,,12.50,2026-10-04 09:10:11,4.25,2026-10-05 10:11:12,3,2026-10-06 11:12:13,5,2026-10-07 12:13:14\n"
+        "代挂,admin,2026-10-01,,,2026-10-03,admin,1000,30,2,2026-10-04 09:10:11,50,2026-10-05 10:11:12,0,,7,2026-10-07 12:13:14\n"
+        "代挂,admin,2026-10-01,,,,,,,0,,0,,0,,0,\n"
+    ).encode()
+    files = {"file": ("主表.csv", content, "text/csv")}
+    data = {"existing": "skip", "pool_id": pool.id}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    assert all(row["action"] == "create" for row in preview.json()["rows"]), preview.text
+    data["numbering_token"] = preview.json()["numbering_token"]
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert response.status_code == 200, response.text
+    assert response.json()["cashflows_created"] == 10
+    assert response.json()["rebates_created"] == 3
+    order_ids = [seeded_db.scalar(select(Order.id).where(Order.order_no == row["order_no"]))
+                 for row in response.json()["rows"]]
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id.in_(order_ids))).all()
+    manual = [flow for flow in flows if flow.source_type == "MANUAL"]
+    assert len(manual) == 4
+    assert all(flow.entry_source == "ORDER_CASHFLOW" and flow.pool_id == pool.id for flow in manual)
+    assert {flow.accounting_attribute for flow in manual} == {"OTHER_INCOME", "OTHER_EXPENSE"}
+    assert {(flow.direction, flow.occurred_on.isoformat(), flow.created_at.isoformat()) for flow in manual} == {
+        ("IN", "2026-10-04", "2026-10-04T09:10:11"),
+        ("OUT", "2026-10-05", "2026-10-05T10:11:12"),
+    }
+    rebates = seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id.in_(order_ids))).all()
+    assert len(rebates) == 3
+    assert {(rebate.rebate_type, rebate.collected_on.isoformat()) for rebate in rebates} == {
+        ("BUY", "2026-10-06"), ("SELL", "2026-10-07"),
+    }
+    rebate_events = seeded_db.scalars(select(OrderEvent).where(
+        OrderEvent.order_id.in_(order_ids), OrderEvent.event_type == "REBATE")).all()
+    expected_times = {"BUY": "2026-10-06T11:12:13", "SELL": "2026-10-07T12:13:14"}
+    for rebate in rebates:
+        event = next(event for event in rebate_events if event.source_id == rebate.rebate_no)
+        flow = next(flow for flow in flows if flow.source_id == event.event_no)
+        assert event.posted_at.isoformat() == expected_times[rebate.rebate_type]
+        assert flow.created_at == event.posted_at
+        assert flow.occurred_on == rebate.collected_on
+    profits = order_cashflow_profit_by_order(seeded_db, order_ids=order_ids)
+    assert profits[order_ids[0]] == Decimal("66.25")
+    assert profits[order_ids[1]] == Decimal("-11")
+    assert not any(flow.order_id == order_ids[2] for flow in flows)
+
+
+@pytest.mark.parametrize(("income", "expense", "buy_rebate", "sell_rebate", "date", "message"), [
+    ("-1", "", "", "", "2026-10-01", "不能为负数"),
+    ("", "-1", "", "", "2026-10-01", "不能为负数"),
+    ("", "", "-1", "", "2026-10-01", "不能为负数"),
+    ("", "", "", "-1", "2026-10-01", "不能为负数"),
+    ("abc", "", "", "", "2026-10-01", "有效金额"),
+    ("", "", "1", "", "2026-10-01", "买号返点只能"),
+    ("1", "", "", "", "", "须填写收入时间"),
+])
+def test_main_extra_cashflows_reject_invalid_values(seeded_client, headers, income, expense, buy_rebate, sell_rebate, date, message):
+    content = ("业务类型,入库操作人,入库时间,回收价,提号价,收入,支出,买号返点,卖号返点\n"
+               f"代挂,admin,{date},,,{income},{expense},{buy_rebate},{sell_rebate}\n").encode()
+    response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("收支.csv", content, "text/csv")})
+    assert response.status_code == 200, response.text
+    assert any(message in error for error in response.json()["rows"][0]["errors"]), response.text
+
+
+@pytest.mark.parametrize("field", ["收入", "支出", "买号返点", "卖号返点"])
+@pytest.mark.parametrize(("amount", "timestamp", "error"), [
+    ("10", "", "须填写"),
+    ("", "2026-10-04 11:22:33", "无金额时须留空"),
+    ("0", "2026-10-04 11:22:33", "无金额时须留空"),
+    ("10", "2026-99-01", "格式无效"),
+    ("10", "2026-10-04T11:22:33+08:00", "不支持时区"),
+])
+def test_main_finance_time_requires_matching_amount(field, amount, timestamp, error):
+    from app.business.orders.importing.parsing.ledger_finance import historical_finance
+
+    with pytest.raises(Validation, match=error):
+        historical_finance({"回收价": "100", "入库时间": "2026-10-01",
+                            field: amount, field + "时间": timestamp}, "HS")
+
+
+@pytest.mark.parametrize("file_type", ["csv", "xlsx"])
+def test_main_date_only_finance_previews_midnight_and_posts(seeded_client, seeded_db, headers, file_type):
+    from sqlalchemy import select
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
+    from app.settings.field_definitions.pools import create_pool
+    from datetime import date
+
+    pool = create_pool(seeded_db, name="日期导入账户", actor="pytest")
+    seeded_db.commit()
+    columns = ["业务类型", "入库操作人", "入库时间", "回收价", "收入", "收入时间",
+               "支出", "支出时间", "买号返点", "买号返点时间", "卖号返点", "卖号返点时间"]
+    values = ["回收", "admin", "2026-10-01", "100", "10", "2026-10-04",
+              "2", "2026-10-05", "3", "2026-10-06", "5", "2026-10-07"]
+    if file_type == "xlsx":
+        book = Workbook()
+        book.active.title = "主订单信息"
+        book.active.append(columns)
+        book.active.append([date.fromisoformat(value) if "时间" in column else value
+                            for column, value in zip(columns, values, strict=True)])
+        output = BytesIO()
+        book.save(output)
+        content = output.getvalue()
+    else:
+        content = (",".join(columns) + "\n" + ",".join(values) + "\n").encode()
+    files = {"file": ("日期订单." + file_type, content)}
+    data = {"existing": "skip", "pool_id": pool.id, "editable": "true"}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    row = preview.json()["rows"][0]
+    assert row["action"] == "create", preview.text
+    for index, field in enumerate(["收入时间", "支出时间", "买号返点时间", "卖号返点时间"], 4):
+        assert row["values"][field] == f"2026-10-{index:02d} 00:00"
+    assert row["values"]["入库时间"] == "2026-10-01 00:00"
+    data["numbering_token"] = preview.json()["numbering_token"]
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert result.status_code == 200, result.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == row["order_no"]))
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category != "BUY")).all()
+    assert len(flows) == 4
+    assert {flow.occurred_on.day for flow in flows} == {4, 5, 6, 7}
+    assert all(flow.created_at.hour == flow.created_at.minute == flow.created_at.second == 0 for flow in flows)

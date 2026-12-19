@@ -11,8 +11,11 @@ from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES, Order
 from app.settings.field_definitions.classification import classification_for_order_type
 
 PRICE_COLUMNS = frozenset({"回收价", "提号价"})
+EXTRA_COLUMNS = ("收入", "支出", "买号返点", "卖号返点")
+EXTRA_TIME_COLUMNS = tuple(f"{label}时间" for label in EXTRA_COLUMNS)
+FINANCE_TRIGGER_COLUMNS = PRICE_COLUMNS | frozenset(EXTRA_COLUMNS) | frozenset(EXTRA_TIME_COLUMNS)
 FINANCE_COLUMNS = frozenset({
-    "入库时间", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润", "订单状态", "库存状态",
+    "入库时间", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润", "订单状态", "库存状态", *EXTRA_COLUMNS, *EXTRA_TIME_COLUMNS,
 })
 
 
@@ -24,6 +27,20 @@ class HistoricalFinance:
     sale_on: date | None
     profit: Decimal | None
     sale_at: datetime | None
+    extra_income: Decimal | None
+    extra_expense: Decimal | None
+    buy_rebate: Decimal | None
+    sell_rebate: Decimal | None
+    extra_income_at: datetime | None
+    extra_expense_at: datetime | None
+    buy_rebate_at: datetime | None
+    sell_rebate_at: datetime | None
+
+    @property
+    def has_postings(self) -> bool:
+        return self.buy_amount is not None or self.sale_amount is not None or any(
+            (self.extra_income, self.extra_expense, self.buy_rebate, self.sell_rebate)
+        )
 
 
 def _money(record: dict[str, str], label: str) -> Decimal | None:
@@ -50,8 +67,8 @@ def _date(record: dict[str, str], label: str) -> date | None:
 
 
 def historical_finance(record: dict[str, str], order_type: str) -> HistoricalFinance | None:
-    """仅识别新版回收价／提号价列，不从旧成本汇总自动生成流水。"""
-    if not PRICE_COLUMNS.intersection(record):
+    """解析主表买卖金额、额外收支和返点，不从旧成本汇总生成流水。"""
+    if not FINANCE_TRIGGER_COLUMNS.intersection(record):
         return None
     mode = record.get("业务模式", "").strip()
     classification = classification_for_order_type(order_type)
@@ -67,6 +84,23 @@ def historical_finance(record: dict[str, str], order_type: str) -> HistoricalFin
     pickup = _money(record, "提号价")
     sale = _money(record, "售出金额")
     profit = _money(record, "代挂利润") if order_type == CONSIGNMENT_ORDER_TYPE else None
+    extras = tuple(_money(record, key) for key in EXTRA_COLUMNS)
+    if any(value is not None and value < 0 for value in extras):
+        raise Validation("收入、支出、买号返点和卖号返点不能为负数")
+    if order_type == CONSIGNMENT_ORDER_TYPE and extras[2]:
+        raise Validation("买号返点只能关联回收、提号订单")
+    extra_times = []
+    for label, amount in zip(EXTRA_TIME_COLUMNS, extras, strict=True):
+        raw = record.get(label, "").strip()
+        if bool(raw) != bool(amount):
+            raise Validation(f"有金额时须填写{label}，无金额时须留空")
+        try:
+            timestamp = datetime.fromisoformat(raw) if raw else None
+        except ValueError as exc:
+            raise Validation(f"{label}格式无效，请填写 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss") from exc
+        if timestamp is not None and timestamp.tzinfo is not None:
+            raise Validation(f"{label}不支持时区")
+        extra_times.append(timestamp)
     buy_on = _date(record, "入库时间")
     raw_sale_at = record.get("售卖时间", "").strip()
     try:
@@ -113,4 +147,4 @@ def historical_finance(record: dict[str, str], order_type: str) -> HistoricalFin
                   "在库": False, "待售": False, "WAITING": False, "IN_STOCK": False}
     if stock_status and (stock_status not in stock_sold or stock_sold[stock_status] != (sale is not None)):
         raise Validation("库存状态与售出信息不一致或不支持导入")
-    return HistoricalFinance(buy, buy_on, sale, sale_on, profit, sale_at)
+    return HistoricalFinance(buy, buy_on, sale, sale_on, profit, sale_at, *extras, *extra_times)

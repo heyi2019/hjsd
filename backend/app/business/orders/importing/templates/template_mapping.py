@@ -15,6 +15,10 @@ MAIN_FIELDS = (
     ("recovery_price", "回收价"), ("pickup_price", "提号价"),
     ("sale_at", "售卖时间"), ("sale_operator", "售卖操作人"),
     ("sale_amount", "售出金额"), ("profit_base", "代挂利润"),
+    ("extra_income", "收入"), ("extra_income_at", "收入时间"),
+    ("extra_expense", "支出"), ("extra_expense_at", "支出时间"),
+    ("buy_rebate", "买号返点"), ("buy_rebate_at", "买号返点时间"),
+    ("sell_rebate", "卖号返点"), ("sell_rebate_at", "卖号返点时间"),
 )
 
 

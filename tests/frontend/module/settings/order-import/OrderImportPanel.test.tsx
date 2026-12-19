@@ -39,6 +39,9 @@ it("手机配置中心的导入模板设置默认收起，手动展开后可再�
     expect(details).not.toHaveAttribute("open");
     fireEvent.click(trigger);
     expect(details).toHaveAttribute("open");
+    for (const label of ["收入时间", "支出时间", "买号返点时间", "卖号返点时间"]) {
+      expect(screen.getByLabelText(`${label}来源列`)).toBeInTheDocument();
+    }
     expect(screen.queryByLabelText("业务模式来源列")).toBeNull();
     expect(screen.queryByLabelText("游戏账号/产品默认值")).toBeNull();
     fireEvent.click(trigger);
@@ -78,6 +81,7 @@ it("导入模板保存并复用主表映射，修改映射后预检失效", asyn
   const first = renderLight(<OrderImportPanel />, { user: "admin" });
   await ui.click(screen.getByText("导入模板设置"));
   await ui.type(screen.getByLabelText("入库时间来源列"), "采购日期");
+  await ui.type(screen.getByLabelText("收入时间来源列"), "实际收款时间");
   await ui.type(screen.getByLabelText("业务类型默认值"), "回收");
   await ui.type(screen.getByLabelText("导入模板名称"), "采购表");
   await ui.click(screen.getByRole("button", { name: "保存模板" }));
@@ -87,11 +91,12 @@ it("导入模板保存并复用主表映射，修改映射后预检失效", asyn
   await ui.click(screen.getByRole("combobox", { name: "选择导入模板" }));
   await ui.click(await screen.findByText("采购表", { selector: ".ant-select-item-option-content" }));
   expect(screen.getByLabelText("入库时间来源列")).toHaveValue("采购日期");
+  expect(screen.getByLabelText("收入时间来源列")).toHaveValue("实际收款时间");
   await ui.upload(screen.getByLabelText("选择订单文件"), new File(["采购日期"], "订单.csv", { type: "text/csv" }));
   await ui.click(screen.getByRole("button", { name: "预检文件" }));
   const body = post.mock.calls.find(call => call[0] === "/order-imports/preview")?.[1] as FormData;
   expect(body.get("pool_id")).toBe("7");
-  expect(JSON.parse(String(body.get("mapping")))).toEqual({ aliases: { 入库时间: "采购日期" }, defaults: { 业务类型: "回收" } });
+  expect(JSON.parse(String(body.get("mapping")))).toEqual({ aliases: { 入库时间: "采购日期", 收入时间: "实际收款时间" }, defaults: { 业务类型: "回收" } });
   const confirm = screen.getByRole("button", { name: "确认导入" });
   expect(confirm).toBeEnabled();
   await ui.clear(screen.getByLabelText("入库时间来源列"));

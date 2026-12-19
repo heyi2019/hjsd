@@ -146,7 +146,7 @@ def test_template_includes_key_fields_and_selected_details():
     headers = [cell.value for cell in workbook["主订单信息"][1]
                if not str(cell.value).startswith("__import_options_")]
     assert headers == ["参考示例（只读）", "业务类型", "游戏/产品类型", "游戏账号/产品",
-                       "入库时间", "入库操作人", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"]
+                       "入库时间", "入库操作人", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润", "收入", "收入时间", "支出", "支出时间", "买号返点", "买号返点时间", "卖号返点", "卖号返点时间"]
     assert parse_order_import("模板.xlsx", content)["main"].rows == ()
     secondary_col = next(cell.column for cell in workbook["详情信息"][3] if cell.value == "有无二次")
     assert any(workbook["详情信息"].cell(4, secondary_col).coordinate in rule.sqref for rule in workbook["详情信息"].data_validations.dataValidation)
@@ -343,7 +343,7 @@ def test_template_protects_examples_and_filters_editable_order_columns():
     content = build_order_import_template(set(), games=["王者荣耀"], operators=["admin"])
     sheet = load_workbook(BytesIO(content)).active
     assert sheet.protection.sheet and not sheet.protection.autoFilter
-    assert sheet.freeze_panes == "B2" and sheet.auto_filter.ref == "B1:L5001"
+    assert sheet.freeze_panes == "B2" and sheet.auto_filter.ref == "B1:T5001"
     assert sheet["A2"].value == "业务类型：回收"
     assert sheet["A3"].value == "游戏/产品类型：王者荣耀"
     assert sheet["A2"].protection.locked and sheet["B1"].protection.locked

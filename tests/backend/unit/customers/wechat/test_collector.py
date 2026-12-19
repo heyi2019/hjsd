@@ -1868,3 +1868,56 @@ def test_reply_activity_only_recommends_new_authorized_synced_conversations():
     assert '客户甲' in recent_label(linked, cards) and 'CUS01' in recent_label(linked, cards)
     assert '#1' in recent_label(linked, cards) and '#2' in recent_label(other, cards)
     assert '客户甲' not in recent_label(dict(linked, can_manage=False), cards)
+
+
+def test_title_switch_tolerates_transition_frames(monkeypatch):
+    """切换会话时 OCR 过渡帧在标题间波动，不应让确认计数反复清零而卡在“正在核对”。"""
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector.reply import reply_window
+
+    w = _reply_window_for_title_test(monkeypatch)
+    a = dict(id=1, name='甲客户', account='demo', can_manage=True, kind='PRIVATE')
+    b = dict(a, id=2, name='乙客户')
+    w.title_rows, w.complete = [a, b], True
+    w.chat_window = None
+    w.selected = None
+    w.title_candidates = {}
+    w.title_fallback = False
+    w.matched_title = None
+    w.previous_title = None
+    w.manual_title = None
+    w.combo.current.return_value = 0
+
+    # 低置信度确认路径：连续 3 次出现同一 key 即选中。
+    # 中间夹一帧过渡的旧标题，新逻辑应保留计数，而不是清零重来。
+    w.apply_title('甲客户', 0.6)   # count=1
+    w.apply_title('乙客户', 0.6)   # 过渡帧，记为另一候选
+    w.apply_title('甲客户', 0.6)   # 回到甲，沿用计数 count=2
+    assert w.previous_title[0] == '甲客户' and w.previous_title[2] == 2
+    w.apply_title('甲客户', 0.6)   # count=3 -> 确认选中
+    assert w.selected == a
+
+
+def test_mac_wechat_header_ignores_adjacent_menu_ellipsis(monkeypatch):
+    """标题栏右上角独立的“…”菜单块不应并入标题，导致整帧被判为不完整。"""
+    import json
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector.reply import title_reader
+
+    def block(text, x, y=15, width=34):
+        return dict(text=text, x=x, y=y, width=width, height=16, confidence=0.92)
+
+    frame = dict(width=1000, blocks=[block('何一_Aries_AI First', 365, width=180),
+                                     block('···', 585, width=20)])
+    launch = Mock()
+    proc = launch.return_value
+    proc.stdout.readline.side_effect = lambda size: json.dumps(frame).encode() + b'\n'
+    monkeypatch.setattr(title_reader.subprocess, 'Popen', launch)
+    monkeypatch.setattr(title_reader, 'select', lambda *args: ([proc.stdout], [], []))
+    monkeypatch.setattr(title_reader, 'screen_capture_allowed', lambda: True)
+    reader = title_reader.TitleReader()
+    assert reader.read() == ('何一_Aries_AI First', 0.92)
+
+    # 真正的截断标题（文字与省略号同块）仍须判失败，不能放宽。
+    frame['blocks'] = [block('何一_Aries…', 365, width=180)]
+    assert not reader.read()[0]

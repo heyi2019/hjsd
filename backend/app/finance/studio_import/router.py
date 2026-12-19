@@ -33,7 +33,7 @@ async def _upload(file: UploadFile) -> bytes:
     return await file.read(MAX_FILE_BYTES + 1)
 
 
-@router.get("/template")
+@router.get("/template", response_class=Response)
 def download_template(db: Session = Depends(get_db), user: CurrentUser = _access) -> Response:
     refs = references(db, user)
     return Response(template(

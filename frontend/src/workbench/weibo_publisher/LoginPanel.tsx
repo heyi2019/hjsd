@@ -6,6 +6,7 @@ import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { weiboWorkbenchApi, type WeiboCommand } from "@/shared/api/weiboWorkbench.api";
+import { RemoteLogin } from "./RemoteLogin";
 import "./LoginPanel.css";
 
 type Props = { open: boolean; close: () => void; onLoggedIn?: () => void };
@@ -28,8 +29,12 @@ function MerchantLogin({ onLoggedIn }: { onLoggedIn?: () => void }) {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [sent, setSent] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const cdTimer = useRef<number | null>(null);
   const smsAction = useAsyncAction();
   const loginAction = useAsyncAction();
+
+  useEffect(() => () => { if (cdTimer.current) window.clearInterval(cdTimer.current); }, []);
 
   const getSms = () => void smsAction.run(async () => {
     const cmd = await weiboWorkbenchApi.submit("sendSms", { phone });
@@ -37,6 +42,19 @@ function MerchantLogin({ onLoggedIn }: { onLoggedIn?: () => void }) {
     if (!done) throw new Error("执行器未响应，请确认执行器在线后重试。");
     if (done.status === "FAILED") throw new Error(done.error || "获取验证码失败。");
     setSent(true);
+    // 官网短信有 60 秒重发间隔，倒计时防重复点（与原扩展 retryAt 一致）。
+    setCountdown(60);
+    if (cdTimer.current) window.clearInterval(cdTimer.current);
+    cdTimer.current = window.setInterval(() => {
+      setCountdown(c => {
+        if (c <= 1) {
+          if (cdTimer.current) window.clearInterval(cdTimer.current);
+          cdTimer.current = null;
+          return 0;
+        }
+        return c - 1;
+      });
+    }, 1000);
     return done;
   });
 
@@ -65,7 +83,9 @@ function MerchantLogin({ onLoggedIn }: { onLoggedIn?: () => void }) {
           placeholder="短信中的数字验证码" disabled={!sent || loginAction.pending} />
       </label>
       <PermissionButton permission="weibo.use" onClick={getSms} loading={smsAction.pending}
-        disabled={!phone || loginAction.pending}>获取验证码</PermissionButton>
+        disabled={!phone || loginAction.pending || countdown > 0}>
+        {countdown > 0 ? `${countdown} 秒后重发` : "获取验证码"}
+      </PermissionButton>
     </div>
     <div className="weibo-login-actions">
       <PermissionButton permission="weibo.use" type="primary" onClick={doLogin}
@@ -120,6 +140,7 @@ export function LoginPanel({ open, close, onLoggedIn }: Props) {
     <Tabs items={[
       { key: "merchant", label: "氪金联盟", children: <MerchantLogin onLoggedIn={onLoggedIn} /> },
       { key: "weibo", label: "微博", children: <WeiboLogin onLoggedIn={onLoggedIn} /> },
+      { key: "remote", label: "远程画面（滑块验证）", children: <RemoteLogin /> },
     ]} />
   </BusinessActionModal>;
 }

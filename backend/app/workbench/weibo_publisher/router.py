@@ -102,3 +102,45 @@ def finish(command_id: int, payload: schemas.CommandFinish, db: DB,
 def cancel(command_id: int, db: DB,
            user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandOut:
     return schemas.CommandOut(**service.cancel_command(db, user, command_id))
+
+
+# ── 远程登录画面（执行器截图投到 ERP，操作转发） ──────────────────────────
+import os  # noqa: E402
+
+import httpx  # noqa: E402
+
+_RUNNER_RPC = os.environ.get("WEIBO_RUNNER_RPC", "http://127.0.0.1:8791")
+captcha_router = APIRouter(prefix="/workbench/weibo/captcha", tags=["微博铺货远程登录"])
+
+
+def _captcha_call(path: str, payload: dict) -> dict:
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(f"{_RUNNER_RPC}{path}", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail=f"本机执行器不可用，请确认已启动：{exc}")
+    if not data.get("ok"):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=502, detail=data.get("error", "远程登录操作失败"))
+    return data
+
+
+@captcha_router.post("/open", response_model_exclude_none=True)
+def captcha_open(payload: schemas.CaptchaOpen,
+                 user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    return _captcha_call("/captcha/open", {"platform": payload.platform})
+
+
+@captcha_router.post("/snapshot", response_model_exclude_none=True)
+def captcha_snapshot(payload: schemas.CaptchaTab,
+                     user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    return _captcha_call("/captcha/snapshot", {"tabKey": payload.tabKey})
+
+
+@captcha_router.post("/action", response_model_exclude_none=True)
+def captcha_action(payload: schemas.CaptchaAction,
+                   user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    return _captcha_call("/captcha/action", {"tabKey": payload.tabKey, "action": payload.action})

@@ -91,6 +91,21 @@ it("登录在 ERP 内完成：点击登录打开弹窗，含氪金联盟短信�
   expect(weiboWorkbenchApi.submit).not.toHaveBeenCalledWith("openLogin", expect.anything());
 });
 
+it("获取验证码后显示 60 秒倒计时并禁用重发按钮", async () => {
+  vi.spyOn(weiboWorkbenchApi, "commands").mockImplementation(async () => [
+    { id: 7, action: "sendSms", status: "SUCCEEDED", payload: {}, progress: null,
+      result: { sent: true }, error: "", attempt: 1 },
+  ]);
+  visit();
+  fireEvent.click(await screen.findByRole("button", { name: "登录（氪金联盟 / 微博）" }));
+  const phone = await screen.findByPlaceholderText("11 位手机号");
+  fireEvent.change(phone, { target: { value: "13800138000" } });
+  fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
+  const resend = await screen.findByRole("button", { name: /秒后重发/ });
+  expect(resend).toBeDisabled();
+  expect(resend.textContent).toMatch(/60 秒后重发/);
+});
+
 it("发布队列按状态过滤任务，发布频率走 state API 保存", async () => {
   visit();
   fireEvent.click(await screen.findByRole("tab", { name: "发布队列" }));

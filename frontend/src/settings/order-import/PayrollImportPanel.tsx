@@ -1,0 +1,12 @@
+import { payrollImportApi } from "@/shared/api/payrollImport.api";
+import { ExcelImportPanel } from "./ExcelImportPanel";
+
+export function PayrollImportPanel() {
+  return <ExcelImportPanel title="历史工资导入" subject="历史工资" permission="payroll.manage" resultLabel="历史工资明细"
+    description="期次、员工和工资项目可在模板中下拉选择；金额填写正数，由工资项目决定奖金或扣款。仅登记历史工资，发放后才生成资金流水。同一员工同一期次可填写多个项目；导入会追加明细。"
+    api={payrollImportApi} columns={[
+      { title: "文件行号", dataIndex: "row" }, { title: "工资期次", dataIndex: "month" },
+      { title: "员工", dataIndex: "employee" }, { title: "工资项目", dataIndex: "project" },
+      { title: "金额", dataIndex: "amount" }, { title: "备注", dataIndex: "note" },
+    ]} />;
+}

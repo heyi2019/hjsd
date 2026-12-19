@@ -702,3 +702,82 @@ def test_deleted_studio_category_rejects_new_flows_but_keeps_history(seeded_db, 
                               amount="15", actor="pytest")
     assert updated.category == "old_item_01"
     assert updated.amount == Decimal("15")
+
+
+def _studio_import_file(client, db, headers, rows):
+    from app.domain.options import OptionSet
+    for code in ("STUDIO_INCOME_ITEM", "STUDIO_EXPENSE_ITEM"):
+        db.add(OptionSet(code=code, label="测试科目", group="FUND", editable=True,
+                         options=[{"value": "OTHER", "label": "其他"}], created_by="pytest", updated_by="pytest"))
+    db.commit()
+    from io import BytesIO
+    from openpyxl import load_workbook
+    response = client.get("/api/studio-imports/template", headers=headers)
+    assert response.status_code == 200, response.text
+    workbook = load_workbook(BytesIO(response.content))
+    categories = list(workbook["收支科目"].values)[1:]
+    codes = {direction: code for direction, code, _ in categories}
+    for direction, amount in rows:
+        workbook["工作室运营"].append(["2026-10-04", direction, "pool_01", codes[direction], amount, "导入验收"])
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
+def test_studio_import_preview_execute_and_idempotent_replay(seeded_client, seeded_db, headers):
+    content = _studio_import_file(seeded_client, seeded_db, headers, [("收入", "100.25"), ("支出", "20.10")])
+    files = {"file": ("studio.xlsx", content)}
+    preview = seeded_client.post("/api/studio-imports/preview", headers=headers, files=files)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["errors"] == []
+    assert len(preview.json()["rows"]) == 2
+    assert seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "STUDIO_IMPORT")).all() == []
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    for _ in range(2):
+        result = seeded_client.post("/api/studio-imports/execute", headers=auth, files=files)
+        assert result.status_code == 200, result.text
+        assert result.json()["count"] == 2
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "STUDIO_IMPORT")).all()
+    assert len(flows) == 2
+    assert {(f.direction, f.amount, f.ledger_type, f.order_id) for f in flows} == {
+        ("IN", Decimal("100.25"), "STUDIO", None), ("OUT", Decimal("20.10"), "STUDIO", None),
+    }
+
+
+def test_studio_import_invalid_row_blocks_whole_batch(seeded_client, seeded_db, headers):
+    content = _studio_import_file(seeded_client, seeded_db, headers, [("收入", "10"), ("支出", "-1")])
+    files = {"file": ("studio.xlsx", content)}
+    preview = seeded_client.post("/api/studio-imports/preview", headers=headers, files=files)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["errors"][0]["row"] == 3
+    result = seeded_client.post("/api/studio-imports/execute", headers={**headers, "Idempotency-Key": uuid4().hex}, files=files)
+    assert result.status_code == 422, result.text
+    assert seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "STUDIO_IMPORT")).all() == []
+
+
+def test_studio_import_template_dropdowns_follow_direction_and_roundtrip():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.finance.studio_import.workbook import template, read_rows, MAX_ROWS
+    accounts = [(f"account_{i}", f"账户{i}") for i in range(50)]
+    content = template(accounts=accounts, categories={"IN": {"REVENUE": "营业收入"}, "OUT": {"RENT": "房租"}})
+    workbook = load_workbook(BytesIO(content))
+    sheet = workbook["工作室运营"]
+    rules = {str(rule.sqref): rule for rule in sheet.data_validations.dataValidation}
+    assert set(rules) == {f"{column}2:{column}{MAX_ROWS + 1}" for column in "BCD"}
+    for rule in rules.values():
+        assert rule.type == "list" and rule.showDropDown is False
+        assert rule.showErrorMessage and rule.errorStyle == "stop"
+    assert rules[f"B2:B{MAX_ROWS + 1}"].formula1 == "studio_directions"
+    assert rules[f"C2:C{MAX_ROWS + 1}"].formula1 == "studio_accounts"
+    assert rules[f"D2:D{MAX_ROWS + 1}"].formula1 == 'IF(OR($B2="收入",$B2="IN"),studio_income,IF(OR($B2="支出",$B2="OUT"),studio_expense,studio_empty))'
+    expected = {"studio_directions": ["收入", "支出"], "studio_accounts": [code for code, _ in accounts],
+                "studio_income": ["REVENUE"], "studio_expense": ["RENT"]}
+    for name, values in expected.items():
+        target, area = next(workbook.defined_names[name].destinations)
+        assert workbook[target].sheet_state == "hidden"
+        assert [row[0].value for row in workbook[target][area]] == values
+    sheet.append(["2026-12-19", "收入", "account_0", "REVENUE", "10.25", None])
+    output = BytesIO()
+    workbook.save(output)
+    assert read_rows(output.getvalue()) == [(2, ("2026-12-19", "收入", "account_0", "REVENUE", "10.25", None))]

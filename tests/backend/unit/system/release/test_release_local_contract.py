@@ -247,7 +247,10 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
             assert module.main() == 0
 
     expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None, {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}, versions)
-    assert bundles == ([] if fail_e2e else [expected_bundle, expected_bundle])
+    assert len(bundles) == (0 if fail_e2e else 2)
+    for bundle in bundles:
+        assert bundle[:6] == expected_bundle[:6] and bundle[-1] == versions
+        assert {key: value for key, value in bundle[-2].items() if key != 'stage_cache'} == expected_bundle[-2]
 
     reports = sorted((tmp_path / "outputs/local-release/reports").glob("1.0.1-aaaaaaaaaaaa-*/release-test-report.md"))
     assert len(reports) == 2
@@ -257,8 +260,8 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         assert f"候选提交 | `{commit}`" in report
         assert "PC 版本变化 | 1.0.0 → 1.0.1" in report
         assert "H5 版本变化 | 线上版本无法确认 → 1.0.0" in report
-        assert "| 后端全量 | 通过 |" in report
-        assert "| 前端全量 | 通过 |" in report
+        assert any(f"| 后端全量 | {status} |" in report for status in ("通过", "复用通过"))
+        assert any(f"| 前端全量 | {status} |" in report for status in ("通过", "复用通过"))
         assert "| 门禁运行方式 | 串行 |" in report
         assert re.search(r"\| 门禁总耗时 \| \d+\.\d 秒 \|", report)
         assert "| 阶段耗时 | 秒 |" in report
@@ -274,7 +277,7 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
             assert not re.search(r"\| 前端生产构建 \| \d+\.\d \|", report)
         else:
             assert "| 结果 | 通过 |" in report
-            assert "| 浏览器 E2E | 通过 |" in report
+            assert any(f"| 浏览器 E2E | {status} |" in report for status in ("通过", "复用通过"))
             assert "| 线上结构恢复演练 | 通过 |" in report
 
 
@@ -1266,3 +1269,179 @@ def test_release_runs_full_e2e_with_isolated_parallel_entry():
     spec.loader.exec_module(module)
     commands = {name: args for name, _, args in module.gate_commands()}
     assert commands['浏览器 E2E'] == ['npm', 'run', 'test:e2e:parallel']
+
+
+def test_push_dev_uses_fixed_candidate_and_safe_transport(tmp_path, monkeypatch):
+    """本地裸库实测快进、重复执行及脏工作区阻断，不访问 GitHub。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('push_dev_contract', PROJECT_ROOT / 'scripts/ops/push_dev.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    remote, repo = tmp_path / 'remote.git', tmp_path / 'repo'
+    subprocess.run(['git', 'init', '--bare', str(remote)], check=True, capture_output=True)
+    subprocess.run(['git', 'init', '-b', 'dev', str(repo)], check=True, capture_output=True)
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(repo), *args], text=True).strip()
+    git('config', 'user.name', 'Release Test')
+    git('config', 'user.email', 'release@example.invalid')
+    git('remote', 'add', 'origin', str(remote))
+    (repo / 'VERSION').write_text('1.0.0\n')
+    git('add', 'VERSION'); git('commit', '-m', 'baseline'); git('push', 'origin', 'dev')
+    (repo / 'VERSION').write_text('1.0.1\n')
+    git('commit', '-am', 'candidate')
+    candidate = git('rev-parse', 'HEAD')
+    assert module.push_dev(repo, dry_run=True) == 0
+    assert git('ls-remote', 'origin', 'refs/heads/dev').split()[0] != candidate
+    original = module.run_push
+    calls = []
+    def disconnected_once(root, commit, dry_run):
+        calls.append(commit)
+        if len(calls) == 1:
+            return 1
+        return original(root, commit, dry_run)
+    monkeypatch.setattr(module, 'run_push', disconnected_once)
+    assert module.push_dev(repo) == 0
+    assert calls == [candidate, candidate]
+    assert git('ls-remote', 'origin', 'refs/heads/dev').split()[0] == candidate
+    assert module.push_dev(repo) == 0
+    assert '--force' not in module.push_command(candidate, False)
+    assert 'http.version=HTTP/1.1' in module.push_command(candidate, False)
+    assert '--progress' in module.push_command(candidate, False)
+    (repo / 'untracked').write_text('preserve me')
+    with pytest.raises(ValueError, match='未提交'):
+        module.push_dev(repo)
+
+
+@pytest.mark.parametrize('outcome', ['accepted', 'remote_changed', 'failed', 'local_changed'])
+def test_push_dev_checks_remote_after_uncertain_upload(monkeypatch, outcome):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('push_dev_uncertain', PROJECT_ROOT / 'scripts/ops/push_dev.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    candidate, baseline, other = 'a' * 40, 'b' * 40, 'c' * 40
+    commands, checks = [], []
+    def read(_root, *args):
+        head = other if outcome == 'local_changed' and len(checks) >= 2 else candidate
+        return {'branch': 'dev', 'status': '', 'rev-parse': head, 'merge-base': ''}[args[0]]
+    monkeypatch.setattr(module, 'read_git', read)
+    states = iter([baseline, candidate if outcome in {'accepted', 'local_changed'} else other if outcome == 'remote_changed' else baseline, baseline])
+    def remote(_root):
+        checks.append(True)
+        return next(states)
+    monkeypatch.setattr(module, 'remote_commit', remote)
+    monkeypatch.setattr(module, 'run_push', lambda _root, commit, dry: commands.append(commit) or 1)
+    if outcome == 'accepted':
+        assert module.push_dev() == 0
+        assert commands == [candidate]
+    elif outcome == 'local_changed':
+        with pytest.raises(ValueError, match='候选提交或工作区变化'):
+            module.push_dev()
+        assert commands == [candidate]
+    elif outcome == 'remote_changed':
+        with pytest.raises(ValueError, match='远端 dev 已变化'):
+            module.push_dev()
+        assert commands == [candidate]
+    else:
+        with pytest.raises(RuntimeError, match='连续失败'):
+            module.push_dev()
+        assert commands == [candidate, candidate]
+
+
+def test_push_dev_timeout_terminates_upload_process_group(monkeypatch, tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('push_dev_timeout', PROJECT_ROOT / 'scripts/ops/push_dev.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    waits, killed = [], []
+    class Process:
+        pid = 12345
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise subprocess.TimeoutExpired('git push', timeout)
+            return -15
+    monkeypatch.setattr(module.subprocess, 'Popen', lambda *args, **kwargs: Process())
+    monkeypatch.setattr(module.os, 'killpg', lambda pid, sig: killed.append((pid, sig)))
+    with pytest.raises(subprocess.TimeoutExpired):
+        module.run_push(tmp_path, 'a' * 40, False)
+    assert waits == [600, 5]
+    assert killed == [(12345, module.signal.SIGTERM)]
+
+
+def test_release_unit_only_changes_run_exact_files_without_unrelated_suites(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_test_only', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    path = 'tests/backend/unit/customers/wechat/test_collector.py'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: [path, 'VERSION'])
+    plan = module.release_test_plan('a'*40, {'commit':'b'*40})
+    assert plan['severity'] == 'P2' and plan['test_only'] is True
+    commands = {name: args for name, _, args in module.gate_commands(plan)}
+    assert path in commands['后端选测']
+    assert '前端单元测试' not in commands and '前端选测' not in commands and '浏览器 E2E' not in commands
+    assert '前端类型检查' in commands and '迁移基线' in commands
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: [path, 'backend/app/finance/overview/balances.py'])
+    assert module.release_test_plan('a'*40, {'commit':'b'*40})['severity'] == 'P0'
+
+
+@pytest.mark.parametrize('parallel', [False, True])
+def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monkeypatch, parallel):
+    import importlib.util
+    from collections import Counter
+    from types import SimpleNamespace
+    spec = importlib.util.spec_from_file_location('release_stage_resume', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1' if parallel else '0')
+    monkeypatch.setattr(module, 'git', lambda op, *_: 'a'*40 if op == 'rev-parse' else '')
+    monkeypatch.setattr(module, 'check_locks', lambda _: None)
+    calls = Counter()
+    fail_refresh = []
+    def drill(_env):
+        calls['演练'] += 1
+        return 'd'*64
+    monkeypatch.setattr(module, 'check_production_schema', drill)
+    plan = {'mode':'static','severity':'P3','base':'b'*40,'paths':['docs/example.md']}
+    commands = {tuple(args): name for name, _, args in module.gate_commands(plan)}
+    def execute(_cwd, args, _env):
+        title = commands[tuple(args)]
+        calls[title] += 1
+        if title == '后端静态检查' and fail_refresh:
+            fail_refresh.pop()
+            raise subprocess.CalledProcessError(2, args)
+        if title == '前端类型检查' and calls[title] == 1:
+            raise subprocess.CalledProcessError(1, args)
+        return []
+    monkeypatch.setattr(module, 'run_serial_gate', execute)
+    def start(cwd, args, env):
+        try:
+            execute(cwd, args, env)
+            code = 0
+        except subprocess.CalledProcessError:
+            code = 1
+        return SimpleNamespace(args=args, poll=lambda: code)
+    monkeypatch.setattr(module, 'start_parallel_gate', start)
+    monkeypatch.setattr(module, 'finish_gate_output', lambda _: [])
+    monkeypatch.setattr(module, 'stop_parallel_gates', lambda _: None)
+    with pytest.raises(subprocess.CalledProcessError):
+        module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    for _ in range(2):
+        module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    assert calls['后端静态检查'] == 1
+    assert calls['前端类型检查'] == 2
+    assert calls['前端生产构建'] == calls['演练'] == 2
+    assert plan['stage_cache']
+    clean_plan = {k:v for k,v in plan.items() if k != 'stage_cache'}
+    monkeypatch.setattr(module, 'release_test_plan', lambda *_: clean_plan)
+    module.validate_test_plan(plan, 'a'*40, {'commit':'b'*40}, '1.2.3')
+    plan['fresh_checks'] = True
+    module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    assert calls['后端静态检查'] == 2 and calls['前端类型检查'] == 3
+    fail_refresh.append(True)
+    with pytest.raises(subprocess.CalledProcessError):
+        module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    plan.pop('fresh_checks')
+    module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    assert calls['后端静态检查'] == 4  # 新一次失败不能被更早的通过记录覆盖。

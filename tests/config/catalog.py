@@ -94,6 +94,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_core_contract.py": "SYS07",
     "test_deploy_script_contract.py": "SYS09",
     "test_release_local_contract.py": "SYS09",
+    "test_release_gate_cache.py": "SYS12",
     "test_deploy_migration_contract.py": "SYS09",
     "test_release_backup_contract.py": "SYS09",
     "test_deposit_remaining.py": "D05",

@@ -1031,3 +1031,60 @@ def test_xdist_scheduler_splits_only_isolated_deploy_contracts(request, monkeypa
     assert scheduler._split_scope(other + '::test_first') == scheduler._split_scope(other + '::test_second') == other
     monkeypatch.setattr(request.config.option, 'dist', 'load')
     assert plugin.pytest_xdist_make_scheduler(request.config, None) is None
+
+
+def test_e2e_default_shards_fit_cpu_and_explicit_override(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('e2e_parallel_defaults', REPO / 'scripts/ops/test-e2e-parallel.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv('HEIJIN_E2E_SHARDS', raising=False)
+    for cpus, expected in [(None, 2), (2, 2), (4, 2), (6, 3), (8, 3), (12, 3), (32, 3)]:
+        monkeypatch.setattr(module.os, 'cpu_count', lambda: cpus)
+        assert module.shard_count(23) == expected
+    monkeypatch.setenv('HEIJIN_E2E_SHARDS', '3')
+    assert module.shard_count(23) == 3
+    monkeypatch.setenv('HEIJIN_E2E_SHARDS', '9')
+    with pytest.raises(ValueError, match='分片'):
+        module.shard_count(23)
+
+
+def test_e2e_weights_accept_only_complete_successful_report(tmp_path):
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('e2e_parallel_weights', REPO / 'scripts/ops/test-e2e-parallel.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    report = tmp_path / 'report.json'
+    paths = ['a.spec.ts', 'b.spec.ts']
+    data = {'stats': {'expected': 2, 'unexpected': 0, 'flaky': 0}, 'suites': [
+        {'file': path, 'specs': [{'tests': [{'results': [{'status': 'passed', 'duration': ms}]}]}]}
+        for path, ms in zip(paths, [12000, 35000])
+    ]}
+    report.write_text(json.dumps(data))
+    assert module.spec_weights(report, paths) == {'a.spec.ts': 12, 'b.spec.ts': 35}
+    assert module.spec_weights(report, paths + ['new.spec.ts']) == module.SPEC_SECONDS
+    data['stats']['unexpected'] = 1
+    report.write_text(json.dumps(data))
+    assert module.spec_weights(report, paths) == module.SPEC_SECONDS
+    report.write_text('{broken')
+    assert module.spec_weights(report, paths) == module.SPEC_SECONDS
+
+
+def test_e2e_cancel_requests_graceful_browser_cleanup():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('e2e_parallel_cancel', REPO / 'scripts/ops/test-e2e-parallel.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    events = []
+    class Shard:
+        def poll(self):
+            return None
+        def send_signal(self, sig):
+            events.append(('signal', sig))
+        def wait(self, timeout=None):
+            events.append(('wait', timeout))
+            return 0
+    module.stop_shards([Shard(), Shard()])
+    assert events[:2] == [('signal', module.signal.SIGINT)] * 2
+    assert all(timeout is not None and 0 < timeout <= 30 for op, timeout in events[2:] if op == 'wait')

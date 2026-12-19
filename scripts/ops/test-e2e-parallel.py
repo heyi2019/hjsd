@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+import json
+import math
 import signal
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,6 +45,50 @@ SPEC_SECONDS = {
 }
 
 
+def shard_count(spec_count: int) -> int:
+    """六核以上默认三分片；四分片仅保留为显式对照选项。"""
+    configured = os.environ.get("HEIJIN_E2E_SHARDS")
+    cpus = os.cpu_count() or 2
+    count = int(configured) if configured else (3 if cpus >= 6 else 2)
+    if configured is None:
+        count = min(count, spec_count)
+    if count not in (2, 3, 4) or count > spec_count:
+        raise ValueError("分片数必须为 2、3 或 4，且不能超过规格数量")
+    return count
+
+
+def spec_weights(report: Path, paths: list[str]) -> dict[str, float]:
+    """仅用完整成功报告调度耗时，不据此跳过任何规格。"""
+    try:
+        data = json.loads(report.read_text(encoding="utf-8"))
+        stats = data["stats"]
+        if stats["unexpected"] or stats["flaky"] or stats["expected"] <= 0:
+            return SPEC_SECONDS
+        weights: dict[str, float] = {}
+
+        def collect(suite: dict) -> None:
+            if not isinstance(suite, dict):
+                raise ValueError("无效的历史报告结构")
+            for child in suite.get("suites", []):
+                collect(child)
+            for spec in suite.get("specs", []):
+                path = suite["file"]
+                for test in spec["tests"]:
+                    for result in test["results"]:
+                        seconds = float(result.get("duration", 0)) / 1000
+                        if result["status"] not in {"passed", "skipped"} or not math.isfinite(seconds) or seconds < 0:
+                            raise ValueError("无效的历史测试结果")
+                        weights[path] = weights.get(path, 0) + seconds
+
+        for suite in data["suites"]:
+            collect(suite)
+        if set(weights) != set(paths):
+            return SPEC_SECONDS
+        return {path: max(seconds, 1) for path, seconds in weights.items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        return SPEC_SECONDS
+
+
 def balance_specs(
     paths: list[str], weights: dict[str, float], default_seconds: float = DEFAULT_SPEC_SECONDS, count: int = 2,
 ) -> list[list[str]]:
@@ -57,14 +104,30 @@ def balance_specs(
     return [sorted(shard) for shard in shards]
 
 
+def stop_shards(processes: list[subprocess.Popen]) -> None:
+    """让 Playwright 先清理自己的 webServer，最多等待整组 30 秒。"""
+    for process in processes:
+        if process.poll() is None:
+            process.send_signal(signal.SIGINT)
+    deadline = time.monotonic() + 30
+    for process in processes:
+        try:
+            process.wait(timeout=max(0.01, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
 def main() -> int:
     test_root = ROOT / "tests/e2e"
     specs = sorted(path.relative_to(test_root).as_posix() for path in test_root.rglob("*.spec.ts"))
-    count = int(os.environ.get("HEIJIN_E2E_SHARDS", "2"))
+    count = shard_count(len(specs))
     reserved = ("--shard", "--workers", "--reporter", "--output", "--test-list", "--list", "--pass-with-no-tests")
     if any(arg == option or arg.startswith(option + "=") for arg in sys.argv[1:] for option in reserved):
         raise ValueError("不得覆盖分片、报告或测试列表参数")
-    shards = balance_specs(specs, SPEC_SECONDS, count=count)
+    weights = spec_weights(FRONTEND / "test-results/playwright-report.json", specs)
+    shards = balance_specs(specs, weights, count=count)
+    print(f"E2E 调度：{count} 个独立分片；耗时来源：{'历史完整报告' if weights is not SPEC_SECONDS else '内置估算'}", flush=True)
     def stop(_signal, _frame):
         raise KeyboardInterrupt
 
@@ -105,20 +168,16 @@ def main() -> int:
                     f"--test-list={test_list}",
                     *sys.argv[1:],
                 ]
-                estimated = sum(SPEC_SECONDS.get(path, DEFAULT_SPEC_SECONDS) for path in shards[index])
+                estimated = sum(weights.get(path, DEFAULT_SPEC_SECONDS) for path in shards[index])
                 print(
-                    f"启动 E2E 分片 {index + 1}/{count}，{len(shards[index])} 个规格，预估 {estimated} 秒"
+                    f"启动 E2E 分片 {index + 1}/{count}，{len(shards[index])} 个规格，预估 {estimated:.1f} 秒"
                     f"，后端端口 {ports[index * 2]}，前端端口 {ports[index * 2 + 1]}",
                     flush=True,
                 )
                 processes.append(subprocess.Popen(command, cwd=FRONTEND, env=env))
             results = [process.wait() for process in processes]
         except BaseException:
-            for process in processes:
-                if process.poll() is None:
-                    process.terminate()
-            for process in processes:
-                process.wait()
+            stop_shards(processes)
             raise
 
         reports = [list((work / f"blob-{index}").glob("*.zip")) for index in range(count)]

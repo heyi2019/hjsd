@@ -93,7 +93,7 @@ def _execute_order_import(
            for row in preview["rows"]):
         raise Conflict("导入期间订单编号已被占用，请重新预检", code=ErrorCode.VERSION_CONFLICT)
     created = updated = skipped = inventories_created = 0
-    auto_events = auto_flows = 0
+    auto_events = auto_flows = auto_rebates = 0
     update_numbers = [row["order_no"] for row in preview["rows"] if row["action"] in {"update", "inventory"}]
     locked_orders = {}
     if update_numbers:
@@ -207,20 +207,22 @@ def _execute_order_import(
             account = create_order_inventory(session, order, record, actor=user.username,
                                              finance=finance, existing_order=False)
             inventories_created += 1
-        if finance is not None and (finance.buy_amount is not None or finance.sale_amount is not None):
-            event_count, flow_count = create_historical_finance(
+        if finance is not None and finance.has_postings:
+            event_count, flow_count, rebate_count = create_historical_finance(
                 session, order, record, finance, user=user, inventory_operators=operators, pool_id=require_pool_id(pool_id),
             )
             auto_events += event_count
             auto_flows += flow_count
+            auto_rebates += rebate_count
         if account is not None and finance is not None and finance.buy_on is not None:
             account.buy_date = finance.buy_on
         created += 1
     # 返点服务会生成对应事件与流水，先恢复来源凭证，再匹配文件中的事件和流水。
-    rebate_created = rebate_updated = 0
+    rebate_created, rebate_updated = auto_rebates, 0
     if "rebates" in sections:
-        rebate_created, rebate_updated = import_rebates(session, tables, records, actions, user,
+        detail_rebates, rebate_updated = import_rebates(session, tables, records, actions, user,
                                                         include_events="events" in sections, include_cashflows="cashflows" in sections)
+        rebate_created += detail_rebates
     events_created, events_matched = auto_events, 0
     deferred_events: set[str] = set()
     if "events" in sections:

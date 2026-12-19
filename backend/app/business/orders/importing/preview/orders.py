@@ -19,7 +19,7 @@ from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 from app.business.orders.importing.references.account_reference import account_reference_mismatches
 from app.business.orders.importing.parsing.custom_columns import configured_order_columns, read_custom_order_values
 from app.business.orders.importing.references.operator_reference import resolve_operators
-from app.business.orders.importing.parsing.ledger_finance import FINANCE_COLUMNS, PRICE_COLUMNS, historical_finance
+from app.business.orders.importing.parsing.ledger_finance import FINANCE_COLUMNS, FINANCE_TRIGGER_COLUMNS, historical_finance
 from ..inventory import imports_inventory, inventory_entry_time, stock_number, verify_existing_order
 from app.business.orders.importing.references.ledger_reference import reference_errors, reference_labels
 from app.business.orders.importing.parsing.parser import ImportTable
@@ -57,7 +57,7 @@ def preview_order_import(
     )
     main = tables["main"]
     update_only_fields = _UPDATE_ONLY_FIELDS.intersection(main.headers)
-    finance_mode = bool(PRICE_COLUMNS.intersection(main.headers))
+    finance_mode = bool(FINANCE_TRIGGER_COLUMNS.intersection(main.headers))
     inventory_mode = imports_inventory(main.headers)
     if existing == "inventory" and (not inventory_mode or sections):
         raise Validation("补库存须使用包含库存列和价格列的主表，不能同时选择明细")
@@ -213,6 +213,10 @@ def preview_order_import(
                 except Validation as exc:
                     errors.append(exc.message)
                 if finance is not None:
+                    if action == "inventory" and any((finance.extra_income, finance.extra_expense, finance.buy_rebate, finance.sell_rebate)):
+                        errors.append("补库存不导入资金收支或返点，请清空收入、支出、买号返点和卖号返点")
+                    if (finance.buy_rebate or finance.sell_rebate) and not user.has(PERM_ORDER_EVENT_POST):
+                        errors.append("当前角色无权登记返点")
                     if action == "update":
                         errors.append("已有订单不能通过主表重复生成资金流水，请跳过或使用资金明细核对")
                     if action != "inventory" and has_financial_details:
@@ -224,7 +228,7 @@ def preview_order_import(
                         errors.append(operator_error_value)
                     if action != "inventory" and finance.sale_amount is not None and not user.can_change_action("SELL"):
                         errors.append("当前角色无权登记售出")
-                    if action != "inventory" and (finance.buy_amount is not None or finance.sale_amount is not None):
+                    if action != "inventory" and finance.has_postings:
                         pool_name, pool_error = finance_pool()
                         if pool_error:
                             errors.append(pool_error)

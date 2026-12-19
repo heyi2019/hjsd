@@ -4,7 +4,7 @@ import { NamedTemplatePicker } from "../../shared/forms/NamedTemplatePicker";
 import type { OrderImportPreset } from "./useOrderImport";
 
 const labels = ["业务类型", "游戏/产品类型", "游戏账号/产品", "入库时间", "入库操作人",
-  "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"];
+  "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润", "收入", "收入时间", "支出", "支出时间", "买号返点", "买号返点时间", "卖号返点", "卖号返点时间"];
 
 const defaultFields = ["业务类型", "游戏/产品类型"];
 

@@ -60,7 +60,7 @@ export function OrderImportRowEditor({ index, row, values, choices, disabled, on
                 ? <Input.TextArea aria-label={field} disabled={action.pending} autoSize={{ minRows: 2, maxRows: 5 }} value={value}
                     onChange={(event) => update(field, event.target.value)} />
                 : <Input aria-label={field} disabled={action.pending} value={value} onChange={(event) => update(field, event.target.value)}
-                  placeholder={["动作时间", "时间", "收到日期"].includes(field) ? "YYYY-MM-DD" : field.endsWith("时间") ? "YYYY-MM-DD HH:mm" : undefined} />}
+                  placeholder={["动作时间", "时间", "收到日期"].includes(field) ? "YYYY-MM-DD" : field.endsWith("时间") ? "YYYY-MM-DD 或 YYYY-MM-DD HH:mm" : undefined} />}
           </div>;
         })}
       </div>

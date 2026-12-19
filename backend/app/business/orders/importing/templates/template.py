@@ -26,7 +26,8 @@ def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) 
     sheet = write_sheet(workbook, title="主订单信息", rows=[], columns=columns)
     operator = operators[0] if operators else "选择操作人"
     examples = ("回收", games[0] if games else "选择游戏", "00123456",
-                "2026-10-01 10:00", operator, "100", "留空", "2026-10-03 14:00", operator, "180", "留空")
+                "2026-10-01 10:00", operator, "100", "留空", "2026-10-03 14:00", operator, "180", "留空", "额外收入，无则留空", "2026-10-02 09:30:00",
+                "额外支出，无则留空", "2026-10-02 10:30:00", "无则留空", "有金额时填写时间", "无则留空", "有金额时填写时间")
     sheet.column_dimensions["A"].width = 38
     for row, ((_, label), value) in enumerate(zip(MAIN_FIELDS, examples, strict=True), 2):
         cell = sheet.cell(row, 1, f"{label}：{value}")
@@ -40,7 +41,7 @@ def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) 
         dimension.protection = unlocked
         if key == "account_game_account":
             dimension.number_format = "@"
-        if key in {"inventory_entry_at", "sale_at"}:
+        if label.endswith("时间"):
             dimension.width = 23
         for row in range(2, len(examples) + 2):
             cell = sheet.cell(row, col)

@@ -1,3 +1,4 @@
+import { PartyDuplicateNotice } from "./PartyDuplicateNotice";
 import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { customerLabel } from "./partyLabels";
 import { Form, Input } from "antd";
@@ -33,6 +34,7 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
     <Form.Item name="customer_selected_name" hidden><Input /></Form.Item>
     <Form.Item name="customer_mode" initialValue={form.getFieldValue("customer_mode") == null ? "existing" : undefined} hidden><Input /></Form.Item>
     {creating ? <>
+      <PartyDuplicateNotice kind="customer" permission={permission} onReturn={(name) => { onInteraction?.(); editName(name); }} />
       <Form.Item name={["customer_input", "display_name"]} label="客户名称" preserve={false}
         rules={[{ required: true, whitespace: true, message: "请填写客户名称" }]}>
         <Input maxLength={128} autoFocus allowClear onChange={(event) => editName(event.target.value)} />

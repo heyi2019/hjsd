@@ -16,7 +16,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
-import { counterpartiesApi } from "@/shared/api/customers.api";
+import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
@@ -466,6 +466,39 @@ it("关闭并重新打开建单时不保留上一单的校验错误", async () =
   rerender(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="HS" />);
   await screen.findByLabelText("游戏账号");
   expect(screen.queryByText("请补齐必填项后再创建订单")).not.toBeInTheDocument();
+});
+
+it("回收临时新建客户遇到同名档案时提醒并能返回选用", async () => {
+  vi.mocked(customersApi.options).mockResolvedValue([
+    { id: 23, customer_no: "KH0023", display_name: "测试客户" },
+  ]);
+  resolveMock(vi.mocked(customersApi.get), { id: 23, display_name: "测试客户", source: "微博" });
+  await openTypedModal("HS");
+  await ui.type(screen.getByLabelText("客户"), "测试客户");
+  await ui.click(await screen.findByRole("button", { name: "新建客户：测试客户" }));
+  expect(await screen.findByText("已存在同名客户「测试客户」")).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "返回选择已有客户" }));
+  await ui.click(await screen.findByRole("option", { name: "KH0023 · 测试客户" }));
+  await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(23));
+  expect(screen.queryByLabelText("客户名称")).toBeNull();
+  expect(screen.queryByText("已存在同名客户「测试客户」")).toBeNull();
+});
+
+it("提号临时新建遇到同名档案时提醒并能返回选择已有合作方", async () => {
+  vi.mocked(counterpartiesApi.options).mockResolvedValue([
+    { id: 8, counterparty_no: "CP0008", display_name: "测试同行" },
+  ]);
+  resolveMock(vi.mocked(counterpartiesApi.get), { id: 8, display_name: "测试同行", type: "PEER", source: null });
+  await openTypedModal("TH");
+  await ui.type(screen.getByLabelText("合作方"), "测试同行");
+  await ui.click(await screen.findByRole("button", { name: "新建合作方：测试同行" }));
+  expect(await screen.findByText("已存在同名合作方「测试同行」")).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "返回选择已有合作方" }));
+  await ui.click(screen.getByLabelText("合作方"));
+  await ui.click(await screen.findByRole("option", { name: "CP0008 · 测试同行" }));
+  await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(8, true));
+  expect(screen.queryByLabelText("合作方来源")).toBeNull();
+  expect(screen.queryByText("已存在同名合作方「测试同行」")).toBeNull();
 });
 
 it("提号新建合作方后保留联系方式", async () => {

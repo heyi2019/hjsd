@@ -35,6 +35,10 @@ export function CounterpartyFormModals({
   const editSourceOptions = sourceHistory && editTarget?.source && !sourceHistory.some((item) => item.value === editTarget.source)
     ? [...sourceHistory, { value: editTarget.source, label: editTarget.source, disabled: true }]
     : sourceHistory;
+  const typeHistory = useOptionSetWithHistory("COUNTERPARTY_TYPE");
+  const editTypeOptions = typeHistory && editTarget && !typeHistory.some((item) => item.value === editTarget.type)
+    ? [...typeHistory, { value: editTarget.type, label: editTarget.type, disabled: true }]
+    : typeHistory;
   const createFormId = useId();
   const editFormId = useId();
   const { config: fieldConfig, ready: fieldConfigReady, error: fieldConfigError, retry: retryFieldConfig } = fieldConfigResource;
@@ -93,6 +97,7 @@ export function CounterpartyFormModals({
       await counterpartiesApi.patch(editTarget.id, {
         expected_revision: editTarget.revision,
         display_name: values.display_name as string,
+        type: values.type as string,
         ...partyContactsFromForm(values),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
@@ -163,7 +168,7 @@ export function CounterpartyFormModals({
         h5FormCards h5Sheet="adaptive"
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
-        fieldCount={7 + activeExtraCount}
+        fieldCount={8 + activeExtraCount}
         desktopPresentation={{ icon: <EditOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: write.pending }}
         open={Boolean(editTarget)}
@@ -188,6 +193,7 @@ export function CounterpartyFormModals({
           initialValues: editTarget
               ? {
                   display_name: editTarget.display_name,
+                  type: editTarget.type,
                   ...partyContactInitialValues(editTarget),
                   source: editTarget.source ?? undefined,
                   note: editTarget.note ?? "",
@@ -208,6 +214,9 @@ export function CounterpartyFormModals({
         <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />} h5Submit={!activeExtraCount && saveAction}>
         <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
           <Input />
+        </Form.Item>
+        <Form.Item name="type" label="类型" rules={[{ required: true }]}>
+          <Select loading={!typeHistory} disabled={!typeHistory} options={editTypeOptions ?? []} />
         </Form.Item>
         <Form.Item name="source" label="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
           <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={editSourceOptions ?? []} />

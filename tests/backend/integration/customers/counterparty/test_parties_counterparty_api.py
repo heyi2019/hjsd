@@ -260,6 +260,37 @@ class TestCounterpartyGuards:
             peer.counterparty_no
         ]
 
+    @pytest.mark.parametrize("new_type", [None, "", "UNKNOWN", "SUPPLIER"])
+    def test_update_counterparty_rejects_invalid_or_disabled_type(self, seeded_db, new_type):
+        from app.domain.options import OptionSet
+        peer = create_counterparty(seeded_db, display_name="原档案", type="PEER", actor="pytest")
+        options = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE"))
+        if options is None:
+            options = OptionSet(code="COUNTERPARTY_TYPE", label="合作方类型", options=[])
+            seeded_db.add(options)
+        options.options = [{"value": "PEER", "label": "同行"},
+                           {"value": "SUPPLIER", "label": "供货方", "disabled": True}]
+        seeded_db.flush()
+        with pytest.raises(Validation):
+            update_counterparty(seeded_db, peer.id, actor="pytest", type=new_type, display_name="不应保存")
+        assert peer.type == "PEER"
+        assert peer.display_name == "原档案"
+
+    def test_update_counterparty_retains_disabled_current_type(self, seeded_db):
+        from app.domain.options import OptionSet
+        peer = create_counterparty(seeded_db, display_name="历史档案", type="PEER", actor="pytest")
+        options = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE"))
+        if options is None:
+            options = OptionSet(code="COUNTERPARTY_TYPE", label="合作方类型", options=[])
+            seeded_db.add(options)
+        options.options = [{"value": "PEER", "label": "同行", "disabled": True},
+                           {"value": "CUSTOM", "label": "合作商"}]
+        seeded_db.flush()
+        update_counterparty(seeded_db, peer.id, actor="pytest", type="PEER", note="保留历史类型")
+        assert peer.type == "PEER"
+        update_counterparty(seeded_db, peer.id, actor="pytest", type="CUSTOM")
+        assert peer.type == "CUSTOM"
+
     def test_counterparty_update_validates_all_fields_before_mutating(self, seeded_db):
         peer = create_counterparty(
             seeded_db, display_name="原合作方", type="PEER", actor="pytest"
@@ -388,11 +419,27 @@ class TestPartiesApi:
         peer = create_counterparty(
             seeded_db, display_name="同行A", type="PEER", actor="pytest"
         )
+        order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest")
+        relation = OrderCounterpartyRole(order_id=order.id, counterparty_id=peer.id, role="PEER")
+        seeded_db.add(relation)
+        seeded_db.flush()
         response = seeded_client.patch(
-            f"{COUNTERPARTIES}/{peer.id}", json={"note": "长期合作"}, headers=headers
+            f"{COUNTERPARTIES}/{peer.id}", json={"note": "长期合作", "type": "SUPPLIER"}, headers=headers
         )
         assert response.status_code == 200, response.text
         assert response.json()["note"] == "长期合作"
+        assert response.json()["type"] == "SUPPLIER"
+        assert response.json()["counterparty_no"] == peer.counterparty_no
+        audit = seeded_db.scalars(select(AuditLog).where(
+            AuditLog.action == AuditAction.CUSTOMER_UPDATE.value,
+            AuditLog.entity_id == peer.counterparty_no)).all()[-1]
+        assert audit.before_json["type"] == "PEER"
+        assert audit.after_json["type"] == "SUPPLIER"
+        seeded_db.refresh(relation)
+        assert relation.role == "PEER"
+        assert relation.counterparty_id == peer.id
+
+
 
 
 class TestCounterpartyMerge:

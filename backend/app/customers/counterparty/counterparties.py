@@ -35,6 +35,15 @@ def _validate_option_enabled(session: Session, code: str, value: str | None, lab
         )
 
 
+def _validate_counterparty_type(session: Session, type: str) -> None:
+    types = session.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE").with_for_update().execution_options(populate_existing=True))
+    allowed = {item.get("value") for item in types.options or []} if types is not None else {"PEER", "SUPPLIER", "PLATFORM"}
+    if type not in allowed:
+        raise Validation("合作方类型无效，请重新选择", details={"field": "type", "value": type})
+
+    _validate_option_enabled(session, "COUNTERPARTY_TYPE", type, "合作方类型")
+
+
 # --------------------------------------------------------------------- 合作方
 def create_counterparty(
     session: Session,
@@ -53,12 +62,7 @@ def create_counterparty(
     name = required_text(
         display_name, message="合作方名称必填", field="display_name"
     )
-    types = session.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE").with_for_update().execution_options(populate_existing=True))
-    allowed = {item.get("value") for item in types.options or []} if types is not None else {"PEER", "SUPPLIER", "PLATFORM"}
-    if type not in allowed:
-        raise Validation("合作方类型无效，请重新选择", details={"field": "type", "value": type})
-
-    _validate_option_enabled(session, "COUNTERPARTY_TYPE", type, "合作方类型")
+    _validate_counterparty_type(session, type)
     _validate_option_enabled(session, "SUPPLIER_SOURCE", source, "供货方来源")
     counterparty = Counterparty(
         counterparty_no=allocate_number(session, SequenceKey.COUNTERPARTY),
@@ -119,11 +123,16 @@ def update_counterparty(
     if item.status == CounterpartyStatus.MERGED.value:
         raise Validation("已合并的合作方不能修改")
     allowed_fields = {
-        "display_name", "contact_name", "phone", "wechat", "qq", "source", "note",
+        "display_name", "type", "contact_name", "phone", "wechat", "qq", "source", "note",
     }
     for name in fields:
         if name not in allowed_fields:
             raise Validation("合作方更新字段不受支持", details={"field": name})
+
+    if "type" in fields:
+        fields["type"] = required_text(fields["type"], message="合作方类型必填", field="type")
+        if fields["type"] != item.type:
+            _validate_counterparty_type(session, fields["type"])
 
     if "source" in fields and fields["source"] != item.source:
         _validate_option_enabled(session, "SUPPLIER_SOURCE", fields["source"], "供货方来源")

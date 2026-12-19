@@ -363,6 +363,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "CreateBusinessModal.deep.test.tsx":   "B01",
     "CreateBusinessModal.test.tsx":        "B01",
     "CreateBusinessModal.submit.test.tsx": "B01",
+    "PartyDuplicateNotice.test.tsx": "B01",
     "DeliveryInfoSection.test.tsx":        "B01",
     "OrdersPage.actions.test.tsx":         "B01",
     "OrdersPage.cashflow.test.tsx": "B01",

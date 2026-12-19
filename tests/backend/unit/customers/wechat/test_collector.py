@@ -1872,9 +1872,6 @@ def test_reply_activity_only_recommends_new_authorized_synced_conversations():
 
 def test_title_switch_tolerates_transition_frames(monkeypatch):
     """切换会话时 OCR 过渡帧在标题间波动，不应让确认计数反复清零而卡在“正在核对”。"""
-    from unittest.mock import Mock
-    from desktop.customers.wechat_collector.reply import reply_window
-
     w = _reply_window_for_title_test(monkeypatch)
     a = dict(id=1, name='甲客户', account='demo', can_manage=True, kind='PRIVATE')
     b = dict(a, id=2, name='乙客户')

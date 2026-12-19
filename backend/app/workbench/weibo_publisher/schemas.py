@@ -248,16 +248,3 @@ class CommandProgress(_Fields):
 class CommandFinish(_Fields):
     result: dict | None = None
     error: Annotated[str, Field(max_length=1000)] = ""
-
-
-class CaptchaOpen(_Fields):
-    platform: Literal["merchant", "weibo"] = "merchant"
-
-
-class CaptchaTab(_Fields):
-    tabKey: Annotated[str, Field(max_length=64)]
-
-
-class CaptchaAction(_Fields):
-    tabKey: Annotated[str, Field(max_length=64)]
-    action: dict

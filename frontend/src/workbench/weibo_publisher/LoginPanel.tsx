@@ -6,7 +6,6 @@ import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { weiboWorkbenchApi, type WeiboCommand } from "@/shared/api/weiboWorkbench.api";
-import { RemoteLogin } from "./RemoteLogin";
 import "./LoginPanel.css";
 
 type Props = { open: boolean; close: () => void; onLoggedIn?: () => void };
@@ -140,7 +139,6 @@ export function LoginPanel({ open, close, onLoggedIn }: Props) {
     <Tabs items={[
       { key: "merchant", label: "氪金联盟", children: <MerchantLogin onLoggedIn={onLoggedIn} /> },
       { key: "weibo", label: "微博", children: <WeiboLogin onLoggedIn={onLoggedIn} /> },
-      { key: "remote", label: "远程画面（滑块验证）", children: <RemoteLogin /> },
     ]} />
   </BusinessActionModal>;
 }

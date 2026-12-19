@@ -49,9 +49,8 @@ export interface WeiboState {
   settings: WeiboSettings;
 }
 
-const WEIBO = "/workbench/weibo";
-const STATE = `${WEIBO}/state`;
-const COMMANDS = `${WEIBO}/commands`;
+const STATE = "/workbench/weibo/state";
+const COMMANDS = "/workbench/weibo/commands";
 
 export type WeiboAction =
   | "collect" | "syncPrice" | "downloadOriginals" | "collage" | "generateCopy"
@@ -107,16 +106,6 @@ export const weiboWorkbenchApi = {
   },
   async worker(signal?: AbortSignal): Promise<{ status: string; pid: number | null; runner: string }> {
     return (await api.get<{ status: string; pid: number | null; runner: string }>(`${COMMANDS}/worker`, { signal })).data;
-  },
-  // 远程登录画面：执行器截图投到 ERP，操作转发（登录态留在执行器）。
-  async captchaOpen(platform: "merchant" | "weibo"): Promise<{ tabKey: string; width: number; height: number; url: string }> {
-    return (await api.post(`${WEIBO}/captcha/open`, { platform })).data;
-  },
-  async captchaSnapshot(tabKey: string): Promise<{ image: string; width: number; height: number; url: string }> {
-    return (await api.post(`${WEIBO}/captcha/snapshot`, { tabKey })).data;
-  },
-  async captchaAction(tabKey: string, action: Record<string, unknown>): Promise<void> {
-    await api.post(`${WEIBO}/captcha/action`, { tabKey, action });
   },
 };
 

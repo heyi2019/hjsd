@@ -9,7 +9,6 @@ import { readFile } from "node:fs/promises";
 import { createHost } from "./host.mjs";
 import { createStaticServer, listen } from "./serve.mjs";
 import { createCommandPump } from "./commandPump.mjs";
-import { createCaptchaControl } from "./captchaControl.mjs";
 
 const argv = process.argv.slice(2);
 const value = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
@@ -66,33 +65,8 @@ if (smoke) {
 
 // ERP 后端下发任务的本地 RPC（阶段 1 state API 的桥接预留）。
 const http = await import("node:http");
-const captcha = createCaptchaControl(context);
-const readBody = req => new Promise((resolve, reject) => {
-  let data = "";
-  req.on("data", c => { data += c; if (data.length > 1e6) reject(new Error("请求体过大")); });
-  req.on("end", () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
-  req.on("error", reject);
-});
 const rpc = http.createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  const path = (req.url || "").split("?")[0];
-  if (path === "/captcha/open" && req.method === "POST") {
-    try { res.end(JSON.stringify({ ok: true, ...await captcha.open((await readBody(req)).platform) })); }
-    catch (err) { res.writeHead(500).end(JSON.stringify({ ok: false, error: String(err?.message || err) })); }
-    return;
-  }
-  if (path === "/captcha/snapshot" && req.method === "POST") {
-    try { res.end(JSON.stringify({ ok: true, ...await captcha.snapshot((await readBody(req)).tabKey) })); }
-    catch (err) { res.writeHead(500).end(JSON.stringify({ ok: false, error: String(err?.message || err) })); }
-    return;
-  }
-  if (path === "/captcha/action" && req.method === "POST") {
-    try {
-      const body = await readBody(req);
-      res.end(JSON.stringify({ ok: true, ...await captcha.action(body.tabKey, body.action) }));
-    } catch (err) { res.writeHead(500).end(JSON.stringify({ ok: false, error: String(err?.message || err) })); }
-    return;
-  }
   if (req.url === "/health") { res.end(JSON.stringify({ ok: true, pages: context.pages().length, sync: host.getSyncStatus() })); return; }
   if (req.url === "/state" && req.method === "GET") { res.end(JSON.stringify(host.getState())); return; }
   if (req.url === "/sync" && req.method === "POST") {

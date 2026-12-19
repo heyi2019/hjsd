@@ -236,7 +236,7 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
         "订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润\n"
         "HS0985,回收,admin,2026-10-01,100,,2026-10-03,admin,150,\n"
         "TH0985,提号,admin,2026-10-02,,200,2026-10-04,admin,280,\n"
-        "DG0985,代挂,admin,2026-10-03,0,0,2026-10-05,admin,1000,30\n"
+        "DG0985,代挂,admin,2026-10-03,,,2026-10-05,admin,1000,30\n"
     ).encode()
     data = {"pool_id": pool.id, "existing": "skip"}
     files = {"file": ("订单.csv", content, "text/csv")}
@@ -1384,3 +1384,274 @@ def test_main_date_only_finance_previews_midnight_and_posts(seeded_client, seede
     assert len(flows) == 4
     assert {flow.occurred_on.day for flow in flows} == {4, 5, 6, 7}
     assert all(flow.created_at.hour == flow.created_at.minute == flow.created_at.second == 0 for flow in flows)
+
+
+@pytest.mark.parametrize("profit", ["30", "0"])
+@pytest.mark.parametrize("inventory", [False, True])
+def test_consignment_import_sale_amount_optional(seeded_client, seeded_db, headers, profit, inventory):
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.account import Account
+    from app.settings.field_definitions.pools import create_pool
+    from app.business.orders.querying.amount_summaries import sale_amount
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+
+    pool = create_pool(seeded_db, name="代挂选填售价", actor="pytest")
+    seeded_db.commit()
+    heading = "业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润"
+    values = f"代挂,admin,2026-10-01,,,2026-10-03,admin,,{profit}"
+    if inventory:
+        heading += ",库存状态"
+        values += ",已售"
+    content = (heading + "\n" + values + "\n").encode()
+    files = {"file": ("代挂.csv", content, "text/csv")}
+    data = {"existing": "skip", "pool_id": pool.id}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["rows"][0]["action"] == "create", preview.text
+    data["numbering_token"] = preview.json()["numbering_token"]
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert result.status_code == 200, result.text
+    number = result.json()["rows"][0]["order_no"]
+    order = seeded_db.scalar(select(Order).where(Order.order_no == number))
+    assert order.status == "COMPLETED"
+    event = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).one()
+    assert event.event_type == "SELL" and event.amount == Decimal("0")
+    assert event.form_extra["historical_sale_amount_missing"] is True
+    assert sale_amount("DG", [event]) is None
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert len(flows) == int(Decimal(profit) > 0)
+    assert all(flow.amount == Decimal(profit) and flow.accounting_attribute == "DG_REVENUE" for flow in flows)
+    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id]).get(order.id, Decimal("0")) == Decimal(profit)
+    if inventory:
+        account = seeded_db.get(Account, order.account_id)
+        assert account.status == "SOLD" and account.inventory_status == "OUT_OF_STOCK"
+
+
+@pytest.mark.parametrize(("kind", "price"), [("回收", "100,"), ("提号", ",100")])
+def test_stock_import_still_requires_sale_amount(seeded_client, headers, kind, price):
+    content = ("业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额\n"
+               f"{kind},admin,2026-10-01,{price},2026-10-03,admin,\n").encode()
+    response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("缺售价.csv", content, "text/csv")})
+    assert response.status_code == 200, response.text
+    assert any("售出金额和售卖时间须同时填写" in error for error in response.json()["rows"][0]["errors"])
+
+
+def test_main_finance_operators_are_independent(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.users import User
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.deposit_rebate import RebateRecord
+    from app.settings.field_definitions.pools import create_pool
+
+    pool = create_pool(seeded_db, name="独立操作人账户", actor="pytest")
+    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
+    people = [User(username=f"import_operator_{index}", display_name=name, password_hash=admin.password_hash,
+                   is_active=True) for index, name in enumerate(["收入员工", "支出员工", "买返点员工", "卖返点员工"])]
+    seeded_db.add_all(people)
+    seeded_db.commit()
+    content = ("业务类型,入库操作人,入库时间,回收价,收入,收入时间,支出,支出时间,买号返点,买号返点时间,卖号返点,卖号返点时间,收入操作人,支出操作人,买号返点操作人,卖号返点操作人\n"
+               "回收,admin,2026-10-01,100,10,2026-10-02,2,2026-10-02,3,2026-10-02,5,2026-10-02,收入员工,支出员工,买返点员工,卖返点员工\n").encode()
+    data = {"existing": "skip", "pool_id": pool.id, "editable": "true"}
+    files = {"file": ("操作人.csv", content, "text/csv")}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["rows"][0]["action"] == "create", preview.text
+    assert "收入员工" in preview.json()["choices"]["收入操作人"]
+    assert "支出员工" in preview.json()["choices"]["支出操作人"]
+    data["numbering_token"] = preview.json()["numbering_token"]
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert result.status_code == 200, result.text
+    order_id = seeded_db.scalar(select(Order.id).where(Order.order_no == result.json()["rows"][0]["order_no"]))
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order_id)).all()
+    manual = [flow for flow in flows if flow.entry_source == "ORDER_CASHFLOW"]
+    assert len(manual) == 2
+    assert {flow.direction: flow.operator_user_ids for flow in manual} == {"IN": [people[0].id], "OUT": [people[1].id]}
+    rebates = seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order_id)).all()
+    assert {item.rebate_type: item.operator_user_ids for item in rebates} == {"BUY": [people[2].id], "SELL": [people[3].id]}
+    assert all(flow.operator_user_ids in ([people[2].id], [people[3].id]) for flow in flows if flow.category == "REBATE")
+
+
+@pytest.mark.parametrize(("kind", "field"), [("HS", "提号价"), ("TH", "回收价"), ("DG", "回收价"),
+                                            ("DG", "提号价"), ("HS", "代挂利润"), ("TH", "代挂利润")])
+@pytest.mark.parametrize("amount", ["0", "10"])
+def test_main_prices_only_accept_matching_order_type(kind, field, amount):
+    from app.business.orders.importing.parsing.ledger_finance import historical_finance
+
+    record = {"回收价": "100" if kind == "HS" else "", "提号价": "100" if kind == "TH" else "",
+              "入库时间": "2026-10-01", field: amount}
+    with pytest.raises(Validation):
+        historical_finance(record, kind)
+
+
+@pytest.mark.parametrize("kind", ["HS", "TH", "DG"])
+@pytest.mark.parametrize("date_only", [False, True])
+def test_template_all_fields_land_in_business_records(seeded_client, seeded_db, headers, kind, date_only):
+    from datetime import datetime
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.domain.foundation import GameTypeOption
+    from app.domain.users import User
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.deposit_rebate import RebateRecord
+    from app.business.orders.importing.field_definitions import MAIN_FIELDS
+    from app.business.orders.importing.templates.template import build_order_import_template
+    from app.business.orders.querying.amount_summaries import sale_amount
+    from app.settings.field_definitions.pools import create_pool
+    from app.finance.overview.balances import pool_balance
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+
+    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
+    people = [User(username=f"contract_operator_{i}", display_name=name, password_hash=admin.password_hash,
+                   is_active=True) for i, name in enumerate(["入库经办", "售出经办", "收入经办", "支出经办", "买返经办", "卖返经办"])]
+    game = GameTypeOption(name="导入契约游戏", is_active=True)
+    seeded_db.add_all([game, *people])
+    pool = create_pool(seeded_db, name="全字段契约账户", actor="pytest")
+    seeded_db.commit()
+    times = {label: datetime(2026, 10, day, hour, 22, 33) for label, day, hour in [
+        ("入库时间", 1, 9), ("售卖时间", 3, 10), ("收入时间", 4, 11), ("支出时间", 5, 12),
+        ("买号返点时间", 6, 13), ("卖号返点时间", 7, 14),
+    ]}
+    if date_only:
+        times = {label: value.replace(hour=0, minute=0, second=0) for label, value in times.items()}
+    values = {
+        "业务类型": {"HS": "回收", "TH": "提号", "DG": "代挂"}[kind],
+        "游戏类型": game.name, "游戏账号/产品": "000123456",
+        "回收价": 100 if kind == "HS" else None, "提号价": 100 if kind == "TH" else None,
+        "入库时间": times["入库时间"], "入库操作人": people[0].display_name,
+        "售出金额": 150 if kind != "DG" else None, "代挂利润": 30 if kind == "DG" else None,
+        "售卖时间": times["售卖时间"], "售卖操作人": people[1].display_name,
+        "收入": Decimal("12.50"), "收入时间": times["收入时间"], "收入操作人": people[2].display_name,
+        "支出": Decimal("4.25"), "支出时间": times["支出时间"], "支出操作人": people[3].display_name,
+        "买号返点": 3 if kind != "DG" else None,
+        "买号返点时间": times["买号返点时间"] if kind != "DG" else None,
+        "买号返点操作人": people[4].display_name if kind != "DG" else None,
+        "卖号返点": 5, "卖号返点时间": times["卖号返点时间"], "卖号返点操作人": people[5].display_name,
+    }
+    assert set(values) == {label for _, label in MAIN_FIELDS}
+    book = load_workbook(BytesIO(build_order_import_template(set(), games=[game.name], operators=[p.display_name for p in people])))
+    for cell in book.active[2]:
+        if cell.value not in values:
+            continue
+        value = values[cell.value]
+        book.active.cell(3, cell.column, value.date() if date_only and isinstance(value, datetime) else value)
+    output = BytesIO()
+    book.save(output)
+    files = {"file": ("全字段.xlsx", output.getvalue())}
+    data = {"existing": "skip", "editable": "true", "pool_id": pool.id}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    row = preview.json()["rows"][0]
+    assert row["action"] == "create" and row["row"] == 3, preview.text
+    data["numbering_token"] = preview.json()["numbering_token"]
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert result.status_code == 200, result.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == row["order_no"]))
+    account = seeded_db.get(Account, order.account_id)
+    assert order.order_type == kind and order.trade_date == times["入库时间"].date() and order.status == "COMPLETED"
+    assert order.form_extra["business_responsible_ids"] == [people[0].id]
+    assert account.game_account == "000123456" and account.game_type == game.value
+    assert account.inventory_entry_at == times["入库时间"] and account.status == "SOLD" and account.inventory_status == "OUT_OF_STOCK"
+    assert account.business_mode == ("SELF" if kind == "HS" else "DISTRIBUTION")
+    assert account.cost_amount == Decimal("100" if kind != "DG" else "0")
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert all(flow.pool_id == pool.id for flow in flows)
+    sell = next(event for event in events if event.event_type == "SELL")
+    assert sell.operator_user_ids == [people[1].id] and sell.posted_at == times["售卖时间"]
+    assert sale_amount(kind, events) == (Decimal("150") if kind != "DG" else None)
+    for category, expected, stamp, operator in [("BUY", 100, "入库时间", people[0]), ("SELL", 150 if kind != "DG" else 30, "售卖时间", people[1])]:
+        matching = [flow for flow in flows if flow.category == category]
+        if category == "BUY" and kind == "DG":
+            assert not matching
+            continue
+        assert len(matching) == 1 and matching[0].amount == Decimal(expected)
+        assert matching[0].created_at == times[stamp] and matching[0].operator_user_ids == [operator.id]
+    manual = [flow for flow in flows if flow.entry_source == "ORDER_CASHFLOW"]
+    assert len(manual) == 2
+    for direction, label, operator in [("IN", "收入", people[2]), ("OUT", "支出", people[3])]:
+        flow = next(flow for flow in manual if flow.direction == direction)
+        assert flow.amount == values[label] and flow.created_at == times[label + "时间"]
+        assert flow.operator_user_ids == [operator.id] and flow.source_type == "MANUAL"
+    rebates = seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()
+    assert len(rebates) == (1 if kind == "DG" else 2)
+    for rebate in rebates:
+        label, operator = ("买号返点", people[4]) if rebate.rebate_type == "BUY" else ("卖号返点", people[5])
+        event = next(event for event in events if event.source_type == "REBATE" and event.source_id == rebate.rebate_no)
+        flow = next(flow for flow in flows if flow.source_id == event.event_no)
+        assert rebate.amount == values[label] and rebate.collected_on == times[label + "时间"].date()
+        assert rebate.operator_user_ids == event.operator_user_ids == flow.operator_user_ids == [operator.id]
+        assert event.posted_at == flow.created_at == times[label + "时间"]
+    expected_profit = Decimal("43.25" if kind == "DG" else "66.25")
+    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == expected_profit
+    assert pool_balance(seeded_db, pool.id)["cash_balance"] == expected_profit
+    assert result.json()["cashflows_created"] == len(flows) and result.json()["rebates_created"] == len(rebates)
+
+
+def test_inventory_supplement_checks_consignment_income_without_other_receipts(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.settings.field_definitions.pools import create_pool
+
+    pool = create_pool(seeded_db, name="代挂补库存核对", actor="pytest")
+    seeded_db.commit()
+    original = ("订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润,收入,收入时间,卖号返点,卖号返点时间\n"
+                "DG0831,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,30,10,2026-10-04,5,2026-10-05\n").encode()
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip", "pool_id": pool.id},
+                                  files={"file": ("历史.csv", original, "text/csv")})
+    assert response.status_code == 200, response.text
+    before_flows = seeded_db.scalars(select(Cashflow.id)).all()
+    supplement = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润\n"
+                  "KU_08310,DG0831,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,30\n").encode()
+    files = {"file": ("补库存.csv", supplement, "text/csv")}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "inventory"}, files=files)
+    assert preview.status_code == 200 and preview.json()["rows"][0]["action"] == "inventory", preview.text
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "inventory"}, files=files)
+    assert result.status_code == 200, result.text
+    assert result.json()["inventories_created"] == 1 and result.json()["cashflows_created"] == 0
+    assert seeded_db.scalars(select(Cashflow.id)).all() == before_flows
+    assert seeded_db.scalar(select(Order).where(Order.order_no == "DG0831")).account_id is not None
+
+
+def test_main_finance_service_failure_rolls_back_every_record_and_retries(seeded_client, seeded_db, headers, monkeypatch):
+    from sqlalchemy import func, select
+    from app.domain.foundation import AuditLog, DocumentSequence
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.deposit_rebate import RebateRecord
+    from app.business.orders.importing.writes import historical_finance_write
+    from app.settings.field_definitions.pools import create_pool
+
+    pool = create_pool(seeded_db, name="原子入库验证", actor="pytest")
+    seeded_db.commit()
+    models = [Order, Account, OrderEvent, Cashflow, RebateRecord, AuditLog]
+    before = {model: seeded_db.scalar(select(func.count()).select_from(model)) for model in models}
+    sequences = dict(seeded_db.execute(select(DocumentSequence.sequence_key, DocumentSequence.current_value)).all())
+    content = ("业务类型,入库操作人,入库时间,回收价,收入,收入时间,支出,支出时间,买号返点,买号返点时间\n"
+               "回收,admin,2026-10-01,100,10,2026-10-02,2,2026-10-03,3,2026-10-04\n").encode()
+    files = {"file": ("回滚.xlsx.csv", content, "text/csv")}
+    data = {"existing": "skip", "pool_id": pool.id}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200 and preview.json()["rows"][0]["action"] == "create", preview.text
+    data["numbering_token"] = preview.json()["numbering_token"]
+    original = historical_finance_write.create_rebate
+    def reject_rebate(*_args, **_kwargs):
+        raise Validation("返点业务服务拒绝本次凭证")
+    monkeypatch.setattr(historical_finance_write, "create_rebate", reject_rebate)
+    failed = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert failed.status_code == 422, failed.text
+    assert {model: seeded_db.scalar(select(func.count()).select_from(model)) for model in models} == before
+    assert dict(seeded_db.execute(select(DocumentSequence.sequence_key, DocumentSequence.current_value)).all()) == sequences
+    monkeypatch.setattr(historical_finance_write, "create_rebate", original)
+    retry = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["created"] == 1 and retry.json()["inventories_created"] == 1
+    assert retry.json()["cashflows_created"] == 4 and retry.json()["rebates_created"] == 1

@@ -297,7 +297,7 @@ def test_historical_finance_preview_rejects_invalid_rows_without_writes(seeded_c
         "HS0961,回收,admin,2026-10-01,100,,2026-10-03,admin,150,\n"
         "HS0962,回收,admin,2026-10-03,100,,2026-10-01,admin,150,\n"
         "TH0962,提号,admin,2026-10-01,20,200,2026-10-03,admin,280,\n"
-        "DG0962,代挂,admin,2026-10-01,0,0,2026-10-03,admin,500,-10\n"
+        "DG0962,代挂,admin,2026-10-01,,,2026-10-03,admin,500,-10\n"
         "HS0963,回收,admin,2026-10-01,100,,2026-10-03,不存在的员工,150,\n"
     ).encode()
     data = {"pool_id": 1, "existing": "skip"}
@@ -307,7 +307,7 @@ def test_historical_finance_preview_rejects_invalid_rows_without_writes(seeded_c
     rows = preview.json()["rows"]
     assert [row["action"] for row in rows] == ["create", "error", "error", "error", "error"]
     assert any("早于入库" in error for error in rows[1]["errors"])
-    assert any("提号价" in error for error in rows[2]["errors"])
+    assert any("仅回收订单可填写回收价" in error for error in rows[2]["errors"])
     assert any("代挂" in error for error in rows[3]["errors"])
     assert any("操作人" in error for error in rows[4]["errors"])
     before = seeded_db.scalar(select(func.count()).select_from(Cashflow))
@@ -643,8 +643,8 @@ def test_preview_cannot_match_hidden_order_cost_or_profit(seeded_db):
     reference = load(user, "update").references[order.order_no]
     assert reference["成本"] == reference["利润"] == ""
     assert len(reference_errors(amounts, reference)) == 2
-    assert load(user, "inventory").profits[order.id] is None
-    assert load(DEV_USERS["admin"], "inventory").profits.get(order.id, 0) == 0
+    assert load(user, "inventory").consignment_income[order.id] is None
+    assert load(DEV_USERS["admin"], "inventory").consignment_income.get(order.id, 0) == 0
 
 
 def test_new_order_import_preview_rejects_unconfigured_game(seeded_client, seeded_db, headers):

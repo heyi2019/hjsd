@@ -70,7 +70,8 @@ def _headers(values: tuple[str, ...], sheet: str) -> tuple[str, ...]:
         values = values[:-1]
     if not values or len(values) > MAX_COLUMNS:
         raise Validation("导入表头为空或列数过多", details={"sheet": sheet})
-    result = tuple(value.strip() for value in values)
+    # 订单完整导出仍有旧表头，读取时归一到 ERP 游戏类型字段。
+    result = tuple("游戏类型" if value.strip() == "游戏/产品类型" else value.strip() for value in values)
     if any(not value for value in result):
         raise Validation("导入表头存在空列名", details={"sheet": sheet})
     if len(set(result)) != len(result):
@@ -94,7 +95,7 @@ def _rows(items: Iterable[tuple[int, Sequence[str]]], headers: tuple[str, ...], 
     return tuple(rows)
 
 
-def _option_columns(workbook, sheet, headers: Sequence[str]) -> set[int]:
+def _option_columns(workbook, sheet, headers: Sequence[str], header_row: int) -> set[int]:
     """只忽略模板自己的下拉辅助列，避免把同名自定义列当作辅助数据。"""
     result = set()
     for index, value in enumerate(headers):
@@ -109,7 +110,7 @@ def _option_columns(workbook, sheet, headers: Sequence[str]) -> set[int]:
             if len(destinations) != 1 or destinations[0][0] != sheet.title:
                 continue
             min_col, min_row, max_col, max_row = range_boundaries(destinations[0][1])
-            if min_col == max_col == index + 1 and min_row == 2 and max_row is not None and max_row >= 2:
+            if min_col == max_col == index + 1 and min_row == header_row + 1 and max_row is not None and max_row >= min_row:
                 result.add(index)
         except (AttributeError, TypeError, ValueError):
             continue
@@ -161,6 +162,8 @@ def _xlsx_tables(content: bytes) -> dict[str, ImportTable]:
             if base not in _SHEETS:
                 continue
             key, header_row = _SHEETS[base]
+            if key == "main" and sheet.cell(1, 1).value == "填写说明" and sheet.cell(2, 1).value == REFERENCE_HEADER:
+                header_row = 2
             if (sheet.max_column or 0) > MAX_COLUMNS or (sheet.max_row or 0) > MAX_ROWS + header_row:
                 raise Validation("导入工作表行数或列数过多", details={"sheet": sheet.title})
             # 旧工作簿的范围可能小于实际数据区，逐行读取并继续校验行列上限。
@@ -171,7 +174,7 @@ def _xlsx_tables(content: bytes) -> dict[str, ImportTable]:
                 raise Validation("导入工作表缺少表头", details={"sheet": sheet.title})
             # 读取表头后直接消费数据行，不保留含隐藏辅助列的整表副本。
             if key == "main":
-                option_columns = _option_columns(workbook, sheet, header)
+                option_columns = _option_columns(workbook, sheet, header, header_row)
                 if header[:1] == (REFERENCE_HEADER,):
                     option_columns.add(0)
                 if option_columns:

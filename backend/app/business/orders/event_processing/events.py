@@ -148,6 +148,7 @@ def post_event(
         session, order, event_type=event_type, offset=offset, pool_id=pool_id,
         amount=amount, installment_sale=installment_sale, allow_zero_sale_cancel=allow_zero_sale_cancel,
         imported_commission=imported_commission if historical_import else None,
+        allow_missing_sale_amount=historical_import and historical_cashflows_supplied,
         portion=portion, user=user,
     )
 
@@ -172,6 +173,8 @@ def post_event(
         form_extra_context=field_context,
         actor=actor,
     )
+    if historical_import and historical_cashflows_supplied and order.order_type == "DG" and event_type == "SELL" and amount is None:
+        event_form_extra["historical_sale_amount_missing"] = True
     if historical_sale_at is not None:
         event_form_extra["historical_sale_at"] = historical_sale_at.isoformat()
 

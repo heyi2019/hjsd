@@ -26,6 +26,8 @@ def sale_amount(order_type: str, events: list[OrderEvent]) -> Decimal | None:
         return to_money(max(sell_events, key=lambda event: event.id).amount)
     if order_type == CONSIGNMENT_ORDER_TYPE:
         last = max(sell_events, key=lambda event: event.id)
+        if (last.form_extra or {}).get("historical_sale_amount_missing"):
+            return None
         recorded = (last.form_extra or {}).get("sale_amount")
         return to_money_or_zero(recorded) if recorded not in (None, "") else to_money(last.amount)
     return sum((to_money(event.amount) for event in sell_events), ZERO)

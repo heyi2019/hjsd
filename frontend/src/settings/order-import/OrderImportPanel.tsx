@@ -109,7 +109,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
   </div>;
   if (templateOnly) return <ListCard className="order-import-panel settings-record-card" title="导入模板">{templateControls}</ListCard>;
   const currentStep = !file ? 0 : blocked && !result ? 1 : 2;
-  const instructions = <div>订单号和库存编号在预检时自动生成。回收填回收价，提号填提号价，代挂两项留空。已售订单填写售卖时间、售卖操作人和售出金额，代挂另填代挂利润。收入、支出仅填买卖以外的额外收支，不含返点；买号返点、卖号返点单独填写。四项金额空白或 0 不入账，使用主表资金账户。有金额时须填写对应的收入时间、支出时间、买号返点时间或卖号返点时间，支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss，仅填日期时按当天 00:00 入账并预览；无金额时对应时间留空。{mode === "details" && "明细表的主表行号填 2 即对应主表第 2 行。"}</div>;
+  const instructions = <div>订单号和库存编号在预检时自动生成。回收价仅回收可填，提号价仅提号可填，代挂利润仅代挂可填，其他业务类型对应列必须留空。已售订单填写售卖时间、售卖操作人；回收和提号须填售出金额，代挂售出金额选填、代挂利润必填（可为 0）。收入、支出用于登记订单台账的资金收支，不重复填写主表买卖收支和返点；买号返点、卖号返点单独填写。四项金额空白或 0 不入账，使用主表资金账户。有金额时须填写对应的收入时间、支出时间、买号返点时间或卖号返点时间，支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss，仅填日期时按当天 00:00 入账并预览；无金额时对应时间留空。收入操作人、支出操作人、买号返点操作人、卖号返点操作人可分别下拉选择姓名，留空沿用入库操作人。{mode === "details" && "主表按基础信息、入库、出库、资金收支、返点分组；新版从第 3 行填写，明细表的主表行号按实际 Excel 行号填写。"}</div>;
   return (
     <ListCard className="order-import-panel settings-record-card" headingLevel={2} title={<>订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></>}>
       <div className="ui-stack">
@@ -165,10 +165,9 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
             { title: "库存编号", dataIndex: "stock_no", render: (value) => value || "—" },
             { title: "处理", key: "action", render: (_, row) => <Space direction="vertical" size={2}>
               {!row.order_no && !row.errors.length ? "待预检" : ACTION_LABEL[row.action]}
-              {row.values && <Typography.Text type="secondary">{["业务类型", "游戏账号/产品", "回收价", "提号价", "售出金额", "代挂利润",
-                  "收入", "收入时间", "支出", "支出时间", "买号返点", "买号返点时间", "卖号返点", "卖号返点时间"]
-                .filter((field) => row.values?.[field])
-                .map((field) => `${field} ${row.values?.[field]}`).join(" · ")}</Typography.Text>}
+              {row.values && <Typography.Text type="secondary">{Object.entries(row.values)
+                .filter(([, value]) => value.trim().length > 0)
+                .map(([field, value]) => `${field} ${value}`).join(" · ")}</Typography.Text>}
             </Space> },
             { title: "问题与提示", key: "issues", render: (_, row) => <Space direction="vertical" size={4}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
           ]} />

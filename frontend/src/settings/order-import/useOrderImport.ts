@@ -221,10 +221,21 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
 
   function applyPreset(value: OrderImportPreset | null) {
     if (busy.current) return;
+    const nextMapping = { aliases: { ...value?.mapping.aliases }, defaults: { ...value?.mapping.defaults } };
+    for (const group of ["aliases", "defaults"] as const) {
+      const legacy = nextMapping[group]["游戏/产品类型"];
+      if (legacy === undefined) continue;
+      if (nextMapping[group]["游戏类型"] !== undefined && nextMapping[group]["游戏类型"] !== legacy) {
+        setError("导入模板的游戏类型字段重复，请核对后重新保存");
+        return;
+      }
+      nextMapping[group]["游戏类型"] = legacy;
+      delete nextMapping[group]["游戏/产品类型"];
+    }
     invalidate();
     invalidateTemplate();
     edits.current = {};
-    setMapping(value?.mapping ?? emptyMapping);
+    setMapping(nextMapping);
     setMode(value?.mode ?? "ledger");
     setSections(value?.sections ?? []);
     setExisting(value?.existing ?? "skip");

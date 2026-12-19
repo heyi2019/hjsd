@@ -1,4 +1,5 @@
 """新订单主表的下拉选项和粘贴值校验。"""
+from collections import Counter
 from collections.abc import Sequence
 
 from sqlalchemy import select
@@ -11,6 +12,8 @@ from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATIO
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 
 from app.business.orders.importing.parsing.parser import ImportTable
+from app.business.orders.importing.field_definitions import OPERATOR_COLUMNS
+from app.business.orders.importing.references.operator_reference import resolve_operators
 
 ORDER_CODES = {
     COLUMN_VALUE_LABELS["inventory_type"][item["business_type"]]: code
@@ -19,7 +22,11 @@ ORDER_CODES = {
 
 
 def active_template_options(session: Session) -> tuple[Sequence[str], Sequence[str]]:
-    operators = session.scalars(select(User.username).where(User.is_active.is_(True)).order_by(User.username)).all()
+    users = session.execute(select(User.username, User.display_name).where(
+        User.is_active.is_(True)).order_by(User.display_name, User.username)).all()
+    counts = Counter(name for _, name in users)
+    operators = [f"{name}（{username}）" if name and counts[name] > 1 else name or username
+                 for username, name in users]
     games = session.scalars(select(GameTypeOption.name).where(
         GameTypeOption.is_active.is_(True)
     ).order_by(GameTypeOption.name)).all()
@@ -29,7 +36,8 @@ def active_template_options(session: Session) -> tuple[Sequence[str], Sequence[s
 def main_choices(operators: Sequence[str], games: Sequence[str]) -> dict[str, Sequence[str]]:
     return {
         "业务类型": tuple(ORDER_CODES),
-        "入库操作人": operators, "售卖操作人": operators, "游戏/产品类型": games,
+        "游戏类型": games,
+        **{label: operators for label in OPERATOR_COLUMNS},
     }
 
 
@@ -43,5 +51,8 @@ def validate_main_choices(session: Session, table: ImportTable) -> None:
         for index, field, options in columns:
             value = row.values[index].strip()
             if value and value not in options:
+                if field in OPERATOR_COLUMNS:
+                    if resolve_operators(session, value, {"sheet": row.sheet, "row": row.row, "field": field}) is not None:
+                        continue
                 raise Validation(f"{field}不在当前下拉选项中，请重新选择",
                                  details={"sheet": row.sheet, "row": row.row, "field": field})

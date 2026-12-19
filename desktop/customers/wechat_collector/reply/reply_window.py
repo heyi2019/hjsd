@@ -82,6 +82,7 @@ class ReplyWindow(tk.Toplevel):
         self.known_titles = frozenset()
         self.previous_title = None
         self.matched_title = None
+        self.title_candidates = {}  # 切换会话时容忍 OCR 过渡帧抖动：key -> (计数, 时间戳)
         self.after(500, self.scan_title)
         self.reply_timer = AutoSyncController(
             self.after, self.after_cancel, self.reply_scope, self.sync_busy,
@@ -355,14 +356,34 @@ class ReplyWindow(tk.Toplevel):
         self.title_fallback = False
         if self.matched_title == key or (self.selected and self.previous_title and self.previous_title[0] == key):
             return
+        # 切换会话时主窗 OCR 会读到过渡帧，标题在 A→空→B 之间波动。
+        # 用短窗口内的候选计数容忍抖动：同一 key 在窗口内再次出现就累计，
+        # 只有确实换到另一个稳定标题才重置，避免卡在“正在核对标题…”。
+        now = monotonic()
+        candidates = getattr(self, 'title_candidates', None)
+        if candidates is None:
+            candidates = self.title_candidates = {}
+        for old in [k for k, (_, t) in candidates.items() if now - t > 2.0]:
+            candidates.pop(old, None)
         if self.previous_title is None or self.previous_title[0] != key:
+            prior = candidates.get(key)
+            if prior and now - prior[1] <= 2.0:
+                # 过渡帧回到此前的候选，沿用其计数继续确认。
+                count = prior[0] + 1 if confidence >= 0.5 and prior[0] >= 0.5 else 1
+                self.previous_title = (key, confidence, count)
+                candidates[key] = (count, now)
+                self.notice.configure(text='正在核对标题…')
+                return
             self.clear_selection()
             self.matched_title = None
             self.previous_title = (key, confidence, 1)
+            candidates[key] = (1, now)
             self.notice.configure(text='正在核对标题…' if key else '未识别到微信标题，请打开微信聊天。')
             return
         _, previous, count = self.previous_title
-        self.previous_title = (key, confidence, count + 1 if confidence >= 0.5 and previous >= 0.5 else 1)
+        count = count + 1 if confidence >= 0.5 and previous >= 0.5 else 1
+        self.previous_title = (key, confidence, count)
+        candidates[key] = (count, now)
         # 原版单帧 OCR 在第二次同名时展示标题，只有两次高置信才允许自动选中。
         detached = self.chat_window and self.chat_window.title
         strict = not detached and getattr(self.title_reader, 'strict_two_frames', False)

@@ -108,6 +108,9 @@ def header_title(frame):
     width = frame['width']
     blocks = [b for b in frame['blocks'] if b['text'].strip()
               and b['text'].strip() not in ('搜索', 'Search', '折叠聊天', '折叠的群聊')
+              # 微信标题栏右上角的“…”菜单是独立 UI 块，紧邻标题时会被并入导致整帧判为不完整。
+              # 纯省略号块不是标题内容；真正被截断的标题是“业务群…”这种文字+省略号同块，仍由完整性判断拦住。
+              and not re.fullmatch(r'[\.…·]{2,}', b['text'].strip())
               and not re.fullmatch(r'\d{1,2}:\d{2}(:\d{2})?', b['text'].strip())]
     starts = [b for b in blocks if b['x'] < width * 0.66 and b['y'] < 34]
     if not starts:

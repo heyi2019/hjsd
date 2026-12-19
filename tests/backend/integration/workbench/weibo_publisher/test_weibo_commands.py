@@ -73,3 +73,36 @@ def test_weibo_command_isolated_per_account(seeded_client, seeded_db, headers, o
     client.post(URL, headers=headers, json={"action": "collect", "payload": {"pages": 1}})
     assert client.get(URL, headers=operator_headers).json()["items"] == []
     assert client.post(URL + "/claim", headers=operator_headers, json={}).json().get("command") is None
+
+
+def test_weibo_login_otp_never_persisted(seeded_client, seeded_db, headers):
+    """登录验证码不落库：库里脱敏、claim 时注入明文、finish 后清除。"""
+    from app.domain.weibo import WeiboCommand
+
+    client = seeded_client
+    created = client.post(URL, headers=headers, json={
+        "action": "loginMerchant", "payload": {"phone": "13800138000", "otp": "123456"},
+    })
+    assert created.status_code == 200, created.text
+    cid = created.json()["id"]
+
+    # 库里：手机号/验证码均为脱敏占位，绝不明文。
+    row = seeded_db.get(WeiboCommand, cid)
+    assert row.payload["phone"] == "***"
+    assert row.payload["otp"] == "***"
+    assert "13800138000" not in str(row.payload)
+    assert "123456" not in str(row.payload)
+
+    # claim：下发给执行器的 command 带明文（内存态注入）。
+    claim = client.post(URL + "/claim", headers=headers, json={}).json()
+    assert claim["command"]["id"] == cid
+    assert claim["command"]["payload"]["otp"] == "123456"
+    assert claim["command"]["payload"]["phone"] == "13800138000"
+    lease = claim["lease"]
+
+    # finish：清除内存态，再次 claim 无此命令。
+    done = client.post(f"{URL}/{cid}/finish", headers={**headers, "X-Weibo-Lease": lease},
+                       json={"result": {"loggedIn": True}, "error": ""})
+    assert done.status_code == 200
+    assert done.json()["status"] == "SUCCEEDED"
+    assert client.post(URL + "/claim", headers=headers, json={}).json().get("command") is None

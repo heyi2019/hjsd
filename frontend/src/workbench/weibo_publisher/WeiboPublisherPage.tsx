@@ -11,6 +11,7 @@ import { collectionPlan } from "./CollectionSettings";
 import { PublisherActivity } from "./PublisherActivity";
 import { CommandStatus } from "./CommandStatus";
 import { CollectionWorkbench } from "./CollectionWorkbench";
+import { LoginPanel } from "./LoginPanel";
 import "./WeiboPublisherPage.css";
 
 const sections = [
@@ -39,6 +40,7 @@ function Publisher() {
   const [acting, setActing] = useState(false);
   const [notice, setNotice] = useState("");
   const [commandKey, setCommandKey] = useState(0);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [workerOnline, setWorkerOnline] = useState(false);
 
   const load = useCallback(async () => {
@@ -104,6 +106,7 @@ function Publisher() {
     <Tabs activeKey={section} items={sections} onChange={key => setSection(key as Section)} />
     {section === "capture" && state && <>
       <CollectionWorkbench state={state} onSave={saveCollection} onSubmit={submit}
+        onOpenLogin={() => setLoginOpen(true)}
         acting={acting} workerOnline={workerOnline} />
       <PermissionButton permission="weibo.use" loading={acting} onClick={() => void submit("syncPrice", { pages: 1 })}>同步价格和状态</PermissionButton>
       <CommandStatus refreshKey={commandKey} />
@@ -120,5 +123,7 @@ function Publisher() {
       error={error}
     />}
     {!state && <Alert type="warning" showIcon message="工作台状态尚未加载，请重试。" />}
+    <LoginPanel open={loginOpen} close={() => setLoginOpen(false)}
+      onLoggedIn={() => { setCommandKey(k => k + 1); setLoginOpen(false); }} />
   </section>;
 }

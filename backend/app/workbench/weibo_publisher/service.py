@@ -336,28 +336,44 @@ def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schema
 _COMMAND_LEASE = timedelta(minutes=5)
 
 
-def _command_out(row: WeiboCommand) -> dict:
+# 登录类命令含一次性凭证（验证码）。验证码不落库：create 时剥离到进程内存，
+# claim 时注入下发执行器，finish/cancel 时清除。库里只留脱敏占位（never 明文）。
+_LOGIN_ACTIONS = frozenset({"sendSms", "loginMerchant"})
+_SENSITIVE_FIELDS = frozenset({"otp", "phone"})
+_Secrets: dict[int, dict] = {}  # command_id -> 明文敏感字段；本机单进程即时执行
+
+
+def _command_out(row: WeiboCommand, secrets: dict | None = None) -> dict:
+    payload = dict(row.payload or {})
+    if secrets:
+        payload.update(secrets)
     return {
         "id": row.id, "action": row.action, "status": row.status,
-        "payload": row.payload, "progress": row.progress, "result": row.result,
+        "payload": payload, "progress": row.progress, "result": row.result,
         "error": row.error, "attempt": row.attempt,
     }
 
 
 def create_command(db: Session, user: CurrentUser, action: str, payload: dict) -> dict:
     # 同一动作 + 同一 payload 的排队任务不重复入队（执行器忙时前端可能重复点）。
+    # 登录命令跳过去重：每次短信验证码不同，且明文不入 fingerprint。
     import json
-    fingerprint = sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    existing = db.scalar(select(WeiboCommand).where(
-        WeiboCommand.user_id == user.id, WeiboCommand.action == action,
-        WeiboCommand.status == "QUEUED",
-    ).with_for_update())
-    if existing is not None and sha256(json.dumps(existing.payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == fingerprint:
-        return _command_out(existing)
-    row = WeiboCommand(user_id=user.id, action=action, status="QUEUED", payload=payload,
+    if action not in _LOGIN_ACTIONS:
+        fingerprint = sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        existing = db.scalar(select(WeiboCommand).where(
+            WeiboCommand.user_id == user.id, WeiboCommand.action == action,
+            WeiboCommand.status == "QUEUED",
+        ).with_for_update())
+        if existing is not None and sha256(json.dumps(existing.payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == fingerprint:
+            return _command_out(existing)
+    stored = {k: ("***" if k in _SENSITIVE_FIELDS and v else v) for k, v in payload.items()} \
+        if action in _LOGIN_ACTIONS else dict(payload)
+    row = WeiboCommand(user_id=user.id, action=action, status="QUEUED", payload=stored,
                        created_by=user.username, updated_by=user.username)
     db.add(row)
     db.flush()
+    if action in _LOGIN_ACTIONS:
+        _Secrets[row.id] = {k: payload[k] for k in _SENSITIVE_FIELDS if payload.get(k)}
     record_audit(db, actor=user.username, action="WEIBO_COMMAND_CREATE", entity_type="weibo_command",
                  entity_id=row.id, after={"action": action})
     return _command_out(row)
@@ -397,7 +413,7 @@ def claim_command(db: Session, user: CurrentUser) -> tuple[dict | None, str | No
     row.error = ""
     record_audit(db, actor=user.username, action="WEIBO_COMMAND_CLAIM", entity_type="weibo_command",
                  entity_id=row.id, after={"attempt": row.attempt})
-    return _command_out(row), token
+    return _command_out(row, _Secrets.get(row.id)), token
 
 
 def _leased(db: Session, user: CurrentUser, command_id: int, lease: str) -> WeiboCommand:
@@ -424,6 +440,7 @@ def finish_command(db: Session, user: CurrentUser, command_id: int, lease: str,
     row.error = error
     row.lease_hash = None
     row.lease_until = None
+    _Secrets.pop(command_id, None)
     record_audit(db, actor=user.username, action="WEIBO_COMMAND_FINISH", entity_type="weibo_command",
                  entity_id=row.id, after={"status": row.status, "error": error[:200]})
     return _command_out(row)
@@ -438,6 +455,7 @@ def cancel_command(db: Session, user: CurrentUser, command_id: int) -> dict:
     row.status = "CANCELLED"
     row.lease_hash = None
     row.lease_until = None
+    _Secrets.pop(command_id, None)
     record_audit(db, actor=user.username, action="WEIBO_COMMAND_CANCEL", entity_type="weibo_command",
                  entity_id=row.id)
     return _command_out(row)

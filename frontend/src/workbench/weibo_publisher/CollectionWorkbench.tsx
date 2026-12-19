@@ -16,6 +16,7 @@ type Props = {
   state: WeiboState;
   onSave: (plan: ReturnType<typeof collectionPlan>, markup: string, topics: string) => Promise<void>;
   onSubmit: (action: WeiboAction, payload: Record<string, unknown>) => Promise<void>;
+  onOpenLogin?: () => void;
   acting: boolean;
   workerOnline: boolean;
 };
@@ -43,7 +44,7 @@ function formFromState(state: WeiboState): CollectionForm {
   };
 }
 
-export function CollectionWorkbench({ state, onSave, onSubmit, acting, workerOnline }: Props) {
+export function CollectionWorkbench({ state, onSave, onSubmit, onOpenLogin, acting, workerOnline }: Props) {
   const [form, setForm] = useState<CollectionForm>(() => formFromState(state));
   const [topics, setTopics] = useState(state.settings.topics || "");
   const save = useAsyncAction();
@@ -133,12 +134,10 @@ export function CollectionWorkbench({ state, onSave, onSubmit, acting, workerOnl
     <section className="weibo-workbench__section">
       <div className="weibo-workbench__section-head">
         <strong>第三方登录</strong>
-        <HelpHint label="第三方登录">仅登录需要跳出浏览器；登录态会保留，之后无需重复登录。</HelpHint>
+        <HelpHint label="第三方登录">登录在 ERP 内完成，由本机执行器代填，无需跳出浏览器。</HelpHint>
       </div>
       <Space wrap>
-        <PermissionButton permission="weibo.use" onClick={() => void onSubmit("openLogin", { platform: "merchant" })}>登录氪金联盟</PermissionButton>
-        <PermissionButton permission="weibo.use" onClick={() => void onSubmit("openLogin", { platform: "weibo" })}>登录微博</PermissionButton>
-        <a href="https://kejinlianmeng.com/panel" target="_blank" rel="noopener noreferrer">打开氪金联盟后台 ↗</a>
+        <PermissionButton permission="weibo.use" type="primary" onClick={onOpenLogin}>登录（氪金联盟 / 微博）</PermissionButton>
       </Space>
     </section>
   </div>;

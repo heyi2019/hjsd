@@ -16,7 +16,7 @@ export async function waitForPage(id, origin) {
 }
 
 // 仅在官方登录页内执行。手机号与短信码不经过 ERP、扩展存储、日志或剪贴板。
-async function submitForm(phone, otp, agreed) {
+export async function submitForm(phone, otp, agreed) {
   if (location.origin !== "https://kejinlianmeng.com" || location.pathname !== "/u/login") return false;
   const findForm = () => [...document.forms].find(f => f.querySelector(".Login__protocol") && f.innerText.includes("手机号"));
   for (let i=0; i<25 && !findForm(); i++) await new Promise(done=>setTimeout(done,200));

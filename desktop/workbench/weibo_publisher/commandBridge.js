@@ -5,6 +5,13 @@ import { collectProducts } from "./merchantCollection.js";
 import { enqueue, execute, lookup, resolve } from "./queue.js";
 import { findPost, verifyPublication } from "./postLookup.js";
 import { limits } from "./publishLimits.js";
+import { submitForm } from "./merchantLogin.js";
+
+// 执行注入函数（自包含，无外部闭包），取首个 frame 的 result。
+async function runInTab(tabId, fn, args = []) {
+  const [reply] = await chrome.scripting.executeScript({ target: { tabId }, func: fn, args });
+  return reply?.result;
+}
 
 let cancelled = false;
 const notice = (report, message) => { if (message) report({ message: String(message).slice(0, 300) }); };
@@ -86,6 +93,87 @@ async function dispatch(action, payload, report) {
     case "resolve": {
       const result = await resolve(payload.id, payload.choice, payload.postUrl || "");
       return { result };
+    }
+    case "loginStatus": {
+      // 已登录判据：存在 /panel 号库标签，或访问 /panel 不被踢回登录页。
+      const panels = await chrome.tabs.query({ url: MERCHANT_ORIGIN + "/panel*" });
+      if (panels.some(t => isPanelUrl(t.url))) return { merchant: true };
+      const loginTabs = await chrome.tabs.query({ url: MERCHANT_ORIGIN + "/u/login*" });
+      if (!loginTabs.length) {
+        // 无标签时探测：开一个到 /panel，看是否停留。
+        const probe = await chrome.tabs.create({ url: MERCHANT_ORIGIN + "/panel", active: false });
+        await new Promise(done => setTimeout(done, 2500));
+        const cur = await chrome.tabs.get(probe.id).catch(() => null);
+        return { merchant: !!(cur && isPanelUrl(cur.url)) };
+      }
+      return { merchant: false };
+    }
+    case "sendSms": {
+      // 在官网登录页代填手机号并点「发送验证码」；验证码由短信到用户手机，不经 ERP 存储。
+      const phone = String(payload.phone || "").trim();
+      if (!/^1\d{10}$/.test(phone)) throw new Error("请输入 11 位手机号。");
+      let tab = (await chrome.tabs.query({ url: MERCHANT_ORIGIN + "/u/login*" }))
+        .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
+      if (!tab) {
+        tab = await chrome.tabs.query({ url: MERCHANT_ORIGIN + "/*" })
+          .then(t => t.sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]);
+        if (tab) await chrome.tabs.update(tab.id, { url: MERCHANT_ORIGIN + "/u/login", active: true });
+        else tab = await chrome.tabs.create({ url: MERCHANT_ORIGIN + "/u/login", active: true });
+      }
+      let ready = false;
+      for (let i = 0; i < 40 && !cancelled; i++) {
+        await new Promise(done => setTimeout(done, 200));
+        const cur = await chrome.tabs.get(tab.id).catch(() => null);
+        if (cur && /\/u\/login/.test(cur.url)) { ready = true; break; }
+      }
+      if (!ready) throw new Error("官网登录页未打开，请检查网络连接。");
+      const reply = await runInTab(tab.id, submitForm, [phone, "", false]);
+      if (reply === "sms") return { sent: true, message: "已点击官网发送验证码，请查收短信。" };
+      throw new Error(reply || "未找到官网短信登录表单，请检查页面。");
+    }
+    case "loginMerchant": {
+      const phone = String(payload.phone || "").trim();
+      const otp = String(payload.otp || "").trim();
+      if (!/^1\d{10}$/.test(phone)) throw new Error("请输入 11 位手机号。");
+      if (!/^\d{4,8}$/.test(otp)) throw new Error("请输入短信中的数字验证码。");
+      const loginTabs = await chrome.tabs.query({ url: MERCHANT_ORIGIN + "/u/login*" });
+      const tab = loginTabs.sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
+      if (!tab) throw new Error("请先在 ERP 点「发送验证码」打开官网登录页。");
+      const reply = await runInTab(tab.id, submitForm, [phone, otp, true]);
+      if (reply !== "login") throw new Error(reply || "登录表单已变化，请在官网核对。");
+      for (let i = 0; i < 40 && !cancelled; i++) {
+        await new Promise(done => setTimeout(done, 250));
+        const cur = await chrome.tabs.get(tab.id).catch(() => null);
+        if (cur && isPanelUrl(cur.url)) {
+          await chrome.tabs.update(tab.id, { active: false });
+          return { loggedIn: true, message: "登录成功，已停留号库页，可以采集了。" };
+        }
+      }
+      throw new Error("官网尚未确认登录，请查看验证码或安全验证提示后重试。");
+    }
+    case "weiboQr": {
+      // 微博官方二维码登录页；读取二维码 img 的 URL 回传前端展示，用户手机扫码。
+      const WEIBO_LOGIN = "https://passport.weibo.com/sso/signin";
+      let tab = (await chrome.tabs.query({ url: "https://passport.weibo.com/*" }))
+        .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
+      if (!tab) tab = await chrome.tabs.create({ url: WEIBO_LOGIN, active: true });
+      // 等待二维码 img 出现。
+      const readQr = () => {
+        const img = document.querySelector('img[src*="qr.weibo.cn"], img[src*="qrcode"]');
+        if (!img) return null;
+        return { src: img.src, w: img.naturalWidth, h: img.naturalHeight };
+      };
+      let qr = null;
+      for (let i = 0; i < 40 && !cancelled; i++) {
+        await new Promise(done => setTimeout(done, 250));
+        qr = await runInTab(tab.id, readQr).catch(() => null);
+        if (qr?.src) break;
+      }
+      if (!qr?.src) throw new Error("微博二维码加载失败，请检查网络。");
+      // 登录态判断：标签离开登录页即视为已登录。
+      const cur = await chrome.tabs.get(tab.id).catch(() => null);
+      const loggedIn = !!(cur && !/passport\.weibo\.com|weibo\.com\/newlogin/.test(cur.url));
+      return { qrUrl: qr.src, loggedIn, tabId: tab.id };
     }
     case "openLogin": {
       // 唯一需要人工介入的动作：打开第三方页面供登录/筛选，登录态留在浏览器配置。

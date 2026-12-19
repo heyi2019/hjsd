@@ -1,0 +1,73 @@
+.weibo-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  padding-top: var(--space-2, 8px);
+}
+
+.weibo-login-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  flex: 1;
+  min-width: 0;
+}
+
+.weibo-login-field > span {
+  font-size: var(--fs-footnote);
+  color: var(--color-text-secondary);
+}
+
+.weibo-login-field .ant-input {
+  height: var(--ui-control-height, 36px);
+}
+
+.weibo-login-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3, 12px);
+}
+
+.weibo-login-row > .ant-btn {
+  height: var(--ui-control-height, 36px);
+  flex-shrink: 0;
+}
+
+.weibo-login-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.weibo-login-actions .ant-btn-primary {
+  height: var(--ui-control-height, 36px);
+  min-width: 140px;
+}
+
+.weibo-login-qr {
+  align-items: center;
+  text-align: center;
+}
+
+.weibo-login-qrimg {
+  width: 220px;
+  height: 220px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg, 9px);
+  object-fit: contain;
+  background: var(--color-surface);
+}
+
+.weibo-login-qrloading {
+  width: 220px;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg, 9px);
+  color: var(--color-text-secondary);
+}
+
+.weibo-login-qr > .ant-btn {
+  height: var(--ui-control-height, 36px);
+}

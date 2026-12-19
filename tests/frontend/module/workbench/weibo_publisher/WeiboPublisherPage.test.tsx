@@ -81,12 +81,14 @@ it("采集工作台展示完整采集条件与三个动作按钮，并按参数�
     expect.objectContaining({ batch: false, existing: true })));
 });
 
-it("登录第三方是唯一跳出场景：下发 openLogin 并提示在浏览器完成", async () => {
+it("登录在 ERP 内完成：点击登录打开弹窗，含氪金联盟短信与微博扫码两个页签", async () => {
   visit();
-  fireEvent.click(await screen.findByRole("button", { name: "登录氪金联盟" }));
-  await waitFor(() => expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("openLogin", { platform: "merchant" }));
-  expect(await screen.findByText(/请在弹出的浏览器窗口完成登录/)).toBeVisible();
-  expect(screen.queryByText(/已下发任务/)).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "登录（氪金联盟 / 微博）" }));
+  expect(await screen.findByText("第三方平台登录")).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "氪金联盟" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "微博" })).toBeVisible();
+  expect(await screen.findByText(/登录在 ERP 内完成，由本机执行器代填/)).toBeVisible();
+  expect(weiboWorkbenchApi.submit).not.toHaveBeenCalledWith("openLogin", expect.anything());
 });
 
 it("发布队列按状态过滤任务，发布频率走 state API 保存", async () => {

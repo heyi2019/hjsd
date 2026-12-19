@@ -208,7 +208,7 @@ class StateOut(_Fields):
 CommandAction = Literal[
     "collect", "syncPrice", "downloadOriginals", "collage", "generateCopy",
     "publish", "preview", "bookSchedule", "cancelSchedule", "lookup", "resolve", "editPost",
-    "openLogin",
+    "openLogin", "sendSms", "loginMerchant", "loginStatus", "weiboQr",
 ]
 
 class CommandRequest(_Fields):

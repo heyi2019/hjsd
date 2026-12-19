@@ -115,7 +115,7 @@ describe("CustomersPage：客户档案", () => {
   it("合作方来源在详情显示名称并可修改", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
-      optionSet({ code: "COUNTERPARTY_TYPE", options: [{ value: "PEER", label: "同行" }] }),
+      optionSet({ code: "COUNTERPARTY_TYPE", options: [{ value: "PEER", label: "同行" }, { value: "SUPPLIER", label: "供货方" }] }),
       optionSet({ code: "SUPPLIER_SOURCE", options: [{ value: "REF", label: "朋友介绍" }, { value: "WEB", label: "网络" }] }),
     ] });
     act(() => notifyReferenceDataChanged("optionSets"));
@@ -131,10 +131,13 @@ describe("CustomersPage：客户档案", () => {
     await user.click(within(drawer).getByRole("button", { name: /编辑/ }));
     const dialog = await screen.findByRole("dialog", { name: /编辑合作方/ });
     expect(within(dialog).getByLabelText("合作方来源").closest(".ant-select")).toHaveTextContent("朋友介绍");
+    expect(within(dialog).getByLabelText("类型").closest(".ant-select")).toHaveTextContent("同行");
+    await user.click(within(dialog).getByLabelText("类型"));
+    await user.click(await screen.findByText("供货方", { selector: ".ant-select-item-option-content" }));
     await user.click(within(dialog).getByLabelText("合作方来源"));
     await user.click(await screen.findByText("网络", { selector: ".ant-select-item-option-content" }));
     await user.click(within(dialog).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(counterpartiesApi.patch).toHaveBeenCalledWith(11, expect.objectContaining({ source: "WEB" })));
+    await waitFor(() => expect(counterpartiesApi.patch).toHaveBeenCalledWith(11, expect.objectContaining({ source: "WEB", type: "SUPPLIER" })));
   });
 
   it("编辑时保留已删除的历史来源，且不能重新选择", async () => {

@@ -40,6 +40,7 @@ class CounterpartyUpdate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     display_name: str | None = Field(default=None, min_length=1, max_length=128)
+    type: str | None = Field(default=None, min_length=1, max_length=128)
     contact_name: str | None = None
     phone: str | None = None
     wechat: str | None = None

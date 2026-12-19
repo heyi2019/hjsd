@@ -8,7 +8,9 @@ from app.finance.order_details.order_cashflow_details_router import router as or
 from app.finance.deposits.deposits_router import router as deposits_router
 from app.finance.rebate.rebates_router import router as rebates_router
 from app.finance.reconciliation.reconciliation_router import router as reconciliation_router
+from app.finance.payroll.import_router import router as payroll_import_router
 from app.finance.payroll.router import router as payroll_router
+from app.finance.studio_import.router import router as studio_import_router
 
 router = APIRouter()
 router.include_router(balances_router)
@@ -19,5 +21,8 @@ router.include_router(reconciliation_router)
 router.include_router(deposits_router)
 router.include_router(rebates_router)
 router.include_router(payroll_router)
+router.include_router(studio_import_router)
 
 __all__ = ["router"]
+
+router.include_router(payroll_import_router)

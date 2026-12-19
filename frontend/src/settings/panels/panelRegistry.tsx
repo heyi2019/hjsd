@@ -33,14 +33,30 @@ import { BusinessReminderSettingsPanel } from "../config_center/business_rules/r
 import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
 import { CompanyProfitSettingsPanel } from "../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
 import { AuditPanel } from "../audit/AuditPanel";
+import { useSession } from "../../shared/state/session";
 import { lazyPage } from "../../shared/reload/moduleRecovery";
 import { AiSettingsPanel } from "../ai_configuration/AiSettingsPanel";
 import { VersionHistoryPanel } from "../version_history/VersionHistoryPanel";
 
 const OrderImportPanel = lazyPage(() => import("../order-import/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
 
+const StudioImportPanel = lazyPage(() => import("../order-import/StudioImportPanel").then(m => ({ default: m.StudioImportPanel })));
+
+const PayrollImportPanel = lazyPage(() => import("../order-import/PayrollImportPanel").then(m => ({ default: m.PayrollImportPanel })));
+
+function ImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
+  const { can, dataOwnerKey } = useSession();
+  return <Suspense fallback={<div role="status">正在打开…</div>}>
+    {templateOnly ? <OrderImportPanel templateOnly /> : <Tabs key={dataOwnerKey} items={[
+      { key: "orders", label: "订单导入", children: <OrderImportPanel /> },
+      ...(can("studio.create") ? [{ key: "studio", label: "工作室运营导入", children: <StudioImportPanel /> }] : []),
+      ...(can("payroll.read") && can("payroll.read.all") && can("payroll.manage") ? [{ key: "payroll", label: "历史工资导入", children: <PayrollImportPanel /> }] : []),
+    ]} />}
+  </Suspense>;
+}
+
 function orderImport(templateOnly = false) {
-  return <Suspense fallback={<div role="status">正在打开…</div>}><OrderImportPanel templateOnly={templateOnly} /></Suspense>;
+  return <ImportWorkspace templateOnly={templateOnly} />;
 }
 
 export type PanelRenderer = (navigate: (key: string) => void, active?: boolean) => ReactElement;

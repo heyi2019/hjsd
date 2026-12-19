@@ -311,7 +311,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "order-import",
     label: "订单导入",
-    summary: "下载订单导入模板，预检并导入台账与所选明细",
+    summary: "下载模板，预检并导入订单台账、所选明细、工作室运营收支或历史工资",
     group: "OPS",
     permission: "order.import",
     anyPermission: ["order.create"],

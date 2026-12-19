@@ -965,3 +965,69 @@ def test_partial_pay_checks_confirmed_salary_revision(seeded_client, seeded_db, 
     assert Decimal(current["remaining"]) == 80
     draft["expected_revision"] = current["revision"]
     assert submit().status_code == 201
+
+
+def _historical_import_file(client, headers, rows):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    project = client.post("/api/payroll/projects", headers=headers, json={"name": "历史工资导入测试", "kind": "BONUS"})
+    assert project.status_code == 201, project.text
+    response = client.get("/api/payroll-imports/template", headers=headers)
+    assert response.status_code == 200, response.text
+    workbook = load_workbook(BytesIO(response.content))
+    sheet = workbook["历史工资"]
+    assert len(sheet.data_validations.dataValidation) == 3
+    options = workbook["下拉选项"]
+    assert options.sheet_state == "hidden"
+    employee = options["B1"].value
+    projects = [cell[0].value for cell in options["C1":f"C{options.max_row}"] if cell[0].value]
+    chosen = next(value for value in projects if value.startswith(str(project.json()["id"]) + " · "))
+    for month, amount in rows:
+        sheet.append([month, employee, chosen, amount, "历史工资导入验收"])
+    output = BytesIO()
+    workbook.save(output)
+    return {"file": ("payroll.xlsx", output.getvalue())}
+
+
+def test_historical_payroll_import_idempotency_and_payment(seeded_client, seeded_db, headers):
+    from sqlalchemy import select, func
+    from app.domain.payroll import PayrollItem
+    from app.domain.trade_models.cashflow import Cashflow
+    files = _historical_import_file(seeded_client, headers, [("2026-09-16", "100.25")])
+    before = seeded_db.scalar(select(func.count(Cashflow.id)))
+    preview = seeded_client.post("/api/payroll-imports/preview", headers=headers, files=files)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["errors"] == []
+    assert seeded_db.scalar(select(func.count(PayrollItem.id))) == 0
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    for _ in range(2):
+        result = seeded_client.post("/api/payroll-imports/execute", headers=auth, files=files)
+        assert result.status_code == 200, result.text
+        assert result.json() == {"count": 1}
+    assert seeded_db.scalar(select(func.count(PayrollItem.id))) == 1
+    assert seeded_db.scalar(select(func.count(Cashflow.id))) == before
+    view = seeded_client.get("/api/payroll/periods/2026-09-16", headers=headers)
+    assert view.status_code == 200, view.text
+    employee = next(row for row in view.json()["items"] if row["user_id"] == 1)
+    assert Decimal(employee["payable"]) == Decimal("100.25")
+    paid = seeded_client.post("/api/payroll/periods/2026-09-16/employees/1/payments",
+                              headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={"pool_id": 1, "occurred_on": "2026-10-15", "amount": "100.25"})
+    assert paid.status_code == 201, paid.text
+    assert seeded_db.scalar(select(func.count(Cashflow.id))) == before + 1
+
+
+def test_historical_payroll_import_invalid_period_blocks_all(seeded_client, seeded_db, headers):
+    from sqlalchemy import select, func
+    from app.domain.payroll import PayrollItem
+    files = _historical_import_file(seeded_client, headers, [("2026-09-16", "10"), ("2026-11-16", "20")])
+    result = seeded_client.post("/api/payroll-imports/preview", headers=headers, files=files)
+    assert result.status_code == 200, result.text
+    assert result.json()["errors"][0]["row"] == 3
+    response = seeded_client.post("/api/payroll-imports/execute", headers={**headers, "Idempotency-Key": uuid4().hex}, files=files)
+    assert response.status_code == 422, response.text
+    assert seeded_db.scalar(select(func.count(PayrollItem.id))) == 0
+    for path in ("template", "preview", "execute"):
+        kwargs = {"headers": {"X-Dev-User": "viewer"}}
+        denied = seeded_client.get(f"/api/payroll-imports/{path}", **kwargs) if path == "template" else seeded_client.post(f"/api/payroll-imports/{path}", files=files, **kwargs)
+        assert denied.status_code == 403, denied.text

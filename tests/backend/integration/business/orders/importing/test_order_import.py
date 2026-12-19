@@ -542,7 +542,7 @@ def test_historical_inventory_state_is_derived_from_sale_and_preserves_entry_tim
     content = (
         "库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,游戏账号/产品,售卖时间,售卖操作人,售出金额,库存状态,代挂利润\n"
         "KU_00321,HS0971,自营,回收,admin,2026-10-02 08:30:00,100,,在库账号,,,,,\n"
-        "KU_00322,DG0971,分销,代挂,admin,2026-10-02 09:45:00,0,0,,2026-10-03,admin,100,,20\n"
+        "KU_00322,DG0971,分销,代挂,admin,2026-10-02 09:45:00,,,,2026-10-03,admin,100,,20\n"
     ).encode()
     result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
                                 files={"file": ("订单.csv", content, "text/csv")})
@@ -691,7 +691,7 @@ def test_existing_order_import_checks_current_account_instead_of_old_snapshot(se
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
                                  files={"file": ("订单.csv", content, "text/csv")})
     assert preview.status_code == 200
-    assert any("游戏/产品类型" in message for message in preview.json()["rows"][0]["errors"])
+    assert any("游戏类型" in message for message in preview.json()["rows"][0]["errors"])
     result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
                                 files={"file": ("订单.csv", content, "text/csv")})
     assert result.status_code == 422

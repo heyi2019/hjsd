@@ -735,3 +735,42 @@ it.each([
   expect(screen.getByText(number)).toBeVisible();
   expect(JSON.parse(String((post.mock.calls[1][1] as FormData).get("edits")))).toEqual({ [`${section}:1`]: { [field]: "2026-10-18" } });
 });
+
+it("已保存的游戏字段映射改用ERP游戏类型名称并保留配置", () => {
+  const { result } = renderHook(() => useOrderImport(false));
+  act(() => result.current.applyPreset({ mode: "ledger", sections: [], existing: "skip",
+    mapping: { aliases: { "游戏/产品类型": "原游戏" }, defaults: { "游戏/产品类型": "王者荣耀" } } }));
+  expect(result.current.mapping).toEqual({ aliases: { "游戏类型": "原游戏" }, defaults: { "游戏类型": "王者荣耀" } });
+});
+
+it.each([false, true])("预览摘要完整展示游戏、时间和各自操作人（手机=%s）", async (mobile) => {
+  const base = window.matchMedia("");
+  const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    ...base, media: query, matches: mobile && query.includes("max-width: 640px"),
+  }));
+  try {
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { detail_errors: [], rows: [{
+      sheet: "主订单信息", row: 3, edit_index: 0, order_no: "HS0001", stock_no: "KU_00001",
+      action: "create", errors: [], warnings: [], values: {
+        "业务类型": "回收", "游戏类型": "王者荣耀", "游戏账号/产品": "00123456",
+        "回收价": "100", "入库时间": "2026-10-01 00:00", "入库操作人": "入库经办",
+        "售出金额": "150", "售卖时间": "2026-10-03 00:00", "售卖操作人": "售出经办",
+        "收入": "10", "收入时间": "2026-10-04 00:00", "收入操作人": "收入经办",
+        "支出": "2", "支出时间": "2026-10-05 00:00", "支出操作人": "支出经办",
+        "买号返点": "3", "买号返点时间": "2026-10-06 00:00", "买号返点操作人": "买返经办",
+        "卖号返点": "5", "卖号返点时间": "2026-10-07 00:00", "卖号返点操作人": "卖返经办",
+      },
+    }] } });
+    renderLight(<OrderImportPanel />, { user: "admin" });
+    await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单"], "订单.xlsx"));
+    await ui.click(screen.getByRole("button", { name: "预检文件" }));
+    const summary = await screen.findByText(/游戏类型 王者荣耀/);
+    for (const expected of ["游戏账号/产品 00123456", "入库时间 2026-10-01 00:00", "入库操作人 入库经办",
+      "售卖操作人 售出经办", "收入操作人 收入经办", "支出操作人 支出经办", "买号返点操作人 买返经办", "卖号返点操作人 卖返经办"]) {
+      expect(summary).toHaveTextContent(expected);
+    }
+    expect(screen.getByText("主订单信息 第 3 行")).toBeVisible();
+    expect(screen.getByRole("button", { name: "确认导入" })).toBeEnabled();
+  } finally { media.mockRestore(); }
+});

@@ -10,7 +10,7 @@ def account_reference_mismatches(
 ) -> list[str]:
     snapshot = order.account_snapshot or {}
     mismatches = []
-    for column, key in (("游戏账号/产品", "game_account"), ("游戏/产品类型", "game_type")):
+    for column, key in (("游戏账号/产品", "game_account"), ("游戏类型", "game_type")):
         value = record.get(column, "").strip()
         current = (getattr(account, key) if account is not None else snapshot.get(key)) or ""
         accepted = {current}

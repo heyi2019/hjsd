@@ -20,6 +20,7 @@ from app.business.orders.importing.references.account_reference import account_r
 from app.business.orders.importing.parsing.custom_columns import configured_order_columns, read_custom_order_values
 from app.business.orders.importing.references.operator_reference import resolve_operators
 from app.business.orders.importing.parsing.ledger_finance import FINANCE_COLUMNS, FINANCE_TRIGGER_COLUMNS, historical_finance
+from app.business.orders.importing.field_definitions import POSTING_OPERATOR_COLUMNS
 from ..inventory import imports_inventory, inventory_entry_time, stock_number, verify_existing_order
 from app.business.orders.importing.references.ledger_reference import reference_errors, reference_labels
 from app.business.orders.importing.parsing.parser import ImportTable
@@ -33,7 +34,7 @@ from app.settings.field_definitions.pools import assert_pool_usable, require_poo
 
 _SUMMARY_COLUMNS = ("成本", "售出金额", "利润")
 _SECTIONS = frozenset(SECTION_LABELS)
-_MASTER_FIELDS = frozenset({"行类型", "订单号", "业务类型", "游戏账号/产品", "游戏/产品类型", "订单备注", "入库操作人", "入库时间"})
+_MASTER_FIELDS = frozenset({"行类型", "订单号", "业务类型", "游戏账号/产品", "游戏类型", "订单备注", "入库操作人", "入库时间"})
 _UPDATE_ONLY_FIELDS = frozenset({"业务操作人", "在手时间", "出库时间", "利润"})
 _DETAIL_FIELDS = frozenset(label for _key, label, _visible in ORDER_DETAIL_EXPORT_COLUMNS)
 
@@ -213,20 +214,21 @@ def preview_order_import(
                 except Validation as exc:
                     errors.append(exc.message)
                 if finance is not None:
-                    if action == "inventory" and any((finance.extra_income, finance.extra_expense, finance.buy_rebate, finance.sell_rebate)):
+                    if action == "inventory" and finance.postings:
                         errors.append("补库存不导入资金收支或返点，请清空收入、支出、买号返点和卖号返点")
-                    if (finance.buy_rebate or finance.sell_rebate) and not user.has(PERM_ORDER_EVENT_POST):
+                    if finance.has_rebates and not user.has(PERM_ORDER_EVENT_POST):
                         errors.append("当前角色无权登记返点")
                     if action == "update":
                         errors.append("已有订单不能通过主表重复生成资金流水，请跳过或使用资金明细核对")
                     if action != "inventory" and has_financial_details:
                         errors.append("主表自动生成流水不能与操作、资金或返点明细同时导入")
-                    if record.get("售卖操作人", "").strip() and finance.sale_amount is None:
-                        errors.append("填写售卖操作人时须填写售出金额和售卖时间")
-                    operator_error_value = sale_operator_error(record.get("售卖操作人", ""))
-                    if operator_error_value is not None:
-                        errors.append(operator_error_value)
-                    if action != "inventory" and finance.sale_amount is not None and not user.can_change_action("SELL"):
+                    if record.get("售卖操作人", "").strip() and finance.sale_on is None:
+                        errors.append("填写售卖操作人时须填写售卖时间，回收和提号还须填写售出金额")
+                    for label in ("售卖操作人", *POSTING_OPERATOR_COLUMNS):
+                        operator_error_value = sale_operator_error(record.get(label, ""))
+                        if operator_error_value is not None:
+                            errors.append(f"{label}：{operator_error_value}")
+                    if action != "inventory" and finance.sale_on is not None and not user.can_change_action("SELL"):
                         errors.append("当前角色无权登记售出")
                     if action != "inventory" and finance.has_postings:
                         pool_name, pool_error = finance_pool()
@@ -234,14 +236,14 @@ def preview_order_import(
                             errors.append(pool_error)
                         else:
                             warnings.append(f"将使用所选资金账户 {pool_name} 生成历史订单事件和资金流水")
-                    if action != "inventory" and match.group(1) == CONSIGNMENT_ORDER_TYPE and finance.sale_amount is not None:
+                    if action != "inventory" and match.group(1) == CONSIGNMENT_ORDER_TYPE and finance.sale_on is not None:
                         warnings.append("代挂按代挂利润登记收入，售出金额只记录售出事件")
             if action == "inventory" and order:
                 try:
-                    game_value = record.get("游戏/产品类型", "").strip()
+                    game_value = record.get("游戏类型", "").strip()
                     resolved_game = resolve_reference(game_value, None)[0] if game_value else None
                     verify_existing_order(order, record, finance, data.events_by_order.get(order.id, []),
-                                          data.profits.get(order.id, 0), resolved_game or None)
+                                          data.consignment_income.get(order.id, 0), resolved_game or None)
                 except Validation as exc:
                     errors.append(exc.message)
             warnings.extend(detail_import_warnings(sections, action))
@@ -278,7 +280,7 @@ def _validate_new_references(
     for result, record in zip(results, records, strict=True):
         if result["action"] != "create":
             continue
-        game_type = record.get("游戏/产品类型", "").strip()
+        game_type = record.get("游戏类型", "").strip()
         channel = detail_values.get(result["order_no"], {}).get("channel_region")
         if game_type or channel:
             error = reference_error(game_type, channel)

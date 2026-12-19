@@ -3,10 +3,9 @@ import { Input, Typography } from "antd";
 import { NamedTemplatePicker } from "../../shared/forms/NamedTemplatePicker";
 import type { OrderImportPreset } from "./useOrderImport";
 
-const labels = ["业务类型", "游戏/产品类型", "游戏账号/产品", "入库时间", "入库操作人",
-  "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润", "收入", "收入时间", "支出", "支出时间", "买号返点", "买号返点时间", "卖号返点", "卖号返点时间"];
+const labels = ["业务类型", "游戏类型", "游戏账号/产品", "回收价", "提号价", "入库时间", "入库操作人", "售出金额", "代挂利润", "售卖时间", "售卖操作人", "收入", "收入时间", "收入操作人", "支出", "支出时间", "支出操作人", "买号返点", "买号返点时间", "买号返点操作人", "卖号返点", "卖号返点时间", "卖号返点操作人"];
 
-const defaultFields = ["业务类型", "游戏/产品类型"];
+const defaultFields = ["业务类型", "游戏类型"];
 
 function validate(preset: OrderImportPreset) {
   if (!["ledger", "details"].includes(preset.mode) || !["skip", "update", "inventory"].includes(preset.existing)

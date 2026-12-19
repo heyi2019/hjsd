@@ -15,12 +15,13 @@ def resolve_operators(session: Session, raw: str, details: dict) -> list[int] | 
         return None
     split_names = [part.strip() for part in re.split(r"[、,，]", name) if part.strip()]
     candidates = {name, *split_names}
+    labeled = User.display_name + "（" + User.username + "）"
     users = session.execute(select(User.id, User.username, User.display_name).where(
-        User.is_active.is_(True), or_(User.username.in_(candidates), User.display_name.in_(candidates)),
+        User.is_active.is_(True), or_(User.username.in_(candidates), User.display_name.in_(candidates), labeled.in_(candidates)),
     )).all()
     former = former_active_user_ids(session, list(candidates))
     def matches(value: str) -> set[int]:
-        ids = {user.id for user in users if user.username == value or user.display_name == value}
+        ids = {user.id for user in users if user.username == value or user.display_name == value or f"{user.display_name}（{user.username}）" == value}
         return ids | former.get(value, set())
     full = matches(name)
     if len(full) > 1 or (not full and not split_names):

@@ -1,7 +1,7 @@
 """历史导入库存：校对原始凭证、保留编号并与订单关联。"""
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -15,7 +15,9 @@ from app.settings.field_definitions.classification import classification_for_ord
 from app.shared.audit import record_audit
 from app.shared.numbering import STOCK_NUMBER_PATTERN, match_sequence_number
 
-from app.business.orders.importing.parsing.ledger_finance import PRICE_COLUMNS, HistoricalFinance
+from app.business.orders.importing.parsing.ledger_finance import HistoricalFinance
+from app.business.orders.importing.field_definitions import PRICE_COLUMNS
+from app.business.orders.importing.parsing.date_values import parse_import_timestamp
 
 
 def imports_inventory(headers: tuple[str, ...]) -> bool:
@@ -30,21 +32,12 @@ def stock_number(record: dict[str, str]) -> str:
 
 
 def inventory_entry_time(record: dict[str, str]) -> datetime | None:
-    raw = record.get("入库时间", "").strip()
-    if not raw:
-        return None
-    try:
-        value = datetime.fromisoformat(raw) if len(raw) > 10 else datetime.combine(date.fromisoformat(raw), time.min)
-    except ValueError as exc:
-        raise Validation("入库时间格式无效") from exc
-    if value.tzinfo is not None:
-        raise Validation("入库时间不支持时区")
-    return value
+    return parse_import_timestamp(record.get("入库时间", ""), "入库时间")
 
 
 def verify_existing_order(
     order: Order, record: dict[str, str], finance: HistoricalFinance | None,
-    events: list[OrderEvent], profit: Decimal | None, game_type: str | None,
+    events: list[OrderEvent], commission_income: Decimal | None, game_type: str | None,
 ) -> None:
     """仅对与历史表事实一致的订单补库存，避免重建或修改原流水。"""
     if finance is None:
@@ -54,21 +47,21 @@ def verify_existing_order(
         raise Validation("游戏账号与已有订单不一致")
     if game_type != (snapshot.get("game_type") or None):
         raise Validation("游戏类型与已有订单不一致")
-    if order.status != ("COMPLETED" if finance.sale_amount is not None else "ACTIVE"):
+    if order.status != ("COMPLETED" if finance.sale_on is not None else "ACTIVE"):
         raise Validation("订单状态与原表售出信息不一致")
     expected = []
     if finance.buy_amount is not None:
         expected.append(("BUY", finance.buy_amount, finance.buy_on))
-    if finance.sale_amount is not None:
-        expected.append(("SELL", finance.sale_amount, finance.sale_on))
+    if finance.sale_on is not None:
+        expected.append(("SELL", finance.sale_amount if finance.sale_amount is not None else Decimal("0"), finance.sale_on))
     relevant = [event for event in events if event.is_posted and event.event_type in {"BUY", "SELL", "CANCEL"}]
     actual = [(event.event_type, event.amount, event.occurred_on) for event in relevant]
     if sorted(actual) != sorted(expected):
         raise Validation("已有订单的买入或售出事件与原表不一致")
-    if finance.profit is not None and profit is None:
+    if finance.profit is not None and commission_income is None:
         raise Validation("无权核对已有订单的代挂利润，请由可查看整单资金的人员补库存")
-    if finance.profit is not None and profit != finance.profit:
-        raise Validation("已有订单利润与原表不一致")
+    if finance.profit is not None and commission_income != finance.profit:
+        raise Validation("已有订单的代挂收入与原表代挂利润不一致")
 
 
 def create_order_inventory(
@@ -93,7 +86,7 @@ def create_order_inventory(
     if existing_order:
         account.cost_amount = finance.buy_amount if finance and finance.buy_amount is not None else Decimal("0.00")
         account.buy_date = finance.buy_on if finance else None
-        account.status = AccountStatus.SOLD.value if finance and finance.sale_amount is not None else AccountStatus.WAITING.value
+        account.status = AccountStatus.SOLD.value if finance and finance.sale_on is not None else AccountStatus.WAITING.value
         account.updated_by = actor
         record_audit(session, action=AuditAction.ACCOUNT_UPDATE, entity_type="account", entity_id=account.stock_no,
                      actor=actor, before={"status": "WAITING", "cost_amount": "0.00"},

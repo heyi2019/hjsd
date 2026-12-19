@@ -14,7 +14,7 @@ from app.domain.foundation import DocumentSequence
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.field_definitions.order_types import get_order_type_by_code
 
-from app.business.orders.importing.parsing.ledger_finance import PRICE_COLUMNS
+from app.business.orders.importing.field_definitions import PRICE_BY_ORDER_TYPE, PRICE_COLUMNS
 from app.business.orders.importing.parsing.parser import ImportRow, ImportTable
 from app.business.orders.importing.templates.template_choices import ORDER_CODES, validate_main_choices
 
@@ -90,7 +90,6 @@ def prepare_template_numbers(
         return f"{prefix}{seq.current_value + offsets[key]:0{seq.padding}d}"
 
     index = main.headers.index("业务类型")
-    price_fields = {"HS": "回收价", "TH": "提号价"}
     price_indices = {field: main.headers.index(field) for field in PRICE_COLUMNS.intersection(main.headers)}
     links: dict[str, str] = {}
     rows = []
@@ -98,7 +97,7 @@ def prepare_template_numbers(
         code = ORDER_CODES.get(row.values[index].strip())
         if not code:
             raise Validation("请选择回收、提号或代挂", details={"sheet": row.sheet, "row": row.row, "field": "业务类型"})
-        field = price_fields.get(code)
+        field = PRICE_BY_ORDER_TYPE.get(code)
         if field and (field not in price_indices or not row.values[price_indices[field]].strip()):
             raise Validation(f"请填写{field}", details={"sheet": row.sheet, "row": row.row, "field": field})
         if not price_indices:

@@ -78,6 +78,7 @@ def resolve_event_funding(
     installment_sale: bool,
     allow_zero_sale_cancel: bool,
     imported_commission: Decimal | None = None,
+    allow_missing_sale_amount: bool = False,
     portion: str,
     user: CurrentUser | None,
 ) -> EventFunding:
@@ -91,7 +92,9 @@ def resolve_event_funding(
 
     # 只有明确完成售出取消时可零退款。仍需验证原交易，不派生资金流水。
     zero_sale_cancel = allow_zero_sale_cancel and offset is not None and offset.event_type == EventType.SELL.value
-    if event_type == EventType.BUY.value or zero_sale_cancel:
+    if allow_missing_sale_amount and order.order_type == "DG" and event_type == EventType.SELL.value and amount is None:
+        money = Decimal("0.00")
+    elif event_type == EventType.BUY.value or zero_sale_cancel:
         money = non_negative_amount(amount, field="amount")
     else:
         money = positive_amount(amount, field="amount")

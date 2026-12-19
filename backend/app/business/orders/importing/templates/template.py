@@ -18,23 +18,26 @@ from app.domain.enums import AccountingAttribute
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.business.orders.importing.parsing.parser import MAX_COLUMNS, MAX_ROWS, REFERENCE_HEADER
 from app.business.orders.importing.templates.template_choices import main_choices
-from app.business.orders.importing.templates.template_mapping import MAIN_FIELDS, template_rules
+from app.business.orders.importing.templates.template_mapping import template_rules
+from app.business.orders.importing.field_definitions import MAIN_FIELDS, MAIN_FIELD_GROUPS, MAIN_FIELD_EXAMPLES
 
 
 def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) -> None:
     columns = [("reference", REFERENCE_HEADER, True), *[(key, label, True) for key, label in MAIN_FIELDS]]
-    sheet = write_sheet(workbook, title="主订单信息", rows=[], columns=columns)
+    groups = dict(MAIN_FIELD_GROUPS)
+    groups["reference"] = "填写说明"
+    sheet = write_sheet(workbook, title="主订单信息", rows=[], columns=columns, header_groups=groups)
     operator = operators[0] if operators else "选择操作人"
-    examples = ("回收", games[0] if games else "选择游戏", "00123456",
-                "2026-10-01 10:00", operator, "100", "留空", "2026-10-03 14:00", operator, "180", "留空", "额外收入，无则留空", "2026-10-02 09:30:00",
-                "额外支出，无则留空", "2026-10-02 10:30:00", "无则留空", "有金额时填写时间", "无则留空", "有金额时填写时间")
+    examples = tuple(MAIN_FIELD_EXAMPLES[label].format(
+        game=games[0] if games else "选择游戏", operator=operator,
+    ) for _, label in MAIN_FIELDS)
     sheet.column_dimensions["A"].width = 38
-    for row, ((_, label), value) in enumerate(zip(MAIN_FIELDS, examples, strict=True), 2):
+    for row, ((_, label), value) in enumerate(zip(MAIN_FIELDS, examples, strict=True), 3):
         cell = sheet.cell(row, 1, f"{label}：{value}")
         cell.fill = PatternFill("solid", fgColor="EAF2FF")
         cell.font = Font(color="305680")
     unlocked = Protection(locked=False)
-    for col, (key, _) in enumerate(MAIN_FIELDS, 2):
+    for col, (key, label) in enumerate(MAIN_FIELDS, 2):
         dimension = sheet.column_dimensions[get_column_letter(col)]
         # 给表头筛选按钮留出空间，避免遮住末尾的汉字。
         dimension.width += 4
@@ -43,12 +46,22 @@ def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) 
             dimension.number_format = "@"
         if label.endswith("时间"):
             dimension.width = 23
-        for row in range(2, len(examples) + 2):
+        for row in range(3, len(examples) + 3):
             cell = sheet.cell(row, col)
             cell.protection = unlocked
             cell.number_format = dimension.number_format
-    sheet.freeze_panes = "B2"
-    sheet.auto_filter.ref = f"B1:{get_column_letter(len(columns))}{MAX_ROWS + 1}"
+    headers = {label: index for index, (_, label) in enumerate(MAIN_FIELDS, 2)}
+    type_col = get_column_letter(headers["业务类型"])
+    for label, kind in (("回收价", "回收"), ("提号价", "提号"), ("代挂利润", "代挂")):
+        col = get_column_letter(headers[label])
+        formula = f'OR({col}3="",AND(${type_col}3="{kind}",ISNUMBER({col}3),{col}3>=0))'
+        validation = DataValidation(type="custom", formula1=formula, allow_blank=True,
+                                    showErrorMessage=True, errorStyle="stop", errorTitle="业务类型不匹配",
+                                    error=f"{label}仅{kind}订单可填，请填写不小于零的金额，其他类型留空。")
+        sheet.add_data_validation(validation)
+        validation.add(f"{col}3:{col}{MAX_ROWS + 2}")
+    sheet.freeze_panes = "B3"
+    sheet.auto_filter.ref = f"B2:{get_column_letter(len(columns))}{MAX_ROWS + 2}"
     sheet.protection.sheet = True
     sheet.protection.autoFilter = False
 
@@ -92,17 +105,17 @@ def build_order_import_template(sections: set[str], *, mapping: str = "", pool_c
         if sheet_name not in workbook:
             continue
         sheet = workbook[sheet_name]
-        header_row = 3 if sheet_name == "详情信息" else 1
+        header_row = 3 if sheet_name == "详情信息" else 2 if sheet_name == "主订单信息" else 1
         headers = {cell.value: cell.column for cell in sheet[header_row]}
         for label, values in fields.items():
             values = list(dict.fromkeys(value for value in values if value))
             if label not in headers or not values:
                 continue
             option_column = options.max_column + 1
-            first_row = 2
+            first_row = 3
             if option_column > MAX_COLUMNS or len(values) > MAX_ROWS:
                 raise Validation("模板下拉选项超过工作表容量")
-            options.cell(row=1, column=option_column, value=f"__import_options_{option_column}__")
+            options.cell(row=2, column=option_column, value=f"__import_options_{option_column}__")
             options.column_dimensions[get_column_letter(option_column)].hidden = True
             for row, value in enumerate(values, first_row):
                 options.cell(row=row, column=option_column, value=value)
@@ -122,5 +135,5 @@ def build_order_import_template(sections: set[str], *, mapping: str = "", pool_c
     aliases, _ = template_rules(mapping)
     for index, (_, label) in enumerate(MAIN_FIELDS, 2):
         if label in aliases:
-            options.cell(1, index).value = aliases[label]
+            options.cell(2, index).value = aliases[label]
     return xlsx_bytes(workbook)

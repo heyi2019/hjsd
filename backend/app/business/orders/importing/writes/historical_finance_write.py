@@ -20,15 +20,19 @@ def create_historical_finance(
     event_count = flow_count = 0
     if finance.buy_amount is not None:
         assert finance.buy_on is not None
-        _, flow = post_event(
+        event, flow = post_event(
             session, order.id, event_type="BUY", amount=finance.buy_amount,
             occurred_on=finance.buy_on, pool_id=pool_id, portion="PRINCIPAL",
             operator_user_ids=inventory_operators, actor=user.username, user=user,
             historical_import=True,
         )
+        assert finance.entry_at is not None
+        event.posted_at = finance.entry_at
+        if flow is not None:
+            flow.created_at = finance.entry_at
         event_count += 1
         flow_count += int(flow is not None)
-    if finance.sale_amount is not None:
+    if finance.sale_at is not None:
         assert finance.sale_on is not None
         sale_operators = resolve_operators(session, record.get("售卖操作人", ""), {})
         sale_event, flow = post_event(
@@ -39,10 +43,13 @@ def create_historical_finance(
             historical_cashflows_supplied=order.order_type == CONSIGNMENT_ORDER_TYPE,
             historical_sale_at=finance.sale_at,
         )
+        sale_event.posted_at = finance.sale_at
+        if flow is not None:
+            flow.created_at = finance.sale_at
         event_count += 1
         flow_count += int(flow is not None)
         if order.order_type == CONSIGNMENT_ORDER_TYPE and finance.profit:
-            create_cashflow(
+            commission_flow = create_cashflow(
                 session, pool_id=pool_id, occurred_on=finance.sale_on,
                 direction=Direction.IN.value, category="SELL", amount=finance.profit,
                 accounting_attribute=AccountingAttribute.DG_REVENUE.value,
@@ -51,39 +58,30 @@ def create_historical_finance(
                 actor=user.username, user=user,
                 form_extra_scope=None,
             )
+            commission_flow.created_at = finance.sale_at
             flow_count += 1
     rebate_count = 0
-    for direction, amount, timestamp, attribute in (
-        (Direction.IN.value, finance.extra_income, finance.extra_income_at, AccountingAttribute.OTHER_INCOME.value),
-        (Direction.OUT.value, finance.extra_expense, finance.extra_expense_at, AccountingAttribute.OTHER_EXPENSE.value),
-    ):
-        if not amount:
-            continue
-        assert timestamp is not None
-        flow = create_cashflow(
-            session, pool_id=pool_id, occurred_on=timestamp.date(), direction=direction,
-            category="OTHER", accounting_attribute=attribute, amount=amount,
-            order_id=order.id, source_type=CashflowSourceType.MANUAL.value,
-            entry_source="ORDER_CASHFLOW", operator_user_ids=inventory_operators,
-            actor=user.username, user=user, form_extra_scope=None,
-        )
+    for posting in finance.postings:
+        field = posting.field
+        operators = (resolve_operators(session, posting.operator_text, {})
+                     if posting.operator_text else inventory_operators)
+        if field.rebate_type:
+            rebate = create_rebate(
+                session, source_order_id=order.id, amount=posting.amount, rebate_type=field.rebate_type,
+                collected_on=posting.timestamp.date(), pool_id=pool_id, operator_user_ids=operators,
+                actor=user.username, user=user,
+            )
+            update_rebate(session, rebate.id, collected_at=posting.timestamp, actor=user.username, user=user)
+            rebate_count += 1
+            event_count += 1
+        else:
+            flow = create_cashflow(
+                session, pool_id=pool_id, occurred_on=posting.timestamp.date(), direction=field.direction,
+                category="OTHER", amount=posting.amount, order_id=order.id,
+                source_type=CashflowSourceType.MANUAL.value, entry_source="ORDER_CASHFLOW",
+                operator_user_ids=operators, actor=user.username, user=user, form_extra_scope=None,
+            )
+            flow.created_at = posting.timestamp
         flow_count += 1
-        flow.created_at = timestamp
-        session.flush()
-    for kind, amount, timestamp in (("BUY", finance.buy_rebate, finance.buy_rebate_at),
-                                    ("SELL", finance.sell_rebate, finance.sell_rebate_at)):
-        if not amount:
-            continue
-        assert timestamp is not None
-        rebate = create_rebate(
-            session, source_order_id=order.id, amount=amount, rebate_type=kind,
-            collected_on=timestamp.date(),
-            pool_id=pool_id, operator_user_ids=inventory_operators, actor=user.username, user=user,
-        )
-        update_rebate(session, rebate.id, collected_at=timestamp, actor=user.username, user=user)
-        rebate_count += 1
-        event_count += 1
-        flow_count += 1
+    session.flush()
     return event_count, flow_count, rebate_count
-
-

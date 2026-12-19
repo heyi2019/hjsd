@@ -27,9 +27,9 @@ def validate_inventory_duplicates(
         if result["action"] not in {"create", "inventory"} or not identifier:
             continue
         finance = historical_finance(record, result["order_no"][:2])
-        if finance is not None and finance.sale_amount is not None:
+        if finance is not None and finance.sale_on is not None:
             continue
-        game_name = record.get("游戏/产品类型", "").strip()
+        game_name = record.get("游戏类型", "").strip()
         try:
             game_value = resolve_reference(game_name, None)[0] if game_name else None
         except Validation:

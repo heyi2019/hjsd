@@ -24,7 +24,8 @@ from app.business.orders.importing.parsing.custom_columns import configured_orde
 from app.business.orders.importing.writes.cashflows import import_cashflows
 from app.business.orders.importing.writes.events import import_events
 from app.business.orders.importing.references.operator_reference import resolve_operators
-from app.business.orders.importing.parsing.ledger_finance import PRICE_COLUMNS, historical_finance
+from app.business.orders.importing.parsing.ledger_finance import historical_finance
+from app.business.orders.importing.field_definitions import PRICE_COLUMNS
 from app.business.orders.importing.writes.historical_finance_write import create_historical_finance
 from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, stock_number
 from .number_reservations import prepare_template_numbers, preview_token, reserve_order_numbers, reserve_stock_numbers
@@ -180,7 +181,7 @@ def _execute_order_import(
             updated += 1
             continue
         account = record.get("游戏账号/产品", "").strip()
-        game_type = record.get("游戏/产品类型", "").strip()
+        game_type = record.get("游戏类型", "").strip()
         snapshot_extra = {key: details[key] for key in ("channel_region", "bound_phone", "has_secondary", "account_description") if key in details}
         if game_type or snapshot_extra.get("channel_region"):
             game_type, channel = resolve_new_account_references(session, game_type, snapshot_extra.get("channel_region"))

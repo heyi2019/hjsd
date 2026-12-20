@@ -1,0 +1,57 @@
+.transfer-account-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 82px;
+  padding: var(--space-3) var(--space-px18);
+  border: 1px solid var(--registration-edge, var(--color-border));
+  border-radius: var(--radius-md);
+  background: var(--color-antd-bg-container);
+}
+
+.transfer-account-preview__account {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+}
+
+.transfer-account-preview__icon,
+.transfer-account-preview__direction {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-antd-bg-container));
+  color: var(--color-primary);
+}
+
+.transfer-account-preview__direction { border-radius: var(--radius-pill); }
+.transfer-account-preview__name,
+.transfer-account-preview__balance {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-footnote);
+}
+.transfer-account-preview__name strong {
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: var(--fs-subheadline);
+}
+.transfer-account-preview__balance { margin-inline-start: auto; text-align: end; }
+.transfer-account-preview__balance strong {
+  color: var(--color-text-primary);
+  font-size: var(--fs-subheadline);
+  overflow-wrap: anywhere;
+}
+
+@container (width <= 600px) {
+  .transfer-account-preview__account { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .transfer-account-preview__balance { grid-column: 2; margin: 0; text-align: start; }
+}

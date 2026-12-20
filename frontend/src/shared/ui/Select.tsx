@@ -24,16 +24,16 @@ export type AppSelectProps = Omit<SelectProps, "popupClassName">;
 export const Select = forwardRef<SelectRef, AppSelectProps>((props, ref) => {
   const { classNames, virtual, popupMatchSelectWidth, className, ...restProps } = props;
   const h5Cards = useContext(H5FormCardsContext);
-  // 搜索框留在触发控件内，搜索结果就近打开，避免遮挡输入和软键盘。
+  // H5 分卡表单的普通单选跟随控件宽度，由组件按可用空间上下翻转。
   const searchable = props.showSearch ?? Boolean(props.mode);
-  const sheet = h5Cards && !searchable && !props.getPopupContainer;
-  const mergedPopup = ["ui-select-pop", sheet && "h5-select-sheet", classNames?.popup?.root].filter(Boolean).join(" ");
+  const matchFieldWidth = h5Cards && !searchable && !props.getPopupContainer;
+  const mergedPopup = ["ui-select-pop", classNames?.popup?.root].filter(Boolean).join(" ");
   return (
     <AntdSelect
       {...restProps}
       className={[className, props.mode === "multiple" || props.mode === "tags" ? "ui-select-multiple" : ""].filter(Boolean).join(" ")}
       // 下拉默认按内容撑开，避免公共选择器把较长选项截成省略号；调用方仍可显式指定宽度策略。
-      popupMatchSelectWidth={popupMatchSelectWidth ?? false}
+      popupMatchSelectWidth={popupMatchSelectWidth ?? matchFieldWidth}
       // 关闭虚拟列表：antd 默认 virtual 只渲染可视区选项，导致无障碍辅助树只暴露前两项，
       // 屏幕阅读器/键盘无法触达其余选项（L270）。业务选项集规模小，全量渲染无性能负担；
       // 调用方仍可用 virtual 显式覆盖。

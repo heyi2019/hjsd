@@ -64,7 +64,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
       <div key={field.key} className="ledger-export__row"><span>{original}</span>{input}<Space>{arrows}</Space></div>;
   });
   return <Drawer title={<OverlayTitle icon={<ExportOutlined />}>自定义导出模板（CSV）</OverlayTitle>} open width={620} onClose={close} closable={!pending}
-    rootClassName={mobile ? undefined : "desktop-center ledger-export"}
+    rootClassName={mobile ? undefined : "desktop-center ledger-export ledger-export-design"}
     afterOpenChange={open => {
       if (open && !mobile && document.activeElement === editor.current?.closest(".ant-drawer")) {
         editor.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();

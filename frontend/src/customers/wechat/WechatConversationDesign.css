@@ -1,0 +1,5 @@
+:root .wechat-conversation-design {
+  & .ant-modal-header { background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 8%, var(--color-antd-bg-container)), var(--color-antd-bg-container)); }
+  & .ant-modal-body { background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container)); }
+  & .wechat-chat-dialog__toolbar { padding: var(--space-3); background: var(--color-antd-bg-container); border-radius: var(--radius-md); border: 1px solid var(--color-border); }
+}

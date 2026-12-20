@@ -60,7 +60,7 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
     className={mobile ? "h5-form-submit" : undefined}
     disabled={stale || !change || change === "0.00"} onClick={() => form.submit()}>确认更正</PermissionButton>;
   return <BusinessRegistrationModal<CorrectionValues> open h5FormCards h5Sheet="adaptive" title="更正校准余额" fieldCount={4}
-    wrapClassName="funds-action-modal calibration-correction-modal"
+    wrapClassName="funds-action-modal calibration-correction-modal registration-design"
     desktopPresentation={{ icon: <EditOutlined aria-hidden />, addCancel: true }}
     closable={!write.pending} maskClosable={!write.pending} cancelButtonProps={{ disabled: write.pending }}
     onCancel={() => {

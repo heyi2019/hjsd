@@ -1,3 +1,4 @@
+import "./WechatConversationDesign.css";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { formatWechatTime } from "./wechat-time";
@@ -344,7 +345,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       }))} />
     </div>
     </div>
-    <FeatureModal presentation="workspace" dirty={associationDirty || followupDirty} confirmLoading={chatBusy}
+    <FeatureModal wrapClassName={mobile ? undefined : "wechat-conversation-design"} presentation="workspace" dirty={associationDirty || followupDirty} confirmLoading={chatBusy}
       className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<OverlayTitle icon={<WechatOutlined />}><div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div></OverlayTitle>}
       onCancel={close} cancelText="关闭" cancelButtonProps={{ disabled: chatBusy, "aria-label": "关闭" }}
       footer={(_, { CancelBtn }) => <Space>

@@ -125,8 +125,9 @@ export function CounterpartyFormModals({
   return (
     <>
       <BusinessRegistrationModal
+        desktopMinWidth={900}
         h5FormCards h5Sheet="adaptive"
-        wrapClassName="customer-form-modal"
+        wrapClassName="customer-form-modal registration-design"
         desktopPresentation={{ icon: <TeamOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: write.pending }}
         title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={mobile ? null : createAction}
@@ -165,8 +166,9 @@ export function CounterpartyFormModals({
       </BusinessRegistrationModal>
 
       <BusinessRegistrationModal
+        desktopMinWidth={900}
         h5FormCards h5Sheet="adaptive"
-        wrapClassName="customer-form-modal"
+        wrapClassName="customer-form-modal registration-design"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
         fieldCount={8 + activeExtraCount}
         desktopPresentation={{ icon: <EditOutlined aria-hidden />, addCancel: true }}

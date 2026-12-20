@@ -14,6 +14,15 @@ import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } fr
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 
+const FUND_ACTION_SECTIONS: Record<string, string> = {
+  FUNDTRANSFER: "划转信息",
+  FUNDDEPOSIT: "押金信息",
+  FUNDRELEASE: "释放信息",
+  FUNDLOSS: "损失信息",
+  FUNDRECON: "对账信息",
+  FUNDCLEAR: "核销信息",
+};
+
 type WriteState = { error: NormalizedError | null; pending: boolean; isPending: () => boolean };
 
 const FUND_ACTION_ICONS: Record<string, ReactNode> = {
@@ -47,6 +56,7 @@ interface FundsActionModalProps {
   danger?: boolean;
   /** 错误提示之后、表单之前的说明（押金释放/损失/取消的风险提示）。 */
   intro?: ReactNode;
+  desktopSummary?: ReactNode;
   children: ReactNode;
   employees?: EmployeeOption[];
   employeesReady: boolean;
@@ -55,6 +65,9 @@ interface FundsActionModalProps {
   showOperator?: boolean;
   accounts?: { ready: boolean; pools: Pool[]; fields: string[] };
   compactActions?: boolean;
+  desktopPolish?: { hint?: string };
+  /** 位于默认操作人之后的字段，例如独占一行的说明。 */
+  afterOperator?: ReactNode;
 }
 
 /** 资金登记共用弹窗，在表单外展示错误与字段配置状态，在表单内追加操作人和自定义字段。 */
@@ -75,6 +88,7 @@ export function FundsActionModal({
   submitDisabled,
   danger,
   intro,
+  desktopSummary,
   children,
   employees = [],
   employeesReady,
@@ -83,13 +97,17 @@ export function FundsActionModal({
   showOperator = false,
   accounts,
   compactActions = false,
+  desktopPolish,
+  afterOperator,
 }: FundsActionModalProps) {
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
-  const inline = useH5Viewport() && h5FormCards;
+  const mobile = useH5Viewport();
+  const inline = mobile && h5FormCards;
+  const polished = !mobile && Boolean(desktopPolish);
   const submitButton = <PermissionButton
     className={inline ? "h5-form-submit" : undefined}
     permission={permission} type="primary" danger={danger} htmlType="submit" form={formId}
@@ -100,9 +118,15 @@ export function FundsActionModal({
     : submitButton);
   return (
     <BusinessRegistrationModal h5Card h5FormCards={h5FormCards} h5Sheet={h5FormCards && "adaptive"}
+      desktopMinWidth={fieldCount > 2 ? 900 : 720}
       title={title} fieldCount={fieldCount + customFieldCount}
-      wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
-      desktopPresentation={{ icon: FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />, addCancel: true }}
+      wrapClassName={["funds-action-modal registration-design", polished && "registration-design--polished", wrapClassName].filter(Boolean).join(" ")} open={open}
+      desktopPresentation={{
+        icon: FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />,
+        addCancel: true,
+        maximize: polished,
+        hint: polished ? desktopPolish?.hint : undefined,
+      }}
       closable={!write.pending} maskClosable={!write.pending}
       cancelButtonProps={{ disabled: write.pending }}
       onCancel={() => { if (!write.isPending()) onCancel(); }}
@@ -129,6 +153,7 @@ export function FundsActionModal({
         <>
           <InlineError error={write.error} />
           {showOperator && reloadEmployees ? <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} /> : null}
+          {!mobile && desktopSummary}
           {intro}
           <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels}>
             {registrationForm}
@@ -136,10 +161,14 @@ export function FundsActionModal({
         </>
       )}
     >
-      <BusinessRegistrationSection title="登记信息" h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
+      <BusinessRegistrationSection title={mobile ? "登记信息" : <>
+        {FUND_ACTION_ICONS[scope] ?? <WalletOutlined />}
+        {FUND_ACTION_SECTIONS[scope] ?? "登记信息"}
+      </>} h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
       <BusinessRegistrationGroup>
       {children}
       {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
+      {afterOperator}
       </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
       <CustomFieldSections testIdSuffix={scope.toLowerCase()} afterFields={inlineSubmit} />

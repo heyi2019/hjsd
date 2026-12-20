@@ -100,7 +100,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
             <PermissionButton permission="counterparty.merge" size="small" onClick={() => setMergeSource(row)}>
               合并
             </PermissionButton>
-            <ConfirmButton
+            <ConfirmButton dialog
               popupClassName="customer-status-confirm"
               {...partyStatusConfirmation(row)}
               size="small"

@@ -1,3 +1,4 @@
+import "@/shared/ui/modals/RegistrationDesign.css";
 import { CheckCircleOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Descriptions, Flex, Spin } from "antd";
@@ -77,7 +78,7 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
         <p className="muted">按登记时的实际余额校准，保留之后的收支。原记录将标为已校准，不新增收支流水。</p>}
     </>}
   </Flex>;
-  return <BusinessActionModal open h5FormCards h5Sheet="adaptive" size="compact" title="对账差异转为校准"
+  return <BusinessActionModal wrapClassName={mobile ? undefined : "registration-design desktop-form-dialog"} open h5FormCards h5Sheet="adaptive" size="compact" title="对账差异转为校准"
     desktopPresentation={{ icon: <CheckCircleOutlined aria-hidden />, addCancel: true }}
     closable={!write.pending} maskClosable={!write.pending} cancelButtonProps={{ disabled: write.pending }}
     onCancel={() => {

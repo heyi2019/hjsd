@@ -1,3 +1,22 @@
+/* 桌面列表标题与右侧操作同排，窄窗整组换行。 */
+.page-content--desktop .ui-list-card--actions .ant-card-head-wrapper:has(> .ant-card-extra) {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.page-content--desktop .ui-list-card--actions .ant-card-extra > .ant-space {
+  gap: var(--space-2);
+}
+
+.page-content--desktop .ui-list-card--actions .ant-card-head-wrapper > .ant-card-extra {
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.page-content--desktop .ant-card.ui-list-card--actions > .ant-card-head:has(.ant-card-extra) {
+  padding-block: var(--space-3);
+}
+
 /* 空态文字随可视表宽居中，避免被宽表头推到首屏以外。 */
 .ui-list-card--h5 > .ant-card-body > .ui-datatable {
   container-type: inline-size;

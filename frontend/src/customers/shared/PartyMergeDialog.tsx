@@ -9,6 +9,7 @@ import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions,
 
 type Props = {
   title: string;
+  sourceSummary?: { number: string; name: string };
   scope: "CUSTOMER" | "COUNTERPARTY";
   permission: Permission;
   open: boolean;
@@ -22,7 +23,7 @@ type Props = {
 };
 
 /** 客户和合作方共用合并弹窗及候选加载提示。业务方提供权限、字段与提交操作。 */
-export function PartyMergeDialog({ title, scope, permission, open, form, formClassName, write, candidates, onCancel, onFinish, children }: Props) {
+export function PartyMergeDialog({ title, sourceSummary, scope, permission, open, form, formClassName, write, candidates, onCancel, onFinish, children }: Props) {
   const mobile = useH5Viewport();
   const formId = useId();
   const actions = <CompactActions divider={!mobile} cancelDisabled={write.pending}>
@@ -32,7 +33,8 @@ export function PartyMergeDialog({ title, scope, permission, open, form, formCla
     </PermissionButton>
   </CompactActions>;
   return <BusinessRegistrationModal
-    h5FormCards h5Sheet="adaptive" open={open} title={title} wrapClassName="customer-form-modal customer-merge-modal"
+        desktopMinWidth={900}
+    h5FormCards h5Sheet="adaptive" open={open} title={title} wrapClassName="customer-form-modal customer-merge-modal registration-design"
     desktopPresentation={{ icon: <MergeOutlined aria-hidden /> }}
     fieldCount={mobile ? undefined : 2}
     closable={!write.pending} maskClosable={!write.pending}
@@ -42,6 +44,10 @@ export function PartyMergeDialog({ title, scope, permission, open, form, formCla
     renderContent={content => <>
       <InlineError error={write.error} />
       <ErrorBanner error={candidates.error} retrying={candidates.loading} onRetry={candidates.retry} />
+      {!mobile && sourceSummary && <div className="registration-design-summary">
+        <div><span>来源编号</span><strong>{sourceSummary.number}</strong></div>
+        <div><span>来源名称</span><strong>{sourceSummary.name}</strong></div>
+      </div>}
       {content}
     </>}
   >

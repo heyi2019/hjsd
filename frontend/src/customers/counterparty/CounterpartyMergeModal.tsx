@@ -34,6 +34,7 @@ export function CounterpartyMergeModal({ source, onCancel, onMerged }: {
     onMerged();
   });
   return <PartyMergeDialog
+    sourceSummary={{ number: source.counterparty_no, name: source.display_name }}
     title={`合并合作方 · ${source.counterparty_no}`}
     scope="COUNTERPARTY" permission="counterparty.merge" open
     form={form} write={write} candidates={{ error, loading, retry }}

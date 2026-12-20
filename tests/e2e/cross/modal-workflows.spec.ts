@@ -1,3 +1,4 @@
+import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { workflow, button } from "../support/modal-workflows";
 
@@ -39,6 +40,7 @@ async function parties(page: Page, request: APIRequestContext, info: TestInfo, p
     await click(button(page.locator(".ant-popover:visible"), action));
   };
   await open(name, "编辑");
+  await checkModalSelects(dialog, partner ? 2 : 7, "inspect");
   await dialog.getByLabel(field, { exact: true }).fill(name + "修订");
   await send("编辑" + label, /保\s*存/, path + "/" + id);
   await expect(dialog).toBeHidden();
@@ -83,6 +85,7 @@ async function leads(page: Page, request: APIRequestContext, info: TestInfo) {
   await send("关闭需求", "确认关闭", path + "/close");
   expect((await call(path)).status).toBe("CLOSED");
   await open(lead.lead_no, "编辑");
+  await checkModalSelects(dialog, 3, "inspect");
   await dialog.getByLabel("需求目标").fill(tag + "修订");
   await send("编辑需求", "保存资料", path);
   expect((await call(path)).target).toBe(tag + "修订");
@@ -110,6 +113,17 @@ async function chat(page: Page, request: APIRequestContext, info: TestInfo) {
     await expect(dialog.getByText(tag + "购买意向", { exact: true })).toBeVisible();
   };
   await visit();
+  if (page.viewportSize()!.width <= 640) {
+    const target = tag + "跟进客户";
+    await call("/customers", { display_name: target });
+    await checkModalSelects(dialog.locator(".wechat-chat-dialog__customers"), 1, { 关联客户: target });
+    const saved = page.waitForResponse(response => response.url().endsWith("/customers") && response.request().method() === "PUT");
+    await btn("保存关联", dialog);
+    expect((await saved).ok()).toBeTruthy();
+    await expect(dialog.getByRole("combobox", { name: "跟进对象" })).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "页码" }).first()).toBeVisible();
+    await checkModalSelects(dialog, 4, "inspect");
+  }
   const followup = dialog.getByRole("region", { name: "人工跟进" });
   await followup.getByLabel("跟进内容").fill(tag + "跟进记录");
   await shot("微信会话");
@@ -163,7 +177,8 @@ async function links(page: Page, request: APIRequestContext, info: TestInfo) {
   const deposit = await call("/deposits", { pool_id, amount: depositAmount, paid_on: day, note: tag, operator_user_ids: [1] });
   await go("funds");
   await tab("押金");
-  const row = page.getByRole("row").filter({ hasText: depositAmount }).first();
+  const row = page.locator(`.finance-deposit-records tr[data-row-key="${deposit.id}"]`);
+  await expect(row).toContainText(depositAmount);
   if (mobile) await btn("展开详情", row);
   await btn("补关联", row);
   await choose(partner.display_name);
@@ -183,9 +198,9 @@ test.describe("PC", () => {
 
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  test("H5 三种订单及押金补关联只写入选定档案", ({ page, request }, info) => links(page, request, info));
-  test("H5 客户新建编辑与合并回读目标档案", ({ page, request }, info) => parties(page, request, info, false));
-  test("H5 合作方新建编辑与合并回读目标档案", ({ page, request }, info) => parties(page, request, info, true));
-  test("H5 需求新建关闭编辑和转单回读订单", ({ page, request }, info) => leads(page, request, info));
-  test("H5 微信会话保存人工跟进后重新打开", ({ page, request }, info) => chat(page, request, info));
+  test("H5 三种订单及押金补关联只写入选定档案", { tag: "@h5-select" }, ({ page, request }, info) => links(page, request, info));
+  test("H5 客户新建编辑与合并回读目标档案", { tag: "@h5-select" }, ({ page, request }, info) => parties(page, request, info, false));
+  test("H5 合作方新建编辑与合并回读目标档案", { tag: "@h5-select" }, ({ page, request }, info) => parties(page, request, info, true));
+  test("H5 需求新建关闭编辑和转单回读订单", { tag: "@h5-select" }, ({ page, request }, info) => leads(page, request, info));
+  test("H5 微信会话保存人工跟进后重新打开", { tag: "@h5-select" }, ({ page, request }, info) => chat(page, request, info));
 });

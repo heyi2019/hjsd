@@ -56,6 +56,7 @@ export function CustomerMergeModal({
     });
   };
   return <PartyMergeDialog
+    sourceSummary={mergeTarget ? { number: mergeTarget.customer_no, name: mergeTarget.display_name } : undefined}
     title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
     scope="CUSTOMER" permission="customer.merge" open={Boolean(mergeTarget)}
     form={mergeForm} formClassName="form-no-colon" write={write} candidates={{ error, loading, retry }}

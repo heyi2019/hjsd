@@ -78,7 +78,9 @@ export async function submit(dialog: Locator, label: RegExp, endpoint: string | 
   });
   await target.click();
   const response = await pending;
-  expect(response.status(), await response.text()).toBe(status);
+  // WebKit 不提供 204 响应体，仅在状态异常且有内容时读取诊断信息。
+  const actual = response.status();
+  expect(actual, actual !== status && actual !== 204 ? await response.text() : undefined).toBe(status);
   await expect(dialog).toBeHidden();
   return status === 204 ? null : response.json();
 }

@@ -1,3 +1,4 @@
+import { checkSelectPosition } from "./h5-modal-select";
 import { expect, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 export const api = process.env.ERP_E2E_API_BASE!;
@@ -64,6 +65,7 @@ export function workflow(page: Page, request: APIRequestContext, info: TestInfo)
     await select.click();
     if (search) await select.fill(text);
     const dropdown = page.locator(".ant-select-dropdown:visible .ant-select-item-option:not(.ant-select-item-option-disabled)");
+    if (mobile) await checkSelectPosition(select);
     await click((text ? dropdown.filter({ hasText: text }) : dropdown).first());
     // 等待单选面板收起及焦点恢复，避免下一次输入写入正在关闭的搜索框。
     await expect(page.locator(".ant-select-dropdown:visible")).toHaveCount(0);

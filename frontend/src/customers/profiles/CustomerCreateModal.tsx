@@ -54,6 +54,7 @@ export function CustomerCreateModal({
   );
   return (
       <BusinessRegistrationModal
+        desktopMinWidth={900}
         h5FormCards h5Sheet="adaptive"
         desktopPresentation={{ icon: <UserAddOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: pending }}
@@ -62,7 +63,7 @@ export function CustomerCreateModal({
         closable={!pending}
         maskClosable={!pending}
         onCancel={() => onCancel()}
-        wrapClassName="customer-create-modal customer-form-modal"
+        wrapClassName="customer-create-modal customer-form-modal registration-design"
         fieldCount={6 + activeDefs.length}
         footer={mobile ? null : createAction}
         formProps={{

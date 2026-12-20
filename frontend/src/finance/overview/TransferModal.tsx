@@ -6,6 +6,7 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
+import { TransferAccountPreview } from "./TransferAccountPreview";
 import { useOverviewPools } from "./useOverviewPools";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
@@ -18,22 +19,31 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
   const choices = (other?: number) => poolOptions(rows).map((option) => ({
     ...option, disabled: option.disabled || option.value === other,
   }));
+  const noteField = <CfgItem name="note" label="说明">
+    <Input placeholder={mobile ? "填写划转说明" : undefined} />
+  </CfgItem>;
   return (
     <FundsActionModal h5FormCards
-      title={mobile ? "划转" : "资金账户划转"} fieldCount={6}
+      title={mobile ? "划转" : "资金账户划转"} fieldCount={5}
+      desktopPolish={{ hint: "划出与划入金额相同，资金总额不变。" }}
+      afterOperator={!mobile && noteField}
       open={transferOpen} onCancel={closeTransfer}
       scope="FUNDTRANSFER" form={transferForm} onFinish={submitTransfer}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["source_pool_id", "target_pool_id"] }}
       initialValues={{ occurred_on: today() }}
-      intro={mobile && transferOpen && ctrl.fundsReady && (source != null || target != null) &&
-        <H5TransferPreview source={source} target={target} pools={rows} balances={ctrl.balances} />}
+      intro={transferOpen && (mobile
+        ? ctrl.fundsReady && (source != null || target != null) &&
+          <H5TransferPreview source={source} target={target} pools={rows} balances={ctrl.balances} />
+        : <TransferAccountPreview source={source} target={target} pools={rows}
+            balances={ctrl.fundsReady ? ctrl.balances : undefined} />)}
       write={write} permission="finance.transfer" submitLabel="确认划转" employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
-      <CfgItem name="source_pool_id" fixedLabel="转出资金账户" rules={[{ required: true }]}><Select placeholder={mobile ? "选择转出账户" : undefined} options={choices(target)} /></CfgItem>
-      <CfgItem name="target_pool_id" fixedLabel="转入资金账户" rules={[{ required: true }]}><Select placeholder={mobile ? "选择转入账户" : undefined} options={choices(source)} /></CfgItem>
-      <CfgItem name="amount" label="划转金额" rules={requiredPositiveMoneyRules("划转金额")}><MoneyInput placeholder={mobile ? "填写划转金额" : undefined} /></CfgItem>
-      <CfgItem name="occurred_on" label="划转日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
-      <CfgItem name="note" label="说明"><Input placeholder={mobile ? "填写划转说明" : undefined} /></CfgItem>
+      <CfgItem name="source_pool_id" fixedLabel="转出资金账户" rules={[{ required: true }]}><Select placeholder="选择转出账户" options={choices(target)} /></CfgItem>
+      <CfgItem name="target_pool_id" fixedLabel="转入资金账户" rules={[{ required: true }]}><Select placeholder="选择转入账户" options={choices(source)} /></CfgItem>
+      <CfgItem name="amount" label="划转金额" rules={requiredPositiveMoneyRules("划转金额")}><MoneyInput prefix={mobile ? undefined : "¥"} suffix={mobile ? undefined : ""}
+        placeholder={mobile ? "填写划转金额" : undefined} /></CfgItem>
+      <CfgItem hidden name="occurred_on" label="划转日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
+      {mobile && noteField}
     </FundsActionModal>
   );
 }

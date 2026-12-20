@@ -316,6 +316,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "navigation-leaves.spec.ts": "SYS07",     # 二级 Tab 叶子逐个走查
     "fallback.spec.ts": "SYS07",              # 后端不可达时外壳降级不白屏
     "modal-footer.spec.ts": "SYS07",          # 业务弹窗按钮几何对齐
+    "h5-modal-select.spec.ts": "SYS07",       # H5 跨域弹窗下拉定位和选择
     "visual.spec.ts": "SYS07",                # 响应式/可视区域/弹窗缩放基线
 }
 
@@ -323,6 +324,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
 E2E_CROSS_MODULE: dict[str, set[str]] = {
     "role-permissions.spec.ts": {"A", "B", "C", "D", "E", "F", "SYS"},
     "modal-workflows.spec.ts": {"B", "C", "D"},
+    "h5-modal-select.spec.ts": {"B", "C", "D", "F", "SYS"},
     "modal-settings.spec.ts": {"A", "B", "C", "SYS"},
     "modal-messages.spec.ts": {"A", "B", "E"},
     # 五类业务写入 + 资金闭环 + 需求池 + 通知 + 报表导出 + 审计 + 数据范围

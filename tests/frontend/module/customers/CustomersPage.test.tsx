@@ -162,6 +162,9 @@ describe("CustomersPage：客户档案", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<CustomersPage />, { user: "admin" });
     await user.click(await screen.findByRole("link", { name: "CUS-0001" }));
+    const drawer = await screen.findByRole("dialog");
+    expect(within(drawer).queryByRole("tablist")).not.toBeInTheDocument();
+    expect(await within(drawer).findByRole("heading", { name: "基本信息", level: 3 })).toBeVisible();
     const heading = await screen.findByRole("heading", { name: "分期收款", level: 3 });
     expect(heading).toBeVisible();
     expect(screen.getByRole("heading", { name: "经营概览", level: 3 })).toBeVisible();

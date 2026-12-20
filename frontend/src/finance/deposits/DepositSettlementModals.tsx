@@ -36,6 +36,12 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
       write={write} permission="deposit.release" submitLabel="确认释放"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      desktopSummary={returnTarget && <div className="registration-design-summary" aria-label="押金摘要">
+        <div><span>合作方编号</span><strong>{returnTarget.counterparty_no || "—"}</strong></div>
+        <div><span>客户</span><strong>{returnTarget.customer_name || "—"}</strong></div>
+        <div><span>占用金额</span><strong><MoneyText value={returnTarget.paid_amount} yuan /></strong></div>
+        <div><span>剩余占用</span><strong><MoneyText value={returnTarget.remaining_amount} yuan /></strong></div>
+      </div>}
       intro={
         <>
           {returnTarget ? (
@@ -56,7 +62,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       >
         <MoneyInput />
       </CfgItem>
-      <CfgItem name="released_on" label="释放日期" rules={actionDateRules(returnTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
+      <CfgItem hidden name="released_on" label="释放日期" rules={actionDateRules(returnTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />
       </CfgItem>
     </FundsActionModal>
@@ -82,7 +88,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       }
     >
       <CfgItem name="amount" label="损失金额" rules={settlementAmountRules("损失金额", lossTarget?.remaining_amount, "剩余可处理额")}><MoneyInput /></CfgItem>
-      <CfgItem name="lost_on" label="损失日期" rules={actionDateRules(lossTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
+      <CfgItem hidden name="lost_on" label="损失日期" rules={actionDateRules(lossTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       <CfgItem name="category" label="费用分类" rules={[{ required: true }]}><Input /></CfgItem>
       <CfgItem name="reason" label="损失原因" rules={[{ required: true }]}><Input.TextArea rows={3} /></CfgItem>
     </FundsActionModal>

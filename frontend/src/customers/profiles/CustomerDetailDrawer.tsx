@@ -22,6 +22,7 @@ import { DataTable, MoneyText, PermissionButton, PermissionGate, StatRow, Status
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/shared/H5CustomerDetail.css";
+import "./CustomerDetailDrawer.css";
 
 async function fetchDetail(id: number) {
   const data = await customersApi.detail(id);
@@ -169,7 +170,8 @@ export function CustomerDetailDrawer({
         title={<OverlayTitle icon={<IdcardOutlined />}>{detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}</OverlayTitle>}
         open={selection !== null}
         onClose={() => { clearDetail(); onClose(); }}
-        width="min(720px, 100%)"
+        width={desktop ? "min(860px, 100%)" : "min(720px, 100%)"}
+        rootClassName={desktop ? "customer-detail-design" : undefined}
         extra={
           customer && customer.status === "ACTIVE" ? (
             <PermissionButton

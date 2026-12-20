@@ -12,6 +12,10 @@ export function partyStatusConfirmation(party: Customer | Counterparty) {
     permission: customer ? "customer.update" : "counterparty.manage",
     title: block ? `拉黑该${subject}` : "解除拉黑",
     description: block ? description : `解除后可重新作为新订单${customer ? "参与方" : "对手方"}。`,
+    details: [
+      { label: customer ? "客户编号" : "合作方编号", value: customer ? party.customer_no : party.counterparty_no },
+      { label: "名称", value: party.display_name },
+    ],
     okText: block ? "确认拉黑" : "确认解除拉黑",
     danger: block,
   } as const;

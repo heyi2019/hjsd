@@ -36,9 +36,18 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
   const customerDraft = Form.useWatch("customer_input", depositForm);
   const choice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, mode, draft?.display_name, draft?.type, draft?.source]) : null);
   const customerChoice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, customerMode, customerDraft?.display_name, customerDraft?.source]) : null);
+  const polished = !mobile && !depositEditTarget;
+  const expectedReleaseField = <CfgItem name="expected_release_on" label="预计释放日期"
+    getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
+    <DateField />
+  </CfgItem>;
+  const noteField = <CfgItem name="note" label="说明" className="deposit-modal__note">
+    <Input />
+  </CfgItem>;
   return (
     <FundsActionModal h5FormCards
-      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10} wrapClassName="deposit-modal"
+      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={9} wrapClassName="deposit-modal"
+      desktopPolish={polished ? {} : undefined} afterOperator={polished && noteField}
       open={depositOpen} onCancel={closeDeposit}
       scope="FUNDDEPOSIT" form={depositForm} onFinish={(values) => submitDeposit(values, choice, customerChoice)}
       submitDisabled={choice.needsChoice || customerChoice.needsChoice}
@@ -60,20 +69,17 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
         ]} />
       </Form.Item>
       <CfgItem name="amount" label="占用金额" rules={requiredPositiveMoneyRules("占用金额")}>
-        <MoneyInput />
+        <MoneyInput prefix={polished ? "¥" : undefined} suffix={polished ? "" : undefined} />
       </CfgItem>
+      {polished && expectedReleaseField}
       {depositOpen && allowLink && <CounterpartyField permission={permission} requiredMessage="工作室运营押金必须选择合作方" key={depositEditTarget?.id ?? "create"} required={!businessDeposit} selectedId={depositEditTarget?.counterparty_id} selectedLabel={depositEditTarget?.counterparty_no ?? undefined} />}
       {depositOpen && <CustomerField permission={permission} key={`customer-${depositEditTarget?.id ?? "create"}`} selectedId={depositEditTarget?.customer_id} selectedLabel={[depositEditTarget?.customer_no, depositEditTarget?.customer_name].filter(Boolean).join(" · ")} />}
       {depositOpen && businessDeposit && <DepositSourceOrderField key={`source-order-${depositEditTarget?.id ?? "create"}`} />}
-      <CfgItem name="paid_on" label="占用日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
+      <CfgItem hidden name="paid_on" label="占用日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />
       </CfgItem>
-      <CfgItem name="expected_release_on" label="预计释放日期" getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
-        <DateField />
-      </CfgItem>
-      <CfgItem name="note" label="说明" className="deposit-modal__note">
-        <Input />
-      </CfgItem>
+      {!polished && expectedReleaseField}
+      {!polished && noteField}
     </FundsActionModal>
   );
 }

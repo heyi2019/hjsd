@@ -1,3 +1,4 @@
+import "@/shared/ui/modals/RegistrationDesign.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DeleteOutlined, ExclamationCircleOutlined } from "@ant-design/icons";
 import type { Pool } from "../../shared/api/types/finance";
@@ -21,7 +22,7 @@ export function StudioDeleteModal({ pools, actions, write }: {
       {deleteTarget && <BusinessActionModal
         size="compact" h5Card h5Sheet="adaptive"
         desktopPresentation={{ icon: <DeleteOutlined aria-hidden /> }}
-        wrapClassName="studio-delete-modal"
+        wrapClassName={mobile ? "studio-delete-modal" : "studio-delete-modal registration-design desktop-form-dialog"}
         title="删除工作室收支"
         open
         okText="确认删除"
@@ -47,8 +48,14 @@ export function StudioDeleteModal({ pools, actions, write }: {
           </dl>
           <p className="studio-delete-impact"><ExclamationCircleOutlined aria-hidden />{impact}</p>
         </> : <>
-          <p>确认删除 {deleteTarget.occurred_on} 的流水 {deleteTarget.flow_no}？</p>
-          <p>{account} · {direction} <MoneyText value={deleteTarget.amount} /> 元。{impact}</p>
+          <p>删除后将从有效流水及汇总中排除，原凭证和审计记录仍保留。</p>
+          <dl className="studio-delete-details">
+            <dt>流水编号</dt><dd>{deleteTarget.flow_no}</dd>
+            <dt>发生日期</dt><dd>{deleteTarget.occurred_on}</dd>
+            <dt>资金账户</dt><dd>{account}</dd>
+            <dt>{direction}金额</dt><dd><MoneyText value={deleteTarget.amount} yuan /></dd>
+          </dl>
+          <p>{impact}</p>
         </>}
       </BusinessActionModal>}
     </>

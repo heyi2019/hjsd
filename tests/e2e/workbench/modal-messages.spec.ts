@@ -1,6 +1,10 @@
+import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { orderParticipant } from "../support/order-participant";
 import { workflow, button } from "../support/modal-workflows";
+
+// WebKit 注册的 Service Worker 会绕过找号请求替身，测试只使用合成结果。
+test.use({ serviceWorkers: "block" });
 
 async function messages(page: Page, request: APIRequestContext, info: TestInfo) {
   const { mobile, tag, go, call, btn, shot, tab, dialog } = workflow(page, request, info);
@@ -51,7 +55,7 @@ async function messages(page: Page, request: APIRequestContext, info: TestInfo) 
 }
 
 async function finder(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { go, btn, dialog, shot } = workflow(page, request, info);
+  const { go, btn, dialog, shot, call, tag } = workflow(page, request, info);
   let attempts = 0;
   await page.route("**/api/ai-finder/search", route => {
     attempts++;
@@ -74,6 +78,19 @@ async function finder(page: Page, request: APIRequestContext, info: TestInfo) {
   await expect(dialog).toContainText("合成找号结果");
   await shot("AI找号");
   expect(attempts).toBe(2);
+  if (page.viewportSize()!.width <= 640) {
+    await btn(/加入训练$/, dialog);
+    const training = dialog.getByRole("region", { name: "专项样本编辑" });
+    await checkModalSelects(training, 1);
+    await btn(/^取\s*消$/, training);
+    const game = (await call("/game-types")).find((row: {name: string}) => row.name === "王者荣耀");
+    await call(`/game-types/${game.id}/catalog`, { kind: "hero", name: tag, aliases: [], revision: 0, hero_id: null });
+    await btn(/教给知识库$/, dialog);
+    await checkModalSelects(dialog.getByRole("region", { name: "教给知识库" }), 2, {
+      知识所属游戏: "王者荣耀", 资料类别: "皮肤", 所属英雄: tag,
+    });
+    await expect(dialog.getByRole("combobox", { name: "所属英雄" })).toBeVisible();
+  }
 }
 
 test.describe("PC", () => {
@@ -85,5 +102,5 @@ test.describe("PC", () => {
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 库存消息与订单分润详情按接收人回读已读状态", ({ page, request }, info) => messages(page, request, info));
-  test("H5 AI找号服务失败后保留条件并重新查询", ({ page, request }, info) => finder(page, request, info));
+  test("H5 AI找号服务失败后保留条件并重新查询", { tag: "@h5-select" }, ({ page, request }, info) => finder(page, request, info));
 });

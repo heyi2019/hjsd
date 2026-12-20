@@ -67,7 +67,7 @@ export function PartyLinkModal({ label, permission, orderNo, save, onClose, onSa
         options={rows} optionRender={mobile ? ({ data }) => <H5PartyOption
           name={data.name} number={data.number} contactHint={data.contactHint} /> : undefined} />
     </Form.Item>;
-  return <BusinessRegistrationModal {...modal} size="compact" title={title} fieldCount={1}
+  return <BusinessRegistrationModal wrapClassName="registration-design compact-party-link" {...modal} size="compact" title={title} fieldCount={1}
     h5Sheet="adaptive" h5Card h5Create footer={mobile ? null : undefined}
     desktopPresentation={{ icon: <LinkOutlined aria-hidden /> }} formProps={{ form }}
     renderContent={(content) => <>{notices}{content}</>}>

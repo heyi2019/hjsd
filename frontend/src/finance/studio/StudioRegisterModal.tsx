@@ -17,30 +17,6 @@ import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 import type { useStudioActions } from "./useStudioActions";
 import "./StudioExpensePanel.css";
 
-/** 登记弹窗标题节点：图标砖 + 主副标题。
- * BusinessActionModal 只对字符串标题包拖拽 handle，传节点则由本节点自行承担（见 .studio-ledger-head 的 grab 光标）。 */
-const REGISTER_TITLE = (
-  <div className="studio-ledger-head">
-    <span className="studio-ledger-head__icon" aria-hidden="true">
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M3 7h18M3 12h18M3 17h12" />
-        <path d="M16 15l2 2 4-4" />
-      </svg>
-    </span>
-    <span className="studio-ledger-head__text">
-      <span className="studio-ledger-head__title">工作室收支登记</span>
-      <span className="studio-ledger-head__sub">登记一笔收入或支出流水</span>
-    </span>
-  </div>
-);
-
 /** 收支两项固定：支出 / 收入属于资金流水的语义约束，不交给表单字段配置改写。 */
 const DIRECTION_OPTIONS = [
   { value: "OUT", label: "支出" },
@@ -70,12 +46,13 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const inlineSubmit = mobile && fieldConfig.ready && submitButton;
   return (
       <BusinessRegistrationModal
+        desktopMinWidth={900}
         h5FormCards
         desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
         h5Sheet="adaptive"
         fieldCount={7 + customFieldCount}
-        wrapClassName="studio-ledger-modal"
-        title={editTarget ? "编辑工作室收支" : REGISTER_TITLE}
+        wrapClassName="studio-ledger-modal registration-design"
+        title={editTarget ? "编辑工作室收支" : "工作室收支登记"}
         open={registerOpen}
         closable={!write.pending}
         maskClosable={!write.pending}
@@ -109,7 +86,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
             placeholder="选择资金账户"
           />
         </CfgItem>
-        <CfgItem name="occurred_on" label="日期" rules={[{ required: true, message: "请输入日期" }]}>
+        <CfgItem hidden name="occurred_on" label="日期" rules={[{ required: true, message: "请输入日期" }]}>
           <DateField format="YYYY-MM-DD" />
         </CfgItem>
         <CfgItem name="direction" label="收支" rules={[{ required: true, message: "请选择收支" }]}>

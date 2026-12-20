@@ -45,10 +45,11 @@ export function CustomerEditModal({
   );
   return (
       <BusinessRegistrationModal
+        desktopMinWidth={900}
         h5FormCards h5Sheet="adaptive"
         desktopPresentation={{ icon: <IdcardOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: pending }}
-        wrapClassName="customer-form-modal"
+        wrapClassName="customer-form-modal registration-design"
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
         fieldCount={(showWechatUids ? 8 : 7) + activeDefs.length}
         open={Boolean(editTarget)}
@@ -77,6 +78,12 @@ export function CustomerEditModal({
         }}
         renderContent={(registrationForm) => (
           <>
+            {!mobile && editTarget && <div className="registration-design-summary" aria-label="客户摘要">
+              <div><span>客户编号</span><strong>{editTarget.customer_no}</strong></div>
+              <div><span>名字</span><strong>{editTarget.display_name}</strong></div>
+              <div><span>手机号</span><strong>{editTarget.phone || "—"}</strong></div>
+              <div><span>客户备注</span><strong>{editTarget.note || "—"}</strong></div>
+            </div>}
             <InlineError error={error} />
             <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
             {registrationForm}

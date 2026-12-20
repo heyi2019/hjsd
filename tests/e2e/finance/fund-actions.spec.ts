@@ -1,3 +1,4 @@
+import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { orderParticipant } from "../support/order-participant";
@@ -57,6 +58,7 @@ async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
   const panel = await tab(page, "工作室运营");
   await rowAction(panel, category, /^编\s*辑$/);
   await dialog.getByLabel("金额", { exact: true }).fill("24.80");
+  await checkModalSelects(dialog, 3, "inspect");
   const edited = await submit(dialog, /保存修改/, "/cashflows/" + flow.id, 200, info.outputPath("工作室编辑.png"));
   expect(edited).toMatchObject({ flow_no: flow.flow_no, amount: "24.80" });
   await balance(pool.id, "编辑后", start + 2480);
@@ -149,11 +151,13 @@ async function deposits(page: Page, request: APIRequestContext, info: TestInfo) 
   const panel = await tab(page, "押金");
   await rowAction(panel, tag, /^编\s*辑$/);
   await dialog.getByLabel("占用金额").fill("40");
+  await checkModalSelects(dialog, 6, "inspect");
   const edited = await submit(dialog, /保存修改/, path, 200, info.outputPath("押金编辑.png"));
   expect(edited.paid_amount).toBe("40.00");
   await balance(pool.id, "更正占用", start - 4000);
   await rowAction(panel, tag, /^释\s*放$/);
   await dialog.getByLabel("释放金额").fill("32");
+  await checkModalSelects(dialog, 1, "inspect");
   const release = button(dialog, "确认释放");
   await capture(dialog, release, info.outputPath("押金释放.png"));
   const partial = await submitWithoutReceipt(page, "/api" + path + "/returns", release, 200);
@@ -164,6 +168,7 @@ async function deposits(page: Page, request: APIRequestContext, info: TestInfo) 
   await dialog.getByLabel("损失金额").fill("8");
   await dialog.getByLabel("费用分类").fill("押金扣减");
   await dialog.getByLabel("损失原因").fill("平台扣减剩余押金");
+  await checkModalSelects(dialog, 1, "inspect");
   const loss = button(dialog, "确认损失");
   await capture(dialog, loss, info.outputPath("押金损失.png"));
   await submitWithoutReceipt(page, "/api" + path + "/losses", loss, 200);
@@ -195,6 +200,7 @@ async function reconciliation(page: Page, request: APIRequestContext, info: Test
     if (!convert) {
       await rowAction(panel, name, /^核\s*销$/);
       await dialog.getByLabel("处理说明").fill("核对后保留原账户余额");
+      await checkModalSelects(dialog, 1, "inspect");
       await submit(dialog, /确认核销/, path + "/resolve", 200, info.outputPath("核销差异.png"));
       await balance(pool.id, "核销后", 0);
       await audit(entry.id, "RECONCILIATION_CREATE", "RECONCILIATION_RESOLVE");
@@ -319,12 +325,14 @@ async function transferAndSalary(page: Page, request: APIRequestContext, info: T
   expect(Number(settled.next_carry)).toBe(5);
   await balance(target.id, "负数结转不产生流水", initial + amount * 100);
   await rowAction(panel, paid.display_name, /奖金\/扣款/);
+  await checkModalSelects(dialog, 1, "inspect");
   await choose(dialog, "工资项目", project.name);
   await dialog.getByLabel("金额", { exact: true }).fill("35");
   const item = await submit(dialog, /^确\s*认(登记)?$/, path + paid.id + "/items", 201, info.outputPath("工资登记.png"));
   await audit(item.id, "PAYROLL_ITEM_CREATE");
   await balance(target.id, "登记奖金不产生流水", initial + amount * 100);
   await rowAction(panel, paid.display_name, /登记发放/);
+  await checkModalSelects(dialog, 1, "inspect");
   await choose(dialog, "付款账户", target.name);
   const sent = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/payments"));
   const payment = await submit(dialog, /^确\s*认(登记发放)?$/, path + paid.id + "/payments", 201, info.outputPath("工资发放.png"));
@@ -394,7 +402,7 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
     expect(me.permissions).not.toContain("payroll.manage");
   }
 
-  const worker = await page.context().browser()!.newPage({ viewport: page.viewportSize(), hasTouch: mobile, isMobile: mobile });
+  const worker = await page.context().browser()!.newPage({ viewport: page.viewportSize(), hasTouch: mobile, isMobile: mobile, serviceWorkers: "block" });
   worker.setDefaultTimeout(12000);
   const origin = new URL(page.url()).origin;
   try {
@@ -427,6 +435,7 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
     const dialog = worker.getByRole("dialog");
     await choose(dialog, "资金账户", pool.name);
     await dialog.getByLabel("账面余额").fill("99");
+    await checkModalSelects(dialog, 2, "inspect");
     await dialog.getByLabel("差异原因").fill("仅授权直接校准");
     await expect(button(dialog, "确认校准余额")).toBeDisabled();
     await dialog.getByText("以此余额校准", { exact: true })[click]();
@@ -503,26 +512,27 @@ test.describe("PC 资金中心", () => {
 });
 
 test.describe("H5 资金中心", () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  test("H5 工作室快捷登记失败重试、入账、编辑和删除核对余额与审计", async ({ page, request }, info) => {
+  // WebKit 的 Service Worker 会绕过用于模拟资料加载失败和回执丢失的路由。
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  test("H5 工作室快捷登记失败重试、入账、编辑和删除核对余额与审计", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await studio(page, request, info);
   });
   test("H5 在库订单的押金单独统计，退回及售出后资金总额守恒", async ({ page, request }, info) => {
     await stockDeposit(page, request, info);
   });
-  test("H5 押金快捷登记、编辑、释放和损失只按实际收支入账", async ({ page, request }, info) => {
+  test("H5 押金快捷登记、编辑、释放和损失只按实际收支入账", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await deposits(page, request, info);
   });
-  test("H5 对账核销、差异转校准和更正保留快照与后续流水", async ({ page, request }, info) => {
+  test("H5 对账核销、差异转校准和更正保留快照与后续流水", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await reconciliation(page, request, info);
   });
   test("H5 重复划转返回不记账，确认另一笔只增加一组流水", async ({ page, request }, info) => {
     await duplicateTransfer(page, request, info);
   });
-  test("H5 划转双向过账、工资负数结转、奖金扣款与实发核对流水和审计", async ({ page, request }, info) => {
+  test("H5 划转双向过账、工资负数结转、奖金扣款与实发核对流水和审计", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await transferAndSalary(page, request, info);
   });
-  test("H5 资金角色分项授权、快捷入口和打开押金后撤权即时拒绝", async ({ page, request }, info) => {
+  test("H5 资金角色分项授权、快捷入口和打开押金后撤权即时拒绝", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await roles(page, request, info);
   });
 });

@@ -35,3 +35,9 @@
   & .ledger-export__row .ant-btn { width: var(--ui-control-height); padding: 0; }
   & .ant-drawer-footer > .ant-space { display: flex; justify-content: flex-end; }
 }
+
+:root:not([data-h5-period]) .ledger-export-design {
+  & .ant-drawer-header { background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 8%, var(--color-antd-bg-container)), var(--color-antd-bg-container)); }
+  & .ant-drawer-body { background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container)); }
+  & .ant-checkbox-wrapper { background: var(--color-antd-bg-container); border-radius: var(--radius-control); padding: var(--space-2); }
+}

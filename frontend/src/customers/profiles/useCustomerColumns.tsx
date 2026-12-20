@@ -50,7 +50,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
       >
         合并
       </PermissionButton>
-      <ConfirmButton
+      <ConfirmButton dialog
         popupClassName="customer-status-confirm"
         {...partyStatusConfirmation(row)}
         size="small"

@@ -1,0 +1,5 @@
+:root:not([data-h5-period]) .customer-detail-drawer {
+  & .ant-drawer-header { background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 8%, var(--color-antd-bg-container)), var(--color-antd-bg-container)); }
+  & .ant-drawer-body { background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container)); }
+  & .ant-descriptions { background: var(--color-antd-bg-container); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); }
+}

@@ -12,7 +12,8 @@ export function PayModal({ controller }: { controller: ContractTableController }
   const mobile = useH5Viewport();
   const amountField = (
     <CfgItem name="amount" label="本次实收" rules={requiredPositiveMoneyRules("本次实收")}>
-      <MoneyInput placeholder={mobile ? "请输入实收金额" : undefined} />
+      <MoneyInput prefix={mobile ? undefined : "¥"} suffix={mobile ? undefined : ""}
+        placeholder={mobile ? "请输入实收金额" : undefined} />
     </CfgItem>
   );
   return (
@@ -20,6 +21,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       title={payTarget ? `分期收款 · ${payTarget.inst_no}` : "分期收款"}
       open={Boolean(payTarget)}
       onCancel={() => setPayTarget(null)}
+      contract={payTarget}
       scope="INSTPAY"
       form={payForm}
       onFinish={submitPay}
@@ -37,21 +39,21 @@ export function PayModal({ controller }: { controller: ContractTableController }
           <MoneyText yuan strong value={payTarget.remaining_receivable} />
         </div>
       )}
-      {mobile && amountField}
+      {amountField}
       {payTarget && <PaymentPoolField key={payTarget.id} previous={payTarget.last_payment_pool_id} />}
-      <CfgItem name="period_no" label="期次（0=首付，留空按到期顺序）">
+      <CfgItem name="period_no" label={mobile ? "期次（0=首付，留空按到期顺序）" : "期次"} tooltip="0 为首付，留空按到期顺序收款">
         <Select
           allowClear
-          placeholder={mobile ? "留空按到期顺序收款" : undefined}
+          placeholder="留空按到期顺序收款"
           options={(payTarget?.schedules ?? []).map((schedule) => ({
             value: schedule.period_no,
             label: schedule.period_no === 0 ? "首付" : `第 ${schedule.period_no} 期`,
           }))}
         />
       </CfgItem>
-      {!mobile && amountField}
+
       <CfgItem
-        name="paid_on"
+        hidden name="paid_on"
         label="收款日期"
         rules={[{ required: true }]}
         getValueFromEvent={dateValueFromEvent}
@@ -72,6 +74,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       title={settleTarget ? `${recovered ? "确认追偿结清" : "提前结清"} · ${settleTarget.inst_no}` : "提前结清"}
       open={Boolean(settleTarget)}
       onCancel={() => setSettleTarget(null)}
+      contract={settleTarget}
       scope="INSTSETTLE"
       form={settleForm}
       onFinish={submitSettleEarly}
@@ -89,7 +92,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
     >
       {settleTarget && !recovered && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
       <CfgItem
-        name="paid_on"
+        hidden name="paid_on"
         label="结清日期"
         rules={[{ required: true, message: "请选择结清日期" }]}
         getValueFromEvent={dateValueFromEvent}
@@ -111,6 +114,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
       title={waiveTarget ? `期次减免 · 第 ${waiveTarget.period_no} 期` : "期次减免"}
       open={Boolean(waiveTarget)}
       onCancel={() => setWaiveTarget(null)}
+      contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
       scope="INSTWAIVE"
       form={waiveForm}
       onFinish={submitWaive}
@@ -130,7 +134,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
         <MoneyInput />
       </CfgItem>
       <CfgItem
-        name="waived_on"
+        hidden name="waived_on"
         label="减免日期"
         rules={[{ required: true, message: "请选择减免日期" }]}
         getValueFromEvent={dateValueFromEvent}
@@ -156,6 +160,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       }
       open={Boolean(extendTarget)}
       onCancel={() => setExtendTarget(null)}
+      contract={controller.rows.find(row => row.id === extendTarget?.installment_id)}
       scope="INSTEXTEND"
       form={extendForm}
       onFinish={submitExtend}

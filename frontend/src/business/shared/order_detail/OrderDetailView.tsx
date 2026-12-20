@@ -2,7 +2,7 @@ import { LinkOutlined } from "@ant-design/icons";
 import { canEditCashflowAmount } from "./OrderDetail.shared";
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
-import { ConfigProvider, Space } from "antd";
+import { ConfigProvider, Space, Tabs } from "antd";
 import { useMemo, useState } from "react";
 import { useH5OrderEditScroll } from "@h5/business/shared/order_detail/useH5OrderEditScroll";
 import type { NormalizedError } from "../../../shared/api/client";
@@ -64,6 +64,7 @@ type OrderDetailViewProps = {
   saving?: boolean;
   saveError?: NormalizedError | null;
   h5EditFooter?: boolean;
+  tabbed?: boolean;
   desktopSummary?: DesktopOrderDetailSummary;
 };
 
@@ -99,11 +100,13 @@ export function OrderDetailView({
   saving,
   saveError,
   h5EditFooter,
+  tabbed,
   desktopSummary,
 }: OrderDetailViewProps) {
   const mobile = useH5Viewport();
   const detailClass = mobile ? "order-detail" : "order-detail ui-desktop-detail-sections";
   const [cashflowBusy, setCashflowBusy] = useState(false);
+  const [desktopTab, setDesktopTab] = useState("finance");
   const isEditing = Boolean(editing);
   const activeListings = useMemo(
     () => isEditing ? (detail?.orders ?? []).flatMap(activeConsignmentListings) : [],
@@ -226,8 +229,19 @@ export function OrderDetailView({
     <div className={mobile ? "order-detail order-detail--read" : detailClass}
       key={orderKey}>
       {!mobile && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
-      {profile}
-      {mobile ? <div className="h5-detail-group h5-order-sections">{sections}</div> : sections}
+      {!mobile && !tabbed ? <>{profile}{sections}</> : mobile ? <>{profile}<div className="h5-detail-group h5-order-sections">{sections}</div></> : <>
+        <Tabs className="order-detail-design__tabs" activeKey={desktopTab} onChange={setDesktopTab} items={[
+          { key: "finance", label: "订单收支" }, { key: "operations", label: "运营记录" },
+          { key: "profile", label: "账号资料" }, { key: "delivery", label: "交付与参与方" },
+        ]} />
+        {desktopTab === "finance" && <OrderDetailFinanceSection orderId={cashflowOrderId} managed={managed}
+          onCashflowChanged={onCashflowChanged} refreshKey={detail} orderExtras={meta.orderExtras} employees={employees} />}
+        {desktopTab === "operations" && <><OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
+          <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} /></>}
+        {desktopTab === "profile" && profile}
+        {desktopTab === "delivery" && <><OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
+          <OrderDetailPartySection meta={meta} /></>}
+      </>}
     </div>
   );
 }

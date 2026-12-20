@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { DesktopLayout } from "../../../api/types/forms";
 import "./DesktopModal.css";
 
-export type DesktopPresentation = { icon: ReactNode; hint?: string; addCancel?: boolean };
+export type DesktopPresentation = { icon: ReactNode; hint?: string; addCancel?: boolean; maximize?: boolean };
 export type DesktopWidth = NonNullable<DesktopLayout["width"]>;
 
 const sizes = [

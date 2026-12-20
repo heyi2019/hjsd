@@ -29,6 +29,12 @@ import "./BusinessActionModal.css";
  * 把弹窗自身的 onCancel 下发给内部子组件（CompactActions 渲染「取消」用）。
  * 否则每个紧凑弹窗都得把 onCancel 手动透传一遍——既冗余又易漏。
  */
+const compactWidths: Record<string, number> = {
+  CUSTOMER: 760, LEAD: 820, LEADCONVERT: 600, INSTSETTLE: 600,
+  INSTDELIVER: 820, INSTCANCEL: 820, STUDIOEXP: 820, FUNDRECON: 820,
+  FUNDRELEASE: 600, FUNDCLEAR: 520,
+};
+
 export const ModalCancelContext = createContext<(() => void) | undefined>(undefined);
 export const H5ActionFooterContext = createContext(false);
 
@@ -84,15 +90,20 @@ export function BusinessActionModal({
   const open = props.open;
   const { data: layouts } = useScopedReference("formSections", open ? layoutScope : undefined,
     orderFormFieldsApi.deviceLayouts, undefined);
-  const pc = desktopModal(fieldCount, size === "compact", desktopMinWidth, layouts?.pc, width);
+  const compactWidth = wrapClassName?.includes("registration-design")
+    ? compactWidths[layoutScope ?? ""] ?? (wrapClassName.includes("compact-party-link") ? 600
+      : wrapClassName.includes("studio-delete-modal") ? 520 : undefined)
+    : undefined;
+  const pc = desktopModal(fieldCount, size === "compact", desktopMinWidth, layouts?.pc, width ?? compactWidth);
   const [maximized, setMaximized] = useState(false);
-  const expandable = !mobile && pc.expandable && !modalRender;
+  const expandable = !mobile && (pc.expandable || Boolean(desktopPresentation?.maximize)) && !modalRender;
   useEffect(() => { if (!open || !expandable) setMaximized(false); }, [open, expandable]);
   const styleExistingFooter = useContext(H5ActionFooterContext);
   const hasH5Footer = h5FooterAction != null || ((styleExistingFooter || h5Card || cards) && footer !== null);
   const instanceClass = `business-action-modal--${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const mergedWrapClassName = [
     "adaptive-business-modal", "business-registration-modal", instanceClass, wrapClassName,
+    !mobile && compactWidth != null && "compact-registration-design",
     create && "h5-create-form", cards && "h5-form-cards",
     ...(mobile ? h5Modal(layouts?.h5, h5Sheet ?? size === "compact", h5Card || cards, hasH5Footer) : pc.classes),
     expandable && maximized && "pc-modal-expanded",

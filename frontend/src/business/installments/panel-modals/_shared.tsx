@@ -1,10 +1,11 @@
+import "@/shared/ui/modals/RegistrationDesign.css";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import {
   CheckCircleOutlined, ExportOutlined, FieldTimeOutlined, InfoCircleOutlined, PercentageOutlined,
   RollbackOutlined, SwapOutlined, WalletOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import "@h5/business/installments/InstallmentActionModal.css";
-import { BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
+import { BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, InlineError, MoneyText, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -49,6 +50,7 @@ export interface InstallmentActionModalProps {
   testIdSuffix: string;
   employees: ContractTableController["employees"];
   employeeDirectory: Pick<ContractTableController, "employeeError" | "employeesLoading" | "reloadEmployees">;
+  contract?: import("../../../shared/api/types/installments").Installment | null;
   children?: ReactNode;
 }
 
@@ -71,6 +73,7 @@ export function InstallmentActionModal({
   employees,
   employeeDirectory,
   children,
+  contract,
 }: InstallmentActionModalProps) {
   const openVersion = useOpenVersion(open);
   const mobile = useH5Viewport();
@@ -79,6 +82,7 @@ export function InstallmentActionModal({
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const action = contractActions[scope];
+  const polished = ["INSTPAY", "INSTSETTLE", "INSTDELIVER", "INSTCANCEL"].includes(scope) && !mobile;
   const submitButton = (
     <PermissionButton
       permission={permission}
@@ -97,23 +101,42 @@ export function InstallmentActionModal({
   return (
     <BusinessRegistrationModal
       title={title}
+      desktopMinWidth={900}
       h5Sheet={scope === "INSTDELIVER" ? false : "adaptive"}
-      desktopPresentation={{ icon: action.icon, addCancel: true }}
+      desktopPresentation={{
+        icon: action.icon,
+        addCancel: true,
+        maximize: polished,
+        hint: scope === "INSTPAY" && !mobile ? "期次留空时，按到期顺序收款。" : undefined,
+      }}
       cancelText="取消"
       cancelButtonProps={{ disabled: write.pending }}
       fieldCount={action.fieldCount + customFieldCount}
       open={open}
       onCancel={onCancel}
-      footer={mobile || !fieldConfig.ready ? null : submitButton}
+      footer={mobile || !fieldConfig.ready ? null : <>
+        {(intro || outro) && <span className="desktop-form-dialog__hint">{intro}{outro}</span>}
+        {submitButton}
+      </>}
       h5FormCards
-      wrapClassName={mobile ? "h5-installment-action" : "installment-action-modal"}
+      wrapClassName={mobile ? "h5-installment-action" : [
+        "installment-action-modal registration-design",
+        polished && "registration-design--polished installment-payment-modal",
+      ].filter(Boolean).join(" ")}
       formProps={{
         id: formId,
         name: formId,
         scope,
         form,
         disabled: write.pending,
-        onFinish,
+        onFinish: values => {
+          const operationDates: Partial<Record<InstallmentActionModalProps["scope"], string>> = {
+            INSTPAY: "paid_on", INSTSETTLE: "paid_on", INSTWAIVE: "waived_on",
+            INSTRECOVER: "occurred_on", INSTDELIVER: "delivered_on", INSTCANCEL: "cancelled_on",
+          };
+          const operationDate = operationDates[scope];
+          onFinish(operationDate ? { ...values, [operationDate]: form.getFieldValue(operationDate) } : values);
+        },
       }}
       renderContent={(registrationForm) => (
         <>
@@ -123,6 +146,12 @@ export function InstallmentActionModal({
             retrying={employeeDirectory.employeesLoading}
             onRetry={() => { void employeeDirectory.reloadEmployees().catch(() => undefined); }}
           />
+          {!mobile && contract && <div className="registration-design-summary" aria-label="分期合约摘要">
+            <div><span>合约编号</span><strong>{contract.inst_no}</strong></div>
+            <div><span>客户</span><strong>{contract.order.party_name || "未关联"}</strong></div>
+            <div><span>已收金额</span><strong><MoneyText yuan value={contract.paid_amount} /></strong></div>
+            <div className={polished ? "registration-design-summary__emphasis" : undefined}><span>剩余应收</span><strong><MoneyText yuan value={contract.remaining_receivable} /></strong></div>
+          </div>}
           <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels}>
             {registrationForm}
           </FieldConfigBoundary>
@@ -135,8 +164,8 @@ export function InstallmentActionModal({
           <div>{intro}{outro}</div>
         </div>
       )}
-      {!mobile && intro && <div className="ui-grid-full">{intro}</div>}
-      <BusinessRegistrationSection title={mobile ? action.section : "操作信息"} h5Icon={action.icon}
+
+      <BusinessRegistrationSection className="registration-design-fields" title={mobile ? action.section : <>{action.icon}{action.section}</>} h5Icon={action.icon}
         h5Submit={!h5Proof && sectionSubmit}>
         <BusinessRegistrationGroup>
           {children}
@@ -145,7 +174,7 @@ export function InstallmentActionModal({
       </BusinessRegistrationSection>
       {mobile && h5Proof?.(sectionSubmit)}
       <CustomFieldSections testIdSuffix={testIdSuffix} afterFields={inlineSubmit} />
-      {!mobile && outro && <div className="ui-grid-full">{outro}</div>}
+
     </BusinessRegistrationModal>
   );
 }

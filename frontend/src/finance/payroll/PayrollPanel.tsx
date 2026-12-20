@@ -297,7 +297,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <PayrollDetailGroup title="奖金和扣款" icon={<GiftOutlined />} mobile={mobile}>
       {row.items.map(item => {
         const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
-        const remove = canManage && !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
+        const remove = canManage && !row.locked_at && <ConfirmButton dialog permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" details={[{ label: "员工", value: row.user_name }, { label: "工资期次", value: month }, { label: item.name, value: <MoneyText value={item.amount} yuan /> }]} okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
         return mobile ? <H5Actions as="div" key={item.id}>
           {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
         </H5Actions> : (
@@ -420,13 +420,13 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       filters={mobile && <>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
       {content}
     </ListPanelCard>
-    <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
+    <BusinessRegistrationModal desktopMinWidth={action === "item" || action === "payment" ? 900 : undefined} fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
       desktopPresentation={{
         icon: actionIcon,
         hint: desktopPayment ? "仅登记发放，不自动转账" : undefined,
       }}
-      wrapClassName="payroll-modal" open={Boolean(action)}
+      wrapClassName="payroll-modal registration-design" open={Boolean(action)}
       okText={submitLabel} cancelText="取消"
       onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending}
       okButtonProps={{ disabled: submitDisabled }}
@@ -473,7 +473,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         <Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}>
           <Select placeholder={desktopPayment ? "请选择付款账户" : undefined} options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} />
         </Form.Item>
-        <Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DateField /></Form.Item>
+        <Form.Item hidden name="occurred_on" label="发放日期" rules={[{ required: true }]}><DateField /></Form.Item>
       </>}
       {action === "payment" && paymentAmount !== null && available !== null && paymentAmount > available ? <Alert type="warning" showIcon message="该账户可用余额不足，登记后余额可能为负。" /> : null}
       {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredPositiveMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}

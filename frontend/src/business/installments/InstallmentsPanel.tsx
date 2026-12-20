@@ -1,4 +1,5 @@
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
 import { CalendarOutlined, SwapOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
@@ -15,7 +16,7 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-import { Dropdown, Space, Typography } from "antd";
+import { Button, Dropdown, Space, Typography } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
@@ -25,7 +26,7 @@ import type { Installment, InstallmentOperationOperator, Schedule } from "../../
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { INSTALLMENT_STATUS_LABEL, INSTALLMENT_DISPOSITION_LABEL, INSTALLMENT_OPERATION_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
-import { DataTable, ErrorBanner, ExportButton, MoneyText, Select, StatRow } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton, Select, StatRow } from "../../shared/ui";
 import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
 
@@ -44,6 +45,7 @@ function ContractTable({
 }) {
   const mobile = useH5Viewport();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [detailContractId, setDetailContractId] = useState<number | null>(null);
   const [status, setStatus] = useState(initialStatus);
   const [appliedStatus, setAppliedStatus] = useState(initialStatus);
   useEffect(() => {
@@ -193,11 +195,15 @@ function ContractTable({
     );
   };
   const desktopColumns = [...columns];
-  const remaining = columns.findIndex(column => columnKey(column) === "remaining");
+  if (!mobile) desktopColumns.splice(1, 0, {
+    title: "详情", key: "detail", width: 72,
+    render: (_, row) => <Button type="link" onClick={() => setDetailContractId(row.id)}>查看</Button>,
+  });
+  const remaining = desktopColumns.findIndex(column => columnKey(column) === "remaining");
   const showProgress = ["paid_amount", "receivable"].every(key =>
     columns.some(column => !column.hidden && columnKey(column) === key));
   if (!mobile && showProgress) {
-    desktopColumns.splice(remaining < 0 ? columns.length : remaining + 1, 0, {
+    desktopColumns.splice(remaining < 0 ? desktopColumns.length : remaining + 1, 0, {
       title: "回款进度", key: "progress", render: (_, row) => <ContractProgress contract={row} />,
     });
   }
@@ -271,6 +277,36 @@ function ContractTable({
           {table}
         </DesktopLedger>}
 
+      {!mobile && <FeatureModal
+        presentation="detail"
+        wrapClassName="contract-detail-design"
+        title={<>合约详情 · {rows.find((row) => row.id === detailContractId)?.inst_no ?? ""}</>}
+        open={detailContractId !== null && rows.some((row) => row.id === detailContractId)}
+        onCancel={() => setDetailContractId(null)}
+        width={940}
+        destroyOnHidden
+        footer={<>
+          <Button onClick={() => setDetailContractId(null)}>关闭</Button>
+          {(() => {
+            const contract = rows.find((row) => row.id === detailContractId);
+            const pay = contract && contractActions(contract).find((action) => action.key === "pay");
+            return contract && pay ? <PermissionButton permission={can("order.event.post") ? "order.event.post" : "finance.order.event.post"}
+              type="primary" disabled={pay.disabled} onClick={() => { setDetailContractId(null); pay.run(); }}>分期收款</PermissionButton> : null;
+          })()}
+        </>}
+      >{(() => {
+        const contract = rows.find((row) => row.id === detailContractId);
+        if (!contract) return null;
+        return <>
+          <div className="contract-detail-design__summary">
+            <div><span>还款客户</span><strong>{contract.order.party_customers?.map((party) => party.name).join("、") || contract.order.party_name || "—"}</strong></div>
+            <div><span>总应收</span><strong><MoneyText value={contract.total_receivable} /></strong></div>
+            <div><span>已收金额</span><strong><MoneyText value={contract.paid_amount} /></strong></div>
+            <div><span>剩余应收</span><strong><MoneyText value={contract.remaining_receivable} /></strong></div>
+          </div>
+          {renderDetails(contract)}
+        </>;
+      })()}</FeatureModal>}
       <ContractModals controller={controller} />
     </section>
   );

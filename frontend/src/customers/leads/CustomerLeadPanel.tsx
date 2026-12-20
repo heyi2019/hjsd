@@ -204,10 +204,11 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
       status={leadStatus} actions={leadActions} />}
     {createOpen ? <BusinessRegistrationModal
+        desktopMinWidth={900}
       h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
       cancelButtonProps={{ disabled: write.pending }}
-      wrapClassName="customer-form-modal"
+      wrapClassName="customer-form-modal registration-design"
       title={editTarget ? editTarget.status === "OPEN" ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
       fieldCount={6 + activeExtraCount}
       open={createOpen}
@@ -252,9 +253,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <CustomFieldSection testIdSuffix="lead-create" afterFields={mobile && createAction} />
     </BusinessRegistrationModal> : null}
     {closeTarget ? <BusinessRegistrationModal
+        desktopMinWidth={900}
       h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: <CloseCircleOutlined aria-hidden /> }}
-      wrapClassName="customer-form-modal"
+      wrapClassName="customer-form-modal registration-design"
       cancelButtonProps={{ disabled: write.pending }}
       title="关闭客户需求" fieldCount={2 + closeExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}
@@ -284,9 +286,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <CustomFieldSection testIdSuffix="lead-close" afterFields={mobile && closeActions} />
     </BusinessRegistrationModal> : null}
     {convertTarget ? <BusinessRegistrationModal
+        desktopMinWidth={900}
       h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }}
-      wrapClassName="customer-form-modal"
+      wrapClassName="customer-form-modal registration-design"
       cancelButtonProps={{ disabled: write.pending }}
       title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + convertExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}

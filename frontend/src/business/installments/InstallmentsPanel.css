@@ -5,6 +5,21 @@
   gap: var(--detail-group-gap, var(--space-4));
 }
 
+.contract-detail-design .ant-modal-content { padding: 0; overflow: hidden; border-radius: 16px; }
+.contract-detail-design .ant-modal-header { padding: 20px 24px; margin: 0; border-bottom: 1px solid var(--color-border); background: color-mix(in srgb, var(--color-primary) 8%, var(--color-antd-bg-container)); }
+.contract-detail-design .ant-modal-title { font-size: var(--fs-18); }
+.contract-detail-design .ant-modal-body { padding: 18px 20px; max-height: 68vh; overflow: auto; background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container)); }
+.contract-detail-design .ant-modal-footer { padding: 13px 22px; margin: 0; border-top: 1px solid var(--color-border); }
+.contract-detail-design__summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-antd-bg-container); }
+.contract-detail-design__summary > div { display: grid; gap: 5px; min-width: 0; padding: 6px 14px; }
+.contract-detail-design__summary > div + div { border-left: 1px solid var(--color-border); }
+.contract-detail-design__summary span { color: var(--color-text-secondary); font-size: var(--fs-footnote); }
+.contract-detail-design__summary strong { color: var(--color-text-primary); font-size: var(--fs-callout); overflow-wrap: anywhere; }
+.contract-detail-design__summary > div:last-child { border-radius: 8px; background: var(--brand-soft); }
+.contract-detail-design__summary > div:last-child strong { color: var(--color-primary-text); font-size: var(--fs-title-3); }
+.contract-detail-design .ui-desktop-detail-section { padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-antd-bg-container); }
+@media (max-width: 720px) { .contract-detail-design__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .contract-detail-design__summary > div:nth-child(3) { border-left: 0; } }
+
 .installment-detail-stack.ui-desktop-detail-sections { --detail-group-gap: var(--space-3); }
 
 .desktop-ledger .installment-detail-stack {

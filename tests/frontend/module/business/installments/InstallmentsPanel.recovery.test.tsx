@@ -1,3 +1,4 @@
+import { today } from "@/shared/lib/format";
 import { installmentListFixture, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -118,14 +119,13 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /登记回收/ }));
       const modal = openModal("逾期回收");
-      await ui.clear(within(modal).getByLabelText("回收日期"));
-      await ui.type(within(modal).getByLabelText("回收日期"), "2026-10-15");
+      expect(within(modal).getByLabelText("回收日期").closest(".ant-form-item")).toHaveClass("ant-form-item-hidden");
       await ui.type(within(modal).getByLabelText("回收成本"), "200");
       await ui.type(within(modal).getByLabelText("回收说明"), "逾期未付");
       await ui.click(within(modal).getByRole("button", { name: /确认回收/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.recover)).toHaveBeenCalledWith(
         1,
-        { occurred_on: "2026-10-15", recovery_cost: "200", note: "逾期未付", form_extra: undefined, operator_user_ids: [1] },
+        { occurred_on: today(), recovery_cost: "200", note: "逾期未付", form_extra: undefined, operator_user_ids: [1] },
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("逾期账号已登记回收");
@@ -142,12 +142,11 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       expect(await within(modal).findByText("收款账户乙")).toBeVisible();
       await ui.click(within(modal).getByRole("combobox", { name: "本次收款账户" }));
       await ui.click(await screen.findByText("默认账户", { selector: ".ant-select-item-option-content" }));
-      await ui.clear(within(modal).getByLabelText("结清日期"));
-      await ui.type(within(modal).getByLabelText("结清日期"), "2026-10-20{enter}");
+      expect(within(modal).getByLabelText("结清日期").closest(".ant-form-item")).toHaveClass("ant-form-item-hidden");
       await ui.click(within(modal).getByRole("button", { name: /确认提前结清/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.settleEarly)).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ paid_on: "2026-10-20", pool_id: 1, expected_revision: "snapshot-a" }),
+        expect.objectContaining({ paid_on: today(), pool_id: 1, expected_revision: "snapshot-a" }),
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("已提前结清，剩余应收一次性收清");

@@ -106,7 +106,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const customFieldCount = countCustomFields(fieldConfig.config);
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
   return (
-    <BusinessRegistrationModal desktopMinWidth={props.summary ? 900 : 720} fieldCount={fieldCount} wrapClassName={desktopRefund ? "inventory-void-modal inventory-refund-design" : "inventory-void-modal"}
+    <BusinessRegistrationModal desktopMinWidth={props.summary ? 900 : 720} fieldCount={fieldCount} wrapClassName={desktopRefund ? "inventory-void-modal inventory-refund-design registration-design" : "inventory-void-modal"}
       h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
       desktopPresentation={{
         icon: desktopRefund ? <RollbackOutlined aria-hidden /> : <StopOutlined aria-hidden />,

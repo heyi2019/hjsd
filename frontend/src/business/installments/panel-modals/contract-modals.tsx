@@ -15,6 +15,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       title={recoverTarget ? `逾期回收 · ${recoverTarget.inst_no}` : "逾期回收"}
       open={Boolean(recoverTarget)}
       onCancel={() => setRecoverTarget(null)}
+      contract={recoverTarget}
       scope="INSTRECOVER"
       form={recoverForm}
       onFinish={submitRecover}
@@ -31,7 +32,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       testIdSuffix="installment-recover"
     >
       <CfgItem
-        name="occurred_on"
+        hidden name="occurred_on"
         label="回收日期"
         rules={[{ required: true }]}
         getValueFromEvent={dateValueFromEvent}
@@ -58,6 +59,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       title={deliverTarget ? `换绑交付 · ${deliverTarget.inst_no}` : "换绑交付"}
       open={Boolean(deliverTarget)}
       onCancel={() => setDeliverTarget(null)}
+      contract={deliverTarget}
       scope="INSTDELIVER"
       form={deliverForm}
       onFinish={submitDeliver}
@@ -81,7 +83,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
         <Input placeholder="默认带出建单信息" />
       </CfgItem>
       <CfgItem
-        name="delivered_on"
+        hidden name="delivered_on"
         label="换绑日期"
         rules={[{ required: true }]}
         getValueFromEvent={dateValueFromEvent}
@@ -105,6 +107,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       title={cancelTarget ? `退款登记 · ${cancelTarget.inst_no}` : "退款登记"}
       open={Boolean(cancelTarget)}
       onCancel={() => setCancelTarget(null)}
+      contract={cancelTarget}
       scope="INSTCANCEL"
       form={cancelForm}
       onFinish={submitCancel}
@@ -123,7 +126,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
     >
       {cancelTarget && <InstallmentRefundFields paidAmount={cancelTarget.paid_amount} />}
       <CfgItem
-        name="cancelled_on"
+        hidden name="cancelled_on"
         label="取消日期"
         rules={[{ required: true }]}
         getValueFromEvent={dateValueFromEvent}
@@ -145,6 +148,7 @@ export function DefaultModal({ controller }: { controller: ContractTableControll
       title={defaultTarget ? `登记违约 · ${defaultTarget.inst_no}` : "登记违约"}
       open={Boolean(defaultTarget)}
       onCancel={() => setDefaultTarget(null)}
+      contract={defaultTarget}
       scope="INSTDEFAULT"
       form={defaultForm}
       onFinish={submitDefault}

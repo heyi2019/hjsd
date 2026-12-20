@@ -16,6 +16,8 @@ type ItemProps = {
   label?: string;
   /** 卡片式标题字段（如「账号号价」由外部卡片 div 展示）不渲染 antd 自带 label。 */
   hideLabel?: boolean;
+  /** 系统自动填写的字段仍参与表单取值，不显示编辑控件。 */
+  hidden?: boolean;
   /** 核心业务字段即使被旧配置误停用也必须保留，避免表单出现只有标题没有输入控件。 */
   alwaysActive?: boolean;
   /** 后端固定要求的字段不允许被历史配置改成选填。 */
@@ -88,6 +90,7 @@ function ResolvedItem(props: ActiveFieldProps & { values?: Record<string, unknow
   return (
     <Form.Item
       name={props.name}
+      hidden={props.hidden}
       label={props.hideLabel ? undefined : label}
       rules={rules}
       valuePropName={props.valuePropName}

@@ -1,0 +1,27 @@
+:root .pc-modal-confirm .erp-confirm-design {
+  & .ant-modal-content { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+  & .ant-modal-header { border-bottom: 0; padding-bottom: 0; background: var(--color-antd-bg-container); }
+  & .desktop-overlay-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; background: color-mix(in srgb, var(--color-warning) 15%, var(--color-antd-bg-container)); border-radius: var(--radius-control); }
+  & .ant-modal-body { padding: var(--space-4) var(--space-5) var(--space-5); color: var(--color-text-secondary); line-height: 1.7; }
+  & .ant-modal-body > div { padding: var(--space-1) var(--space-3); background: var(--color-surface); }
+  & .ant-modal-footer { padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-border); }
+}
+
+/* 紧凑版二次确认图：摘要保持左标签、右内容。 */
+:root .pc-modal-confirm .erp-confirm-design {
+  & .ant-modal-header { padding: var(--space-5) var(--space-5) var(--space-3); }
+  & .ant-modal-title { font: 600 var(--fs-18)/1.4 var(--font-sans); }
+  & .ant-modal-body { padding: var(--space-2) var(--space-5) var(--space-5); }
+  & .ant-modal-body > div { border-radius: var(--radius-control); padding: var(--space-3); }
+  & .ant-modal-footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
+  & .ant-modal-footer .ant-btn { margin-inline-start: 0; min-width: 86px; height: 36px; }
+}
+:root .pc-modal-confirm .erp-confirm-design__details {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  & > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-2); }
+  & dt { color: var(--color-text-secondary); white-space: nowrap; }
+  & dd { margin: 0; text-align: end; color: var(--color-text-primary); font-weight: 600; overflow-wrap: anywhere; }
+}

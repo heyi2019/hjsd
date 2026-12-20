@@ -1,3 +1,4 @@
+import "./RegistrationDesign.css";
 import { useRef, useLayoutEffect, type ReactNode } from "react";
 import { useModalDiscard } from "./useModalDiscard";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";

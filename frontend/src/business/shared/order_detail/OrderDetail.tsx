@@ -95,6 +95,7 @@ export function OrderDetail({
   saving,
   saveError,
   h5EditFooter,
+  tabbed,
   desktopSummary,
 }: {
   row: Account;
@@ -125,6 +126,7 @@ export function OrderDetail({
   onCancel?: () => void;
   saving?: boolean;
   h5EditFooter?: boolean;
+  tabbed?: boolean;
   desktopSummary?: DesktopOrderDetailSummary;
 }) {
   const { can } = useSession();
@@ -240,6 +242,7 @@ export function OrderDetail({
       saving={saving}
       saveError={saveError}
       h5EditFooter={h5EditFooter}
+      tabbed={tabbed}
       desktopSummary={desktopSummary}
     />
     </ImageOriginalContext.Provider>

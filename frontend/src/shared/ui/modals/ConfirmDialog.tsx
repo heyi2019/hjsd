@@ -1,3 +1,4 @@
+import "./ConfirmationDesign.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OverlayTitle } from "./OverlayTitle";
 import { ExclamationCircleOutlined, QuestionCircleOutlined } from "@ant-design/icons";
@@ -26,6 +27,7 @@ export function ConfirmDialog(props: {
   open: boolean;
   title: ReactNode;
   description?: ReactNode;
+  details?: ReadonlyArray<{ label: string; value: ReactNode }>;
   okText?: string;
   cancelText?: string;
   danger?: boolean;
@@ -33,7 +35,7 @@ export function ConfirmDialog(props: {
   onCancel: () => void;
   className?: string;
 }) {
-  const { open, title, description, okText, cancelText, danger, onConfirm, onCancel, className } = props;
+  const { open, title, description, details, okText, cancelText, danger, onConfirm, onCancel, className } = props;
   const mobile = useH5Viewport();
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
@@ -58,7 +60,7 @@ export function ConfirmDialog(props: {
     <Modal
       open={open}
       centered
-      width={mobile ? "min(360px, calc(100vw - 32px))" : 420}
+      width={mobile ? "min(360px, calc(100vw - 32px))" : 480}
       wrapClassName={mobile ? "h5-modal-confirm" : "pc-modal-confirm"}
       title={<OverlayTitle icon={danger ? <ExclamationCircleOutlined className="confirm-dialog__warning" /> : <QuestionCircleOutlined />}>{title}</OverlayTitle>}
       onCancel={() => {
@@ -72,9 +74,12 @@ export function ConfirmDialog(props: {
       maskClosable={false}
       keyboard={!mobile || !pending}
       closable={mobile ? !pending : undefined}
-      className={["heijin-fast-confirm", mobile && danger && "h5-confirm-danger", className].filter(Boolean).join(" ")}
+      className={["heijin-fast-confirm erp-confirm-design", mobile && danger && "h5-confirm-danger", className].filter(Boolean).join(" ")}
     >
       {description}
+      {!mobile && details?.length ? <dl className="erp-confirm-design__details">
+        {details.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl> : null}
     </Modal>
   );
 }

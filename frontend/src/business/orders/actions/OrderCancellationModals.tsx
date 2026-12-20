@@ -45,6 +45,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
   const limitLabel = cancelOrderTarget?.order_type === "DG" ? "按实收佣金扣除已退款，可退" : "可退客户金额";
   return (
     <InventoryCancellationDialog
+      inventoryRefundDesign={!saleRefund}
       saleRefundLabel={saleRefund ? limitLabel : undefined}
       summary={cancelOrderTarget ? <InventoryAccountSummary order={cancelOrderTarget} showYuan={saleRefund} /> : undefined}
       open={hasSharedCancellation}
@@ -108,7 +109,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   const customFieldCount = countCustomFields(fieldConfig.config);
   return (
       <BusinessRegistrationModal
-        wrapClassName="order-cancellation-modal"
+        wrapClassName="order-cancellation-modal registration-design"
         h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
         desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
@@ -179,7 +180,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
             <ResponsibleEmployeeSelect name="operator_user_ids" label={cancelScope === "INVREFUND" ? "入账操作人" : "退款操作人"} employees={cancelEmployees} className="order-cancel-employee" />
           </div>
         ) : null}
-        <CfgItem name="cancelled_on" label="取消日期" rules={[{ required: true, message: "请输入取消日期" }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
+        <CfgItem hidden name="cancelled_on" label="取消日期" rules={[{ required: true, message: "请输入取消日期" }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
           <DateField />
         </CfgItem>
         <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请输入取消原因" }]}>

@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "./modals/ConfirmDialog";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { appMessage } from "./appFeedback";
 /** 破坏性/不可逆操作的统一按钮：二次确认 + loading + 防重 + 权限门控。
@@ -22,15 +23,17 @@ export function ConfirmButton(
     title: ReactNode;
     /** 后果说明：说清「影响什么 / 能否撤销」，这是确认弹窗唯一有价值的信息。 */
     description?: ReactNode;
+    details?: ReadonlyArray<{ label: string; value: ReactNode }>;
     okText?: string;
     cancelText?: string;
     popupClassName?: string;
+    dialog?: boolean;
     danger?: boolean;
     onConfirm: () => Promise<void>;
     children: ReactNode;
   } & Omit<ButtonProps, "onClick" | "loading">,
 ) {
-  const { permission, title, description, okText, cancelText, popupClassName, danger, onConfirm, children, ...rest } = props;
+  const { permission, title, description, details, okText, cancelText, popupClassName, dialog, danger, onConfirm, children, ...rest } = props;
   const mobile = useH5Viewport();
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
@@ -75,8 +78,13 @@ export function ConfirmButton(
       </Button>
     </Popconfirm>
   );
+  const confirmation = dialog && !mobile ? <>
+    <Button {...rest} data-confirm-danger={danger || undefined} loading={pending} onClick={() => setOpen(true)}>{children}</Button>
+    <ConfirmDialog open={open} title={title} description={description} details={details} okText={okText} cancelText={cancelText}
+      danger={danger} onConfirm={handleConfirm} onCancel={() => { if (!pending) setOpen(false); }} />
+  </> : trigger;
   if (permission) {
-    return <PermissionGate permission={permission}>{trigger}</PermissionGate>;
+    return <PermissionGate permission={permission}>{confirmation}</PermissionGate>;
   }
-  return trigger;
+  return confirmation;
 }

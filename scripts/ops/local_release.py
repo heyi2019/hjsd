@@ -747,7 +747,15 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     if plan and plan.get('mode') == 'static':
         commands.remove(backend_test)
         commands.remove(frontend_test)
-    elif not unit:
+    elif selected and not plan.get('test_only'):
+        # 使用发布计划已核对的完整消费者范围，不能只看原始 diff。
+        backend_paths = plan.get('backend_paths', plan['paths'])
+        frontend_paths = plan.get('frontend_paths', plan['paths'])
+        if backend_paths and all(path.startswith(('frontend/', 'tests/frontend/', 'tests/e2e/')) for path in backend_paths):
+            commands.remove(backend_test)
+        if frontend_paths and all(path.startswith(('backend/', 'tests/backend/', 'tests/e2e/')) for path in frontend_paths):
+            commands.remove(frontend_test)
+    if not unit and not (plan and plan.get('mode') == 'static'):
         e2e_mode = plan.get('e2e_mode', 'all') if selected else 'all'
         if plan and plan.get('resume'):
             specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['resume']['e2e_paths']]
@@ -1006,7 +1014,8 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
 
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
                   started: datetime, run_dir: Path) -> tuple[list[str], str]:
-    base_env = dict(os.environ)
+    cache_module = gate_cache_module()
+    base_env = cache_module.execution_environment(dict(os.environ))
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
                 "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE"):
         base_env.pop(key, None)
@@ -1046,11 +1055,11 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         frontend_titles.append("浏览器 E2E")
     reused = {"后端全量", "前端全量"} if plan and plan.get('resume') else set()
 
-    cache_module = gate_cache_module()
     if plan is not None:
         plan.pop('stage_cache', None)
     cache = cache_module.GateCache(ROOT, commit, version, plan, base_env, run_dir)
     cache_enabled = plan is not None and (run_dir / 'gate.log').is_file()
+    cache_misses = {}
     if cache_enabled and not plan.get('fresh_checks'):
         for title, cwd, args in commands:
             if title in reused or (title == '浏览器 E2E' and plan.get('resume')):
@@ -1059,6 +1068,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             if proof is not None:
                 reused.add(title)
                 plan.setdefault('stage_cache', {})[title] = proof
+            elif cache.last_miss:
+                cache_misses[title] = cache.last_miss
+    elif cache_enabled:
+        cache_misses = {title: '已要求强制重跑' for title, _, _ in commands if title in cache_module.CACHEABLE}
 
     def check_candidate() -> None:
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain", "--untracked-files=normal"):
@@ -1066,7 +1079,15 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
 
     def run_step(title: str, action):
         if title in reused:
-            check_candidate()
+            try:
+                check_candidate()
+                proof = plan.get('stage_cache', {}).get(title) if plan else None
+                if proof:
+                    cache_module.validate_evidence(proof, ROOT, commit, version, plan)
+            except BaseException as exc:
+                statuses[title] = '失败'
+                failures[title] = failure_detail(exc)
+                raise
             statuses[title] = "复用通过"
             durations[title] = 0.0
             print(f"\n==> {title}（复用已通过结果）", flush=True)
@@ -1247,6 +1268,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         for gate in gates:
             if gate in durations:
                 report.append(f"| {gate} | {durations[gate]:.1f} |")
+        if cache_misses:
+            report += ['', '| 未复用阶段 | 原因 |', '| --- | --- |']
+            for title, reason in cache_misses.items():
+                report.append(f'| {title} | {reason} |')
         if failures:
             report += ["", "| 失败阶段 | 安全定位信息 |", "| --- | --- |"]
             for gate, detail in failures.items():
@@ -1262,7 +1287,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         if plan and plan.get('stage_cache'):
             report += ['', '| 复用阶段 | 来源批次 | 报告 SHA256 | 日志 SHA256 |', '| --- | --- | --- | --- |']
             for title, proof in sorted(plan['stage_cache'].items()):
-                report.append(f"| {title} | {Path(proof['report']).parent.name} | `{proof['report_sha256']}` | `{proof['log_sha256']}` |")
+                source_report = proof.get('source_report', proof['report'])
+                report.append(f"| {title} | {Path(source_report).parent.name} | `{proof['report_sha256']}` | `{proof['log_sha256']}` |")
         path.write_text("\n".join(report) + "\n", encoding="utf-8")
         print(f"\n全量测试报告：{path}", flush=True)
         if cache_enabled and git('rev-parse', 'HEAD') == commit and not git('status', '--porcelain', '--untracked-files=normal'):

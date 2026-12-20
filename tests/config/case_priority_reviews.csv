@@ -2156,7 +2156,9 @@ UT-SYS09-097,d0c40c9c6e1cafdc210d,P0,实际核对付款账户、资金展示、�
 UT-SYS09-098,37e84237df71e1860258,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_push_dev_checks_remote_after_uncertain_upload
 UT-SYS09-100,be9d310b162e06d70ade,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：本地裸库实测快进、重复执行及脏工作区阻断，不访问 GitHub
 UT-SYS09-101,9edf3cdd16d1d5c30d03,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_release_unit_only_changes_run_exact_files_without_unrelated_suites
-UT-SYS09-102,e748875c1488a70b72ac,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_stage_cache_reuses_each_passed_check_after_another_fails
+UT-SYS09-102,4d717c9af8ef4b7d89fc,P0,串行/并行、原目录/新目录及工具调用标识改变后仍正确复用，真实子进程不接收调用标签；新失败失效及构建演练每次执行
+UT-SYS09-112,30b17412e28f06d8f90f,P0,真实计划、执行命令和发布包必需门禁一致；纯前端、纯后端与共享资金全量回退均验证
+UT-SYS09-113,2897cfb565566b9f6610,P0,只在完整计划证明另一端无实现影响时省略单元套件；跨端、未知/空范围、全量及构建演练浏览器保持覆盖
 UT-SYS12-001,86b74013d85d327ad590,P1,测试环境隔离与清理
 UT-SYS12-002,426e2a3e451f10a8793f,P2,结构检查与诊断信息
 UT-SYS12-003,7fa8741779f6a97d6261,P1,测试环境隔离与清理
@@ -2236,6 +2238,10 @@ UT-SYS12-115,73aa9426d591abbcf848,P0,实际核对付款账户、资金展示、�
 UT-SYS12-116,105734edf5badf17b12b,P2,列配置、版面可操作性、焦点/导航、已读/轮询、查询/调度性能或复制等辅助功能；核对：test_e2e_default_shards_fit_cpu_and_explicit_override
 UT-SYS12-117,511de4998ffc5ac0ad7c,P2,列配置、版面可操作性、焦点/导航、已读/轮询、查询/调度性能或复制等辅助功能；核对：test_e2e_weights_accept_only_complete_successful_report
 UT-SYS12-118,fddffc65c2a9afbbd2de,P1,配置、业务状态、字段保存、执行任务或错误恢复的主要功能；不把组件或调度名称本身当作 P0；核对：test_e2e_cancel_requests_graceful_browser_cleanup
-UT-SYS12-119,d5f0dd93e47f814eb808,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_gate_cache_invalidates_changed_inputs
+UT-SYS12-119,06d6013a7d03c1539475,P0,候选、范围、环境、依赖、版本、命令、日期任一变化必须重跑，并给出未复用原因
 UT-SYS12-120,a6bacdb042249cd349c0,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_gate_cache_never_reuses_failed_interrupted_or_live_stages
-UT-SYS12-121,e0c1bb340300d720c657,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_gate_cache_reuses_only_bound_passed_evidence_and_rechecks_files
+UT-SYS12-121,5314b3c2343c252deddd,P0,完整通过证据需绑定候选、范围、命令、环境及有效检查代次；原件变更或缺代次不得复用
+UT-SYS12-122,cecbb3819e2b8ff3aa72,P0,同候选和相同依赖跨目录可复用；原目录清理后快照完整可核验；依赖改变仍失效
+UT-SYS12-123,137e87798aaf3ba16e9b,P0,新检查全局作废旧成功；旧在途成功不覆盖新尝试；日志被改或代次元数据损坏不得复用
+UT-SYS12-124,23e9990a4eae6730de88,P0,无法保存失效状态时阻断，不能运行失败检查后继续使用未撤销的旧成功
+UT-SYS12-125,620018d3b86df3ac4c0e,P0,仅去除调用关联标签；时区、网络、权限和工作区身份约束保留，变化时缓存仍失效

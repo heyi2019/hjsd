@@ -1386,7 +1386,8 @@ def test_release_unit_only_changes_run_exact_files_without_unrelated_suites(monk
 
 
 @pytest.mark.parametrize('parallel', [False, True])
-def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monkeypatch, parallel):
+@pytest.mark.parametrize('relocate', [False, True])
+def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monkeypatch, parallel, relocate):
     import importlib.util
     from collections import Counter
     from types import SimpleNamespace
@@ -1395,6 +1396,8 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, 'ROOT', tmp_path)
     monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1' if parallel else '0')
+    monkeypatch.setenv('HEIJIN_RELEASE_GATE_CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.setenv('CODEX_TOOL_CALL_ID', 'first-invocation')
     monkeypatch.setattr(module, 'git', lambda op, *_: 'a'*40 if op == 'rev-parse' else '')
     monkeypatch.setattr(module, 'check_locks', lambda _: None)
     calls = Counter()
@@ -1406,6 +1409,7 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
     plan = {'mode':'static','severity':'P3','base':'b'*40,'paths':['docs/example.md']}
     commands = {tuple(args): name for name, _, args in module.gate_commands(plan)}
     def execute(_cwd, args, _env):
+        assert 'CODEX_TOOL_CALL_ID' not in _env
         title = commands[tuple(args)]
         calls[title] += 1
         if title == '后端静态检查' and fail_refresh:
@@ -1427,6 +1431,12 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
     monkeypatch.setattr(module, 'stop_parallel_gates', lambda _: None)
     with pytest.raises(subprocess.CalledProcessError):
         module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    if relocate:
+        next_root = tmp_path / 'next-checkout'
+        next_root.mkdir()
+        monkeypatch.setattr(module, 'ROOT', next_root)
+        commands = {tuple(args): name for name, _, args in module.gate_commands(plan)}
+    monkeypatch.setenv('CODEX_TOOL_CALL_ID', 'next-invocation')
     for _ in range(2):
         module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
     assert calls['后端静态检查'] == 1
@@ -1445,3 +1455,54 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
     plan.pop('fresh_checks')
     module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
     assert calls['后端静态检查'] == 4  # 新一次失败不能被更早的通过记录覆盖。
+
+
+@pytest.mark.parametrize('changed_side', ['frontend', 'backend'])
+def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(changed_side):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_unaffected_side', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    path = 'frontend/src/customers/CustomersPage.tsx' if changed_side == 'frontend' else 'backend/app/customers/_filters.py'
+    plan = {'mode': 'selected', 'paths': [path], 'backend_paths': [path], 'frontend_paths': [path],
+            'e2e_mode': 'selected', 'e2e_paths': ['tests/e2e/settings/auth/auth-login.spec.ts']}
+    gates = module.gate_commands(plan)
+    titles = {title for title, _, _ in gates}
+    assert ('前端选测' in titles) == (changed_side == 'frontend')
+    assert ('后端选测' in titles) == (changed_side == 'backend')
+    assert {'后端静态检查', '导入分层', '共享层检查', '迁移基线', '前端类型检查', '前端生产构建', '浏览器 E2E'} <= titles
+    assert '线上结构恢复演练' in module.required_gates(plan)
+    # 声明实际跨端消费者后，两个实现各自的测试必须恢复。
+    plan['backend_paths'] = ['backend/app/customers/_filters.py']
+    plan['frontend_paths'] = ['frontend/src/customers/']
+    titles = {title for title, _, _ in module.gate_commands(plan)}
+    assert {'前端选测', '后端选测'} <= titles
+    # 未知路径不得据此省略测试，更不能缩小全量。
+    plan['backend_paths'] = plan['frontend_paths'] = ['unknown/path']
+    assert {'前端选测', '后端选测'} <= {title for title, _, _ in module.gate_commands(plan)}
+    plan['backend_paths'] = plan['frontend_paths'] = []
+    assert {'前端选测', '后端选测'} <= {title for title, _, _ in module.gate_commands(plan)}
+    full = {title for title, _, _ in module.gate_commands({'mode': 'full', 'paths': [path]})}
+    assert {'前端全量', '后端全量', '浏览器 E2E'} <= full
+
+
+@pytest.mark.parametrize('path,expected', [
+    ('frontend/src/customers/shared/CustomerListSearch.tsx', {'前端选测'}),
+    ('backend/app/customers/_filters.py', {'后端选测'}),
+    ('backend/app/shared/orders/order_amounts.py', {'前端全量', '后端全量'}),
+])
+def test_release_actual_selection_and_bundle_gate_validation_stay_consistent(monkeypatch, path, expected):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_selection_gate_parity', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: [path])
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
+    production = {'commit': 'b' * 40}
+    plan = module.release_test_plan('a' * 40, production)
+    module.validate_test_plan(plan, 'a' * 40, production)
+    titles = {title for title, _, _ in module.gate_commands(plan)}
+    suites = titles & {'前端选测', '后端选测', '前端全量', '后端全量'}
+    assert suites == expected
+    assert titles | {'依赖锁文件一致性', '线上结构恢复演练', '镜像架构和内容'} == set(module.required_gates(plan))
+    assert {'前端生产构建', '前端类型检查', '迁移基线', '浏览器 E2E'} <= titles

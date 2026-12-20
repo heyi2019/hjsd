@@ -7,6 +7,8 @@ import { artworkWrite, requestKey, uploadImage, type UploadPurpose } from "@/sha
 import { captureApiSession, normalizeError } from "@/shared/api/client";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { ScreenshotOrder } from "./ScreenshotOrder";
+import { stitchScreenshots } from "./stitchScreenshots";
 
 type Pick = { file: File; key: string; purpose: UploadPurpose; id?: number; error?: string; saved?: boolean };
 type Props = { describe?: boolean; learning?: boolean; disabled?: boolean; supplement?: { id: number; revision: number; keep: number[] }; onSaved: (id: number) => void };
@@ -35,16 +37,44 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
   const session = useRequestSession(supplement?.revision ?? learning);
   const action = useAsyncAction();
 
+  const stitch = useAsyncAction();
+  const busy = action.pending || stitch.pending;
+  const [download, setDownload] = useState("");
+  useEffect(() => () => {
+    if (download) URL.revokeObjectURL(download);
+  }, [download]);
+
+  function resetStitch() {
+    setDownload("");
+    stitch.clearError();
+  }
+
+  function joinImages() {
+    if (action.isPending()) return;
+    void stitch.run(async () => {
+      const token = session.start();
+      const blob = await stitchScreenshots(items.map(item => item.file), () => session.isCurrent(token));
+      if (!blob || !session.isCurrent(token)) return;
+      const url = URL.createObjectURL(blob);
+      setDownload(url);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "长拼图.png";
+      link.click();
+    });
+  }
+
   function choose(purpose: UploadPurpose, label: string) {
     return <label className="art-picker ui-file-picker">
       {!mobile && <span className="art-upload-symbol" aria-hidden><PictureOutlined /><CloudUploadOutlined /></span>}
       {label}
       {!mobile && <small>{paired && purpose !== "PAIRED" ? "选择一张成品图" : "点击或拖入图片，可多选"} · JPG / PNG / WebP · 单张最大 19 MB</small>}
-      <input type="file" disabled={action.pending} aria-label={label} multiple={!paired || purpose === "PAIRED"}
+      <input type="file" disabled={busy} aria-label={label} multiple={!paired || purpose === "PAIRED"}
         accept="image/jpeg,image/png,image/webp" onChange={event => {
           const selected = Array.from(event.target.files ?? []);
           event.target.value = "";
           const picks = selected.map(file => ({ file, key: requestKey(), purpose }));
+          resetStitch();
           draft.current = "";
           setItems(current => [...current, ...picks]);
         }} />
@@ -52,6 +82,7 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
   }
 
   function submit() {
+    if (stitch.isPending()) return;
     void action.run(async () => {
       const token = session.start();
       const auth = captureApiSession();
@@ -98,6 +129,18 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     });
   }
 
+  const canStitch = !describe && !learning && !supplement;
+  const sortable = canStitch && items.length > 1;
+  function move(from: number, to: number) {
+    if (action.isPending() || stitch.isPending() || to < 0 || to >= items.length || from === to) return;
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    draft.current = "";
+    resetStitch();
+    setItems(next);
+  }
+
   const waiting = items.filter(x => !x.saved);
   return <div className={learning || supplement ? "ui-stack" : "art-compose"}>
     <div className="ui-stack">
@@ -107,10 +150,19 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     {learning && <Checkbox checked={paired} disabled={!!items.length || action.pending} onChange={e => setPaired(e.target.checked)}>成品与原图配对学习</Checkbox>}
     {(!paired || !items.length) && choose(learning ? "REFERENCE" : "ACCOUNT", learning ? "＋ 选择学习样图" : "＋ 选择账号截图")}
     {paired && !!items.length && choose("PAIRED", "＋ 添加对应原图")}
-    <div className="art-picks">{items.map((item, i) => <div key={item.key}>
+    {canStitch && <>
+      <PermissionButton permission="artwork.use" aria-label="拼图" onClick={joinImages} loading={stitch.pending}
+        disabled={action.pending || items.length < 2} title="至少选择两张图片，按顺序在本机拼成长图">拼图</PermissionButton>
+      {sortable && <small>拖动序号或点击左右箭头调整顺序</small>}
+      {stitch.error && <Alert type="error" message={stitch.error.message} />}
+      {download && <a href={download} download="长拼图.png">重新下载长图</a>}
+    </>}
+    <div className="art-picks">{items.map((item, i) => <div key={item.key} data-art-order={sortable ? i : undefined}>
+      {sortable && <ScreenshotOrder index={i} count={items.length} disabled={busy} onMove={to => move(i, to)} />}
       <UploadPreview file={item.file} />
       <small>{item.saved ? "已保存" : item.error ?? (item.id ? "已上传" : paired && !i ? "参考成品" : item.file.name)}</small>
-      {(!paired || i || items.length === 1) ? <PermissionButton permission="artwork.use" size="small" disabled={action.pending} onClick={() => {
+      {(!paired || i || items.length === 1) ? <PermissionButton permission="artwork.use" size="small" disabled={busy} onClick={() => {
+        resetStitch();
         setItems(items.filter(x => x !== item));
       }}>{item.saved ? "收起" : "移除"}</PermissionButton> : null}
     </div>)}</div>
@@ -119,11 +171,11 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     {!mobile && !learning && !supplement && <div className="art-field-heading">
       <strong>{describe ? "描述要求" : "作图要求"}（选填）</strong><span>{note.length} / 1000</span>
     </div>}
-    {!learning && !supplement && <Input.TextArea aria-label={mobile ? undefined : describe ? "描述要求" : "作图要求"} value={note} maxLength={1000} rows={3} disabled={action.pending}
+    {!learning && !supplement && <Input.TextArea aria-label={mobile ? undefined : describe ? "描述要求" : "作图要求"} value={note} maxLength={1000} rows={3} disabled={busy}
       placeholder={describe ? "优先展示的皮肤（选填），例如典藏优先。售价和缺款说明可在生成后补充。" : "默认生成长图。需要 16∶9 封面时，请以“横版封面”开头，例如“横版封面，典藏优先”"} onChange={e => setNote(e.target.value)} />}
     {progress && <div role="status">{progress}</div>}
     {action.error && <Alert type="error" message={action.error.message} />}
-    <PermissionButton permission="artwork.use" icon={mobile || learning || supplement ? undefined : <ThunderboltOutlined aria-hidden />} type="primary" loading={action.pending} disabled={disabled || (!waiting.length && !supplement?.keep.length) || (paired && waiting.length < 2)}
+    <PermissionButton permission="artwork.use" icon={mobile || learning || supplement ? undefined : <ThunderboltOutlined aria-hidden />} type="primary" loading={action.pending} disabled={stitch.pending || disabled || (!waiting.length && !supplement?.keep.length) || (paired && waiting.length < 2)}
       onClick={submit}>{supplement ? "提交补图" : learning ? "上传学习样图" : describe ? "生成账号描述" : "AI 一键作图"}</PermissionButton>
     <small>{mobile && "JPG、PNG 或 WebP，单张最大 19 MB。"}提交后有权限的员工共享。</small>
     </div>

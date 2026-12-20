@@ -1,4 +1,4 @@
-import { FileTextOutlined, PictureOutlined } from "@ant-design/icons";
+import { FileTextOutlined, PictureOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { Button, Form, Input, Space, Upload } from "antd";
@@ -163,9 +163,12 @@ export function OrderProfileModal({
 
   if (!target) return null;
 
-  const icon = target.mode === "images" ? <PictureOutlined aria-hidden /> : <FileTextOutlined aria-hidden />;
+  const isImages = target.mode === "images";
+  const icon = isImages ? <PictureOutlined aria-hidden /> : <FileTextOutlined aria-hidden />;
   const viewOnly = hasExisting && !editing;
-  const actionLabel = viewOnly ? "编辑" : "保存";
+  const title = isImages ? "作图" : "描述";
+  const orderNo = target.account.source_order_no;
+  const actionLabel = viewOnly ? "编辑" : mobile ? "保存" : isImages ? "保存图片" : "保存描述";
   const actionDisabled = saving || (editing && !employeesReady);
   const handleAction = () => { if (viewOnly) setEditing(true); else void save(); };
   const cancelButton = hasExisting && editing ? <Button disabled={saving} onClick={cancelEdit}>取消</Button> : null;
@@ -178,15 +181,16 @@ export function OrderProfileModal({
   const dialog = (
     <BusinessRegistrationModal
       ownDiscardCheck
-      wrapClassName="inventory-operation-modal"
+      wrapClassName="inventory-operation-modal order-profile-modal"
       fieldCount={target.mode === "images" ? 1 : 2}
-      desktopMinWidth={720} layoutScope="INVEDIT"
+      desktopMinWidth={900} layoutScope="INVEDIT"
       h5FormCards
       h5Sheet="adaptive"
       open={Boolean(target)}
-      title={target.mode === "images" ? "作图" : "描述"}
+      title={!mobile && orderNo ? `${title} · ${orderNo}` : title}
       desktopPresentation={{
         icon,
+        hint: editing ? "保存后同步更新订单和库存中的账号资料" : undefined,
         addCancel: !(hasExisting && editing),
       }}
       cancelText={hasExisting ? "关闭" : "取消"}
@@ -206,12 +210,18 @@ export function OrderProfileModal({
         <>
           {!mobile && <InlineError error={validationError} />}
           {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
-          <InventoryAccountSummary account={target.account} />
+          <InventoryAccountSummary account={target.account} showYuan={!mobile} />
           {registrationForm}
         </>
       )}
     >
-      <BusinessRegistrationSection title={target.mode === "images" ? "作图信息" : "描述信息"}
+      <BusinessRegistrationSection
+        className="order-profile-content"
+        title={mobile ? (isImages ? "作图信息" : "描述信息") : <>
+          {isImages ? <PictureOutlined aria-hidden /> : <EditOutlined aria-hidden />}
+          <span id={descriptionId + "-label"}>{isImages ? "账号图片" : "账号描述"}</span>
+        </>}
+        action={!mobile && isImages ? <span className="order-profile-image-count">{images.length} / 9 张</span> : undefined}
         h5Icon={icon} h5Submit={!viewOnly && <>
           <InlineError error={validationError} />
           {cancelButton ? <div className="h5-profile-actions">{cancelButton}{submitButton}</div> : submitButton}
@@ -228,18 +238,23 @@ export function OrderProfileModal({
               beforeUpload={() => false}
               onChange={({ fileList }) => setImages(fileList.slice(0, 9))}
             >
-              {editing ? <><span aria-hidden="true">＋</span><div>添加图片</div></> : null}
+              {editing && (mobile || images.length < 9) && <>
+                {mobile ? <span aria-hidden="true">＋</span> : <PlusOutlined aria-hidden />}
+                <div>添加图片</div>
+              </>}
             </Upload>
+            {!mobile && editing && <div className="order-profile-upload-hint">支持 JPG、PNG 等格式，点击缩略图可预览。</div>}
             {mobile && !images.length && <div className="h5-profile-upload-hint">最多 9 张图片<br />支持 JPG、PNG 等格式</div>}
           </Space>
         ) : (
           <Space className="order-profile-description-editor" direction="vertical" size="middle">
             <div className="order-profile-description-field">
-              <label htmlFor={descriptionId}>账号描述</label>
+              {mobile && <label htmlFor={descriptionId}>账号描述</label>}
               <Input.TextArea
                 id={descriptionId}
                 disabled={saving || !editing}
-                rows={8}
+                aria-labelledby={mobile ? undefined : descriptionId + "-label"}
+                rows={mobile ? 8 : 5}
                 maxLength={400}
                 showCount
                 value={description}

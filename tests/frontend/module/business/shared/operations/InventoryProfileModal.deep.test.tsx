@@ -76,7 +76,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
     renderModal({ account, mode: "description" });
     const area = await screen.findByLabelText("账号描述");
     expect(area).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^保存/ })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     expect(area).toBeEnabled();
     await ui.clear(area);
@@ -90,10 +90,10 @@ describe("OrderProfileModal：描述与图片读取", () => {
 
   it("已有作图先只读，取消编辑恢复图片", async () => {
     renderModal({ account: { ...account, account_images: ["https://cdn/1.png"] }, mode: "images" });
-    const dialog = await screen.findByRole("dialog", { name: "作图" });
+    const dialog = await screen.findByRole("dialog", { name: /^作图/ });
     expect(await within(dialog).findByRole("img", { name: "作图1" })).toBeVisible();
     expect(dialog.querySelector('input[type="file"]')).toBeDisabled();
-    expect(within(dialog).queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /^保存/ })).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "编辑" }));
     expect(dialog.querySelector('input[type="file"]')).toBeEnabled();
     await attachImage("draft", "draft.png");
@@ -131,10 +131,10 @@ describe("OrderProfileModal：描述与图片读取", () => {
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工目录不可用"))
       .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     renderModal({ account, mode: "description" });
-    const dialog = await screen.findByRole("dialog", { name: "描述" });
+    const dialog = await screen.findByRole("dialog", { name: /^描述/ });
     expect(await within(dialog).findByText(/员工目录不可用/)).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "编辑" }));
-    const save = within(dialog).getByRole("button", { name: "保存" });
+    const save = within(dialog).getByRole("button", { name: /^保存/ });
     expect(save).toBeDisabled();
     await ui.click(within(dialog).getByRole("button", { name: "重新加载" }));
     expect(save).toBeDisabled();
@@ -191,14 +191,14 @@ describe("OrderProfileModal：描述与图片读取", () => {
   });
   it("description 模式：输入描述后通过订单执行接口保存账号资料", async () => {
     renderModal({ account, mode: "description" });
-    expect(await screen.findByText("描述")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /^描述/ })).toBeInTheDocument();
     const area = screen.getByPlaceholderText("补充账号等级、资源、限制等信息");
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     // 只读标识区与输入框约束
     for (const label of ["订单编号", "游戏类型", "游戏账号"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(area).toHaveAttribute("rows", "8");
+    expect(area).toHaveAttribute("rows", "5");
     expect(area).toHaveAttribute("maxlength", "400");
     await ui.clear(area);
     await ui.type(area, "满级账号");
@@ -215,7 +215,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
   it("images 模式：已有图片 URL 直接沿用，不经 FileReader", async () => {
     const withImages = { ...account, account_images: ["https://cdn/1.png"] } as unknown as Account;
     renderModal({ account: withImages, mode: "images" });
-    expect(await screen.findByText("作图")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /^作图/ })).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalled());
@@ -230,12 +230,12 @@ describe("OrderProfileModal：描述与图片读取", () => {
     vi.mocked(ordersApi.updateExecution).mockReturnValueOnce(pending);
     const withImages = { ...account, account_images: ["https://cdn/1.png"] } as Account;
     renderModal({ account: withImages, mode: "images" });
-    await screen.findByText("作图");
+    await screen.findByRole("dialog", { name: /^作图/ });
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledTimes(1));
     try {
-      expect(screen.getByRole("dialog", { name: "作图" }).querySelector('input[type="file"]')).toBeDisabled();
+      expect(screen.getByRole("dialog", { name: /^作图/ }).querySelector('input[type="file"]')).toBeDisabled();
     } finally {
       await act(async () => { finish({ ok: true }); await pending; });
     }
@@ -244,7 +244,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
   it("图片资料刷新时保留打开时的图片和并发校验原值", async () => {
     const original = { ...account, account_images: ["https://cdn/old.png"] };
     const { rerender } = renderModal({ account: original, mode: "images" });
-    await screen.findByText("作图");
+    await screen.findByRole("dialog", { name: /^作图/ });
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     rerender(<OrderProfileModal target={{ account: { ...original, account_images: ["https://cdn/new.png"] }, mode: "images" }} onClose={onClose} onSaved={onSaved} />);
     await ui.click(screen.getByRole("button", { name: /保存/ }));
@@ -256,7 +256,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
 
   it("FE-274：图片模式为空时阻止保存并提示至少添加一张图片", async () => {
     renderModal({ account, mode: "images" });
-    await screen.findByText("作图");
+    await screen.findByRole("dialog", { name: /^作图/ });
     await ui.click(screen.getByRole("button", { name: /保存/ }));
 
     expect(ordersApi.updateExecution).not.toHaveBeenCalled();
@@ -266,7 +266,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
 
   it("images 模式：上传新图后保存走 FileReader 生成 data URL", async () => {
     renderModal({ account, mode: "images" });
-    await screen.findByText("作图");
+    await screen.findByRole("dialog", { name: /^作图/ });
     await attachImage("image-bytes", "shot.png");
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalled());
@@ -279,7 +279,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
 
   it("图片读取中断后显示错误并允许重试", async () => {
     renderModal({ account, mode: "images" });
-    await screen.findByText("作图");
+    await screen.findByRole("dialog", { name: /^作图/ });
     await attachImage("image-bytes", "shot.png");
     const reader = { readAsDataURL: vi.fn() } as unknown as FileReader;
     vi.spyOn(globalThis, "FileReader").mockImplementation(function () { return reader; });
@@ -294,10 +294,10 @@ describe("OrderProfileModal：描述与图片读取", () => {
   it("保存失败时在当前弹窗显示错误并保留草稿", async () => {
     vi.mocked(ordersApi.updateExecution).mockRejectedValue(new Error("save boom"));
     renderModal({ account, mode: "description" });
-    await screen.findByText("描述");
+    await screen.findByRole("dialog", { name: /^描述/ });
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     await ui.click(screen.getByRole("button", { name: /保存/ }));
-    expect(await within(screen.getByRole("dialog", { name: "描述" })).findByText("save boom")).toBeInTheDocument();
+    expect(await within(screen.getByRole("dialog", { name: /^描述/ })).findByText("save boom")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("补充账号等级、资源、限制等信息")).toHaveValue("初始描述");
     expect(onSaved).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();

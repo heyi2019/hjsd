@@ -62,7 +62,8 @@
     background: transparent;
   }
   & .inventory-rebate-details { gap: var(--space-3); }
-  & .rebate-core-fields { gap: var(--space-3) var(--space-px28); }
+  /* 列间距跟随公共弹窗网格，避免额外放大字段之间的留白。 */
+  & .rebate-core-fields { row-gap: var(--space-3); }
   & .inventory-rebate-table {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-control);

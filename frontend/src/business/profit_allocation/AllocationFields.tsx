@@ -11,6 +11,7 @@ export function AllocationFields({
   allocationCandidates,
   allocationForm,
   companyRateEditable,
+  companyInOverview,
   employeeOptions,
   overrideFlags,
   orderProfit,
@@ -21,6 +22,7 @@ export function AllocationFields({
   allocationCandidates: ActionAllocationCandidates;
   allocationForm: FormInstance;
   companyRateEditable: boolean;
+  companyInOverview: boolean;
   employeeOptions: AllocationEmployeeOption[];
   overrideFlags: { BUY: boolean; SELL: boolean; OPERATION: boolean };
   orderProfit: string;
@@ -43,12 +45,12 @@ export function AllocationFields({
             const employeeRequired = !company && Boolean(kind && allocationCandidates[kind].length);
             const kindLabel = kind ? ALLOCATION_TYPE_LABEL[kind] : "姓名";
 
-            if (company && !companyRateEditable) {
+            if (company && (!companyRateEditable || companyInOverview)) {
               return (
                 <div key={field.key} hidden>
                   <Form.Item name={[field.name, "allocation_type"]} hidden><Input /></Form.Item>
                   <Form.Item name={[field.name, "employee_ids"]} hidden><Input /></Form.Item>
-                  <Form.Item name={[field.name, "allocation_rate"]} hidden><Input /></Form.Item>
+                  {!companyRateEditable && <Form.Item name={[field.name, "allocation_rate"]} hidden><Input /></Form.Item>}
                   <Form.Item name={[field.name, "allocation_amount"]} hidden><Input /></Form.Item>
                 </div>
               );

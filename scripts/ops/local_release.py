@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import argparse
 import ast
-import gzip
 import hashlib
 import importlib.util
 import ipaddress
 import json
 import os
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -29,6 +29,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[2]
 PY313 = "/Users/aries/Applications/Python_3.13/bin/python3"
 SSH_TARGET = "heijin-prod"
+IMAGE_LAYERS = runpy.run_path(str(ROOT / "scripts/ops/release/image_layers.py"))
 
 
 def failure_detail(exc: BaseException) -> str:
@@ -1379,14 +1380,9 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
 '''
         call(["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", tags[0], "-c", inspect_script])
         images = output / "images.tar.gz"
-        with images.open("wb") as dest:
-            with gzip.GzipFile(fileobj=dest, mode="wb") as compressed:
-                proc = subprocess.Popen(["docker", "save", *tags], stdout=subprocess.PIPE)
-                assert proc.stdout is not None
-                shutil.copyfileobj(proc.stdout, compressed)
-                proc.stdout.close()
-                if proc.wait() != 0:
-                    raise RuntimeError("导出镜像失败")
+        with tempfile.TemporaryFile() as raw:
+            subprocess.run(["docker", "save", *tags], stdout=raw, check=True)
+            layer_sizes = IMAGE_LAYERS["pack"](raw, images)
         deployment = output / "deployment.tar.gz"
         with tarfile.open(deployment, "w:gz") as data:
             for name in ("VERSION", "deploy/docker-compose.yml", "deploy/scripts", "frontend/nginx.conf"):
@@ -1400,6 +1396,7 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
         manifest = {
             "version": version, "commit": commit, "production": production,
             "created_at": datetime.now(timezone.utc).isoformat(), "gates": [*gates, "镜像架构和内容"],
+            "image_member_sizes": layer_sizes,
             "images": tags, "schema_sha256": schema_digest, "form_config_sha256": form_digest,
             "sha256": {images.name: sha256(images), deployment.name: sha256(deployment)},
         }
@@ -1428,11 +1425,13 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
     stage = call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "mktemp", "-d", "/tmp/heijin-local-cd.XXXXXXXXXX"], capture=True)
     if not re.fullmatch(r"/tmp/heijin-local-cd\.[A-Za-z0-9]{10}", stage):
         raise ValueError("服务器返回了不安全的临时目录")
-    for name in ("images.tar.gz", "deployment.tar.gz"):
-        print(f"==> 上传 {name}", flush=True)
-        with (directory / name).open("rb") as stream:
-            subprocess.run([*ssh_command(), "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET,
-                            f"umask 077; cat > {stage}/{name}"], stdin=stream, check=True)
+    ssh = [*ssh_command(), "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET]
+    print("==> 核对镜像层并补传缺失内容", flush=True)
+    images = directory / "images.tar.gz"
+    IMAGE_LAYERS["upload"](ssh, stage, images, manifest.get("image_member_sizes", [images.stat().st_size]),
+                           manifest["sha256"]["images.tar.gz"])
+    with (directory / "deployment.tar.gz").open("rb") as stream:
+        subprocess.run([*ssh, f"umask 077; cat > {stage}/deployment.tar.gz"], stdin=stream, check=True)
     args = [stage, version, commit, production["version"], production["backend_image"],
             production["frontend_image"], manifest["sha256"]["images.tar.gz"],
             manifest["sha256"]["deployment.tar.gz"], schema_digest, manifest["form_config_sha256"] or "-",

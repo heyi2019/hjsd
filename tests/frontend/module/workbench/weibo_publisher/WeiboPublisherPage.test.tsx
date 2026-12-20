@@ -101,7 +101,7 @@ it("等待官网登录时防重，关闭后忽略旧窗口回写", async () => {
   let resolve!: (v: { loggedIn: boolean }) => void;
   vi.mocked(weiboWorkbenchApi.loginView).mockReturnValueOnce(new Promise(done => { resolve = done; }));
   vi.stubGlobal("isSecureContext", true);
-  onTestFinished(() => vi.unstubAllGlobals());
+  onTestFinished(() => { vi.unstubAllGlobals(); });
   const popup = { document: document.implementation.createHTMLDocument(), closed: false, close: vi.fn() };
   vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
   visit();
@@ -156,7 +156,7 @@ it("采集页展示最近任务与任务失败原因", async () => {
 it("氪金联盟认证完成后释放窗口并允许个人微博登录", async () => {
   vi.mocked(weiboWorkbenchApi.loginView).mockResolvedValueOnce({ loggedIn: true });
   vi.stubGlobal("isSecureContext", true);
-  onTestFinished(() => vi.unstubAllGlobals());
+  onTestFinished(() => { vi.unstubAllGlobals(); });
   const popup = { document: document.implementation.createHTMLDocument(), closed: false, close: vi.fn() };
   vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
   visit();
@@ -210,8 +210,8 @@ it("云端弹窗切换至本页时沿用同一官网会话", async () => {
   fireEvent.click(screen.getByRole("button", { name: "关闭登录窗口" }));
   const calls = vi.mocked(weiboWorkbenchApi.loginView).mock.calls;
   expect(calls.filter(c => c[1] === "open")).toHaveLength(1);
-  expect(calls.at(-1)?.[1]).toBe("close");
-  expect(calls.at(-1)?.[0]).toEqual(calls[0][0]);
+  expect(calls[calls.length - 1]?.[1]).toBe("close");
+  expect(calls[calls.length - 1]?.[0]).toEqual(calls[0][0]);
 });
 
 it("第三方状态按平台独立检查，不打开登录窗口或提交任务", async () => {

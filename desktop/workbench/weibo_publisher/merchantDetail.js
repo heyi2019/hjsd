@@ -1,4 +1,4 @@
-import { isGameScreen } from "./screenshotFilter.js";
+import { isGameScreen } from "./chrome/gameScreen.js";
 import { merchantTabs, waitForPage } from "./merchantLogin.js";
 import { listedAtHeader } from "./merchantList.js";
 

@@ -22,6 +22,8 @@ et-xmlfile==2.0.0
     # via openpyxl
 fastapi==0.116.2
     # via -r backend/requirements.txt
+greenlet==3.5.6
+    # via playwright
 h11==0.16.0
     # via uvicorn
 idna==3.20
@@ -33,6 +35,8 @@ markupsafe==3.0.4
 openpyxl==3.1.5
     # via -r backend/requirements.txt
 pillow==11.3.0
+    # via -r backend/requirements.txt
+playwright==1.64.1
     # via -r backend/requirements.txt
 psycopg==3.3.6
     # via -r backend/requirements.txt
@@ -49,6 +53,8 @@ pydantic-core==2.23.4
     # via pydantic
 pydantic-settings==2.4.0
     # via -r backend/requirements.txt
+pyee==14.0.0
+    # via playwright
 python-dotenv==1.2.4
     # via pydantic-settings
 python-multipart==0.0.12
@@ -71,7 +77,10 @@ typing-extensions==4.16.0
     #   psycopg
     #   pydantic
     #   pydantic-core
+    #   pyee
     #   sqlalchemy
     #   starlette
 uvicorn==0.30.6
+    # via -r backend/requirements.txt
+websockets==15.0.1
     # via -r backend/requirements.txt

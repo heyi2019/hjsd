@@ -115,10 +115,10 @@ class WeiboStateRevision(Base):
 
 
 class WeiboCommand(Base, AuditMixin):
-    """ERP 下发到本机执行器的动作。通用 command，避免为每种动作建表。
+    """ERP 铺货任务及结果。
 
     状态：QUEUED → RUNNING → SUCCEEDED / FAILED / CANCELLED。
-    lease 借鉴 artwork：执行器领取后持租约，过期可被重新领取，避免进程崩溃后任务卡死。
+    保留历史租约列。中断的任务不自动重发。
     """
     __tablename__ = "weibo_commands"
     __table_args__ = (

@@ -2,7 +2,7 @@ import { readMerchantSnapshot, MerchantLoginError } from "./merchantDetail.js";
 import { merchantTabs } from "./merchantLogin.js";
 import { scanMerchant } from "./merchantList.js";
 import { updateSnapshot } from "./merchantSnapshot.js";
-import { gameSystem } from "./productCatalog.js";
+import { gameSystem } from "./chrome/collectionFilters.js";
 
 const db = chrome.storage.local;
 

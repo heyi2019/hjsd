@@ -148,7 +148,7 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "notification.read": "查看消息",
   "notification.profit": "查看分润通知",
   "ai-finder.use": "使用 AI 找号",
-  "weibo.use": "使用微博铺货助手",
+  "weibo.use": "使用微博铺货",
   "account.self": "进入用户中心",
   "release.read": "查看版本更新",
   "order.link.customer": "补关联订单客户",

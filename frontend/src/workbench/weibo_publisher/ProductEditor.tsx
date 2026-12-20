@@ -62,10 +62,10 @@ export function ProductEditor({item, close, saved}: {
   return <BusinessActionModal open size="compact" title={"编辑商品 · " + item.goods} okText="保存商品"
     onOk={save} onCancel={close} confirmLoading={action.pending}>
     <ErrorBanner error={action.error} />
-    <fieldset disabled={action.pending} className="weibo-product-fields">
+    <fieldset disabled={action.pending} className="weibo-fields weibo-fields--pair">
       {keys.map(key => <label key={key}>{labels[key]}<Input value={form[key]} onChange={e => setForm({...form,[key]:e.target.value})} /></label>)}
     </fieldset>
-    <fieldset disabled={action.pending} className="weibo-product-fields">
+    <fieldset disabled={action.pending} className="weibo-fields weibo-fields--pair">
       <legend>定价预览</legend>
       <label>加价方式<select value={mode} onChange={e => {setMode(e.target.value); setRule(e.target.value === "分段加价" ? "0:10,1000:8" : "10");}}>
         {["比例加价","固定加价","分段加价"].map(text => <option key={text}>{text}</option>)}</select></label>

@@ -1,0 +1,12 @@
+type Row = Record<string, unknown>;
+type Rule = (cost: bigint) => bigint;
+export function priceRule(pricing: Row | string): Rule;
+export function quotedPrice(row: Row, calculate: Rule): string;
+export function salePrice(row: Row, pricing: Row | string): string;
+export function validatePricing<T extends Row | string>(pricing: T): T;
+export { validatePricing as checkMarkup };
+export function inventoryHeadline(text: string): string;
+export function publicFacts(row: Row): string;
+export function incrementCode(code: string): string;
+export function availableCode(next: string, jobs: {code: string}[], products: {code: string}[]): string;
+export function checkInternalText(text: string, record: Row): void;

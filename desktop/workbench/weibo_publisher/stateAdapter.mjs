@@ -41,6 +41,10 @@ export function toState(flat, revision) {
     assets.push({ storageKey: key, images: value });
   }
 
+  for (const { goods, payload } of captures) {
+    const images = Array.from({ length: payload.count || 0 }, (_, i) => flat[`shot:${goods}:${i}`]).filter(Boolean);
+    if (images.length) assets.push({ storageKey: "shots:" + goods, images });
+  }
   const settings = {
     interval: str(flat.interval || "60"), daily: str(flat.daily || "10"),
     topics: str(flat.topics || ""), nextCode: str(flat.next || "YYW001"),
@@ -66,7 +70,10 @@ export function fromState(state) {
   flat.collected = (state.captures || []).map(c => ({ ...(c.payload || {}),
     goods: c.goods, syncedAt: c.syncedAt,
   }));
-  for (const asset of state.assets || []) flat[asset.storageKey] = asset.images;
+  for (const { storageKey, images } of state.assets || []) {
+    if (storageKey.startsWith("shots:")) images.forEach((src, i) => { flat[`shot:${storageKey.slice(6)}:${i}`] = src; });
+    else flat[storageKey] = images;
+  }
 
   const s = state.settings || {};
   flat.interval = s.interval ?? "60";

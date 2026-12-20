@@ -4,10 +4,12 @@
 fastapi==0.116.2
 starlette==0.48.0
 anyio==4.14.0
-# 极限瘦身：不用 uvicorn[standard]，去掉 uvloop/httptools/websockets/watchfiles 加速包。
+# 极限瘦身：不用 uvicorn[standard]，去掉 uvloop/httptools/watchfiles 加速包。
 # 代价：高并发下事件循环从 uvloop 退为 asyncio 默认、HTTP 解析退为纯 Python；内部 ERP 并发低可接受。
 # 启动命令勿加 --loop uvloop / --http httptools（当前未用，保持默认即可）。
 uvicorn==0.30.6
+# 仅启用云端登录的 WebSocket 传输，保留现有 uvicorn 进程。
+websockets==15.0.1
 sqlalchemy==2.1.9
 redis==5.2.1
 alembic>=1.13.0
@@ -20,3 +22,6 @@ python-multipart==0.0.12
 openpyxl==3.1.5
 Pillow==11.3.0
 cryptography==43.0.1
+
+# 微博铺货浏览器自动化
+playwright==1.64.1

@@ -1,6 +1,6 @@
 import { latestCost } from "./merchantSnapshot.js";
 import { catalogRows } from "./productCatalog.js";
-import { listedTime, formatBeijing } from "./collectionFilters.js";
+import { listedTime, formatBeijing } from "./chrome/collectionFilters.js";
 import { jobLabel } from "./queue.js";
 import { showTab } from "./erpWorkspace.js";
 

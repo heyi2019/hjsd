@@ -48,6 +48,10 @@ fastapi==0.116.2
     # via
     #   -c backend/requirements.lock.txt
     #   -r backend/requirements.txt
+greenlet==3.5.6
+    # via
+    #   -c backend/requirements.lock.txt
+    #   playwright
 grimp==3.20
     # via import-linter
 h11==0.16.0
@@ -96,6 +100,10 @@ pillow==11.3.0
     #   -r backend/requirements.txt
 pip-tools==7.6.2
     # via -r backend/requirements-dev.txt
+playwright==1.64.1
+    # via
+    #   -c backend/requirements.lock.txt
+    #   -r backend/requirements.txt
 pluggy==1.7.0
     # via pytest
 psycopg==3.3.6
@@ -124,6 +132,10 @@ pydantic-settings==2.4.0
     # via
     #   -c backend/requirements.lock.txt
     #   -r backend/requirements.txt
+pyee==14.0.0
+    # via
+    #   -c backend/requirements.lock.txt
+    #   playwright
 pyflakes==4.1.0
     # via -r backend/requirements-dev.txt
 pygments==2.21.0
@@ -175,9 +187,14 @@ typing-extensions==4.16.0
     #   psycopg
     #   pydantic
     #   pydantic-core
+    #   pyee
     #   sqlalchemy
     #   starlette
 uvicorn==0.30.6
+    # via
+    #   -c backend/requirements.lock.txt
+    #   -r backend/requirements.txt
+websockets==15.0.1
     # via
     #   -c backend/requirements.lock.txt
     #   -r backend/requirements.txt

@@ -172,11 +172,11 @@ export function SharedProducts() {
         loading={pending && goods === marking.current}
         onClick={() => markRead(goods, priceAlert.id)}>标为已读</PermissionButton>}</> },
   ];
-  return <ListPanelCard title="商品管理" className="desktop-center weibo-products"
+  return <ListPanelCard title="商品管理" className="desktop-center weibo-products ui-list-card--actions"
     titleExtra={<span role="status" className="weibo-products__summary">
-      共 {rows.length} 件 · 价格变动 <strong>{changed}</strong> 件 · 折后提货价变动后显示最新价格
+      共 {rows.length} 件 · 价格变动 <strong>{changed}</strong> 件
     </span>}
-    help="有微博铺货权限的账号共享商品。价格变动仅在这里提醒，标为已读仅对当前账号生效。时间为北京时间，金额单位为元。"
+    help="有微博铺货权限的账号共享商品。折后提货价变动后显示最新价格。价格变动仅在这里提醒，标为已读仅对当前账号生效。时间为北京时间，金额单位为元。"
     notices={<ErrorBanner error={error || readError} onRetry={error ? refresh : undefined} />}
     filters={<>
       <SearchField className="ui-filter-search" aria-label="搜索商品" placeholder="编码、营地、同行或游戏"
@@ -186,14 +186,14 @@ export function SharedProducts() {
       <PermissionButton permission="weibo.use" aria-pressed={onlyChanges} type={onlyChanges ? "primary" : "default"}
         onClick={() => setOnlyChanges(active => !active)}>仅看变价</PermissionButton>
     </>}
-    sortAction={<PermissionButton permission="weibo.use" aria-label="刷新商品" icon={<ReloadOutlined aria-hidden />} loading={loading}
+    createAction={<PermissionButton permission="weibo.use" aria-label="刷新商品" icon={<ReloadOutlined aria-hidden />} loading={loading}
       disabled={pending} onClick={refresh}>刷新商品</PermissionButton>}>
     <DataTable columns={arrange(columns)} rows={visible} rowKey="goods" ariaLabel="共享商品" desktopDetail
       pageSize={view?.page_size ?? 10} resetKey={JSON.stringify([keyword, shelf, onlyChanges])}
       loading={loading} loadFailed={!!error} showHeaderWhileLoading
       emptyText={shelf || keyword || onlyChanges
         ? <FilteredListEmpty subject="商品" clearLabel="清空筛选" onClear={reset} />
-        : "暂无共享商品。连接铺货助手并同步商品后可在此查看。"} />
+        : "暂无共享商品。商品同步后可在此查看。"} />
     {editing && <ProductEditor key={editing.goods} item={editing} close={() => setEditing(undefined)} saved={updated => {
       setItems(previous => previous.map(row => row.goods === updated.goods ? updated : row));
       setEditing(undefined);

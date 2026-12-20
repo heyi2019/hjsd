@@ -1,0 +1,98 @@
+"""在 ERP 事件循环按北京时间唤醒采集计划，按配置审核，不入队、不发布。"""
+import asyncio
+import logging
+import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi import BackgroundTasks
+from sqlalchemy import select
+
+from app.core.database import get_session_factory
+from app.core.security import PERM_WEIBO_USE
+from app.domain.users import User
+from app.domain.weibo import WeiboSetting
+from app.settings.auth.session import current_for_account
+from app.workbench.weibo_publisher import commands
+
+_timers = {}
+_running = set()
+_log = logging.getLogger(__name__)
+
+
+def next_time(plan, now):
+    times = plan.get("times") if plan and plan.get("enabled") is True else None
+    candidates = []
+    for value in times if isinstance(times, list) else []:
+        if not isinstance(value, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+            continue
+        hour, minute = map(int, value.split(":"))
+        at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        candidates.append(at if at > now else at + timedelta(days=1))
+    return min(candidates, default=None)
+
+
+def _wake(uid, plan, slot):
+    task = asyncio.create_task(_collect(uid, plan, slot))
+    _running.add(task)
+    task.add_done_callback(_running.discard)
+
+
+async def update(uid, plan):
+    previous = _timers.pop(uid, None)
+    if previous:
+        previous.cancel()
+    now = datetime.now(ZoneInfo("Asia/Shanghai"))
+    at = next_time(plan, now)
+    if at:
+        _timers[uid] = asyncio.get_running_loop().call_later((at - now).total_seconds(), _wake, uid, plan, at.isoformat())
+
+
+def _submit(uid, plan, slot):
+    tasks = BackgroundTasks()
+    with get_session_factory()() as db:
+        settings = db.get(WeiboSetting, uid)
+        account = db.get(User, uid)
+        if not settings or settings.collection_plan != plan or not account or not account.is_active:
+            return None
+        user = current_for_account(account, db)
+        if not user.has(PERM_WEIBO_USE) or account.must_change_password:
+            return None
+        commands.submit(db, user, "collect", {
+            "fresh": True, "pages": plan.get("pages", 1), "filters": plan.get("filters", {}),
+        }, tasks, scheduled_slot=slot)
+    return tasks
+
+
+async def _collect(uid, plan, slot):
+    try:
+        tasks = await asyncio.to_thread(_submit, uid, plan, slot)
+        if tasks:
+            await update(uid, plan)
+            await tasks()
+    except Exception as exc:
+        _log.error("微博定时采集失败 uid=%s %s", uid, type(exc).__name__)
+        await update(uid, plan)
+
+
+def _plans():
+    with get_session_factory()() as db:
+        return db.execute(select(WeiboSetting.user_id, WeiboSetting.collection_plan)
+                          .where(WeiboSetting.collection_plan.is_not(None))).all()
+
+
+async def restore():
+    try:
+        for uid, plan in await asyncio.to_thread(_plans):
+            await update(uid, plan)
+    except Exception as exc:
+        _log.warning("微博采集计划未恢复 %s", type(exc).__name__)
+
+
+async def shutdown():
+    for timer in _timers.values():
+        timer.cancel()
+    _timers.clear()
+    for task in _running:
+        task.cancel()
+    await asyncio.gather(*_running, return_exceptions=True)

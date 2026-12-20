@@ -1,5 +1,5 @@
 import { validatePricing } from "./batchListing.js";
-import { collectionFilter } from "./collectionFilters.js";
+import { collectionFilter } from "./chrome/collectionFilters.js";
 import { dailyTimes, disableCollection, saveCollection } from "./collectionSchedule.js";
 import { confirmAction } from "./confirmation.js";
 

@@ -109,3 +109,96 @@ def test_weibo_state_rejects_invalid_payload_atomically(seeded_client, headers):
     assert client.put(URL, headers=headers, json=bad2).status_code == 422
     # 校验失败不写入任何数据。
     assert client.get(URL, headers=headers).json()["jobs"] == []
+
+
+def test_weibo_review_private_restore_conflict_and_source_change(seeded_client, seeded_db, headers, operator_headers, viewer_headers):
+    from app.domain.users import CustomRole
+    seeded_db.merge(CustomRole(code="OPERATOR", name="微博审核测试", permissions=["weibo.use"]))
+    seeded_db.flush()
+    client = seeded_client
+    url = URL + "/reviews"
+    snapshot = state(captures=[{"goods": "00123", "syncedAt": 1000, "payload": {"cost": "100"}}],
+                     assets=[{"storageKey": "shots:00123", "images": ["a", "b"]}])
+    original = client.put(URL, headers=headers, json=snapshot).json()
+    item = {"goods": "00123", "version": None, "price": "110.00", "code": "YYW001",
+            "text": "¥110.00 ｜ YYW001 王者荣耀", "selected": [1], "current": True, "decision": "已通过"}
+    batch = {"revision": original["revision"], "items": [item]}
+    assert client.get(url, headers=viewer_headers).status_code == 403
+    assert client.put(url, headers=viewer_headers, json=batch).status_code == 403
+    saved = client.put(url, headers=headers, json=batch)
+    assert saved.status_code == 200, saved.text
+    version = saved.json()["version"]
+    assert client.get(url, headers=operator_headers).json()["items"] == []
+    assert client.put(url, headers=operator_headers, json=batch).status_code == 409
+    assert client.put(url, headers=headers, json=batch).status_code == 409
+    assert client.get(url, headers=headers).json()["items"] == [{**item, "version": version}]
+    assert client.get(URL, headers=headers).json() == original
+    item.update(version=version, selected=[2])
+    assert client.put(url, headers=headers, json=batch).status_code == 422
+    item.update(selected=[0], decision="需修改")
+    assert client.put(url, headers=headers, json=batch).status_code == 200
+    original["settings"]["interval"] = "180"
+    original["captures"][0]["payload"]["_erpReview"] = {"decision": "已通过"}
+    updated = client.put(URL, headers=headers, json=original).json()
+    assert client.get(url, headers=headers).json()["items"][0]["decision"] == "需修改"
+    assert client.put(url, headers=headers, json=batch).status_code == 409
+    updated["assets"][0]["images"].reverse()
+    assert client.put(URL, headers=headers, json=updated).status_code == 200
+    assert client.get(url, headers=headers).json()["items"] == []
+
+
+def test_weibo_scheduled_review_requires_opt_in_and_preserves_manual_decisions(seeded_db):
+    from app.core.money import to_money
+    from app.core.security import DEV_USERS
+    from app.domain.weibo import WeiboAsset, WeiboCapture, WeiboJob, WeiboProduct, WeiboSetting, WeiboStateRevision
+    from app.domain.weibo import WeiboCommand
+    from app.workbench.weibo_publisher import commands, reviews, scheduled_review
+
+    user = DEV_USERS["admin"]
+    uid = user.id
+    revision = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    seeded_db.add(WeiboStateRevision(user_id=uid, revision=revision))
+    setting = WeiboSetting(user_id=uid, collection_plan={"enabled": True}, next_code="YYW001")
+    seeded_db.add(setting)
+    candidates = []
+    for i in range(4):
+        goods = str(700000 + i)
+        payload = {"cost": "100.00", "shelfStatus": "在售", "warehouse": True, "discounted": True, "count": 1}
+        if i == 0:
+            payload[reviews.KEY] = {"code": "YYW001", "decision": "需修改", "current": True}
+        seeded_db.add(WeiboCapture(user_id=uid, goods=goods, payload=payload))
+        seeded_db.add(WeiboAsset(user_id=uid, storage_key="shots:" + goods, images=["stored"]))
+        seeded_db.add(WeiboProduct(goods=goods, cost=to_money("120" if i == 1 else "100"),
+                                    capture={"shelfStatus": "在售"}))
+        candidates.append({"goods": goods, "count": 1, "price": "110.00",
+                           "facts": "营地编号 123456" if i == 2 else "王者荣耀 130英雄"})
+    seeded_db.flush()
+    report = {"revision": revision, "items": candidates,
+              "reasons": {"images": ["800001", "800002"], "price": ["800003"], "source": ["800004"]}}
+    _, disabled = scheduled_review._save(seeded_db, user, report)
+    assert disabled[-1] == {"label": "自动审核已关闭", "goods": [c["goods"] for c in candidates]}
+    setting.collection_plan = {"enabled": True, "autoApprove": True}
+    seeded_db.flush()
+    _, stale = scheduled_review._save(seeded_db, user, {**report, "revision": "old"})
+    assert stale[-1] == {"label": "采集数据已更新", "goods": [c["goods"] for c in candidates]}
+    summary, groups = scheduled_review._save(seeded_db, user, report)
+    assert "自动通过 1 件，待人工核对 6 件" in summary and "跳过 1 件" in summary
+    assert groups == [
+        {"label": "货源异常或非在售", "goods": ["800004"]},
+        {"label": "价格缺失或变动", "goods": ["800003", "700001"]},
+        {"label": "文案缺失或含内部信息", "goods": ["700002"]},
+        {"label": "配图不完整或不可用", "goods": ["800001", "800002"]},
+    ]
+    assert "123456" not in summary and "700002" not in summary
+    seeded_db.flush()
+    seeded_db.add(WeiboCommand(user_id=uid, action="collect", status="SUCCEEDED", payload={},
+                               result={"message": summary, "reviewGroups": groups, "images": ["private"]}))
+    seeded_db.flush()
+    assert commands.history(seeded_db, user, summary=True).items[0].result == {
+        "message": summary, "reviewGroups": groups}
+    repeated, _ = scheduled_review._save(seeded_db, user, report)
+    assert "自动通过 0 件" in repeated and "跳过 2 件" in repeated
+    saved = {item["code"]: item for item in reviews.load(seeded_db, user)["items"]}
+    assert saved["YYW001"]["decision"] == "需修改"
+    assert saved["YYW002"]["goods"] == "700003" and saved["YYW002"]["current"] is False
+    assert len(saved) == 2 and seeded_db.query(WeiboJob).filter_by(user_id=uid).count() == 0

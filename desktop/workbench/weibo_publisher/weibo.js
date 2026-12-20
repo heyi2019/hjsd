@@ -166,9 +166,9 @@ async function composer(action, target, copy, images, sync, deadline) {
     await wait(() => {
       const messages = feedback();
       const reason = rejection(messages);
-      if (reason) throw new Error("微博提示「"+reason.slice(0,100)+"」，请核对发帖记录，助手不会自动重发。");
+      if (reason) throw new Error("微博提示「"+reason.slice(0,100)+"」，请核对发帖记录，ERP 不会自动重发。");
       return !editor() && success(messages);
-    }, "未看到明确的发布成功提示。请核对超话发帖记录，助手不会自动重发。", 7);
+    }, "未看到明确的发布成功提示。请核对超话发帖记录，ERP 不会自动重发。", 7);
     return { sent: true };
   } catch (error) {
     return { error: error.message };

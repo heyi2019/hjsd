@@ -1,5 +1,5 @@
 // chrome API 兼容层：让原扩展模块在普通页面里运行，不必加载为浏览器扩展。
-// 所有能力经 window.__host(method, args) 代理到 Node 宿主（Playwright）。
+// 所有能力经 window.__host(method, args) 代理到 ERP 后端（Playwright）。
 // 注入时机必须在任何业务模块之前（addInitScript）。
 (() => {
   if (window.__yyxChromeShimInstalled) return;
@@ -58,7 +58,8 @@
         const func = injection.func;
         const fnSource = typeof func === "function" ? func.toString() : func;
         return host("scripting.executeScript", {
-          tabId, fnSource, args: injection.args || [], allFrames: !!injection.allFrames,
+          tabId, fnSource, args: injection.args || [], allFrames: !!injection.target?.allFrames, frameIds: injection.target?.frameIds,
+          documentIds: injection.target?.documentIds,
         });
       },
     },

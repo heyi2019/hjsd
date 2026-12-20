@@ -4,6 +4,7 @@
   gap: 12px;
 }
 
-.weibo-command-status__offline {
-  margin: 4px 0 0;
+.weibo-command-status__message {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

@@ -1,3 +1,4 @@
+import { inventoryHeadline } from "./listingDraft.js";
 import { matchLayout } from "./descriptionLibrary.js";
 import { askDeepSeek } from "./materials.js";
 
@@ -35,7 +36,7 @@ function item(value,key) {
 }
 
 function parseHeadline(text, counts, grouped) {
-  const rest = text.replace(/(\d+)\s*(荣耀典藏|典藏|珍品无双|无双|珍品传说|珍传|传说|英雄|皮肤)/g,(_,n,label)=>{
+  const rest = inventoryHeadline(text).replace(/(\d+)\s*(荣耀典藏|典藏|珍品无双|无双|珍品传说|珍传|传说|英雄|皮肤)/g,(_,n,label)=>{
     const key=category(label);
     if (counts.has(key) && counts.get(key)!==Number(n)) throw new Error(key+"数量有冲突，请核对公开资料。");
     counts.set(key,Number(n));

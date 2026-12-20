@@ -19,6 +19,9 @@ export default defineConfig(({ mode }) => {
   // dev（server）与 preview 共用同一套 /api 代理：E2E 用 preview 模式（见
   // playwright.config.ts），若只在 server 段配代理，preview 会连不上后端。
   const apiProxy = {
+    "/api/workbench/weibo/commands/login-stream": {
+      target: `http://127.0.0.1:${backendPort}`, ws: true, changeOrigin: false,
+    },
     "/api": {
       target: `http://127.0.0.1:${backendPort}`,
       changeOrigin: true,

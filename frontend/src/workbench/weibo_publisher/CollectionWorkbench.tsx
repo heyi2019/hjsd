@@ -1,24 +1,32 @@
-import { Alert, Input, Space, Typography } from "antd";
+import { Checkbox, Input, Typography } from "antd";
 import { useEffect, useState } from "react";
 import {
-  type WeiboState, type WeiboAction,
+  weiboWorkbenchApi, type WeiboCommand, type WeiboState, type WeiboAction,
 } from "@/shared/api/weiboWorkbench.api";
-import { Select, MoneyInput, HelpHint } from "@/shared/ui";
+import { HelpHint, Select, MoneyInput } from "@/shared/ui";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { collectionPlan, collectionDefaults, type CollectionForm } from "./CollectionSettings";
+import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { localChrome, recollectGroup } from "./chromeReader";
+import { ChromeCollection } from "./ChromeCollection";
+import { LoginPanel } from "./LoginPanel";
+import { CommandStatus, type ReviewFilter } from "./CommandStatus";
+import { WorkbenchOperations } from "./WorkbenchOperations";
 import "./CollectionWorkbench.css";
 
 const TOPIC_WANGZHE = "https://weibo.com/p/100808797f77be9d9061fef217bea864bf8586";
 
 type Props = {
+  commandKey: number;
+  reload: () => Promise<void>;
+  loading: boolean;
   state: WeiboState;
   onSave: (plan: ReturnType<typeof collectionPlan>, markup: string, topics: string) => Promise<void>;
   onSubmit: (action: WeiboAction, payload: Record<string, unknown>) => Promise<void>;
-  onOpenLogin?: () => void;
   acting: boolean;
-  workerOnline: boolean;
 };
 
 function formFromState(state: WeiboState): CollectionForm {
@@ -40,16 +48,72 @@ function formFromState(state: WeiboState): CollectionForm {
     fixed: "fixed" in plan.pricing ? String(plan.pricing.fixed) : "",
     tiers: plan.pricing.tiers?.map(t => `${t.min} ${t.rate}`).join("\n") || collectionDefaults.tiers,
     enabled: plan.enabled,
+    autoApprove: plan.autoApprove === true,
     times: (plan.times || []).join("、"),
   };
 }
 
-export function CollectionWorkbench({ state, onSave, onSubmit, onOpenLogin, acting, workerOnline }: Props) {
+export function CollectionWorkbench({ commandKey, state, onSave, onSubmit, acting, reload, loading }: Props) {
+  const [filter, setFilter] = useState<ReviewFilter | null>(null);
   const [form, setForm] = useState<CollectionForm>(() => formFromState(state));
   const [topics, setTopics] = useState(state.settings.topics || "");
   const save = useAsyncAction();
+  const check = useAsyncAction();
+  const [task, setTask] = useState<WeiboCommand>();
+  const [target, setTarget] = useState<ReviewFilter>();
+  const checking = check.pending || task?.status === "QUEUED" || task?.status === "RUNNING";
+  const automatic = state.settings.collectionPlan?.autoApprove === true && form.autoApprove === true;
+  const [chromeBusy, setChromeBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  const session = useRequestSession("group-review");
+  const missing = useAsyncAction();
+  const missingSession = useRequestSession(state.revision + JSON.stringify(filter));
+  const [inspecting, setInspecting] = useState("");
+  const checkMissing = (goods: string) => {
+    if (checking || missing.isPending()) return;
+    const token = missingSession.start();
+    setInspecting(goods);
+    void missing.run(async () => {
+      const result = await weiboWorkbenchApi.submit("recheck", { revision: state.revision, missingGoods: goods });
+      if (!missingSession.isCurrent(token)) return;
+      const groups = result.result?.reviewGroups;
+      const group = Array.isArray(groups) && groups.find(item => item.goods?.length === 1 && item.goods[0] === goods);
+      if (!group) throw new Error("未获取到缺图记录，请刷新后核对。");
+      setTask(result);
+      setFilter({ task: result.id, label: group.label, goods: [goods] });
+    });
+  };
+  const recheck = (preserveBatch: boolean, fresh = false) => {
+    if (!filter || checking || check.isPending() || (fresh && (!localChrome() || chromeBusy))) return;
+    const { token, signal } = session.startRead();
+    setTarget(filter);
+    setTask(undefined);
+    setProgress("");
+    void check.run(async () => {
+      try {
+        const updated = fresh ? await recollectGroup(state, filter, Number(form.pages), signal,
+          text => { if (session.isCurrent(token)) setProgress(text); }) : undefined;
+        if (!session.isCurrent(token) || (updated && !updated.refreshed.length)) return;
+        const created = await weiboWorkbenchApi.submit("recheck", {
+          task: filter.task, label: filter.label, revision: updated?.revision ?? state.revision,
+          autoApprove: automatic && !preserveBatch, ...(updated && { refreshed: updated.refreshed }),
+        });
+        if (session.isCurrent(token)) setTask(created);
+      } catch (error) {
+        if (session.isCurrent(token)) {
+          setProgress(fresh ? "重采或复检中断，已保存的商品可在采集结果中核对。" : "");
+          throw error;
+        }
+      } finally {
+        if (fresh && session.isCurrent(token)) await reload();
+      }
+    });
+  };
+  const sameGroup = filter && target?.task === filter.task && target.label === filter.label;
+  const feedback = sameGroup && [progress, check.error?.message || task?.error || task?.result?.message].filter(Boolean).join(" ");
 
-  useEffect(() => { setForm(formFromState(state)); setTopics(state.settings.topics || ""); }, [state]);
+  const settingsKey = JSON.stringify(state.settings);
+  useEffect(() => { setForm(formFromState(state)); setTopics(state.settings.topics || ""); }, [settingsKey]);
 
   const set = (name: keyof CollectionForm, value: string | boolean) => setForm(f => ({ ...f, [name]: value }));
 
@@ -64,23 +128,24 @@ export function CollectionWorkbench({ state, onSave, onSubmit, onOpenLogin, acti
     setTopics(list.join("\n"));
   }
 
-  function collect(kind: "only" | "batch" | "existing") {
+  function collect() {
     const plan = collectionPlan(form);
     void onSubmit("collect", {
-      pages: plan.pages, filters: plan.filters, markup: state.settings.markup,
-      topics, batch: kind === "batch", existing: kind === "existing",
+      pages: plan.pages, filters: plan.filters, markup: plan.pricing,
+      batch: false, existing: false,
     });
   }
 
   return <div className="ui-stack weibo-workbench">
-    <section className="weibo-workbench__section">
-      <div className="weibo-workbench__section-head">
-        <strong>采集条件与定价</strong>
-        <HelpHint label="采集条件与定价">按折后提货价筛选和定价；限定上架时间时跳过时间不明的商品。</HelpHint>
-      </div>
-      <div className="form-cols-2">
-        <label>最低提货价（元）<MoneyInput value={form.minCost} placeholder="不限" onChange={e => set("minCost", e.target.value)} /></label>
-        <label>最高提货价（元）<MoneyInput value={form.maxCost} placeholder="不限" onChange={e => set("maxCost", e.target.value)} /></label>
+    {localChrome() &&
+      <ChromeCollection onBusy={setChromeBusy} form={form} revision={state.revision} reload={reload} disabled={acting || loading || checking} />}
+    <ListPanelCard title="第三方登录" help="打开官网沿用本机浏览器登录，不会同步给 ERP。检查状态只核对云端登录。">
+      <LoginPanel />
+    </ListPanelCard>
+    <ListPanelCard title="采集条件与定价" help="按折后提货价筛选和定价。限定上架时间时跳过时间不明的商品。">
+      <div className="weibo-fields">
+        <label>最低提货价<MoneyInput value={form.minCost} placeholder="不限" onChange={e => set("minCost", e.target.value)} /></label>
+        <label>最高提货价<MoneyInput value={form.maxCost} placeholder="不限" onChange={e => set("maxCost", e.target.value)} /></label>
         <label>系统<Select value={form.system} onChange={v => set("system", v)} options={[
           { value: "", label: "全部系统" }, { value: "iq", label: "苹果 QQ · iq" }, { value: "aq", label: "安卓 QQ · aq" },
           { value: "iv", label: "苹果微信 · iv" }, { value: "av", label: "安卓微信 · av" },
@@ -98,47 +163,39 @@ export function CollectionWorkbench({ state, onSave, onSubmit, onOpenLogin, acti
           { value: "percent", label: "按比例加价" }, { value: "fixed", label: "固定加价" }, { value: "tiers", label: "分段加价" },
         ]} /></label>
         {form.mode === "tiers"
-          ? <label className="weibo-workbench__wide">每行填写起点（元）和加价比例（%）<Input.TextArea rows={3} value={form.tiers} onChange={e => set("tiers", e.target.value)} /></label>
+          ? <label className="weibo-workbench__wide">分段加价<Input.TextArea placeholder="每行填写起点（元）和加价比例（%）" rows={3} value={form.tiers} onChange={e => set("tiers", e.target.value)} /></label>
           : form.mode === "fixed"
-            ? <label>固定加价（元）<MoneyInput value={form.fixed} placeholder="填写金额" onChange={e => set("fixed", e.target.value)} /></label>
+            ? <label>固定加价<MoneyInput value={form.fixed} placeholder="填写金额" onChange={e => set("fixed", e.target.value)} /></label>
             : <label>加价比例（%）<Input value={form.markup} onChange={e => set("markup", e.target.value)} /></label>}
-        <label className="weibo-workbench__check"><input type="checkbox" checked={form.enabled} onChange={e => set("enabled", e.target.checked)} /> 每日自动采集</label>
-        {form.enabled && <label>每日采集时间（本机）<Input value={form.times} placeholder="09:00、15:00、21:00" onChange={e => set("times", e.target.value)} /></label>}
+        <div className="weibo-workbench__check"><Checkbox checked={form.enabled} onChange={e => set("enabled", e.target.checked)}>每日自动采集</Checkbox></div>
+        <div className="weibo-workbench__check">
+          <Checkbox checked={!!form.autoApprove} onChange={e => set("autoApprove", e.target.checked)}>自动通过审核</Checkbox>
+          <HelpHint label="自动通过审核规则">定时采集完成后自动核对在售状态、价格、文案和配图，保存通过的审核结果。打开批量预览时也会检查未修改的待审核商品。入队仍需单独确认。</HelpHint>
+        </div>
+        {form.enabled && <label>采集时间（北京）<Input value={form.times} placeholder="09:00、15:00、21:00" onChange={e => set("times", e.target.value)} /></label>}
       </div>
-      {form.enabled && <Typography.Paragraph type="secondary">请保持电脑唤醒，浏览器只开一个已登录的号库后台。每天从筛选首页采集，只写入商品列表，不入队、不发布。</Typography.Paragraph>}
-      <div className="weibo-workbench__actions">
-        <PermissionButton permission="weibo.use" loading={save.pending} onClick={() => void saveSettings()}>保存采集设置</PermissionButton>
-        <ErrorBanner error={save.error} />
-        {state.settings.collectionReport && <Typography.Text type="secondary">{state.settings.collectionReport}</Typography.Text>}
-      </div>
-    </section>
-
-    <section className="weibo-workbench__section">
-      <div className="weibo-workbench__section-head">
-        <strong>目标超话</strong>
+      {form.enabled && <Typography.Paragraph type="secondary">请保持 ERP 服务运行并登录氪金联盟。每天从筛选首页采集，{form.autoApprove ? "自动保存符合条件的审核结果" : "只写入商品列表"}，不入队、不发布。</Typography.Paragraph>}
+      <div className="weibo-workbench__topics">
+        <label htmlFor="weibo-target-topics">目标超话</label>
+        <Input.TextArea id="weibo-target-topics" aria-label="目标超话" rows={2} value={topics}
+          placeholder="粘贴 https://weibo.com/p/100808… 链接，每行一个"
+          onChange={e => setTopics(e.target.value)} />
         <PermissionButton permission="weibo.use" type="link" onClick={addTopic}>添加王者荣耀交易</PermissionButton>
       </div>
-      <Input.TextArea aria-label="目标超话" rows={2} value={topics}
-        placeholder="粘贴 https://weibo.com/p/100808… 链接，每行一个"
-        onChange={e => setTopics(e.target.value)} />
-    </section>
-
-    <section className="weibo-workbench__actions">
-      <PermissionButton permission="weibo.use" disabled={acting || !workerOnline} onClick={() => collect("only")}>只采集</PermissionButton>
-      <PermissionButton permission="weibo.use" type="primary" disabled={acting || !workerOnline} onClick={() => collect("batch")}>采集并入队</PermissionButton>
-      <PermissionButton permission="weibo.use" disabled={acting || !workerOnline} onClick={() => collect("existing")}>已采集入队</PermissionButton>
-      {!workerOnline && <Alert type="warning" showIcon message="执行器离线，请先确认 ERP 后端正在运行。" />}
-    </section>
-    <Typography.Paragraph type="secondary">批量入队按本机学习库生成文案，每件拼成一张图。只进超话队列，不上传、不发布。已入队商品跳过。</Typography.Paragraph>
-
-    <section className="weibo-workbench__section">
-      <div className="weibo-workbench__section-head">
-        <strong>第三方登录</strong>
-        <HelpHint label="第三方登录">登录在 ERP 内完成，由本机执行器代填，无需跳出浏览器。</HelpHint>
+      <ErrorBanner error={save.error} />
+      {state.settings.collectionReport && <Typography.Text type="secondary">{state.settings.collectionReport}</Typography.Text>}
+      <div className="weibo-workbench__actions">
+        <PermissionButton permission="weibo.use" loading={save.pending} onClick={() => void saveSettings()}>保存采集设置</PermissionButton>
+        <div className="weibo-workbench__buttons">
+          <Typography.Text type="secondary">批量入队请先在采集结果中预览并保存审核。</Typography.Text>
+          <PermissionButton permission="weibo.use" type="primary" disabled={acting} onClick={collect}>只采集</PermissionButton>
+        </div>
       </div>
-      <Space wrap>
-        <PermissionButton permission="weibo.use" type="primary" onClick={onOpenLogin}>登录（氪金联盟 / 微博）</PermissionButton>
-      </Space>
-    </section>
+    </ListPanelCard>
+    {!filter && <ErrorBanner error={missing.error} />}
+    <WorkbenchOperations checkMissing={checkMissing} inspecting={missing.pending ? inspecting : ""} chromeBusy={chromeBusy || loading} recheck={recheck} checking={checking} automatic={automatic}
+      feedback={typeof feedback === "string" ? feedback : ""} checkFailed={!!(check.error || task?.error)}
+      filter={filter} clearFilter={() => setFilter(null)} key={state.revision} state={state} form={form} defaultTopics={topics} onSubmit={onSubmit} acting={acting} />
+    <CommandStatus recheckId={task?.id} onRecheck={setTask} onComplete={reload} refreshKey={commandKey} onFilter={setFilter} />
   </div>;
 }

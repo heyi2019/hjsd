@@ -162,7 +162,7 @@ export async function resolve(id, choice, postUrl) {
     delete job.confirmation;
     delete job.postUrl;
     delete job.verification;
-    const message = "已撤回人工标记，未取得微博成功回执。请核对超话发帖记录，助手不会自动重发。";
+    const message = "已撤回人工标记，未取得微博成功回执。请核对超话发帖记录，ERP 不会自动重发。";
     await update(jobs,job,"unknown",message);
     return job.code+" · "+message;
   }
@@ -206,7 +206,7 @@ function checkTopic(job,current,previousUid) {
   }
 }
 
-export async function execute(preview, stopped, refresh, policy, notice, scheduled) {
+export async function execute(preview, stopped, refresh, policy, notice, scheduled, confirmed = false) {
   const { jobs } = await load();
   const todo = scheduled ? await scheduled.select(jobs) : jobs.filter(pending);
   if (!todo.length) throw new Error("没有待处理任务。");
@@ -215,7 +215,7 @@ export async function execute(preview, stopped, refresh, policy, notice, schedul
   const list = todo.slice(0,preview ? 1 : policy.daily-used);
   const sharedGoods = await checkAvailability(list,new Set(scheduled?.sharedGoods));
   const summary = batchSummary(list);
-  if (!preview && !scheduled) {
+  if (!preview && !scheduled && !confirmed) {
     const question = "请确认已核对微博登录账号、全部图文和目标超话。将公开发布 " + list.length + " 条，间隔至少 " + policy.interval + " 秒，今日剩余 " + (policy.daily-used) + " 条。\n" + summary;
     if (!(await confirmAction(question,"确认发布"))) return "已取消，没有发布。";
   }
@@ -225,7 +225,7 @@ export async function execute(preview, stopped, refresh, policy, notice, schedul
     if (!preview) {
       const reason = await waitForSlot(jobs,policy,day,stopped,notice);
       if (reason) return reason;
-      notice("正在预填 "+job.code+"，请保持助手打开。");
+      notice("正在预填 "+job.code+"，请等待预填完成。");
     }
     let target;
     let attempted = false;
@@ -243,7 +243,7 @@ export async function execute(preview, stopped, refresh, policy, notice, schedul
       const prepared = await prepare(job.url, job.copy, await pictures(job), job.sync === true,
         {beforeFill,background:!!scheduled});
       if (preview) {
-        await update(jobs, job, "preview", "只完成预填，插件未点击发送。确认未发并关闭草稿后再恢复任务。");
+        await update(jobs, job, "preview", "只完成预填，ERP 未点击发送。确认未发并关闭草稿后再恢复任务。");
         return "已预填，未点击发布。请到微博页面核对。";
       }
       if (stopped() || day!==new Date().toDateString()) {

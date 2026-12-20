@@ -1,9 +1,6 @@
 """按商品串行合并两个来源，提醒版本和个人已读状态分别保存。"""
 from __future__ import annotations
 
-from datetime import timedelta
-from hashlib import sha256
-from secrets import compare_digest, token_urlsafe
 from time import time_ns
 from uuid import uuid4
 
@@ -16,11 +13,11 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.weibo import (
-    WeiboAsset, WeiboCapture, WeiboCommand, WeiboJob, WeiboProduct, WeiboProductArchive,
+    WeiboAsset, WeiboCapture, WeiboJob, WeiboProduct, WeiboProductArchive,
     WeiboProductRead, WeiboSetting, WeiboStateRevision,
 )
 from app.shared.audit import record_audit
-from app.workbench.weibo_publisher import schemas
+from app.workbench.weibo_publisher import reviews, schemas
 
 _CAPTURE_PRICES = {"original": "原价", "cost": "折后提货价", "display": "展示价"}
 _PRODUCT_PRICES = {"floor_price": "floorPrice", "private_price": "privatePrice", "price": "price"}
@@ -249,7 +246,7 @@ def _archive_out(row: WeiboProductArchive) -> dict:
 
 
 def _capture_out(row: WeiboCapture) -> dict:
-    return {"goods": row.goods, "syncedAt": row.synced_at, "payload": row.payload}
+    return {"goods": row.goods, "syncedAt": row.synced_at, "payload": reviews.public_payload(row.payload)}
 
 
 def _settings_out(row: WeiboSetting | None) -> dict:
@@ -275,10 +272,13 @@ def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schema
     # 乐观锁：首次 revision 为 None 时允许初始化；已有版本必须精确匹配。
     version = db.get(WeiboStateRevision, user.id, with_for_update=True)
     current_rev = version.revision if version else None
-    if state.revision != current_rev:
+    if state.revision != current_rev and not (current_rev is None and state.revision == "00000000-0000-0000-0000-000000000000"):
         raise Conflict("工作台状态已在其他窗口更新，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
 
-    before = {key: len(value) for key, value in _state_rows(db, user.id).items()}
+    existing = _state_rows(db, user.id)
+    retained = reviews.retained(db, user.id, state, existing)
+    before = {key: len(value) for key, value in existing.items()}
+    del existing
     before["settings"] = _settings_out(db.get(WeiboSetting, user.id))
 
     uid = user.id
@@ -298,8 +298,11 @@ def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schema
                                    revision=item.revision, count=item.count,
                                    payload=item.payload, created_by=user.username, updated_by=user.username))
     for item in state.captures:
+        payload = reviews.public_payload(item.payload)
+        if item.goods in retained:
+            payload[reviews.KEY] = retained[item.goods]
         db.add(WeiboCapture(goods=item.goods, user_id=uid, synced_at=item.synced_at,
-                            payload=item.payload, created_by=user.username, updated_by=user.username))
+                            payload=payload, created_by=user.username, updated_by=user.username))
     for item in state.assets:
         db.add(WeiboAsset(storage_key=item.storage_key, user_id=uid, images=item.images,
                           created_by=user.username, updated_by=user.username))
@@ -331,131 +334,85 @@ def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schema
     return load_state(db, user)
 
 
-# ── 本机执行器命令 ────────────────────────────────────────────────────────
-
-_COMMAND_LEASE = timedelta(minutes=5)
-
-
-# 登录类命令含一次性凭证（验证码）。验证码不落库：create 时剥离到进程内存，
-# claim 时注入下发执行器，finish/cancel 时清除。库里只留脱敏占位（never 明文）。
-_LOGIN_ACTIONS = frozenset({"sendSms", "loginMerchant"})
-_SENSITIVE_FIELDS = frozenset({"otp", "phone"})
-_Secrets: dict[int, dict] = {}  # command_id -> 明文敏感字段；本机单进程即时执行
-
-
-def _command_out(row: WeiboCommand, secrets: dict | None = None) -> dict:
-    payload = dict(row.payload or {})
-    if secrets:
-        payload.update(secrets)
-    return {
-        "id": row.id, "action": row.action, "status": row.status,
-        "payload": payload, "progress": row.progress, "result": row.result,
-        "error": row.error, "attempt": row.attempt,
-    }
-
-
-def create_command(db: Session, user: CurrentUser, action: str, payload: dict) -> dict:
-    # 同一动作 + 同一 payload 的排队任务不重复入队（执行器忙时前端可能重复点）。
-    # 登录命令跳过去重：每次短信验证码不同，且明文不入 fingerprint。
-    import json
-    if action not in _LOGIN_ACTIONS:
-        fingerprint = sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        existing = db.scalar(select(WeiboCommand).where(
-            WeiboCommand.user_id == user.id, WeiboCommand.action == action,
-            WeiboCommand.status == "QUEUED",
-        ).with_for_update())
-        if existing is not None and sha256(json.dumps(existing.payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == fingerprint:
-            return _command_out(existing)
-    stored = {k: ("***" if k in _SENSITIVE_FIELDS and v else v) for k, v in payload.items()} \
-        if action in _LOGIN_ACTIONS else dict(payload)
-    row = WeiboCommand(user_id=user.id, action=action, status="QUEUED", payload=stored,
-                       created_by=user.username, updated_by=user.username)
-    db.add(row)
-    db.flush()
-    if action in _LOGIN_ACTIONS:
-        _Secrets[row.id] = {k: payload[k] for k in _SENSITIVE_FIELDS if payload.get(k)}
-    record_audit(db, actor=user.username, action="WEIBO_COMMAND_CREATE", entity_type="weibo_command",
-                 entity_id=row.id, after={"action": action})
-    return _command_out(row)
-
-
-def list_commands(db: Session, user: CurrentUser, limit: int = 100) -> list[dict]:
-    rows = db.scalars(select(WeiboCommand).where(WeiboCommand.user_id == user.id)
-                      .order_by(WeiboCommand.id.desc()).limit(limit)).all()
-    return [_command_out(row) for row in rows]
-
-
-def _digest(value: str) -> str:
-    return sha256(value.encode()).hexdigest()
-
-
-def claim_command(db: Session, user: CurrentUser) -> tuple[dict | None, str | None]:
-    now = now_second()
-    # 收回过期租约：执行器崩溃后任务可重新领取。
-    expired = db.scalars(select(WeiboCommand).where(
-        WeiboCommand.user_id == user.id, WeiboCommand.status == "RUNNING",
-        WeiboCommand.lease_until < now,
-    ).with_for_update(skip_locked=True)).all()
-    for row in expired:
-        row.status = "QUEUED"
-        row.lease_hash = None
-        row.lease_until = None
-    row = db.scalar(select(WeiboCommand).where(
-        WeiboCommand.user_id == user.id, WeiboCommand.status == "QUEUED",
-    ).order_by(WeiboCommand.id).with_for_update(skip_locked=True).limit(1))
-    if row is None:
-        return None, None
-    token = token_urlsafe(32)
-    row.status = "RUNNING"
-    row.attempt += 1
-    row.lease_hash = _digest(token)
-    row.lease_until = now + _COMMAND_LEASE
-    row.error = ""
-    record_audit(db, actor=user.username, action="WEIBO_COMMAND_CLAIM", entity_type="weibo_command",
-                 entity_id=row.id, after={"attempt": row.attempt})
-    return _command_out(row, _Secrets.get(row.id)), token
-
-
-def _leased(db: Session, user: CurrentUser, command_id: int, lease: str) -> WeiboCommand:
-    row = db.get(WeiboCommand, command_id, with_for_update=True)
-    if (row is None or row.user_id != user.id or row.status != "RUNNING"
-            or not row.lease_hash or not compare_digest(row.lease_hash, _digest(lease))
-            or not row.lease_until or row.lease_until < now_second()):
-        raise Conflict("命令租约已失效，请重新领取", code=ErrorCode.VERSION_CONFLICT)
-    return row
-
-
-def report_progress(db: Session, user: CurrentUser, command_id: int, lease: str, progress: dict) -> dict:
-    row = _leased(db, user, command_id, lease)
-    row.progress = progress
-    row.lease_until = now_second() + _COMMAND_LEASE
-    return _command_out(row)
-
-
-def finish_command(db: Session, user: CurrentUser, command_id: int, lease: str,
-                   result: dict | None, error: str) -> dict:
-    row = _leased(db, user, command_id, lease)
-    row.status = "FAILED" if error else "SUCCEEDED"
-    row.result = result
-    row.error = error
-    row.lease_hash = None
-    row.lease_until = None
-    _Secrets.pop(command_id, None)
-    record_audit(db, actor=user.username, action="WEIBO_COMMAND_FINISH", entity_type="weibo_command",
-                 entity_id=row.id, after={"status": row.status, "error": error[:200]})
-    return _command_out(row)
-
-
-def cancel_command(db: Session, user: CurrentUser, command_id: int) -> dict:
-    row = db.get(WeiboCommand, command_id, with_for_update=True)
-    if row is None or row.user_id != user.id:
-        raise NotFound("命令不存在")
-    if row.status not in ("QUEUED", "RUNNING"):
-        raise Conflict("命令已结束，无法取消", code=ErrorCode.ORDER_STATUS_CONFLICT)
-    row.status = "CANCELLED"
-    row.lease_hash = None
-    row.lease_until = None
-    _Secrets.pop(command_id, None)
-    record_audit(db, actor=user.username, action="WEIBO_COMMAND_CANCEL", entity_type="weibo_command",
-                 entity_id=row.id)
-    return _command_out(row)
+def import_chrome_page(db: Session, user: CurrentUser, page: schemas.ChromePage) -> dict:
+    """共享价格与个人截图在同一事务写入，不改计划或队列。"""
+    uid = user.id
+    db.execute(insert(WeiboStateRevision).values(user_id=uid, revision="00000000-0000-0000-0000-000000000000")
+               .on_conflict_do_nothing(index_elements=[WeiboStateRevision.user_id]))
+    version = db.get(WeiboStateRevision, uid, with_for_update=True, populate_existing=True)
+    if version.revision != page.revision:
+        raise Conflict("采集期间工作台已更新，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
+    goods = sorted(item.goods for item in page.items)
+    if page.retry:
+        allowed = reviews.group_goods(db, uid, page.retry)
+        protected = any(db.scalar(select(model.goods).where(
+            model.user_id == uid, model.goods.in_(goods)).limit(1)) for model in (WeiboJob, WeiboProductArchive))
+        if protected or not allowed.issuperset(goods):
+            raise Conflict("商品已入队、归档或不在异常分组中", code=ErrorCode.VERSION_CONFLICT)
+    db.execute(insert(WeiboProduct).values([
+        {"goods": key, "created_by": user.username, "updated_by": user.username} for key in goods
+    ]).on_conflict_do_nothing(index_elements=[WeiboProduct.goods]))
+    shared = {row.goods: row for row in db.scalars(select(WeiboProduct).where(WeiboProduct.goods.in_(goods))
+              .order_by(WeiboProduct.goods).with_for_update().execution_options(populate_existing=True))}
+    personal = {row.goods: row for row in db.scalars(select(WeiboCapture).where(
+        WeiboCapture.user_id == uid, WeiboCapture.goods.in_(goods)).with_for_update())}
+    assets = {asset.storage_key: asset for asset in db.scalars(select(WeiboAsset).where(
+        WeiboAsset.user_id == uid, WeiboAsset.storage_key.in_(["shots:" + key for key in goods])).with_for_update())}
+    now = time_ns() // 1_000_000
+    for item in page.items:
+        row = shared[item.goods]
+        old = personal.get(item.goods)
+        if page.retry and (old is None or reviews.KEY in old.payload):
+            raise Conflict("商品已移除或已有审核，未替换原资料", code=ErrorCode.VERSION_CONFLICT)
+        source = row.capture or {}
+        if page.retry and any(camp and camp != item.camp for camp in (source.get("camp"), old.payload.get("camp"))):
+            raise Conflict("无法确认商品营地 ID，保留原资料", code=ErrorCode.VERSION_CONFLICT)
+        if max(source.get("syncedAt", 0), old.synced_at if old else 0) >= now:
+            raise Conflict("商品已有更新，请稍后重新采集", code=ErrorCode.VERSION_CONFLICT)
+        if item.camp and any(camp and camp != item.camp for camp in
+                             (source.get("camp"), (old.payload if old else {}).get("camp"))):
+            raise Conflict("商品营地 ID 已变化，请核对来源", code=ErrorCode.VERSION_CONFLICT)
+        values = {**source, "game": item.game or source.get("game") or "王者荣耀", "shelfStatus": "在售", "cost": item.cost,
+                  "syncedAt": now, "capturedAt": source.get("capturedAt") or now}
+        values.pop("syncIssue", None)
+        for key in ("original", "display"):
+            if getattr(row, key) is not None:
+                values[key] = str(getattr(row, key))
+        metadata = item.model_dump(by_alias=True, exclude_none=True,
+                                   include={"game", "listed_at", "camp", "original", "display"})
+        values.update(metadata)
+        if item.images:
+            values["capturedAt"] = now
+        capture = schemas.Capture.model_validate(values)
+        _merge(db, row, schemas.ProductItem(goods=item.goods, capture=capture), user)
+        if old is None:
+            old = WeiboCapture(user_id=uid, goods=item.goods, created_by=user.username)
+            db.add(old)
+        previous_payload = old.payload or {}
+        old.synced_at = now
+        old.updated_by = user.username
+        old.payload = {**(old.payload or {}), "game": "王者荣耀", "shelfStatus": "在售",
+                       "warehouse": True, "discounted": True, "cost": item.cost,
+                       "capturedAt": (old.payload or {}).get("capturedAt") or now}
+        old.payload.update(metadata)
+        old.payload.pop("syncIssue", None)
+        changed_images = False
+        if item.images:
+            key = "shots:" + item.goods
+            asset = assets.get(key)
+            changed_images = asset is None or asset.images != item.images
+            if asset is None:
+                asset = WeiboAsset(user_id=uid, storage_key=key, created_by=user.username)
+                db.add(asset)
+            asset.images = item.images
+            asset.updated_by = user.username
+            old.payload.update({"title": item.title, "facts": f"{item.game} {item.title}",
+                                "count": len(item.images), "total": len(item.images) + item.filtered,
+                                "filtered": item.filtered, "capturedAt": now, "error": ""})
+        if changed_images or reviews.source(previous_payload) != reviews.source(old.payload):
+            old.payload.pop(reviews.KEY, None)
+    version.revision = str(uuid4())
+    record_audit(db, actor=user.username, action="WEIBO_CHROME_CAPTURE", entity_type="weibo_workbench_state",
+                 entity_id=str(uid), after={"count": len(goods), "revision": version.revision,
+                        "images": sum(len(item.images) for item in page.items)})
+    return {"count": len(goods), "revision": version.revision}

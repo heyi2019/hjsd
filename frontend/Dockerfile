@@ -15,6 +15,7 @@ COPY patches/ ./patches/
 RUN npm ci --registry=https://registry.npmmirror.com
 
 COPY frontend/ ./frontend/
+COPY desktop/workbench/weibo_publisher/listingDraft.js desktop/workbench/weibo_publisher/collage.js ./desktop/workbench/weibo_publisher/
 COPY VERSION ./VERSION
 COPY docs/版本管理.md ./docs/版本管理.md
 
@@ -25,7 +26,7 @@ COPY backend/app /app/backend/app
 WORKDIR /app/frontend
 # 生产使用同源相对路径，由 nginx 反代 /api 到后端，浏览器零跨域
 ENV VITE_API_BASE=/api
-RUN npm run build
+RUN npm run build && mv dist/downloads /tmp/frontend-downloads
 # 仅预压缩带版本的静态资源，保留原文件供不接受 gzip 的客户端使用。
 RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' \) -size +1024c -exec gzip -9k {} +
 
@@ -43,6 +44,8 @@ RUN sed -i 's|https://dl-cdn.alpinelinux.org/alpine|https://mirrors.aliyun.com/a
     && rm -rf /var/cache/apk/*
 
 # 构建阶段 WORKDIR 是 /app/frontend（根层安装、包内构建），产物在 frontend/dist。
+# 下载包单独成层，页面更新不重新传输桌面安装包。
+COPY frontend/public/downloads/ /usr/share/nginx/html/downloads/
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 COPY frontend/nginx.global.conf /etc/nginx/nginx.conf
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf

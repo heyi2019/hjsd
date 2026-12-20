@@ -1,6 +1,6 @@
 import { merchantSync } from "./merchantSync.js";
 import { shelfStatus, unavailable } from "./merchantSnapshot.js";
-import { collectionFilter } from "./collectionFilters.js";
+import { collectionFilter } from "./chrome/collectionFilters.js";
 import { batchWriter } from "./batchListing.js";
 import { confirmAction } from "./confirmation.js";
 import { gameScreens } from "./screenshotFilter.js";

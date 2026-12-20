@@ -1,6 +1,6 @@
 // 适配器往返验证：扩展扁平快照 → state API → 扁平快照，核心数据零损。
 import assert from "node:assert/strict";
-import { toState, fromState, mergeIntoLocal } from "./adapter.mjs";
+import { toState, fromState, mergeIntoLocal } from "../../../desktop/workbench/weibo_publisher/stateAdapter.mjs";
 
 const REV = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const flat = {

@@ -15,18 +15,19 @@ from contextlib import asynccontextmanager
 
 from app.api import create_app
 from app.workbench.artwork.cloud import start_worker
-from app.workbench.weibo_publisher.worker import start_worker as start_weibo_worker, stop_worker as stop_weibo_worker
+from app.workbench.weibo_publisher import schedule, sessions
 
 
 @asynccontextmanager
 async def _lifespan(application):
     stop = start_worker()
-    start_weibo_worker()
+    await schedule.restore()
     try:
         yield
     finally:
         stop.set()
-        stop_weibo_worker()
+        await schedule.shutdown()
+        await sessions.shutdown()
 
 
 app = create_app(lifespan=_lifespan)

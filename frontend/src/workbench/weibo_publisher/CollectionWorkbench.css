@@ -1,55 +1,36 @@
-.weibo-workbench__section {
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.weibo-workbench__section-head {
+.weibo-workbench__topics,
+.weibo-workbench__actions,
+.weibo-workbench__buttons {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: var(--space-3);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-border);
 }
 
-.weibo-workbench__section-head > strong {
-  font-size: var(--fs-callout);
-  font-weight: 500;
+.weibo-workbench__topics {
+  margin-block: var(--space-3);
+  font-size: var(--fs-14);
 }
 
-.weibo-workbench__section-head > .ant-btn-link {
-  margin-inline-start: auto;
+.weibo-workbench__topics label {
+  width: 8em;
+  text-align: end;
 }
 
-.weibo-workbench .form-cols-2 > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.weibo-workbench__topics textarea {
+  flex: 1 1 220px;
   min-width: 0;
 }
 
-.weibo-workbench .form-cols-2 > label > .ant-select,
-.weibo-workbench .form-cols-2 > label > .ant-input,
-.weibo-workbench .form-cols-2 > label > .ant-input-number {
-  width: 100%;
-}
-
-.weibo-workbench__wide {
-  grid-column: 1 / -1;
+.weibo-workbench__actions {
+  justify-content: space-between;
+  padding-block: var(--space-3) var(--space-2);
+  border-top: 1px solid var(--color-border);
 }
 
 .weibo-workbench__check {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
   min-height: 36px;
-}
-
-.weibo-workbench__actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+  padding-inline-start: calc(8em + var(--space-2));
 }

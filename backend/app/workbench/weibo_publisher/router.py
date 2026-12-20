@@ -1,17 +1,21 @@
 """工作台微博商品共享接口。"""
 from __future__ import annotations
 
+import subprocess
+import sys
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import PermissionDenied, Validation
+from app.core.settings import get_settings
 from app.core.security import CurrentUser, PERM_WEIBO_USE
 from app.settings.auth.session import require_permissions
-from app.workbench.weibo_publisher import schemas, service
+from app.workbench.weibo_publisher import commands, login_stream, reviews, schedule, schemas, service
 
-router = APIRouter(prefix="/workbench/weibo/products", tags=["微博铺货助手"])
+router = APIRouter(prefix="/workbench/weibo/products", tags=["微博铺货"])
 DB = Annotated[Session, Depends(get_db)]
 
 
@@ -50,55 +54,74 @@ def get_state(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -
     return service.load_state(db, user)
 
 
+@state_router.get("/reviews")
+def load_reviews(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    return reviews.load(db, user)
+
+
+@state_router.put("/reviews")
+def save_reviews(payload: schemas.ReviewBatch, db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    return reviews.save(db, user, payload)
+
+
 @state_router.put("", response_model_exclude_none=True)
-def put_state(payload: schemas.StateIn, db: DB,
+def put_state(payload: schemas.StateIn, db: DB, tasks: BackgroundTasks,
               user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.StateOut:
-    return service.save_state(db, user, payload)
+    saved = service.save_state(db, user, payload)
+    db.commit()
+    tasks.add_task(schedule.update, user.id, payload.settings.collection_plan)
+    return saved
 
 
-# ── 本机执行器命令 ────────────────────────────────────────────────────────
+# ── ERP 铺货任务 ────────────────────────────────────────────────────────
 command_router = APIRouter(prefix="/workbench/weibo/commands", tags=["微博铺货执行命令"])
-
-
-@command_router.get("/worker", response_model_exclude_none=True)
-def worker_state(user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
-    from app.workbench.weibo_publisher.worker import worker_status
-    return worker_status()
-
-
-@command_router.post("/claim", response_model_exclude_none=True)
-def claim(payload: schemas.CommandClaim, db: DB,
-          user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.ClaimOut:
-    command, lease = service.claim_command(db, user)
-    return schemas.ClaimOut(command=schemas.CommandOut(**command) if command else None, lease=lease)
+command_router.add_api_websocket_route("/login-stream", login_stream.login_stream)
 
 
 @command_router.get("", response_model_exclude_none=True)
-def list_commands(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandsOut:
-    return schemas.CommandsOut(items=[schemas.CommandOut(**row) for row in service.list_commands(db, user)])
+def list_commands(db: DB, command_id: int | None = None, summary: bool = False,
+                  user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandsOut:
+    return commands.history(db, user, command_id, summary)
+
+
+@command_router.post("/open-website")
+def open_website(payload: schemas.WebsiteRequest, request: Request,
+                 user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    # 只允许本机开发页交给系统 Chrome 打开固定官网，不传入配置目录或远程调试参数。
+    if (not get_settings().is_development or sys.platform != "darwin" or not request.client
+            or request.client.host not in {"127.0.0.1", "::1"}
+            or request.headers.get("origin") not in {"http://127.0.0.1:5188", "http://localhost:5188"}
+            or "forwarded" in request.headers or "x-forwarded-for" in request.headers):
+        raise PermissionDenied("仅本机开发页可打开本机 Chrome")
+    url = "https://kejinlianmeng.com/panel" if payload.platform == "merchant" else "https://weibo.com/"
+    try:
+        subprocess.run(["/usr/bin/open", "-b", "com.google.Chrome", url], check=True, timeout=5,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Validation("未能打开 Google Chrome，请检查浏览器是否已安装。") from exc
+    return {"opened": True}
+
+
+@command_router.post("/login-view")
+async def login_view(payload: schemas.LoginViewRequest, db: DB, response: Response,
+                     user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await commands.view(db, user, payload)
 
 
 @command_router.post("", response_model_exclude_none=True)
-def create_command(payload: schemas.CommandRequest, db: DB,
+def create_command(payload: schemas.CommandRequest, db: DB, tasks: BackgroundTasks,
                    user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandOut:
-    return schemas.CommandOut(**service.create_command(db, user, payload.action, payload.payload))
-
-
-@command_router.post("/{command_id}/progress", response_model_exclude_none=True)
-def progress(command_id: int, payload: schemas.CommandProgress, db: DB,
-             lease: str = Header(alias="X-Weibo-Lease"),
-             user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandOut:
-    return schemas.CommandOut(**service.report_progress(db, user, command_id, lease, payload.progress))
-
-
-@command_router.post("/{command_id}/finish", response_model_exclude_none=True)
-def finish(command_id: int, payload: schemas.CommandFinish, db: DB,
-           lease: str = Header(alias="X-Weibo-Lease"),
-           user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandOut:
-    return schemas.CommandOut(**service.finish_command(db, user, command_id, lease, payload.result, payload.error))
+    return commands.submit(db, user, payload.action, payload.payload, tasks)
 
 
 @command_router.post("/{command_id}/cancel", response_model_exclude_none=True)
 def cancel(command_id: int, db: DB,
            user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandOut:
-    return schemas.CommandOut(**service.cancel_command(db, user, command_id))
+    return commands.cancel(db, user, command_id)
+
+
+@state_router.post("/chrome-page")
+def chrome_page(payload: schemas.ChromePage, db: DB,
+                user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict[str, int | str]:
+    return service.import_chrome_page(db, user, payload)

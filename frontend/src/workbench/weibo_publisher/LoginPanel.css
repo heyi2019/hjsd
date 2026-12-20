@@ -1,73 +1,87 @@
-.weibo-login-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4, 16px);
-  padding-top: var(--space-2, 8px);
+.weibo-official-window {
+  min-height: 100vh;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
 }
 
-.weibo-login-field {
+.weibo-official-window header {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2, 8px);
-  flex: 1;
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
 }
 
-.weibo-login-field > span {
+.weibo-official-window img {
+  display: block;
+  margin: auto;
+  width: min(100%, 1280px);
+  touch-action: none;
+  user-select: none;
+}
+
+.weibo-official-window p {
+  padding: var(--space-4);
+}
+
+.weibo-login {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.weibo-login__accounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.weibo-login__account {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.weibo-login__identity,
+.weibo-login__progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.weibo-login__identity > .anticon {
+  color: var(--color-primary);
+  font-size: var(--fs-title-3);
+}
+
+.weibo-login__identity > span:last-child {
+  margin-inline-start: auto;
+}
+
+.weibo-login__scope {
   font-size: var(--fs-footnote);
   color: var(--color-text-secondary);
 }
 
-.weibo-login-field .ant-input {
-  height: var(--ui-control-height, 36px);
+.weibo-login__progress {
+  justify-content: space-between;
 }
 
-.weibo-login-row {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-3, 12px);
+@container (width < 800px) {
+  .weibo-login__accounts { grid-template-columns: minmax(0, 1fr); }
 }
 
-.weibo-login-row > .ant-btn {
-  height: var(--ui-control-height, 36px);
-  flex-shrink: 0;
-}
-
-.weibo-login-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.weibo-login-actions .ant-btn-primary {
-  height: var(--ui-control-height, 36px);
-  min-width: 140px;
-}
-
-.weibo-login-qr {
-  align-items: center;
-  text-align: center;
-}
-
-.weibo-login-qrimg {
-  width: 220px;
-  height: 220px;
+.weibo-login > .weibo-official-window {
+  min-width: 0;
+  min-height: 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg, 9px);
-  object-fit: contain;
-  background: var(--color-surface);
-}
-
-.weibo-login-qrloading {
-  width: 220px;
-  height: 220px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-lg, 9px);
-  color: var(--color-text-secondary);
-}
-
-.weibo-login-qr > .ant-btn {
-  height: var(--ui-control-height, 36px);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }

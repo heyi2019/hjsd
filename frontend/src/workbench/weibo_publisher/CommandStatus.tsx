@@ -1,9 +1,10 @@
-import { Alert, Badge, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { Alert, Space } from "antd";
+import { useEffect, useState } from "react";
 import {
   weiboWorkbenchApi, commandActionText, commandStatusText,
   type WeiboCommand,
 } from "@/shared/api/weiboWorkbench.api";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { DataTable } from "@/shared/ui/DataTable";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { StatusTag } from "@/shared/ui/StatusTag";
@@ -14,50 +15,67 @@ const statusColor: Record<string, string> = {
   FAILED: "error", CANCELLED: "warning",
 };
 
-type Props = { refreshKey: number };
+export type ReviewFilter = { task: number; label: string; goods: string[] };
+type Props = {
+  recheckId?: number;
+  onRecheck: (command: WeiboCommand) => void;
+  onFilter: (filter: ReviewFilter) => void;
+  refreshKey: number;
+  onComplete: () => void;
+};
 
-export function CommandStatus({ refreshKey }: Props) {
-  const [worker, setWorker] = useState<{ status: string; pid: number | null } | null>(null);
+export function CommandStatus({ recheckId, onRecheck, onFilter, refreshKey, onComplete }: Props) {
   const [commands, setCommands] = useState<WeiboCommand[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const poll = useCallback(async () => {
-    try {
-      const [w, list] = await Promise.all([weiboWorkbenchApi.worker(), weiboWorkbenchApi.commands()]);
-      setWorker(w);
-      setCommands(list.slice(0, 5));
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "状态读取失败");
-    }
-  }, []);
-
   useEffect(() => {
-    void poll();
-    const timer = window.setInterval(() => void poll(), 3000);
-    return () => window.clearInterval(timer);
-  }, [poll, refreshKey]);
+    let disposed = false;
+    let timer: number | undefined;
+    async function refresh() {
+      try {
+        const list = await weiboWorkbenchApi.commands(undefined, "summary");
+        if (disposed) return;
+        setCommands(list.slice(0, 5));
+        const current = list.find(item => item.id === recheckId && item.action === "recheck");
+        if (current) onRecheck(current);
+        setError(null);
+        if (list.some(item => ["QUEUED", "RUNNING"].includes(item.status))) {
+          timer = window.setTimeout(refresh, 2000);
+        } else if (refreshKey) onComplete();
+      } catch (err) {
+        if (disposed) return;
+        setError(err instanceof Error ? err.message : "状态读取失败");
+        if (recheckId) timer = window.setTimeout(refresh, 5000);
+      }
+    }
+    void refresh();
+    return () => { disposed = true; window.clearTimeout(timer); };
+  }, [refreshKey, onComplete, recheckId, onRecheck]);
 
-  const online = worker?.status === "RUNNING";
-
-  return <ListPanelCard title="执行器与任务" notices={error ? <Alert type="error" showIcon message={error} /> : undefined}>
+  return <ListPanelCard title="最近任务" notices={error ? <Alert type="error" showIcon message={error} /> : undefined}>
     <div className="weibo-command-status">
-      <div>
-        <Badge status={online ? "success" : "error"} text={online ? "执行器在线" : "执行器离线"} />
-        {!online && <Typography.Paragraph type="secondary" className="weibo-command-status__offline">
-          执行器由 ERP 后端自动托管；若离线，请确认后端服务正在运行（重启后端会自动拉起）。
-        </Typography.Paragraph>}
-      </div>
-      {commands.length > 0 && <DataTable
-        rows={commands} rowKey="id" ariaLabel="执行器任务" emptyText="暂无任务"
+      <DataTable
+        rows={commands} scroll={{ x: "100%" }} rowKey="id" ariaLabel="铺货任务" emptyText="暂无任务"
         columns={[
           { title: "任务", dataIndex: "action", render: (v: string) => commandActionText[v] ?? v },
-          { title: "状态", dataIndex: "status", render: (v: string) =>
+          { title: "状态", dataIndex: "status", render: (v: string, row: WeiboCommand) =>
+            row.action === "sendSms" && v === "SUCCEEDED" ? <StatusTag status={v} label="已请求" color="default" /> :
             <StatusTag status={v} label={commandStatusText[v] ?? v} color={statusColor[v]} /> },
-          { title: "说明", dataIndex: "error", render: (_: unknown, row: WeiboCommand) =>
-            row.error || (row.progress?.message as string) || (row.status === "SUCCEEDED" ? "已完成" : "—") },
+          { title: "说明", dataIndex: "error", render: (_: unknown, row: WeiboCommand) => {
+            const groups = row.result?.reviewGroups;
+            return <>
+              <span className="weibo-command-status__message">{row.error || (row.result?.message as string) || (row.progress?.message as string) || (row.status === "SUCCEEDED" ? "已完成" : "—")}</span>
+              {["collect", "recheck"].includes(row.action) && row.status === "SUCCEEDED" && Array.isArray(groups) &&
+                <div><Space wrap size="small">
+                  {groups.map(group => <PermissionButton permission="weibo.use" type="link" size="small" key={group.label}
+                    onClick={() => onFilter({ task: row.id, label: group.label, goods: group.goods })}>
+                    {group.label}（{group.goods.length}）
+                  </PermissionButton>)}
+                </Space></div>}
+            </>;
+          } },
         ]}
-      />}
+      />
     </div>
   </ListPanelCard>;
 }

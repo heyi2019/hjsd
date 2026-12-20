@@ -1,30 +1,9 @@
+import { gameSystem } from "./chrome/collectionFilters.js";
 // 商品档案与采集、发布快照分开。图片单独读取，列表刷新不搬运整批长图。
 const db = chrome.storage.local;
 const imageKey = goods => "productImages:" + goods;
 
-export function incrementCode(code) {
-  return code.replace(/\d+$/, digits => (BigInt(digits) + 1n).toString().padStart(digits.length, "0"));
-}
-
-export function availableCode(next, jobs, products) {
-  const taken = new Set([...jobs, ...products].map(item => item.code));
-  while (/^[A-Z]{1,10}\d{1,12}$/.test(next) && taken.has(next)) next = incrementCode(next);
-  return next;
-}
-
-// 商户原始标题可能已经含内部值。生成前（含可选外部模型）和入队前分别检查。
-export function checkInternalText(text, record) {
-  if (!record) return;
-  const body = text.replace(/[\u200b-\u200d\ufeff]/g,"").toLowerCase();
-  for (const [key,label] of [["camp","营地 ID"], ["crab","螃蟹编码"], ["peerCode","同行原编码"], ["peer","同行名称"]]) {
-    const value = record[key]?.trim().toLowerCase();
-    if (!value) continue;
-    const found = /^\d+$/.test(value) ? body.split(/\D+/).includes(value) : body.includes(value);
-    if (found) throw new Error("请从公开资料和文案中移除"+label+"。");
-  }
-  if (/原价|挂售价|底价|私域价|私域售价|私域我方售价|同行编码|同行原编码|螃蟹编码|提货价|营地\s*(?:ID|号)/i.test(body))
-    throw new Error("公开资料或文案中含有内部信息，请核对。");
-}
+export { incrementCode, availableCode, checkInternalText } from "./listingDraft.js";
 
 function validateProduct({code, goods, price, floorPrice, privatePrice, camp}) {
   if (!/^[A-Z]{1,10}\d{1,12}$/.test(code)) throw new Error("我方编码请使用字母加数字，例如 YYW566。");
@@ -68,11 +47,6 @@ export async function productPhotos(record) {
   const data = (await db.get(key))[key];
   if (!data || data.images?.length !== record.count) throw new Error("商品配图存档不完整，请检查本机存储。");
   return data;
-}
-
-export function gameSystem(game) {
-  const match = game?.match(/(?:^|\/)\s*(苹果|iOS|安卓|Android)\s*(QQ|微信)区?\s*(?:\/|$)/i);
-  return match ? (/苹果|iOS/i.test(match[1]) ? "i" : "a") + (match[2]==="微信" ? "v" : "q") : "";
 }
 
 export function catalogRows(collected, jobs, products) {

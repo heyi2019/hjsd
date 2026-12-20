@@ -141,10 +141,16 @@ export async function scanMerchant(source, pages, stopped, onPage, options={}) {
   if (fresh && (tabs.length !== 1 || !/^\/panel\/?$/.test(new URL(tabs[0].url).pathname)))
     throw new Error("自动采集需要唯一的氪金联盟后台。");
   const tab = tabs.find(t => t.id === source) || (tabs.length === 1 && tabs[0]);
-  if (!tab) throw new Error("检测到多个后台，请在目标列表页点击铺货助手图标。");
-  const matches = (await chrome.scripting.executeScript({
-    target:{tabId:tab.id,allFrames:true},func:readPage,args:["",listedAtHeader,fresh ? {locate:true} : null],
-  })).filter(entry => fresh ? entry.result?.warehouse : entry.result?.signature);
+  if (!tab) throw new Error("检测到多个后台，请重新登录氪金联盟后再采集。");
+  let matches = [];
+  for (let i=0; i<40 && !stopped(); i++) {
+    matches = (await chrome.scripting.executeScript({
+      target:{tabId:tab.id,allFrames:true},func:readPage,args:["",listedAtHeader,fresh ? {locate:true} : null],
+    })).filter(entry => fresh ? entry.result?.warehouse : entry.result?.signature);
+    if (matches.length) break;
+    await new Promise(done => setTimeout(done,200));
+  }
+  if (stopped()) return;
   if (matches.length !== 1) throw new Error("未识别到唯一的账号列表，请检查商品编号列和当前筛选。");
   const seen = new Set();
   let frame = matches[0];

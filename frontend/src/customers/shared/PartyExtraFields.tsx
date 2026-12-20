@@ -12,6 +12,7 @@ type Props = {
   resource: ReturnType<typeof useOrderFormConfig>;
   columns: number;
   inline: boolean;
+  showIcon?: boolean;
 };
 
 export function PartyExtraFields(props: Props) {
@@ -20,7 +21,7 @@ export function PartyExtraFields(props: Props) {
   const items = extraDisplay(values);
   if (inline && resource.ready && !items.length && !fieldDefs.length) return null;
   return <>
-    <h3 className="ui-title-spaced customer-detail__section-title">{inline && props.columns === 2 && <AppstoreOutlined aria-hidden />}扩展字段</h3>
+    <h3 className="ui-title-spaced customer-detail__section-title">{(props.showIcon || (inline && props.columns === 2)) && <AppstoreOutlined aria-hidden />}扩展字段</h3>
     <ExtraFieldValues {...props} items={items} />
   </>;
 }

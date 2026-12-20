@@ -5,7 +5,7 @@ import type { NormalizedError } from "@/shared/api/client";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { ErrorBanner } from "@/shared/ui";
 
-type Props = Pick<DrawerProps, "title" | "open" | "onClose" | "width" | "extra" | "children" | "rootClassName"> & {
+type Props = Pick<DrawerProps, "title" | "closable" | "open" | "onClose" | "width" | "extra" | "children" | "rootClassName"> & {
   loadingLabel: string;
   loading: boolean;
   error: NormalizedError | null;

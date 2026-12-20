@@ -122,10 +122,10 @@ export function BusinessRegistrationSection({
 }
 
 /** 明细沿用原来的表单实例和编辑权限，仅在手机分卡时添加折叠标题。 */
-export function RegistrationHistory({ title, children }: { title: string; children: ReactNode }) {
+export function RegistrationHistory({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   const cards = useContext(H5FormCardsContext);
   if (!cards) return <>{children}</>;
-  return <BusinessRegistrationSection title={title} className="h5-registration-history" h5Icon={<HistoryOutlined />}>
+  return <BusinessRegistrationSection title={title} action={action} className="h5-registration-history" h5Icon={<HistoryOutlined />}>
     {children}
   </BusinessRegistrationSection>;
 }

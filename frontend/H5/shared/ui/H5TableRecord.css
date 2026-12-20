@@ -252,6 +252,84 @@
   min-width: 0;
 }
 
+/* 资金收支、返点登记共用的历史记录。只在弹窗内排列字段，详情页的表格保持原样。 */
+:root[data-h5-period] .h5-registration-history .ui-editable-records {
+  margin-block-start: 0;
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+    padding: var(--space-2) 0 !important;
+    border-color: var(--h5-form-divider);
+  }
+  & .ant-table-row:last-child > td.ant-table-cell { border-bottom: 0; }
+  & .ant-table-row > td.ant-table-cell:has(.ant-form-item) {
+    background: var(--color-antd-bg-container) !important;
+  }
+  & .h5-record { container-type: inline-size; }
+  & .h5-record__summary {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--fs-14);
+    & > div:has(> dt) {
+      display: grid;
+      grid-template-columns: var(--record-label, 4em) minmax(0, 1fr);
+      align-items: baseline;
+      gap: var(--space-2);
+      grid-column: auto;
+      font-size: var(--fs-caption-1);
+    }
+    & dt { color: var(--h5-form-hint); }
+    & dd { font-size: var(--fs-14); }
+    & [data-field-key="amount"] .ui-money {
+      font-size: var(--fs-subheadline);
+      font-weight: 600;
+    }
+    & :is([data-field-key="collected_on"], [data-field-key="created_at"]) dd {
+      font-size: var(--fs-footnote);
+      font-variant-numeric: tabular-nums;
+    }
+    & > div[data-field-key="note"] { grid-column: 1 / -1; }
+    /* 标签已显示业务含义，字段名仅供读屏。 */
+    & > :is([data-field-key="direction"], [data-field-key="rebate_type"]) {
+      & dt { position: absolute; clip-path: inset(50%); }
+      & dd { grid-column: 1 / -1; }
+    }
+    &:not(:has(.ant-form-item)) {
+      & > [data-field-key="operator"] { --record-label: 3em; }
+      &:has(> .h5-record__actions) {
+        grid-template-columns: minmax(174px, 1.5fr) minmax(0, 1fr) auto;
+      }
+      & > .h5-record__actions { grid-area: 1 / 3 / 3 / 4; }
+    }
+    &:has(.ant-form-item) {
+      grid-template-columns: minmax(0, 1fr);
+      padding: var(--space-3);
+      border-radius: var(--radius-md);
+      background: var(--h5-mist);
+      & > :is([data-field-key="direction"], [data-field-key="rebate_type"]) { order: -1; }
+      & > div:has(.ant-form-item) { align-items: center; }
+      & .money-input { width: 100%; max-width: none; }
+      & .h5-record__actions .ant-space {
+        display: flex;
+        justify-content: flex-end;
+        flex-flow: row wrap;
+        gap: var(--space-2) !important;
+        & > .ant-space-item { min-width: var(--sz-52); }
+      }
+    }
+  }
+  /* 窄窗为时间和多人姓名留出整行，仍然左标签、右内容。 */
+  @container (width < 308px) {
+    & .h5-record__summary:not(:has(.ant-form-item)) {
+      grid-template-columns: minmax(0, 1fr);
+      & > div:has(> dt) { --record-label: 4em; grid-column: 1; }
+      &:has(> .h5-record__actions) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        & > .h5-record__actions { grid-area: 1 / 2; }
+      }
+    }
+  }
+}
+
 /* 状态保留在摘要，行操作和折叠按钮独立占用右列。 */
 .h5-finance .h5-record.h5-record--secondary-actions:has(> .h5-record__summary [data-field-key="reconciled_on"]) > .h5-record__controls,
 .h5-settings .order-import-panel .h5-record--secondary-actions > .h5-record__controls {

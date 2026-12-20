@@ -11,7 +11,7 @@ import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { isMoneyString } from "../../shared/lib/money";
-import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
+import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, StatusTag, dateValueProps } from "../../shared/ui";
 import { AmountCountSummary } from "@/finance/shared/AmountCountSummary";
 import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -177,9 +177,12 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     ...(!showDetailTable ? [noteColumn] : []),
     { title: "收支", dataIndex: "direction", width: 54, className: "order-cashflow-direction",
       onCell: showDetailTable ? (row) => ({ className: row.direction === "IN" ? "order-cashflow-income" : "order-cashflow-expense" }) : undefined,
-      render: (value: string) => value === "IN" ? "收入" : "支出" },
+      render: (value: string) => {
+        const label = value === "IN" ? "收入" : "支出";
+        return cards ? <StatusTag status={value} label={label} color={value === "IN" ? "green" : "red"} /> : label;
+      } },
     { title: "金额", dataIndex: "amount", width: 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
-      ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : editCells.get(row.id)?.amount ?? <MoneyText value={value} yuan={showDetailTable} /> },
+      ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : editCells.get(row.id)?.amount ?? <MoneyText value={value} yuan={showDetailTable || cards} /> },
     { title: "创建时间", dataIndex: "created_at", width: 165, className: "order-cashflow-time ui-table-date", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>
       : editCells.get(row.id)?.created_at ?? dayjs(value).format("YYYY-MM-DD HH:mm") },

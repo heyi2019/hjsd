@@ -1,0 +1,45 @@
+:root[data-h5-period] .inventory-rebate-modal.h5-form-cards {
+  & .h5-registration-history .business-registration-section__heading { flex: none; }
+  & .h5-registration-history .business-registration-section__action {
+    min-width: 0;
+    margin-inline-start: auto;
+    text-align: end;
+  }
+  & .h5-rebate-total {
+    font: var(--font-caption-2);
+    color: var(--color-text-secondary);
+    & .ui-money { color: var(--brand-soft-ink); font-size: var(--fs-subheadline); white-space: normal; overflow-wrap: anywhere; }
+  }
+  & .h5-rebate-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    & > div {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--space-1);
+      padding: var(--space-2) var(--space-2-half);
+      border-radius: var(--radius-xs);
+      background: var(--h5-mist);
+      font: var(--font-caption);
+      color: var(--color-text-secondary);
+    }
+    & dt::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-inline-end: var(--space-1);
+      border-radius: 50%;
+      background: var(--color-primary);
+      vertical-align: middle;
+    }
+    & > div:last-child dt::before { background: var(--color-success); }
+    & dd { margin: 0; }
+    & dd:first-of-type { font-size: var(--fs-caption-1); }
+    & dd:last-child { grid-column: 1 / -1; font: 600 var(--fs-callout)/1.2 var(--font-sans); color: var(--color-text-primary); }
+    & .ui-money { white-space: normal; overflow-wrap: anywhere; }
+  }
+}

@@ -1,11 +1,14 @@
-import { PercentageOutlined } from "@ant-design/icons";
+import { sumMoney } from "@/shared/lib/money";
+import type { Rebate } from "@/shared/api/types/finance";
+import { AccountBookOutlined, ShoppingOutlined, TagOutlined, PercentageOutlined } from "@ant-design/icons";
 import { Button, Spin } from "antd";
 import { useLayoutEffect, useRef } from "react";
 import { useModalDiscard } from "@/shared/ui/modals/useModalDiscard";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { BusinessActionModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
+import { BusinessActionModal, ErrorBanner, MoneyText, PermissionButton } from "../../../shared/ui";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./RebateModal.css";
+import "@h5/business/shared/H5RebateModal.css";
 import { RebateDetails } from "./RebateDetails";
 import { RebateRegistrationForm } from "./RebateRegistrationForm";
 import { type InventoryRebateProps, useInventoryRebate } from "./useInventoryRebate";
@@ -16,7 +19,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
     loading, error, detailsError, retryDetails, employeesError, employeesLoading, retryEmployees,
     form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
-    rebates, editTarget, editError, editSubmitting, submitting,
+    showTotals, rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   } = useInventoryRebate(props);
   const target = `${props.account?.id}:${props.account?.source_order_id}`;
@@ -35,18 +38,19 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       确认登记
     </PermissionButton>
   );
+  const summary = showTotals ? summarizeRebates(rebates) : undefined;
   const dialog = (
     <BusinessActionModal
       h5FormCards
       h5Sheet="adaptive"
-      title="登记返点"
-      desktopPresentation={{ icon: <PercentageOutlined aria-hidden />, addCancel: true }}
+      title={!mobile && props.account?.source_order_no ? `登记返点 · ${props.account.source_order_no}` : "登记返点"}
+      desktopPresentation={{ icon: <PercentageOutlined aria-hidden />, addCancel: true, hint: "确认登记后，返点将计入所选资金账户的收入" }}
       fieldCount={3 + customFieldCount}
       open={open}
       destroyOnHidden
       wrapClassName="inventory-rebate-modal"
       onCancel={requestClose}
-      layoutScope="INVREBATE" desktopMinWidth={720}
+      layoutScope="INVREBATE" desktopMinWidth={900}
       cancelText="取消"
       cancelButtonProps={{ disabled: submitting || editSubmitting }}
       footer={mobile ? null : submitButton}
@@ -55,6 +59,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       <ErrorBanner error={detailsError} />
       <ErrorBanner error={employeesError} onRetry={retryEmployees} retrying={employeesLoading} />
       <InventoryAccountSummary account={props.account} />
+      {!mobile && summary && <RebateOverview summary={summary} />}
       {detailsError ? <Button onClick={retryDetails}>重试加载</Button> : loading ? <Spin size="small" /> : (
         <RebateRegistrationForm
           submitButton={mobile ? submitButton : null} hasCustomFields={customFieldCount > 0}
@@ -67,7 +72,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       {!loading && !detailsError ? (
         <RebateDetails
           onChange={() => { editChanged.current = true; }}
-          mobile={mobile}
+          mobile={mobile} summary={summary}
           rebates={rebates} employees={employees} editTarget={editTarget} editForm={editForm}
           editError={editError} editSubmitting={editSubmitting}
           configReady={configReady} formId={formId} onSave={submitEdit}
@@ -77,4 +82,25 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
     </BusinessActionModal>
   );
   return <>{dialog}{confirmation}</>;
+}
+
+function summarizeRebates(rebates: Rebate[]) {
+  const byKind = (kind: Rebate["rebate_type"]) => {
+    const rows = rebates.filter(row => row.rebate_type === kind);
+    return { count: rows.length, amount: sumMoney(rows.map(row => row.amount)) };
+  };
+  const buy = byKind("BUY");
+  const sell = byKind("SELL");
+  return { buy, sell, total: sumMoney([buy.amount, sell.amount]) };
+}
+
+function RebateOverview({ summary }: { summary: ReturnType<typeof summarizeRebates> }) {
+  const { buy, sell, total } = summary;
+  return (
+    <section className="rebate-overview" aria-label="返点汇总">
+      <div><span><ShoppingOutlined />买号返点</span><MoneyText value={buy.amount} yuan strong /></div>
+      <div><span><TagOutlined />卖号返点</span><MoneyText value={sell.amount} yuan strong /></div>
+      <div><span><AccountBookOutlined />累计返点</span><MoneyText value={total} yuan strong /></div>
+    </section>
+  );
 }

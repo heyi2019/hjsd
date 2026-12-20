@@ -42,6 +42,25 @@ export function RebateRegistrationForm({ submitButton, hasCustomFields, config, 
   submitting: boolean;
 }) {
   const cards = useContext(H5FormCardsContext);
+  const typeField = (
+    <CfgItem
+      name="rebate_type"
+      className={cards ? "ui-wrap-form-labels" : "rebate-kind"}
+      label="返点类型"
+      rules={[{ required: true, message: "请选择一种返点类型" }]}
+    >
+      <Radio.Group
+        optionType="button"
+        aria-label="返点类型"
+        className={cards ? "h5-form-choice" : undefined}
+        options={rebateOptions}
+        onChange={(event) => {
+          const kind = event.target.value as RebateKind;
+          form.setFieldsValue({ rebate_type: kind });
+        }}
+      />
+    </CfgItem>
+  );
   return (
   <FieldConfigContext.Provider value={config}>
     <BusinessRegistrationForm
@@ -58,23 +77,8 @@ export function RebateRegistrationForm({ submitButton, hasCustomFields, config, 
       onValuesChange={onChange}
     >
       <FieldConfigStatus scope="INVREBATE" ready={configReady} error={configError} retry={retryConfig} />
-      <BusinessRegistrationSection title="返点信息" h5Icon={<PercentageOutlined />} h5Submit={!hasCustomFields && submitButton}>
-      <CfgItem
-        name="rebate_type"
-        className="ui-wrap-form-labels"
-        label="返点类型"
-        rules={[{ required: true, message: "请选择一种返点类型" }]}
-      >
-        <Radio.Group
-          optionType={cards ? "button" : "default"}
-          className={cards ? "h5-form-choice" : undefined}
-          options={rebateOptions}
-          onChange={(event) => {
-            const kind = event.target.value as RebateKind;
-            form.setFieldsValue({ rebate_type: kind });
-          }}
-        />
-      </CfgItem>
+      <BusinessRegistrationSection title="返点信息" action={cards ? null : typeField} h5Icon={<PercentageOutlined />} h5Submit={!hasCustomFields && submitButton}>
+      {cards && typeField}
       {!availableKinds.length ? <p className="muted">{unavailableMessage}</p> : null}
       <div className="rebate-core-fields ui-wrap-form-labels">
         <CfgItem

@@ -10,12 +10,15 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
-import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
+import { StatusTag, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { operatorDisplayName } from "../../../shared/lib/operatorDisplay";
 
+type RebateSubtotal = { count: number; amount: string };
+
 type RebateDetailsProps = {
   mobile: boolean;
+  summary?: { buy: RebateSubtotal; sell: RebateSubtotal; total: string };
   rebates: Rebate[];
   employees: EmployeeOption[];
   editTarget: Rebate | null;
@@ -30,16 +33,19 @@ type RebateDetailsProps = {
   onCancelEdit: () => void;
 };
 
-export function RebateDetails({ mobile, rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit, onChange }: RebateDetailsProps) {
+export function RebateDetails({ mobile, summary, rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit, onChange }: RebateDetailsProps) {
   const { can } = useSession();
   const editRegion = useRef<HTMLElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile, editTarget ? String(editTarget.id) : null, editSubmitting, editRegion);
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
-    { title: "类型", dataIndex: "rebate_type", width: mobile ? 150 : 94, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
+    { title: "类型", dataIndex: "rebate_type", width: mobile ? 150 : 94, render: (value: string) => {
+      const label = value === "BUY" ? "买号返点" : "卖号返点";
+      return <StatusTag status={value} label={label} color={value === "BUY" ? "blue" : "green"} />;
+    } },
     { title: "金额", dataIndex: "amount", width: mobile ? 150 : 126, align: "right", render: (value: string, row) => editTarget?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("返点金额")}><MoneyInput aria-label="编辑返点金额" /></Form.Item>
-      : <MoneyText value={value} /> },
+      : <MoneyText yuan={mobile} value={value} /> },
     { title: "返点时间", dataIndex: "collected_on", width: mobile ? 200 : 202, render: (_value, row) => editTarget?.id === row.id
       ? <Form.Item name="collected_at" rules={[{ required: true, message: "请选择返点时间" }]} getValueProps={dateValueProps} getValueFromEvent={(value) => value?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}>
         <DateField aria-label="编辑返点时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" />
@@ -67,16 +73,24 @@ export function RebateDetails({ mobile, rebates, employees, editTarget, editForm
     },
   ];
   return (
-    <RegistrationHistory title="返点记录">
+    <RegistrationHistory title="返点记录" action={mobile && summary &&
+      <span className="h5-rebate-total">累计返点 <MoneyText value={summary.total} yuan strong /></span>
+    }>
       <section ref={editRegion} className="inventory-rebate-details ui-stack" aria-label="返点明细">
-        {!mobile && <h2 className="business-registration-section__title">返点明细</h2>}
+        {!mobile && <h2 className="business-registration-section__title">返点明细{summary && <small>共 {rebates.length} 笔</small>}</h2>}
+        {mobile && summary && (
+          <dl className="h5-rebate-stats" aria-label="返点汇总">
+            <div><dt>买号返点</dt><dd>{summary.buy.count} 笔</dd><dd><MoneyText yuan strong value={summary.buy.amount} /></dd></div>
+            <div><dt>卖号返点</dt><dd>{summary.sell.count} 笔</dd><dd><MoneyText yuan strong value={summary.sell.amount} /></dd></div>
+          </dl>
+        )}
         <ErrorBanner error={editError} />
         <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting} onValuesChange={onChange}>
           <DataTable<Rebate>
             ariaLabel="返点明细表"
             className="inventory-rebate-table ui-editable-records"
             h5Summary={["amount", "rebate_type", "collected_on", "operator", "actions"]}
-            columns={arrangeRebateColumns(mobile || can("order.event.post") ? rebateColumns : rebateColumns.filter(column => column.key !== "actions"))}
+            columns={arrangeRebateColumns(can("order.event.post") ? rebateColumns : rebateColumns.filter(column => column.key !== "actions"))}
             rows={rebates}
             rowKey="id"
             size="small"

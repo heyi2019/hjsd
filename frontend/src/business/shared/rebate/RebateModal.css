@@ -1,4 +1,4 @@
-/* 返点类型独占第一行，金额和操作人并列。 */
+/* 手机端保留类型行，电脑端类型切换置于分区标题右侧。 */
 .business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child,
 .business-registration-modal .business-registration-form .rebate-core-fields {
   grid-column: 1 / -1;
@@ -49,11 +49,61 @@
   margin-bottom: 0;
 }
 
-/* PC 对话框只给账号摘要加底色，表单和历史明细以标题分区。 */
+/* 电脑版返点登记与历史明细。 */
 .desktop-form-dialog.inventory-rebate-modal {
-  --rebate-label-width: 96px;
+  --rebate-label-width: 88px;
   --rebate-fill: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
 
+  & .inventory-account-summary {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background: none;
+    padding: 0;
+    gap: var(--space-2) var(--space-5);
+    margin-bottom: var(--space-4);
+  }
+  & .inventory-account-summary > div {
+    display: flex;
+    gap: var(--space-2-half);
+    font: var(--font-body-s);
+  }
+  & .inventory-account-summary > div:first-child { display: none; }
+  & .inventory-account-summary > div + div + div {
+    border-inline-start: 1px solid var(--color-border);
+    padding-inline-start: var(--space-5);
+  }
+  & .inventory-account-summary > div > span { font-size: var(--fs-subheadline); }
+  & .inventory-account-summary strong { font-weight: 500; }
+  & :is(.inventory-account-summary, .inventory-rebate-table) .ui-money::before { content: "¥"; }
+
+  & .rebate-overview {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    background: var(--rebate-fill);
+    border-radius: var(--radius-md);
+    padding-block: var(--space-4);
+    font-size: var(--fs-title-2);
+  }
+  & .rebate-overview > div { padding-inline: clamp(12px, 3.75cqw, 32px); overflow-wrap: anywhere; }
+  & .rebate-overview > div + div { border-inline-start: 1px solid var(--color-border); }
+  & .rebate-overview > div > span:first-child {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font: var(--font-body-s);
+    color: var(--color-text-secondary);
+    margin-bottom: var(--space-1-half);
+  }
+  & .rebate-overview .anticon { font-size: var(--fs-18); color: var(--color-primary); }
+  & .rebate-overview > div:last-child .ui-money { color: var(--color-primary); }
+  & .rebate-kind .ant-form-item-label { display: none; }
+  & .rebate-kind { margin: 0; }
+  & .inventory-rebate-details h2 small {
+    margin-inline-start: var(--space-2);
+    font: var(--font-body-s);
+    color: var(--color-text-secondary);
+  }
   & .inventory-rebate-form,
   & .inventory-rebate-details { margin-block-start: var(--space-px20); }
   & .inventory-rebate-form .business-registration-section {
@@ -87,4 +137,34 @@
   }
   & .inventory-rebate-table .ant-table-thead > tr > th::before { display: none; }
   & .inventory-rebate-table .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
+}
+
+:root .desktop-form-dialog.inventory-rebate-modal .inventory-rebate-form {
+  & .business-registration-section__header { align-items: center; }
+  & .rebate-kind.ant-form-item .ant-form-item-row { display: block; }
+  & .rebate-kind .ant-radio-group {
+    display: inline-flex;
+    white-space: nowrap;
+    padding: 3px;
+    border-radius: var(--radius-control);
+    background: var(--rebate-fill);
+  }
+  & .rebate-kind .ant-radio-button-wrapper {
+    display: flex;
+    align-items: center;
+    height: calc(var(--ui-control-height) - 6px);
+    padding-inline: var(--space-4);
+    border: none;
+    border-radius: var(--radius-control);
+    background: transparent;
+  }
+  & .rebate-kind .ant-radio-button-wrapper::before { display: none; }
+  & .rebate-kind .ant-radio-button-wrapper-checked {
+    background: var(--color-antd-bg-container);
+    color: var(--color-primary);
+    box-shadow: 0 1px 3px var(--color-border);
+  }
+  & .rebate-core-fields > .ant-form-item .ant-form-item-row {
+    grid-template-columns: minmax(0, min(var(--rebate-label-width), 45%)) minmax(0, 1fr);
+  }
 }

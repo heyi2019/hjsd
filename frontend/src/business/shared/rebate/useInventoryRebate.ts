@@ -247,6 +247,7 @@ export function useInventoryRebate(props: InventoryRebateProps) {
     loading, error, detailsError, retryDetails: () => setDetailsAttempt((attempt) => attempt + 1),
     employeesError, employeesLoading, retryEmployees: () => setEmployeesAttempt((attempt) => attempt + 1),
     form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
+    showTotals: readRebates && Boolean(order) && !loading && !detailsError,
     rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   };

@@ -1,8 +1,8 @@
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
-import path from "node:path";
 import { screenshotSamples } from "../support/weibo-screenshots";
 
-const folder = path.resolve(__dirname, "../../../desktop/workbench/weibo_publisher");
+import { registerWeiboFixture } from "../support/weibo-fixture";
+const fixture = registerWeiboFixture();
 const local = "http://127.0.0.1:5188";
 const workbench = "/#/workbench/weibo";
 let browser: BrowserContext;
@@ -10,6 +10,7 @@ let erp: Page;
 let extension: string;
 
 test.beforeEach(async () => {
+  const folder = fixture();
   browser = await chromium.launchPersistentContext("", {
     channel: "chromium", headless: true,
     args: [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`],

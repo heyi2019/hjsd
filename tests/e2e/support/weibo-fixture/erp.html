@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微博铺货助手 · 本机 ERP</title>
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="erpWorkspace.css">
+<body>
+<template id="workspace">
+  <header>
+    <nav role="tablist" id="tabs" aria-label="铺货功能">
+      <button role="tab" aria-controls="capture">商品采集</button>
+      <button role="tab" aria-controls="products">商品管理<span id="productCount" aria-hidden="true"></span></button>
+      <button role="tab" aria-controls="queue">发布队列<span id="queueCount" aria-hidden="true"></span></button>
+      <button role="tab" aria-controls="records">发布记录<span id="sentCount" aria-hidden="true"></span></button>
+      <button role="tab" aria-controls="settings">发布设置</button>
+    </nav>
+  </header>
+  <main>
+    <div role="tabpanel" id="capture"></div>
+    <div role="tabpanel" id="products" hidden>
+      <section id="catalog">
+        <div class="catalog-tools">
+          <div id="priceAlertSummary" role="status">价格变动 <strong id="priceAlertCount">0</strong> 件</div>
+          <button id="priceAlertsToggle" aria-pressed="false" aria-controls="productRows">仅看变价</button>
+          <button id="syncProducts" disabled>同步价格和状态</button>
+          <button id="stopProductSync" hidden>停止同步</button>
+          <button id="newProduct" class="primary">新增商品</button>
+        </div>
+        <div class="filters">
+          <input type="search" id="search" aria-label="搜索商品" placeholder="编码、营地、同行或文案">
+          <select id="shelfFilter" aria-label="筛选货源状态"></select>
+          <select id="systems" aria-label="筛选系统"></select>
+          <select id="peers" aria-label="筛选同行"></select>
+          <select id="platforms" aria-label="筛选平台"></select>
+          <select id="states" aria-label="筛选状态"></select>
+          <button id="resetFilters">重置</button>
+        </div>
+        <div id="productGrid" tabindex="0" role="region" aria-label="商品列表，可左右滚动">
+          <table aria-label="商品管理">
+            <thead><tr>
+              <th>我方编码</th><th>同行原编码</th><th>货源状态</th><th>价格变动</th>
+              <th class="latest-cost" aria-label="最新价格" title="仅折后提货价实际变化后显示变更后的金额">最新价格<small>折后提货价变动后</small></th>
+              <th class="timestamp" title="折后提货价最近一次变更时间，首次采集与同价核对不刷新">价格更新时间</th>
+              <th class="camp">营地</th><th class="amount">折后提货价</th>
+              <th class="timestamp">上架时间</th><th class="timestamp">采集时间</th>
+              <th class="amount">原价</th><th>系统</th><th class="peer">同行名称</th>
+              <th>螃蟹编码</th><th class="amount">挂售价</th>
+              <th>发布平台</th><th>标题/文案</th><th>状态</th><th>操作</th>
+            </tr></thead>
+            <tbody id="productRows"></tbody>
+          </table>
+          <p id="emptyProducts">正在读取本机商品…</p>
+        </div>
+        <div class="bar"><small id="results"></small>
+          <div id="gridNavigation" hidden>
+            <button id="gridStart" aria-label="查看左侧列" title="查看左侧列">← 左侧列</button>
+            <button id="gridEnd" aria-label="查看右侧列" title="查看右侧列">右侧列 →</button>
+          </div>
+          <small id="productSharedState" role="status">仅显示本机商品</small>
+          <button id="retrySharedProducts" hidden>重新同步</button>
+          <small>北京时间 · 金额单位为元</small></div>
+      </section>
+      <section id="editor" hidden>
+        <div class="bar"><h2 id="editorTitle"></h2><button id="backToProducts">返回列表</button></div>
+        <fieldset id="internal">
+          <legend>内部资料 <small>授权账号共享，不用于生成文案</small></legend>
+          <div class="fields">
+            <label>同行原编码<input id="peerCode" maxlength="48"></label>
+            <label>营地<input id="camp" inputmode="numeric" maxlength="18"></label>
+            <label>原价（元）<input id="floorPrice" inputmode="decimal"></label>
+            <label>系统<select id="system">
+              <option value="">未填写</option><option value="iq">iq · 苹果 QQ</option><option value="aq">aq · 安卓 QQ</option>
+              <option value="iv">iv · 苹果微信</option><option value="av">av · 安卓微信</option>
+            </select></label>
+            <label>同行名称<input id="peer" maxlength="48"></label>
+            <label>螃蟹编码<input id="crab" maxlength="48"></label>
+            <label>挂售价（元）<input id="privatePrice" inputmode="decimal"></label>
+            <label>其他发布平台<input id="platform" maxlength="32" placeholder="仅登记，如小红书"></label>
+          </div>
+        </fieldset>
+        <div id="publicHeading"><strong>微博图文</strong> <small>保存商品不会修改已有队列或原帖</small></div>
+        <div id="editorActions" class="actions"><button id="removeProduct" hidden>移除本机档案</button><button id="saveProduct">保存商品</button></div>
+      </section>
+    </div>
+    <div role="tabpanel" id="queue" hidden></div>
+    <div role="tabpanel" id="records" hidden>
+      <section>
+        <div class="bar"><h2>已发微博</h2><small>台账包含全部任务</small></div>
+        <div id="history"></div>
+      </section>
+    </div>
+    <div role="tabpanel" id="settings" hidden>
+      <section>
+        <div class="bar"><h2>发布频率</h2></div>
+        <fieldset id="preferences"><legend>配图与文案</legend></fieldset>
+      </section>
+    </div>
+  </main>
+</template>
+<script type="module" src="erpPanel.js"></script>
+</body>
+</html>

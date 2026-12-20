@@ -268,7 +268,8 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             return "all", []
         if path in SHARED or path.startswith(SHARED_PREFIXES):
             return "all", []
-        if path == "tests/e2e/support/weibo-screenshots.ts":
+        if (path in {"tests/e2e/support/weibo-screenshots.ts", "tests/e2e/support/weibo-fixture.ts"}
+                or path.startswith("tests/e2e/support/weibo-fixture/")):
             specs = WEIBO_SPECS
         elif path == "tests/e2e/support/modal-workflows.ts":
             specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)

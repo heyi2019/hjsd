@@ -3,7 +3,8 @@ import { chromium, expect, test, type BrowserContext, type Page } from "@playwri
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-const folder = path.resolve(__dirname, "../../../desktop/workbench/weibo_publisher");
+import { registerWeiboFixture } from "../support/weibo-fixture";
+const fixture = registerWeiboFixture();
 const topic = "https://weibo.com/p/100808" + "a".repeat(32);
 const other = "https://weibo.com/p/100808" + "b".repeat(32);
 let png: string;
@@ -14,7 +15,8 @@ let posts: string[];
 let mode: string;
 const wangzhe = "https://weibo.com/p/100808797f77be9d9061fef217bea864bf8586";
 test.beforeEach(async () => {
-  expect(existsSync(path.join(folder, "manifest.json")), "应提供可加载的微博铺货扩展").toBe(true);
+  const folder = fixture();
+  expect(existsSync(path.join(folder, "manifest.json")), "离线测试夹具应可加载").toBe(true);
   browser = await chromium.launchPersistentContext("", {
     channel: "chromium", headless: true,
     args: [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`],
@@ -665,7 +667,7 @@ test("微博铺货 AI描述按本号清单归类，未知皮肤不采用模型�
 });
 
 test("微博铺货 AI描述复核完整案例001的配置和明细，不带示例报价或议价承诺", async () => {
-  const doc = readFileSync(path.resolve(folder,"../../../docs/AI作图/描述案例/001_分组清单转长版描述.md"),"utf8");
+  const doc = readFileSync(path.resolve(__dirname,"../../../docs/AI作图/描述案例/001_分组清单转长版描述.md"),"utf8");
   const [original,expected]=[...doc.matchAll(/`{3}text\n([\s\S]+?)\n`{3}/g)].map(m=>m[1]);
   await expect(panel.locator("#goods")).toHaveValue("98765");
   await panel.locator("#price").fill("3990");
@@ -733,13 +735,13 @@ test("微博铺货间隔倒计时可暂停，重启仍遵守间隔且不提前�
   await panel.locator("#interval").fill("120",{timeout:2000});
   await draft(topic+"\n"+other);
   await publish();
-  await expect(panel.locator("#notice")).toContainText("等待",{timeout:9000});
+  await expect(panel.locator("#notice")).toContainText("秒后处理下一条",{timeout:9000});
   await panel.locator("#stop").click();
   await expect(panel.locator("#notice")).toContainText("暂停");
   await panel.reload();
   await expect(panel.locator("#interval")).toHaveValue("120");
   await publish();
-  await expect(panel.locator("#notice")).toContainText("等待");
+  await expect(panel.locator("#notice")).toContainText("秒后处理下一条");
   await panel.locator("#stop").click();
   await expect(panel.locator('[data-status="ready"]')).toHaveCount(1);
   expect(browser.pages().some(p=>p.url()===other)).toBeFalsy();

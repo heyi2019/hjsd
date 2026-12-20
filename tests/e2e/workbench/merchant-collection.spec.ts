@@ -1,8 +1,8 @@
 import { screenshotSamples } from "../support/weibo-screenshots";
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
-import path from "node:path";
 
-const folder = path.resolve(__dirname, "../../../desktop/workbench/weibo_publisher");
+import { registerWeiboFixture } from "../support/weibo-fixture";
+const fixture = registerWeiboFixture();
 const origin = "https://kejinlianmeng.com";
 let png: string;
 let browser: BrowserContext;
@@ -25,6 +25,7 @@ const login = `<meta charset="utf-8"><form>
   <button type="button" onclick="if(document.querySelector('.checked') && document.querySelectorAll('input')[1].value==='638905'){report('login').then(()=>location.href='/panel/')}">登录</button></form>`;
 
 test.beforeEach(async () => {
+  const folder = fixture();
   events = [];
   contacted = [];
   loggedIn = true;

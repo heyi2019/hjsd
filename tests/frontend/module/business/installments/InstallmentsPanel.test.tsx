@@ -523,13 +523,6 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.getAllByText("HS-2026-0010").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("提供分期合约日期区间筛选", async () => {
-    renderLight(<InstallmentsPanel />, { user: "admin" });
-
-    await screen.findByText("HS0001-INS01");
-    expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("结束日期")).toBeInTheDocument();
-  });
 
   it("坏账列使用列表配置键参与排序", async () => {
     vi.mocked(listColumnsApi.all).mockResolvedValueOnce([{
@@ -556,13 +549,8 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.getAllByText("300.00").length).toBeGreaterThanOrEqual(1);
     // 剩余 = 300 - 150 = 150.00
     expect(screen.getAllByText("150.00").length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("列表与合计同带 contract_type，口径不混入其它类型合约", async () => {
-    renderLight(<InstallmentsPanel />, { user: "admin" });
-    await screen.findByText("HS0001-INS01");
-    // 面板专营库存分期出售（STOCK_SALE）：列表与合计必须把同一 contract_type 下发给服务端，
-    // 否则合计会把提号/其它类型合约的钱算进来（#4）。
+      expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("结束日期")).toBeInTheDocument();
     expect(installmentListFixture).toHaveBeenCalledWith(
       expect.objectContaining({ contract_type: "STOCK_SALE" }),
     );
@@ -570,6 +558,7 @@ describe("InstallmentsPanel：分期合约", () => {
       expect.objectContaining({ contract_type: "STOCK_SALE" }),
     );
   });
+
 
   it("统计卡：应收与已收取服务端合计（金额口径）", async () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });

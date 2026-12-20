@@ -187,12 +187,9 @@ describe("PageHeader", () => {
   it("未传 description 时不渲染空段落", () => {
     const { container } = render(<PageHeader title="订单中心" />);
     expect(container.querySelector(".ui-page-header__desc")).toBeNull();
-  });
-
-  it("未传 actions 时不渲染动作区", () => {
-    const { container } = render(<PageHeader title="订单中心" />);
     expect(container.querySelector(".ui-page-header__actions")).toBeNull();
   });
+
 
   it("actions 渲染到动作区", () => {
     render(<PageHeader title="订单中心" actions={<button type="button">新建</button>} />);

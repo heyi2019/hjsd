@@ -1,4 +1,4 @@
-"""微博商品只在获授权工作台账号间共享，提醒已读按账号隔离。"""
+"""WEIBO-13 微博商品只在获授权工作台账号间共享，提醒已读按账号隔离。"""
 from __future__ import annotations
 
 import pytest

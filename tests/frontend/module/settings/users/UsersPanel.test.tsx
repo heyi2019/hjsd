@@ -142,7 +142,7 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", { name: "客户专员", permissions: ["customer.read", "user.manage"] }));
   });
-  it("工作台可单独授权微博铺货助手，不附加 AI 找号权限", async () => {
+  it("工作台可单独授权微博铺货，不附加 AI 找号权限", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [] });
     vi.mocked(client.api).post.mockResolvedValue({ data: {} });
     renderLight(<RolesPanel />, { user: "admin" });
@@ -150,7 +150,7 @@ describe("UsersPanel：用户管理动作", () => {
     const editor = within(screen.getByRole("region", { name: "新增角色" }));
     await ui.type(editor.getByLabelText("角色名称"), "微博运营");
     const group = within(editor.getByRole("group", { name: "工作台" }));
-    await ui.click(group.getByRole("checkbox", { name: "使用微博铺货助手" }));
+    await ui.click(group.getByRole("checkbox", { name: "使用微博铺货" }));
     expect(group.getByRole("checkbox", { name: "使用 AI 找号" })).not.toBeChecked();
     await ui.click(editor.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(client.api.post).toHaveBeenCalledWith("/roles", { name: "微博运营", permissions: ["weibo.use"] }));

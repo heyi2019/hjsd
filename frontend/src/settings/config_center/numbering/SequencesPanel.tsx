@@ -42,7 +42,6 @@ function sequenceLabel(row: DocumentSequence): string {
   if (row.display_label.includes(" · ")) return row.display_label;
   if (row.display_prefix === "studio_expense_item_") return "工作室费用科目 · 支出科目";
   if (row.display_prefix === "studio_income_item_") return "工作室费用科目 · 收入科目";
-  if (row.display_prefix === "pool_type_") return "资金账户 · 账户类型";
   if (row.display_prefix === "team_") return `人员与团队 · ${row.display_label}`;
   const item = SETTINGS_ITEMS.find((entry) => entry.group === "MASTER" && entry.optionSetCodes?.some(
     (code) => `${code.toLowerCase()}_` === row.display_prefix,
@@ -82,7 +81,7 @@ const columns: ColumnsType<SequenceRow> = [
 export function SequencesPanel() {
   const load = useCallback(() => sequencesApi.list(), []);
   const { data: loadedRows, loading, error, reload } = useSettingsResource(load);
-  const rows = loadedRows ?? [];
+  const rows = (loadedRows ?? []).filter((row) => row.display_prefix !== "pool_type_");
   const notificationSequence = rows.find((row) => row.sequence_key === "NOTIFICATION" && row.near_exhaustion && row.remaining != null);
   const byKey = new Map(rows.map((row) => [row.sequence_key, row]));
   const coveredKeys = new Set(SEQUENCE_GROUPS.flatMap((group) => group.keys));

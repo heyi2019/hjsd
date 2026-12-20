@@ -619,9 +619,13 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const form = modal.querySelector("form") as HTMLFormElement;
     await act(async () => { fireEvent.submit(form); });
     await waitFor(() => expect(leadsApi.create).toHaveBeenCalledTimes(1));
-    await act(async () => { fireEvent.submit(form); });
-    expect(leadsApi.create).toHaveBeenCalledTimes(1);
-    await act(async () => { finish(leads[0]); await pending; });
+    try {
+      expect(within(modal).getByLabelText("需求目标")).toBeDisabled();
+      await act(async () => { fireEvent.submit(form); });
+      expect(leadsApi.create).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => { finish(leads[0]); await pending; });
+    }
   });
 
   it("需求建档成功后取消尚未发出的客户搜索", async () => {
@@ -805,26 +809,6 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await waitFor(() => expect(leadsApi.summary).toHaveBeenCalledTimes(2));
   });
 
-  it("新增需求提交期间锁定草稿", async () => {
-    let finish!: (value: Lead) => void;
-    const pending = new Promise<Lead>((resolve) => { finish = resolve; });
-    vi.mocked(leadsApi.create).mockReturnValueOnce(pending);
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: /新增需求/ }));
-    const modal = screen.getByText("新增客户需求").closest(".ant-modal-content") as HTMLElement;
-    await ui.click(within(modal).getByLabelText("客户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
-    await ui.click(within(modal).getByLabelText("需求类型").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText("找号", { selector: ".ant-select-item-option-content" }));
-    await ui.type(within(modal).getByLabelText("需求目标"), "找一个号");
-    await ui.click(within(modal).getByRole("button", { name: "创建需求" }));
-    try {
-      await waitFor(() => expect(leadsApi.create).toHaveBeenCalledTimes(1));
-      expect(within(modal).getByLabelText("需求目标")).toBeDisabled();
-    } finally {
-      await act(async () => { finish(leads[0]); await pending; });
-    }
-  });
 
   it("新增需求接口失败时展示错误", async () => {
     vi.mocked(leadsApi.create).mockRejectedValueOnce(new Error("create boom"));

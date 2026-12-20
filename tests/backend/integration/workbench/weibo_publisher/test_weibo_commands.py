@@ -1,4 +1,4 @@
-"""铺货命令：ERP 提交动作，本机执行器领取/回报，租约防并发与崩溃恢复。"""
+"""WEIBO-13 铺货命令：ERP 提交动作，本机执行器领取/回报，租约防并发与崩溃恢复。"""
 from __future__ import annotations
 
 import pytest

@@ -573,7 +573,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.pay).mockResolvedValue({} as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]}
+    renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", status: "ACTIVE" }]}
       balances={{ 1: { pool_id: 1, pool_code: "P1", income: "0.00", expense: "0.00", transfer_in: "0.00", transfer_out: "0.00", cash_balance: "0.00", available: "0.00", deposit_held: "0.00" } }} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "登记发放" }));
@@ -601,7 +601,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    const pools = [{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }];
+    const pools = [{ id: 1, code: "P1", name: "工资账户", status: "ACTIVE" }];
     const reloadFunds = async () => {};
     const view = renderPanel(<PayrollPanel pools={pools} fundsReady reloadFunds={reloadFunds} />, { user: "admin" });
     await user.click(await screen.findByRole("button", { name: "登记发放" }));
@@ -626,7 +626,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    const pools = [{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }];
+    const pools = [{ id: 1, code: "P1", name: "工资账户", status: "ACTIVE" }];
     const reloadFunds = async () => {};
     const view = renderPanel(<PayrollPanel pools={pools} fundsReady={false} reloadFunds={reloadFunds} />, { user: "admin" });
     await screen.findByText("小王");
@@ -653,7 +653,7 @@ describe("工资发放", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const reloadFunds = vi.fn().mockRejectedValue(new Error("余额不可用"));
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
-    const view = renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]} reloadFunds={reloadFunds} />, { user: "admin" });
+    const view = renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", status: "ACTIVE" }]} reloadFunds={reloadFunds} />, { user: "admin" });
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "登记发放" }));
     await user.click(screen.getByRole("combobox", { name: "付款账户" }));

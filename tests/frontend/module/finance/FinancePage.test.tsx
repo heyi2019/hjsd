@@ -87,8 +87,7 @@ describe("FinancePage：资金总览", () => {
       period: { ...overviewMetrics().period, opening: "5609.99", inflow: "120.00", outflow: "30.00",
         net: "90.00", transfer_in: "45.01", transfer_out: "45.00" },
       open_count: 2, open_difference: "16.00",
-      items: [{ ...balance, pool_id: 1, pool_name: "经营主池", pool_code: "POOL-A", pool_type: "OPERATING",
-        is_default: true, note: null, status: "ACTIVE", available: "5700.00", deposit_held: "500.00" }],
+      items: [{ ...balance, pool_id: 1, pool_name: "经营主池", pool_code: "POOL-A", is_default: true, note: null, status: "ACTIVE", available: "5700.00", deposit_held: "500.00" }],
     });
     renderLight(<FinancePage />, { user: "admin" });
     const ring = await screen.findByRole("img", { name: /资金构成，.*在途成本 30.0%/ });
@@ -146,7 +145,7 @@ describe("FinancePage：资金总览", () => {
   it("电脑端资金构成只列一次分项，小额分期保留占比，划转和余额对比归入账户表", async () => {
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
       items: pools.map(pool => ({ ...balance, pool_id: pool.id, pool_code: pool.code,
-        pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null })),
+        pool_name: pool.name, status: pool.status, is_default: false, note: null })),
       available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"),
       installment_occupied: "0.01", total_funds: "1900.01",
     });
@@ -197,7 +196,7 @@ describe("FinancePage：资金总览", () => {
   it("资金总览不分页并完整显示超过十个资金账户", async () => {
     const items = Array.from({ length: 12 }, (_, index) => ({
       ...balance, pool_id: index + 1, pool_code: `POOL-${index + 1}`,
-      pool_name: `账户${index + 1}`, pool_type: "OPERATING", status: "ACTIVE", is_default: false, note: null,
+      pool_name: `账户${index + 1}`, status: "ACTIVE", is_default: false, note: null,
     }));
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
       items, available: "5700.00", deposit_held: "500.00", ...overviewMetrics("3000.00"), installment_occupied: "800.00",
@@ -619,7 +618,7 @@ describe("FinancePage：资金总览", () => {
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, kind === "划转" ? /押金池/ : /房租/);
     await ui.type(within(modal).getByLabelText(kind === "划转" ? "划转金额" : "金额"), "100");
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })), available: "1400", deposit_held: "200", ...overviewMetrics("0"), total_funds: "1600" });
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })), available: "1400", deposit_held: "200", ...overviewMetrics("0"), total_funds: "1600" });
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(2));
@@ -634,7 +633,7 @@ describe("FinancePage：资金总览", () => {
     const choices = [...pools, { ...pools[0], id: 3, code: "POOL-C", name: "备用账户" }];
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
       items: choices.map(pool => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name,
-        pool_type: pool.pool_type, status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })),
+        status: pool.id === 1 ? "DISABLED" : "ACTIVE", is_default: false, note: null })),
       available: "2100", deposit_held: "300", ...overviewMetrics("0"), total_funds: "2400",
     });
     renderLight(<FinancePage />, { user: "admin" });
@@ -647,8 +646,8 @@ describe("FinancePage：资金总览", () => {
     expect(option).toHaveClass("ant-select-item-option-disabled");
   });
   it("资金账户与总览汇总一起刷新", async () => {
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", status: "ACTIVE", is_default: false, note: null, available: "10.00" }], available: "10.00", deposit_held: "2.00", ...overviewMetrics("3.00"), total_funds: "15.00" } as never)
-      .mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", status: "ACTIVE", is_default: false, note: null, available: "20.00" }], available: "20.00", deposit_held: "2.00", ...overviewMetrics("3.00"), total_funds: "25.00" } as never);
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", status: "ACTIVE", is_default: false, note: null, available: "10.00" }], available: "10.00", deposit_held: "2.00", ...overviewMetrics("3.00"), total_funds: "15.00" } as never)
+      .mockResolvedValueOnce({ items: [{ ...balance, pool_id: 1, pool_code: "A", pool_name: "账户", status: "ACTIVE", is_default: false, note: null, available: "20.00" }], available: "20.00", deposit_held: "2.00", ...overviewMetrics("3.00"), total_funds: "25.00" } as never);
     const { result } = renderHook(() => usePoolResources());
     await act(async () => { await result.current.loadPools(); });
     expect(result.current.balances[1].available).toBe("10.00");
@@ -1176,8 +1175,8 @@ describe("FinancePage：资金总览", () => {
 describe("FinancePage：资金写路径", () => {
   it("FE-049：允许提交超过转出账户余额的划转", async () => {
     vi.mocked(poolsApi.list).mockResolvedValueOnce([
-      { id: 1, code: "POOL-A", name: "经营主池", pool_type: "OPERATING", status: "ACTIVE" },
-      { id: 2, code: "POOL-B", name: "押金池", pool_type: "DEPOSIT", status: "ACTIVE" },
+      { id: 1, code: "POOL-A", name: "经营主池", status: "ACTIVE" },
+      { id: 2, code: "POOL-B", name: "押金池", status: "ACTIVE" },
     ] as never);
   vi.mocked(poolsApi.balances).mockResolvedValue(poolBalancesResponse([
     { ...balance, pool_id: 1, pool_code: "POOL-A" },
@@ -1212,8 +1211,8 @@ describe("FinancePage：资金写路径", () => {
 
   it("划转完成后刷新总览指标和账户明细", async () => {
     vi.mocked(poolsApi.overview)
-      .mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null, income: "700.00", expense: "0.00", cash_balance: "700.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" })
-      .mockResolvedValue({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status, is_default: false, note: null, income: pool.id === 1 ? "700.00" : "800.00", expense: pool.id === 1 ? "100.00" : "0.00", cash_balance: pool.id === 1 ? "600.00" : "800.00", available: pool.id === 1 ? "600.00" : "800.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" });
+      .mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, status: pool.status, is_default: false, note: null, income: "700.00", expense: "0.00", cash_balance: "700.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" })
+      .mockResolvedValue({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, status: pool.status, is_default: false, note: null, income: pool.id === 1 ? "700.00" : "800.00", expense: pool.id === 1 ? "100.00" : "0.00", cash_balance: pool.id === 1 ? "600.00" : "800.00", available: pool.id === 1 ? "600.00" : "800.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" });
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-REFRESH" });
     renderLight(<FinancePage />, { user: "admin" });
     await waitFor(() => expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("1,900.00"));

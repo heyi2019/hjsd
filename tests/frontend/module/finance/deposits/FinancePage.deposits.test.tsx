@@ -391,17 +391,12 @@ describe("FinancePage：押金占用", () => {
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     expect(screen.queryByText("押金编号")).not.toBeInTheDocument();
     expect(screen.getAllByText("300.00").length).toBeGreaterThanOrEqual(1); // 500-200
-  });
-
-  it("押金明细展示对手方、来源订单和预计释放日", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(screen.getByRole("columnheader", { name: "合作方" })).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "合作方" })).toBeInTheDocument();
     expect(screen.getByText("CP0016")).toBeInTheDocument();
     expect(screen.getByText("#7")).toBeInTheDocument();
     expect(screen.getByText("2026-11-01")).toBeInTheDocument();
   });
+
 });
 
 describe("FinancePage：押金操作", () => {
@@ -934,7 +929,6 @@ describe("FinancePage：押金操作", () => {
       operator_user_ids: [2],
     }, expect.any(String)]);
   });
-
 
 
 });

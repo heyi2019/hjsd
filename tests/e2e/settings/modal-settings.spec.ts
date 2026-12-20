@@ -16,7 +16,13 @@ async function references(page: Page, request: APIRequestContext, info: TestInfo
   }
   for (const [title, path] of [["资金账户", "/pools"], ["业务类型", "/order-types"]]) {
     await settings("配置中心", title);
+    if (path === "/pools") {
+      await expect(page.getByRole("tab", { name: "账户类型", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("columnheader", { name: "类型", exact: true })).toHaveCount(0);
+      expect((await call(path)).every((row: object) => !("pool_type" in row))).toBeTruthy();
+    }
     await btn("编辑");
+    if (path === "/pools") await expect(dialog.getByRole("combobox", { name: /类型/ })).toHaveCount(0);
     const input = dialog.getByLabel("名称", { exact: true });
     await expect(input).not.toHaveValue("");
     const before = await input.inputValue();

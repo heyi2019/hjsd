@@ -75,12 +75,9 @@ describe("applyColumnConfig", () => {
   it("按配置排序并剔除隐藏列", () => {
     const result = applyColumnConfig(columns, config);
     expect(result.map(columnKey)).toEqual(["trade_date", "order_no", "unknown_new"]);
+      expect(result[result.length - 1]).toEqual({ dataIndex: "unknown_new" });
   });
 
-  it("未出现在配置里的新列保持可见并排在末尾", () => {
-    const result = applyColumnConfig(columns, config);
-    expect(result[result.length - 1]).toEqual({ dataIndex: "unknown_new" });
-  });
 
   it("columnKey 支持 key / 字符串 dataIndex / 数组 dataIndex", () => {
     expect(columnKey({ key: "actions" })).toBe("actions");

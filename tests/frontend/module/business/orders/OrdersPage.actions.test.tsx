@@ -446,7 +446,7 @@ describe("OrdersPage：操作与筛选分支", () => {
 
   it("资金账户列表刷新时保留已填写的收支草稿", async () => {
     const target = { orderId: 1, orderNo: "HS-2026-0001" };
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }];
     const view = renderLight(<CashflowModal target={target} pools={[]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     await ui.type(within(modal).getByLabelText("金额"), "500");
@@ -696,7 +696,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order1, secondOrder]));
     vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? detail(order1, "100.00", 101) : detail(secondOrder, "250.00", 202));
     await openLedger();
-    const pools = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }] as Pool[];
+    const pools = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }] as Pool[];
     vi.mocked(poolsApi.list).mockReturnValueOnce(firstPools).mockResolvedValue(pools);
     await openRowMenu("HS-2026-0001", "取消");
     await waitFor(() => expect(poolsApi.list).toHaveBeenCalled());
@@ -822,8 +822,8 @@ describe("OrdersPage：操作与筛选分支", () => {
 
   it("售出后退款选错原账户时提示并阻止提交", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue([
-      { id: 7, code: "A", name: "原收款账户", pool_type: "OPERATING", status: "ACTIVE" },
-      { id: 8, code: "B", name: "其他账户", pool_type: "OPERATING", status: "ACTIVE" },
+      { id: 7, code: "A", name: "原收款账户", status: "ACTIVE" },
+      { id: 8, code: "B", name: "其他账户", status: "ACTIVE" },
     ]);
     vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "COMPLETED", events: [
       { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "500.00" },

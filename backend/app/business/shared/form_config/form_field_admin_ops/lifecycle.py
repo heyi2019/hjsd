@@ -25,7 +25,7 @@ def set_order_form_field_active(
         raise NotFound(
             f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
         )
-    reject_retired_form_config_access(definition.order_type_code)
+    reject_retired_form_config_access(definition.order_type_code, definition.field_key)
     if not active and definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):
         raise Validation(f"业务必填字段「{definition.label}」不可停用", details={"field_key": definition.field_key})
     # 核心字段(locked)走前端硬编码 Section 渲染，不读 is_active；
@@ -65,7 +65,7 @@ def delete_order_form_field(session: Session, definition_id: int, *, actor: str)
         raise NotFound(
             f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
         )
-    reject_retired_form_config_access(definition.order_type_code)
+    reject_retired_form_config_access(definition.order_type_code, definition.field_key)
     if any(scope.code == definition.order_type_code and scope.group == GROUP_SYSTEM for scope in FORM_SCOPES):
         raise Validation("系统表单内置字段不可删除")
     if definition.locked or definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):

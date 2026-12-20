@@ -35,8 +35,8 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 const pools = [
-  { id: 1, code: "POOL-A", name: "经营主池", pool_type: "OPERATING", status: "ACTIVE" },
-  { id: 2, code: "POOL-B", name: "押金池", pool_type: "DEPOSIT", status: "ACTIVE" },
+  { id: 1, code: "POOL-A", name: "经营主池", status: "ACTIVE" },
+  { id: 2, code: "POOL-B", name: "押金池", status: "ACTIVE" },
 ];
 
 function StudioExpensePanelWithPeriod() {
@@ -368,20 +368,11 @@ describe("StudioExpensePanel：工作室支出", () => {
     await screen.findByText("房租");
 
     expect(screen.queryByRole("button", { name: /查询/ })).not.toBeInTheDocument();
-  });
-
-  it("费用科目配置入口统一放在设置配置中心", async () => {
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("房租");
     expect(screen.queryByRole("button", { name: "配置费用科目" })).not.toBeInTheDocument();
-  });
-
-  it("无审批流程时不显示状态筛选", async () => {
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("房租");
     expect(screen.queryByRole("combobox", { name: "工作室支出状态" })).not.toBeInTheDocument();
     expect(screen.queryByText("全部状态")).not.toBeInTheDocument();
   });
+
 
   it("金额与笔数都取服务端，不与当页明细条数相加", async () => {
     // 故意让后端汇总与两条明细（3000 + 100）对不上：卡片必须显示后端值，

@@ -193,13 +193,6 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     expect(workbenchApi.summary).toHaveBeenCalledTimes(2);
   });
 
-  it("加载失败展示错误横幅", async () => {
-    vi.mocked(workbenchApi.summary).mockRejectedValue(new Error("workbench down"));
-    renderLight(<WorkbenchPage />, { user: "admin" });
-    expect((await screen.findAllByText(/workbench down/)).length).toBeGreaterThan(0);
-    const alerts = screen.getByRole("region", { name: "我的消息" });
-    expect(await within(alerts).findByText("暂无消息")).toBeInTheDocument();
-  });
 
   it("查看人可进入本人订单，未授权的客户数量和入口保持不可用", async () => {
     vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary({
@@ -234,6 +227,14 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     vi.mocked(workbenchApi.summary).mockRejectedValue(new Error("workbench down"));
     renderLight(<WorkbenchPage />, { user: "admin" });
     expect(await screen.findAllByText(/workbench down/)).toBeTruthy();
+    const alerts = screen.getByRole("region", { name: "我的消息" });
+    expect(await within(alerts).findByText("暂无消息")).toBeInTheDocument();
+    const totalCard = (await screen.findByText("订单总量")).closest(".ui-stat") as HTMLElement;
+    const customerCard = (await screen.findByText("我的当期客户数")).closest(".ui-stat") as HTMLElement;
+    expect(within(totalCard).getByText("-")).toBeInTheDocument();
+    expect(within(customerCard).getByText("-")).toBeInTheDocument();
+    expect(within(totalCard).queryByText("0")).toBeNull();
+    expect(within(customerCard).queryByText("0")).toBeNull();
     const requestsBeforeRetry = vi.mocked(workbenchApi.summary).mock.calls.length;
     await ui.click(screen.getAllByRole("button", { name: /重新加载/ })[0]);
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledTimes(requestsBeforeRetry + 1));
@@ -292,16 +293,4 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     ]);
   });
 
-  it("订单汇总接口失败时业务总览显示占位「-」而非 0", async () => {
-    // 经营场景里「0」有确定业务含义；接口失败若渲染成 0，用户会误判为「今天没有业务」。
-    vi.mocked(workbenchApi.summary).mockRejectedValue(new Error("workbench down"));
-    renderLight(<WorkbenchPage />, { user: "admin" });
-    const totalCard = (await screen.findByText("订单总量")).closest(".ui-stat") as HTMLElement;
-    const customerCard = (await screen.findByText("我的当期客户数")).closest(".ui-stat") as HTMLElement;
-    expect(within(totalCard).getByText("-")).toBeInTheDocument();
-    expect(within(customerCard).getByText("-")).toBeInTheDocument();
-    // 反证：失败态绝不允许回落到 0 计数（改回 String(...length) 本例会红）
-    expect(within(totalCard).queryByText("0")).toBeNull();
-    expect(within(customerCard).queryByText("0")).toBeNull();
-  });
 });

@@ -215,7 +215,7 @@ it("售出时带出默认资金账户", async () => {
     id: 9100, order_type_code: scope, field_key: "sale_customer_link", label: "关联买家",
     field_type: "TEXT", is_custom: false, required: true, is_active: true, locked: false, sort_order: 1, section: "EXTRA",
   }] as never : []);
-  vi.mocked(poolsApi.list).mockResolvedValue([{ id: 8, code: "DEFAULT", name: "默认账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true }]);
+  vi.mocked(poolsApi.list).mockResolvedValue([{ id: 8, code: "DEFAULT", name: "默认账户", status: "ACTIVE", is_default: true }]);
   renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
   await waitFor(() => expect(screen.getByLabelText("资金账户").closest(".ant-select")).toHaveTextContent("默认账户"));
   expect(await screen.findByText(/售出前须关联买家/)).toBeVisible();

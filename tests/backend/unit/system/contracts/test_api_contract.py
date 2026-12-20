@@ -24,6 +24,8 @@ NON_JSON_ROUTES = frozenset(
         ("GET", "/api/orders/export.csv"),
         ("GET", "/api/orders/export.xlsx"),
         ("GET", "/api/order-imports/template.xlsx"),
+        ("GET", "/api/studio-imports/template"),
+        ("GET", "/api/payroll-imports/template"),
         ("GET", "/api/stocks/export.csv"),
         ("GET", "/api/customers/export.csv"),
         ("GET", "/api/installments/export.csv"),
@@ -106,17 +108,10 @@ def test_inventory_export_modes_match_formats(app):
         assert set(mode["schema"]["enum"]) == expected
 
 
-def test_finance_lists_only_expose_paged_get(app):
+def test_resource_lists_only_expose_paged_get(app):
+    """同一 OpenAPI 快照中逐项核对资金与客户四个资源的分页契约。"""
     paths = app.openapi()["paths"]
-    for path in ("/api/deposits", "/api/reconciliations"):
-        assert "get" not in paths[path]
-        assert "post" in paths[path]
-        assert "get" in paths[f"{path}/page"]
-
-
-def test_customer_lists_only_expose_paged_get(app):
-    paths = app.openapi()["paths"]
-    for path in ("/api/leads", "/api/counterparties"):
-        assert "get" not in paths[path]
-        assert "post" in paths[path]
-        assert "get" in paths[f"{path}/page"]
+    for path in ("/api/deposits", "/api/reconciliations", "/api/leads", "/api/counterparties"):
+        assert "get" not in paths[path], path
+        assert "post" in paths[path], path
+        assert "get" in paths[f"{path}/page"], path

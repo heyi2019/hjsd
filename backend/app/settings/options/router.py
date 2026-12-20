@@ -28,6 +28,7 @@ from app.shared.games.game_references import GAME_REFERENCE_ARCHIVE
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.options import schemas
 from app.settings.options.internal_codes import PRIVATE_CODES
+from app.shared.options.fixed_option_codes import RETIRED_OPTION_CODES
 from app.settings.options.output import option_set_output
 from app.settings.options.validation import OPTION_CAPABILITIES, validate_options, validate_replacement
 
@@ -51,6 +52,8 @@ def _audit_snapshot(row: OptionSet) -> dict:
 
 
 def _locked_option_set(db: Session, code: str) -> OptionSet:
+    if code in RETIRED_OPTION_CODES:
+        raise Validation("资金账户用途类型已下线")
     if code in PRIVATE_CODES:
         raise Validation("该配置请通过专用入口维护")
     db.flush()
@@ -68,6 +71,8 @@ def create_option_set(
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
     _check_wechat_followup_settings_access(payload.code, user)
+    if payload.code in RETIRED_OPTION_CODES:
+        raise Validation("资金账户用途类型已下线")
     if payload.code in PRIVATE_CODES or payload.code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("该配置请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:

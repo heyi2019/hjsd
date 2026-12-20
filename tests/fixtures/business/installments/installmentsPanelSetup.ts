@@ -86,8 +86,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   seedOrderFormFields();
   vi.mocked(poolsApi.list).mockResolvedValue([
-    { id: 1, name: "默认账户", code: "A", status: "ACTIVE", pool_type: "OTHER", is_default: true },
-    { id: 2, name: "收款账户乙", code: "B", status: "ACTIVE", pool_type: "OTHER", is_default: false },
+    { id: 1, name: "默认账户", code: "A", status: "ACTIVE", is_default: true },
+    { id: 2, name: "收款账户乙", code: "B", status: "ACTIVE", is_default: false },
   ]);
   installmentListFixture.mockResolvedValue(withBackendActions(installments));
   vi.mocked(installmentsApi.page).mockImplementation(async ({ limit, offset, sort_desc, ...filters }) => {

@@ -46,6 +46,9 @@ describe("SequencesPanel", () => {
     expect(await screen.findByText(/HS0001-EV-BUY-01/)).toBeInTheDocument();
     expect(screen.getByText(/yy001/)).toBeInTheDocument();
     expect(within(screen.getByLabelText("编号序列")).queryByRole("row", { name: /员工编号|订单事件/ })).not.toBeInTheDocument();
+      expect(await screen.findByText(/HS0001-FQ-02/)).toBeInTheDocument();
+    expect(screen.getByText(/HS0001-RB01/)).toBeInTheDocument();
+    expect(screen.queryByText("FQ0001")).toBeNull();
   });
 
   it("通知编号接近上限时显示剩余数量和影响", async () => {
@@ -57,14 +60,6 @@ describe("SequencesPanel", () => {
     expect(screen.getByText(/用尽后需要生成通知的操作会失败/)).toBeInTheDocument();
   });
 
-  it("分期合约和返点按订单派生，不展示虚构的独立序列", async () => {
-    vi.mocked(sequencesApi.list).mockResolvedValue([]);
-    renderLight(<SequencesPanel />, { user: "admin" });
-
-    expect(await screen.findByText(/HS0001-FQ-02/)).toBeInTheDocument();
-    expect(screen.getByText(/HS0001-RB01/)).toBeInTheDocument();
-    expect(screen.queryByText("FQ0001")).toBeNull();
-  });
 
   it("业务主数据序列展示真实名称和编码格式，无法识别的配置不猜测编号", async () => {
     vi.mocked(sequencesApi.list).mockResolvedValue([
@@ -106,14 +101,15 @@ describe("SequencesPanel", () => {
     expect(within(typeRow).getByText("counterparty_type_01")).toBeInTheDocument();
   });
 
-  it("资金账户类型序列展示账户类型名称和预计编码", async () => {
+  it("已下线的资金账户用途类型序列不再显示", async () => {
     vi.mocked(sequencesApi.list).mockResolvedValue([
       { sequence_key: "OPTION_11111111111111111111111111111111", prefix: "D", padding: 2,
         current_value: 0, next_number: "D01", display_label: "资金池用途类型", display_prefix: "pool_type_" },
     ]);
     renderLight(<SequencesPanel />, { user: "admin" });
-    const row = await screen.findByRole("row", { name: /资金账户 · 账户类型/ });
-    expect(within(row).getByText("pool_type_01")).toBeInTheDocument();
+    expect(await screen.findByText("暂无编号序列")).toBeVisible();
+    expect(screen.queryByRole("row", { name: /资金账户.*类型/ })).toBeNull();
+    expect(screen.queryByText("pool_type_01")).toBeNull();
   });
 
   it("业务主数据按配置来源归拢，保留无法识别的序列", async () => {

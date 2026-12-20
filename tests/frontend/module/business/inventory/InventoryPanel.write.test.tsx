@@ -307,6 +307,8 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "编辑" }));
     expect(await screen.findByRole("button", { name: "保存修改" })).toBeInTheDocument();
     expect(screen.queryByLabelText("编辑游戏账号/产品")).toBeNull();
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
+    expect(ordersApi.executionDetail).toHaveBeenCalledWith(21, { fresh: true });
   });
 
   it("库存编辑可分别重试员工和资金账户", async () => {
@@ -366,16 +368,6 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(payload.orders?.[0]).not.toHaveProperty("note");
   });
 
-  it("首次编辑库存账号只读取一次来源订单详情", async () => {
-    renderLight(<InventoryPanel />, { user: "admin" });
-    await screen.findByText("acc-1");
-
-    await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "编辑" }));
-
-    await screen.findByRole("button", { name: "保存修改" });
-    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
-    expect(ordersApi.executionDetail).toHaveBeenCalledWith(21, { fresh: true });
-  });
 
   it("寄售登记到来源订单，不创建 DG 代挂订单", async () => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({ FINANCE: "上架补充资料" });

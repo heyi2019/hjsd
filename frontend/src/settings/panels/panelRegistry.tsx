@@ -21,7 +21,7 @@ import { ListColumnsPanel } from "../config_center/field_configuration/list_colu
 import { CounterpartyProfileSettingsPanel } from "../config_center/business_categories/counterparties/CounterpartyProfileSettingsPanel";
 import { OptionDictionarySection } from "../config_center/shared/OptionDictionarySection";
 import { CustomerProfileSettingsPanel } from "../config_center/business_categories/customers/CustomerProfileSettingsPanel";
-import { PoolsAndRoutesPanel } from "../config_center/business_categories/fund_accounts/PoolsAndRoutesPanel";
+import { PoolsPanel } from "../config_center/business_categories/fund_accounts/PoolsPanel";
 import { SequencesPanel } from "../config_center/numbering/SequencesPanel";
 import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
 import { RolesPanel } from "../users/RolesPanel";
@@ -88,7 +88,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   ),
   "list-columns": () => <ListColumnsPanel />,
   "sequences": () => <SequencesPanel />,
-  "pools": () => <PoolsAndRoutesPanel />,
+  "pools": () => <PoolsPanel />,
   "game-types": () => <GameTypeSettingsPanel />,
   "intermediary-platforms": () => <IntermediaryPlatformSettingsPanel />,
   "customer-profile": () => <CustomerProfileSettingsPanel />,

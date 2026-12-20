@@ -28,12 +28,6 @@ export const BUSINESS_TYPE_LABEL: Record<string, string> = {
 
 export const POOL_STATUS_LABEL: Record<string, string> = { ACTIVE: "启用", DISABLED: "停用" };
 
-export const POOL_TYPE_LABEL: Record<string, string> = {
-  INVEST: "投资款",
-  PROFIT: "利润",
-  OTHER: "其他",
-};
-
 export const FUND_FLOW_SOURCE_LABEL: Record<string, string> = {
   MANUAL: "手工登记",
   ORDER: "订单",

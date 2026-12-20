@@ -28,11 +28,6 @@ beforeEach(() => {
 });
 
 describe("PermissionButton：无权限默认隐藏", () => {
-  it("admin 有权 → 渲染可点按钮", () => {
-    renderLight(<PermissionButton permission="order.create">建单</PermissionButton>, { user: "admin" });
-    const btn = screen.getByRole("button", { name: /建单/ });
-    expect(btn).toBeEnabled();
-  });
 
   it("viewer 无权 → 完全不渲染（DOM 里不存在）", () => {
     const { container } = renderLight(
@@ -60,6 +55,8 @@ describe("PermissionButton：无权限默认隐藏", () => {
       </PermissionButton>,
       { user: "admin" },
     );
+    const btn = screen.getByRole("button", { name: /建单/ });
+    expect(btn).toBeEnabled();
     screen.getByRole("button", { name: /建单/ }).click();
     expect(onClick).toHaveBeenCalledTimes(1);
   });

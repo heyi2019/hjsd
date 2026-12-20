@@ -37,8 +37,8 @@ class TestSeed:
         invest = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
         profit = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
         assert invest is not None and profit is not None
-        assert invest.pool_type == "INVEST"
-        assert profit.pool_type == "PROFIT"
+        assert invest.name == "投资款荷包"
+        assert profit.name == "利润荷包"
 
         codes = {item.code: item for item in list_order_types(seeded_db)}
         for code in ("HS", "TH", "DG"):
@@ -63,7 +63,7 @@ class TestPools:
     def test_pool_code_is_immutable(self, db):
         pool = create_pool(db, name="临时池", actor="pytest")
         db.commit()
-        updated = update_pool(db, pool.id, expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", name="临时池改名")
+        updated = update_pool(db, pool.id, expected={key: getattr(pool, key) for key in ("name", "note", "is_default")}, actor="pytest", name="临时池改名")
         assert updated.code == "pool_01"
         assert updated.name == "临时池改名"
 
@@ -113,7 +113,7 @@ class TestPools:
     def test_pool_update_writes_audit(self, db):
         pool = create_pool(db, name="审计池", actor="pytest")
         db.commit()
-        update_pool(db, pool.id, expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", note="改备注")
+        update_pool(db, pool.id, expected={key: getattr(pool, key) for key in ("name", "note", "is_default")}, actor="pytest", note="改备注")
         db.commit()
         rows = (
             db.query(AuditLog)
@@ -183,11 +183,11 @@ class TestDefaultPoolAndLookup:
         assert invest.is_default is True
         assert profit.is_default is False
 
-        update_pool(seeded_db, profit.id, expected={key: getattr(profit, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", is_default=True)
+        update_pool(seeded_db, profit.id, expected={key: getattr(profit, key) for key in ("name", "note", "is_default")}, actor="pytest", is_default=True)
         assert profit.is_default is True
         assert seeded_db.scalar(select(Pool).where(Pool.code == "pool_01")).is_default is False
 
-        update_pool(seeded_db, profit.id, expected={key: getattr(profit, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", is_default=False)
+        update_pool(seeded_db, profit.id, expected={key: getattr(profit, key) for key in ("name", "note", "is_default")}, actor="pytest", is_default=False)
         assert profit.is_default is False
 
 
@@ -222,20 +222,3 @@ def test_pool_reorder_persists_and_rejects_stale_order(seeded_client, seeded_db,
     assert [item["id"] for item in seeded_client.get("/api/pools", headers=headers).json()] == reordered
     stale = seeded_client.put("/api/pools/order", json={"ids": ids, "expected_ids": ids}, headers=headers)
     assert stale.status_code == 409
-
-
-def test_pool_type_can_be_configured_and_used(seeded_client, seeded_db, headers):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    added = seeded_client.post("/api/option-sets/POOL_TYPE/items", json={"label": "项目款"}, headers=headers)
-    assert added.status_code == 201, added.text
-    item = next(option for option in added.json()["options"] if option["label"] == "项目款")
-    created = seeded_client.post("/api/pools", json={"name": "项目账户", "pool_type": item["value"]}, headers=headers)
-    assert created.status_code == 201, created.text
-    options = added.json()["options"]
-    disabled = [{**option, "disabled": True} if option["value"] == item["value"] else option for option in options]
-    updated = seeded_client.put("/api/option-sets/POOL_TYPE", json={"options": disabled, "expected_options": options}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    refused = seeded_client.post("/api/pools", json={"name": "停用类型账户", "pool_type": item["value"]}, headers=headers)
-    assert refused.status_code in (400, 422)
-    assert created.json()["pool_type"] == item["value"]

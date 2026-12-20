@@ -28,8 +28,8 @@ it("资金收支备注为单行并可通过右上角关闭", async () => {
 
 it("订单资金收支优先显示默认账户", async () => {
   const choices = [
-    { id: 1, code: "A", name: "账户甲", pool_type: "OPERATING", status: "ACTIVE", is_default: false },
-    { id: 2, code: "B", name: "默认账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true },
+    { id: 1, code: "A", name: "账户甲", status: "ACTIVE", is_default: false },
+    { id: 2, code: "B", name: "默认账户", status: "ACTIVE", is_default: true },
   ];
   renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={choices} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
   await waitFor(() => expect(screen.getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("默认账户"));
@@ -37,7 +37,7 @@ it("订单资金收支优先显示默认账户", async () => {
 
 it("资金收支字段配置失败时禁用保存，重试成功后恢复", async () => {
   vi.mocked(orderFormFieldsApi.list).mockRejectedValueOnce(new Error("配置服务不可用"));
-  const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+  const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }];
   renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={pools} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
   const modal = await screen.findByRole("dialog", { name: /资金收支 · HS0001/ });
   expect(await within(modal).findByText(/字段配置加载失败/)).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("资金收支保存后不等待后台刷新即可登记另一单", async () => {
     let finishReload!: () => void;
     const slowReload = new Promise<void>((resolve) => { finishReload = resolve; });
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }];
     const onCreated = vi.fn().mockReturnValueOnce(slowReload).mockResolvedValue(undefined);
     vi.mocked(orderCashflowsApi.create).mockResolvedValue({} as never);
     function Probe() {
@@ -204,7 +204,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("资金收支已保存但刷新失败时，提示刷新而不误报保存失败", async () => {
     vi.mocked(orderCashflowsApi.create).mockResolvedValue({} as never);
     vi.spyOn(message, "warning").mockImplementation((() => undefined) as never);
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }];
     renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS-2026-0001" }} pools={pools} onClose={() => undefined} onCreated={async () => { throw new Error("刷新失败"); }} />, { user: "admin" });
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "100" } });
@@ -227,7 +227,7 @@ describe("OrdersPage：操作与筛选分支", () => {
 
   it("同一订单对象刷新时保留资金收支草稿", async () => {
     const target = { orderId: 1, orderNo: "HS-2026-0001" };
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }];
     const view = renderLight(<CashflowModal target={target} pools={pools} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     await act(async () => {
@@ -264,7 +264,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   });
 
   it("资金收支同一草稿重试复用幂等键，完成后新草稿使用新键", async () => {
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }];
     vi.mocked(orderCashflowsApi.create).mockReset().mockRejectedValueOnce(new Error("网络超时")).mockResolvedValue({} as never);
     function Probe() {
       const [target, setTarget] = useState<CashflowTarget | null>(null);

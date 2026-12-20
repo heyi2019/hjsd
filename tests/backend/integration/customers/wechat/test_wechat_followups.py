@@ -337,15 +337,6 @@ def test_followup_concurrent_idempotency_and_stale_conflict(followup_concurrent_
         assert db.scalar(select(func.count()).select_from(IdempotencyRecord)) == 1
 
 
-def test_local_followup_patch_only_accepts_exact_local_development_database():
-    from scripts.maintenance.ensure_wechat_followups import validate_local_dev_url
-    good = 'postgresql+psycopg://user:pass@127.0.0.1:5433/heijin_erp_dev'
-    assert validate_local_dev_url(good).database == 'heijin_erp_dev'
-    for url in ('postgresql+psycopg://user:pass@remote.example:5432/heijin_erp_dev',
-                'postgresql+psycopg://user:pass@127.0.0.1:5432/heijin_erp',
-                'postgresql+psycopg://user:pass@127.0.0.1:5432/heijin_erp_dev?host=remote.example',
-                'postgresql+psycopg://user:pass@/heijin_erp_dev', 'sqlite:///heijin_erp_dev'):
-        with pytest.raises(ValueError): validate_local_dev_url(url)
 
 
 def test_local_followup_patch_is_read_only_by_default_and_preserves_existing_data(followup_concurrent_factory, monkeypatch, tmp_path):

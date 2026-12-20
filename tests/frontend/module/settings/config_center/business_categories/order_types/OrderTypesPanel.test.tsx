@@ -1,4 +1,4 @@
-import { within, screen, waitFor } from "@testing-library/react";
+import { act, within, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -70,20 +70,12 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     expect(within(await rowOf("回收")).getByRole("button", { name: "编辑" })).toBeDisabled();
   });
 
-  it("编辑类型提交期间锁定输入", async () => {
-    vi.mocked(orderTypesApi.update).mockReturnValueOnce(new Promise(() => {}));
-    renderLight(<OrderTypesPanel />, { user: "admin" });
-    await ui.click(within(await rowOf("回收")).getByRole("button", { name: "编辑" }));
-    const modal = (await screen.findByText(/编辑业务类型 · 回收/)).closest(".ant-modal-content") as HTMLElement;
-    const name = within(modal).getByLabelText("名称");
-    await ui.click(within(modal).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(orderTypesApi.update).toHaveBeenCalledTimes(1));
-    expect(name).toBeDisabled();
-  });
 
   it("加载并渲染列表（启用状态）", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    expect(await screen.findByText("回收")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "回收" })).toBeInTheDocument();
+    expect(screen.queryByText("HS")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /新建类型/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "代码" })).toBeNull();
     expect(screen.getByText("回收")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "零本金" })).toBeInTheDocument();
@@ -134,6 +126,9 @@ describe("OrderTypesPanel 业务类型主数据", () => {
   });
 
   it("编辑：打开弹窗改名称后保存调用 update", async () => {
+    let finish!: (value: OrderType) => void;
+    const pending = new Promise<OrderType>((resolve) => { finish = resolve; });
+    vi.mocked(orderTypesApi.update).mockReturnValueOnce(pending);
     renderLight(<OrderTypesPanel />, { user: "admin" });
     const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
@@ -142,10 +137,16 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     await ui.clear(nameInput);
     await ui.type(nameInput, "回收2");
     await ui.click(within(modal).getByRole("button", { name: /保存/ }));
-    await waitFor(() =>
-      expect(orderTypesApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "回收2" }))
-    );
-    expect(message.success).toHaveBeenCalled();
+    try {
+      await waitFor(() =>
+        expect(orderTypesApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "回收2" }))
+      );
+      expect(orderTypesApi.update).toHaveBeenCalledTimes(1);
+      expect(nameInput).toBeDisabled();
+    } finally {
+      await act(async () => { finish({ ...rows[0], name: "回收2" }); await pending; });
+    }
+    await waitFor(() => expect(message.success).toHaveBeenCalled());
   });
 
   it("编辑保存失败显示错误横幅", async () => {

@@ -2,7 +2,7 @@ import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import { BarChartOutlined, ContactsOutlined, EditOutlined, IdcardOutlined, RightOutlined, UnorderedListOutlined, WalletOutlined, WechatFilled } from "@ant-design/icons";
+import { BarChartOutlined, IdcardOutlined, RightOutlined, UnorderedListOutlined, WalletOutlined, WechatFilled } from "@ant-design/icons";
 import { H5PartyActions } from "@h5/customers/shared/H5PartyActions";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -14,7 +14,7 @@ import { customersApi } from "../../shared/api/customers.api";
 import type { Customer, CustomerBusiness, CustomerInstallment, CustomerOverview } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { usePartyDetail } from "../shared/usePartyDetail";
-import { PartyDetailDrawer } from "../shared/PartyDetailDrawer";
+import { DesktopPartyDetails, PartyDetailDrawer } from "../shared/PartyDetailDrawer";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
@@ -23,7 +23,6 @@ import { DataTable, MoneyText, PermissionButton, PermissionGate, StatRow, Status
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/shared/H5CustomerDetail.css";
-import "./CustomerDetailDrawer.css";
 
 async function fetchDetail(id: number) {
   const data = await customersApi.detail(id);
@@ -31,39 +30,18 @@ async function fetchDetail(id: number) {
   return data;
 }
 
-function CustomerIdentity({ customer }: { customer: Customer }) {
-  const initial = Array.from(customer.display_name || "客")[0];
-  return <OverlayTitle icon={<span className="customer-detail__avatar">{initial}</span>}>
-    <div className="customer-detail__identity">
-      <div className="customer-detail__name">
-        <strong title={customer.display_name}>{customer.display_name}</strong>
-        <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
-      </div>
-      <div className="customer-detail__identifier">
-        <span>客户档案 · {customer.customer_no}</span>
-        <CopyableValue inline buttonOnly label="客户编号" value={customer.customer_no} />
-      </div>
-    </div>
-  </OverlayTitle>;
-}
-
-function DesktopCustomerOverview({ overview }: { overview: CustomerOverview }) {
-  const longAmount = [overview.cumulative_profit, overview.installment_paid_total, overview.installment_remaining_total]
-    .some(value => money(value).length > 12);
-  return <>
-    <h3 className="customer-detail__section-title"><BarChartOutlined aria-hidden />经营概览</h3>
-    <StatRow className={longAmount ? "customer-detail__wide-amounts" : undefined} items={[
-      { label: "关联订单", amount: overview.order_count, kind: "count",
-        hint: `进行中 ${overview.active_order_count} · 已完成 ${overview.completed_order_count}`, hintPersistent: true },
-      { label: "累计利润", amount: overview.cumulative_profit, kind: "money",
-        hint: `最近交易 ${overview.last_trade_date || "—"}`, hintPersistent: true },
-      { label: "分期已收", amount: overview.installment_paid_total, kind: "money",
-        hint: `分期应收 ${money(overview.installment_receivable_total)}`, hintPersistent: true },
-      { label: "剩余应收", amount: overview.installment_remaining_total, kind: "money",
-        tone: overview.overdue_period_count > 0 ? "warn" : "plain",
-        hint: `逾期期数 ${overview.overdue_period_count}`, hintPersistent: true },
-    ]} />
-  </>;
+function customerMetrics(overview: CustomerOverview): React.ComponentProps<typeof StatRow>["items"] {
+  return [
+    { label: "关联订单", amount: overview.order_count, kind: "count",
+      hint: `进行中 ${overview.active_order_count} · 已完成 ${overview.completed_order_count}`, hintPersistent: true },
+    { label: "累计利润", amount: overview.cumulative_profit, kind: "money",
+      hint: `最近交易 ${overview.last_trade_date || "—"}`, hintPersistent: true },
+    { label: "分期已收", amount: overview.installment_paid_total, kind: "money",
+      hint: `分期应收 ${money(overview.installment_receivable_total)}`, hintPersistent: true },
+    { label: "剩余应收", amount: overview.installment_remaining_total, kind: "money",
+      tone: overview.overdue_period_count > 0 ? "warn" : "plain",
+      hint: `逾期期数 ${overview.overdue_period_count}`, hintPersistent: true },
+  ];
 }
 
 export function CustomerDetailDrawer({
@@ -130,16 +108,9 @@ export function CustomerDetailDrawer({
   );
   const content = customer && detailData && (
     <>
-      {desktop ? <>
-        <DesktopCustomerOverview overview={detailData.overview} />
-        <div className="customer-detail__facts">
-          <section>
-            <h3 className="customer-detail__section-title"><ContactsOutlined aria-hidden />基本信息</h3>
-            {basicInfo}
-          </section>
-          <section>{extraFields}</section>
-        </div>
-      </> : <>
+      {desktop ? (
+        <DesktopPartyDetails metrics={customerMetrics(detailData.overview)} basic={basicInfo} secondary={extraFields} />
+      ) : <>
         {basicInfo}
         {wechatAction}
         {extraFields}
@@ -212,27 +183,13 @@ export function CustomerDetailDrawer({
     <PartyDetailDrawer
       loadingLabel="正在加载客户详情" loading={detailLoading} error={detailError}
       onRetry={() => void loadDetail()}
-      closable={desktop ? { placement: "end" } : true}
-      title={desktop && customer ? <CustomerIdentity customer={customer} /> :
-        <OverlayTitle icon={<IdcardOutlined />}>{detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}</OverlayTitle>}
+      party={customer}
+      title={<OverlayTitle icon={<IdcardOutlined />}>{detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}</OverlayTitle>}
       open={selection !== null}
       onClose={() => { clearDetail(); onClose(); }}
-      width={desktop ? "min(860px, 100%)" : "min(720px, 100%)"}
-      rootClassName={desktop ? "customer-detail-design" : undefined}
-      extra={<>
-        {desktop && wechatAction}
-        {customer?.status === "ACTIVE" && (
-          <PermissionButton
-            permission="customer.update"
-            type={desktop ? "primary" : "default"}
-            size={desktop ? "middle" : "small"}
-            icon={desktop && <EditOutlined aria-hidden />}
-            onClick={() => { clearDetail(); onRequestEdit(customer); }}
-          >
-            编辑
-          </PermissionButton>
-        )}
-      </>}
+      mobileWidth="min(720px, 100%)"
+      extra={wechatAction}
+      onEdit={row => { clearDetail(); onRequestEdit(row); }}
     >
       {content}
     </PartyDetailDrawer>

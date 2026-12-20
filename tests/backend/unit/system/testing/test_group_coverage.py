@@ -207,7 +207,7 @@ def test_frontend_result_recorder_uses_published_index_on_clean_checkout(tmp_pat
     repo = tmp_path / "repo"
     scripts = repo / "backend/scripts"
     scripts.mkdir(parents=True)
-    for name in ("record_frontend_results.py", "_git.py", "_result_rank.py"):
+    for name in ("record_frontend_results.py", "_git.py", "_result_rank.py", "_case_logic.py"):
         shutil.copy2(BACKEND / "scripts" / name, scripts / name)
     library = repo / "docs/testing/测试用例库.csv"
     library.parent.mkdir(parents=True)

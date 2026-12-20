@@ -153,7 +153,8 @@ def aggregate_results(scenarios, members, results, node_index):
         if "executions" in record:
             attempts[no] += record["executions"]
         elif status in ("PASS", "FAIL", "ERROR"):
-            if node.startswith("tests/backend/"):
+            current_path = (scenarios[no] or {}).get("自动化测试文件及函数", "")
+            if current_path.startswith("tests/backend/") and not (batch or "").endswith(("-fe", "-e2e")):
                 attempts[no] += 1
             else:
                 # 旧浏览器和前端记录已合并变体、项目和重试，不能反推出次数。
@@ -181,12 +182,20 @@ def aggregate_results(scenarios, members, results, node_index):
                 "scenario_status": {i: latest.get(i, {}).get("status", "—") for i in ids},
             }
     layers = defaultdict(Counter)
+    runners = defaultdict(Counter)
     for no, row in scenarios.items():
+        path = (row or {}).get("自动化测试文件及函数", "")
+        runner = runners[path.split("/")[1] if path.startswith("tests/") else "other"]
+        runner["cases"] += int(no in members)
+        runner["scenarios"] += 1
+        runner["executions"] += attempts[no]
+        runner["legacy_records"] += legacy[no]
         layer = layers[(row or {}).get("测试层级", "")]
         layer["scenarios"] += 1
         layer["executions"] += attempts[no]
         layer["legacy_records"] += legacy[no]
     counts = {
+        "runner_activity": dict(runners),
         "layer_activity": dict(layers),
         "scenarios_total": len(scenarios),
         "executions": sum(attempts.values()),
@@ -241,6 +250,12 @@ def main() -> None:
              f"{counts['executions']} 次可核实执行**（当前结果库保留范围）")
     L.append(f"另有 {counts['legacy_records']} 条旧汇总记录无法还原次数，仅用于状态判断。"
              f"未取得执行结果的场景有 {counts['scenarios_without_results']} 个。")
+    L.append("")
+    L.extend(["| 执行端 | 独立用例 | 登记场景 | 可核实执行次数 | 旧汇总记录 |", "|---|---:|---:|---:|---:|"])
+    for key, label in (("frontend", "前端 Vitest"), ("backend", "后端 pytest"), ("e2e", "浏览器 Playwright")):
+        activity = counts["runner_activity"].get(key, Counter())
+        executed = activity["executions"] or ("未知" if activity["legacy_records"] else 0)
+        L.append(f"| {label} | {activity['cases']} | {activity['scenarios']} | {executed} | {activity['legacy_records']} |")
     L.append("")
     if counts["shared_cases"]:
         L.extend(["## 共用验证逻辑", "",

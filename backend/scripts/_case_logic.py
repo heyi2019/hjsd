@@ -91,15 +91,50 @@ def assign_workflow(row, callback, name, body, criteria_from_expect):
 
 
 SCENARIO_FIELDS = ["功能编号", "所属模块", "关联模块", "测试层级", "自动化测试文件及函数", "测试函数标识",
-                   "优先级", "合格标准", "测试方法", "输入数据", "备注"]
+                   "优先级", "合格标准", "测试方法", "输入数据", "备注", "预期结果", "前置条件", "流程编号"]
+
+
+# 逐组核对后的独立入口。冻结编号只影响统计，不改变运行器收集、夹具或业务断言。
+REVIEWED_GROUPS = {
+    "IT-B01-789 IT-B01-1064": "分润规则缺失时提示适用日期并禁止保存",
+    "IT-SYS02-008 IT-SYS02-035": "金额格式化保留千分位和分位精度",
+    "IT-SYS02-016 IT-SYS02-023": "状态类别映射到对应颜色",
+    "IT-SYS07-124 IT-SYS07-125": "按显式金额或计数类型展示数值",
+    "IT-SYS07-127 IT-SYS07-138": "未指定类型时按输入值推断展示格式",
+    "IT-SYS07-160 IT-SYS07-256": "已知状态码显示对应中文名称",
+    "IT-SYS12-150 IT-SYS12-153": "有效冲销金额按填写值提交",
+    "IT-C01-321 IT-C01-323": "客户读取触发限流时返回 429",
+    "IT-B01-531 IT-B01-534": "拒绝未登记的订单事件类型",
+    "IT-B10-018 IT-B10-020": "拒绝与订单盈亏方向相反的分润金额",
+    "IT-SYS01-013 IT-SYS01-014": "创建用户时拒绝无效权限枚举",
+    "IT-SYS01-199 IT-SYS01-200": "创建用户时拒绝不存在的授权对象",
+    "IT-SYS01-202 IT-SYS01-203": "更新用户时拒绝无效权限枚举",
+    "IT-SYS08-018 IT-SYS08-020 IT-SYS08-022": "附件关联目标不存在时抛出对应的 NotFound",
+    "UT-B02-008 UT-B02-009 UT-B02-010": "合法订单动作迁移到预期状态",
+    "UT-B02-005 UT-B02-007 UT-B02-011": "非法订单迁移返回 ORDER_STATUS_CONFLICT",
+    "UT-SYS07-060 UT-SYS07-061 UT-SYS07-062": "归一化国内手机号前缀和分隔符",
+    "UT-SYS12-070 UT-SYS12-073": "本地单文件变更只选取对应测试文件",
+    "UT-SYS12-095 UT-SYS12-096": "系统下架变更联动订单、资金和报表回归",
+}
 
 
 def build_mapping(scenarios):
+    scenarios = list(scenarios)
     grouped = defaultdict(list)
     for row in scenarios:
         key = row.get("_workflow") or row.get("_candidate")
         if key:
             grouped[key].append(row)
+    indexed = {row["测试编号"]: row for row in scenarios}
+    for numbers, title in REVIEWED_GROUPS.items():
+        ids = numbers.split()
+        rows = [indexed[i] for i in ids if i in indexed]
+        if not rows:
+            continue
+        paths = {row["自动化测试文件及函数"] for row in rows}
+        if len(rows) != len(ids) or len(paths) != 1:
+            raise ValueError(f"复用场景已变更，请复核 {numbers}")
+        grouped[(paths.pop(), "", title)] = rows
     mappings = []
     for (rel, helper, title), primary in sorted(grouped.items()):
         if len(primary) < 2 and rel != SELECT_SPEC:
@@ -111,7 +146,7 @@ def build_mapping(scenarios):
             mappings.append({
                 "用例编号": number, "用例名称": title, "流程函数": helper,
                 "场景编号": c["测试编号"], "覆盖场景": c["测试名称"],
-                **{key: c[key] for key in SCENARIO_FIELDS},
+                **{key: c.get(key, "") for key in SCENARIO_FIELDS},
                 "关系": "关联" if rel == SELECT_SPEC and c["自动化测试文件及函数"] != rel else "主用例",
             })
     return mappings
@@ -184,7 +219,10 @@ def definitions(scenarios, mappings):
             row["输入数据"] = "见各场景输入"
             row["备注"] = "包含待复核场景" if any("待复核" in scenarios[i]["备注"] for i in ids) else ""
             row["优先级"] = min(scenarios[i]["优先级"] for i in ids)
-            if titles[number] == SELECT_NAME:
+            if titles[number] in REVIEWED_GROUPS.values():
+                row["预期结果"] = titles[number]
+                row["合格标准"] = " / ".join(dict.fromkeys(scenarios[i]["合格标准"] for i in ids))
+            elif titles[number] == SELECT_NAME:
                 row["合格标准"] = SELECT_CRITERIA
             else:
                 row["合格标准"] = row["合格标准"].removeprefix(SELECT_CRITERIA + "。")

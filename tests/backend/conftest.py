@@ -692,6 +692,7 @@ from pathlib import Path as _Path  # noqa: E402
 _SCRIPTS_DIR = str(BACKEND_DIR / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.append(_SCRIPTS_DIR)
+from _case_logic import read_mapping, read_scenarios  # noqa: E402
 from _git import git_commit  # noqa: E402
 
 _RESULTS_DIR = _Path(__file__).resolve().parents[2] / "docs" / "testing" / "测试结果库"
@@ -708,7 +709,7 @@ def _load_case_index() -> dict:
 
     case_index.json 按设计不入库，且 backend-gate 是「测试在前、生成器在后」：
     全新 checkout / CI 跑 pytest 时这份索引尚未生成，旧实现直接返回空映射，
-    当次执行记录的 case_no 会整批缺省。故缺失时从**入库的**《测试用例库.csv》
+    当次执行记录的 case_no 会整批缺省。故缺失时从用例主表和场景映射
     自举同一份映射（生成器写 index 的口径即 f"{文件}::{函数标识}"）。
     两份都读不到仍返回空 dict——记录器是 best-effort 旁路，绝不阻断测试。
     """
@@ -718,16 +719,10 @@ def _load_case_index() -> dict:
     except Exception:
         pass
     try:
-        import csv as _csv
-        out: dict = {}
-        with _CASE_LIBRARY_CSV.open(encoding="utf-8-sig", newline="") as f:
-            for row in _csv.DictReader(f):
-                rel = row.get("自动化测试文件及函数") or ""
-                name = row.get("测试函数标识") or ""
-                no = row.get("测试编号") or ""
-                if rel and name and no:
-                    out[f"{rel}::{name}"] = no
-        return out
+        return {
+            f"{r['自动化测试文件及函数']}::{r['测试函数标识']}": number
+            for number, r in read_scenarios(_CASE_LIBRARY_CSV).items()
+        }
     except Exception:
         return {}
 
@@ -755,6 +750,8 @@ def pytest_sessionstart(session):  # noqa: D401
         commit = git_commit(BACKEND_DIR.parent)
         _RUN_STATE["run_id"] = f"{ts}-{commit}-{os.getpid()}"
         _RUN_STATE["case_index"] = _load_case_index()
+        _RUN_STATE["primary"] = {r["场景编号"]: r["用例编号"] for r in read_mapping(_CASE_LIBRARY_CSV.parent)
+                                 if r["关系"] == "主用例"}
         _RUN_STATE["rows"] = {}
         _RUN_STATE["commit"] = commit
         _RUN_STATE["env"] = _env_tag()
@@ -824,6 +821,8 @@ def pytest_sessionfinish(session, exitstatus):  # noqa: D401
             lines.append(_json.dumps({
                 "run_id": run_id, "commit": commit, "env": env, "db": db,
                 "time": ts, "nodeid": nodeid, "case_no": case_no,
+                "logic_no": _RUN_STATE.get("primary", {}).get(case_no, case_no),
+                "executions": int(rec.get("status") in ("PASS", "FAIL", "ERROR")),
                 "status": rec.get("status", "UNKNOWN"),
                 "duration": round(float(rec.get("duration", 0.0)), 4),
                 "reason": rec.get("reason", ""),

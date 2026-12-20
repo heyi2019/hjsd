@@ -2,7 +2,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CloudUploadOutlined, PictureOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { PermissionButton } from "@/shared/ui";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Checkbox, Input } from "antd";
+import { Alert, Checkbox, Image, Input } from "antd";
 import { artworkWrite, requestKey, uploadImage, type UploadPurpose } from "@/shared/api/artwork.api";
 import { captureApiSession, normalizeError } from "@/shared/api/client";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
@@ -55,12 +55,7 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
       const token = session.start();
       const blob = await stitchScreenshots(items.map(item => item.file), () => session.isCurrent(token));
       if (!blob || !session.isCurrent(token)) return;
-      const url = URL.createObjectURL(blob);
-      setDownload(url);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "长拼图.png";
-      link.click();
+      setDownload(URL.createObjectURL(blob));
     });
   }
 
@@ -155,7 +150,16 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
         disabled={action.pending || items.length < 2} title="至少选择两张图片，按顺序在本机拼成长图">拼图</PermissionButton>
       {sortable && <small>拖动序号或点击左右箭头调整顺序</small>}
       {stitch.error && <Alert type="error" message={stitch.error.message} />}
-      {download && <a href={download} download="长拼图.png">重新下载长图</a>}
+      {download && <section key={download} className="art-stitch-preview" aria-label="拼图预览">
+        <div className="art-stitch-actions">
+          <strong>拼图预览</strong>
+          <small>点击图片放大</small>
+          <PermissionButton permission="artwork.use" type="primary" href={download} download="长拼图.png">下载长图</PermissionButton>
+        </div>
+        <div className="art-stitch-scroll" tabIndex={0} role="region" aria-label="长图滚动查看">
+          <Image src={download} alt="拼接后的长图" width="100%" preview={{ maxScale: 32 }} />
+        </div>
+      </section>}
     </>}
     <div className="art-picks">{items.map((item, i) => <div key={item.key} data-art-order={sortable ? i : undefined}>
       {sortable && <ScreenshotOrder index={i} count={items.length} disabled={busy} onMove={to => move(i, to)} />}

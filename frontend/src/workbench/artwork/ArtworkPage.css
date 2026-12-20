@@ -232,3 +232,9 @@
 .art-order .art-order-handle:active { cursor: grabbing; }
 .art-picks > .art-drop-target { outline: 2px solid var(--color-primary); }
 .art-picks > div > small { overflow-wrap: anywhere; }
+
+.art-stitch-preview { display: grid; min-width: 0; gap: var(--space-2); }
+.art-stitch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.art-stitch-actions > .ant-btn { margin-inline-start: auto; }
+.art-stitch-scroll { max-height: 50vh; overflow: auto; border-radius: var(--space-2); }
+.art-stitch-scroll .ant-image { display: block; }

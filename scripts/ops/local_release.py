@@ -709,10 +709,35 @@ def validate_resume_evidence(plan: dict, commit: str, version: str, production: 
         raise ValueError('复用测试证据或范围发生变化')
 
 
+def gate_cache_module():
+    spec = importlib.util.spec_from_file_location('release_gate_cache', Path(__file__).with_name('release') / 'gate_cache.py')
+    if spec is None or spec.loader is None:
+        raise RuntimeError('阶段缓存模块无法加载')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def validate_stage_cache(plan: dict, commit: str, version: str | None) -> None:
+    proofs = plan.get('stage_cache', {})
+    if not isinstance(proofs, dict) or plan.get('fresh_checks', True) is not True:
+        raise ValueError('阶段缓存计划格式无效')
+    if not proofs:
+        return
+    cache = gate_cache_module()
+    commands = {title: cache.command_descriptor(ROOT, ROOT / '<RUN>', cwd, args)
+                for title, cwd, args in gate_commands(plan, selection_dir=ROOT / '<RUN>')}
+    for title, proof in proofs.items():
+        cache.validate_evidence(proof, ROOT, commit, version, plan)
+        if title != proof['stage'] or title not in commands or proof['command'] != commands[title]:
+            raise ValueError('阶段缓存命令与当前测试计划不一致')
+
+
 def validate_test_plan(plan: dict, commit: str, production: dict, version: str | None = None) -> None:
-    base_plan = {key: value for key, value in plan.items() if key != 'resume'}
+    base_plan = {key: value for key, value in plan.items() if key not in {'resume', 'stage_cache', 'fresh_checks'}}
     if base_plan != release_test_plan(commit, production):
         raise ValueError('发布包测试计划与线上提交及完整差异不一致')
+    validate_stage_cache(plan, commit, version)
     if 'resume' in plan:
         if plan.get('mode') != 'full' or not version:
             raise ValueError('复用仅适用于完整发布验证')
@@ -770,7 +795,15 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     if plan and plan.get('mode') == 'static':
         commands.remove(backend_test)
         commands.remove(frontend_test)
-    elif not unit:
+    elif selected and not plan.get('test_only'):
+        # 使用发布计划已核对的完整消费者范围，不能只看原始 diff。
+        backend_paths = plan.get('backend_paths', plan['paths'])
+        frontend_paths = plan.get('frontend_paths', plan['paths'])
+        if backend_paths and all(path.startswith(('frontend/', 'tests/frontend/', 'tests/e2e/')) for path in backend_paths):
+            commands.remove(backend_test)
+        if frontend_paths and all(path.startswith(('backend/', 'tests/backend/', 'tests/e2e/')) for path in frontend_paths):
+            commands.remove(frontend_test)
+    if not unit and not (plan and plan.get('mode') == 'static'):
         e2e_mode = plan.get('e2e_mode', 'all') if selected else 'all'
         if plan and plan.get('resume'):
             specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['resume']['e2e_paths']]
@@ -1023,12 +1056,11 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
 
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
                   started: datetime, run_dir: Path) -> tuple[list[str], str]:
-    base_env = dict(os.environ)
+    cache_module = gate_cache_module()
+    base_env = cache_module.execution_environment(dict(os.environ))
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
                 "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE"):
         base_env.pop(key, None)
-    base_env["NO_COLOR"] = "1"
-    base_env.pop("FORCE_COLOR", None)
     base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
     env = dict(base_env)
     env["PYTHONPATH"] = os.pathsep.join((str(ROOT / "dependencies/python313-runtime"), str(ROOT / "backend")))
@@ -1055,14 +1087,35 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     backend_test = None
     if mode != 'static':
         backend_test = {'selected': '后端选测', 'unit': '后端单元测试', 'full': '后端全量'}[mode]
-        backend_titles.append(backend_test)
-        frontend_titles.append({'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode])
+        if backend_test in by_title:
+            backend_titles.append(backend_test)
+        frontend_test = {'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode]
+        if frontend_test in by_title:
+            frontend_titles.append(frontend_test)
     scope = '、'.join((backend_titles[-1], frontend_titles[-1]))
     if "浏览器 E2E" in by_title:
         frontend_titles.append("浏览器 E2E")
     reused = {"后端全量", "前端全量"} if plan and plan.get('resume') else set()
-    if reused and not plan['resume']['e2e_paths']:
+    if reused and not plan["resume"]["e2e_paths"]:
         reused.add("浏览器 E2E")
+
+    if plan is not None:
+        plan.pop('stage_cache', None)
+    cache = cache_module.GateCache(ROOT, commit, version, plan, base_env, run_dir)
+    cache_enabled = plan is not None and (run_dir / 'gate.log').is_file()
+    cache_misses = {}
+    if cache_enabled and not plan.get('fresh_checks'):
+        for title, cwd, args in commands:
+            if title in reused or (title == '浏览器 E2E' and plan.get('resume')):
+                continue
+            proof = cache.lookup(title, cwd, args)
+            if proof is not None:
+                reused.add(title)
+                plan.setdefault('stage_cache', {})[title] = proof
+            elif cache.last_miss:
+                cache_misses[title] = cache.last_miss
+    elif cache_enabled:
+        cache_misses = {title: '已要求强制重跑' for title, _, _ in commands if title in cache_module.CACHEABLE}
 
     def check_candidate() -> None:
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain", "--untracked-files=normal"):
@@ -1070,10 +1123,22 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
 
     def run_step(title: str, action):
         if title in reused:
-            check_candidate()
+            try:
+                check_candidate()
+                proof = plan.get('stage_cache', {}).get(title) if plan else None
+                if proof:
+                    cache_module.validate_evidence(proof, ROOT, commit, version, plan)
+            except BaseException as exc:
+                statuses[title] = '失败'
+                failures[title] = failure_detail(exc)
+                raise
             statuses[title] = "复用通过"
+            durations[title] = 0.0
             print(f"\n==> {title}（复用已通过结果）", flush=True)
             return None
+        if cache_enabled and title in by_title:
+            cwd, args = by_title[title]
+            cache.invalidate(title, cwd, args)
         print(f"\n==> {title}", flush=True)
         statuses[title] = "运行中"
         start = time.time()
@@ -1091,12 +1156,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
 
     def run_command(title: str) -> None:
         cwd, args = by_title[title]
-        command_env = env if title in {"迁移基线", backend_test} else base_env
-        if reused and title == "浏览器 E2E":
-            args = [*args, "--reporter=list,json"]
-            command_env = {**command_env, "PLAYWRIGHT_JSON_OUTPUT_FILE": str(run_dir / "browser.json")}
         try:
-            test_locations[title] = run_serial_gate(cwd, args, command_env)
+            test_locations[title] = run_serial_gate(cwd, args, env if title in {"迁移基线", backend_test} else base_env)
         except subprocess.CalledProcessError as exc:
             test_locations[title] = getattr(exc, "safe_locations", [])
             raise
@@ -1123,6 +1184,11 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                         continue
                     title = titles.popleft()
                     cwd, args = by_title[title]
+                    if title in reused:
+                        run_step(title, lambda: None)
+                        continue
+                    if cache_enabled:
+                        cache.invalidate(title, cwd, args)
                     print(f"\n==> {title}", flush=True)
                     statuses[title] = "运行中"
                     start = time.time()
@@ -1183,7 +1249,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             for sig, handler in previous_signals.items():
                 signal.signal(sig, handler)
 
-    parallel = os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not reused
+    parallel = os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not (plan and plan.get('resume'))
     succeeded = False
     try:
         scheduled = ["测试依赖", *backend_titles, *frontend_titles, "前端生产构建"]
@@ -1215,6 +1281,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             f"| PC 版本变化 | {versions['pc_before']} → {versions['pc_after']} |" if versions else "| PC 版本变化 | 未提供 |",
             f"| H5 版本变化 | {versions['h5_before'] or '线上版本无法确认'} → {versions['h5_after']} |" if versions else "| H5 版本变化 | 未提供 |",
             f"| 候选提交 | `{commit}` |",
+            f"| 阶段缓存计划 SHA256 | `{cache.context['plan']}` |",
+            f"| 阶段缓存复用 | {', '.join(sorted(plan.get('stage_cache', {}))) if plan else '无'} |",
             f"| 复用提交 | `{plan['resume']['commit']}` |" if plan and plan.get('resume') else "| 复用提交 | 无 |",
             f"| 复用报告 SHA256 | `{plan['resume']['report_sha256']}` |" if plan and plan.get('resume') else "| 复用报告 SHA256 | 无 |",
             f"| 复用日志 SHA256 | `{plan['resume']['log_sha256']}` |" if plan and plan.get('resume') else "| 复用日志 SHA256 | 无 |",
@@ -1244,6 +1312,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         for gate in gates:
             if gate in durations:
                 report.append(f"| {gate} | {durations[gate]:.1f} |")
+        if cache_misses:
+            report += ['', '| 未复用阶段 | 原因 |', '| --- | --- |']
+            for title, reason in cache_misses.items():
+                report.append(f'| {title} | {reason} |')
         if failures:
             report += ["", "| 失败阶段 | 安全定位信息 |", "| --- | --- |"]
             for gate, detail in failures.items():
@@ -1256,8 +1328,18 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     assertion = safe_assertion_source(item)
                     if assertion:
                         report.append(f"  - 断言（字面量已隐藏）：`{assertion}`")
+        if plan and plan.get('stage_cache'):
+            report += ['', '| 复用阶段 | 来源批次 | 报告 SHA256 | 日志 SHA256 |', '| --- | --- | --- | --- |']
+            for title, proof in sorted(plan['stage_cache'].items()):
+                source_report = proof.get('source_report', proof['report'])
+                report.append(f"| {title} | {Path(source_report).parent.name} | `{proof['report_sha256']}` | `{proof['log_sha256']}` |")
         path.write_text("\n".join(report) + "\n", encoding="utf-8")
         print(f"\n全量测试报告：{path}", flush=True)
+        if cache_enabled and git('rev-parse', 'HEAD') == commit and not git('status', '--porcelain', '--untracked-files=normal'):
+            sys.stdout.flush()
+            for title, cwd, args in commands:
+                if statuses[title] == '通过' and not (title == '浏览器 E2E' and plan.get('resume')):
+                    cache.record(title, cwd, args, path, run_dir / 'gate.log')
 
 
 def sha256(path: Path) -> str:
@@ -1468,6 +1550,8 @@ def main() -> int:
     form_digest = audit_production_form_cleanup(production["revision"]) if crosses_form_cleanup(production["revision"]) else None
     validate_form_review(production["revision"], form_digest)
     plan = release_test_plan(commit, production)
+    if args.no_resume:
+        plan['fresh_checks'] = True
     if args.resume_report or args.resume_log:
         if args.no_resume or not args.resume_report or not args.resume_log or plan['mode'] != 'full':
             raise ValueError("复用需要完整报告、日志和全量发布计划")

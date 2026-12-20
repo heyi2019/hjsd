@@ -247,7 +247,10 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
             assert module.main() == 0
 
     expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None, {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}, versions)
-    assert bundles == ([] if fail_e2e else [expected_bundle, expected_bundle])
+    assert len(bundles) == (0 if fail_e2e else 2)
+    for bundle in bundles:
+        assert bundle[:6] == expected_bundle[:6] and bundle[-1] == versions
+        assert {key: value for key, value in bundle[-2].items() if key != 'stage_cache'} == expected_bundle[-2]
 
     reports = sorted((tmp_path / "outputs/local-release/reports").glob("1.0.1-aaaaaaaaaaaa-*/release-test-report.md"))
     assert len(reports) == 2
@@ -257,8 +260,8 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         assert f"候选提交 | `{commit}`" in report
         assert "PC 版本变化 | 1.0.0 → 1.0.1" in report
         assert "H5 版本变化 | 线上版本无法确认 → 1.0.0" in report
-        assert "| 后端全量 | 通过 |" in report
-        assert "| 前端全量 | 通过 |" in report
+        assert any(f"| 后端全量 | {status} |" in report for status in ("通过", "复用通过"))
+        assert any(f"| 前端全量 | {status} |" in report for status in ("通过", "复用通过"))
         assert "| 门禁运行方式 | 串行 |" in report
         assert re.search(r"\| 门禁总耗时 \| \d+\.\d 秒 \|", report)
         assert "| 阶段耗时 | 秒 |" in report
@@ -274,7 +277,7 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
             assert not re.search(r"\| 前端生产构建 \| \d+\.\d \|", report)
         else:
             assert "| 结果 | 通过 |" in report
-            assert "| 浏览器 E2E | 通过 |" in report
+            assert any(f"| 浏览器 E2E | {status} |" in report for status in ("通过", "复用通过"))
             assert "| 线上结构恢复演练 | 通过 |" in report
 
 
@@ -1312,3 +1315,132 @@ def test_release_runs_full_e2e_with_isolated_parallel_entry():
     spec.loader.exec_module(module)
     commands = {name: args for name, _, args in module.gate_commands()}
     assert commands['浏览器 E2E'] == ['npm', 'run', 'test:e2e:parallel']
+
+
+@pytest.mark.parametrize('parallel', [False, True])
+@pytest.mark.parametrize('relocate', [False, True])
+def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monkeypatch, parallel, relocate):
+    import importlib.util
+    from collections import Counter
+    from types import SimpleNamespace
+    spec = importlib.util.spec_from_file_location('release_stage_resume', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1' if parallel else '0')
+    monkeypatch.setenv('HEIJIN_RELEASE_GATE_CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.setenv('CODEX_TOOL_CALL_ID', 'first-invocation')
+    monkeypatch.setattr(module, 'git', lambda op, *_: 'a'*40 if op == 'rev-parse' else '')
+    monkeypatch.setattr(module, 'check_locks', lambda _: None)
+    calls = Counter()
+    fail_refresh = []
+    def drill(_env):
+        calls['演练'] += 1
+        return 'd'*64
+    monkeypatch.setattr(module, 'check_production_schema', drill)
+    plan = {'mode':'static','severity':'P3','base':'b'*40,'paths':['docs/example.md']}
+    commands = {tuple(args): name for name, _, args in module.gate_commands(plan)}
+    def execute(_cwd, args, _env):
+        assert 'CODEX_TOOL_CALL_ID' not in _env
+        title = commands[tuple(args)]
+        calls[title] += 1
+        if title == '后端静态检查' and fail_refresh:
+            fail_refresh.pop()
+            raise subprocess.CalledProcessError(2, args)
+        if title == '前端类型检查' and calls[title] == 1:
+            raise subprocess.CalledProcessError(1, args)
+        return []
+    monkeypatch.setattr(module, 'run_serial_gate', execute)
+    def start(cwd, args, env):
+        try:
+            execute(cwd, args, env)
+            code = 0
+        except subprocess.CalledProcessError:
+            code = 1
+        return SimpleNamespace(args=args, poll=lambda: code)
+    monkeypatch.setattr(module, 'start_parallel_gate', start)
+    monkeypatch.setattr(module, 'finish_gate_output', lambda _: [])
+    monkeypatch.setattr(module, 'stop_parallel_gates', lambda _: None)
+    with pytest.raises(subprocess.CalledProcessError):
+        module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    if relocate:
+        next_root = tmp_path / 'next-checkout'
+        next_root.mkdir()
+        monkeypatch.setattr(module, 'ROOT', next_root)
+        commands = {tuple(args): name for name, _, args in module.gate_commands(plan)}
+    monkeypatch.setenv('CODEX_TOOL_CALL_ID', 'next-invocation')
+    for _ in range(2):
+        module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    assert calls['后端静态检查'] == 1
+    assert calls['前端类型检查'] == 2
+    assert calls['前端生产构建'] == calls['演练'] == 2
+    assert plan['stage_cache']
+    clean_plan = {k:v for k,v in plan.items() if k != 'stage_cache'}
+    monkeypatch.setattr(module, 'release_test_plan', lambda *_: clean_plan)
+    module.validate_test_plan(plan, 'a'*40, {'commit':'b'*40}, '1.2.3')
+    plan['fresh_checks'] = True
+    module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    assert calls['后端静态检查'] == 2 and calls['前端类型检查'] == 3
+    fail_refresh.append(True)
+    with pytest.raises(subprocess.CalledProcessError):
+        module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    plan.pop('fresh_checks')
+    module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
+    assert calls['后端静态检查'] == 4  # 新一次失败不能被更早的通过记录覆盖。
+
+
+@pytest.mark.parametrize('changed_side', ['frontend', 'backend'])
+def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(changed_side):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_unaffected_side', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    path = 'frontend/src/customers/CustomersPage.tsx' if changed_side == 'frontend' else 'backend/app/customers/_filters.py'
+    plan = {'mode': 'selected', 'paths': [path], 'backend_paths': [path], 'frontend_paths': [path],
+            'e2e_mode': 'selected', 'e2e_paths': ['tests/e2e/settings/auth/auth-login.spec.ts']}
+    gates = module.gate_commands(plan)
+    titles = {title for title, _, _ in gates}
+    assert ('前端选测' in titles) == (changed_side == 'frontend')
+    assert ('后端选测' in titles) == (changed_side == 'backend')
+    assert {'后端静态检查', '导入分层', '共享层检查', '迁移基线', '前端类型检查', '前端生产构建', '浏览器 E2E'} <= titles
+    assert '线上结构恢复演练' in module.required_gates(plan)
+    # 声明实际跨端消费者后，两个实现各自的测试必须恢复。
+    plan['backend_paths'] = ['backend/app/customers/_filters.py']
+    plan['frontend_paths'] = ['frontend/src/customers/']
+    titles = {title for title, _, _ in module.gate_commands(plan)}
+    assert {'前端选测', '后端选测'} <= titles
+    # 未知路径不得据此省略测试，更不能缩小全量。
+    plan['backend_paths'] = plan['frontend_paths'] = ['unknown/path']
+    assert {'前端选测', '后端选测'} <= {title for title, _, _ in module.gate_commands(plan)}
+    plan['backend_paths'] = plan['frontend_paths'] = []
+    assert {'前端选测', '后端选测'} <= {title for title, _, _ in module.gate_commands(plan)}
+    full = {title for title, _, _ in module.gate_commands({'mode': 'full', 'paths': [path]})}
+    assert {'前端全量', '后端全量', '浏览器 E2E'} <= full
+
+
+@pytest.mark.parametrize('path,expected', [
+    ('frontend/src/customers/shared/CustomerListSearch.tsx', {'前端选测'}),
+    ('backend/app/customers/_filters.py', {'后端选测'}),
+    ('backend/app/shared/orders/order_amounts.py', {'前端全量', '后端全量'}),
+])
+def test_release_actual_selection_and_bundle_gate_validation_stay_consistent(monkeypatch, path, expected):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_selection_gate_parity', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: [path])
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
+    production = {'commit': 'b' * 40}
+    plan = module.release_test_plan('a' * 40, production)
+    module.validate_test_plan(plan, 'a' * 40, production)
+    titles = {title for title, _, _ in module.gate_commands(plan)}
+    suites = titles & {'前端选测', '后端选测', '前端全量', '后端全量'}
+    assert suites == expected
+    assert titles | {'依赖锁文件一致性', '线上结构恢复演练', '镜像架构和内容'} == set(module.required_gates(plan))
+    assert {'前端生产构建', '前端类型检查', '迁移基线', '浏览器 E2E'} <= titles
+
+
+@pytest.fixture(autouse=True)
+def release_contract_cache_namespace(monkeypatch, tmp_path):
+    # 模拟候选常使用同一个占位 SHA，不能复用其他用例或前一次 pytest 的替身证据。
+    monkeypatch.setenv('HEIJIN_RELEASE_GATE_CACHE_DIR', str(tmp_path / 'release-contract-cache'))

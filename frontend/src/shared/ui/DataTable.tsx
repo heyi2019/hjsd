@@ -238,7 +238,7 @@ function DataTableView<T>(props: {
           // 有数据时横向滚动为默认标准；空数据不启用滚动容器，避免 antd 空态被固定高度或
           // max-content 撑高。调用方传 scroll 仍只对有数据的表格生效。
           scroll={tableScroll}
-          pagination={mobile && pagination !== false ? { ...h5PaginationOptions(loading || pagination.disabled), ...pagination } : pagination}
+          pagination={mobile && pagination !== false ? h5PaginationOptions(loading || pagination.disabled, pagination) : pagination}
           locale={{ emptyText: tableState }}
         />
       </div>

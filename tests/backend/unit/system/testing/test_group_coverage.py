@@ -335,7 +335,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     (
         "frontend/H5/business/H5Business.css", "false", "selected",
         "tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,"
-        "tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts",
+        "tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx", "false", "selected",
@@ -355,9 +355,10 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
         "frontend/H5/settings/config_center/MobileConfigCenterPanel.tsx",
     )),
-    ("frontend/src/customers/profiles/CustomerCreateModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/cross/modal-workflows.spec.ts"),
+    ("frontend/src/customers/profiles/CustomerCreateModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/workbench/quick-access/ai_finder/AiFinderModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/workbench/modal-messages.spec.ts"),
-    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts") for path in (
+    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts"
+       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('contractColumns.tsx',)) else "")) for path in (
         "frontend/src/business/installments/InstallmentsPanel.tsx",
         "frontend/src/business/installments/InstallmentsPanel.css",
         "frontend/src/business/installments/contracts/contractColumns.tsx",
@@ -398,7 +399,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ),
     (
         "frontend/H5/business/shared/order-create/MobileCreateBusinessModal.css", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/shared/order_detail/OrderDetail.css", "false", "selected",
@@ -409,7 +410,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/business/shared/order-create/CreateBusinessModal.tsx,backend/app/finance/cashflow/writes/create.py",
         "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts,"
-        "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,"
+        "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/finance/fund-actions.spec.ts",
     ),
     (
@@ -445,7 +446,8 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     )),
     *((path, "false", "selected",
        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"
-       "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/finance/fund-actions.spec.ts") for path in (
+       "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/finance/fund-actions.spec.ts"
+       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('TransferModal.tsx', 'PayrollPanel.tsx')) else "")) for path in (
         "frontend/src/finance/FinancePage.css",
         "frontend/src/finance/overview/OverviewTab.tsx",
         "frontend/src/finance/overview/DesktopFundsOverview.tsx",
@@ -472,11 +474,11 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     )),
     (
         "frontend/src/business/shared/operations/offsale-modal.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/business/modal-footer.spec.ts",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/shared/rebate/RebateDetails.tsx,frontend/src/business/installments/panel-modals/payment-modals.tsx",
-        "false", "selected", "tests/e2e/cross/inventory-rebate-nest.spec.ts,tests/e2e/business/modal-footer.spec.ts",
+        "false", "selected", "tests/e2e/cross/inventory-rebate-nest.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "backend/app/business/orders/event_processing/consignment.py", "false", "selected",
@@ -484,7 +486,8 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ),
     *((path, "false", "selected",
        "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts") for path in (
+       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts"
+       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('PartyExtraFields.tsx', 'CustomerLeadPanel.tsx', 'H5CustomerForms.css')) else "")) for path in (
         "frontend/src/customers/CustomersPage.tsx",
         "frontend/src/customers/profiles/CustomerPanel.tsx",
         "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
@@ -503,11 +506,11 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     )),
     (
         "frontend/src/business/installments/contracts/useContractActions.ts", "false", "selected",
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/system/visual.spec.ts",
+        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/shared/cancellation/InstallmentRefundFields.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "backend/app/customers/wechat_contact_identity.py", "false", "selected",
@@ -527,13 +530,17 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ("frontend/src/workbench/quick-access/QuickAccess.tsx", "false", "selected",
      "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/finance/fund-actions.spec.ts"),
     ("frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts", "false", "selected",
-     "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts"),
+     "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/business/profit_allocation/useProfitAllocation.ts", "false", "selected",
-     "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts"),
+     "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/settings/users/RolesPanel.tsx", "false", "selected",
-     "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
+     "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
+    ("tests/e2e/support/h5-modal-select.ts", "false", "selected",
+     "tests/e2e/cross/h5-modal-select.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/finance/fund-actions.spec.ts,"
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,"
+     "tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/support/modal-workflows.ts", "false", "selected",
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("tests/e2e/support/import-workbook.ts", "false", "selected",
      "tests/e2e/cross/business-write.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/settings/auth/role-actions.ts,tests/e2e/settings/auth/role-pages.ts,tests/e2e/settings/auth/role-fixtures.ts",

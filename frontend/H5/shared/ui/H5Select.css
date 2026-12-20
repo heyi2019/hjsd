@@ -46,6 +46,17 @@
     }
   }
 
+  /* 短视口给触发框、菜单内边距和翻转间距留空间。让原滚动层收缩，保留调用方更小的 listHeight。 */
+  & .ant-select-dropdown .rc-virtual-list {
+    display: flex;
+    flex-direction: column;
+    max-height: max(var(--ui-control-height), calc(min(100dvh, var(--h5-modal-height, 100dvh)) / 2 - 3rem));
+  }
+  & .ant-select-dropdown .rc-virtual-list-holder {
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+
   & .ui-select-pop {
     & .ant-select-item-option {
       min-height: var(--ui-control-height);

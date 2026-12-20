@@ -1,3 +1,4 @@
+import { checkSelectPosition } from "../support/h5-modal-select";
 import { test, expect, type Locator, type Page, type TestInfo, type APIRequestContext } from "@playwright/test";
 import { createModalOrders } from "./modal-orders";
 import { contractActions, ledgerActions, openBusinessAction, stockActions, type Action } from "./modal-navigation";
@@ -56,6 +57,7 @@ async function checkLayout(dialog: Locator, action: Action) {
   await dialog.evaluate(() => new Promise<void>(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
   await expect.poll(() => dialog.evaluate(element => {
+    if (!(element instanceof HTMLElement)) return ["弹窗容器异常"];
     const rect = element.getBoundingClientRect();
     const body = element.querySelector<HTMLElement>(".ant-modal-body")!;
     const issues: string[] = [];
@@ -127,13 +129,17 @@ async function checkCashflowKeyboard(dialog: Locator) {
 async function checkPickerPopups(dialog: Locator, action: "建单" | "登记收款") {
   const page = dialog.page();
   const field = action === "建单" ? dialog.getByRole("combobox", { name: "钱包实名" }) : dialog.getByLabel("收款日期");
-  const popup = page.locator(action === "建单" ? ".h5-select-sheet:visible" : ".h5-date-picker-popup:visible");
+  const popup = page.locator(action === "建单" ? ".ui-select-pop:visible" : ".h5-date-picker-popup:visible");
   await field.tap();
-  await expect(popup).toBeVisible();
-  await expect.poll(() => popup.evaluate((node) => {
-    const box = node.getBoundingClientRect();
-    return box.left >= 0 && box.right <= innerWidth + 1 && Math.abs(box.bottom - innerHeight + 8) <= 2;
-  })).toBe(true);
+  if (action === "建单") {
+    await checkSelectPosition(field, true);
+  } else {
+    await expect(popup).toBeVisible();
+    await expect.poll(() => popup.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth + 1 && box.top >= 0 && Math.abs(box.bottom - innerHeight + 8) <= 2;
+    })).toBe(true);
+  }
   await field.press("Escape");
   await expect(popup).toBeHidden();
   await expect(dialog).toBeVisible();
@@ -142,11 +148,14 @@ async function checkPickerPopups(dialog: Locator, action: "建单" | "登记收�
 async function checkDiscard(page: Page, dialog: Locator, action: "描述" | "作图" | "返点") {
   const close = dialog.locator(".ant-modal-close");
   const confirm = page.getByRole("dialog", { name: "放弃未保存的修改？" });
-  const resume = async () => {
+  const answer = async (name: "继续编辑" | "放弃修改") => {
     await close.click();
-    await confirm.getByRole("button", { name: "继续编辑" }).click();
+    await expect(confirm).toBeVisible();
+    await expect(confirm).not.toHaveClass(/ant-zoom-(appear|enter)/);
+    await confirm.getByRole("button", { name }).click();
     await expect(confirm).toBeHidden();
   };
+  const resume = () => answer("继续编辑");
   if (action === "作图") {
     const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
     await dialog.locator("input[type=file]").setInputFiles({ name: "库存图片.png", mimeType: "image/png", buffer });
@@ -167,8 +176,7 @@ async function checkDiscard(page: Page, dialog: Locator, action: "描述" | "作
     await resume();
     await expect(field).toHaveValue(action === "描述" ? value : /^39(?:\.00)?$/);
   }
-  await close.click();
-  await confirm.getByRole("button", { name: "放弃修改" }).click();
+  await answer("放弃修改");
 }
 
 async function inspectBusiness(page: Page, request: APIRequestContext, info: TestInfo, mobile: boolean) {
@@ -238,7 +246,7 @@ test("业务中心 PC 弹窗与库存展开行在桌面和半屏下可操作，�
 
 test.describe("业务中心手机入口", () => {
   test.use({ hasTouch: true, isMobile: true });
-  test("业务中心 H5 弹窗与库存详情横竖屏可操作，返回时保护草稿", async ({ page, request }, info) => {
+  test("业务中心 H5 弹窗与库存详情横竖屏可操作，返回时保护草稿", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await inspectBusiness(page, request, info, true);
   });
 });

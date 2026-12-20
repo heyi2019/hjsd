@@ -315,6 +315,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "smoke.spec.ts": "SYS07",                 # 外壳挂载与一级导航可达
     "navigation-leaves.spec.ts": "SYS07",     # 二级 Tab 叶子逐个走查
     "fallback.spec.ts": "SYS07",              # 后端不可达时外壳降级不白屏
+    "h5-modal-select.spec.ts": "SYS07",       # H5 跨域弹窗下拉定位和选择
     "modal-footer.spec.ts": "SYS07",          # 业务弹窗按钮几何对齐
     "visual.spec.ts": "SYS07",                # 响应式/可视区域/弹窗缩放基线
 }
@@ -322,6 +323,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
 # E2E 的跨模块文件：一个 spec 覆盖多个业务模块时登记，仅影响「关联模块」列。
 E2E_CROSS_MODULE: dict[str, set[str]] = {
     "role-permissions.spec.ts": {"A", "B", "C", "D", "E", "F", "SYS"},
+    "h5-modal-select.spec.ts": {"B", "C", "D", "F", "SYS"},
     "modal-workflows.spec.ts": {"B", "C", "D"},
     "modal-settings.spec.ts": {"A", "B", "C", "SYS"},
     "modal-messages.spec.ts": {"A", "B", "E"},

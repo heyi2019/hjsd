@@ -45,6 +45,7 @@ ROLE_PERMISSIONS_SPEC = "tests/e2e/settings/auth/role-permissions.spec.ts"
 AUTH_SPECS = ("tests/e2e/settings/auth/auth-login.spec.ts", "tests/e2e/settings/auth/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
+H5_MODAL_SELECT = "tests/e2e/cross/h5-modal-select.spec.ts"
 BUSINESS_MODAL_SPEC = "tests/e2e/business/modal-footer.spec.ts"
 ORDER_RESALE_SPEC = "tests/e2e/business/order-resale.spec.ts"
 FUND_ACTIONS_SPEC = "tests/e2e/finance/fund-actions.spec.ts"
@@ -111,6 +112,20 @@ BUSINESS_MODAL_SOURCES = (
     "frontend/src/business/shared/order_detail/OrderDetailDialog",
     "frontend/src/business/shared/rebate/",
     "frontend/src/business/shared/sale/SaleModal",
+)
+H5_SELECT_SOURCES = BUSINESS_MODAL_SOURCES + (
+    "frontend/src/business/orders/ledger/LedgerExportTemplate", "frontend/src/settings/config_center/preferences/ExportPreferences",
+    "frontend/src/business/shared/order-create/", "frontend/H5/business/shared/order-create/",
+    "frontend/src/business/shared/sale/", "frontend/src/business/shared/cancellation/",
+    "frontend/src/business/installments/contracts/", "frontend/src/business/profit_allocation/",
+    "frontend/src/finance/cashflow/CashflowModal", "frontend/src/finance/cashflow/CashflowDetails",
+    "frontend/src/finance/deposits/DepositModal", "frontend/src/finance/deposits/DepositSourceOrderField",
+    "frontend/src/finance/overview/TransferModal", "frontend/src/finance/payroll/PayrollPanel",
+    "frontend/src/finance/reconciliation/modals/", "frontend/src/finance/shared/FundsActionModal",
+    "frontend/src/finance/studio/StudioRegisterModal", "frontend/src/customers/profiles/CustomerCreateModal",
+    "frontend/src/customers/counterparty/CounterpartyFormModals", "frontend/src/customers/leads/CustomerLeadPanel",
+    "frontend/src/customers/shared/PartyExtraFields", "frontend/H5/customers/shared/H5CustomerForms",
+    "frontend/src/settings/users/", "frontend/src/settings/config_center/business_categories/games/",
 )
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
@@ -271,8 +286,11 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
         if (path in {"tests/e2e/support/weibo-screenshots.ts", "tests/e2e/support/weibo-fixture.ts"}
                 or path.startswith("tests/e2e/support/weibo-fixture/")):
             specs = WEIBO_SPECS
+        elif path == "tests/e2e/support/h5-modal-select.ts":
+            specs = (H5_MODAL_SELECT, BUSINESS_MODAL_SPEC, FUND_ACTIONS_SPEC, MODAL_WORKFLOWS,
+                     MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
         elif path == "tests/e2e/support/modal-workflows.ts":
-            specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
+            specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC, H5_MODAL_SELECT)
         elif path == "tests/e2e/support/import-workbook.ts":
             specs = ("tests/e2e/cross/business-write.spec.ts", MODAL_SETTINGS, ROLE_PERMISSIONS_SPEC)
         elif path in {
@@ -302,6 +320,8 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             if path.startswith(("frontend/src/settings/users/", "backend/app/settings/users/",
                                 "backend/app/settings/auth/session.py", "frontend/src/settings/auth/UserCenterPage")):
                 specs = (*specs, ROLE_PERMISSIONS_SPEC)
+            if path.startswith(H5_SELECT_SOURCES):
+                specs = (*specs, H5_MODAL_SELECT)
         for spec in specs:
             if not (ROOT / spec).is_file():
                 return "all", []

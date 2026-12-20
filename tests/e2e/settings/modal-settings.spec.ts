@@ -1,3 +1,4 @@
+import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { importWorkbook } from "../support/import-workbook";
 import { api, workflow } from "../support/modal-workflows";
@@ -74,7 +75,14 @@ async function imported(page: Page, request: APIRequestContext, info: TestInfo) 
     name: tag + ".xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer,
   });
   await btn("预检文件");
+  if (page.viewportSize()!.width <= 640) {
+    await btn("编辑");
+    await checkModalSelects(dialog, 2, "inspect");
+    await btn(/^取\s*消$/, dialog);
+    await expect(dialog).toBeHidden();
+  }
   await btn("编辑详情");
+  await checkModalSelects(dialog, 1, "inspect");
   await dialog.getByLabel("订单备注").fill(tag + "重检备注");
   await send("修改导入行", "保存并重新预检", "/order-imports/preview");
   await expect(dialog).toBeHidden();
@@ -474,8 +482,8 @@ test.describe("H5", () => {
   test("H5 权限矩阵逐项勾选保存回读及单项撤权", ({ page, request }, info) => permissionMatrix(page, request, info));
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
   test("H5 业务字典资金账户与业务类型修改回读后恢复", ({ page, request }, info) => references(page, request, info));
-  test("H5 新增列表列后更改表单来源并保留列名", ({ page, request }, info) => columns(page, request, info));
-  test("H5 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));
+  test("H5 新增列表列后更改表单来源并保留列名", { tag: "@h5-select" }, ({ page, request }, info) => columns(page, request, info));
+  test("H5 修改导入行并重新预检后入库和撤回", { tag: "@h5-select" }, ({ page, request }, info) => imported(page, request, info));
   test("H5 授权岗位仅可改名和重置范围内用户密码", ({ page, request }, info) => delegatedUsers(page, request, info));
   test("H5 编辑用户与重置密码后下次登录强制改密", ({ page, request }, info) => users(page, request, info));
 });

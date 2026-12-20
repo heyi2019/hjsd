@@ -741,6 +741,10 @@ def _stage(ttype, func, rel, tname, doc, body, primary, related, flow) -> dict:
     # 只改合格标准推导；meta_body / 测试方法 / 前置条件 / 输入数据仍按 is_fe 原口径，别一起动。
     is_js = is_fe or is_e2e_test(rel)
     expected, criteria = extract_criteria(doc, body, frontend=is_js)
+    # 这组用例通过共享函数检查菜单，回调本身可能只有业务函数调用。
+    if ttype == "E2E" and re.match(r"""^\s*,\s*\{\s*tag\s*:\s*["']@h5-select["']""", body):
+        shared = "当前下拉框关联的唯一可见菜单须在视口内，与控件横向相交，上下间距在 -1 至 8 像素内"
+        criteria = shared if criteria == WEAK_CRITERIA else f"{shared}。{criteria}"
     # 测试方法/前置条件/输入数据沿用原口径（前端历来只扫标题、不扫回调体）。
     # 本次只为补「合格标准」，不顺带改写前端这 3 个字段的既有取值。
     meta_body = "" if is_fe else body

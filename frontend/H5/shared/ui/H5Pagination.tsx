@@ -23,18 +23,23 @@ export function paginationTotal(total: number) {
 }
 
 /** 表格仍由 Ant 处理切片和受控分页。 */
-export function h5PaginationOptions(busy = false) {
+export function h5PaginationOptions(busy = false, props: PaginationProps = {}) {
   return {
     size: "small",
     showLessItems: true,
     showTotal: paginationTotal,
     itemRender: (_, type, original) => type === "prev" || type === "next"
       ? <PageButton direction={type} busy={busy} /> : original,
+    ...props,
+    // 弹窗滚动区会裁切分页菜单，挂到 body 后沿用 Select 的视口定位。
+    showSizeChanger: props.showSizeChanger === true ? {
+      getPopupContainer: (trigger) => trigger.closest('[role="dialog"]') ? document.body : trigger.parentElement!,
+    } : props.showSizeChanger,
   } satisfies PaginationProps;
 }
 
 export function H5Pagination(props: PaginationProps) {
-  return <Pagination {...h5PaginationOptions(props.disabled)} {...props} />;
+  return <Pagination {...h5PaginationOptions(props.disabled, props)} />;
 }
 
 /** 接口未返回总数时只展示页码，是否可继续由业务接口决定。 */

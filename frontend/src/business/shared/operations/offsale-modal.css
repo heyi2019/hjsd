@@ -3,3 +3,65 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+:root .desktop-form-dialog.offsale-design-modal {
+  --order-registration-edge: #dbe4f0;
+  --order-registration-fill: #f3f6fc;
+  --order-registration-ink: #182a45;
+  --order-registration-label: #30445f;
+  --order-registration-hint: #75869e;
+  & .ant-modal-content > .ant-modal-body {
+    padding: var(--space-px14) var(--space-px20);
+    background: var(--order-registration-fill);
+  }
+  & .ant-modal-header { height: 60px; display: flex; align-items: center; background: linear-gradient(105deg, #e9f2ff, #f6faff 72%, #fff); }
+  & .desktop-overlay-icon { background: #d8e9ff; }
+  & .business-action-modal__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  & .inventory-account-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    margin: 0;
+    padding: var(--space-4) 0;
+    background: linear-gradient(110deg, #fff, #f8fbff);
+    border: 1px solid var(--order-registration-edge);
+    border-radius: var(--radius-md);
+    & > div { display: grid; align-content: start; gap: var(--space-1); padding-inline: var(--space-5); }
+    & > div + div { border-inline-start: 1px solid var(--order-registration-edge); }
+    & span { color: var(--order-registration-hint); font-size: var(--fs-footnote); }
+    & strong { color: var(--order-registration-ink); font: var(--font-card-title); }
+    & > div:last-child strong { color: var(--color-primary); }
+  }
+  & .offsale-history-card { padding: var(--space-px14) var(--space-px18); border: 1px solid var(--order-registration-edge); border-radius: var(--radius-md); background: var(--color-antd-bg-container); }
+  & .offsale-history-heading { display: flex; gap: var(--space-2); align-items: center; font: var(--font-card-title); color: var(--order-registration-ink); }
+  & .offsale-history-heading span { font: var(--font-caption); color: var(--order-registration-hint); }
+  & .offsale-platforms {
+    margin-block-start: var(--space-3);
+    border: 1px solid var(--order-registration-edge);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    & thead .ant-table-cell { background: var(--order-registration-fill) !important; font-size: var(--fs-footnote); font-weight: 500; }
+    & .ant-table-cell { padding: var(--space-3) var(--space-px18) !important; }
+    & .offsale-selected-row > td { background: color-mix(in srgb, var(--color-primary) 8%, #fff); }
+    & .ant-btn-link { height: auto; padding-inline: 0; }
+  }
+  & .offsale-selected-badge { margin-inline-start: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius-sm); background: #dfedff; color: var(--color-primary); font-size: var(--fs-footnote); }
+  & .business-registration-form { margin: 0; }
+  & .offsale-design-fields { padding: var(--space-px14) var(--space-px18); border: 1px solid var(--order-registration-edge); border-radius: var(--radius-md); background: #fff; }
+  & .offsale-design-fields .business-registration-section__title { font: var(--font-card-title); color: var(--order-registration-ink); }
+  & .offsale-fields { padding: 0; border: 0; background: transparent; }
+  & .offsale-fields .business-registration-group__fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3) var(--space-2); }
+  @container (max-width: 900px) {
+    & .offsale-fields .business-registration-group__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
+:root[data-theme="dark"] .desktop-form-dialog.offsale-design-modal {
+  --order-registration-edge: var(--color-border);
+  --order-registration-fill: var(--brand-surface-1);
+  --order-registration-ink: var(--color-text-primary);
+  --order-registration-label: var(--color-text-secondary);
+  --order-registration-hint: var(--color-text-tertiary);
+  & .ant-modal-header, & .inventory-account-summary { background: var(--color-antd-bg-container); }
+  & :is(.offsale-design-fields, .offsale-platforms) { background: var(--color-antd-bg-container); }
+}

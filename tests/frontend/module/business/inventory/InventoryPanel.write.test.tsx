@@ -261,8 +261,8 @@ describe("InventoryPanel：写入与长路径", () => {
     if (action === "下架") {
       await ui.click(within(row).getByRole("button", { name: "运营" }));
       await ui.click(within(await screen.findByRole("menu")).getByText("下架"));
-      const modal = await screen.findByRole("dialog", { name: "下架" });
-      expect(await within(modal).findByText("盼之")).toBeInTheDocument();
+      const modal = await screen.findByRole("dialog", { name: /^下架/ });
+      expect((await within(modal).findAllByText("盼之")).length).toBeGreaterThan(0);
       expect(within(modal).queryByText("千寻")).toBeNull();
     } else {
       await ui.click(within(row).getByRole("button", { name: action }));

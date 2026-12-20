@@ -153,7 +153,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     const row = (await screen.findByText("千寻")).closest("tr")!;
     expect(within(row).getByText("李四")).toBeInTheDocument();
     await ui.click(within(row).getByRole("button", { name: "下架" }));
-    const modal = await screen.findByRole("dialog", { name: "下架" });
+    const modal = await screen.findByRole("dialog", { name: /^下架/ });
     expect(within(modal).getByRole("combobox", { name: "下架平台" }).closest(".ant-select")).toHaveTextContent("千寻");
     await ui.type(within(modal).getByLabelText("下架原因"), "平台停售");
     await ui.click(within(modal).getByRole("button", { name: "确认下架" }));
@@ -176,7 +176,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     await ui.type(await screen.findByLabelText("寄售价格"), "50");
     const row = (await screen.findByText("盼之")).closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "下架" }));
-    const modal = await screen.findByRole("dialog", { name: "下架" });
+    const modal = await screen.findByRole("dialog", { name: /^下架/ });
     await ui.click(within(modal).getByRole("button", { name: "Close" }));
     expect(await screen.findByLabelText("寄售价格")).toHaveValue("50");
   });
@@ -194,7 +194,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     const view = renderLight(<OrderConsignmentModal account={consignAccount} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
     const row = (await screen.findByText("盼之")).closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "下架" }));
-    const modal = await screen.findByRole("dialog", { name: "下架" });
+    const modal = await screen.findByRole("dialog", { name: /^下架/ });
     await ui.type(within(modal).getByLabelText("下架原因"), "平台停售");
     await ui.click(within(modal).getByRole("button", { name: "确认下架" }));
     view.rerender(<OrderConsignmentModal account={{ ...consignAccount, id: 2, source_order_id: 23 }} onClose={vi.fn()} onCreated={vi.fn()} />);

@@ -1,4 +1,5 @@
-import { HistoryOutlined } from "@ant-design/icons";
+import { CompactActions } from "../CompactActions";
+import { HistoryOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { Form, type FormProps } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
@@ -119,6 +120,14 @@ export function BusinessRegistrationSection({
       {cards && h5Submit}
     </section>
   );
+}
+
+/** PC 登记按钮跟随录入区，和下方历史记录的行内编辑分别操作。 */
+export function RegistrationActions({ hint, busy, children }: { hint?: string; busy: boolean; children: ReactNode }) {
+  return <div className="registration-actions">
+    {hint && <span><InfoCircleOutlined aria-hidden /> {hint}</span>}
+    <CompactActions cancelDisabled={busy} divider={false}>{children}</CompactActions>
+  </div>;
 }
 
 /** 明细沿用原来的表单实例和编辑权限，仅在手机分卡时添加折叠标题。 */

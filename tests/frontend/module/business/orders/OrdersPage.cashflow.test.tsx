@@ -1,4 +1,4 @@
-import { ui, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/business/orders/ordersPageSetup";
+import { ui, openLedger, tableRow, openRowMenu, modalOf } from "@fixtures/business/orders/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
@@ -14,6 +14,10 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { allFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { today } from "@/shared/lib/format";
 import type { Pool } from "@/shared/api/types/finance";
+
+function saveEntry(modal: HTMLElement) {
+  fireEvent.click(within(modal).getByRole("button", { name: "保存" }));
+}
 
 it("资金收支备注为单行并可通过右上角关闭", async () => {
   const onClose = vi.fn();
@@ -149,7 +153,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "0.00" } });
     fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "补充收支" } });
-    await clickModalOk(modal);
+    saveEntry(modal);
     expect(await within(modal).findByText("金额必须大于 0")).toBeVisible();
     expect(orderCashflowsApi.create).not.toHaveBeenCalled();
   });
@@ -166,7 +170,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "100" } });
     fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "补充收支" } });
-    await clickModalOk(modal);
+    saveEntry(modal);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { fresh: true, imagePreviews: true }));
     expect(ordersApi.ledgerSummary).toHaveBeenCalled();
@@ -189,7 +193,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const first = await modalOf(/资金收支 · HS-2026-0001/);
     fireEvent.change(within(first).getByLabelText("金额"), { target: { value: "100" } });
     fireEvent.change(within(first).getByLabelText("收支备注"), { target: { value: "第一单" } });
-    await clickModalOk(first);
+    saveEntry(first);
     await waitFor(() => expect(first).not.toBeVisible());
     await ui.click(screen.getByRole("button", { name: "选择乙" }));
     const second = await modalOf(/资金收支 · DG-2026-0002/);
@@ -209,7 +213,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "100" } });
     fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "测试" } });
-    await clickModalOk(modal);
+    saveEntry(modal);
     await waitFor(() => expect(message.warning).toHaveBeenCalledWith("资金收支已登记，但刷新失败，请手动刷新"));
     expect(message.error).not.toHaveBeenCalled();
   });
@@ -281,11 +285,11 @@ describe("OrdersPage：操作与筛选分支", () => {
       return modal;
     };
     const modal = await openDraft();
-    await clickModalOk(modal);
+    saveEntry(modal);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(within(modal).getByText(/网络超时/)).toBeVisible());
     await ui.click(screen.getByRole("button", { name: "刷新当前订单", hidden: true }));
-    await clickModalOk(modal);
+    saveEntry(modal);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(2));
     const first = vi.mocked(orderCashflowsApi.create).mock.calls[0][2];
     const retry = vi.mocked(orderCashflowsApi.create).mock.calls[1][2];
@@ -294,7 +298,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(vi.mocked(orderCashflowsApi.create).mock.calls[1][1]).toEqual(vi.mocked(orderCashflowsApi.create).mock.calls[0][1]);
     await waitFor(() => expect(modal).not.toBeVisible());
     const next = await openDraft();
-    await clickModalOk(next);
+    saveEntry(next);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(3));
     expect(vi.mocked(orderCashflowsApi.create).mock.calls[2][2]).not.toBe(first);
   });
@@ -318,7 +322,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.type(await within(modal).findByLabelText("收支凭据"), "凭据1");
     expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
     expect(within(modal).getByText("支出")).toBeInTheDocument();
-    await clickModalOk(modal);
+    saveEntry(modal);
     await waitFor(() =>
       expect(orderCashflowsApi.create).toHaveBeenCalledWith(
         1,
@@ -338,7 +342,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     await ui.type(within(modal).getByLabelText("金额"), "500");
     await ui.type(within(modal).getByLabelText("收支备注"), "客户取消");
-    await clickModalOk(modal);
+    saveEntry(modal);
     await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("create fail")));
   });
 
@@ -346,13 +350,13 @@ describe("OrdersPage：操作与筛选分支", () => {
     await openLedger();
     await openRowMenu("HS-2026-0001", "资金收支");
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    const direction = within(modal).getByRole("combobox", { name: "资金流向" });
-    expect(direction).not.toBeDisabled();
-    await ui.click(direction);
-    await ui.click(await screen.findByText("收入", { exact: true }));
+    expect(within(modal).getByRole("radio", { name: "支出" })).toBeChecked();
+    const income = within(modal).getByRole("radio", { name: "收入" });
+    await ui.click(income);
+    expect(income).toBeChecked();
     await ui.type(within(modal).getByLabelText("金额"), "100");
     await ui.type(within(modal).getByLabelText("收支备注"), "补登记收入");
-    await clickModalOk(modal);
+    saveEntry(modal);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ direction: "IN", amount: "100", category: "OTHER" }),

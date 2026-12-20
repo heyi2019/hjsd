@@ -1,4 +1,4 @@
-import { RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { RegistrationActions, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -231,7 +231,6 @@ export function OrderConsignmentModal(props: {
       确认上架
     </PermissionButton>
   );
-  const extras = <CustomFieldSections testIdSuffix="inventory-consignment" afterFields={mobile && submitButton} />;
   return (<>
     <BusinessRegistrationModal
       wrapClassName="inventory-operation-modal"
@@ -240,13 +239,12 @@ export function OrderConsignmentModal(props: {
       h5FormCards
       h5Sheet="adaptive"
       title="登记寄售"
-      desktopPresentation={{ icon: <TagOutlined aria-hidden />, addCancel: !editTarget }}
-      cancelText="取消"
+      desktopPresentation={{ icon: <TagOutlined aria-hidden /> }}
       cancelButtonProps={{ disabled: submitting }}
       open={open && !offsaleTarget}
       destroyOnHidden
       onCancel={close}
-      footer={mobile ? null : submitButton}
+      footer={null}
       formProps={{
         className: "consignment-compact-form",
         scope: "CONSIGN",
@@ -298,7 +296,8 @@ export function OrderConsignmentModal(props: {
       </CfgItem>
       <ResponsibleEmployeeSelect key={actionKey} name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationSection>
-      {mobile && extras}
+      <CustomFieldSections testIdSuffix="inventory-consignment" afterFields={mobile && submitButton} />
+      {!mobile && <RegistrationActions busy={submitting}>{submitButton}</RegistrationActions>}
       <RegistrationHistory title="已上架平台">
         <section ref={editRegion} aria-label="已上架记录">
           <Form form={editForm} component={false} disabled={submitting}>
@@ -335,7 +334,6 @@ export function OrderConsignmentModal(props: {
           </Form>
         </section>
       </RegistrationHistory>
-      {!mobile && extras}
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
     <OrderPlatformOffsaleModal

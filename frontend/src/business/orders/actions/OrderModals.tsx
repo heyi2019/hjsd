@@ -43,7 +43,7 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
         <AllocationModal onExit={onAllocationExit} controller={controller} onNavigate={onNavigate} />
         <CashflowModal
           target={controller.cashflowTarget}
-          summary={controller.cashflowTarget?.order ? <InventoryAccountSummary order={controller.cashflowTarget.order} /> : undefined}
+          summary={controller.cashflowTarget?.order ? <InventoryAccountSummary showYuan order={controller.cashflowTarget.order} /> : undefined}
           pools={controller.cashflowPools}
           users={controller.cashflowUsers}
           showOperator

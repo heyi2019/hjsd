@@ -49,8 +49,18 @@ async function checkLayout(dialog: Locator, action: Action) {
           && Math.abs(rect.top - last.getBoundingClientRect().bottom - 12) <= 1
           && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)));
       }), { message: action + " 主按钮紧随最后一项，已有记录排在按钮下方" }).toBe(true);
+    } else if (action === "资金收支" || action === "返点" || action === "寄售（上架）") {
+      const actions = dialog.locator(".registration-actions");
+      const submitName = action === "资金收支" ? "保存" : action === "返点" ? "确认登记" : "确认上架";
+      await expect(actions.getByRole("button", { name: submitName })).toBeVisible();
+      await expect(actions.getByRole("button", { name: "取消" })).toBeVisible();
+      await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
+      await expect.poll(() => actions.evaluate(el => {
+        const history = el.closest(".ant-modal-body")?.querySelector('.cashflow-details, .inventory-rebate-details, [aria-label="已上架记录"]');
+        return history && el.getBoundingClientRect().bottom <= history.getBoundingClientRect().top;
+      })).toBe(true);
     } else await expect(dialog.locator(".ant-modal-footer button").last()).toBeVisible();
-    await expect(dialog.locator(".ant-form-item-label label").first()).toBeVisible();
+    await expect(dialog.locator(".ant-form-item-label label:visible").first()).toBeVisible();
   }
   // rc-motion 会在挂载后的帧才开始入场。动画开始前的矩形也可能是完整尺寸。
   await dialog.evaluate(() => new Promise<void>(resolve =>

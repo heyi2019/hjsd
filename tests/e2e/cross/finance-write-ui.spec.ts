@@ -765,16 +765,21 @@ test("资金收支在 PC 与 H5 分别保护明细和登记草稿，明细保存
     const confirm = page.getByRole("dialog", { name: "放弃未保存的修改？" });
     const amount = width === 390 ? "15.00" : "12.00";
     await table.getByRole("button", { name: "编辑" }).click();
+    await expect.poll(async () => {
+      const save = await table.getByRole("button", { name: "保存", exact: true }).boundingBox();
+      const cancel = await table.getByRole("button", { name: "取消", exact: true }).boundingBox();
+      return !!save && !!cancel && Math.abs(save.y - cancel.y) <= 2 && save.x + save.width <= cancel.x;
+    }, { message: "明细编辑的保存和取消应并排显示" }).toBe(true);
     await table.getByLabel("编辑金额").fill(amount);
-    const register = dialog.locator(width === 390 ? ".h5-form-submit" : ".ant-modal-footer .ant-btn-primary");
+    const register = dialog.locator(width === 390 ? ".h5-form-submit" : ".registration-actions .ant-btn-primary");
     await expect(register).toBeDisabled();
     await close.click();
     await confirm.getByRole("button", { name: "继续编辑" }).click();
     await expect(table.getByLabel("编辑金额")).toHaveValue(amount);
-    const draft = dialog.getByPlaceholder("请输入资金金额");
+    const draft = dialog.getByLabel("金额", { exact: true });
     await draft.fill("37.00");
     await table.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(table.getByText(amount, { exact: true })).toBeVisible();
+    await expect(table.getByText(`¥${amount}`, { exact: true })).toBeVisible();
     await expect(draft).toHaveValue("37.00");
     await page.screenshot({ path: info.outputPath((width === 390 ? "H5" : "PC") + "资金收支.png"), animations: "disabled" });
     await close.click();
@@ -834,7 +839,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await expect(transit).toContainText("80.00");
   await row.getByRole("button", { name: "资金收支", exact: true }).click();
   const expense = page.getByRole("dialog", { name: /资金收支/ });
-  await expense.getByPlaceholder("请输入资金金额").fill("30");
+  await expense.getByLabel("金额", { exact: true }).fill("30");
   await expense.getByPlaceholder("请输入收支备注").fill("账号作图支出");
   await expense.locator('.ant-form-item:has(.ant-form-item-label:has-text("资金账户")) .ant-select-selector').click();
   await page.getByTitle("投资款荷包", { exact: true }).last().click();

@@ -13,3 +13,78 @@
 .cashflow-details-table:not(.h5-detail-table) .ant-table-cell {
   padding-inline: var(--space-2) !important;
 }
+
+:root .desktop-form-dialog.cashflow-modal {
+  --summary-columns: repeat(4, minmax(0, 1fr));
+  --summary-compact-columns: 2;
+  & .inventory-account-summary > div { gap: var(--space-1); }
+  & .inventory-account-summary > div > span { color: var(--order-registration-hint); }
+  & .ant-modal-body { border-end-start-radius: inherit; border-end-end-radius: inherit; }
+  & .cashflow-entry {
+    --section-icon: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5M9 14h6m-3-3v6"/></svg>');
+  }
+  & .cashflow-direction .ant-radio-button-wrapper { flex: 1; min-width: 0; padding-inline: var(--space-1); }
+  & .cashflow-details {
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-px14) var(--space-px18) var(--space-4);
+    border: 1px solid var(--order-registration-edge);
+    border-radius: var(--radius-md);
+    background: var(--color-antd-bg-container);
+  }
+  & .cashflow-history-title {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    margin: 0;
+    font: var(--font-card-title);
+    color: var(--order-registration-ink);
+    & .anticon { color: var(--color-primary); font-size: var(--fs-18); }
+  }
+  & .cashflow-count {
+    color: var(--order-registration-hint);
+    background: none;
+    border: none;
+    padding: 0;
+    font: var(--font-caption);
+    cursor: pointer;
+    &:hover { color: var(--color-primary); }
+  }
+  & .cashflow-details-table {
+    --desktop-detail-heading-fill: var(--order-registration-fill);
+    --desktop-detail-divider: var(--order-registration-edge);
+    & td.ui-table-actions {
+      padding-inline: var(--space-2) !important;
+      & > .ant-space-horizontal { flex-wrap: nowrap; align-items: center; white-space: nowrap; }
+      & .ant-space-item { display: flex; }
+    }
+    & .ant-btn-link { padding-inline: 0; height: auto; }
+    border: 1px solid var(--order-registration-edge);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    & .ant-table-cell {
+      padding: 11px var(--space-px18) !important;
+      font-size: var(--fs-subheadline);
+      color: var(--order-registration-ink);
+    }
+    & thead .ant-table-cell {
+      padding-block: var(--space-3) !important;
+      background: var(--order-registration-fill);
+      color: var(--order-registration-label);
+      font-size: var(--fs-footnote);
+      font-weight: 500;
+      &::before { display: none; }
+    }
+    & .ui-money { font-weight: 600; }
+    & :is(.cashflow-income, .cashflow-expense) {
+      display: inline-block;
+      white-space: nowrap;
+      font-size: var(--fs-footnote);
+      padding: 3px var(--space-2);
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    & .cashflow-income { color: var(--color-success); }
+    & .cashflow-expense { color: var(--color-error); }
+  }
+}

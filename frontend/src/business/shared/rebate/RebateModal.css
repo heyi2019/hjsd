@@ -182,3 +182,5 @@
     grid-template-columns: minmax(0, min(var(--rebate-label-width), 45%)) minmax(0, 1fr);
   }
 }
+
+.desktop-form-dialog.inventory-rebate-modal .registration-actions { margin-top: var(--space-3); }

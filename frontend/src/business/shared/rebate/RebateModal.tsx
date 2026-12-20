@@ -1,3 +1,4 @@
+import { RegistrationActions } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { sumMoney } from "@/shared/lib/money";
 import type { Rebate } from "@/shared/api/types/finance";
 import { AccountBookOutlined, ShoppingOutlined, TagOutlined, PercentageOutlined } from "@ant-design/icons";
@@ -44,16 +45,15 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       h5FormCards
       h5Sheet="adaptive"
       title={!mobile && props.account?.source_order_no ? `登记返点 · ${props.account.source_order_no}` : "登记返点"}
-      desktopPresentation={{ icon: <PercentageOutlined aria-hidden />, addCancel: true, hint: "确认登记后，返点将计入所选资金账户的收入" }}
+      desktopPresentation={{ icon: <PercentageOutlined aria-hidden /> }}
       fieldCount={3 + customFieldCount}
       open={open}
       destroyOnHidden
       wrapClassName="inventory-rebate-modal"
       onCancel={requestClose}
       layoutScope="INVREBATE" desktopMinWidth={900}
-      cancelText="取消"
       cancelButtonProps={{ disabled: submitting || editSubmitting }}
-      footer={mobile ? null : submitButton}
+      footer={null}
     >
       <ErrorBanner error={error} />
       <ErrorBanner error={detailsError} />
@@ -69,6 +69,9 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
           employees={employees} labels={labels} onSubmit={submit} submitting={submitting}
         />
       )}
+      {!mobile && <RegistrationActions hint="确认登记后，返点将计入所选资金账户的收入" busy={submitting || editSubmitting}>
+        {submitButton}
+      </RegistrationActions>}
       {!loading && !detailsError ? (
         <RebateDetails
           onChange={() => { editChanged.current = true; }}

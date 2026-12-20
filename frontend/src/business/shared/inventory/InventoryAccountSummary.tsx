@@ -9,7 +9,7 @@ import { MoneyText } from "../../../shared/ui";
 import "./InventoryAccountSummary.css";
 
 /** 库存账号操作弹窗共用的左侧紧凑业务摘要。 */
-export function InventoryAccountSummary(props: { account?: Account | null; order?: Order | null; orderNo?: string; metric?: { label: string; value: string | null } }) {
+export function InventoryAccountSummary(props: { account?: Account | null; order?: Order | null; orderNo?: string; showYuan?: boolean; metric?: { label: string; value: string | null } }) {
   const cards = useContext(H5FormCardsContext);
   const { gameLabel } = useGameReferences();
   const gameType = props.order?.account_game_type ?? props.account?.game_type;
@@ -17,7 +17,7 @@ export function InventoryAccountSummary(props: { account?: Account | null; order
     <div><span>订单编号</span><strong>{props.orderNo ?? props.order?.order_no ?? props.account?.source_order_no ?? "提交后生成"}</strong></div>
     <div><span>游戏类型</span><strong>{gameType ? gameLabel(gameType) : props.order?.account_game_type_label ?? "未填写"}</strong></div>
     <div><span>游戏账号</span><strong>{props.order?.account_game_account ?? props.account?.game_account ?? "未填写"}</strong></div>
-    <div><span>成本</span><strong><MoneyText yuan={cards || Boolean(props.metric)} value={props.order ? props.order.cost_amount ?? null : props.account?.cost_amount ?? null} /></strong></div>
+    <div><span>成本</span><strong><MoneyText yuan={cards || props.showYuan || Boolean(props.metric)} value={props.order ? props.order.cost_amount ?? null : props.account?.cost_amount ?? null} /></strong></div>
     {props.metric && <div><span>{props.metric.label}</span><strong><MoneyText yuan value={props.metric.value} emptyText="—" /></strong></div>}
   </div>;
   return cards ? <BusinessRegistrationSection title="账号摘要" h5Icon={<H5GameAccountIcon />} className="h5-inventory-summary">

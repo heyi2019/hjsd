@@ -1,5 +1,6 @@
 import { H5FormCardsContext, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
-import { Form, Input, Space, Typography } from "antd";
+import { CalendarOutlined } from "@ant-design/icons";
+import { Form, Input, Popover, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -67,6 +68,9 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
   const mobile = useH5Viewport();
   const cards = useContext(H5FormCardsContext);
   const showDetailTable = h5DetailTable && mobile;
+  const desktopEntry = !mobile && scope === "manual";
+  const noteLast = desktopEntry || showDetailTable;
+  const showYuan = desktopEntry || showDetailTable || cards;
   const canRead = can("finance.detail.read");
   const [details, setDetails] = useState<OrderCashflowDetails | null>(null);
   const [summaryStale, setSummaryStale] = useState(false);
@@ -170,28 +174,30 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     }
   }
   const noteColumn: ColumnsType<OrderCashflowDetail>[number] = {
-    title: "收支备注", dataIndex: "note", width: 115, className: "ui-table-note", render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
+    title: "收支备注", dataIndex: "note", width: desktopEntry ? 185 : 115, className: "ui-table-note", render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
       ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : editCells.get(row.id)?.note ?? (value || "-"),
   };
   const columns: ColumnsType<OrderCashflowDetail> = [
-    ...(!showDetailTable ? [noteColumn] : []),
-    { title: "收支", dataIndex: "direction", width: 54, className: "order-cashflow-direction",
+    ...(!noteLast ? [noteColumn] : []),
+    { title: "收支", dataIndex: "direction", width: desktopEntry ? 100 : 54, className: "order-cashflow-direction",
       onCell: showDetailTable ? (row) => ({ className: row.direction === "IN" ? "order-cashflow-income" : "order-cashflow-expense" }) : undefined,
       render: (value: string) => {
-        const label = value === "IN" ? "收入" : "支出";
-        return cards ? <StatusTag status={value} label={label} color={value === "IN" ? "green" : "red"} /> : label;
+        const income = value === "IN";
+        const label = income ? "收入" : "支出";
+        if (desktopEntry) return <span className={income ? "cashflow-income" : "cashflow-expense"}>{label}</span>;
+        return cards ? <StatusTag status={value} label={label} color={income ? "green" : "red"} /> : label;
       } },
-    { title: "金额", dataIndex: "amount", width: 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
-      ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : editCells.get(row.id)?.amount ?? <MoneyText value={value} yuan={showDetailTable || cards} /> },
-    { title: "创建时间", dataIndex: "created_at", width: 165, className: "order-cashflow-time ui-table-date", render: (value: string, row) => target?.id === row.id
+    { title: "金额", dataIndex: "amount", width: desktopEntry ? 165 : 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
+      ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : editCells.get(row.id)?.amount ?? <MoneyText value={value} yuan={showYuan} /> },
+    { title: "创建时间", dataIndex: "created_at", width: desktopEntry ? 220 : 165, className: "order-cashflow-time ui-table-date", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>
       : editCells.get(row.id)?.created_at ?? dayjs(value).format("YYYY-MM-DD HH:mm") },
     { title: "操作人", dataIndex: "operator", width: 125, className: "order-cashflow-operator", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="operator_user_ids"><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={users} /></Form.Item> : editCells.get(row.id)?.operator ?? (value || "-") },
-    ...(showDetailTable ? [noteColumn] : []),
-    { title: "操作", key: "actions", width: 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
+    ...(noteLast ? [noteColumn] : []),
+    { title: "操作", key: "actions", width: desktopEntry ? 140 : 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
       ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
-      : <Space><PermissionButton permission="order.event.post" size="small" disabled={editDisabled || write.pending || Boolean(target)} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
+      : <Space><PermissionButton permission="order.event.post" type={desktopEntry ? "link" : "default"} size="small" disabled={editDisabled || write.pending || Boolean(target)} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
   ];
 
   const loadFailed = !details && Boolean(error);
@@ -200,17 +206,25 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     ariaLabel: "资金明细表",
     columns: columns.filter((column) => column.key !== "actions" || (!orderEditor && canEdit && rows.some((row) => row.kind !== "OTHER"))),
     rows, rowKey: "id", loading, loadFailed,
-    scroll: { x: 684 }, emptyText: loadFailed ? "资金明细加载失败" : "暂无资金明细",
+    scroll: { x: desktopEntry ? (target ? 1100 : 935) : 684 }, emptyText: loadFailed ? "资金明细加载失败" : "暂无资金明细",
   };
   const title = scope === "manual" ? "资金收支明细" : "资金明细";
   const summary = details?.summary;
+  const totals = canRead && (
+    <AmountCountSummary status={summaryStatus} separateCounts={mobile && !cards} yuan={showYuan} items={[
+      { label: "总支出", countLabel: "支出", amount: summary?.total_out, count: summary?.count_out, direction: "expense" },
+      { label: "总收入", countLabel: "收入", amount: summary?.total_in, count: summary?.count_in, direction: "income" },
+    ]} />
+  );
   return <RegistrationHistory title="历史明细">
     <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
-      {showTitle && !cards && (mobile ? <Typography.Text strong>{title}</Typography.Text> : <DetailSectionHeading title={title} />)}
-      {canRead ? <AmountCountSummary status={summaryStatus} separateCounts={mobile && !cards} yuan={showDetailTable || cards} items={[
-        { label: "总支出", countLabel: "支出", amount: summary?.total_out, count: summary?.count_out, direction: "expense" },
-        { label: "总收入", countLabel: "收入", amount: summary?.total_in, count: summary?.count_in, direction: "income" },
-      ]} /> : null}
+      {showTitle && !cards && !desktopEntry && (mobile ? <Typography.Text strong>{title}</Typography.Text> : <DetailSectionHeading title={title} />)}
+      {desktopEntry && showTitle ? <h3 className="cashflow-history-title">
+        <CalendarOutlined aria-hidden /><span>{title}</span>
+        {totals && <Popover content={totals} trigger={["hover", "focus", "click"]}>
+          <button type="button" className="cashflow-count">{summaryStatus === "ready" ? `共 ${rows.length} 笔` : summaryStatus === "loading" ? "加载中…" : "汇总不可用"}</button>
+        </Popover>}
+      </h3> : totals}
       {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
       <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
       {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}

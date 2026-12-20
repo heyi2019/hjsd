@@ -391,3 +391,22 @@
     padding: var(--space-2);
   }
 }
+
+.desktop-form-dialog .registration-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2-half);
+  border-top: 1px solid var(--order-registration-edge, var(--color-border));
+  padding-top: var(--space-3);
+  & > span {
+    margin-inline-end: auto;
+    color: var(--order-registration-hint, var(--color-text-secondary));
+    font-size: var(--fs-footnote);
+  }
+  & .compact-form-actions { display: flex; gap: var(--space-2-half); }
+  & .ant-btn { min-width: 84px; font-weight: 600; }
+  & .ant-btn-primary { min-width: 108px; }
+}

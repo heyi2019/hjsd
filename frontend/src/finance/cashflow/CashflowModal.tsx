@@ -1,4 +1,6 @@
-import { TransactionOutlined } from "@ant-design/icons";
+import "@/business/shared/forms/OrderRegistration.css";
+import { RegistrationActions } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { TransactionOutlined, WalletOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/finance/cashflow/H5CashflowModal.css";
@@ -91,31 +93,30 @@ export function CashflowModal({
   const directions = [{ value: "IN", label: "收入" }, { value: "OUT", label: "支出" }];
   const submitLabel = detailDirty ? "请先保存或取消明细" : "保存";
   const submitDisabled = !fieldConfig.ready || detailDirty || detailSaving;
-  const inlineSubmit = mobile && (
-    <PermissionButton permission="order.event.post" type="primary" className="h5-form-submit" loading={submitting} disabled={submitDisabled} onClick={() => form.submit()}>
+  const submitButton = (
+    <PermissionButton permission="order.event.post" type="primary" className={mobile ? "h5-form-submit" : undefined} loading={submitting} disabled={submitDisabled} onClick={() => form.submit()}>
       {submitLabel}
     </PermissionButton>
+  );
+  const desktopActions = !mobile && (
+    <RegistrationActions busy={busy} hint="保存前请核对资金流向、金额和资金账户">
+      {submitButton}
+    </RegistrationActions>
   );
   const dialog = (
     <BusinessRegistrationModal
       ownDiscardCheck
       h5FormCards
       h5Sheet="adaptive"
-      desktopPresentation={{ icon: <TransactionOutlined aria-hidden />, addCancel: true }}
+      desktopPresentation={{ icon: <WalletOutlined aria-hidden /> }}
       title={!mobile && target ? `资金收支 · ${target.orderNo}` : "资金收支"}
-      wrapClassName="cashflow-modal"
-      desktopMinWidth={summary ? 900 : 720}
+      wrapClassName="cashflow-modal order-registration-modal"
+      desktopMinWidth={summary ? 1200 : 720}
       fieldCount={fieldCount}
       open={open}
-      confirmLoading={submitting}
-      cancelText="取消"
       cancelButtonProps={{ disabled: busy }}
-      closable={!busy}
-      footer={mobile ? null : (_, { OkBtn }) => <OkBtn />}
-      okButtonProps={{ disabled: submitDisabled }}
-      okText={submitLabel}
+      footer={null}
       onCancel={requestClose}
-      onOk={() => void form.submit()}
       formProps={{
         onValuesChange: () => { entryDirty.current = true; },
         scope,
@@ -135,29 +136,29 @@ export function CashflowModal({
       )}
     >
       <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection title="收支信息" h5Icon={<TransactionOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
-        <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
-          {mobile
-            ? <Radio.Group aria-label="资金流向" className="h5-form-choice" optionType="button" options={directions} />
-            : <UiSelect aria-label="资金流向" options={directions} />}
-        </CfgItem>
-        {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={users} /> : null}
-        <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
-          <MoneyInput placeholder="请输入资金金额" />
-        </CfgItem>
-        <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
-          <UiSelect
-            aria-label="资金账户"
-            placeholder="请选择这笔收支的资金账户"
-            options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
-            notFoundContent="暂无可用资金账户"
-          />
-        </CfgItem>
-        <CfgItem className="business-registration-section__field--full" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
-          <Input placeholder="请输入收支备注" />
-        </CfgItem>
+        <BusinessRegistrationSection className="cashflow-entry" title="收支信息" h5Icon={<TransactionOutlined />} h5Submit={!customFieldCount && submitButton}>
+          <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
+            <Radio.Group aria-label="资金流向" className={mobile ? "h5-form-choice" : "cashflow-direction"} optionType="button" options={directions} />
+          </CfgItem>
+          {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={users} /> : null}
+          <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
+            <MoneyInput placeholder={mobile ? "请输入资金金额" : "请输入金额"} />
+          </CfgItem>
+          <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
+            <UiSelect
+              aria-label="资金账户"
+              placeholder="请选择这笔收支的资金账户"
+              options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
+              notFoundContent="暂无可用资金账户"
+            />
+          </CfgItem>
+          <CfgItem className="business-registration-section__field--full" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
+            <Input placeholder="请输入收支备注" />
+          </CfgItem>
+          {!customFieldCount && desktopActions}
         </BusinessRegistrationSection>
-        <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} afterFields={inlineSubmit} />
+        <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} afterFields={mobile && submitButton} />
+        {customFieldCount > 0 && desktopActions}
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );

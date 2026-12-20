@@ -76,7 +76,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
       />
       <CashflowModal
         target={cashflowTarget}
-        summary={cashflowTarget?.account ? <InventoryAccountSummary account={cashflowTarget.account} orderNo={cashflowTarget.orderNo} /> : undefined}
+        summary={cashflowTarget?.account ? <InventoryAccountSummary showYuan account={cashflowTarget.account} orderNo={cashflowTarget.orderNo} /> : undefined}
         pools={cashflowPools}
         users={cashflowUsers}
         showOperator

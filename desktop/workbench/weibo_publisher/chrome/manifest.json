@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "宜游轩 ERP · 号库只读采集",
+  "version": "0.2.2",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoPB+oLq+GLhnEJnbqnLSRYVJmBUCQNml65+Dk0v+tqmiqA4NZzJ0rLp5hd3zgqxwt1dwlOH4+ZYfY6q/pEJf/bB82zuEvmdEyOdDcFNnCZaFa7cGBxWxvxaxM5JcKmSY0fiqgUjhQboKaKnvZLyRbzmQbTrkm9ZNyJwd72L2GmKQ6Z28ohKwPVWQSliknsDICrGpASTKUliYIyZMEuSklWFvXNGH41ePVT0VzEvwnHn9Mu/0aaHO4hHH60c7qiBJejajCnAILiO96cPEQr166r547nH5Wb89SQI27EMEdxkjWEX73EszDSOqhuEoIiCZovHiE4fXlOmiAIuVfczm9QIDAQAB",
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://kejinlianmeng.com/*",
+    "https://file.kejinlianmeng.com/*",
+    "https://file.hswlkj.com/*",
+    "https://img.lygzh.com/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://127.0.0.1/*",
+      "http://localhost/*"
+    ]
+  },
+  "background": {
+    "service_worker": "merchantReader.js",
+    "type": "module"
+  }
+}

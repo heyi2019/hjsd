@@ -2,6 +2,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { App, ConfigProvider } from "antd";
 import { AppFeedbackBridge } from "./shared/ui/appFeedback";
 import zhCN from "antd/locale/zh_CN";
+import "dayjs/locale/zh-cn";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import { ConnectionNotice } from "./app/ConnectionNotice";

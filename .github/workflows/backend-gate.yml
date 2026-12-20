@@ -186,6 +186,7 @@ jobs:
           name: backend-test-report
           path: |
             docs/testing/测试用例库.csv
+            docs/testing/测试场景映射.csv
             docs/testing/测试用例库.md
             docs/testing/测试报告_*.md
             docs/testing/测试报告_*.json

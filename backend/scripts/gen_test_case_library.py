@@ -4,6 +4,7 @@
 
 扫描后端 pytest、前端 Vitest 和 Playwright 测试文件，自动生成：
   - docs/testing/测试用例库.csv   （12 核心字段 + 测试名称/功能名称/关联旧编号/流程编号/备注）
+  - docs/testing/测试场景映射.csv（复用流程、场景编号与断言）
   - docs/testing/测试用例库.md    （只刷新自动化区块，保留手工章节）
   - tests/backend/_report/case_index.json   （nodeid -> 测试用例编号，供执行记录器关联）
   - tests/backend/_report/case_number_map.json（本地持久化序号；不入库）
@@ -11,7 +12,7 @@
 编号规则：<类型>-<功能编号>-<三位序号>，类型=UT/IT/E2E，功能编号见《测试元数据台账.csv》的 FEATURE 记录。
 类型判定：后端落在 run_regression.py 的 unit 组 -> UT，其余 -> IT；前端 vitest -> IT。
 幂等：重复运行只追加新用例序号，已分配编号冻结。该 map 不入库，全新 checkout /
-CI 缺失时由 _load_number_map() 从入库的《测试用例库.csv》自举恢复，否则按排序
+CI 缺失时由 _load_number_map() 从用例主表和场景映射自举恢复，否则按排序
 重排编号会与入库快照错位（实测 2666 条里 1640 条漂移）。
 
 文件 -> 功能 -> 模块(A/B/C/D/E/F/SYS) 的映射统一取自 tests/config/catalog.py（单一事实源）。
@@ -26,6 +27,12 @@ import re
 import sys
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
+
+if __package__:
+    from . import _case_logic as logic
+else:
+    import _case_logic as logic
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # /Users/aries/黑金时代
 BACKEND = os.path.join(REPO, "backend")
@@ -507,22 +514,18 @@ def _load_number_map() -> dict[str, int]:
     """
     out: dict[str, int] = {}
     if os.path.exists(OUT_CSV):
-        with open(OUT_CSV, encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            if reader.fieldnames:
-                reader.fieldnames = [name.lstrip("\ufeff") for name in reader.fieldnames]
-            for row in reader:
-                rel = row.get("自动化测试文件及函数") or ""
-                name = row.get("测试函数标识") or ""
-                tier = row.get("测试层级") or ""
-                func = row.get("功能编号") or ""
-                # 只取编号末段数字，不假设前缀结构：层级前缀可能是 E2E（含数字），
-                # 用 [A-Z]+ 会把全部 53 条 E2E 漏掉、编号照样漂移。
-                parts = (row.get("测试编号") or "").rsplit("-", 1)
-                if not (rel and name and tier and func and len(parts) == 2 and parts[1].isdigit()):
-                    continue
-                key = f"{tier}|{func}|{os.path.basename(rel)}|{name}"
-                out[key] = int(parts[1])
+        for row in logic.read_scenarios(OUT_CSV).values():
+            rel = row.get("自动化测试文件及函数") or ""
+            name = row.get("测试函数标识") or ""
+            tier = row.get("测试层级") or ""
+            func = row.get("功能编号") or ""
+            # 只取编号末段数字，不假设前缀结构：层级前缀可能是 E2E（含数字），
+            # 用 [A-Z]+ 会把全部 53 条 E2E 漏掉、编号照样漂移。
+            parts = (row.get("测试编号") or "").rsplit("-", 1)
+            if not (rel and name and tier and func and len(parts) == 2 and parts[1].isdigit()):
+                continue
+            key = f"{tier}|{func}|{os.path.basename(rel)}|{name}"
+            out[key] = int(parts[1])
     occupied = {(key.split("|", 2)[0], key.split("|", 2)[1], value) for key, value in out.items()}
     if os.path.exists(CASE_MAP):
         with open(CASE_MAP, encoding="utf-8") as f:
@@ -544,14 +547,11 @@ def _check_published_classifications(cases: list[dict]) -> dict[str, str]:
     if os.path.exists(CASE_MIGRATIONS):
         with open(CASE_MIGRATIONS, encoding="utf-8") as f:
             migrations = {item["nodeid"]: item for item in json.load(f)}
-    with open(OUT_CSV, encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
-        if reader.fieldnames:
-            reader.fieldnames = [name.lstrip("\ufeff") for name in reader.fieldnames]
-        published = {
-            (row.get("自动化测试文件及函数"), row.get("测试函数标识")): (row.get("测试层级"), row.get("功能编号"), row.get("测试编号"))
-            for row in reader
-        }
+    published = {
+        (row.get("自动化测试文件及函数"), row.get("测试函数标识")):
+        (row.get("测试层级"), row.get("功能编号"), row.get("测试编号"))
+        for row in logic.read_scenarios(OUT_CSV).values()
+    }
     changed = []
     expected_ids = {}
     for case in cases:
@@ -627,8 +627,12 @@ def main() -> None:
     for fn, full, rel in e2e_entries:
         func = e2e_func_for(fn)
         primary, related = e2e_file_modules(fn)
+        source = Path(full).read_text(encoding="utf-8")
         for tname, doc, body in scan_ts(full, exclude_methods=E2E_STRUCTURAL):
-            cases.append(_stage("E2E", func, rel, tname, doc, body, primary, related, ""))
+            helper, delegated = logic.workflow_body(source, body, _skip_balanced)
+            scenario = _stage("E2E", func, rel, tname, doc, body, primary, related, "", delegated)
+            logic.assign_workflow(scenario, body, helper, delegated, _criteria_from_expect)
+            cases.append(scenario)
 
     expected_migrations = _check_published_classifications(cases)
 
@@ -686,7 +690,10 @@ def main() -> None:
     _assert_unique("测试编号", [c["测试编号"] for c in cases])
     _assert_unique("nodeid", list(index))
 
-    _write_md(cases, reg)
+    mappings = logic.build_mapping(cases)
+    definitions, members = logic.definitions({c["测试编号"]: c for c in cases}, mappings)
+    _write_md(list(definitions.values()), reg, members, cases)
+    logic.write_mapping(Path(OUT_CSV).parent, mappings)
     json.dump(number_map, open(CASE_MAP, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     json.dump(index, open(CASE_INDEX, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
@@ -697,7 +704,7 @@ def main() -> None:
     with open(OUT_CSV, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, lineterminator="\n")
         w.writeheader()
-        for c in cases:
+        for c in definitions.values():
             row = {k: c.get(k, "") for k in fields}
             row["功能名称"] = reg.get(c["功能编号"], {}).get("name", "")
             row["关联旧编号(BIZ)"] = reg.get(c["功能编号"], {}).get("old", "")
@@ -705,10 +712,10 @@ def main() -> None:
 
     by_type = {}
     by_module = {}
-    for c in cases:
+    for c in definitions.values():
         by_type[c["测试层级"]] = by_type.get(c["测试层级"], 0) + 1
         by_module[c["所属模块"]] = by_module.get(c["所属模块"], 0) + 1
-    print(f"[gen] 用例定义数={len(cases)}  UT={by_type.get('UT',0)}  IT={by_type.get('IT',0)}  "
+    print(f"[gen] 用例定义数={len(definitions)}  覆盖场景={len(cases)}  UT={by_type.get('UT',0)}  IT={by_type.get('IT',0)}  "
           f"E2E={by_type.get('E2E',0)}")
     print(f"[gen] 模块分布={by_module}")
     print(f"[gen] 输出: {OUT_CSV}")
@@ -733,7 +740,7 @@ def _assert_unique(label: str, values: list) -> None:
     )
 
 
-def _stage(ttype, func, rel, tname, doc, body, primary, related, flow) -> dict:
+def _stage(ttype, func, rel, tname, doc, body, primary, related, flow, delegated="") -> dict:
     is_fe = is_frontend_test(rel)
     # 合格标准按「源码语言」分流，不按目录：E2E 同样是 TS/JS，断言写的是 expect(...)。
     # 旧口径只认 tests/frontend/，tests/e2e/ 被当后端去搜 Python assert / pytest.raises，
@@ -741,13 +748,10 @@ def _stage(ttype, func, rel, tname, doc, body, primary, related, flow) -> dict:
     # 只改合格标准推导；meta_body / 测试方法 / 前置条件 / 输入数据仍按 is_fe 原口径，别一起动。
     is_js = is_fe or is_e2e_test(rel)
     expected, criteria = extract_criteria(doc, body, frontend=is_js)
-    # 这组用例通过共享函数检查菜单，回调本身可能只有业务函数调用。
-    if ttype == "E2E" and re.match(r"""^\s*,\s*\{\s*tag\s*:\s*["']@h5-select["']""", body):
-        shared = "当前下拉框关联的唯一可见菜单须在视口内，与控件横向相交，上下间距在 -1 至 8 像素内"
-        criteria = shared if criteria == WEAK_CRITERIA else f"{shared}。{criteria}"
     # 测试方法/前置条件/输入数据沿用原口径（前端历来只扫标题、不扫回调体）。
     # 本次只为补「合格标准」，不顺带改写前端这 3 个字段的既有取值。
     meta_body = "" if is_fe else body
+    evidence = body + "\n" + delegated if delegated else body
     related_str = "/".join(sorted(related)) if len(related) > 1 else ""
     row = {
         "功能编号": func,
@@ -761,9 +765,9 @@ def _stage(ttype, func, rel, tname, doc, body, primary, related, flow) -> dict:
         "预期结果": expected,
         "合格标准": criteria,
         # 合格标准只摘录部分断言，后续拒绝访问的校验同样影响优先级。
-        "_review_key": case_review_key(tname, body),
-        "_critical_result": checks_critical_result(body, javascript=is_js),
-        "_denies_access": checks_access_denial(body, javascript=is_js),
+        "_review_key": case_review_key(tname, evidence),
+        "_critical_result": checks_critical_result(evidence, javascript=is_js),
+        "_denies_access": checks_access_denial(evidence, javascript=is_js),
         "自动化测试文件及函数": rel,
         "测试函数标识": tname,
         "流程编号": flow,
@@ -772,7 +776,8 @@ def _stage(ttype, func, rel, tname, doc, body, primary, related, flow) -> dict:
     return row
 
 
-def _write_md(cases: list[dict], reg: dict) -> None:
+def _write_md(cases: list[dict], reg: dict, members=None, scenarios=None) -> None:
+    scenarios = cases if scenarios is None else scenarios
     with open(OUT_MD, encoding="utf-8") as f:
         existing = f.read()
     prefix, begin, rest = existing.partition(AUTO_BEGIN + "\n")
@@ -791,9 +796,10 @@ def _write_md(cases: list[dict], reg: dict) -> None:
         by_type[c["测试层级"]] = by_type.get(c["测试层级"], 0) + 1
     lines.append(f"- 用例定义数：**{len(cases)}**（UT={by_type.get('UT',0)} / "
                  f"IT={by_type.get('IT',0)} / E2E={by_type.get('E2E',0)}）")
-    fallback_count = sum("默认P1待复核" in c.get("备注", "") for c in cases)
-    lines.append(f"- 默认 P1 待复核：{fallback_count} 条，可在 CSV 的备注列筛选。")
-    lines.append("- 参数化及循环用例按定义统计，实际运行数量以测试运行器收集结果为准。")
+    fallback_count = sum("默认P1待复核" in c.get("备注", "") for c in scenarios)
+    lines.append(f"- 场景默认 P1 待复核：{fallback_count} 条，可在 CSV 的备注列筛选。")
+    lines.append(f"- 登记覆盖场景 **{len(scenarios)}** 个，按原测试编号去重。见[复用映射](测试场景映射.csv)。")
+    lines.append("- 共用验证逻辑只计一次，优先级取所覆盖场景的最高级。实际运行数量以测试运行器收集结果为准。")
     lines.append(f"- 覆盖功能：**{len(groups)}** 个（A/B/C/D/E/F/SYS）")
     lines.append("")
     for func in sorted(groups):
@@ -809,6 +815,9 @@ def _write_md(cases: list[dict], reg: dict) -> None:
             if len(crit) > 50:
                 crit = crit[:50] + "…"
             name = c["测试名称"].replace("|", "/")
+            count = len((members or {}).get(c["测试编号"], []))
+            if count > 1:
+                name += f"（{count} 个场景）"
             lines.append(f"| {c['测试编号']} | {name} | {c['测试层级']} | {c['优先级']} | {crit} |")
         lines.append("")
     updated = prefix + begin + "\n".join(lines) + "\n" + end + suffix

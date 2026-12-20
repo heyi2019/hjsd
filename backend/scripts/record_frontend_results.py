@@ -134,22 +134,22 @@ def main() -> int:
     # nodeid -> (最差状态, 累计耗时)
     agg: dict[str, dict] = {}
     unmatched: list[str] = []
-    total_assert = 0
     for suite in tests:
         fname = suite.get("name") or ""
         for a in suite.get("assertionResults") or []:
-            total_assert += 1
             key = _rel_key(fname, a.get("title") or "")
             if key is None:
                 continue
             st = _status(a.get("status") or "")
             dur = float(a.get("duration") or 0) / 1000.0
+            executions = 0 if st == "SKIP" else 1 + int(a.get("retryCount") or 0)
             cur = agg.get(key)
             if cur is None:
-                agg[key] = {"status": st, "duration": dur,
+                agg[key] = {"executions": executions, "status": st, "duration": dur,
                             "reason": "" if st == "PASS" else (a.get("failureMessages") or [""])[0][:400]}
             else:
                 cur["duration"] += dur
+                cur["executions"] += executions
                 if _RANK[st] > _RANK[cur["status"]]:
                     cur["status"] = st
                     if st != "PASS":
@@ -171,6 +171,7 @@ def main() -> int:
             matched[target] = dict(v)
         else:
             cur["duration"] += v["duration"]
+            cur["executions"] += v["executions"]
             if _RANK[v["status"]] > _RANK[cur["status"]]:
                 cur["status"] = v["status"]
                 cur["reason"] = v["reason"]
@@ -193,6 +194,7 @@ def main() -> int:
                     "time": now.isoformat(timespec="seconds"),
                     "nodeid": key,
                     "case_no": index[key],
+                    "executions": v["executions"],
                     "status": v["status"],
                     "duration": round(v["duration"], 4),
                     "reason": (v["reason"] or "").replace("\n", " "),
@@ -203,7 +205,7 @@ def main() -> int:
     for v in matched.values():
         dist[v["status"]] = dist.get(v["status"], 0) + 1
 
-    print(f"[fe] vitest 断言={total_assert} 唯一用例={len(agg)} 命中用例库={len(matched)} "
+    print(f"[fe] 登记用例={len(matched)} 展开场景={len(agg)} 执行次数={sum(v['executions'] for v in matched.values())} "
           f"（其中 it.each 变体归并 {variants} 条） 未命中={len(unmatched)}")
     print(f"[fe] 状态分布={dist}")
     if unmatched:

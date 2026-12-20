@@ -2,6 +2,11 @@ import { expect, test, type Locator } from "@playwright/test";
 
 /** 以当前弹窗为边界，避免把后层弹窗或列表筛选器算入通过项。 */
 export async function checkSelectPosition(field: Locator, matchWidth = false) {
+  // 记录一次实际定位检查。轮询和重试中的每次取样不另计数。
+  return test.step("H5 下拉定位检查", () => assertSelectPosition(field, matchWidth));
+}
+
+async function assertSelectPosition(field: Locator, matchWidth: boolean) {
   const popup = field.page().locator(".ant-select-dropdown:visible");
   await expect(popup).toHaveCount(1);
   await expect(field).toHaveAttribute("aria-expanded", "true");

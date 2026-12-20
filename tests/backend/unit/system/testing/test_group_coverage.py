@@ -230,6 +230,7 @@ def test_frontend_result_recorder_uses_published_index_on_clean_checkout(tmp_pat
     row = json.loads(output.read_text(encoding="utf-8"))
     assert row["case_no"] == "IT-D01-001" and row["status"] == "PASS"
     assert row["evidence"] == ""
+    assert row["executions"] == 1
 
 
 def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
@@ -239,7 +240,7 @@ def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
     repo = tmp_path / "repo"
     scripts = repo / "backend/scripts"
     scripts.mkdir(parents=True)
-    for name in ("record_e2e_results.py", "_git.py", "_result_rank.py"):
+    for name in ("record_e2e_results.py", "_git.py", "_result_rank.py", "_case_logic.py"):
         shutil.copy2(BACKEND / "scripts" / name, scripts / name)
     library = repo / "docs/testing/测试用例库.csv"
     library.parent.mkdir(parents=True)
@@ -252,7 +253,11 @@ def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
     report.parent.mkdir(parents=True)
     report.write_text(json.dumps({"suites": [{"specs": [{
         "file": "customers/wechat.spec.ts", "title": "图形会话", "tests": [
-            {"status": "expected", "results": [{"status": "passed", "duration": 5}]},
+            {"status": "flaky", "results": [
+                {"status": "failed", "duration": 4},
+                {"status": "passed", "duration": 5, "steps": [
+                    {"title": "字段", "steps": [{"title": "H5 下拉定位检查"}]}]},
+            ]},
             {"status": "skipped", "results": [{"status": "skipped", "duration": 0,
                 "annotations": [{"type": "skip", "description": "需要显式启用本机 Mac 图形会话"}]}]},
         ],
@@ -264,6 +269,9 @@ def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
     row = json.loads((repo / "docs/testing/测试结果库/results.jsonl").read_text(encoding="utf-8"))
     assert row["status"] == "SKIP"
     assert row["reason"] == "需要显式启用本机 Mac 图形会话"
+    assert row["executions"] == 2
+    assert row["select_checks"] == 1
+    assert row["duration"] == 0.009
 
 
 def test_e2e_list_shows_real_browser_specs_without_launch(monkeypatch, tmp_path, capsys):

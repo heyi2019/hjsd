@@ -295,6 +295,57 @@ def test_report_shows_reason_when_skipped_variant_precedes_pass(tmp_path, monkey
     assert "E2E-001：需要 Mac 图形会话" in report.read_text(encoding="utf-8")
 
 
+def test_shared_workflow_preserves_scenarios_and_public_assertions(tmp_path):
+    """复用流程仅定义一次，场景保留编号、最高等级和公共断言。"""
+    from scripts import _case_logic as logic
+    from scripts import gen_test_case_library as generator
+
+    source = 'async function verifyRole(page, role) { expect(role).toBeTruthy(); }'
+    scenarios = {}
+    for n, role, priority in [(2, "ADMIN", "P1"), (1, "VIEWER", "P0")]:
+        callback = f', async (page) => verifyRole(page, "{role}")'
+        helper, body = logic.workflow_body(source, callback, generator._skip_balanced)
+        no = f"E2E-SYS01-{n:03d}"
+        row = {field: "" for field in logic.SCENARIO_FIELDS}
+        row.update(测试编号=no, 测试名称=role, 优先级=priority, 测试函数标识=role,
+                   自动化测试文件及函数="tests/e2e/settings/auth/role-permissions.spec.ts")
+        logic.assign_workflow(row, callback, helper, body, generator._criteria_from_expect)
+        scenarios[no] = row
+    mapping = logic.build_mapping(scenarios.values())
+    logic.write_mapping(tmp_path, mapping)
+    cases, members = logic.definitions(scenarios, logic.read_mapping(tmp_path))
+    assert list(cases) == ["E2E-SYS01-001"]
+    assert cases["E2E-SYS01-001"]["优先级"] == "P0"
+    assert "expect(role).toBeTruthy()" in cases["E2E-SYS01-001"]["合格标准"]
+    assert set(members["E2E-SYS01-001"]) == set(scenarios)
+    callback = ', async (page) => { await verifyRole(page, "ADMIN"); expect(page).toBeTruthy(); }'
+    assert logic.workflow_body(source, callback, generator._skip_balanced) == ("", "")
+
+
+def test_shared_report_counts_attempts_once_and_preserves_missing_scenarios():
+    """跨流程关联不重复累计重试，未覆盖、跳过和失败场景不能被通过结果覆盖。"""
+    from scripts.make_test_report import aggregate_results
+
+    scenarios = dict.fromkeys(["a", "b", "c", "d"])
+    members = {"a": ["a", "b"], "b": ["b", "c"], "d": ["b", "d"]}
+    results = [
+        {"run_id": "first", "case_no": "a", "status": "FAIL"},
+        {"run_id": "last", "case_no": "a", "status": "PASS", "executions": 2, "select_checks": 4},
+        {"run_id": "last", "case_no": "b", "status": "PASS", "executions": 1},
+        {"run_id": "last", "case_no": "c", "status": "SKIP", "executions": 0},
+    ]
+    latest, _, _, counts = aggregate_results(scenarios, members, results, {})
+    assert latest["a"]["status"] == "PASS"
+    assert latest["b"]["status"] == "SKIP"
+    assert "d" not in latest
+    assert (counts["executions"], counts["legacy_records"], counts["select_checks"]) == (3, 1, 4)
+    assert counts["scenarios_total"] == 4
+    results.append({"run_id": "last", "case_no": "b", "status": "FAIL", "executions": 1})
+    latest, _, _, counts = aggregate_results(scenarios, members, results, {})
+    assert all(latest[i]["status"] == "FAIL" for i in members)
+    assert counts["executions"] == 4
+
+
 def test_failed_report_generation_leaves_previous_report(tmp_path, monkeypatch):
     """新报告 JSON 写入失败时，上一次报告仍可从现行路径读取。"""
     from scripts import make_test_report as generator

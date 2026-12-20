@@ -61,7 +61,8 @@
 |---|---|---|
 | `testing/测试元数据台账.csv` | **人维护元数据**：按 `记录类型` 分两类 —— `FEATURE` 功能编号（A01…SYS0x、旧编号映射、代码域、风险等级）、`PROMISE` 业务承诺（L0-L3、负责端、失效后果、验证证据，测试文件头声明的权威源） | 维护 |
 | `testing/测试用例库.md` | 统一用例库：前端手工用例及全栈自动化用例（含文件与断言定位） | 手工用例区域维护；自动化区域**禁手改** |
-| `testing/测试用例库.csv` | 全栈自动化用例清单与稳定编号 | **禁手改**（脚本生成） |
+| `testing/测试用例库.csv` | 按独立验证逻辑去重的自动化用例主表 | **禁手改**（脚本生成） |
+| `testing/测试场景映射.csv` | 共用流程的场景明细、原编号、优先级和公共断言 | **禁手改**（脚本生成） |
 | `testing/测试报告_YYYYMMDD.md`、`.json` | 由执行结果流水生成的日常本地汇总。旧日期文件自动移入 `archive/test-reports/local/` | **禁手改**（脚本生成） |
 | 发布前全量测试报告 | 按发布通道和测试批次留存，记录 ERP 版本、候选提交、测试范围及各门禁结果。位置见[测试流程](测试流程.md) | **禁手改**（发布入口生成） |
 | `testing/测试结果库/results.jsonl` | 逐次执行结果流水 | **禁手改**（脚本生成） |
@@ -70,7 +71,7 @@
 
 `测试元数据台账.csv` 按 `记录类型` 分 `FEATURE` / `PROMISE` 两类：共用一张稀疏表、列名互不重叠。`catalog.load_registry()` 只取「功能编号」非空的行，`promise_catalog.load_ledger()` 只取「承诺编号」非空的行 —— **新增行必须填对应主键，否则读取方会静默跳过**。手工维护，不参与生成器整份覆盖。
 
-另有两份 nodeid ↔ 测试编号的映射索引**不入库**：`tests/backend/_report/case_index.json`、`tests/backend/_report/case_number_map.json`。原因：每次执行都整份重写（约 584KB），入库只剩无意义 diff；`backend-gate.yml` 在跑完测试后执行 `scripts/gen_test_case_library.py` 重建，本地同理。**编号不依赖这两份不入库文件**：生成器在映射缺失时由 `_load_number_map()` 从入库的《测试用例库.csv》自举恢复序号，否则全新 checkout 会按排序重排、与入库快照错位（实测 2666 条里 1640 条漂移）。`tests/backend/conftest.py` 同样在索引缺失时由 `_load_case_index()` 自举，故全新 checkout / CI 跑 pytest 时执行记录仍带编号；两份都读不到才返回空映射（编号列缺省），且记录器异常一律吞掉，绝不阻断测试。另注：`backend-gate` 的 xdist 并行模式下记录器按设计不落结果库（避免多 worker 并发写坏 jsonl），自举主要保障串行运行与本地全新环境。
+另有两份 nodeid ↔ 测试编号的映射索引**不入库**：`tests/backend/_report/case_index.json`、`tests/backend/_report/case_number_map.json`。原因：每次执行都整份重写（约 584KB），入库只剩无意义 diff；`backend-gate.yml` 在跑完测试后执行 `scripts/gen_test_case_library.py` 重建，本地同理。**编号不依赖这两份不入库文件**：生成器在映射缺失时由 `_load_number_map()` 从《测试用例库.csv》和《测试场景映射.csv》恢复序号，否则全新 checkout 会按排序重排、与入库快照错位（实测 2666 条里 1640 条漂移）。`tests/backend/conftest.py` 同样在索引缺失时由 `_load_case_index()` 自举，故全新 checkout / CI 跑 pytest 时执行记录仍带编号；两份都读不到才返回空映射（编号列缺省），且记录器异常一律吞掉，绝不阻断测试。另注：`backend-gate` 的 xdist 并行模式下记录器按设计不落结果库（避免多 worker 并发写坏 jsonl），自举主要保障串行运行与本地全新环境。
 
 ## 四、前端手工用例与自动化映射
 

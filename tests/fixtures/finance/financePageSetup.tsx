@@ -28,8 +28,8 @@ beforeEach(() => {
 
 
 export const pools = [
-  { id: 1, code: "POOL-A", name: "经营主池", pool_type: "OPERATING", status: "ACTIVE" },
-  { id: 2, code: "POOL-B", name: "押金池", pool_type: "DEPOSIT", status: "ACTIVE" },
+  { id: 1, code: "POOL-A", name: "经营主池", status: "ACTIVE" },
+  { id: 2, code: "POOL-B", name: "押金池", status: "ACTIVE" },
 ];
 export const balance = {
   income: "1000.00",
@@ -74,7 +74,7 @@ beforeEach(() => {
     const [list, result] = await Promise.all([poolsApi.list(), poolsApi.balances()]);
     return { items: result.items.map((item) => {
       const pool = list.find((value) => value.id === item.pool_id)!;
-      return { ...item, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status,
+      return { ...item, pool_name: pool.name, status: pool.status,
         is_default: pool.is_default ?? false, note: pool.note ?? null };
     }), available: result.totals.available, deposit_held: result.totals.deposit_held,
     ...overviewMetrics("0.00"), total_funds: result.totals.cash_balance };

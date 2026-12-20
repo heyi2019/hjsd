@@ -193,7 +193,7 @@ def update_order_form_field(
         raise NotFound(
             f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
         )
-    reject_retired_form_config_access(definition.order_type_code)
+    reject_retired_form_config_access(definition.order_type_code, definition.field_key)
     if expected_options is not _UNSET and list(expected_options or []) != list(definition.options or []):
         raise Conflict("字段选项已更改，请重新加载后再试", code=ErrorCode.VERSION_CONFLICT)
     if definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):

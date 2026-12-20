@@ -412,10 +412,9 @@ def test_finance_overview_preserves_pool_metadata(seeded_client, seeded_db, head
     response = seeded_client.get("/api/finance/overview", headers=headers)
     assert response.status_code == 200, response.text
     item = next(row for row in response.json()["items"] if row["pool_id"] == pool.id)
-    assert {key: item[key] for key in ("pool_code", "pool_name", "pool_type", "status", "is_default", "note")} == {
+    assert {key: item[key] for key in ("pool_code", "pool_name", "status", "is_default", "note")} == {
         "pool_code": pool.code,
         "pool_name": "测试账户",
-        "pool_type": pool.pool_type,
         "status": "DISABLED",
         "is_default": pool.is_default,
         "note": "停用账户仍需展示历史余额",

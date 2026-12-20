@@ -58,7 +58,6 @@ def create_pool(
         db,
         name=payload.name,
         actor=_actor(user),
-        pool_type=payload.pool_type,
         is_default=payload.is_default,
         note=payload.note,
     )

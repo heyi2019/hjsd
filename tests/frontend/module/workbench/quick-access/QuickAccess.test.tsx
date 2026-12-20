@@ -77,7 +77,7 @@ describe("QuickAccess 快捷入口", () => {
   it.each(["押金", "工作室收支"] as const)("%s表单内容延迟挂载时不访问未连接的表单", async (kind) => {
     clearOptionSetsCache();
     seedOptionSets();
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     let resume!: () => void;
     let ready = false;
@@ -340,7 +340,7 @@ describe("QuickAccess 快捷入口", () => {
     expect(within(dialog).getByRole("button", { name: "开始找号" })).toBeDisabled();
   });
   it("押金入口直接登记业务押金", async () => {
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(depositsApi.create).mockResolvedValue({} as never);
     renderLight(<QuickAccess />, { user: "admin" });
@@ -353,7 +353,7 @@ describe("QuickAccess 快捷入口", () => {
   });
   it("押金登记成功后回调失败仍关闭快捷入口并提示已保存", async () => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(depositsApi.create).mockResolvedValue({} as never);
     renderLight(<QuickAccess onCreated={() => { throw new Error("刷新失败"); }} />, { user: "admin" });
@@ -370,7 +370,7 @@ describe("QuickAccess 快捷入口", () => {
   it("工作室收支入口直接打开登记弹窗", async () => {
     clearOptionSetsCache();
     seedOptionSets();
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
     renderLight(<QuickAccess />, { user: "admin" });
@@ -391,7 +391,7 @@ describe("QuickAccess 快捷入口", () => {
       id: index + 1, ...set,
       options: set.options.map((option, optionIndex) => ({ ...option, is_default: set.code === "STUDIO_EXPENSE_ITEM" && optionIndex === 0 })),
     })) } as never);
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
     renderLight(<QuickAccess />, { user: "admin" });
@@ -407,7 +407,7 @@ describe("QuickAccess 快捷入口", () => {
   it("工作室登记成功后完成回调异常仍关闭快捷入口", async () => {
     clearOptionSetsCache();
     seedOptionSets();
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
     renderLight(<QuickAccess onCreated={() => { throw new Error("刷新失败"); }} />, { user: "admin" });
@@ -426,7 +426,7 @@ describe("QuickAccess 快捷入口", () => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     clearOptionSetsCache();
     seedOptionSets();
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(depositsApi.create).mockResolvedValue({} as never);
     vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);

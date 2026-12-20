@@ -16,10 +16,21 @@ class LocalTargetTests(unittest.TestCase):
             except ValueError:
                 self.fail('本机开发库不应被拒绝')
             self.assertEqual(parsed.database, 'heijin_erp_dev')
+        self.assertEqual(repair.validate_local_dev_url('postgresql+psycopg://user:pass@127.0.0.1:5433/heijin_erp_dev').database, 'heijin_erp_dev')
         for url in ('postgresql+psycopg://u:p@remote.example/heijin_erp_dev',
                     'postgresql+psycopg://u:p@127.0.0.1/heijin_erp',
                     'postgresql+psycopg://u:p@127.0.0.1/heijin_erp_dev?host=remote.example',
-                    'postgresql+psycopg://u:p@/heijin_erp_dev', 'sqlite:///heijin_erp_dev'):
+                    'postgresql+psycopg://u:p@/heijin_erp_dev', 'sqlite:///heijin_erp_dev',
+                    'postgresql+psycopg://user:pass@remote.example:5432/heijin_erp_dev',
+                    'postgresql+psycopg://user:pass@127.0.0.1:5432/heijin_erp',
+                    'postgresql+psycopg://user:pass@127.0.0.1:5432/heijin_erp_dev?host=remote.example',
+                    'postgresql+psycopg://user:pass@/heijin_erp_dev',
+                    # Each rejection must also be exercised with all other fields valid.
+                    'postgresql+psycopg://u:p@remote.example:5433/heijin_erp_dev',
+                    'postgresql+psycopg://u:p@127.0.0.1:5432/heijin_erp_dev',
+                    'postgresql+psycopg://u:p@127.0.0.1:5433/heijin_erp',
+                    'postgresql+psycopg://u:p@127.0.0.1:5433/heijin_erp_dev?host=remote.example',
+                    'mysql://u:p@127.0.0.1:5433/heijin_erp_dev'):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 repair.validate_local_dev_url(url)
 

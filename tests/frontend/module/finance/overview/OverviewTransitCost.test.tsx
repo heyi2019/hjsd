@@ -36,7 +36,7 @@ describe("资金总览汇总", () => {
   });
 
   it("账户明细金额缺失时拒绝显示不完整数据", async () => {
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ ...summary, items: [{ pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OPERATING", status: "ACTIVE", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", cash_balance: "10", available: null, deposit_held: "0" }] } as never);
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ ...summary, items: [{ pool_id: 1, pool_code: "A", pool_name: "账户", status: "ACTIVE", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", cash_balance: "10", available: null, deposit_held: "0" }] } as never);
     const { result } = renderHook(() => usePoolResources());
     await act(async () => { await result.current.loadPools(); });
     expect(result.current.fundsReady).toBe(false);
@@ -44,14 +44,14 @@ describe("资金总览汇总", () => {
   });
 
   it("账户状态缺失时拒绝使用异常账户", async () => {
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ ...summary, items: [{ pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", cash_balance: "10", available: "10", deposit_held: "0" }] } as never);
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ ...summary, items: [{ pool_id: 1, pool_code: "A", pool_name: "账户", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", cash_balance: "10", available: "10", deposit_held: "0" }] } as never);
     const { result } = renderHook(() => usePoolResources());
     await act(async () => { await result.current.loadPools(); });
     expect(result.current.fundsReady).toBe(false);
     expect(result.current.fundsError?.message).toContain("汇总数据不完整");
   });
   it("重复账户编号时拒绝使用异常汇总", async () => {
-    const item = { pool_id: 1, pool_code: "A", pool_name: "账户", pool_type: "OTHER", status: "ACTIVE", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", cash_balance: "10", available: "10", deposit_held: "0" };
+    const item = { pool_id: 1, pool_code: "A", pool_name: "账户", status: "ACTIVE", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", cash_balance: "10", available: "10", deposit_held: "0" };
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({ ...summary, items: [item, item] });
     const { result } = renderHook(() => usePoolResources());
     await act(async () => { await result.current.loadPools(); });

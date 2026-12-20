@@ -47,8 +47,10 @@ SECTION_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,31}$")
 _UNSET: Any = object()
 
 
-def reject_retired_form_config_access(code: str) -> None:
+def reject_retired_form_config_access(code: str, field_key: str | None = None) -> None:
     """拒绝访问已下线的表单配置。"""
+    if code == "SYSPOOL" and field_key == "pool_type":
+        raise Validation("资金账户用途类型已下线", details={"field": "field_key", "value": field_key})
     if code in RETIRED_FORM_SCOPES:
         raise Validation("该表单配置已停用", details={"field": "order_type_code", "value": code})
 

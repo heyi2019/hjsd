@@ -26,10 +26,7 @@ def _required_name(value: str, *, field: str) -> str:
     if "\x00" in value:
         raise Validation("名称不能包含空字符", details={"field": field})
     return value.strip()
-def _required_pool_type(value: object) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise Validation("pool_type 不能为空", details={"field": "pool_type"})
-    return value.strip()
+
 def _non_negative_int(value: object, *, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise Validation(

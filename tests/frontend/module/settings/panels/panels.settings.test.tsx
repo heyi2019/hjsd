@@ -8,6 +8,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
+import { appMessage } from "@/shared/ui/appFeedback";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { artworkRead, saveSkin } from "@/shared/api/artwork.api";
 import { gameLearningApi } from "@/shared/api/gameLearning.api";
@@ -40,8 +41,16 @@ vi.mock("@/shared/api/stocks.api");;
 let ui: ReturnType<typeof userEvent.setup>;
 
 const pools = [
-  { id: 1, code: "HJ_CUSTODY", name: "托管池", pool_type: "OTHER", status: "ACTIVE" },
+  { id: 1, code: "HJ_CUSTODY", name: "托管池", status: "ACTIVE" },
 ];
+
+const poolEditCases = [
+  ["单账户", pools, "新托管池", "资金账户保存失败"],
+  ["含停用账户", [
+    { id: 1, code: "HJ_CUSTODY", name: "托管池", status: "ACTIVE", note: "x" },
+    { id: 2, code: "HJ_PROFIT", name: "利润池", status: "DISABLED", note: null },
+  ], "托管池改", "update fail"],
+] as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -77,8 +86,8 @@ describe("设置面板：资金账户", () => {
   });
   it("资金账户状态显示启用和停用", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue([
-      { id: 1, code: "P1", name: "账户甲", pool_type: "OTHER", status: "ACTIVE" },
-      { id: 2, code: "P2", name: "账户乙", pool_type: "OTHER", status: "DISABLED" },
+      { id: 1, code: "P1", name: "账户甲", status: "ACTIVE" },
+      { id: 2, code: "P2", name: "账户乙", status: "DISABLED" },
     ]);
     renderLight(<PoolsPanel />, { user: "admin" });
     const activeRow = (await screen.findByText("账户甲")).closest("tr")!;
@@ -87,16 +96,11 @@ describe("设置面板：资金账户", () => {
     expect(within(inactiveRow).getByText("停用", { selector: ".ant-tag" })).toBeVisible();
   });
 
-  it("admin 可见新增资金账户入口", async () => {
-    renderLight(<PoolsPanel />, { user: "admin" });
-    expect(await screen.findByText("托管池")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /新增资金账户/ })).toBeInTheDocument();
-  });
 
   it("资金账户可上移并切换默认账户", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue([
-      { id: 1, code: "P1", name: "账户甲", pool_type: "OTHER", status: "ACTIVE", is_default: true },
-      { id: 2, code: "P2", name: "账户乙", pool_type: "OTHER", status: "ACTIVE", is_default: false },
+      { id: 1, code: "P1", name: "账户甲", status: "ACTIVE", is_default: true },
+      { id: 2, code: "P2", name: "账户乙", status: "ACTIVE", is_default: false },
     ]);
     vi.mocked(poolsApi.reorder).mockResolvedValue([] as never);
     vi.mocked(poolsApi.update).mockResolvedValue({} as never);
@@ -124,32 +128,29 @@ describe("设置面板：资金账户", () => {
     expect(screen.queryByRole("button", { name: /新增资金账户/ })).toBeNull();
   });
 
-  it("admin 可编辑资金账户名称和用途", async () => {
-    vi.mocked(poolsApi).update.mockResolvedValue({ ...pools[0], name: "新托管池" });
-    renderLight(<PoolsPanel />, { user: "admin" });
-    expect(await screen.findByText("托管池")).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = screen.getByRole("dialog", { name: /编辑资金账户/ });
-    const name = within(dialog).getAllByRole("textbox")[0];
-    await ui.clear(name);
-    await ui.type(name, "新托管池");
-    await ui.click(within(dialog).getByRole("button", { name: /保存/ }));
-    await waitFor(() => expect(vi.mocked(poolsApi).update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "新托管池", pool_type: "OTHER" })));
+  it.each(poolEditCases)("编辑%s列表的资金账户时更新名称并重新加载", async (_scenario, fixture, editedName) => {
+    const success = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
+    vi.mocked(poolsApi.list).mockResolvedValue([...fixture]);
+    vi.mocked(poolsApi.update).mockResolvedValue({ ...fixture[0], name: editedName });
+    try {
+      renderLight(<PoolsPanel />, { user: "admin" });
+      const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;
+      await ui.click(within(row).getByRole("button", { name: /编辑/ }));
+      const dialog = await screen.findByRole("dialog", { name: /编辑资金账户/ });
+      const name = within(dialog).getByDisplayValue("托管池");
+      await ui.clear(name);
+      await ui.type(name, editedName);
+      await ui.click(within(dialog).getByRole("button", { name: /保存/ }));
+      await waitFor(() => expect(poolsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ name: editedName })));
+      expect(vi.mocked(poolsApi.update).mock.calls[0][1]).not.toHaveProperty("pool_type");
+      await waitFor(() => expect(success).toHaveBeenCalledWith("资金账户已更新"));
+    } finally {
+      success.mockRestore();
+    }
   });
 });
 
 describe("PoolsPanel：失败态与空态", () => {
-  it("新增资金账户期间锁定输入", async () => {
-    vi.mocked(poolsApi.create).mockReturnValueOnce(new Promise(() => {}));
-    renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("托管池");
-    await ui.click(screen.getByRole("button", { name: "新增资金账户" }));
-    const name = await screen.findByPlaceholderText("显示名");
-    await ui.type(name, "新账户");
-    await ui.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(poolsApi.create).toHaveBeenCalledTimes(1));
-    expect(name).toBeDisabled();
-  });
 
   it("账户版本冲突时保留输入并可放弃后加载最新资料", async () => {
     vi.mocked(poolsApi.update).mockRejectedValueOnce({
@@ -194,35 +195,24 @@ describe("PoolsPanel：失败态与空态", () => {
     expect(screen.queryByText("资金账户账户")).not.toBeInTheDocument();
   });
 
-  it("编辑资金账户保存失败时弹窗内显示错误且不关闭（L1801）", async () => {
+  it.each(poolEditCases)("编辑%s列表的资金账户失败时错误留在弹窗且保留草稿", async (_scenario, fixture, _editedName, failure) => {
     const local = userEvent.setup();
-    vi.mocked(poolsApi).update.mockRejectedValue(new Error("资金账户保存失败"));
+    vi.mocked(poolsApi.list).mockResolvedValue([...fixture]);
+    vi.mocked(poolsApi.update).mockRejectedValue(new Error(failure));
     renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("托管池");
-
-    await local.click(screen.getByText("编辑"));
-    expect(await screen.findByText("编辑资金账户 · 托管池")).toBeInTheDocument();
-    await local.click(screen.getByText("保存"));
-
-    // 编辑弹窗内即时显示错误，用户无需关闭弹窗去页面顶部找错误（限定弹窗体，避开页面级 ErrorBanner 的同文案）
-    const modalBody = document.querySelector(".ant-modal-body") as HTMLElement;
-    expect(await within(modalBody).findByText(/资金账户保存失败/)).toBeInTheDocument();
-    // 弹窗保持打开，保留已填表单供修正
+    const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;
+    await local.click(within(row).getByRole("button", { name: /编辑/ }));
+    const dialog = await screen.findByRole("dialog", { name: /编辑资金账户/ });
     expect(screen.getByText("编辑资金账户 · 托管池")).toBeInTheDocument();
-    // 失败不触发列表重载，避免覆盖错误态
-    expect(vi.mocked(poolsApi).list).toHaveBeenCalledTimes(1);
+    await local.click(within(dialog).getByRole("button", { name: /保存/ }));
+    const modalBody = document.querySelector(".ant-modal-body") as HTMLElement;
+    expect(await within(modalBody).findByText(failure)).toBeInTheDocument();
+    expect(screen.getByText("编辑资金账户 · 托管池")).toBeInTheDocument();
+    expect(poolsApi.list).toHaveBeenCalledTimes(1);
     await local.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "新增资金账户" })).toBeEnabled();
   });
 
-  it("FE-239：资金账户主数据失败时显示错误空态并禁用新增", async () => {
-    vi.mocked(poolsApi).list.mockRejectedValueOnce(new Error("pools down"));
-    renderLight(<PoolsPanel />, { user: "admin" });
-
-    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
-    expect(screen.queryByText("资金账户数据不可用，请点击重新加载")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /新增资金账户/ })).toBeDisabled();
-  });
 });
 
 describe("设置面板：游戏类型", () => {

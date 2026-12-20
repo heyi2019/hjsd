@@ -100,9 +100,6 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
     { value: "SELF", label: "本人" }, { value: "TEAM", label: "团队" }, { value: "ALL", label: "全部" },
   ] },
   /* ── 0009 补种：资金账户主数据 / 订单角色 / 违约处置 / 字段元数据 ── */
-  { code: "POOL_TYPE", label: "资金账户用途类型", group: "FUND", editable: false, options: [
-    { value: "INVEST", label: "投资款" }, { value: "PROFIT", label: "利润" }, { value: "OTHER", label: "其他" },
-  ] },
   { code: "ORDER_CUSTOMER_ROLE", label: "订单客户角色", group: "ORDER", editable: false, options: [
     { value: "SELLER", label: "卖方" }, { value: "BUYER", label: "买方" }, { value: "CONSIGNOR", label: "寄售方" }, { value: "INSTALLMENT_CUSTOMER", label: "分期客户" },
   ] },

@@ -11,6 +11,7 @@ from app.settings.auth.session import get_current_user
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.options import schemas
 from app.settings.options.internal_codes import PRIVATE_CODES
+from app.shared.options.fixed_option_codes import RETIRED_OPTION_CODES
 from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
 from app.settings.options.output import option_set_output
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories, used_wechat_followup_statuses
@@ -28,7 +29,7 @@ def list_option_sets(
 ) -> schemas.OptionSetListOut:
     """列出全部选项词典；可按分组 / 是否可编辑过滤。前端缓存后按 code 取用。"""
     del user
-    private_codes = PRIVATE_CODES | {BUSINESS_DICTIONARY_TEXT}
+    private_codes = PRIVATE_CODES | RETIRED_OPTION_CODES | {BUSINESS_DICTIONARY_TEXT}
     stmt = select(OptionSet).where(OptionSet.code.not_in(private_codes)).order_by(OptionSet.group, OptionSet.code)
     if group is not None:
         stmt = stmt.where(OptionSet.group == group)
@@ -51,7 +52,7 @@ def get_option_set(
     user: CurrentUser = _read_access,
 ) -> schemas.OptionSetOut:
     del user
-    if code in PRIVATE_CODES:
+    if code in PRIVATE_CODES | RETIRED_OPTION_CODES:
         raise HTTPException(status_code=404, detail="选项词典不存在")
     row = db.scalars(select(OptionSet).where(OptionSet.code == code)).first()
     if row is None:

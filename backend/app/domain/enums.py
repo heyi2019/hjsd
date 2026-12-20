@@ -2,7 +2,7 @@
 
 取值以本模块定义为唯一来源，数据库 CHECK 约束与之同步：
 - `portion`、业务 code 等核算枚举保持封闭；
-- `pool_type` 是**注册表**（V31），扩展登记新值即可，不改表。
+- `pool_type` 仅保留历史存储兼容，资金账户用途类型已下线。
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class PoolStatus(StrEnum):
 
 
 class PoolType(StrEnum):
-    """业务用途分类（V31 注册表：新增类型仅登记，不改代码）。"""
+    """历史资金账户用途值；仅供旧数据和存储默认值兼容，不可配置。"""
 
     INVEST = "INVEST"
     PROFIT = "PROFIT"

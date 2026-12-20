@@ -461,6 +461,7 @@ GROUPS = {
         "tests/backend/integration/operations/exporting/test_other_list_exports.py",
         "tests/backend/unit/system/release/test_deploy_script_contract.py",
         "tests/backend/unit/system/release/test_release_local_contract.py",
+        "tests/backend/unit/system/release/test_release_gate_cache.py",
         "tests/backend/unit/system/release/test_deploy_migration_contract.py",
         "tests/backend/unit/system/release/test_release_backup_contract.py",
         "tests/backend/unit/system/release/test_backup_scripts.py",

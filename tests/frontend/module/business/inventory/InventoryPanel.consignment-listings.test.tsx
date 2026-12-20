@@ -81,12 +81,20 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
           status: "ACTIVE",
           trade_date: "2026-10-12",
           created_at: "2026-10-12T09:10:00",
-          active_consignments: [{ event_id: 901, platform: "盼之", price: null, listed_at: "2026-10-12T09:10:00" }],
+          active_consignments: [
+            { event_id: 901, platform: "盼之", price: null, listed_at: "2026-10-12T09:10:00" },
+            { event_id: 902, platform: "寄售平台A", price: null, listed_at: "2026-10-12T09:10:00" },
+          ],
           events: [{
             id: 901,
             event_type: "OPERATE",
             operation_type: "CONSIGNMENT",
             form_extra: { consignment_platforms: ["盼之"], listed_at: "2026-10-12T09:10:00" },
+          }, {
+            id: 902,
+            event_type: "OPERATE",
+            operation_type: "CONSIGNMENT",
+            form_extra: { consignment_platforms: ["寄售平台A"], listed_at: "2026-10-12T09:10:00" },
           }],
         },
       ],
@@ -95,6 +103,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     renderConsignment();
 
     expect(await screen.findByText("盼之")).toBeInTheDocument();
+    expect(await screen.findByText("寄售平台A")).toBeInTheDocument();
   });
 
   it("上架记录逐行编辑价格，保存时保留事件原值并刷新记录", async () => {
@@ -221,31 +230,6 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     expect(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
   });
 
-  it("寄售平台从原订单寄售事件读取", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
-      account: { id: 1, status: "IN_STOCK" },
-      orders: [
-        {
-          order_id: 22,
-          order_type: "HS",
-          status: "ACTIVE",
-          trade_date: "2026-10-12",
-          created_at: "2026-10-12T09:10:00",
-          active_consignments: [{ event_id: 902, platform: "寄售平台A", price: null, listed_at: "2026-10-12T09:10:00" }],
-          events: [{
-            id: 902,
-            event_type: "OPERATE",
-            operation_type: "CONSIGNMENT",
-            form_extra: { consignment_platforms: ["寄售平台A"], listed_at: "2026-10-12T09:10:00" },
-          }],
-        },
-      ],
-    } as never);
-
-    renderConsignment();
-
-    expect(await screen.findByText("寄售平台A")).toBeInTheDocument();
-  });
 
   it("已上架记录限制为弹窗内滚动，不继续撑高寄售弹窗", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({

@@ -19,7 +19,6 @@ OPTION_CAPABILITIES = {
     "LEAD_TYPE": frozenset({"disable", "default"}),
     "CUSTOMER_SOURCE": frozenset({"disable", "default"}),
     "COUNTERPARTY_TYPE": frozenset({"disable", "default"}),
-    "POOL_TYPE": frozenset({"disable", "default"}),
     "SUPPLIER_SOURCE": frozenset({"disable"}),
     "INTERMEDIARY_PLATFORM": frozenset({"disable", "default"}),
     "INTERMEDIARY_TYPE": frozenset({"disable", "default"}),

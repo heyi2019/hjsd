@@ -141,7 +141,6 @@ class FinanceOverviewPoolOut(BaseModel):
     pool_id: int
     pool_code: str
     pool_name: str
-    pool_type: str
     status: str
     is_default: bool
     note: str | None = None

@@ -38,6 +38,7 @@ export const fastTests = [
   "tests/frontend/module/business/shared/order-create/submit-helpers.test.ts",
   "tests/frontend/module/finance/AccountingAttributeLabels.test.ts",
   "tests/frontend/unit/settings/config_center/field_configuration/form_fields/formScopes.test.ts",
+  "tests/frontend/unit/settings/config_center/business_categories/order_types/orderTypesApi.test.ts",
   "tests/frontend/unit/settings/version_history/versionHistory.test.ts",
   "tests/frontend/unit/shared/state/antdTheme.test.ts",
   "tests/frontend/unit/settings/business_reminders/businessReminderConfig.test.ts",

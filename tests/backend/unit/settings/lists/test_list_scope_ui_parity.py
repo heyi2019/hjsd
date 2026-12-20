@@ -203,36 +203,17 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
     assert False, f"{columns_file} 里 {marker} 之后没找到可解析的列数组；最近一次解析错误：{errors[-1] if errors else '无'}"
 
 
-def test_ledger_table_exposes_operation_operator_column() -> None:
-    """订单台账必须把运营操作人纳入可配置列表列（与前端同名同序由 parity 守卫保证）。
-
-    台账界面加了列却漏登记注册表，会让设置页拒绝该列、导出少列。
-    """
-    scope = get_scope("LEDGER")
+@pytest.mark.parametrize(("scope_code", "column_key", "label"), [
+    ("LEDGER", "operation_operator", "运营操作人"),
+    ("INSTALLMENT", "operator", "操作人"),
+    ("COUNTERPARTY", "created_by", "创建操作人"),
+    ("LEAD", "created_by", "创建操作人"),
+], ids=["ledger-operation-operator", "installment-operator", "counterparty-creator", "lead-creator"])
+def test_list_scopes_expose_operator_columns(scope_code: str, column_key: str, label: str) -> None:
+    """四个列表的操作人列分别核对注册表键与中文名，界面顺序仍由完整 parity 覆盖。"""
+    scope = get_scope(scope_code)
     assert scope is not None
-    assert any(column.key == "operation_operator" and column.label == "运营操作人"
-               for column in scope.columns)
-
-
-def test_installment_table_exposes_operator_column() -> None:
-    """分期台必须把合约创建操作人纳入可配置列表列。"""
-    scope = get_scope("INSTALLMENT")
-    assert scope is not None
-    assert any(column.key == "operator" and column.label == "操作人" for column in scope.columns)
-
-
-def test_counterparty_table_exposes_creator_column() -> None:
-    """合作方列表必须把创建操作人纳入可配置列。"""
-    scope = get_scope("COUNTERPARTY")
-    assert scope is not None
-    assert any(column.key == "created_by" and column.label == "创建操作人" for column in scope.columns)
-
-
-def test_lead_table_exposes_operator_column() -> None:
-    """客户需求列表必须把创建操作人纳入可配置列。"""
-    scope = get_scope("LEAD")
-    assert scope is not None
-    assert any(column.key == "created_by" and column.label == "创建操作人" for column in scope.columns)
+    assert any(column.key == column_key and column.label == label for column in scope.columns)
 
 
 def test_every_registered_scope_has_a_panel() -> None:

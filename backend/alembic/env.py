@@ -22,9 +22,9 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.domain.base import Base  # noqa: E402
 from app.core.settings import get_settings  # noqa: E402
-from app.domain import artwork, attachments, foundation, lists, notifications, options, parties, trade_models, users, wechat, wechat_ai  # noqa: E402,F401  注册全部 v1 模型
+from app.domain import artwork, attachments, foundation, lists, notifications, options, parties, trade_models, users, wechat, wechat_ai, weibo  # noqa: E402,F401  注册全部 v1 模型
 
-_DOMAIN_MODULES = (artwork, attachments, foundation, lists, notifications, options, parties, trade_models, users, wechat, wechat_ai)
+_DOMAIN_MODULES = (artwork, attachments, foundation, lists, notifications, options, parties, trade_models, users, wechat, wechat_ai, weibo)
 
 config = context.config
 if config.config_file_name is not None:
@@ -53,9 +53,9 @@ def run_migrations_offline() -> None:
 def _check_unreleased_0017(connection) -> None:
     """开发库可能已标记同号旧版本，避免 upgrade head 跳过缺失的校准快照。"""
     migration = context.get_context()
-    if migration.opts.get("destination_rev") not in ("head", "heads", "0017", "0018"):
+    if migration.opts.get("destination_rev") not in ("head", "heads", "0017", "0018", "0019"):
         return
-    if migration.get_current_heads() not in (("0017",), ("0018",)):
+    if migration.get_current_heads() not in (("0017",), ("0018",), ("0019",)):
         return
     schema = inspect(connection)
     columns = {column["name"] for column in schema.get_columns("reconciliations")}

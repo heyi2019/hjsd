@@ -104,6 +104,7 @@ export const ALL_PERMISSIONS = [
   "notification.read",
   "notification.profit",
   "ai-finder.use",
+  "weibo.use",
   "account.self",
   "release.read",
   "order.link.customer",

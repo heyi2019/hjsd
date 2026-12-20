@@ -129,18 +129,31 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const dialog = screen.getByRole("region", { name: "新增角色" });
     const count = within(dialog).getByRole("status");
-    expect(count).toHaveTextContent("已选择 0/103 项权限");
-    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(103);
+    expect(count).toHaveTextContent("已选择 0/104 项权限");
+    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(104);
     for (const name of ["编辑合作方", "关闭需求", "需求转单", "重置用户密码", "修改导入行", "查看分润通知", "使用 AI 找号", "进入用户中心", "补关联押金合作方"]) {
       expect(within(dialog).getByRole("checkbox", { name })).not.toBeChecked();
     }
     await ui.click(within(dialog).getByRole("combobox", { name: "复制已有角色权限" }));
     await ui.click(await screen.findByText("业务经办人", { selector: ".ant-select-item-option-content" }));
-    expect(count).toHaveTextContent("已选择 2/103 项权限");
+    expect(count).toHaveTextContent("已选择 2/104 项权限");
     expect(within(dialog).getByRole("group", { name: "客户中心" })).toHaveTextContent("1/21");
     await ui.type(within(dialog).getByLabelText("角色名称"), "客户专员");
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", { name: "客户专员", permissions: ["customer.read", "user.manage"] }));
+  });
+  it("工作台可单独授权微博铺货助手，不附加 AI 找号权限", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [] });
+    vi.mocked(client.api).post.mockResolvedValue({ data: {} });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "新增" }));
+    const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.type(editor.getByLabelText("角色名称"), "微博运营");
+    const group = within(editor.getByRole("group", { name: "工作台" }));
+    await ui.click(group.getByRole("checkbox", { name: "使用微博铺货助手" }));
+    expect(group.getByRole("checkbox", { name: "使用 AI 找号" })).not.toBeChecked();
+    await ui.click(editor.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(client.api.post).toHaveBeenCalledWith("/roles", { name: "微博运营", permissions: ["weibo.use"] }));
   });
   it("切换复制角色时不保留上一次选择的来源", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [
@@ -275,7 +288,7 @@ describe("UsersPanel：用户管理动作", () => {
     const editor = within(screen.getByRole("region", { name: "编辑角色" }));
     expect(editor.getByRole("textbox")).toHaveFocus();
     const count = editor.getByRole("status");
-    expect(count).toHaveTextContent("已选择 2/103 项权限");
+    expect(count).toHaveTextContent("已选择 2/104 项权限");
     expect(editor.getByRole("group", { name: "资金中心" })).toHaveTextContent("1/31");
     for (const name of ["新增工作室收支", "编辑工作室收支", "删除工作室收支", "登记押金", "编辑押金", "释放押金", "登记押金损失",
       "登记对账", "核销差异", "校准余额", "更正校准", "资金划转", "查看本人工资", "查看全员工资", "编辑工资", "确认工资结算", "发放工资"]) {
@@ -284,10 +297,10 @@ describe("UsersPanel：用户管理动作", () => {
     expect(editor.getByRole("checkbox", { name: "查看客户" })).toBeChecked();
     expect(editor.getByRole("checkbox", { name: "查看资金" })).toBeChecked();
     await ui.click(editor.getByRole("checkbox", { name: "查看客户" }));
-    expect(count).toHaveTextContent("已选择 1/103 项权限");
+    expect(count).toHaveTextContent("已选择 1/104 项权限");
     expect(editor.getByRole("group", { name: "客户中心" })).toHaveTextContent("0/21");
     await ui.click(editor.getByRole("checkbox", { name: "查看报表" }));
-    expect(count).toHaveTextContent("已选择 2/103 项权限");
+    expect(count).toHaveTextContent("已选择 2/104 项权限");
     expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/2");
     await ui.click(editor.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_EDIT", { name: "现有角色", permissions: expect.arrayContaining(["finance.read", "report.read"]) }));

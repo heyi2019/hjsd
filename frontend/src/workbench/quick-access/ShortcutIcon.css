@@ -18,6 +18,7 @@
 .dock-icon--finder { --tile: #5545ee; }
 .dock-icon--acquisition { --tile: #00aec9; }
 .dock-icon--artwork { --tile: #c339ef; }
+.dock-icon--weibo { --tile: #ed452c; }
 .dock-icon--studio { --tile: #087fdd; }
 .dock-icon::after {
   content: "";

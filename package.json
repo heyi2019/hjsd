@@ -6,6 +6,7 @@
     "frontend"
   ],
   "scripts": {
+    "weibo:verify": "node scripts/ops/weibo_publisher/verify-adapter.mjs",
     "postinstall": "patch-package --error-on-fail"
   },
   "devDependencies": {

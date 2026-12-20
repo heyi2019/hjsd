@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微博铺货 · 宜游轩</title>
+<link rel="stylesheet" href="panel.css">
+<header><div class="bar"><h1>微博铺货</h1><span id="version">宜游轩 · 本机工作台</span><a href="https://weibo.com/" target="_blank" rel="noopener">打开微博 ↗</a></div></header>
+<main>
+  <div role="alert" id="notice">在氪金联盟筛选商品后开始采集。也可从 ERP 的 AI 找号详情点扩展图标，或手动录入。</div>
+  <section class="merchant">
+    <div class="bar"><h2>氪金联盟 · 批量采集</h2><span id="total"></span><button id="showCollected" hidden>查看商品列表</button><a href="https://kejinlianmeng.com/panel" target="_blank" rel="noopener">打开后台 ↗</a></div>
+    <details><summary>氪金联盟登录</summary>
+      <fieldset id="loginTools">
+        <div class="actions">
+          <label>手机号<input id="phone" type="tel" autocomplete="off" maxlength="11"></label>
+          <button id="sms">发送验证码</button>
+          <label>短信验证码<input id="otp" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+          <button id="signin">登录后台</button>
+        </div>
+        <label class="sync"><input id="agree" type="checkbox"><span>我已阅读并同意氪金联盟的<a href="https://kejinlianmeng.com/p/rule" target="_blank" rel="noopener">用户入驻协议</a>和<a href="https://kejinlianmeng.com/p/private" target="_blank" rel="noopener">隐私政策条款</a></span></label>
+        <small>使用官网表单登录，助手不保存手机号和验证码。已登录可跳过。</small>
+      </fieldset>
+    </details>
+    <p>后台选择「商户间交易 → 号库提号 → 王者荣耀」，筛选后保留列表页。从当前页开始，采集时请勿切换筛选。</p>
+    <div class="collection-options">
+      <details open id="collectionSettings">
+        <summary>采集条件与定价</summary>
+        <fieldset id="collectionTools" disabled>
+          <div class="collection-grid">
+            <label>最低提货价（元）<input id="minCost" inputmode="decimal" placeholder="不限"></label>
+            <label>最高提货价（元）<input id="maxCost" inputmode="decimal" placeholder="不限"></label>
+            <label>系统<select id="collectSystem">
+              <option value="">全部系统</option><option value="iq">苹果 QQ · iq</option><option value="aq">安卓 QQ · aq</option>
+              <option value="iv">苹果微信 · iv</option><option value="av">安卓微信 · av</option>
+            </select></label>
+            <label>上架时间（北京）<select id="listedWithin">
+              <option value="all">不限</option><option value="24">近 24 小时</option><option value="72">近 3 天</option>
+              <option value="168">近 7 天</option><option value="custom">自定义时段</option>
+            </select></label>
+            <label hidden class="wide">上架时间从<input id="listedFrom" type="datetime-local"></label>
+            <label hidden class="wide">上架时间至<input id="listedUntil" type="datetime-local"></label>
+            <label>采集页数<input id="pages" type="number" min="1" max="10" value="1"></label>
+            <label>微博定价<select id="priceMode">
+              <option value="percent">按比例加价</option><option value="fixed">固定加价</option><option value="tiers">分段加价</option>
+            </select></label>
+            <label>加价比例（%）<input id="markup" inputmode="decimal" value="10"></label>
+            <label hidden>固定加价（元）<input id="fixedMarkup" inputmode="decimal" placeholder="填写金额"></label>
+            <label hidden class="wide">每行填写起点（元）和加价比例（%）<textarea id="priceTiers" rows="3" placeholder="0 15&#10;5000 8"></textarea></label>
+            <label class="sync"><input id="autoCollect" type="checkbox">每日自动采集</label>
+            <label hidden class="wide">每日采集时间（本机）<input id="collectionTimes" placeholder="09:00、15:00、21:00" autocomplete="off"></label>
+          </div>
+          <small hidden id="autoHelp">请保持电脑唤醒，浏览器只开一个已登录的号库后台。每天从筛选首页采集，只写入商品列表，不入队、不发布。</small>
+          <div class="actions">
+            <small>按折后提货价筛选和定价。限定上架时间时跳过时间不明的商品。</small>
+            <button id="saveCollection">保存采集设置</button>
+          </div>
+        </fieldset>
+      </details>
+      <div class="actions" id="collectionStatus" hidden>
+        <span id="collectionState"></span><button id="disableCollection" hidden>关闭自动采集</button>
+      </div>
+      <small id="collectionReport" role="status"></small>
+    </div>
+    <fieldset id="targetTools">
+      <div class="bar"><strong>目标超话</strong><button id="wangzhe">添加王者荣耀交易</button></div>
+      <textarea aria-label="目标超话" id="topics" rows="2" placeholder="粘贴 https://weibo.com/p/100808… 链接，每行一个"></textarea>
+    </fieldset>
+    <div class="actions">
+      <fieldset id="merchantTools" class="actions" disabled>
+        <button id="collect">只采集</button>
+        <button id="batch" class="primary">采集并入队</button>
+        <button id="prepareExisting">已采集入队</button>
+      </fieldset>
+      <button hidden id="halt">停止采集与整理</button>
+    </div>
+    <small>批量入队按本机学习库生成文案，每件拼成一张图。只进超话队列，不上传、不发布。已入队商品跳过。</small>
+    <label class="sync"><input type="checkbox" checked id="autoMerge">手动载入或添加图片时，自动拼接手机和模拟器截图</label>
+    <fieldset id="collected"></fieldset>
+  </section>
+  <section>
+    <h2>商品资料</h2>
+    <fieldset id="draft">
+      <div class="fields">
+        <label>我方编号<input id="code" maxlength="24" autocomplete="off"></label>
+        <label>商品编号<input id="goods" placeholder="选号站商品 ID" inputmode="numeric"></label>
+        <label>发布售价（元）<input id="price" placeholder="手动确认" inputmode="decimal"></label>
+      </div>
+      <label>公开资料<textarea id="facts" rows="4" placeholder="游戏、区服、皮肤数量和亮点。请去除不适合公开的信息。"></textarea></label>
+      <div class="bar"><strong>配图</strong><span id="count"></span><button id="pick">添加图片</button></div>
+      <input hidden id="files" type="file" accept="image/jpeg,image/png" multiple>
+      <div id="images"></div>
+      <small>点击缩略图取消或选中。按显示顺序上传，单帖最多 20 张。拼全部会包含未选中的图片。</small>
+      <div class="actions">
+        <button id="merge" hidden>全部拼成一张</button><button id="mergeChosen" hidden>只拼已选</button>
+        <button id="restore" hidden>还原原图</button><button id="saveCollage" hidden>下载拼图</button>
+        <button id="zoom" hidden>查看大图</button>
+      </div>
+      <dialog id="viewer" aria-labelledby="viewerTitle">
+        <div><strong id="viewerTitle">拼图预览</strong><button id="dismiss">关闭大图</button></div>
+        <img alt="拼图预览">
+      </dialog>
+      <label class="sync"><input type="checkbox" id="longCopy" checked>按 AI 描述学习库生成长版文案</label>
+      <small id="library"></small>
+      <small>在 ERP 的「AI 描述 → 学习库」第一页点插件图标同步。变更样本后请重新同步。未匹配时使用案例 001，取消勾选可用短版。</small>
+      <details><summary>DeepSeek 文案设置 · 可选</summary>
+        <label>API 密钥<input type="password" autocomplete="off" id="key" placeholder="仅本页使用，不保存"></label>
+        <small>留空使用本地规则。填写后，长版仅发送未分组的商品片段辅助分类，短版发送公开资料生成文案。调用 DeepSeek 可能产生费用。</small>
+      </details>
+      <div class="bar"><strong>发布文案</strong><button id="generate">生成文案</button></div>
+      <textarea id="copy" aria-label="发布文案" rows="6" placeholder="生成后可编辑，请核对价格和编号"></textarea>
+      <label class="sync"><input id="sync" type="checkbox">同步到微博</label>
+      <small>默认只发超话。勾选后，这件商品的每条帖子也会同步到个人微博。</small>
+      <button id="add" class="primary">加入队列</button>
+    </fieldset>
+  </section>
+  <section>
+    <div class="bar"><h2>发布队列</h2><button id="export">导出台账</button></div>
+    <details>
+      <summary>按链接编辑微博</summary>
+      <fieldset id="editTools">
+        <label>微博原帖链接<input id="editUrl" type="url" placeholder="https://weibo.com/数字账号/帖子编号"></label>
+        <div class="actions"><button id="editPost">打开编辑窗口</button></div>
+        <small>仅打开本人原帖，修改后在微博确认。不会新增发布任务。</small>
+      </fieldset>
+    </details>
+    <fieldset class="fields" id="limits">
+      <label>发布间隔（秒）<input id="interval" type="number" min="1" max="86400" value="60"></label>
+      <label>每日上限（条）<input id="daily" type="number" min="1" max="9999" value="10"></label>
+    </fieldset>
+    <strong id="usage"></strong>
+    <small>每个超话计一条，待核对占用额度。达到上限即停止。</small>
+    <p id="publishHelp">预填会上传首条配图，停在发送前。立即发布包含待发布和已暂停任务，请先核对账号和图文。</p>
+    <p id="nextJob"></p>
+    <div class="actions">
+      <button id="preview">预填检查</button><button class="primary" id="publish">确认发布</button><button id="stop" disabled>暂停</button>
+    </div>
+    <details id="timing">
+      <summary>定时发布</summary>
+      <fieldset id="scheduleTools" class="actions">
+        <label>开始时间<input id="when" type="datetime-local" step="1"></label>
+        <button id="book">确认预约</button>
+      </fieldset>
+      <small>仅预约待发布任务，按本机时间执行一次。请保持电脑唤醒，共享货源需保持 ERP 微博铺货页连接。重启浏览器或迟到超过 2 分钟不会补发。</small>
+    </details>
+    <div id="scheduleBar" hidden>
+      <div id="scheduleStatus" role="status"></div>
+      <button id="cancelSchedule" hidden>取消预约</button>
+    </div>
+    <div id="jobs"></div>
+  </section>
+</main>
+<script type="module" src="panel.js"></script>
+<script type="module" src="commandBridge.js"></script>
+</html>

@@ -87,7 +87,7 @@ export async function verifyPages(page: Page, request: APIRequestContext, info: 
       await btn(/^编\s*辑$/, row);
       const editor = panel.getByRole("region", { name: "编辑角色" });
       const boxes = editor.getByRole("checkbox");
-      await expect(boxes).toHaveCount(103);
+      await expect(boxes).toHaveCount(preset.ADMIN.length);
       const checked = await boxes.evaluateAll(items => items.map(node => node as HTMLInputElement)
         .filter(box => box.checked).map(box => box.value).sort());
       expect(checked).toEqual([...preset[role]].sort());

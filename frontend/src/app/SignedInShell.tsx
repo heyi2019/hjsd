@@ -26,10 +26,23 @@ import { themeOptions } from "./themeOptions";
 
 const AiAcquisitionPage = lazyPage(() => import("../customers/wechat/AiAcquisitionPage").then(module => ({ default: module.AiAcquisitionPage })));
 const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
+const WeiboPublisherPage = import.meta.env.DEV
+  ? lazyPage(() => import("../workbench/weibo_publisher/WeiboPublisherPage").then(module => ({ default: module.WeiboPublisherPage })))
+  : null;
 const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
 
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
+
+function workbenchTool(pathname: string) {
+  if (matchPath("/workbench/acquisition", pathname)) return { title: "AI获客分析", Page: AiAcquisitionPage };
+  if (WeiboPublisherPage && matchPath("/workbench/weibo", pathname)) {
+    return { title: "微博铺货", Page: WeiboPublisherPage };
+  }
+  const artwork = matchPath("/workbench/artwork/*", pathname);
+  if (artwork) return { title: artwork.params["*"]?.split("/")[0] === "describe" ? "AI描述" : "AI作图", Page: ArtworkPage };
+  return null;
+}
 
 export function SignedInShell({ mobile }: { mobile: boolean }) {
   const location = useLocation();
@@ -46,9 +59,8 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     initialFundsTab, initialCashflowKeyword,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   } = useAppRoute(location.pathname, location.search);
-  const artworkRoute = active === "workbench" && matchPath("/workbench/artwork/*", location.pathname);
-  const acquisitionRoute = active === "workbench" && matchPath("/workbench/acquisition", location.pathname);
-  const toolTitle = acquisitionRoute ? "AI获客分析" : artworkRoute && (artworkRoute.params["*"]?.split("/")[0] === "describe" ? "AI描述" : "AI作图");
+  const tool = active === "workbench" ? workbenchTool(location.pathname) : null;
+  const toolTitle = tool?.title;
   // 客户详情只在编号有效时挂载，错误的直链仍显示列表和底部导航。
   const customerDetail = matchPath("/customers/profiles/:id", location.pathname)
     ?? matchPath("/customers/counterparties/:id", location.pathname)
@@ -222,9 +234,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
             const PageComponent = key === "workbench" ? WorkbenchPage : PAGES[key];
             if (!PageComponent) return null;
             const topbar = isActive && hideH5Nav ? topbarSlot : null;
-            const page = isActive && toolTitle ? (
+            const page = isActive && tool ? (
               <div className="page-slot page-enter">
-                {acquisitionRoute ? <AiAcquisitionPage /> : <ArtworkPage />}
+                <tool.Page />
               </div>
             ) : (
               <PageSlot

@@ -16,7 +16,13 @@ async function references(page: Page, request: APIRequestContext, info: TestInfo
   }
   for (const [title, path] of [["资金账户", "/pools"], ["业务类型", "/order-types"]]) {
     await settings("配置中心", title);
+    if (path === "/pools") {
+      await expect(page.getByRole("tab", { name: "账户类型", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("columnheader", { name: "类型", exact: true })).toHaveCount(0);
+      expect((await call(path)).every((row: object) => !("pool_type" in row))).toBeTruthy();
+    }
     await btn("编辑");
+    if (path === "/pools") await expect(dialog.getByRole("combobox", { name: /类型/ })).toHaveCount(0);
     const input = dialog.getByLabel("名称", { exact: true });
     await expect(input).not.toHaveValue("");
     const before = await input.inputValue();
@@ -199,18 +205,19 @@ async function restricted(page: Page, request: APIRequestContext, info: TestInfo
   const row = page.locator(".roles-panel").getByRole("row").filter({ hasText: name });
   await btn(/^编\s*辑$/, row);
   const editor = page.getByRole("region", { name: "编辑角色" });
-  await expect(editor.getByRole("checkbox")).toHaveCount(103);
-  for (const label of ["新建合作方", "使用 AI 找号"]) {
+  await expect(editor.getByRole("checkbox")).toHaveCount(104);
+  for (const label of ["新建合作方", "使用 AI 找号", "使用微博铺货"]) {
     await click(editor.getByText(label, { exact: true }));
     await expect(editor.getByRole("checkbox", { name: label, exact: true })).toBeChecked();
   }
+  await shot("工作台授权", editor.getByRole("group", { name: "工作台" }));
   await editor.getByRole("group", { name: "客户中心" }).scrollIntoViewIfNeeded();
   await shot("角色授权", editor);
   const saved = page.waitForResponse(r => r.url().endsWith(rolePath) && r.request().method() === "PUT");
   await btn(/^保\s*存$/, editor);
   const result = await saved;
   expect(result.status()).toBe(200);
-  expect((await result.json()).permissions.sort()).toEqual([...permissions, "counterparty.create", "ai-finder.use"].sort());
+  expect((await result.json()).permissions.sort()).toEqual([...permissions, "counterparty.create", "ai-finder.use", "weibo.use"].sort());
 
   const username = "acl_" + crypto.randomUUID().slice(0, 7);
   await call("/users", { username, display_name: username, password: "first-pass-1", role: role.code, owner_scope: "ALL" });
@@ -397,7 +404,7 @@ async function permissionMatrix(page: Page, request: APIRequestContext, info: Te
     await go(mobile ? "settings/roles" : "settings");
     if (!mobile) await tab("角色与权限");
     await btn(/^编\s*辑$/, page.locator(".roles-panel").getByRole("row").filter({ hasText: name }));
-    await expect(boxes).toHaveCount(103);
+    await expect(boxes).toHaveCount(all.length);
     if (!mobile) {
       const table = page.locator(".roles-panel .ui-datatable").first();
       const last = table.getByRole("row").filter({ hasText: name }).getByRole("button", { name: /删\s*除/ });
@@ -423,8 +430,13 @@ async function permissionMatrix(page: Page, request: APIRequestContext, info: Te
   await editor.getByRole("group", { name: "业务中心" }).scrollIntoViewIfNeeded();
   await shot("全部权限", editor);
   await save(all);
+  await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "dark"));
   await open();
   await expect(checked).toHaveCount(all.length);
+  const workbench = editor.getByRole("group", { name: "工作台" });
+  await workbench.scrollIntoViewIfNeeded();
+  await expect(workbench.getByRole("checkbox", { name: "使用微博铺货" })).toBeChecked();
+  await shot("工作台授权回读", workbench);
   await click(editor.getByRole("checkbox", { name: "查看订单台账", exact: true }));
   await expect(editor.getByRole("button", { name: /^保\s*存$/ })).toBeDisabled();
   await expect(editor.getByText("导出订单台账需要查看订单台账。")).toBeVisible();

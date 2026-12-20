@@ -55,6 +55,9 @@ from app.workbench.ai_finder.website_configuration import router as ai_search_co
 from app.settings.options.query_router import router as options_query_router
 from app.settings.options.router import router as options_router
 from app.workbench.overview.router import router as workbench_router
+from app.workbench.weibo_publisher.router import router as weibo_publisher_router
+from app.workbench.weibo_publisher.router import state_router as weibo_state_router
+from app.workbench.weibo_publisher.router import command_router as weibo_command_router
 from app.workbench.ai_finder.router import router as ai_finder_router
 from app.workbench.ai_finder.evaluation import router as ai_finder_evaluation_router
 from app.settings.lists.router import router as lists_router
@@ -228,6 +231,9 @@ def create_app(settings: Settings | None = None, *, lifespan=None) -> FastAPI:
     app.include_router(ai_training_router, prefix=settings.api_prefix)
     app.include_router(ai_search_configuration_router, prefix=settings.api_prefix)
     app.include_router(workbench_router, prefix=settings.api_prefix)
+    app.include_router(weibo_publisher_router, prefix=settings.api_prefix)
+    app.include_router(weibo_state_router, prefix=settings.api_prefix)
+    app.include_router(weibo_command_router, prefix=settings.api_prefix)
     app.include_router(ai_finder_router, prefix=settings.api_prefix)
     app.include_router(ai_finder_evaluation_router, prefix=settings.api_prefix)
     app.include_router(lists_router, prefix=settings.api_prefix)

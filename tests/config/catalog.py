@@ -181,6 +181,9 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_migration_finance_profit.py": "SYS13",
     "test_money.py": "SYS02",
     "test_notifications_service.py": "A01",
+    "test_weibo_products.py": "A03",
+    "test_weibo_commands.py": "SYS12",
+    "test_weibo_state.py": "SYS12",
     "test_artwork.py": "A01",
     "test_openai_network_transport.py": "A01",
     "test_ai_finder_glossary.py": "A01",
@@ -288,6 +291,9 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
 # 未登记的文件落 SYS12，并在生成期可见（不会静默串号）。
 # ---------------------------------------------------------------------------
 E2E_FILE_TO_FUNC: dict[str, str] = {
+    "weibo-publisher.spec.ts": "A03",
+    "weibo-erp.spec.ts": "A03",
+    "merchant-collection.spec.ts": "A03",
     "modal-workflows.spec.ts": "C01",          # 客户、合作方、需求、跟进与跨板块补关联
     "modal-settings.spec.ts": "SYS01",         # 配置、导入、账户管理与授权
     "modal-messages.spec.ts": "A01",           # 工作台消息、分润明细和找号
@@ -355,6 +361,8 @@ CROSS_FLOW_LABEL = {
 FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "WorkbenchPage.deep.test.tsx":         "A01",
     "WorkbenchPage.test.tsx":              "A01",
+    "SharedProducts.test.tsx":             "A03",
+    "WeiboPublisherPage.test.tsx":         "A03",
     "AccountDescription.test.tsx":          "A01",
     "QuickAccess.test.tsx":                 "A01",
     "AiTrainingPanel.test.tsx":             "A01",

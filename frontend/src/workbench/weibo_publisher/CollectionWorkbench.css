@@ -1,0 +1,36 @@
+.weibo-workbench__topics,
+.weibo-workbench__actions,
+.weibo-workbench__buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.weibo-workbench__topics {
+  margin-block: var(--space-3);
+  font-size: var(--fs-14);
+}
+
+.weibo-workbench__topics label {
+  width: 8em;
+  text-align: end;
+}
+
+.weibo-workbench__topics textarea {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.weibo-workbench__actions {
+  justify-content: space-between;
+  padding-block: var(--space-3) var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.weibo-workbench__check {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline-start: calc(8em + var(--space-2));
+}

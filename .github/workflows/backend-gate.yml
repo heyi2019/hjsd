@@ -93,6 +93,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.lock.txt
+          python -m playwright install --with-deps --no-shell chromium
 
       # 依赖口径正确性门禁：requirements.txt 改了但 lock 没重算 → 生产装的是 lock，改动白费。
       # 复现命令须与 lock 头注释逐字一致：仓库根执行、输出到 lock 路径本身（复用已 pin 版本保幂等，

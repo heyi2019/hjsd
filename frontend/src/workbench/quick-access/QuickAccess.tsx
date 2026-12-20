@@ -27,7 +27,7 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
   onWorkbenchNavigate?: (path: string) => void;
 }) {
   const { can } = useSession();
-  const groups = shortcutGroups(can)
+  const groups = shortcutGroups(can, mobile)
     .map(group => ({ ...group, items: group.items.filter(item => !hidden.includes(item.id)) }))
     .filter(group => group.items.length);
   const [createOpen, setCreateOpen] = useState(false);
@@ -51,6 +51,7 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
     acquisition: () => onWorkbenchNavigate?.("/workbench/acquisition"),
     artwork: () => onWorkbenchNavigate?.("/workbench/artwork"),
     describe: () => onWorkbenchNavigate?.("/workbench/artwork/describe"),
+    weibo: () => onWorkbenchNavigate?.("/workbench/weibo"),
   };
   return (
     <>

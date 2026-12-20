@@ -138,6 +138,7 @@ PERM_USER_RESET_PASSWORD = "user.reset-password"
 PERM_NOTIFICATION_READ = "notification.read"
 PERM_NOTIFICATION_PROFIT = "notification.profit"
 PERM_AI_FINDER_USE = "ai-finder.use"
+PERM_WEIBO_USE = "weibo.use"
 PERM_ACCOUNT_SELF = "account.self"
 PERM_RELEASE_READ = "release.read"
 PERM_ORDER_LINK_CUSTOMER = "order.link.customer"
@@ -238,6 +239,7 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_NOTIFICATION_READ,
         PERM_NOTIFICATION_PROFIT,
         PERM_AI_FINDER_USE,
+        PERM_WEIBO_USE,
         PERM_ACCOUNT_SELF,
         PERM_RELEASE_READ,
         PERM_ORDER_LINK_CUSTOMER,

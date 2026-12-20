@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0018"
+EXPECTED_HEAD = "0019"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -427,14 +427,69 @@ def test_upgrade_form_input_rules_preserves_fields(migration_db):
 
 
 def test_active_migration_chain_is_single_current_baseline():
-    """活动链为基线、字典编码与分润规则有效期迁移。"""
+    """活动迁移只有一条连续的基线和增量版本链。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip() == f"{EXPECTED_HEAD} (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py", "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py"]
+    assert active_files == [
+        "0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py",
+        "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py",
+        "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py",
+        "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py",
+        "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py",
+        "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
+        "0019_weibo_products.py",
+    ]
+
+
+def test_upgrade_0019_shares_products_and_preserves_per_user_reads(migration_0001_db):
+    """基线及 0018 增量同建微博商品和账号已读记录，重放保留商品与两名员工的已读状态。"""
+    from app.domain.users import User
+
+    engine, env = migration_0001_db
+    tables = {"weibo_products", "weibo_product_reads", "weibo_jobs", "weibo_product_archives",
+              "weibo_captures", "weibo_assets", "weibo_settings", "weibo_state_revisions", "weibo_commands"}
+    assert tables <= set(inspect(engine).get_table_names())
+    before = _alembic(env, "upgrade", "0018")
+    assert before.returncode == 0, before.stderr
+    with engine.begin() as connection:
+        # 在隔离库还原 0018 的旧结构和两个既有账号。
+        connection.execute(text("DROP TABLE " + ", ".join(sorted(tables))))
+        user_ids = connection.scalars(User.__table__.insert().returning(User.id), [
+            {"username": name, "display_name": name, "password_hash": "fixture"}
+            for name in ("migration-weibo-a", "migration-weibo-b")
+        ]).all()
+
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    schema = inspect(engine)
+    assert tables <= set(schema.get_table_names())
+    assert schema.get_pk_constraint("weibo_products")["constrained_columns"] == ["goods"]
+    assert set(schema.get_pk_constraint("weibo_product_reads")["constrained_columns"]) == {"goods", "user_id"}
+    with engine.begin() as connection:
+        connection.execute(text("""
+            INSERT INTO weibo_products (goods, capture, cost, created_by, updated_by)
+            VALUES ('830001', '{"goods":"830001"}', 1050.20, 'test', 'test')
+        """))
+        connection.execute(text("""
+            INSERT INTO weibo_product_reads (goods, user_id, alert_id)
+            VALUES ('830001', :user_id, 'price-change')
+        """), [{"user_id": user_id} for user_id in user_ids])
+        connection.execute(text("UPDATE alembic_version SET version_num = '0018'"))
+    replay = _alembic(env, "upgrade", "head")
+    assert replay.returncode == 0, replay.stderr
+    with engine.begin() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
+        assert connection.scalar(text("SELECT capture->>'goods' FROM weibo_products WHERE cost = 1050.20")) == "830001"
+        reads = text("SELECT user_id FROM weibo_product_reads WHERE alert_id = 'price-change' AND read_at IS NOT NULL")
+        assert set(connection.scalars(reads)) == set(user_ids)
+        connection.execute(text("DELETE FROM users WHERE id=:id"), {"id": user_ids[0]})
+        assert connection.scalars(reads).all() == [user_ids[1]]
+        connection.execute(text("DELETE FROM weibo_products WHERE goods = '830001'"))
+        assert connection.scalar(text("SELECT count(*) FROM weibo_product_reads")) == 0
 
 
 @pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])

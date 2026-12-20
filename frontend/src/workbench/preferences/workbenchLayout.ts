@@ -21,7 +21,7 @@ function workbenchMetrics(mobile: boolean, earnings: boolean) {
     .map(key => ({ id: "workbench-" + key, label: labels[key] }));
 }
 
-export function shortcutGroups(can: (permission: string) => boolean) {
+export function shortcutGroups(can: (permission: string) => boolean, mobile: boolean) {
   const sell = canSellInventory(can);
   const groups = [
     { id: "sell", label: sell ? "售出" : "库存", items: [
@@ -43,6 +43,7 @@ export function shortcutGroups(can: (permission: string) => boolean) {
       { id: "acquisition", label: "AI获客分析", permission: "wechat.read" },
       { id: "artwork", label: "AI作图", permission: "artwork.use" },
       { id: "describe", label: "AI描述", permission: "artwork.use" },
+      ...(!mobile ? [{ id: "weibo", label: "微博铺货", permission: "weibo.use" }] as const : []),
     ] },
   ] as const;
   return groups.map(group => ({ ...group, items: [...group.items].filter(item => can(item.permission)) }))

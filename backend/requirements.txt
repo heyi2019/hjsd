@@ -20,3 +20,6 @@ python-multipart==0.0.12
 openpyxl==3.1.5
 Pillow==11.3.0
 cryptography==43.0.1
+
+# 微博铺货浏览器自动化
+playwright==1.64.1

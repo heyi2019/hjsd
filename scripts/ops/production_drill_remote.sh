@@ -133,7 +133,7 @@ env = dict(os.environ)
 env['DATABASE_URL'] = source.set(database=name).render_as_string(hide_password=False)
 env['PYTHONPATH'] = '/candidate/backend'
 dockerfile = Path('/candidate/backend/Dockerfile').read_text(encoding='utf-8')
-bases = re.findall(r'(?m)^FROM\s+python:(\d+)\.(\d+)-alpine(?:\s|$)', dockerfile)
+bases = re.findall(r'(?m)^FROM\s+python:(\d+)\.(\d+)-(?:alpine|slim-bookworm)(?:\s|$)', dockerfile)
 if not bases or tuple(map(int, bases[-1])) != sys.version_info[:2]:
     raise SystemExit('服务器运行时 Python 与候选镜像不一致')
 for line in Path('/candidate/backend/requirements.lock.txt').read_text(encoding='utf-8').splitlines():

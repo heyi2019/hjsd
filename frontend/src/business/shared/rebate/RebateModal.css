@@ -1,16 +1,30 @@
-/* 手机端保留类型行，电脑端类型切换置于分区标题右侧。 */
-.business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child,
-.business-registration-modal .business-registration-form .rebate-core-fields {
+/* 电脑端列数由 DesktopModal 统一控制，手机端类型和录入字段各占一行。 */
+.business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child {
   grid-column: 1 / -1;
 }
 
-.business-registration-modal .business-registration-form .rebate-core-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@container (max-width: 520px) {
-  .business-registration-modal .business-registration-form .rebate-core-fields {
-    grid-template-columns: minmax(0, 1fr);
+.business-registration-modal .rebate-core-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  width: 100%;
+
+  & > .ant-form-item {
+    min-width: 0;
+    margin: 0;
   }
+  & > .ant-form-item .ant-form-item-control {
+    min-width: 0;
+    width: auto !important;
+  }
+  & > .ant-form-item .ant-form-item-control-input-content > * {
+    width: 100%;
+    min-width: 0;
+  }
+  & :is(.ant-form-item-explain, .ant-form-item-extra) { grid-column: 2; }
 }
 
 /* 类型、金额和操作人共用标签列，字段在手机与桌面保持同一输入起点。 */

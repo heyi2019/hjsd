@@ -50,7 +50,7 @@ function channelRegionValue({ account }: AccountProfileValueSource) {
 
 const COPYABLE_PROFILE_KEYS = new Set<AccountProfileKey>(["gameAccount", "campAccount", "password"]);
 const DESKTOP_PROFILE_FIELDS: AccountProfileKey[] = [
-  "gameType", "gameAccount", "channelRegion", "campAccount", "secondary", "walletRealname", "password",
+  "gameType", "gameAccount", "channelRegion", "campAccount", "password", "secondary", "walletRealname",
 ];
 
 const BUSINESS_OPERATOR_LABELS: Record<string, string> = {
@@ -146,10 +146,12 @@ export function OrderDetailProfileSection({
     () => profileSource ? buildAccountProfileFields(profileSource) : [],
     [profileSource],
   );
-  const visibleAccountProfileFields = useMemo(
-    () => accountProfileFields.filter((field) => isFieldActive(creationConfig, field.cfgKey) || (editing && field.value === "-")),
-    [accountProfileFields, creationConfig, editing],
-  );
+  const visibleAccountProfileFields = useMemo(() => {
+    // 是否允许补录以原始值为准，避免输入首字后字段被过滤。
+    const original = editing && detail?.account ? buildAccountProfileFields({ account: detail.account }) : accountProfileFields;
+    return accountProfileFields.filter((field) => isFieldActive(creationConfig, field.cfgKey)
+      || (editing && original.some(item => item.key === field.key && item.value === "-")));
+  }, [accountProfileFields, creationConfig, detail?.account, editing]);
   const images = useMemo(() => profileAccount ? accountImages(profileAccount) : { secondary: [], walletRealname: [] }, [profileAccount]);
 
   const accountExtraItems = useMemo(() => {
@@ -191,7 +193,7 @@ export function OrderDetailProfileSection({
     return key === "gameType" ? (mobile ? "游戏名称" : "游戏类型") : key === "gameAccount" ? "游戏账号" : label;
   }
   function readProfileValue({ key, value, fallback }: AccountProfileField, label: string) {
-    if (!COPYABLE_PROFILE_KEYS.has(key) || (desktopExpanded && value === "-")) return value;
+    if ((!COPYABLE_PROFILE_KEYS.has(key) && !(desktopExpanded && key === "note")) || (desktopExpanded && value === "-")) return value;
     const inline = desktopExpanded || mobile;
     return <CopyableValue label={desktopExpanded ? label : fallback} value={value} inline={inline} maskable={inline && key === "password"} />;
   }
@@ -221,14 +223,21 @@ export function OrderDetailProfileSection({
       const field = byKey.get(key);
       if (!field) continue;
       const label = profileLabel(field);
-      desktopFields.push({ key, label, value: readProfileValue(field, label) });
+      desktopFields.push({ key, label, value: editing
+        ? <EditableProfileField field={field} account={profileAccount} gameTypes={gameTypes} gameTypesUnavailable={gamesLoading || Boolean(gamesError)} onChange={onProfileChange} />
+        : readProfileValue(field, label) });
     }
-    if (operator) desktopFields.push(operator);
+    if (operator) desktopFields.splice(Math.min(5, desktopFields.length), 0, operator);
     desktopFields.push(
-      { key: "secondary_images", label: "二次验证附件", value: images.secondary.length ? secondaryGallery : "-", span: 2 },
-      { key: "wallet_realname_images", label: "钱包实名附件", value: images.walletRealname.length ? walletGallery : "-", span: 2 },
+      { key: "secondary_images", label: "二次验证附件", value: editing || images.secondary.length ? secondaryGallery : "-" },
+      { key: "wallet_realname_images", label: "钱包实名附件", value: editing || images.walletRealname.length ? walletGallery : "-" },
     );
-    if (note && note.value !== "-") desktopFields.push({ key: note.key, label: profileLabel(note), value: note.value, span: "full" });
+    if (note) {
+      const label = profileLabel(note);
+      desktopFields.push({ key: note.key, label, span: "full", value: editing
+        ? <EditableProfileField field={note} account={profileAccount} gameTypes={gameTypes} gameTypesUnavailable={gamesLoading || Boolean(gamesError)} onChange={onProfileChange} />
+        : readProfileValue(note, label) });
+    }
   }
 
   return (
@@ -263,7 +272,7 @@ export function OrderDetailProfileSection({
         {extraFields.length > 0 && (
           <div className="order-detail__meta-group">
             <div className="order-detail__meta-group-title">{sectionLabels["ACCOUNT_PRODUCT"] ?? "账号 / 产品补充信息"}</div>
-            {desktopExpanded ? <DesktopDetailFields fields={extraFields.map(({ key, label, display }) => ({ key, label, value: display }))} /> : <OrderDetailDescriptions columns={3}>
+            {desktopExpanded && !editing ? <DesktopDetailFields fields={extraFields.map(({ key, label, display }) => ({ key, label, value: display }))} /> : <OrderDetailDescriptions columns={3}>
               {extraFields.map((item) => (
                 <Descriptions.Item key={item.key} label={item.label}>
                   {editing && item.status === "active" && creationConfig[item.key] ? (

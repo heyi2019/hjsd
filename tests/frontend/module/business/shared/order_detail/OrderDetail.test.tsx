@@ -93,19 +93,29 @@ describe("OrderDetail", () => {
 
   it("已停用的游戏账号字段为空时仍可在编辑态补录", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ id: 901, order_type_code: "HS", field_key: "game_account", label: "游戏账号", field_type: "TEXT", required: false, is_active: false, locked: true, is_custom: false, sort_order: 1, section: "ACCOUNT_PRODUCT" }] as never);
-    const detail = { orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS" }] } as unknown as AccountExecutionDetail;
-    renderLight(<OrderDetailProfileSection meta={{ ...emptyMeta, sourceOrderNo: "HS0001" }} account={{ ...account, game_account: null } as unknown as Account} detail={detail} editing onProfileChange={vi.fn()} />);
+    const original = { ...account, game_account: "" };
+    const detail = { account: original, orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS" }] } as unknown as AccountExecutionDetail;
+    const props = { meta: { ...emptyMeta, sourceOrderNo: "HS0001" }, detail, editing: true, onProfileChange: vi.fn() };
+    const view = renderLight(<OrderDetailProfileSection {...props} account={original} />);
     await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("HS", true));
     await settleFieldConfig();
-    expect(screen.getByLabelText("编辑游戏账号 / 产品")).toBeInTheDocument();
+    const input = screen.getByLabelText("编辑游戏账号 / 产品");
+    view.rerender(<OrderDetailProfileSection {...props} account={{ ...original, game_account: "a" }} />);
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveValue("a");
   });
 
   it("已停用的手机号绑定人为空时仍可在编辑态补录", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ id: 902, order_type_code: "HS", field_key: "bound_phone_owner", label: "手机号绑定人", field_type: "TEXT", required: false, is_active: false, locked: true, is_custom: false, sort_order: 1, section: "DELIVER" }] as never);
-    renderLight(<DeliverySubSection title="买号交付" orderType="HS" direction="BUY" hasSale={false} account={account} editing onExtraChange={vi.fn()} />);
+    const props = { title: "买号交付", orderType: "HS", direction: "BUY" as const, hasSale: false, editing: true, onExtraChange: vi.fn() };
+    const view = renderLight(<DeliverySubSection {...props} account={account} />);
     await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("HS", true));
     await settleFieldConfig();
-    expect(screen.getByLabelText("编辑手机号绑定人")).toBeInTheDocument();
+    const input = screen.getByLabelText("编辑手机号绑定人");
+    const draft = { order_id: 1, occurred_at: "", note: "", form_extra: { bound_phone_owner: "林" } };
+    view.rerender(<DeliverySubSection {...props} account={account} draft={draft} />);
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveValue("林");
   });
 
   it("详情字段随容器宽度调整列数，且保留字段内容", () => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
+import { useOrderEditorFocus } from "../shared/order_detail/editing/useOrderEditorFocus";
 import type { Order } from "../../shared/api/types/orders";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
 import { DEFAULT_BUSINESS_CENTER_TAB, type BusinessCenterEntryTab, type BusinessCenterTab } from "../businessCenter";
@@ -109,15 +109,17 @@ export function useOrdersPageController(params: {
 
 
   // —— 台账列定义域：纯展示配置 + 点击转发 ——
-  const editorRegion = useRef<HTMLDivElement>(null);
-  const { triggerId } = useInlineEditorFocus(useH5Viewport(),
-    inlineEdit.editingAccount && inlineEdit.expandedOrderIds.length ? String(inlineEdit.expandedOrderIds[0]) : null,
-    inlineEdit.savingAccount || list.loading, editorRegion);
+  const expandedKey = inlineEdit.expandedOrderIds[0];
+  const { triggerId, detailTriggerId, editorRegion, openFromRow, openFromDetail } = useOrderEditorFocus(
+    useH5Viewport(), inlineEdit.inlineEditId != null
+      && inlineEdit.ledgerOrderDetails[Number(expandedKey)]?.account.id === inlineEdit.inlineEditId ? expandedKey : null,
+    inlineEdit.savingAccount || list.loading, openLedgerEditor,
+  );
   const ledgerColumns = useLedgerColumns({
     editTriggerId: triggerId,
     ledgerDetails: inlineEdit.ledgerDetails,
     loadLedgerDetail,
-    openLedgerEditor,
+    openLedgerEditor: openFromRow,
     openAllocations,
     openRefund,
     openOrderProfile,
@@ -148,7 +150,7 @@ export function useOrdersPageController(params: {
     allowedTabs,
     installmentRefreshKey,
     inventoryRefreshKey,
-    ledger: { list, editor: { ...inlineEdit, editorRegion }, ...ledgerColumns, operatorUsername: username },
+    ledger: { list, editor: { ...inlineEdit, editorRegion, detailTriggerId, openLedgerEditor: openFromDetail }, ...ledgerColumns, operatorUsername: username },
     modals,
     setActiveTab,
     setCreateType: changeCreateType,

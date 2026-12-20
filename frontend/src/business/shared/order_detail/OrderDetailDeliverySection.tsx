@@ -1,5 +1,7 @@
+import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { Descriptions, Input } from "antd";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import type { AccountExecutionDetail, AccountExecutionEvent, AccountExecutionOrder } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -45,6 +47,7 @@ export function OrderDetailDeliverySection({
   eventDrafts?: Record<number, OrderEventDraft>;
   onEventEdit?: (event: AccountExecutionEvent, changes: { form_extra?: Record<string, unknown> }) => void;
 }) {
+  const expanded = useContext(DesktopOrderDetailContext);
   const mobile = useH5Viewport();
   const creationOrder = useMemo(
     () => detail?.orders.find((order) => order.order_no === meta.sourceOrderNo),
@@ -68,7 +71,7 @@ export function OrderDetailDeliverySection({
           draft={editing && creationOrder ? orderDrafts?.[creationOrder.order_id] : undefined}
           onExtraChange={(key, value) => creationOrder && onOrderExtraChange?.(creationOrder.order_id, key, value)}
         />
-        {(!editing || sellOrder) && <DeliverySubSection {...shared} title="卖号交付" direction="SELL"
+        {((!editing && !expanded) || sellOrder) && <DeliverySubSection {...shared} title="卖号交付" direction="SELL"
           orderType={saleScope} order={sellOrder} saleEvent={sellEvent}
           draft={editing && sellOrder ? orderDrafts?.[sellOrder.order_id] : undefined}
           saleEventDraft={editing && sellEvent ? eventDrafts?.[sellEvent.id] : undefined}
@@ -84,10 +87,12 @@ export function OrderDetailDeliverySection({
           <OrderDetailDescriptions columns={1}>
             <Descriptions.Item label="订单备注">
               {editing ? <Input
+                placeholder={expanded ? "请输入订单备注" : undefined}
                 aria-label="编辑订单备注"
+                suffix={expanded ? <CopyableValue inline buttonOnly label="订单备注" value={orderDrafts?.[creationOrder.order_id]?.note ?? creationOrder.note ?? ""} /> : undefined}
                 value={orderDrafts?.[creationOrder.order_id]?.note ?? creationOrder.note ?? ""}
                 onChange={(event) => onOrderEdit?.(creationOrder.order_id, { note: event.target.value })}
-              /> : creationOrder.note || "-"}
+              /> : expanded && creationOrder.note ? <CopyableValue inline label="订单备注" value={creationOrder.note} /> : creationOrder.note || "-"}
             </Descriptions.Item>
           </OrderDetailDescriptions>
         ) : null}

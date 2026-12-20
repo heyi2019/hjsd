@@ -1,3 +1,4 @@
+import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 import { Switch } from "antd";
 import { useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import type { Order } from "../../../shared/api/types/orders";
@@ -16,7 +17,10 @@ type H5Props = ComponentProps<typeof H5OrdersLedger>;
 
 export function OrdersLedgerPanel({ list, editor, columns, priorityColumns, operatorUsername, onNavigate, createAction, mobile, active }: {
   list: CardProps["list"] & TableProps["list"] & { load: DetailProps["load"] };
-  editor: TableProps["editor"] & DetailProps["editor"] & H5Props["editor"] & { editorRegion?: Ref<HTMLDivElement> };
+  editor: Pick<ReturnType<typeof useLedgerInlineEdit>, "openLedgerEditor"> & TableProps["editor"] & DetailProps["editor"] & H5Props["editor"] & {
+    editorRegion?: Ref<HTMLDivElement>;
+    detailTriggerId: (id: string) => string | undefined;
+  };
   columns: TableProps["columns"];
   priorityColumns?: TableProps["columns"];
   operatorUsername: DetailProps["operatorUsername"];
@@ -39,6 +43,9 @@ export function OrdersLedgerPanel({ list, editor, columns, priorityColumns, oper
     operatorUsername={operatorUsername} onNavigate={onNavigate} h5EditFooter={mobile && active}
     showPartyFallback={showPartyFallback}
     desktopSummary={visibleColumns && {
+      editTriggerId: editor.detailTriggerId(String(order.id)),
+      onEdit: order.account_id != null && editor.inlineEditId == null ? () => void editor.openLedgerEditor(order) : undefined,
+      onCollapse: () => editor.handleLedgerExpand(false, order),
       identifiers: visibleColumns.has("order_no") && order.order_no ? [{ label: "订单号", value: order.order_no }] : [],
       status: visibleColumns.has("status") && <span className="ledger-status">
         <LedgerOrderStatus status={order.status} />

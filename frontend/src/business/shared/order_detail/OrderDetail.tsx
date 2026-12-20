@@ -210,7 +210,7 @@ export function OrderDetail({
     <ImageOriginalContext.Provider value={scopedDetail?.image_previews && previewOrderId != null && !editing
       ? (field, index) => ordersApi.executionImage(previewOrderId, field, index, scopedDetail.image_versions?.[field]?.[index]) : null}>
     <ErrorBanner error={optionSets.error} onRetry={optionSets.retry} retrying={optionSets.loading} />
-    {editing && !mobile && <ErrorBanner error={saveError} />}
+    {editing && !mobile && !desktopSummary && <ErrorBanner error={saveError} />}
     <OrderDetailView
       meta={meta}
       detail={scopedDetail}

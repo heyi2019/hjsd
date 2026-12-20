@@ -1,6 +1,7 @@
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
-import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
+import { CalendarOutlined, SwapOutlined } from "@ant-design/icons";
+import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
@@ -14,7 +15,7 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-import { Descriptions, Dropdown, Space, Typography } from "antd";
+import { Dropdown, Space, Typography } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
@@ -114,7 +115,7 @@ function ContractTable({
       desktopDetail
       h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
       rows={row.schedules}
-      pagination={mobile ? false : undefined}
+      pagination={mobile || row.schedules.length <= 20 ? false : undefined}
       pageSize={20}
       emptyText="暂无期次"
       columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
@@ -125,13 +126,14 @@ function ContractTable({
       rowKey="operation_key"
       scroll={{ x: 1130 }}
       columns={[
-        { title: "动作", dataIndex: "operation_key", key: "operation_key", width: 100, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, false) },
-        { title: "期次", key: "period_no", width: 82, render: (_, op) => op.period_no == null ? "—" : op.period_no === 0 ? "首付" : `第${op.period_no}期` },
-        { title: "收支方向", key: "direction", width: 88, render: (_, op) => op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
-        { title: "动作金额", key: "amount", width: 115, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
-        { title: "资金账户", key: "pool_name", width: 120, render: (_, op) => op.pool_name || "—" },
-        { title: "流水编号", key: "flow_no", width: 110, render: (_, op) => op.historical_summary ? "历史汇总" : op.flow_no || "—" },
-        { title: "备注／原因", key: "note", className: "ui-table-note", render: (_, op) => <>
+        { title: "动作", dataIndex: "operation_key", key: "operation_key", width: mobile ? 100 : 94, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, false) },
+        { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : op.period_no === 0 ? "首付" : `第${op.period_no}期` },
+        { title: "收支方向", key: "direction", width: mobile ? 88 : 80, render: (_, op) => op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
+        { title: "动作金额", key: "amount", width: mobile ? 115 : 104, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
+        { title: "资金账户", key: "pool_name", width: mobile ? 120 : 106, render: (_, op) => op.pool_name || "—" },
+        { title: "流水编号", key: "flow_no", width: 110, render: (_, op) => op.historical_summary ? "历史汇总"
+          : !mobile && op.flow_no ? <CopyableValue inline label="流水编号" value={op.flow_no} /> : op.flow_no || "—" },
+        { title: "备注／原因", key: "note", width: mobile ? undefined : 152, className: "ui-table-note", render: (_, op) => <>
           {(op.old_due_on || op.new_due_on) && <div>原到期日 {op.old_due_on ?? "—"}<br />新到期日 {op.new_due_on ?? "—"}</div>}
           {op.note || (!op.old_due_on && !op.new_due_on ? "—" : null)}
         </> },
@@ -167,20 +169,19 @@ function ContractTable({
     /> : null;
     return (
       <div className={mobile ? "installment-detail-stack" : "installment-detail-stack ui-desktop-detail-sections"}>
-        {!mobile && row.inst_no && columns.some(column => !column.hidden && columnKey(column) === "inst_no") &&
-          <Descriptions size="small" colon={false} items={[
-            { key: "inst_no", label: "合约编号", children: <CopyableValue inline label="合约编号" value={row.inst_no} /> },
-          ]} />}
-        {mobile ? schedules : <div className="ui-desktop-detail-section">
-          <DetailSectionHeading title="分期明细" />
-          {schedules}
-        </div>}
+        {mobile ? schedules : (
+          <ExpandedDetailSection title="分期明细" icon={<CalendarOutlined />} count={`${row.periods} 期`}
+            identifier={row.inst_no && columns.some(column => !column.hidden && columnKey(column) === "inst_no")
+              ? { label: "合约编号", value: row.inst_no } : undefined}>
+            {schedules}
+          </ExpandedDetailSection>
+        )}
         {operations && (mobile
           ? <H5OrderDisclosure key={row.id} title="动作明细">{operations}</H5OrderDisclosure>
-          : <div className="installment-detail__operators ui-desktop-detail-section">
-              <DetailSectionHeading title="动作明细" />
+          : <ExpandedDetailSection className="installment-detail__operators" title="动作明细"
+              icon={<SwapOutlined />} count={`${operationOperators.length} 笔`}>
               {operations}
-            </div>)}
+            </ExpandedDetailSection>)}
         {row.dispositions.length > 0 && (
           <Typography.Paragraph className="installment-detail__dispositions">
             处置记录：{row.dispositions.map((item) =>

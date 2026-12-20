@@ -1,10 +1,12 @@
+import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { createOptionLabelFilter } from "../forms/createOptionLabelFilter";
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
 import { Descriptions, Input } from "antd";
-import { useMemo, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -75,6 +77,7 @@ export function DeliverySubSection({
   saleEventDraft?: OrderEventDraft;
   onSaleEventExtraChange?: (key: string, value: unknown) => void;
 }) {
+  const expanded = useContext(DesktopOrderDetailContext);
   const mobile = useH5Viewport();
   const { config, ready, error, retry } = useOrderFormConfig(orderType ?? undefined);
   const platformOptions = useOptionSetWithHistory("INTERMEDIARY_PLATFORM");
@@ -138,8 +141,12 @@ export function DeliverySubSection({
       .map((field) => ({ key: field.field_key, label: field.label, value: "", status: "active" as const }));
     return [...existing, ...configured];
   }, [config, customValues]);
+  const ownerKey = direction === "SELL" ? "sell_bound_phone_owner" : "bound_phone_owner";
+  const originalOwner = Object.prototype.hasOwnProperty.call(extraValues ?? {}, ownerKey)
+    ? extraValues?.[ownerKey] : direction === "BUY" && !hasSale ? account?.bound_phone_owner : undefined;
+  const canFillOwner = editing && (originalOwner == null || originalOwner === "" || originalOwner === "-");
   const visibleFields = mainFields
-    .filter((field) => isFieldActive(config, field.key) || (editing && field.key === "bound_phone_owner" && (field.value === "-" || field.value === "")))
+    .filter((field) => isFieldActive(config, field.key) || (canFillOwner && field.key === "bound_phone_owner"))
     .filter((field) => field.key !== "intermediary_platform_other" || hasOptionBehavior(platformOptions, editableValues.intermediary_platform, "OTHER"))
     .map((field) => ({ ...field, label: fieldLabel(config, field.key, field.fallback) }));
   const extraFields = deliveryItems.map((item) => ({
@@ -161,7 +168,7 @@ export function DeliverySubSection({
     </div>;
   }
   return (
-    <div className="order-detail__meta-group">
+    <div className="order-detail__meta-group" role="group" aria-label={title}>
       <div className="order-detail__meta-group-title">{title}</div>
       {status}
       <OrderDetailDescriptions columns={3}>
@@ -206,6 +213,7 @@ export function DeliverySubSection({
               ) : editing ? (
                 <Input
                   aria-label={`编辑${field.fallback}`}
+                  suffix={expanded && field.key === "bound_phone" ? <CopyableValue inline buttonOnly label={field.label} value={String(field.value)} /> : undefined}
                   value={field.value === "-" ? "" : String(field.value)}
                   onChange={(event) => {
                     onExtraChange?.(field.key, event.target.value);
@@ -214,7 +222,8 @@ export function DeliverySubSection({
                     }
                   }}
                 />
-              ) : field.value}
+              ) : expanded && field.key === "bound_phone" && field.value !== "-"
+                ? <CopyableValue inline label={field.label} value={String(field.value)} /> : field.value}
             </Descriptions.Item>
           ))}
       </OrderDetailDescriptions>

@@ -1,3 +1,6 @@
+import { useContext } from "react";
+import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { Input } from "antd";
 import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -27,6 +30,7 @@ export function EditableProfileField({
   gameTypesUnavailable: boolean;
   onChange?: (changes: Partial<Account>) => void;
 }) {
+  const expanded = useContext(DesktopOrderDetailContext);
   if (field.key === "secondary") {
     return (
       <Select
@@ -82,10 +86,11 @@ export function EditableProfileField({
           : field.key === "password"
             ? "game_password"
             : "note";
+  const suffix = expanded ? <CopyableValue inline buttonOnly label={field.fallback} value={value} /> : undefined;
   if (field.key === "password") {
-    return <Input.Password aria-label={`编辑${field.fallback}`} value={value} autoComplete="off"
+    return <Input.Password suffix={suffix} aria-label={`编辑${field.fallback}`} value={value} autoComplete="off"
       iconRender={(visible) => <button type="button" aria-label={visible ? "隐藏账号密码" : "显示账号密码"} className="ant-input-password-icon">{visible ? <EyeOutlined /> : <EyeInvisibleOutlined />}</button>}
       onChange={(event) => onChange?.({ game_password: event.target.value })} />;
   }
-  return <Input aria-label={`编辑${field.fallback}`} value={value} onChange={(event) => onChange?.({ [key]: event.target.value })} />;
+  return <Input suffix={suffix} aria-label={`编辑${field.fallback}`} value={value} onChange={(event) => onChange?.({ [key]: event.target.value })} />;
 }

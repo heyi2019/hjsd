@@ -1,3 +1,6 @@
+import { SyncOutlined } from "@ant-design/icons";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
+import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { formatWechatTime } from "../wechat-time";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { ListPageSteps } from "@/shared/ui/ListPagination";
@@ -61,12 +64,24 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
         pagination={false}
         scroll={{ x: "max-content" }}
         expandable={{
-          expandedRowRender: ({ task, item }) => <div className="wechat-sync-history__detail">
+          expandedRowRender: ({ task, item, owner }) => mobile ? <div className="wechat-sync-history__detail">
             <div>任务 {task.id} · {STATUS[task.status] ?? task.status} · 发起于 {task.created_at.replace("T", " ")}</div>
             {item && <div>同步范围：{item.requested_since} 至 {formatWechatTime(new Date(item.requested_until))}</div>}
             <div>账号：{task.account}</div>
             <div>设备：{task.device_id}</div>
-          </div>,
+          </div> : <ExpandedDetailSection title="同步任务" icon={<SyncOutlined />}
+            identifier={{ label: "任务编号", value: String(task.id) }}
+            count={item ? `${item.submitted_count} 条已提交` : undefined}
+            fields={[
+              { key: "owner", label: "员工", value: owner },
+              { key: "status", label: "任务状态", value: STATUS[task.status] ?? task.status },
+              { key: "start", label: "发起时间", span: 2, value: task.created_at.replace("T", " ") },
+              { key: "account", label: "微信账号", span: 2, value: <CopyableValue inline label="微信账号" value={task.account} /> },
+              { key: "device", label: "设备", span: 2, value: <CopyableValue inline label="设备" value={task.device_id} /> },
+              ...(item ? [{ key: "range", label: "同步范围", span: "full" as const,
+                value: `${item.requested_since} 至 ${formatWechatTime(new Date(item.requested_until))}` }] : []),
+            ]}
+          />,
         }}
         columns={[
           { key: "task", title: "任务", render: (_, { task, owner }) => <>

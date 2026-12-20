@@ -20,7 +20,7 @@
   }
 
   & :is(.ai-model-row, .ai-configuration-panel__form, .ai-model-editor,
-    .ai-model-usage__summary, .ui-datatable--desktop-details .wechat-ai-usage-details,
+    .ai-model-usage__summary, .wechat-ai-usage .ui-expanded-section,
     .wechat-ai-usage-totals .ant-space-item,
     .wechat-lead-rules__head, .ai-training-metrics, .ai-finder-samples__editor,
     .training-image, .training-text-pair > div) {

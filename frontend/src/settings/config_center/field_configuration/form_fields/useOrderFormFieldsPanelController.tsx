@@ -245,7 +245,7 @@ export function useOrderFormFieldsPanelController({
   });
 
   const editorForm = renderOrderFormFieldEditorForm({
-    form, editorFormId, scope: activeType, submit: (values) => rowsReadyRef.current ? submit(values) : undefined, editingId, fixedLabelField, saving,
+    mobile, form, editorFormId, scope: activeType, submit: (values) => rowsReadyRef.current ? submit(values) : undefined, editingId, fixedLabelField, saving,
     sectionReady,
     fieldType, editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,

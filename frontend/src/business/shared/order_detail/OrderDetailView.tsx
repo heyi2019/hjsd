@@ -1,3 +1,5 @@
+import { LinkOutlined } from "@ant-design/icons";
+import { canEditCashflowAmount } from "./OrderDetail.shared";
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { ConfigProvider, Space } from "antd";
@@ -171,18 +173,28 @@ export function OrderDetailView({
         />
       </>
     );
-    return (
-      <ConfigProvider componentDisabled={saving || cashflowBusy}>
+    const expanded = !mobile && desktopSummary;
+    const editor = (
         <div key={orderKey} ref={editRef} className={`${detailClass} order-detail--editing`}>
-          {mobile && <ErrorBanner error={saveError} />}
+          {(mobile || expanded) && <ErrorBanner error={saveError} />}
           <fieldset className="order-detail__editable" disabled={saving || cashflowBusy}>
             <OrderDetailProfileSection meta={meta} detail={detail} account={editing} editing onProfileChange={onProfileChange} orderDrafts={orderDrafts} employees={employees} />
             {mobile ? <div className="h5-detail-group h5-order-sections">{sections}</div> : sections}
           </fieldset>
           {h5EditFooter
             ? <H5ActionBar className="order-detail__h5-footer">{actions}</H5ActionBar>
-            : <div className="order-detail__footer"><Space>{actions}</Space></div>}
+            : <div className="order-detail__footer">
+                {expanded && editOrder?.events.some(event => canEditCashflowAmount(event, editOrder)) &&
+                  <span className="desktop-order-detail__hint"><LinkOutlined /> 同一笔流水的金额与资金明细同步</span>}
+                <Space>{expanded ? [...actions].reverse() : actions}</Space>
+              </div>}
         </div>
+    );
+    return (
+      <ConfigProvider componentDisabled={saving || cashflowBusy}>
+        {expanded
+          ? <DesktopOrderDetail summary={expanded} orderNo={meta.sourceOrderNo} editing>{editor}</DesktopOrderDetail>
+          : editor}
       </ConfigProvider>
     );
   }

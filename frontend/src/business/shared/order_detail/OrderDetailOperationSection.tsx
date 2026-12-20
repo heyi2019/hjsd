@@ -1,7 +1,8 @@
 import { Input, Typography } from "antd";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
-import { useMemo } from "react";
+import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
+import { useContext, useMemo } from "react";
 import type { ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
@@ -139,6 +140,7 @@ export function OrderDetailOperationSection({
   operatorUsername?: string;
 }) {
   const mobile = useH5Viewport();
+  const expanded = useContext(DesktopOrderDetailContext);
   const platformOptions = useOptionSet("INTERMEDIARY_PLATFORM");
   const platformOptionValues = useMemo(
     () => editing ? createOperationPlatformOptions(platformOptions ?? []) : null,
@@ -189,7 +191,7 @@ export function OrderDetailOperationSection({
   ] : undefined;
   const columns = platformOptionValues && unlistingOptions && isPlatformTaken ? editableOperationColumns(
     account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow,
-    onProfileChange, employeeOptions, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, mobile,
+    onProfileChange, employeeOptions, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, mobile, expanded,
   ) : OPERATION_COLUMNS;
   return <OrderDetailSection className="order-detail__section--operation" title="运营信息" aside={actions}>
     {editing && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
@@ -211,13 +213,14 @@ function editableOperationColumns(
   unlistingOptions: ReturnType<typeof buildUnlistingOptions<ConsignmentListing>>,
   isPlatformTaken: ReturnType<typeof buildOperationPlatformUsage>,
   mobile: boolean,
+  expanded: boolean,
 ): ColumnsType<OrderOperationRow> {
   const platformValues = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const eventExtra = (row: OrderOperationRow, draft?: OrderEventDraft) => draft?.form_extra !== undefined ? (draft.form_extra ?? {}) : (row.event?.form_extra ?? {});
   const operationType = (row: OrderOperationRow) => OPERATION_TYPE_BY_KEY[row.operationKey ?? "consignment"];
   const updateExtra = (row: OrderOperationRow, extra: Record<string, unknown>) => row.event ? onEventEdit?.(row.event, { form_extra: extra }) : onOperationEdit?.(row.key, { form_extra: extra, operation_type: operationType(row) });
   const updateOperation = (row: OrderOperationRow, changes: Partial<OrderOperationDraft>) => row.event ? onEventEdit?.(row.event, changes) : onOperationEdit?.(row.key, { ...changes, operation_type: operationType(row) });
-  return [
+  const columns: ColumnsType<OrderOperationRow> = [
     { title: "动作", dataIndex: "action", key: "action", width: 88 },
     {
       title: "内容", dataIndex: "content", key: "content", onCell: () => ({ className: "order-operation-content" }),
@@ -232,7 +235,7 @@ function editableOperationColumns(
           const choices = platformOptionValues(selectedPlatforms).filter((option) => {
             return !isPlatformTaken(option.value, row.event?.id, row.key);
           });
-          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><MoneyInput htmlSize={currentPrice?.length || 1} aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} value={currentPrice || ""} placeholder="寄售价" onChange={(event) => { const next = event.target.value; if (next && !/^\d+(?:\.\d{0,2})?$/.test(next)) return; const nextExtra = { ...extra }; if (!next) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} onBlur={(event) => { const next = event.target.value; if (next.endsWith(".")) updateExtra(row, { ...extra, consignment_price: next.slice(0, -1) }); }} /></div>;
+          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><MoneyInput prefix={expanded ? "¥" : undefined} suffix={expanded ? false : undefined} htmlSize={currentPrice?.length || 1} aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} value={currentPrice || ""} placeholder="寄售价" onChange={(event) => { const next = event.target.value; if (next && !/^\d+(?:\.\d{0,2})?$/.test(next)) return; const nextExtra = { ...extra }; if (!next) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} onBlur={(event) => { const next = event.target.value; if (next.endsWith(".")) updateExtra(row, { ...extra, consignment_price: next.slice(0, -1) }); }} /></div>;
         }
         const currentPlatforms = platformValues(extra.consignment_platforms);
         if (!row.event) {
@@ -266,7 +269,7 @@ function editableOperationColumns(
       },
     },
     {
-      title: "操作人", dataIndex: "operator", key: "operator", width: 120,
+      title: "操作人", dataIndex: "operator", key: "operator", width: expanded ? 184 : 120,
       render: (_value: string, row: OrderOperationRow) => {
         const draft = row.event ? drafts?.[row.event.id] : operationDrafts?.[row.key];
         const storedIds = draft?.operator_user_ids ?? row.event?.operator_user_ids ?? [];
@@ -281,4 +284,6 @@ function editableOperationColumns(
         : null,
     },
   ];
+  return expanded && !Object.keys(operationDrafts ?? {}).some(key => key.startsWith("new:"))
+    ? columns.filter(column => column.key !== "operation") : columns;
 }

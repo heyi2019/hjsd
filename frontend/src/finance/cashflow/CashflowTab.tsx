@@ -1,3 +1,5 @@
+import { SwapOutlined } from "@ant-design/icons";
+import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { useSession } from "../../shared/state/session";
 import { useMemo } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
@@ -11,7 +13,7 @@ import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
-import { Descriptions, Typography } from "antd";
+import { Typography } from "antd";
 import { Link, useLocation } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -115,9 +117,10 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       { label: "工作室类别", options: studio.options.filter(item => !businessCodes.has(item.value)) },
     ] };
   }, [studioExpenseItems, studioIncomeItems]);
+  const poolLabel = (row: Cashflow) => (fundsReady ? poolNames.get(row.pool_id) : undefined) ?? `账户 ${row.pool_id}`;
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
-    { title: "资金账户", key: "pool_name", render: (_v, row) => (fundsReady ? poolNames.get(row.pool_id) : undefined) ?? `账户 ${row.pool_id}` },
+    { title: "资金账户", key: "pool_name", render: (_v, row) => poolLabel(row) },
     { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => v && mobile && row.order_id && can("order.read") ? <CashflowOrderLink orderId={row.order_id} orderNo={v} /> : v || "—" },
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
@@ -158,13 +161,21 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const canCopyOrderNo = visibleKeys?.has("order_no");
   const hasIdentifiers = (row: Cashflow) => Boolean((canCopyFlowNo && row.flow_no) || (canCopyOrderNo && row.order_no));
   const renderIdentifiers = (row: Cashflow) => {
-    const items = [
-      canCopyFlowNo && row.flow_no ? { key: "flow_no", label: "流水号", value: row.flow_no } : null,
-      canCopyOrderNo && row.order_no ? { key: "order_no", label: "关联订单号", value: row.order_no } : null,
-    ].flatMap(item => item ? [{
-      key: item.key, label: item.label, children: <CopyableValue inline label={item.label} value={item.value} />,
-    }] : []);
-    return items.length > 0 ? <Descriptions size="small" colon={false} column={2} items={items} /> : null;
+    const flow = canCopyFlowNo && row.flow_no;
+    const order = canCopyOrderNo && row.order_no;
+    const amountLabel = row.is_reclassification ? "押金损失（不重复扣款）"
+      : !visibleKeys?.has("direction") ? "金额" : row.direction === "IN" ? "收入" : "支出";
+    return <ExpandedDetailSection title="流水详情" icon={<SwapOutlined />}
+      count={visibleKeys?.has("amount") && <>{amountLabel} <MoneyText value={row.amount} yuan strong /></>}
+      identifier={flow ? { label: "流水号", value: flow } : order ? { label: "关联订单号", value: order } : undefined}
+      fields={[
+        ...(flow && order ? [{ key: "order_no", label: "关联订单号", value: <CopyableValue inline label="关联订单号" value={order} /> }] : []),
+        { key: "pool_name", label: "资金账户", value: poolLabel(row) },
+        { key: "occurred_at", label: "建立时间", value: formatDateTimeMinute(row.occurred_at) },
+        { key: "operator", label: "操作人", value: row.operator },
+        { key: "note", label: "备注", span: "full" as const, value: row.note },
+      ].filter(field => visibleKeys?.has(field.key) && field.value)}
+    />;
   };
   const table = (
     <DataTable<Cashflow>

@@ -5,8 +5,8 @@ import { copyText } from "../lib/clipboard";
 import { appMessage } from "./appFeedback";
 import "./CopyableValue.css";
 
-export function CopyableValue({ label, value, inline = false, maskable = false }: {
-  label: string; value: string; inline?: boolean; maskable?: boolean;
+export function CopyableValue({ label, value, inline = false, maskable = false, buttonOnly = false }: {
+  label: string; value: string; inline?: boolean; maskable?: boolean; buttonOnly?: boolean;
 }) {
   const canCopy = value !== "-" && value.trim().length > 0;
   const [revealed, setRevealed] = useState(false);
@@ -24,7 +24,7 @@ export function CopyableValue({ label, value, inline = false, maskable = false }
 
   return (
     <span className={inline ? "ui-copyable-value ui-copyable-value--inline" : "ui-copyable-value"}>
-      <span className={protectedValue && !revealed ? "ui-copyable-value__mask" : undefined}>{protectedValue && !revealed ? "••••••" : value}</span>
+      {!buttonOnly && <span className={protectedValue && !revealed ? "ui-copyable-value__mask" : undefined}>{protectedValue && !revealed ? "••••••" : value}</span>}
       {protectedValue && (
         <button type="button" className="ui-copyable-value__button ui-copyable-value__visibility" aria-label={`${revealed ? "隐藏" : "显示"}${label}`}
           onClick={() => setRevealed(!revealed)}>

@@ -239,20 +239,6 @@
 .wechat-task-history .ant-table .ant-table-cell { white-space: nowrap; }
 .wechat-sync-history__detail { display: flex; gap: 20px; width: max-content; white-space: nowrap; }
 
-.ui-table-expanded-content .wechat-sync-history__detail {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: var(--space-2) var(--space-5);
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-antd-bg-container);
-  border: 1px solid var(--detail-line);
-  border-radius: var(--radius-md);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font: var(--font-body-s);
-}
-
 :root[data-dark-surface="black"] .wechat-chat-dialog {
   & .wechat-analysis-card__source,
   &:has(.desktop-overlay-icon) .wechat-chat-dialog__toolbar {

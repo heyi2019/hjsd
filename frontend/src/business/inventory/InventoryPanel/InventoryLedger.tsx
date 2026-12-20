@@ -1,9 +1,10 @@
+import { isEditableAccountType } from "../../shared/inventory/inventory-logic";
 import { FilteredListEmpty } from "../../../shared/ui/FilteredListEmpty";
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
 import { Button, Dropdown } from "antd";
 import type { ReactNode } from "react";
 import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
-import { DataTable, ExportButton, StatRow } from "../../../shared/ui";
+import { DataTable, ExportButton, StatRow, StatusTag } from "../../../shared/ui";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
 import type { InventoryController } from "./useInventoryController";
@@ -18,7 +19,7 @@ import "./InventoryLedger.css";
 export function InventoryLedger({ list, detail, actions, createAction }: {
   list: InventoryController["list"];
   detail: InventoryController["detail"];
-  actions: Pick<InventoryController["actions"], "handleExpand" | "openPartyCard">;
+  actions: Pick<InventoryController["actions"], "handleExpand" | "openPartyCard" | "openEditor">;
   createAction?: ReactNode;
 }) {
   const { mobile, displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
@@ -128,7 +129,13 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       saving={savingAccount}
       saveError={detail.saveError}
       h5EditFooter={mobile}
-      desktopSummary={visibleColumns && { identifiers: visibleInventoryIdentifiers(visibleColumns, row.account.stock_no, row.order_no) }}
+      desktopSummary={visibleColumns && {
+        identifiers: visibleInventoryIdentifiers(visibleColumns, row.account.stock_no, row.order_no),
+        status: visibleColumns.has("status") && <StatusTag status={row.account.status === "WAITING" ? "IN_STOCK" : "OUT_OF_STOCK"} optionSet="INVENTORY_STATUS" />,
+        onCollapse: () => void handleExpand(false, row),
+        editTriggerId: detail.detailTriggerId(inventoryRowKey(row.id, row.account.id)),
+        onEdit: !editingAccount && isEditableAccountType(row.inventory_type) ? () => void actions.openEditor(row.account, row.id) : undefined,
+      }}
     />
   </>);
   const toolbar = (

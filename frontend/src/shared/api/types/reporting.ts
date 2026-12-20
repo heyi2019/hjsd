@@ -36,6 +36,7 @@ export interface DailyPnlRow {
 }
 
 export interface CommissionRow {
+  allocation_type?: import("./profitAllocation").ProfitAllocationType | null;
   user_id: number | null;
   user_name: string | null;
   order_id: number;

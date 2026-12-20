@@ -102,7 +102,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const desktopRefund = !mobile && (props.inventoryRefundDesign || Boolean(props.saleRefundLabel));
   const refundHint = props.saleRefundLabel
     ? showPool ? "确认后，账号将回到库存，退款将从所选账户支出。" : "确认后，账号将回到库存。"
-    : "确认后账号将退出库存，同时关闭仍在上架的平台记录。";
+    : "取消后账号退出库存，原有资金收支仍计入利润。系统将同步关闭仍在上架的平台记录。";
   const customFieldCount = countCustomFields(fieldConfig.config);
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
   return (

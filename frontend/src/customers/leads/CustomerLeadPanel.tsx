@@ -14,8 +14,8 @@ import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Checkbox, Descriptions, Form, Input, Space } from "antd";
-import { CopyableValue } from "@/shared/ui/CopyableValue";
+import { Checkbox, Form, Input, Space } from "antd";
+import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
@@ -184,9 +184,16 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         controlledPaging
         expandable={visibleKeys.has("lead_no") ? {
           rowExpandable: row => Boolean(row.lead_no),
-          expandedRowRender: row => <Descriptions size="small" colon={false} items={[
-            { key: "lead_no", label: "需求编号", children: <CopyableValue inline label="需求编号" value={row.lead_no} /> },
-          ]} />,
+          expandedRowRender: row => <ExpandedDetailSection title="需求详情" icon={<ProfileOutlined />}
+            identifier={{ label: "需求编号", value: row.lead_no }}
+            fields={[
+              { key: "customer_display_name", label: "客户", value: row.customer_display_name || row.customer_id || "待关联客户" },
+              { key: "request_type", label: "需求类型", value: configurableLabel("LEAD_TYPE", row.request_type, REQUEST_TYPE_LABEL) },
+              { key: "budget", label: "预算", value: row.budget ? <MoneyText value={row.budget} yuan /> : "—" },
+              { key: "status", label: "状态", value: leadStatus(row) },
+              { key: "target", label: "目标", span: "full" as const, value: row.target },
+            ].filter(field => visibleKeys.has(field.key) && field.value)}
+          />,
         } : undefined}
         emptyText={emptyText}
         pagination={error ? false : undefined}

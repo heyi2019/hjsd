@@ -1,3 +1,5 @@
+import { FormOutlined } from "@ant-design/icons";
+import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 
 /** 表单字段配置面板：按表单作用域（33 个业务表单）配置字段的
@@ -154,7 +156,11 @@ export function OrderFormFieldsPanel({
                 aria-label={`编辑区${row.label}`}
                 className="order-form-fields__edit-container"
               >
-                {editorForm}
+                {mobile ? editorForm : <ExpandedDetailSection title={`编辑字段 · ${row.label}`} icon={<FormOutlined />}
+                  count={row.is_custom ? "自定义字段" : "系统字段"}
+                  identifier={showFieldKeys ? { label: "字段键", value: row.field_key } : undefined}>
+                  {editorForm}
+                </ExpandedDetailSection>}
               </div>
             ),
           }}

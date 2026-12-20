@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { WechatAiUsagePanel } from "@/settings/ai_acquisition/WechatAiUsagePanel";
@@ -35,8 +35,11 @@ it("可以继续加载更早的调用明细并保留已显示记录", async () =
   vi.mocked(wechatApi.aiUsage).mockResolvedValueOnce({ price_version: "test", by_operation: [], totals, recent: [record], next_before_id: 2 }).mockResolvedValueOnce({ price_version: "test", by_operation: [], totals, recent: [{ ...record, id: 1, batch_id: 8, project: "FINDER" }], next_before_id: null });
   render(<WechatAiUsagePanel />);
   await userEvent.click(await screen.findByRole("button", { name: "查看模型调用明细" }));
-  expect(screen.getByText(/综合分析.*费用待核对/)).toBeInTheDocument();
-  expect(screen.getByText("¥0.00")).toBeInTheDocument();
+  const pending = within(screen.getByText("综合分析").closest("tr")!);
+  expect(pending.getByText("费用待核对")).toBeInTheDocument();
+  expect(pending.getByText("用量待核对")).toBeInTheDocument();
+  expect(within(screen.getByText("分段分析").closest("tr")!).getByText("¥0.00")).toBeInTheDocument();
+  expect(within(screen.getByText("任务 9").closest("tr")!).getByText("¥0.00")).toBeInTheDocument();
   await userEvent.click(await screen.findByRole("button", { name: "加载更多" }));
   expect(await screen.findByText("任务 8")).toBeInTheDocument();
   expect(screen.getByText("任务 9")).toBeInTheDocument();

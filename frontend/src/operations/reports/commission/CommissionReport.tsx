@@ -1,3 +1,5 @@
+import { ApartmentOutlined } from "@ant-design/icons";
+import { ExpandedDetailSection } from "../../../shared/ui/ExpandedDetailSection";
 import "@h5/operations/reports/commission/H5Commission.css";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -75,13 +77,16 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { arrange: arrangeCommission, isVisible } = useListViewColumns("RPT_COMMISSION");
   const summaryHelp = <HelpHint label="人员分润汇总">仅统计已确认的人员分润，公司分润不包含在内。</HelpHint>;
   const showSummaryChart = !mobile && Boolean(data?.people_summary?.length);
+  const orderLink = (row: CommissionOrderGroup, text: string, label = text) => (
+    <Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>
+  );
   const columns: ColumnsType<CommissionOrderGroup> = [
     { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => {
       const status = pendingLabel(row);
       const label = status ? `${value}（${status}）` : value;
       // 手机合计列已经提示状态。该列隐藏时，保留订单号旁的提示。
       const text = mobile && isVisible("profit_base") ? value : label;
-      return <Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>;
+      return orderLink(row, text, label);
     } },
     { title: mobile ? "入库" : "入库日期", key: "inventory_date", dataIndex: "inventory_date", width: 120, render: (v: string | null) => dateText(v) },
     { title: mobile ? "出库" : "出库日期", key: "outbound_date", dataIndex: "outbound_date", width: 120, render: (v: string | null) => dateText(v) },
@@ -93,8 +98,38 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         label={status} color={row.allocation_unconfigured ? "default" : "warning"} /> : status;
     } },
   ];
-  const renderDetails = (row: CommissionOrderGroup) => <CommissionDetailsTable
-    row={row} personName={personName} className={mobile ? "h5-detail-panel" : undefined} />;
+  const renderDetails = (row: CommissionOrderGroup) => {
+    if (mobile) return <CommissionDetailsTable row={row} personName={personName} className="h5-detail-panel" />;
+    const status = pendingLabel(row);
+    const fullOrder = !mine && !selectedUserId;
+    const company = fullOrder && row.orders.find(item => item.user_id == null &&
+      (item.allocation_type === "COMPANY" || (!item.allocation_type && personName(item) === "公司")));
+    const people = new Set(row.orders.flatMap(item => item.user_id == null ? [] : [item.user_id]));
+    const showPeople = isVisible("user_name") && fullOrder;
+    const showAmount = isVisible("profit_base");
+    return (
+      <ExpandedDetailSection title="分润明细" icon={<ApartmentOutlined />}
+        count={`${showPeople ? `${people.size} 人 · ` : ""}${row.orders.length} 笔`}
+        identifier={isVisible("order_no") && row.order_no ? { label: "订单编号", value: row.order_no } : undefined}>
+        <div className="commission-context">
+          {isVisible("inventory_date") && <span>入库 {dateText(row.inventory_date)}</span>}
+          {isVisible("outbound_date") && <span>出库 {dateText(row.outbound_date)}</span>}
+          {orderLink(row, "查看订单详情")}
+        </div>
+        {showAmount && (status
+          ? <div className="commission-pending">分润{status}，本单暂未计入已确认金额。</div>
+          : <dl className="commission-amounts">
+              <div><dt>{fullOrder ? "整单分润" : mine ? "我的收益" : "所选人员分润"}</dt>
+                <dd><MoneyText value={row.profit_base} yuan strong emptyText="—" /></dd></div>
+              {fullOrder && <>
+                <div><dt>公司分润</dt><dd><MoneyText value={company ? company.profit_base : null} yuan emptyText="—" /></dd></div>
+                <div><dt>人员分润</dt><dd><MoneyText value={row.personnel_profit_base} yuan emptyText="—" /></dd></div>
+              </>}
+            </dl>)}
+        <CommissionDetailsTable row={row} personName={personName} showRole />
+      </ExpandedDetailSection>
+    );
+  };
   const records = <DataTable<CommissionOrderGroup> loadFailed={Boolean(error)}
      h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
      h5Details={mobile && commissionDetailFields.some(isVisible) ? renderDetails : undefined}

@@ -1,6 +1,7 @@
 import { Button, Input, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useMemo } from "react";
+import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
+import { useContext, useMemo } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../shared/api/types/account-execution";
@@ -52,6 +53,7 @@ export function OrderDetailExecutionSection({
   employees: OrderEmployeeOption[];
   operatorUsername?: string;
 }) {
+  const expanded = useContext(DesktopOrderDetailContext);
   const platformOptions = useOptionSetWithHistory("INTERMEDIARY_PLATFORM");
   const platformLabels = useMemo(() => new Map((platformOptions ?? []).map((option) => [option.value, option.label])), [platformOptions]);
   const { employeeOptions, defaultOperatorIds } = useOrderOperatorOptions(editing ? employees : undefined, operatorUsername);
@@ -64,7 +66,7 @@ export function OrderDetailExecutionSection({
       title: "操作分类",
       dataIndex: "category",
       key: "category",
-      render: (value: OrderExecutionCategory) => OPERATION_CATEGORY_LABEL[value],
+      render: (value: OrderExecutionCategory) => expanded ? <span className="desktop-order-detail__category">{OPERATION_CATEGORY_LABEL[value]}</span> : OPERATION_CATEGORY_LABEL[value],
     },
     { title: "动作", dataIndex: "action", key: "action" },
     {
@@ -145,7 +147,7 @@ export function OrderDetailExecutionSection({
       align: "right",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing || !event || !canEditCashflowAmount(event, order)) return value === "-" ? value : <MoneyText value={value} />;
+        if (!editing || !event || !canEditCashflowAmount(event, order)) return value === "-" ? value : <MoneyText value={value} yuan={expanded} />;
         return (
           <OrderDetailMoneyInput
             label={`编辑执行金额 ${item.action}`}
@@ -173,10 +175,10 @@ export function OrderDetailExecutionSection({
             />
           );
         }
-        return <Input aria-label={`编辑执行备注 ${item.action}`} value={eventDrafts?.[event.id]?.note ?? event.note ?? ""} onChange={(inputEvent) => onEventEdit?.(event, { note: inputEvent.target.value })} />;
+        return <Input placeholder={expanded ? "请输入备注" : undefined} aria-label={`编辑执行备注 ${item.action}`} value={eventDrafts?.[event.id]?.note ?? event.note ?? ""} onChange={(inputEvent) => onEventEdit?.(event, { note: inputEvent.target.value })} />;
       },
     },
-  ], [defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, order, orderDrafts, platformLabels]);
+  ], [expanded, defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, order, orderDrafts, platformLabels]);
 
   return (
     <OrderDetailSection className="order-detail__section--execution inventory-execution-list" title="操作明细">

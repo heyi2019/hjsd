@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
+import { useEffect } from "react";
+import { useOrderEditorFocus } from "../../shared/order_detail/editing/useOrderEditorFocus";
 import { useSession } from "../../../shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
@@ -54,17 +54,18 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
     handleInventoryAction, invalidatePendingActions,
   } = actions;
 
-  const editorRegion = useRef<HTMLDivElement>(null);
-  const { triggerId } = useInlineEditorFocus(mobile,
-    editingAccount && expandedOrderIds.length ? String(expandedOrderIds[0]) : null,
-    savingAccount || listLoading, editorRegion);
+  const expandedKey = String(expandedOrderIds[0] ?? "");
+  const { triggerId, detailTriggerId, editorRegion, openFromRow, openFromDetail } = useOrderEditorFocus(
+    mobile, inlineEditId != null && expandedKey.endsWith(`:${inlineEditId}`) ? expandedKey : null,
+    savingAccount || listLoading, openEditor,
+  );
   const displayColumns = useInventoryColumns({
     editTriggerId: triggerId,
     mobile, editingAccount, executionDetails, loadExecution,
     setSaleTarget: (value) => { invalidatePendingActions(); actions.setSaleTarget(value); },
     setConsignmentTarget: (value) => { invalidatePendingActions(); actions.setConsignmentTarget(value); },
     setRebateTarget: (value) => { invalidatePendingActions(); actions.setRebateTarget(value); },
-    openCashflow, openPlatformOffsale, openEditor, handleInventoryAction,
+    openCashflow, openPlatformOffsale, openEditor: openFromRow, handleInventoryAction,
   });
 
   return {
@@ -76,7 +77,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       },
     },
     detail: {
-      ...detailCache, ...editor, editorRegion, cancelInlineEdit, saveInline, operatorUsername: username,
+      ...detailCache, ...editor, editorRegion, detailTriggerId, cancelInlineEdit, saveInline, operatorUsername: username,
     },
     actions: {
       cashflowPools: actions.cashflowPools, cashflowUsers: actions.cashflowUsers,
@@ -89,7 +90,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       closeVoid: actions.closeVoid, submitVoid: actions.submitVoid, voidForm: actions.voidForm,
       voidPools: actions.voidPools, voidTarget: actions.voidTarget, voidError: actions.voidError,
       voiding: actions.voiding, handleExpand: actions.handleExpand, openPartyCard: actions.openPartyCard,
-      openEditor, removeFromInventory,
+      openEditor: openFromDetail, removeFromInventory,
     },
   };
 }

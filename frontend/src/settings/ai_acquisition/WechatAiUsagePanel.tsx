@@ -1,3 +1,5 @@
+import { ApiOutlined } from "@ant-design/icons";
+import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { ColumnsType } from "antd/es/table";
@@ -51,6 +53,19 @@ export function WechatAiUsagePanel() {
     { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{(item.incomplete_calls ?? 0) > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
     { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: 110, render: (_, item) => (item.attempts?.length ?? 0) > 1 ? <PermissionButton permission="wechat.read" type="link" aria-label={expandedRows.includes(String(item.id)) ? "收起模型调用明细" : "查看模型调用明细"} onClick={() => setExpandedRows((keys) => keys.includes(String(item.id)) ? keys.filter((key) => key !== String(item.id)) : [...keys, String(item.id)])}>{expandedRows.includes(String(item.id)) ? "收起" : "查看明细"}</PermissionButton> : null },
   ];
+  type Attempt = NonNullable<WechatAiUsage["recent"][number]["attempts"]>[number];
+  const attemptColumns: ColumnsType<Attempt> = [
+    { title: "调用时间", key: "time", render: (_, attempt) => attempt.created_at.replace("T", " ") },
+    { title: "用途", key: "task", render: (_, attempt) => labels[attempt.operation] ?? attempt.operation },
+    { title: "模型", key: "model", dataIndex: "model" },
+    { title: "输入 Token", key: "input", align: "right", render: (_, attempt) => attempt.tokens ? number(attempt.tokens.input) : "—" },
+    { title: "输出 Token", key: "output", align: "right", render: (_, attempt) => attempt.tokens ? number(attempt.tokens.output) : "—" },
+    { title: "合计 Token", key: "total", align: "right", render: (_, attempt) => attempt.tokens ? number(attempt.tokens.total) : "用量待核对" },
+    { title: "缓存命中", key: "cached", align: "right", render: (_, attempt) => attempt.tokens?.cached != null ? number(attempt.tokens.cached) : "—" },
+    { title: "预估费用", key: "cost", align: "right", render: (_, attempt) => attempt.estimated_yuan == null
+      ? <Typography.Text type="warning">费用待核对</Typography.Text> : money(attempt.estimated_yuan) },
+  ];
+  const visibleAttempts = mobile ? [] : arrange(attemptColumns);
   const byOperation = data?.by_operation ?? [];
   const recent = data?.recent ?? [];
   const nextId = data?.next_before_id;
@@ -77,7 +92,13 @@ export function WechatAiUsagePanel() {
       <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} loading={loading} rows={recent} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
         showExpandColumn: false,
         expandedRowKeys: expandedRows,
-        expandedRowRender: (item) => <div className="wechat-ai-usage-details">{item.attempts?.map((attempt) => <div key={attempt.id}>{attempt.created_at.replace("T", " ")} · {labels[attempt.operation] ?? attempt.operation} · {attempt.model} · {attempt.tokens ? `${number(attempt.tokens.total)} Token` : "用量待核对"} · {attempt.estimated_yuan != null ? `预估 ${money(attempt.estimated_yuan)}` : "费用待核对"}</div>)}</div>,
+        expandedRowRender: (item) => mobile ? <div className="wechat-ai-usage-details">{item.attempts?.map((attempt) => <div key={attempt.id}>{attempt.created_at.replace("T", " ")} · {labels[attempt.operation] ?? attempt.operation} · {attempt.model} · {attempt.tokens ? `${number(attempt.tokens.total)} Token` : "用量待核对"} · {attempt.estimated_yuan != null ? `预估 ${money(attempt.estimated_yuan)}` : "费用待核对"}</div>)}</div> : (
+          <ExpandedDetailSection title="模型调用明细" icon={<ApiOutlined />} count={`${item.attempts?.length ?? 0} 次`}>
+            {visibleAttempts.length ? <DataTable<Attempt> desktopDetail ariaLabel="逐次调用" rowKey="id"
+              columns={visibleAttempts} rows={item.attempts ?? []} pagination={false} size="small" scroll={{ x: "max-content" }} />
+              : <Typography.Text type="secondary">当前列表配置已隐藏全部调用明细列</Typography.Text>}
+          </ExpandedDetailSection>
+        ),
       }} columns={arrange(columns)} />
       {nextId != null && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load(nextId)}>加载更多</PermissionButton>}
     </>}

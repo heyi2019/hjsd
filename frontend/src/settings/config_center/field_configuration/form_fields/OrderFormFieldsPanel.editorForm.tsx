@@ -13,6 +13,7 @@ type LabelOption = { value: string; label: string };
 export function renderOrderFormFieldEditorForm(params: {
   form: FormInstance;
   editorFormId: string;
+  mobile: boolean;
   scope: string;
   submit: (values: Record<string, unknown>) => void | Promise<void>;
   editingId: number | null;
@@ -50,6 +51,11 @@ export function renderOrderFormFieldEditorForm(params: {
   } = params;
   const customOrder = ["HS", "TH", "DG"].includes(scope) && (!editingField || editingField.is_custom);
   const editorDisabled = !sectionReady || saving;
+  const saveButton = <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit"
+    form={editorFormId} loading={saving} disabled={editorDisabled} aria-label={editingId === null ? "新增字段" : undefined}>
+    {editingId === null ? "新增" : "保存字段"}
+  </PermissionButton>;
+  const cancelButton = <PermissionButton permission="field-definition.manage" onClick={cancelEditing}>取消编辑</PermissionButton>;
   return (
     <PermissionGate permission="field-definition.manage">
       <FieldConfigScope scope="SYSFIELD" active={true}><BusinessRegistrationForm
@@ -267,16 +273,10 @@ export function renderOrderFormFieldEditorForm(params: {
           </>}
         </>}
         <CfgItem name="sort_order" label="排序"><InputNumber min={0} className="ui-control-width-90" /></CfgItem>
-        <Form.Item>
-          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={editorDisabled} aria-label={editingId === null ? "新增字段" : undefined}>
-            {editingId === null ? "新增" : "保存字段"}
-          </PermissionButton>
-        </Form.Item>
-        {editingId !== null && (
-          <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={cancelEditing}>取消编辑</PermissionButton>
-          </Form.Item>
-        )}
+        {params.mobile || editingId === null ? <>
+          <Form.Item>{saveButton}</Form.Item>
+          {editingId !== null && <Form.Item>{cancelButton}</Form.Item>}
+        </> : <div className="order-form-fields__actions">{cancelButton}{saveButton}</div>}
       </BusinessRegistrationForm></FieldConfigScope>
     </PermissionGate>
   );

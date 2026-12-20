@@ -403,7 +403,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     } else {
       expect(second).toBeVisible();
       expect(within(second).getByLabelText("金额")).toHaveValue("200");
-      await clickModalOk(second);
+      await ui.click(within(second).getByRole("button", { name: "保存" }));
       await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledWith(2, expect.objectContaining({ amount: "200", note: "第二单" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     }
   });
@@ -419,19 +419,19 @@ describe("OrdersPage：操作与筛选分支", () => {
     const first = await modalOf(/资金收支 · HS-2026-0001/);
     fireEvent.change(within(first).getByLabelText("金额"), { target: { value: "100" } });
     fireEvent.change(within(first).getByLabelText("收支备注"), { target: { value: "第一单" } });
-    await clickModalOk(first);
+    await ui.click(within(first).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(first).toBeVisible();
     // 提交中不能关闭，直接触发台账切单，验证旧响应不会写入新单。
     await openRowMenu("DG-2026-0002", "资金收支");
     let second = await modalOf(/资金收支 · DG-2026-0002/);
-    expect(second.querySelector(".ant-modal-footer .ant-btn-primary")).not.toHaveClass("ant-btn-loading");
+    expect(within(second).getByRole("button", { name: /保存/ })).not.toHaveClass("ant-btn-loading");
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(second).not.toBeVisible());
     await openRowMenu("HS-2026-0001", "资金收支");
     const firstAgain = await modalOf(/资金收支 · HS-2026-0001/);
-    expect(firstAgain.querySelector(".ant-modal-footer .ant-btn-primary")).toHaveClass("ant-btn-loading");
+    expect(within(firstAgain).getByRole("button", { name: /保存/ })).toHaveClass("ant-btn-loading");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(firstAgain).toBeVisible();
     await openRowMenu("DG-2026-0002", "资金收支");
@@ -518,7 +518,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const descriptionInput = await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");
     const modal = descriptionInput.closest(".ant-modal-content") as HTMLElement;
     await ui.type(descriptionInput, "台账补充描述");
-    await ui.click(within(modal).getByRole("button", { name: "保存" }));
+    await ui.click(within(modal).getByRole("button", { name: "保存描述" }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(
       1,
       expect.objectContaining({
@@ -990,7 +990,8 @@ it("资金收支明细查询入口登记的收支并可行内编辑", async () =
   const table = await screen.findByRole("table", { name: "资金明细表" });
   await within(table).findByText("修图费");
   expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(1, "manual");
-  expect(screen.getByText("总支出").parentElement).toHaveTextContent("25.00");
+  fireEvent.click(await screen.findByRole("button", { name: "共 1 笔" }));
+  expect((await screen.findByText("总支出")).parentElement).toHaveTextContent("25.00");
   expect(screen.getByText("总支出").parentElement).toHaveTextContent("1 笔");
   expect(screen.getByText("总收入").parentElement).toHaveTextContent("0 笔");
   expect(within(table).getByRole("columnheader", { name: "创建时间" })).toBeInTheDocument();

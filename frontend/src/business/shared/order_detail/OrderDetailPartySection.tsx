@@ -1,6 +1,7 @@
+import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions, Input, Space } from "antd";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import type { OrderDraft } from "./editing/editor-types";
@@ -32,6 +33,7 @@ export function OrderDetailPartySection({
   onOrderExtraChange?: (key: string, value: unknown) => void;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
 }) {
+  const expanded = useContext(DesktopOrderDetailContext);
   const mobile = useH5Viewport();
   const {
     order, customerRoles, counterpartyRole, customers, counterparties,
@@ -99,7 +101,7 @@ export function OrderDetailPartySection({
                   aria-label={`选择${label}`}
                   disabled={!customersReady}
                   value={selected}
-                  placeholder={`输入或选择${label}，可多选`}
+                  placeholder={expanded ? `选择${label}` : `输入或选择${label}，可多选`}
                   searchValue={newCustomerNames[role] ?? ""}
                   onFocus={() => searchCustomers(newCustomerNames[role] ?? "")}
                   onSearch={(value) => {
@@ -142,7 +144,7 @@ export function OrderDetailPartySection({
                   aria-label="选择合作方"
                   disabled={!counterpartiesReady}
                   value={selectedCounterpartyIds}
-                  placeholder="输入或选择合作方，可多选"
+                  placeholder={expanded ? "选择合作方" : "输入或选择合作方，可多选"}
                   searchValue={newCounterpartyName}
                   onSearch={searchCounterparties}
                   popupRender={(menu) => <>

@@ -5,6 +5,8 @@
   gap: var(--detail-group-gap, var(--space-4));
 }
 
+.installment-detail-stack.ui-desktop-detail-sections { --detail-group-gap: var(--space-3); }
+
 .desktop-ledger .installment-detail-stack {
   .installment-detail__operators .ant-select {
     width: 100%;

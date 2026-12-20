@@ -9,7 +9,7 @@ import { normalizeError, type NormalizedError } from "../../../shared/api/client
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, PermissionButton } from "../../../shared/ui";
 
-export function CustomerSection(props: { createPermission: React.ComponentProps<typeof PermissionButton>["permission"]; customerExtras?: ReactNode; title?: string; customerOptional?: boolean; onPartyInteraction?: () => void; consignment?: boolean }) {
+export function CustomerSection(props: { desktopCreate?: boolean; createPermission: React.ComponentProps<typeof PermissionButton>["permission"]; customerExtras?: ReactNode; title?: string; customerOptional?: boolean; onPartyInteraction?: () => void; consignment?: boolean }) {
   const form = Form.useFormInstance();
   const prefix = props.consignment ? "dg_customer_" : "customer_";
   const customerMode = Form.useWatch("customer_mode", form);
@@ -58,7 +58,7 @@ export function CustomerSection(props: { createPermission: React.ComponentProps<
         <Form.Item name={contactName} hidden><Input /></Form.Item>
         {["phone", "wechat", "qq"].map((key) => <Form.Item key={key} name={`${prefix}${key}`} hidden><Input /></Form.Item>)}
       </>}
-      <CustomerField permission={props.createPermission} required={!props.customerOptional} onInteraction={props.onPartyInteraction} sourceFieldKey={`${prefix}source`} />
+      <CustomerField placeholder={props.desktopCreate ? "搜索或选择客户" : undefined} permission={props.createPermission} required={!props.customerOptional} onInteraction={props.onPartyInteraction} sourceFieldKey={`${prefix}source`} />
       {(customerMode === "new") && <BusinessRegistrationGroup className="customer-contacts" title="联系方式">
         <CfgNestedItem name={props.consignment ? "dg_customer_contact" : "customer_contact_name"} label="姓名"><Input placeholder="可选填" /></CfgNestedItem>
         <CfgNestedItem name={`${prefix}phone`} label="手机号"><Input placeholder="可选填" /></CfgNestedItem>
@@ -66,7 +66,7 @@ export function CustomerSection(props: { createPermission: React.ComponentProps<
         <CfgNestedItem name={`${prefix}qq`} label="QQ"><Input placeholder="可选填" /></CfgNestedItem>
       </BusinessRegistrationGroup>}
       <CfgItem className="business-registration-section__field--full" name={props.consignment ? "dg_note" : "note"} label={props.consignment ? "代挂备注" : "客户备注"}>
-        <Input placeholder="可选填" />
+        <Input placeholder={props.desktopCreate ? (props.consignment ? "填写代挂备注（选填）" : "填写客户备注（选填）") : "可选填"} />
       </CfgItem>
       {props.customerExtras}
     </BusinessRegistrationSection>

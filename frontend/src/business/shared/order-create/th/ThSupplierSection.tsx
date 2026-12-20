@@ -13,7 +13,7 @@ import { sectionLabel, useFieldConfig } from "../../../../shared/forms/configura
 import { isConditionActive, useConditionValues } from "../../../../shared/forms/configurable-field/rules";
 
 /** 提号复用回收页客户信息的结构，只将业务主体替换为供货方。 */
-export function ThSupplierSection(props: { participantExtras?: ReactNode; onPartyInteraction?: () => void } = {}) {
+export function ThSupplierSection(props: { desktopCreate?: boolean; participantExtras?: ReactNode; onPartyInteraction?: () => void } = {}) {
   const form = Form.useFormInstance();
   const mode = Form.useWatch("counterparty_mode", form);
   const id = Form.useWatch("counterparty_id", form) as number | undefined;
@@ -56,7 +56,7 @@ export function ThSupplierSection(props: { participantExtras?: ReactNode; onPart
       <ErrorBanner error={lookup && lookup.id === id ? lookup.error : null} onRetry={() => setRetry((value) => value + 1)} />
       {mode !== "new" && ["contact_name", "phone", "wechat", "qq"].map((key) => <Form.Item key={key} name={`supplier_${key}`} hidden><Input /></Form.Item>)}
       <PartyDuplicateNotice kind="counterparty" permission="order.create" />
-      <CounterpartyField permission="order.create" required={supplierRequired} fixedType="PEER" onInteraction={props.onPartyInteraction} sourceFieldKey="supplier_source" />
+      <CounterpartyField placeholder={props.desktopCreate ? "搜索或选择供货方" : undefined} permission="order.create" required={supplierRequired} fixedType="PEER" onInteraction={props.onPartyInteraction} sourceFieldKey="supplier_source" />
       {mode === "new" && <BusinessRegistrationGroup className="supplier-contacts" title="联系方式">
         <CfgNestedItem name="supplier_contact_name" label="公司名"><Input placeholder="可选填" /></CfgNestedItem>
         <CfgNestedItem name="supplier_phone" label="手机号"><Input placeholder="可选填" /></CfgNestedItem>
@@ -64,7 +64,7 @@ export function ThSupplierSection(props: { participantExtras?: ReactNode; onPart
         <CfgNestedItem name="supplier_qq" label="QQ"><Input placeholder="可选填" /></CfgNestedItem>
       </BusinessRegistrationGroup>}
       <CfgItem className="business-registration-section__field--full" name="supplier_note" label="供货方备注">
-        <Input placeholder="可选填" />
+        <Input placeholder={props.desktopCreate ? "填写供货方备注（选填）" : "可选填"} />
       </CfgItem>
       {props.participantExtras}
     </BusinessRegistrationSection>

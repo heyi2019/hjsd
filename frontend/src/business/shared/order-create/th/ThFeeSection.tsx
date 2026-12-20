@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { PurchaseFinanceSection } from "../finance/PurchaseFinanceSection";
 
 /** 提号资金明细。 */
-export function ThFeeSection(props: { pools: Pool[]; financeExtras?: ReactNode }) {
+export function ThFeeSection(props: { headerSummary?: boolean; pools: Pool[]; financeExtras?: ReactNode }) {
   return (
     <PurchaseFinanceSection
+      headerSummary={props.headerSummary}
       amountName="th_purchase_amount"
       amountLabel="提号金额"
       requiredMessage="提号金额必填"

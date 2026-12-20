@@ -243,6 +243,7 @@ export function CreateBusinessModal(props: {
   // and is replaced by the real modal form as soon as the modal opens.
   if (!props.open) return <Form form={form} className="orders-hidden-form" />;
 
+  const desktopCreate = !mobile;
   return (
     <>
     <BusinessRegistrationModal
@@ -315,12 +316,12 @@ export function CreateBusinessModal(props: {
       <FieldConfigContext.Provider value={config}>
         <CustomFieldSectionsProvider layouts={layouts}>
           <SectionLabelsContext.Provider value={labels}>
-            {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
-              <RecoveryFeeSection pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
-            </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} />}
-            {isRecovery ? <CustomerSection createPermission="order.create" onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
+            {isRecovery ? <RecoveryAccountSection desktopCreate={desktopCreate} gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
+              <RecoveryFeeSection headerSummary={desktopCreate} pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
+            </RecoveryAccountSection> : isTh ? <ThOrderSection desktopCreate={desktopCreate} pools={pools} gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection desktopCreate={desktopCreate} gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} />}
+            {isRecovery ? <CustomerSection desktopCreate={desktopCreate} createPermission="order.create" onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
             {config.business_proof_images?.is_active && !config.business_proof_images.is_custom &&
-              <EvidenceImagesField key={orderType} name="business_proof_images" title="业务凭证" />}
+              <EvidenceImagesField wideUpload={desktopCreate} key={orderType} name="business_proof_images" title="业务凭证" />}
             <CustomFieldSection section="EXTRA" testIdSuffix="extra" />
             <CustomFieldSections testIdSuffix="remaining" excludeSections={isDg
               ? ["ACCOUNT_PRODUCT", "BUSINESS", "DELIVER", "PARTICIPANT", "EXTRA"]

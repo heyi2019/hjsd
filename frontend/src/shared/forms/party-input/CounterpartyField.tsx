@@ -13,7 +13,7 @@ import { usePartyPicker } from "./usePartyPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FormCardsContext } from "../../ui/modals/BusinessRegistrationForm";
 
-export function CounterpartyField({ required, selectedId, selectedLabel, permission, requiredMessage, fixedType, onInteraction, sourceFieldKey = "__supplier_source" }: { required: boolean; selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; requiredMessage?: string; fixedType?: string; onInteraction?: () => void; sourceFieldKey?: string }) {
+export function CounterpartyField({ placeholder, required, selectedId, selectedLabel, permission, requiredMessage, fixedType, onInteraction, sourceFieldKey = "__supplier_source" }: { placeholder?: string; required: boolean; selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; requiredMessage?: string; fixedType?: string; onInteraction?: () => void; sourceFieldKey?: string }) {
   const mobile = useH5Viewport();
   const cards = useContext(H5FormCardsContext);
   const findCounterparties = useCallback((keyword: string) => cards
@@ -78,7 +78,7 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
       rules={required ? [{ required: true, message: requiredMessage ?? "请选择合作方" }] : []}
       extra={!open && options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
       <Select ref={picker} showSearch allowClear filterOption={false}
-        placeholder={cards ? "请选择或搜索合作方" : undefined}
+        placeholder={cards ? "请选择或搜索合作方" : placeholder}
         placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
         loading={options.loading}
         searchValue={searchText} open={open} onOpenChange={setOpen}

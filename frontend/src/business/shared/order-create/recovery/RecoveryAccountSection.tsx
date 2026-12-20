@@ -38,6 +38,7 @@ export function RecoveryAccountSection(props: {
   gameTypes?: GameTypeOption[];
   employees?: EmployeeOption[];
   businessResponsibleLabel?: string;
+  desktopCreate?: boolean;
   showIntermediaryDelivery?: boolean;
   active?: boolean;
   onDeliveryDefault?: (name: string, value: string) => void;
@@ -119,7 +120,7 @@ export function RecoveryAccountSection(props: {
         ) : <Input maxLength={256} placeholder="请输入账号密码" />}
       </CfgItem>
       <CfgItem name={fieldNames.campAccount} label="营地账号">
-        <Input maxLength={128} placeholder="可选填，如绑定营地的账号" autoComplete="off" />
+        <Input maxLength={128} placeholder={props.desktopCreate ? "可选填" : "可选填，如绑定营地的账号"} autoComplete="off" />
       </CfgItem>
       <CfgItem name={fieldNames.channelRegion} label="渠道／区服" rules={channelRegions.length ? [{ required: true, message: "渠道／区服必填" }] : []}>
         <Select
@@ -129,12 +130,12 @@ export function RecoveryAccountSection(props: {
           defaultActiveFirstOption
           options={channelRegions}
           disabled={componentDisabled || !channelRegions.length}
-          placeholder={channelRegions.length ? "请选择或搜索渠道／区服" : "请先配置渠道／区服"}
+          placeholder={channelRegions.length ? (props.desktopCreate ? "搜索渠道／区服" : "请选择或搜索渠道／区服") : "请先配置渠道／区服"}
           notFoundContent="没有匹配的库内选项"
         />
       </CfgItem>
       <CfgItem name={fieldNames.hasSecondary} label="有无二次">
-        <Select placeholder={cards ? "请选择" : undefined} />
+        <Select placeholder={cards || props.desktopCreate ? "请选择" : undefined} />
       </CfgItem>
       {!cards && secondaryProof}
       <CfgItem name={fieldNames.walletRealname} label="钱包实名">
@@ -150,7 +151,7 @@ export function RecoveryAccountSection(props: {
       {!cards && walletProof}
       {props.businessResponsibleLabel ? <ResponsibleEmployeeSelect name="business_responsible_ids" label={props.businessResponsibleLabel} employees={props.employees ?? []} /> : null}
       <CfgItem name={fieldNames.accountNote} label="账号备注" className="business-registration-section__field--full">
-        <Input placeholder="可选填" />
+        <Input placeholder={props.desktopCreate ? "填写账号备注（选填）" : "可选填"} />
       </CfgItem>
       {props.accountExtras}
     </BusinessRegistrationSection>

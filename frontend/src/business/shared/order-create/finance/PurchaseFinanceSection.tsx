@@ -21,10 +21,12 @@ export function PurchaseFinanceSection(props: {
   pools: Pool[];
   financeExtras?: ReactNode;
   alwaysActive?: boolean;
+  headerSummary?: boolean;
 }) {
   const config = useFieldConfig();
   const mobileCreate = useContext(H5CreateContext);
   const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
+  const headerSummary = props.headerSummary && !mobileCreate;
   const amount = Form.useWatch(props.amountName);
   const expenseItems = Form.useWatch("expense_items") as Array<{ amount?: unknown }> | undefined;
   const totalCost = sumMoney([amount, ...(expenseItems ?? []).map((item) => item.amount)]);
@@ -32,8 +34,13 @@ export function PurchaseFinanceSection(props: {
 
   return (
     <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} h5Icon={<WalletOutlined />}
-      description={props.description} action={mobileCreate && <div ref={setActionHost} />}>
-      <FinancePrimaryCard actionHost={mobileCreate ? actionHost : null}>
+      description={props.description} action={headerSummary ? (
+        <div className="order-create-finance-actions">
+          <div ref={setActionHost} />
+          <FinanceTotal amount={totalCost} />
+        </div>
+      ) : mobileCreate && <div ref={setActionHost} />}>
+      <FinancePrimaryCard actionHost={actionHost}>
         <CfgItem
           alwaysActive={props.alwaysActive}
           name={props.amountName}
@@ -47,7 +54,7 @@ export function PurchaseFinanceSection(props: {
         </CfgItem>
       </FinancePrimaryCard>
       {props.financeExtras}
-      <FinanceTotal amount={totalCost} />
+      {!headerSummary && <FinanceTotal amount={totalCost} />}
     </BusinessRegistrationSection>
   );
 }

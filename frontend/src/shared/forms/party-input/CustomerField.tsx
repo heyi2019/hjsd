@@ -13,7 +13,7 @@ import { usePartyPicker } from "./usePartyPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FormCardsContext } from "../../ui/modals/BusinessRegistrationForm";
 
-export function CustomerField({ selectedId, selectedLabel, permission, required = false, alwaysActive = false, onInteraction, sourceFieldKey = "__customer_source" }: { selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; required?: boolean; alwaysActive?: boolean; onInteraction?: () => void; sourceFieldKey?: string }) {
+export function CustomerField({ placeholder, selectedId, selectedLabel, permission, required = false, alwaysActive = false, onInteraction, sourceFieldKey = "__customer_source" }: { placeholder?: string; selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; required?: boolean; alwaysActive?: boolean; onInteraction?: () => void; sourceFieldKey?: string }) {
   const mobile = useH5Viewport();
   const cards = useContext(H5FormCardsContext);
   const findCustomers = useCallback((keyword: string) => cards
@@ -50,7 +50,7 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
       </Form.Item>}
     </> : <CfgItem name="customer_id" fixedLabel="客户" alwaysActive={alwaysActive} rules={required ? [{ required: true, message: "请选择客户" }] : []}>
     <Select ref={picker} showSearch allowClear filterOption={false}
-      placeholder={cards ? "请选择或搜索客户" : undefined}
+      placeholder={cards ? "请选择或搜索客户" : placeholder}
       placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
       loading={options.loading} open={open} onOpenChange={setOpen} searchValue={searchText}
       onSearch={(value) => { form.setFieldValue("customer_search", value); onInteraction?.(); search(value); }}

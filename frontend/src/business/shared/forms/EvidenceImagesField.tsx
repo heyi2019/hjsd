@@ -1,3 +1,4 @@
+import { CloudUploadOutlined } from "@ant-design/icons";
 import { Image, Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -14,7 +15,8 @@ import { evidenceAccept, isEvidenceVideo, readEvidence } from "./accountEvidence
 const EVIDENCE_HINTS = ["最多 3 个文件", "支持 MP4、MOV、WebM", "单个视频不超过 14 MB"];
 
 /** 凭证上传：受控值即 data URL 数组，最多 3 个文件。二次验证、钱包实名注销与业务凭证共用。 */
-function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
+function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus, id }: {
+  wideUpload?: boolean;
   id?: string;
   namePrefix: string;
   value?: string[];
@@ -26,6 +28,7 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
   const [video, setVideo] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [readError, setReadError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const wide = wideUpload && !cards && !fileList.length;
   const beginRead = useFileReadSignal(null);
   useEffect(() => {
     setFileList((current) => {
@@ -92,12 +95,15 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
       }}
       onChange={handleChange}
     >
-      {fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
+      {wide ? <div className="order-create-upload">
+        <CloudUploadOutlined aria-hidden />
+        <div><strong>上传图片或录屏</strong><div>{EVIDENCE_HINTS.join("，")}</div></div>
+      </div> : fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
         <div>图片或录屏</div></div> : null}
     </Upload>
-    {cards
+    {!wide && (cards
       ? <span className="h5-evidence-hints">{EVIDENCE_HINTS.map(text => <span key={text}>{text}</span>)}</span>
-      : <Typography.Text type="secondary">{EVIDENCE_HINTS.join("，")}</Typography.Text>}
+      : <Typography.Text type="secondary">{EVIDENCE_HINTS.join("，")}</Typography.Text>)}
     {cards && preview && <span hidden><Image src={preview} alt="凭证图片"
       preview={{ visible: true, onVisibleChange: (visible) => { if (!visible) setPreview(""); } }} /></span>}
     {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
@@ -109,8 +115,8 @@ function EvidenceUpload({ value, onChange, namePrefix, onReadStatus, id }: {
   );
 }
 
-export function EvidenceImagesField({ name, title, required = false, h5Submit }: {
-  name: string; title: string; required?: boolean; h5Submit?: ReactNode;
+export function EvidenceImagesField({ name, title, wideUpload, required = false, h5Submit }: {
+  name: string; title: string; wideUpload?: boolean; required?: boolean; h5Submit?: ReactNode;
 }) {
   const status = useRef("");
   const config = useFieldConfig();
@@ -127,7 +133,7 @@ export function EvidenceImagesField({ name, title, required = false, h5Submit }:
         { validator: async () => { if (status.current) throw new Error(status.current); } },
         ...(required ? [{ required: true, type: "array" as const, min: 1, message: `请上传${title}` }] : []),
       ]}>
-      <EvidenceUpload namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
+      <EvidenceUpload wideUpload={wideUpload} namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
   return proofCard ? (

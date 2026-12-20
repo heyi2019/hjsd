@@ -4,10 +4,12 @@ import { PurchaseFinanceSection } from "../finance/PurchaseFinanceSection";
 
 export function RecoveryFeeSection(props: {
   pools: Pool[];
+  headerSummary?: boolean;
   financeExtras?: ReactNode;
 }) {
   return (
     <PurchaseFinanceSection
+      headerSummary={props.headerSummary}
       amountName="recovery_price"
       amountLabel="回收金额"
       requiredMessage="回收金额必填"

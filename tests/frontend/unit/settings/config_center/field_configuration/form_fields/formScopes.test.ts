@@ -60,6 +60,8 @@ describe("表单作用域顺序", () => {
       { value: "INVEDIT", label: "编辑" },
       { value: "INVOID", label: "下架" },
     ]);
+      expect(inventory?.options).toContainEqual({ value: "INVOID", label: "下架" });
+    expect(inventory?.options.filter((item) => item.value === "INVOID")).toHaveLength(1);
   });
 
   it("取消表单归入实际业务页面", () => {
@@ -69,12 +71,6 @@ describe("表单作用域顺序", () => {
     expect(options.find((group) => group.label === "库存操作")).toBeUndefined();
   });
 
-  it("平台下架和系统下架共用下架表单作用域", () => {
-    const inventory = buildGroupedScopeOptions(scopes)
-      .find((group) => group.label === "库存中心");
-    expect(inventory?.options).toContainEqual({ value: "INVOID", label: "下架" });
-    expect(inventory?.options.filter((item) => item.value === "INVOID")).toHaveLength(1);
-  });
 
   it("退款作用域在表单配置中显示为资金收支", () => {
     const orderOperations = buildGroupedScopeOptions(scopes)

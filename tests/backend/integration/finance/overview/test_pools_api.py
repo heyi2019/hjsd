@@ -21,7 +21,7 @@ def test_disabled_pool_keeps_active_default_and_allows_note_edit(client, headers
     active = client.post(POOLS, json={"name": "默认经营账户", "is_default": True}, headers=headers).json()
     other = client.post(POOLS, json={"name": "备用账户"}, headers=headers).json()
     url = f"{POOLS}/{other['id']}"
-    expected = {key: other[key] for key in ("name", "pool_type", "note", "is_default")}
+    expected = {key: other[key] for key in ("name", "note", "is_default")}
     assert client.patch(f"{url}/status", json={"status": "DISABLED"}, headers=headers).status_code == 200
     result = client.patch(url, json={"expected": expected, "is_default": True}, headers=headers)
     assert result.status_code == 422, result.text
@@ -35,7 +35,7 @@ def test_disabled_pool_keeps_active_default_and_allows_note_edit(client, headers
 
 def test_pool_update_distinguishes_omitted_note_from_explicit_null(client, headers):
     created = client.post(POOLS, json={"name": "备注测试", "note": "原备注"}, headers=headers).json()
-    keys = ("name", "pool_type", "note", "is_default")
+    keys = ("name", "note", "is_default")
     renamed = client.patch(f"{POOLS}/{created['id']}", json={"expected": {key: created[key] for key in keys}, "name": "改名"}, headers=headers)
     assert renamed.status_code == 200, renamed.text
     assert renamed.json()["note"] == "原备注"
@@ -48,7 +48,7 @@ def test_pool_update_distinguishes_omitted_note_from_explicit_null(client, heade
 def test_stale_edit_does_not_restore_previous_default_pool(client, headers):
     first = client.post(POOLS, json={"name": "原默认", "is_default": True}, headers=headers).json()
     second = client.post(POOLS, json={"name": "新默认"}, headers=headers).json()
-    fields = ("name", "pool_type", "note", "is_default")
+    fields = ("name", "note", "is_default")
     first_expected = {key: first[key] for key in fields}
     second_expected = {key: second[key] for key in fields}
     assert client.patch(f"{POOLS}/{first['id']}", json={"name": "没有快照"}, headers=headers).status_code == 422
@@ -67,7 +67,7 @@ def test_pool_codes_are_automatic_and_never_reused(client, headers):
     second = client.post(POOLS, json={"name": "乙账户"}, headers=headers)
     assert first.status_code == second.status_code == 201
     assert [first.json()["code"], second.json()["code"]] == ["pool_01", "pool_02"]
-    assert client.patch(f"{POOLS}/{second.json()['id']}", json={"name": "乙账户改名", "expected": {key: second.json()[key] for key in ("name", "pool_type", "note", "is_default")}}, headers=headers).json()["code"] == "pool_02"
+    assert client.patch(f"{POOLS}/{second.json()['id']}", json={"name": "乙账户改名", "expected": {key: second.json()[key] for key in ("name", "note", "is_default")}}, headers=headers).json()["code"] == "pool_02"
     assert client.delete(f"{POOLS}/{first.json()['id']}", headers=headers).status_code == 204
     third = client.post(POOLS, json={"name": "丙账户"}, headers=headers)
     assert third.status_code == 201
@@ -105,7 +105,7 @@ def test_viewer_can_read_but_not_write(client, viewer_headers):
 
 
 def test_create_and_list_pool(client, headers):
-    payload = {"name": "代客保管池", "pool_type": "OTHER"}
+    payload = {"name": "代客保管池"}
     created = client.post(POOLS, json=payload, headers=headers)
     assert created.status_code == 201, created.text
     body = created.json()
@@ -167,14 +167,6 @@ def test_existing_database_constraint_repair_checks_data_and_is_idempotent(seede
     assert ensure_funds_constraints(connection) == {"default_pool_index": "present", "studio_deposit_check": "present"}
 
 
-def test_custom_pool_type_is_supported_as_registry_value(client, headers):
-    response = client.post(
-        POOLS,
-        json={"name": "押金池", "pool_type": "DEPOSIT"},
-        headers=headers,
-    )
-    assert response.status_code == 201, response.text
-    assert response.json()["pool_type"] == "DEPOSIT"
 
 
 def test_pool_code_cannot_be_supplied_by_client(client, headers):
@@ -185,7 +177,7 @@ def test_pool_code_cannot_be_supplied_by_client(client, headers):
 def test_update_and_disable_pool(client, seeded_db, headers):
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
     patched = client.patch(
-        f"{POOLS}/{pool.id}", json={"name": "投资款荷包（本金）", "expected": {key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}}, headers=headers
+        f"{POOLS}/{pool.id}", json={"name": "投资款荷包（本金）", "expected": {key: getattr(pool, key) for key in ("name", "note", "is_default")}}, headers=headers
     )
     assert patched.status_code == 200
     assert patched.json()["code"] == "pool_01", "code 不随改名变化（V18）"
@@ -242,3 +234,53 @@ def test_expired_token_returns_token_expired(client):
 def test_unknown_dev_user_is_rejected(client, verb, path):
     response = getattr(client, verb)(path, headers={"X-Dev-User": "ghost"})
     assert response.status_code == 401
+
+
+def test_retired_pool_type_is_not_exposed_or_writable(client, db, headers):
+    legacy = Pool(code="legacy_type", name="历史账户", pool_type="INVEST", status="ACTIVE", created_by="pytest", updated_by="pytest")
+    db.add(legacy)
+    db.commit()
+    visible = client.get(POOLS, headers=headers)
+    assert visible.status_code == 200
+    assert all("pool_type" not in row for row in visible.json())
+    created = client.post(POOLS, json={"name": "无类型新账户"}, headers=headers)
+    assert created.status_code == 201, created.text
+    assert "pool_type" not in created.json()
+    assert client.post(POOLS, json={"name": "旧类型请求", "pool_type": "PROFIT"}, headers=headers).status_code == 422
+    expected = {key: created.json()[key] for key in ("name", "note", "is_default")}
+    assert client.patch(f"{POOLS}/{created.json()['id']}", json={"expected": expected, "pool_type": "INVEST"}, headers=headers).status_code == 422
+    changed = client.patch(f"{POOLS}/{legacy.id}", json={"expected": {"name": legacy.name, "note": None, "is_default": False}, "name": "历史账户改名"}, headers=headers)
+    assert changed.status_code == 200, changed.text
+    db.refresh(legacy)
+    assert legacy.pool_type == "INVEST"
+
+
+def test_retired_pool_type_configuration_cannot_be_reopened(client, db, headers):
+    from app.domain.options import OptionSet
+    from app.domain.foundation import DocumentSequence
+    from app.shared.options.option_codes import option_sequence_key
+    from app.domain.trade_models.form_config import OrderFormField
+    option = db.scalar(select(OptionSet).where(OptionSet.code == "POOL_TYPE"))
+    if option is None:
+        db.add(OptionSet(code="POOL_TYPE", label="旧资金账户类型", group="FUND", editable=True, options=[]))
+    field = db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSPOOL", OrderFormField.field_key == "pool_type"))
+    if field is None:
+        field = OrderFormField(order_type_code="SYSPOOL", field_key="pool_type", label="旧用途类型", field_type="SELECT", required=True, is_active=True, locked=True, is_custom=False, sort_order=20, section="EXTRA", created_by="pytest", updated_by="pytest")
+        db.add(field)
+    sequence_keys = [option_sequence_key("option-set:POOL_TYPE"), option_sequence_key("form:SYSPOOL:pool_type")]
+    for key in sequence_keys:
+        if db.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == key)) is None:
+            db.add(DocumentSequence(sequence_key=key, prefix="D", padding=2, current_value=3))
+    db.commit()
+    assert client.get("/api/option-sets/POOL_TYPE", headers=headers).status_code == 404
+    assert all(row["code"] != "POOL_TYPE" for row in client.get("/api/option-sets", headers=headers).json()["items"])
+    reopened = client.post("/api/option-sets", json={"code": "POOL_TYPE", "label": "用途类型", "group": "FUND", "editable": True, "options": []}, headers=headers)
+    assert reopened.status_code == 422 and "已下线" in reopened.text
+    assert client.post("/api/option-sets/POOL_TYPE/items", json={"label": "重新启用"}, headers=headers).status_code == 422
+    sequences = client.get("/api/sequences", headers=headers)
+    assert sequences.status_code == 200, sequences.text
+    assert not set(sequence_keys) & {row["sequence_key"] for row in sequences.json()}
+    fields = client.get("/api/order-form-fields", params={"order_type_code": "SYSPOOL"}, headers=headers)
+    assert fields.status_code == 200
+    assert all(row["field_key"] != "pool_type" for row in fields.json())
+    assert client.patch(f"/api/order-form-fields/{field.id}/active", params={"active": "true"}, headers=headers).status_code == 422

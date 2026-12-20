@@ -7,15 +7,14 @@ from app.shared.audit import record_audit
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser
-from app.domain.enums import AuditAction, PoolStatus, PoolType
+from app.domain.enums import AuditAction, PoolStatus
 from app.domain.foundation import Pool
-from app.shared.options.option_status import reject_disabled_options
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.order import OrderEvent
 from app.shared.options.option_codes import allocate_option_code
 from app.shared.scope import visible_pool_ids
-from ._common import _NOT_PROVIDED, _required_name, _required_pool_type, _snapshot, apply_master_order
+from ._common import _NOT_PROVIDED, _required_name, _snapshot, apply_master_order
 # --------------------------------------------------------------------- 资金账户
 def list_pools(session: Session, *, include_disabled: bool = True, user: CurrentUser | None = None) -> list[Pool]:
     stmt = select(Pool).order_by(Pool.sort_order, Pool.id)
@@ -56,31 +55,23 @@ def _switch_default_pool(session: Session, pool: Pool) -> None:
     pool.is_default = True
 
 
-def _validate_pool_type_enabled(session: Session, value: str) -> None:
-    reject_disabled_options(
-        session, "POOL_TYPE", (value,), field="pool_type", message="资金账户类型已停用，请重新选择",
-    )
-
 
 def create_pool(
     session: Session,
     *,
     name: str,
     actor: str,
-    pool_type: str = PoolType.OTHER.value,
     is_default: bool = False,
     note: str | None = None,
 ) -> Pool:
     """新增资金账户：新增池无需改代码（PRD §1.2）。"""
     session.execute(select(func.pg_advisory_xact_lock(1212831572, 2)))
     normalized_name = _required_name(name, field="name")
-    _validate_pool_type_enabled(session, pool_type)
     normalized = allocate_option_code(session, "fund-pool", "pool", list(session.scalars(select(Pool.code))))
     pool = Pool(
         code=normalized,
         sort_order=(session.scalar(select(func.max(Pool.sort_order))) or 0) + 1,
         name=normalized_name,
-        pool_type=_required_pool_type(pool_type),
         status=PoolStatus.ACTIVE.value,
         is_default=False,
         note=note,
@@ -97,7 +88,7 @@ def create_pool(
         entity_type="Pool",
         entity_id=pool.id,
         actor=actor,
-        after=_snapshot(pool, ("code", "name", "pool_type", "status", "is_default")),
+        after=_snapshot(pool, ("code", "name", "status", "is_default")),
     )
     return pool
 
@@ -115,10 +106,9 @@ def update_pool(
     expected: dict,
     name: str | None = None,
     note: str | None | object = _NOT_PROVIDED,
-    pool_type: str | None = None,
     is_default: bool | None = None,
 ) -> Pool:
-    """V18：`code` 永久不可修改，只有显示名/备注/用途可更新。"""
+    """V18：`code` 永久不可修改，只有名称、备注和默认标记可更新。"""
     _validate_pool_id(pool_id)
     session.execute(select(func.pg_advisory_xact_lock(1212831572, 1)))
     if is_default:
@@ -128,23 +118,16 @@ def update_pool(
     pool = session.get(Pool, pool_id, populate_existing=True)
     if pool is None:
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
-    if expected != _snapshot(pool, ("name", "pool_type", "note", "is_default")):
+    if expected != _snapshot(pool, ("name", "note", "is_default")):
         raise Conflict("资金账户已被其他人修改，请重新加载后再编辑", code=ErrorCode.VERSION_CONFLICT)
     if is_default and not pool.is_default and pool.status != PoolStatus.ACTIVE.value:
         raise Validation("停用的资金账户不能设为默认，请先启用", details={"field": "is_default"})
     next_name = _required_name(name, field="name") if name is not None else pool.name
-    next_pool_type = (
-        _required_pool_type(pool_type) if pool_type is not None else pool.pool_type
-    )
-    if pool_type is not None and next_pool_type != pool.pool_type:
-        _validate_pool_type_enabled(session, next_pool_type)
-    before = _snapshot(pool, ("name", "note", "pool_type", "is_default"))
+    before = _snapshot(pool, ("name", "note", "is_default"))
     if name is not None:
         pool.name = next_name
     if note is not _NOT_PROVIDED:
         pool.note = cast(str | None, note)
-    if pool_type is not None:
-        pool.pool_type = next_pool_type
     if is_default is not None:
         if is_default:
             _switch_default_pool(session, pool)
@@ -159,7 +142,7 @@ def update_pool(
         entity_id=pool.id,
         actor=actor,
         before=before,
-        after=_snapshot(pool, ("name", "note", "pool_type", "is_default")),
+        after=_snapshot(pool, ("name", "note", "is_default")),
     )
     return pool
 

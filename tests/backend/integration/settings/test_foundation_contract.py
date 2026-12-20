@@ -80,11 +80,6 @@ def test_seed_replay_copies_current_rows_without_writing_empty_tables(db, seed_t
 
 
 class TestPoolGuards:
-    def test_pool_type_cannot_be_blank(self, seeded_db):
-        with pytest.raises(Validation, match="pool_type"):
-            create_pool(
-                seeded_db, name="空用途池", pool_type="   ", actor="pytest"
-            )
 
     def test_pool_name_is_required(self, seeded_db):
         with pytest.raises(Validation):
@@ -109,29 +104,31 @@ class TestPoolGuards:
     def test_update_pool_applies_all_optional_fields(self, seeded_db):
         pool = _pool(seeded_db, "TMPUPD")
         updated = update_pool(
-            seeded_db, pool.id, expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", note="改备注",
-            pool_type="PROFIT",
+            seeded_db, pool.id, expected={key: getattr(pool, key) for key in ("name", "note", "is_default")}, actor="pytest", note="改备注",
+            is_default=True,
         )
         assert updated.note == "改备注"
-        assert updated.pool_type == "PROFIT"
+        assert updated.is_default is True
 
     def test_update_pool_validates_all_fields_before_mutating(self, seeded_db):
         pool = _pool(seeded_db, "TMPATOMIC")
 
-        with pytest.raises(Validation, match="pool_type 不能为空"):
+        original_note = pool.note
+        with pytest.raises(Validation, match="名称不能为空"):
             update_pool(
                 seeded_db,
                 pool.id,
-                expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")},
+                expected={key: getattr(pool, key) for key in ("name", "note", "is_default")},
                 actor="operator",
-                name="不应保存的新名称",
-                pool_type="",
+                name="   ",
+                note="不应保存的新备注",
             )
 
         seeded_db.commit()
         seeded_db.refresh(pool)
         assert pool.name == "池-TMPATOMIC"
         assert pool.updated_by == "pytest"
+        assert pool.note == original_note
 
     def test_invalid_pool_status_rejected(self, seeded_db):
         pool = _pool(seeded_db, "TMPSTA")

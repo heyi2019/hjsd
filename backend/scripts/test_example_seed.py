@@ -10,11 +10,11 @@ from app.settings.field_definitions.pools import create_pool
 
 
 def seed_example_data(session: Session, *, actor: str, stats: dict[str, int]) -> None:
-    for code, name, pool_type in (("pool_01", "投资款荷包", "INVEST"), ("pool_02", "利润荷包", "PROFIT")):
+    for code, name in (("pool_01", "投资款荷包"), ("pool_02", "利润荷包")):
         if session.scalar(select(Pool).where(Pool.code == code)) is not None:
             stats["pools_skipped"] += 1
             continue
-        create_pool(session, name=name, actor=actor, pool_type=pool_type, note="测试示例")
+        create_pool(session, name=name, actor=actor, note="测试示例")
         stats["pools_created"] += 1
     if session.scalar(select(Pool.id).where(Pool.is_default.is_(True))) is None:
         invest = session.scalar(select(Pool).where(Pool.code == "pool_01"))

@@ -6,7 +6,6 @@ export interface Pool {
   id: number;
   code: string;
   name: string;
-  pool_type: string;
   status: string;
   /** 仅用于表单预选，可在提交前更改 */
   is_default?: boolean;
@@ -28,7 +27,6 @@ export interface PoolBalance {
 
 export interface FinanceOverviewItem extends PoolBalance {
   pool_name: string;
-  pool_type: string;
   status: string;
   is_default: boolean;
   note: string | null;

@@ -84,7 +84,7 @@ const AUDIT_OBJECT_NAMES = new Map([
   ["option_set:CUSTOM_FIELD_DICTIONARIES", "自定义字段词典"],
   ["option_set:INTERMEDIARY_TYPE", "中介类型"],
   ["option_set:LEAD_TYPE", "需求类型"],
-  ["option_set:POOL_TYPE", "资金账户类型"],
+  ["option_set:POOL_TYPE", "历史资金账户用途类型"],
   ["option_set:STUDIO_EXPENSE_ITEM", "工作室支出科目"],
   ["option_set:STUDIO_INCOME_ITEM", "工作室收入科目"],
   ["option_set:SUPPLIER_SOURCE", "供应商来源"],

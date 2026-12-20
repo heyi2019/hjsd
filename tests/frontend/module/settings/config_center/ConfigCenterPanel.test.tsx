@@ -33,6 +33,7 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
   changePassword: vi.fn(),
   checkBackendHealth: vi.fn(),
 }));
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { renderLight } from "@fixtures/shared/render";
 import { ConfigCenterPanel } from "@/settings/config_center/ConfigCenterPanel";
 
@@ -44,7 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(orderTypesApi.list).mockResolvedValue(orderTypes);
   vi.mocked(poolsApi.list).mockResolvedValue([
-    { id: 1, code: "HJ_CUSTODY", name: "托管池", pool_type: "OTHER", status: "ACTIVE" },
+    { id: 1, code: "HJ_CUSTODY", name: "托管池", status: "ACTIVE" },
   ] as never);
   vi.mocked(gameTypesApi.list).mockResolvedValue([] as never);
   vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList() as never);
@@ -380,22 +381,17 @@ describe("ConfigCenterPanel", () => {
     expect(screen.queryByRole("button", { name: "新增经手平台" })).toBeNull();
   });
 
-  it("资金账户页签提供账户类型配置", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code: "POOL_TYPE", editable: true,
-      options: [{ value: "OTHER", label: "其他" }] }));
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+  it("资金账户不再提供已下线的用途类型入口", async () => {
+    seedOrderFormFields();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByTestId("center-nav-pools"));
-    await ui.click(screen.getByRole("tab", { name: "账户类型" }));
-    const panel = screen.getByRole("tabpanel", { name: "账户类型" });
-    expect(await within(panel).findByText("其他")).toBeVisible();
-    expect(within(panel).getByRole("columnheader", { name: "名称" })).toBeVisible();
-    expect(within(panel).getByRole("columnheader", { name: "状态" })).toBeVisible();
-    expect(within(panel).getByText("启用", { selector: ".ant-tag" })).toBeVisible();
-    expect(within(panel).getByRole("button", { name: "新增" })).toBeEnabled();
-    expect(within(panel).getByRole("button", { name: "停用" })).toBeEnabled();
+    expect(await screen.findByRole("heading", { name: "已配置资金账户" })).toBeVisible();
+    expect(screen.queryByRole("tab", { name: "账户类型" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "类型" })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "新增资金账户" }));
+    expect(await screen.findByRole("textbox", { name: "名称" })).toBeEnabled();
+    expect(screen.queryByRole("combobox", { name: /类型/ })).toBeNull();
   });
 
   it("点击编号序列后显示只读编号页面", async () => {

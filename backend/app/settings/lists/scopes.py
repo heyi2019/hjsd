@@ -472,7 +472,6 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         columns=(
             ListColumn("name", "名称"),
             ListColumn("sort_order", "排序"),
-            ListColumn("pool_type", "类型"),
             ListColumn("is_default", "默认"),
             ListColumn("status", "状态"),
             ListColumn("actions", "操作", default_fixed="right"),

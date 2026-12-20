@@ -128,7 +128,7 @@ beforeEach(() => {
   }));
   vi.mocked(orderTypesApi.list).mockResolvedValue(types);
   vi.mocked(poolsApi.list).mockResolvedValue([
-    { id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" },
+    { id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" },
   ]);
   vi.mocked(ordersApi.get).mockResolvedValue(order1);
   vi.mocked(notificationsApi.markReadBatch).mockResolvedValue({ read_ids: [12], read_at: "2026-11-23T10:00:00", next_read_id: null });

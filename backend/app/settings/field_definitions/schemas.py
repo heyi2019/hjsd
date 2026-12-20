@@ -9,15 +9,13 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.schemas import RequestModel
-from app.domain.enums import PoolStatus, PoolType
+from app.domain.enums import PoolStatus
 
 
 class PoolCreate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=128)
-    # pool_type 是可扩展注册值，不锁死在首批枚举。
-    pool_type: str = Field(default=PoolType.OTHER.value, min_length=1, max_length=32)
     # 仅用于表单预选，可在提交前更改
     is_default: bool = False
     note: str | None = None
@@ -25,7 +23,6 @@ class PoolCreate(RequestModel):
 
 class PoolExpected(RequestModel):
     name: str
-    pool_type: str
     note: str | None
     is_default: bool
 
@@ -36,8 +33,6 @@ class PoolUpdate(RequestModel):
     expected: PoolExpected
     name: str | None = Field(default=None, min_length=1, max_length=128)
     note: str | None = None
-    # pool_type 是可扩展注册值，不锁死在首批枚举。
-    pool_type: str | None = Field(default=None, min_length=1, max_length=32)
     is_default: bool | None = None
 
 
@@ -56,7 +51,6 @@ class PoolOut(BaseModel):
     id: int
     code: str
     name: str
-    pool_type: str
     status: str
     is_default: bool
     note: str | None = None

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.domain.form_scopes import FORM_SCOPES
 from app.domain.foundation import DocumentSequence, OrderTypeDef
 from app.domain.options import OptionSet
+from app.shared.options.fixed_option_codes import RETIRED_OPTION_CODES
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.field_definitions.option_sequences import RETIRED_SEQUENCE_KEYS, sync_editable_option_sequences
@@ -44,7 +45,7 @@ def option_sequence_descriptions(session: Session) -> dict[str, tuple[str, str]]
         option_sequence_key("fund-pool"): ("资金账户", "pool_"),
         option_sequence_key("team"): ("团队", "team_"),
     }
-    for code, label in session.execute(select(OptionSet.code, OptionSet.label)):
+    for code, label in session.execute(select(OptionSet.code, OptionSet.label).where(OptionSet.code.not_in(RETIRED_OPTION_CODES))):
         try:
             prefix = normalize_option_prefix(code)
         except ValueError:

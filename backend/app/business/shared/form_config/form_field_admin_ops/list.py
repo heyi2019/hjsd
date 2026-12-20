@@ -12,6 +12,8 @@ def list_order_form_fields(
     code = order_type_code.strip().upper()
     reject_retired_form_config_access(code)
     stmt = select(OrderFormField).where(OrderFormField.order_type_code == code)
+    if code == "SYSPOOL":
+        stmt = stmt.where(OrderFormField.field_key != "pool_type")
     if not include_inactive:
         stmt = stmt.where(or_(OrderFormField.is_active.is_(True), OrderFormField.field_key.in_(REQUIRED_CORE_FIELDS.get(code, ()))))
     return list(session.scalars(stmt.order_by(OrderFormField.sort_order, OrderFormField.id)))

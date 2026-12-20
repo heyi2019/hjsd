@@ -189,7 +189,7 @@ def test_counterparty_type_upgrade_preserves_existing_options(migration_db):
     assert not any("counterparty_type_valid" in (item["name"] or "") for item in inspect(engine).get_check_constraints("counterparties"))
 
 
-@pytest.mark.parametrize("code", ["POOL_TYPE", "LEAD_TYPE", "CUSTOMER_SOURCE", "SUPPLIER_SOURCE",
+@pytest.mark.parametrize("code", ["LEAD_TYPE", "CUSTOMER_SOURCE", "SUPPLIER_SOURCE",
                                   "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM"])
 def test_editable_dictionary_sequence_exists_before_first_custom_item(migration_db, code):
     from app.shared.options.option_codes import option_sequence_key

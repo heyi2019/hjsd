@@ -413,14 +413,10 @@ it("业务字典按账号流转、资金动作和账务动作三层结构渲染"
   expect(document.querySelectorAll(".business-dictionary__group").length).toBeGreaterThanOrEqual(3);
   // 动作行数量健康，防止整段误删
   expect(document.querySelectorAll(".business-dictionary__action-line").length).toBeGreaterThan(10);
-});
-
-it("业务字典说明实际退款，不再提供冲销操作说明", async () => {
-  renderLight(<SettingsPage />, { user: "admin" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
   expect(screen.queryByText("业务事实冲销")).not.toBeInTheDocument();
   expect(screen.getByText(/实际退回的资金按退款登记/)).toBeInTheDocument();
-});
+  });
+
 
 it("业务字典编辑说明后保存并更新页面", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });

@@ -196,31 +196,34 @@ def test_router_locked_delete_rejected_400(seeded_client, seeded_db, headers):
     assert seeded_db.get(OrderFormField, locked.id) is not None
 
 
-@pytest.mark.parametrize(("scope", "key"), [
+@pytest.mark.parametrize(("scope", "field_key"), [
+    # Keep every original scope/field pair as an isolated test invocation.
     ("LEAD", "customer_id"), ("LEAD", "request_type"), ("LEAD", "target"),
-])
-def test_lead_fields_allow_optional_and_disabled_configuration(seeded_client, seeded_db, headers, scope, key):
+    ("HS", "customer_id"), ("DG", "customer_id"),
+    ("SYSREMIND", "inventoryAgingDays"),
+    ("HS", "game_account"), ("TH", "game_account"), ("DG", "game_account"),
+    ("HS", "game_password"), ("TH", "game_password"), ("DG", "game_password"),
+    ("HS", "business_responsible_ids"), ("TH", "business_responsible_ids"), ("DG", "business_responsible_ids"),
+    ("TH", "supplier_nickname"), ("HS", "bound_phone_owner"),
+    ("HS", "game_type"), ("TH", "game_type"), ("DG", "game_type"),
+    ("HS", "channel_region"), ("TH", "channel_region"), ("DG", "channel_region"),
+], ids=lambda value: value)
+def test_configurable_fields_allow_optional_and_disabled(seeded_client, seeded_db, headers, scope, field_key):
+    """各表单字段仍分别执行，允许设为选填和停用，返回状态与保存结果一致。"""
     from app.settings.field_definitions.catalog_seed import seed_catalog
     seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == key))
+    row = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == scope, OrderFormField.field_key == field_key,
+    ))
+    assert row is not None
     seeded_db.commit()
     url = f"/api/order-form-fields/{row.id}"
     updated = seeded_client.patch(url, json={"required": False}, headers=headers)
     assert updated.status_code == 200, updated.text
+    assert updated.json()["required"] is False
     disabled = seeded_client.patch(f"{url}/active", params={"active": "false"}, headers=headers)
     assert disabled.status_code == 200, disabled.text
-
-@pytest.mark.parametrize("scope", ["HS", "DG"])
-def test_order_customer_required_and_active_are_configurable(seeded_client, seeded_db, headers, scope):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "customer_id"))
-    seeded_db.commit()
-    assert row is not None
-    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["is_active"] is False
 
 
 @pytest.mark.parametrize(("scope", "key"), [("HS", "customer_source"), ("DG", "dg_customer_source"), ("TH", "supplier_source")])
@@ -236,89 +239,6 @@ def test_order_party_source_can_be_disabled(seeded_client, seeded_db, headers, s
     response = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["is_active"] is False
-
-
-def test_inventory_reminder_field_can_be_optional_and_disabled(seeded_client, seeded_db, headers):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSREMIND", OrderFormField.field_key == "inventoryAgingDays"))
-    seeded_db.commit()
-    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
-
-
-@pytest.mark.parametrize("scope", ["HS", "TH", "DG"])
-def test_order_game_account_required_state_is_configurable(seeded_client, seeded_db, headers, scope):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "game_account"))
-    seeded_db.commit()
-    response = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert response.status_code == 200, response.text
-    assert response.json()["required"] is False
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
-
-
-@pytest.mark.parametrize("scope", ["HS", "TH", "DG"])
-def test_order_password_required_and_active_are_configurable(seeded_client, seeded_db, headers, scope):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "game_password"))
-    seeded_db.commit()
-    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
-
-
-@pytest.mark.parametrize("scope", ["HS", "TH", "DG"])
-def test_order_responsible_required_and_active_are_configurable(seeded_client, seeded_db, headers, scope):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "business_responsible_ids"))
-    seeded_db.commit()
-    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
-
-
-def test_th_supplier_required_and_active_are_configurable(seeded_client, seeded_db, headers):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "TH", OrderFormField.field_key == "supplier_nickname"))
-    seeded_db.commit()
-    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
-
-
-def test_order_phone_owner_required_and_active_are_configurable(seeded_client, seeded_db, headers):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "HS", OrderFormField.field_key == "bound_phone_owner"))
-    seeded_db.commit()
-    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
-
-
-@pytest.mark.parametrize("scope", ["HS", "TH", "DG"])
-@pytest.mark.parametrize("field_key", ["game_type", "channel_region"])
-def test_order_game_reference_required_and_active_are_configurable(seeded_client, seeded_db, headers, scope, field_key):
-    from app.settings.field_definitions.catalog_seed import seed_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == field_key))
-    seeded_db.commit()
-    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
-    assert updated.status_code == 200, updated.text
-    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
-    assert disabled.status_code == 200, disabled.text
 
 
 @pytest.mark.parametrize("scope", ["INSTPAY", "INSTSETTLE"])

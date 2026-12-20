@@ -74,7 +74,7 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
     ).subquery()
     return (
         select(
-            flows.c.pool_id.label("id"), flows.c.code, flows.c.name, flows.c.pool_type,
+            flows.c.pool_id.label("id"), flows.c.code, flows.c.name,
             anchor.c.open_count, anchor.c.open_difference,
             flows.c.adjustment, flows.c.period_adjustment, flows.c.period_income, flows.c.period_expense,
             flows.c.transfer_period_income, flows.c.transfer_period_expense,
@@ -119,7 +119,6 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
             continue
         items.append({
             **pool_balance_from_row(row),
-            "pool_type": row.pool_type,
             "status": row.status,
             "is_default": row.is_default,
             "note": row.note,

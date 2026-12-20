@@ -182,11 +182,11 @@ describe("基础资料变更后的选项", () => {
 
   it("打开建单时更新其他设备修改的资金账户和游戏类型", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, name: "旧账户", code: "OLD", pool_type: "OPERATING", status: "ACTIVE" }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, name: "旧账户", code: "OLD", status: "ACTIVE" }]);
     vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 1, value: "game_01", name: "旧游戏", sort_order: 1, is_active: true, is_default: false }]);
     renderLight(<EmployeeSelectors />, { user: "admin" });
     await waitFor(() => expect(screen.getByTestId("建单账户")).toHaveTextContent("旧账户"));
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", pool_type: "OPERATING", status: "ACTIVE" }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", status: "ACTIVE" }]);
     vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 4, value: "game_04", name: "新增游戏", sort_order: 1, is_active: true, is_default: false }]);
 
     await user.click(screen.getByRole("button", { name: "打开建单" }));
@@ -198,12 +198,12 @@ describe("基础资料变更后的选项", () => {
 
   it("新增资金账户和游戏类型后已打开的建单资料同步更新", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, name: "旧账户", code: "OLD", pool_type: "OPERATING", status: "ACTIVE" }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, name: "旧账户", code: "OLD", status: "ACTIVE" }]);
     renderLight(<EmployeeSelectors />, { user: "admin" });
     await screen.findByText("管理员", { selector: "output" });
     await user.click(screen.getByRole("button", { name: "编辑订单" }));
     await waitFor(() => expect(screen.getByTestId("详情账户")).toHaveTextContent("旧账户"));
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", pool_type: "OPERATING", status: "ACTIVE" }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", status: "ACTIVE" }]);
     vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 4, value: "game_04", name: "新增游戏", sort_order: 1, is_active: true, is_default: false }]);
 
     await act(async () => { await poolsApi.create({ name: "新增账户" }); });
@@ -246,7 +246,7 @@ describe("基础资料变更后的选项", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("暂无用户");
     teams = [{ id: 2, code: "T2", name: "新团队", is_active: true }];
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", pool_type: "OPERATING", status: "ACTIVE" }]);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", status: "ACTIVE" }]);
 
     // 新建用户表单默认隐藏，先打开编辑器再操作团队/账户选择器。
     await user.click(await screen.findByRole("button", { name: "新增" }));
@@ -499,7 +499,7 @@ describe("基础资料变更后的选项", () => {
   it("基础资料变更后旧请求失败，不应覆盖更新成功的状态", async () => {
     let rejectOld!: (error: Error) => void;
     vi.mocked(poolsApi.list).mockReturnValueOnce(new Promise((_resolve, reject) => { rejectOld = reject; }))
-      .mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", pool_type: "OPERATING", status: "ACTIVE" }]);
+      .mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", status: "ACTIVE" }]);
     renderLight(<EmployeeSelectors />, { user: "admin" });
     await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(1));
 

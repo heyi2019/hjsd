@@ -67,6 +67,7 @@ class Pool(Base, AuditMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(64), nullable=False)  # 不可更新
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    # 历史库兼容列：用途类型已下线，不再作为对外字段或参与业务。
     pool_type: Mapped[str] = mapped_column(
         String(32), nullable=False, default=PoolType.OTHER.value
     )

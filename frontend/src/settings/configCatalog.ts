@@ -126,7 +126,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "管理资金账户和表单预选账户，入账前可改选",
     group: "MASTER",
     entityTypes: POOL_AUDIT_ENTITY_TYPES,
-    optionSetCodes: ["POOL_TYPE"],
+    optionSetCodes: ["POOL_TYPE"], // 仅关联历史审计，不提供账户类型配置入口
   },
   {
     key: "game-types",

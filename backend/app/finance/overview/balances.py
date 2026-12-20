@@ -57,7 +57,7 @@ def _covered_amount(accounts, prefix: str):
 def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False):
     """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
     # 先按账户合并两个时点的实盘，避免每笔流水分别联接两份校准记录。
-    details = (Pool.code, Pool.name, Pool.pool_type, Pool.status, Pool.is_default, Pool.note) if include_details else ()
+    details = (Pool.code, Pool.name, Pool.status, Pool.is_default, Pool.note) if include_details else ()
     accounts = select(Pool.id.label("pool_id"), *details).where(_pool_filter(Pool.id, pool_ids))
     cutoffs = [("closing_", as_of)]
     if period_start is not None:

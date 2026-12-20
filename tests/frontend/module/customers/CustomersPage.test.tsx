@@ -528,11 +528,6 @@ describe("CustomersPage：客户档案", () => {
     expect(screen.getByText("TH-2026-0010")).toBeInTheDocument();
   });
 
-  it("客户搜索按钮不嵌套 button，保持合法且可访问的 DOM 结构", async () => {
-    renderLight(<CustomersPage />);
-    await screen.findByText("CUS-0001");
-    expect(document.querySelector(".customer-list-filters button button")).toBeNull();
-  });
 
   it("客户状态筛选覆盖已合并状态", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -611,6 +606,7 @@ describe("CustomersPage：客户档案", () => {
     await screen.findByText("CUS-0001");
     expect(screen.getByRole("tab", { name: "客户档案" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /合作方/ })).toBeInTheDocument();
+      expect(document.querySelector(".customer-list-filters button button")).toBeNull();
   });
 
   it.each(["新建", "编辑"])("客户%s时配置加载失败禁止提交并可重试", async (action) => {

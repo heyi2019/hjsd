@@ -38,8 +38,8 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 const pools = [
-  { id: 1, code: "POOL-A", name: "经营主池", pool_type: "OPERATING", status: "ACTIVE" },
-  { id: 2, code: "POOL-B", name: "押金池", pool_type: "DEPOSIT", status: "ACTIVE" },
+  { id: 1, code: "POOL-A", name: "经营主池", status: "ACTIVE" },
+  { id: 2, code: "POOL-B", name: "押金池", status: "ACTIVE" },
 ];
 
 function StudioExpensePanelWithPeriod() {

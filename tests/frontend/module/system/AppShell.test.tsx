@@ -101,7 +101,6 @@ const { deepStub, OBJECT_SHAPED } = vi.hoisted(() => {
 });
 
 
-
 vi.mock("@/settings/auth/UserCenterPage", () => ({
   UserCenterPage: () => <div>用户中心内容</div>,
 }));
@@ -557,13 +556,7 @@ describe("AppShell：角色展示与退出", () => {
     const topbar = document.querySelector(".topbar") as HTMLElement;
     // 身份展示的内容属文案，不做断言；核心承诺是「只读、不可运行时切换」。
     expect(topbar.querySelector(".ant-select-selector")).toBeNull();
+      expect(within(topbar).getByRole("button", { name: "退出登录" })).toBeTruthy();
   });
 
-  it("DEV 态顶栏也常驻退出登录按钮", async () => {
-    await renderShell({ user: "admin" });
-    const topbar = document.querySelector(".topbar") as HTMLElement;
-    // 用可访问名精确断言：rc-motion 测试桩若忽略 visible，antd Button 会渲染 loading 图标
-    // 把 name 污染成「loading 退出登录」，此断言即失败（回归护栏）。
-    expect(within(topbar).getByRole("button", { name: "退出登录" })).toBeTruthy();
-  });
 });

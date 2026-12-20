@@ -47,7 +47,6 @@ export function usePoolResources(active = true, overviewAllowed = true, needsOpt
         || !result.items.every((item) => item && Number.isSafeInteger(item.pool_id) && item.pool_id > 0
           && typeof item.pool_code === "string" && item.pool_code.trim() !== ""
           && typeof item.pool_name === "string" && item.pool_name.trim() !== ""
-          && typeof item.pool_type === "string" && item.pool_type.trim() !== ""
           && (item.status === "ACTIVE" || item.status === "DISABLED") && typeof item.is_default === "boolean"
           && (item.note === null || typeof item.note === "string")
           && [item.income, item.expense, item.transfer_in, item.transfer_out, item.cash_balance, item.available, item.deposit_held].every(isDecimalString))) {
@@ -55,7 +54,7 @@ export function usePoolResources(active = true, overviewAllowed = true, needsOpt
       }
       if (!isCurrent()) return;
       setPools(result.items.map((item) => ({ id: item.pool_id, code: item.pool_code, name: item.pool_name,
-        pool_type: item.pool_type, status: item.status, is_default: item.is_default, note: item.note })));
+        status: item.status, is_default: item.is_default, note: item.note })));
       setBalances(Object.fromEntries(result.items.map((item) => [item.pool_id, item])));
       setOverview(result);
       setFundsReady(true);

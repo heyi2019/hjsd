@@ -878,7 +878,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByLabelText("付款账户")).toBeInTheDocument();
     expect(within(modal).queryByLabelText("售出流水")).toBeNull();
     // 售出取消复用统一冲销弹窗，来源 SELL 流水已由页面内部选定。
-    expect(within(modal).getByText(/可退客户金额 ¥500.00/)).toBeInTheDocument();
+    expect(within(modal).getByText("可退客户金额")).toHaveTextContent("可退客户金额 ¥500.00");
     // 部分退款：300 < 售出流水剩余 500。
     await ui.clear(within(modal).getByLabelText("退款金额"));
     await ui.type(within(modal).getByLabelText("退款金额"), "300");

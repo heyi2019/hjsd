@@ -69,6 +69,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   description: ReactNode;
   summary?: ReactNode;
   inventoryRefundDesign?: boolean;
+  saleRefundLabel?: string;
   okText: string;
   amountLabel?: string;
   accountLabel?: string;
@@ -98,7 +99,10 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const { labels } = useOrderFormSectionLabels(props.open ? props.scope : undefined);
   const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
   const mobile = useH5Viewport();
-  const desktopRefund = Boolean(props.inventoryRefundDesign && !mobile);
+  const desktopRefund = !mobile && (props.inventoryRefundDesign || Boolean(props.saleRefundLabel));
+  const refundHint = props.saleRefundLabel
+    ? showPool ? "确认后，账号将回到库存，退款将从所选账户支出。" : "确认后，账号将回到库存。"
+    : "确认后账号将退出库存，同时关闭仍在上架的平台记录。";
   const customFieldCount = countCustomFields(fieldConfig.config);
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
   return (
@@ -106,7 +110,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
       desktopPresentation={{
         icon: desktopRefund ? <RollbackOutlined aria-hidden /> : <StopOutlined aria-hidden />,
-        hint: desktopRefund ? "确认后账号将退出库存，同时关闭仍在上架的平台记录。" : undefined,
+        hint: desktopRefund ? refundHint : undefined,
       }}
       title={props.title}
       open={props.open}
@@ -134,7 +138,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       {!desktopRefund && <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>}
       <FieldConfigBoundary scope={props.scope} state={fieldConfig} labels={labels} keepMounted>
         <CancellationFields title={desktopRefund ? <><CreditCardOutlined aria-hidden />退款信息</> : "退款信息"}
-          headingAction={desktopRefund ? <div ref={noteRef} className="inventory-refund-limit">剩余可退回 <strong>¥{money(props.amount)}</strong></div> : undefined}
+          headingAction={desktopRefund ? <div ref={noteRef} className="inventory-refund-limit">{props.saleRefundLabel ?? "剩余可退回"} <strong>¥{money(props.amount)}</strong></div> : undefined}
           customFieldCount={customFieldCount}
           permission={props.scope === "ORDERCANC" ? "order.cancel" : "inventory.cancel"}
           submitText={props.okText} pending={props.submitting}

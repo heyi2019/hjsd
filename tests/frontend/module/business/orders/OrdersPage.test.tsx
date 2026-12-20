@@ -1065,7 +1065,7 @@ describe("OrdersPage：四类订单台账", () => {
     expect(menu.queryByRole("menuitem", { name: "取消" })).toBeNull();
     await ui.click(menu.getByRole("menuitem", { name: "运营" }));
     await ui.click(await screen.findByRole("menuitem", { name: "下架" }));
-    const offsale = await screen.findByRole("dialog", { name: "下架" });
+    const offsale = await screen.findByRole("dialog", { name: "下架 · DG-2026-0003" });
     expect(await within(offsale).findByText("寄售平台A")).toBeVisible();
   });
 

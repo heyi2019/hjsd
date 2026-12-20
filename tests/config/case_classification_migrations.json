@@ -452,5 +452,105 @@
     "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 财务逐项验证权限",
     "old_id": "E2E-SYS12-048",
     "new_id": "E2E-SYS01-056"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_backend_browser_enqueue",
+    "old_id": "IT-SYS12-338",
+    "new_id": "IT-A03-036"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_cloud_login_survives_browser_restart",
+    "old_id": "IT-SYS12-339",
+    "new_id": "IT-A03-037"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_collection_timer_only_uses_enabled_future_slots",
+    "old_id": "IT-SYS12-340",
+    "new_id": "IT-A03-038"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_command_claim_progress_finish",
+    "old_id": "IT-SYS12-341",
+    "new_id": "IT-A03-039"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_command_isolated_per_account",
+    "old_id": "IT-SYS12-342",
+    "new_id": "IT-A03-040"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_command_lease_protection_and_cancel",
+    "old_id": "IT-SYS12-343",
+    "new_id": "IT-A03-041"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_command_no_duplicate_queued",
+    "old_id": "IT-SYS12-344",
+    "new_id": "IT-A03-042"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_commands_require_permission",
+    "old_id": "IT-SYS12-345",
+    "new_id": "IT-A03-043"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_local_chrome_only_opens_fixed_sites",
+    "old_id": "IT-SYS12-346",
+    "new_id": "IT-A03-044"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_login_otp_never_persisted",
+    "old_id": "IT-SYS12-347",
+    "new_id": "IT-A03-045"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_multi_process_session_reuses_account_tab",
+    "old_id": "IT-SYS12-348",
+    "new_id": "IT-A03-046"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_rejects_old_native_mode_and_arbitrary_website",
+    "old_id": "IT-SYS12-349",
+    "new_id": "IT-A03-047"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_scheduled_slot_deduplicates_after_completion",
+    "old_id": "IT-SYS12-350",
+    "new_id": "IT-A03-048"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py::test_weibo_shared_merchant_personal_queue_and_login",
+    "old_id": "IT-SYS12-351",
+    "new_id": "IT-A03-049"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_state.py::test_weibo_state_full_replace_removes_stale_rows",
+    "old_id": "IT-SYS12-352",
+    "new_id": "IT-A03-050"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_state.py::test_weibo_state_isolated_per_account",
+    "old_id": "IT-SYS12-353",
+    "new_id": "IT-A03-051"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_state.py::test_weibo_state_optimistic_lock_rejects_stale",
+    "old_id": "IT-SYS12-354",
+    "new_id": "IT-A03-052"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_state.py::test_weibo_state_rejects_invalid_payload_atomically",
+    "old_id": "IT-SYS12-355",
+    "new_id": "IT-A03-053"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_state.py::test_weibo_state_requires_permission",
+    "old_id": "IT-SYS12-356",
+    "new_id": "IT-A03-054"
+  },
+  {
+    "nodeid": "tests/backend/integration/workbench/weibo_publisher/test_weibo_state.py::test_weibo_state_round_trip_and_revision",
+    "old_id": "IT-SYS12-357",
+    "new_id": "IT-A03-055"
   }
 ]

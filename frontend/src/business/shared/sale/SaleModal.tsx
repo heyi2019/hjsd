@@ -228,7 +228,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       fieldCount={21}
       open={open}
       className="inventory-sale-modal"
-      wrapClassName="order-registration-modal"
+      wrapClassName="order-registration-modal order-sale-modal"
       destroyOnHidden
       onCancel={close}
       cancelText="取消"
@@ -263,7 +263,10 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           <ErrorBanner error={error} />
           <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
-          <InventoryAccountSummary account={account} />
+          <InventoryAccountSummary account={account} metric={mobile ? undefined : {
+            label: isConsignment ? "代挂利润" : paymentMethod === "INSTALLMENT" ? "首付金额" : "售出金额",
+            value: (paymentMethod === "INSTALLMENT" ? downPayment : saleAmount) ?? null,
+          }} />
           <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
             {registrationForm}
           </FieldConfigScope>
@@ -271,7 +274,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       )}
     >
       <SaleCustomerNotice consignment={isConsignment} />
-      <CustomerSection key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
+      <CustomerSection desktopCreate={!mobile} key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
       <DeliveryInfoSection standalone={mobile} showIntermediary employees={employees} showSaleOperator active={open} />
       <SaleFinanceCard
         isConsignment={isConsignment}

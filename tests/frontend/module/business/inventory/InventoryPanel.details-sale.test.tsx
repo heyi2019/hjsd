@@ -45,10 +45,10 @@ let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => { ui = setupInventoryWrite(); });
 
-async function chooseBuyer(user: ReturnType<typeof userEvent.setup>) {
+async function chooseBuyer(user: ReturnType<typeof userEvent.setup>, optionName: string | RegExp = "C0007 · 买家A") {
   resolveMock(vi.mocked(customersApi.get), { id: 7, display_name: "买家A", source: "微博" });
   await user.click(screen.getByLabelText("客户"));
-  await user.click(await screen.findByRole("option", { name: "C0007 · 买家A" }));
+  await user.click(await screen.findByRole("option", { name: optionName }));
   await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(7));
 }
 
@@ -665,7 +665,7 @@ describe("库存售出三表单分支", () => {
       }
       expect(screen.queryByText("分期付款")).toBeNull();
       expect(screen.getByText("仅佣金入账")).toBeVisible();
-      await chooseBuyer(ui);
+      await chooseBuyer(ui, /买家A\s*C0007/);
       fireEvent.change(screen.getByLabelText("售出金额（仅记录）"), { target: { value: "1500" } });
       fireEvent.change(screen.getByLabelText("利润"), { target: { value: "120" } });
       expect(screen.getByLabelText("售出金额（仅记录）")).toHaveValue("1,500.00");

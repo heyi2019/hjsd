@@ -5,9 +5,11 @@ import { H5SalePlan } from "@h5/business/shared/sale/H5SaleFinance";
 import { Input, Radio } from "antd";
 import type { SaleInstallmentPlan } from "../../../shared/api/installments.api";
 import type { Pool } from "../../../shared/api/types/finance";
-import { AdaptiveFormGrid, BusinessRegistrationGroup, BusinessRegistrationSection, MoneyInput, Select } from "../../../shared/ui";
+import { AdaptiveFormGrid, BusinessRegistrationGroup, BusinessRegistrationSection, MoneyInput, MoneyText, Select } from "../../../shared/ui";
 import { compareMoney } from "../../../shared/lib/money";
 import { moneyRules } from "../../../shared/lib/validators";
+import { useFieldConfig } from "@/shared/forms/configurable-field/context";
+import { fieldLabel } from "@/shared/forms/configurable-field/rules";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { InstallmentScheduleFields } from "../forms/InstallmentScheduleFields";
 
@@ -29,46 +31,59 @@ export function SaleFinanceCard({
   pools: Pool[];
 }) {
   const cards = useContext(H5FormCardsContext);
+  const recordLabel = fieldLabel(useFieldConfig(), "sale_amount", "售出金额（仅记录）");
+  const compactRecordLabel = !cards && recordLabel === "售出金额（仅记录）";
   const showCommission = cards && isConsignment;
+  const displayPlan = !cards && plan?.per_period_matches !== false ? plan : null;
+  const lastPeriodHint = displayPlan && perPeriod != null && compareMoney(String(perPeriod), String(displayPlan.last_period)) !== 0
+    ? `最后一期：${displayPlan.last_period} 元`
+    : undefined;
+  const paymentChoice = !isConsignment && (
+    <CfgItem name="payment_method" label="付款方式" initialValue="FULL" className={cards ? undefined : "sale-payment-choice"}>
+      <Radio.Group aria-label="付款方式" className={cards ? "h5-form-choice" : undefined} optionType="button" buttonStyle="solid" />
+    </CfgItem>
+  );
+  const commissionNote = cards ? <span className="h5-sale-commission-note">仅佣金入账</span> : (
+    <div className="sale-commission-note">售出金额仅作记录，按代挂利润入账<span>全款</span></div>
+  );
   return <>
     <BusinessRegistrationSection title="资金明细" h5Icon={<WalletOutlined />} className="inventory-sale-cashflow"
-      action={showCommission && <span className="h5-sale-commission-note">仅佣金入账</span>}
+      action={isConsignment ? commissionNote : !cards && paymentChoice}
       description={paymentMethod !== "FULL" ? "出售时选择分期，系统会建立对应的售出分期合同，并将账号标记为“分期中”。" : undefined}>
       <AdaptiveFormGrid>
         {isConsignment && (
-          <CfgItem name="sale_amount" label="售出金额（仅记录）" rules={moneyRules("售出金额（仅记录）")}>
-            <MoneyInput placeholder={cards ? "请输入售出金额" : "代挂无买入价，此处仅作记录，不计入利润"} />
+          <CfgItem name="sale_amount" label={recordLabel} fixedLabel={compactRecordLabel ? "售出金额" : undefined} rules={moneyRules(recordLabel)}>
+            <MoneyInput aria-label={recordLabel} placeholder={cards ? "请输入售出金额" : "代挂无买入价，此处仅作记录，不计入利润"} />
           </CfgItem>
         )}
         <CfgItem name="amount" label={isConsignment ? "利润" : "售出金额"} className={showCommission ? "h5-sale-commission" : undefined}
           rules={[{ required: true, message: isConsignment ? "请输入利润" : "请输入售出金额" }, ...moneyRules(isConsignment ? "利润" : "售出金额")]}>
           <MoneyInput placeholder={showCommission ? "请输入代挂佣金" : isConsignment ? "请输入利润（代挂佣金）" : "请输入金额"} />
         </CfgItem>
-        {!isConsignment && (
-          <CfgItem name="payment_method" label="付款方式" initialValue="FULL">
-            <Radio.Group className={cards ? "h5-form-choice" : undefined} optionType="button" buttonStyle="solid" />
-          </CfgItem>
-        )}
+        {cards && paymentChoice}
         {paymentMethod === "FULL" ? (
           <>
             <CfgItem name="pool_id" label="资金账户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择资金账户" }]}>
               <Select placeholder="资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
             </CfgItem>
             <CfgItem name="cashflow_note" label="资金明细备注">
-              <Input placeholder="可选填" />
+              <Input placeholder={cards ? "可选填" : "填写收款备注（选填）"} />
             </CfgItem>
           </>
         ) : (
-          <div className="inventory-sale-installment-fields inventory-sale-installment-fields--grid">
+          <div className="inventory-sale-installment-fields--grid">
             <CfgItem name="down_payment" label="首付金额" initialValue="0" rules={[...moneyRules("首付金额"), { validator: async (_, value) => { const maximum = compareMoney(String(value || "0"), String(saleAmount ?? "")); if (maximum !== null && maximum > 0) throw new Error("首付不能为负数或超过售出金额"); } }]}><MoneyInput placeholder="没有首付填 0" /></CfgItem>
             <CfgItem name="pool_id" label="资金账户" alwaysActive alwaysRequired={Number(downPayment) > 0} rules={downPayment != null && Number(downPayment) > 0 ? [{ required: true, message: "请选择首付收款资金账户" }] : []}>
               <Select placeholder="首付收款资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
             </CfgItem>
             <CfgItem name="service_fee" fixedLabel="服务费总额" initialValue="0" rules={moneyRules("服务费总额")}><MoneyInput placeholder="可选填" /></CfgItem>
-            <CfgItem name="periods" label="分期期数" initialValue={1} rules={[{ validator: async (_, value) => { if (!Number.isInteger(Number(value)) || Number(value) <= 0) throw new Error("期数必须为正整数"); } }]}><Input suffix={cards ? "期" : undefined} inputMode="numeric" placeholder="请输入期数" /></CfgItem>
+            <CfgItem name="periods" label="分期期数" initialValue={1} rules={[{ validator: async (_, value) => { if (!Number.isInteger(Number(value)) || Number(value) <= 0) throw new Error("期数必须为正整数"); } }]}><Input suffix="期" inputMode="numeric" placeholder="请输入期数" /></CfgItem>
             <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}><MoneyInput placeholder="按服务费总额/期数计算" /></CfgItem>
-            <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={!cards && plan && perPeriod != null ? `最后一期：${plan.last_period} 元` : undefined}><MoneyInput placeholder="请输入每期应收" /></CfgItem>
-            {!cards && <BusinessRegistrationGroup title="分期计划" className="inventory-sale-plan">
+            <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={lastPeriodHint}><MoneyInput placeholder="请输入每期应收" /></CfgItem>
+            {!cards && <BusinessRegistrationGroup title="分期计划" className="inventory-sale-plan"
+              action={displayPlan && <span className="sale-plan-totals">
+                共 {displayPlan.periods} 期 · 每期 <MoneyText yuan value={displayPlan.per_period} /> · 待收合计 <MoneyText yuan value={displayPlan.total_schedule_amount} />
+              </span>}>
               <InstallmentScheduleFields name="installment_schedule" />
             </BusinessRegistrationGroup>}
           </div>

@@ -7,11 +7,13 @@
 .desktop-form-dialog .inventory-sale-cashflow,
 .desktop-form-dialog .inventory-sale-plan { margin-top: 0; }
 .inventory-sale-cashflow .ant-form-item { margin-bottom: 0; min-width: 0; }
-.inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid {
+.inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid,
+.inventory-sale-installment-fields--grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 @container (max-width: 1040px) {
-  .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid {
+  .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid,
+  .inventory-sale-installment-fields--grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -19,35 +21,16 @@
   .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid { row-gap: var(--space-3); }
 }
 @container (max-width: 520px) {
-  .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid {
+  .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid,
+  .inventory-sale-installment-fields--grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.inventory-sale-installment-fields {
-  grid-column: 1 / -1;
 }
 .inventory-sale-installment-fields--grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-column: 1 / -1;
   gap: var(--space-4) var(--space-5);
   min-width: 0;
-}
-.inventory-sale-installment-fields--grid > .muted,
-.inventory-sale-installment-fields--grid > .inventory-sale-plan {
-  grid-column: 1 / -1;
-}
-.inventory-sale-installment-fields .installment-schedule-list { grid-column: 1 / -1; }
-
-@container (max-width: 1040px) {
-  .inventory-sale-installment-fields--grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 520px) {
-  .inventory-sale-installment-fields--grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* 分期计划使用二级分组，期次日期沿用三级字段行。 */
@@ -57,3 +40,87 @@
   margin-top: var(--space-3);
 }
 .inventory-sale-plan > .business-registration-group__fields > .installment-schedule-list { grid-column: 1 / -1; }
+
+:root .desktop-form-dialog.order-sale-modal {
+  & .business-action-modal__content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  & .business-registration-form { margin: 0; }
+  & .inventory-account-summary {
+    grid-template-columns: 1.05fr 1fr 1.15fr 1fr 1fr;
+    gap: 0;
+    padding: var(--space-4) 0;
+    border: 1px solid var(--order-registration-edge);
+    border-radius: var(--radius-md);
+    background: linear-gradient(110deg, var(--color-antd-bg-container), color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container)));
+    & > div {
+      padding-inline: var(--space-5);
+      gap: var(--space-2);
+      text-align: start;
+      color: var(--order-registration-label);
+    }
+    & > div + div { border-inline-start: 1px solid var(--order-registration-edge); }
+    & strong { font: var(--font-card-title); color: var(--order-registration-ink); }
+    & > div:last-child strong { color: var(--color-primary); font-size: var(--fs-18); }
+    @container (max-width: 850px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      row-gap: var(--space-3);
+      & > div { padding-inline: var(--space-3); }
+    }
+  }
+  & .inventory-sale-installment-fields--grid { display: contents; }
+  & .inventory-sale-cashflow {
+    & .business-registration-section__header { align-items: center; }
+    & .adaptive-form-grid { row-gap: var(--space-3); }
+    & .inventory-sale-plan {
+      padding: var(--space-px14) 0 0;
+      border: 0;
+      border-top: 1px solid var(--order-registration-edge);
+      border-radius: 0;
+      background: transparent;
+    }
+    & .business-registration-group__header { flex-wrap: wrap; }
+    & .installment-schedule-list { column-gap: var(--space-2); }
+  }
+  & .sale-payment-choice {
+    & .ant-form-item-label { display: none; }
+    & .ant-form-item-row { display: block; }
+    & .ant-radio-group {
+      display: flex;
+      padding: 3px;
+      border-radius: var(--radius-control);
+      background: var(--order-registration-fill);
+    }
+    & .ant-radio-button-wrapper {
+      text-align: center;
+      min-width: 76px;
+      height: 30px;
+      line-height: 30px;
+      font-weight: 600;
+      background: transparent;
+      color: var(--order-registration-label);
+      border: 0;
+      border-radius: var(--radius-control);
+      &::before { display: none; }
+      &.ant-radio-button-wrapper-checked {
+        color: var(--color-primary);
+        background: var(--color-antd-bg-container);
+        box-shadow: 0 1px 4px #28487724;
+      }
+    }
+  }
+  & :is(.sale-plan-totals, .sale-commission-note) {
+    font-weight: 400;
+    font-size: var(--fs-footnote);
+    color: var(--color-text-secondary);
+  }
+  & .sale-commission-note span {
+    margin-inline-start: var(--space-3);
+    padding: var(--space-1) var(--space-3);
+    background: var(--order-registration-soft);
+    color: var(--color-primary);
+    border-radius: var(--radius-control);
+  }
+}

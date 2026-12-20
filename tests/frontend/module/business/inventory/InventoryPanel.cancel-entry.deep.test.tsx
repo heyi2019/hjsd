@@ -79,7 +79,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
     await ui.clear(within(modal).getByLabelText("取消原因"));
     await ui.type(within(modal).getByLabelText("取消原因"), "   ");
-    expect(within(modal).getByText(/按实际退回金额登记退款/)).toBeInTheDocument();
+    expect(within(modal).getByText(/剩余可退回/)).toBeInTheDocument();
     await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
     expect(await within(modal).findByText("请填写取消原因")).toBeInTheDocument();
     expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();

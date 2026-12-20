@@ -60,3 +60,52 @@
 .inventory-void-modal .inventory-void-fields .ant-form-item-row {
   align-items: center;
 }
+
+:root .desktop-form-dialog.inventory-refund-design {
+  --refund-panel: var(--color-antd-bg-container);
+  --refund-fill: color-mix(in srgb, var(--color-primary) 5%, var(--refund-panel));
+  --refund-border: color-mix(in srgb, var(--color-primary) 12%, var(--color-border));
+
+  & .ant-modal-header { background: linear-gradient(110deg, var(--refund-fill), var(--refund-panel)); }
+  & .ant-modal-content > .ant-modal-body {
+    padding: var(--space-px14) var(--space-px20);
+    background: var(--refund-fill);
+  }
+
+  & .business-action-modal__content { display: grid; gap: var(--space-px14); }
+  & :is(.inventory-account-summary, .business-registration-section) {
+    border: 1px solid var(--refund-border);
+    border-radius: var(--radius-md);
+    background: var(--refund-panel);
+  }
+
+  & .inventory-account-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    margin: 0;
+    padding: var(--space-4) 0;
+  }
+
+  & .inventory-account-summary > div { padding-inline: var(--space-px20); text-align: start; }
+  & .inventory-account-summary > div + div { border-inline-start: 1px solid var(--refund-border); }
+  & .inventory-account-summary strong { font: var(--font-card-title); }
+
+  & .business-registration-section { padding: var(--space-4) var(--space-px20); }
+  & .business-registration-section__title { display: flex; align-items: center; gap: var(--space-2); }
+  & .business-registration-section__title::before { content: none; }
+  & .business-registration-section__title .anticon,
+  & .inventory-refund-limit strong { color: var(--color-primary); }
+  & .inventory-refund-limit { color: var(--color-text-secondary); }
+  & .inventory-refund-limit strong { margin-inline-start: var(--space-2); font: var(--font-card-title); }
+
+  & .business-registration-section__fields > .business-registration-group {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  & .inventory-void-fields { column-gap: var(--space-4); }
+  & .desktop-form-dialog__hint { color: var(--color-warning); }
+}

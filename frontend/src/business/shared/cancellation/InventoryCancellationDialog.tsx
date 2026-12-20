@@ -1,5 +1,5 @@
 import { countCustomFields } from "@/shared/lib/formExtra";
-import { StopOutlined } from "@ant-design/icons";
+import { CreditCardOutlined, RollbackOutlined, StopOutlined } from "@ant-design/icons";
 import type { FormInstance } from "antd/es/form";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Form, Input } from "antd";
@@ -68,6 +68,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   scope: "INVOID" | "INVREFUND" | "ORDERCANC";
   description: ReactNode;
   summary?: ReactNode;
+  inventoryRefundDesign?: boolean;
   okText: string;
   amountLabel?: string;
   accountLabel?: string;
@@ -97,12 +98,16 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const { labels } = useOrderFormSectionLabels(props.open ? props.scope : undefined);
   const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
   const mobile = useH5Viewport();
+  const desktopRefund = Boolean(props.inventoryRefundDesign && !mobile);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
   return (
-    <BusinessRegistrationModal desktopMinWidth={props.summary ? 900 : 720} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
+    <BusinessRegistrationModal desktopMinWidth={props.summary ? 900 : 720} fieldCount={fieldCount} wrapClassName={desktopRefund ? "inventory-void-modal inventory-refund-design" : "inventory-void-modal"}
       h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
-      desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
+      desktopPresentation={{
+        icon: desktopRefund ? <RollbackOutlined aria-hidden /> : <StopOutlined aria-hidden />,
+        hint: desktopRefund ? "确认后账号将退出库存，同时关闭仍在上架的平台记录。" : undefined,
+      }}
       title={props.title}
       open={props.open}
       okText={props.okText}
@@ -126,9 +131,11 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
         </>
       )}
     >
-      <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>
+      {!desktopRefund && <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>}
       <FieldConfigBoundary scope={props.scope} state={fieldConfig} labels={labels} keepMounted>
-        <CancellationFields title="退款信息" customFieldCount={customFieldCount}
+        <CancellationFields title={desktopRefund ? <><CreditCardOutlined aria-hidden />退款信息</> : "退款信息"}
+          headingAction={desktopRefund ? <div ref={noteRef} className="inventory-refund-limit">剩余可退回 <strong>¥{money(props.amount)}</strong></div> : undefined}
+          customFieldCount={customFieldCount}
           permission={props.scope === "ORDERCANC" ? "order.cancel" : "inventory.cancel"}
           submitText={props.okText} pending={props.submitting}
           testIdSuffix={props.scope === "INVOID" ? "inv-void" : props.scope === "INVREFUND" ? "inv-refund" : "order-cancel"}>

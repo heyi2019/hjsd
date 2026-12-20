@@ -5,7 +5,8 @@ import { BusinessRegistrationSection, CompactActions, PermissionButton } from "@
 import { H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
 
 type Props = {
-  title: string;
+  title: ReactNode;
+  headingAction?: ReactNode;
   children: ReactNode;
   testIdSuffix: string;
   customFieldCount: number;
@@ -15,7 +16,7 @@ type Props = {
 };
 
 /** 取消与退款共用字段区。手机操作跟随最后一个分区，返回沿用弹窗的草稿保护。 */
-export function CancellationFields({ title, children, testIdSuffix, customFieldCount, permission, submitText, pending }: Props) {
+export function CancellationFields({ title, headingAction, children, testIdSuffix, customFieldCount, permission, submitText, pending }: Props) {
   const cards = useContext(H5FormCardsContext);
   const actions = cards && <CompactActions divider={false} cancelDisabled={pending} cancelText="返回">
     <PermissionButton permission={permission} className="h5-form-submit" type="primary" danger htmlType="submit" loading={pending}>
@@ -23,7 +24,7 @@ export function CancellationFields({ title, children, testIdSuffix, customFieldC
     </PermissionButton>
   </CompactActions>;
   return <>
-    <BusinessRegistrationSection title={title} h5Icon={<StopOutlined />} h5Submit={!customFieldCount && actions}>
+    <BusinessRegistrationSection title={title} action={headingAction} h5Icon={<StopOutlined />} h5Submit={!customFieldCount && actions}>
       {children}
     </BusinessRegistrationSection>
     <CustomFieldSections testIdSuffix={testIdSuffix} afterFields={actions} />

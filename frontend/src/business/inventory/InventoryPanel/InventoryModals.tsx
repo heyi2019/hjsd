@@ -89,7 +89,8 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
         }}
       />
       <InventoryCancellationDialog
-        summary={voidTarget ? <InventoryAccountSummary account={voidTarget.account} /> : undefined}
+        inventoryRefundDesign
+        summary={voidTarget ? <InventoryAccountSummary account={voidTarget.account} showYuan /> : undefined}
         title={voidTarget ? `取消入库登记 · ${voidTarget.account.source_order_no ?? voidTarget.account.stock_no ?? `账号 ${voidTarget.account.id}`}` : "取消入库登记"}
         open={Boolean(voidTarget)}
         okText="确认退款"

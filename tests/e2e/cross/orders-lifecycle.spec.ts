@@ -436,14 +436,14 @@ test("售出动作改时分后订单台账直接显示新时间", async ({ page,
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
   await chooseLedgerAction(row, "编辑");
-  await page.getByLabel("编辑执行时间 账号售出").click();
+  await page.getByLabel("编辑执行时间 全款售出").click();
   await page.getByTitle("2026-10-18", { exact: true }).click();
   await page.locator('[data-type="hour"] [data-value="16"]').click();
   await page.locator('[data-type="minute"] [data-value="31"]').click();
   await page.getByRole("button", { name: "保存修改" }).click();
   const expected = "2026-10-18 16:31";
   await expect(row.getByText(expected, { exact: true })).toHaveCount(2);
-  const action = page.getByRole("cell", { name: "账号售出", exact: true }).locator("..");
+  const action = page.getByRole("cell", { name: "全款售出", exact: true }).locator("..");
   await expect(action.getByText(expected, { exact: true })).toBeVisible();
 });
 

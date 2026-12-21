@@ -1,3 +1,4 @@
+import { defaultWorkspace } from "../support/default-workspace";
 import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { submitWithoutReceipt } from "../support/write-confirmation";
@@ -295,7 +296,9 @@ async function transferAndSalary(page: Page, request: APIRequestContext, info: T
   const { start } = await get("/payroll/period?on=2026-09-01");
   const project = await create("/payroll/projects", { name: "绩效" + suffix, kind: "BONUS" });
   const deduction = await create("/payroll/projects", { name: "考勤" + suffix, kind: "DEDUCTION" });
+  const teamId = (await defaultWorkspace(request)).id;
   const employee = (name: string, id: string) => create("/users", {
+    team_ids: [teamId],
     username: "salary_" + id + suffix, display_name: name + suffix, role: "VIEWER", password: "salary-init-321",
   });
   const paid = await employee("领薪", "a");
@@ -361,7 +364,7 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
   const username = "fund_" + crypto.randomUUID().slice(0, 8);
   const pool = await create("/pools", { name: "授权账户" + username.slice(-4) });
   const password = "initial-fund-123";
-  await create("/users", { username, display_name: "资金验收", password, role: "FINANCE", pool_ids: [pool.id] });
+  await create("/users", { username, display_name: "资金验收", password, role: "FINANCE", team_ids: [(await defaultWorkspace(request)).id], pool_ids: [pool.id] });
   const login = await request.post(base + "/auth/login", { data: { username, password } });
   expect(login.status()).toBe(200);
   const change = await request.post(base + "/auth/change-password", {
@@ -377,7 +380,7 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
   async function setPermissions(grant: boolean) {
     const row = page.locator(".roles-panel").getByRole("row").filter({ hasText: name });
     await button(row, /^编\s*辑$/)[click]();
-    await expect(group.getByRole("checkbox")).toHaveCount(31);
+    await expect(group.getByRole("checkbox")).toHaveCount(33);
     for (const [label, checked] of [
       ["登记押金", grant], ["补关联押金合作方", false], ["释放押金", false], ["编辑押金", false], ["登记押金损失", false],
       ["新增工作室收支", !grant], ["删除工作室收支", false], ["编辑工作室收支", false],

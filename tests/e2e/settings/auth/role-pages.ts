@@ -78,8 +78,9 @@ export async function verifyPages(page: Page, request: APIRequestContext, info: 
     const panel = page.locator(".roles-panel");
     for (const [role, name] of Object.entries(USER_ROLE_LABEL)) {
       const row = panel.getByRole("row").filter({ has: page.getByText(name, { exact: true }) });
-      await expect(row.locator(".roles-permission-count")).toHaveText(preset[role].length + " 项");
-      if (role === "ADMIN") {
+      const count = role === "CUSTOM_SUPER_ADMIN" ? preset.ADMIN.length + 2 : preset[role].length;
+      await expect(row.locator(".roles-permission-count")).toHaveText(count + " 项");
+      if (role === "ADMIN" || role === "CUSTOM_SUPER_ADMIN") {
         await expect(row.getByRole("button", { name: /^编\s*辑$/ })).toHaveCount(0);
         await shot("角色与权限", page.locator("body"));
         continue;

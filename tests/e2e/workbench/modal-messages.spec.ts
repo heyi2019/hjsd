@@ -1,3 +1,4 @@
+import { handleWorkspaceChoice } from "../support/default-workspace";
 import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { orderParticipant } from "../support/order-participant";
@@ -5,6 +6,7 @@ import { workflow, button } from "../support/modal-workflows";
 
 // WebKit 注册的 Service Worker 会绕过找号请求替身，测试只使用合成结果。
 test.use({ serviceWorkers: "block" });
+test.beforeEach(async ({ page, request }) => handleWorkspaceChoice(page, request));
 
 async function messages(page: Page, request: APIRequestContext, info: TestInfo) {
   const { mobile, tag, go, call, btn, shot, tab, dialog } = workflow(page, request, info);

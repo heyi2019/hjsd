@@ -1,3 +1,4 @@
+import { handleWorkspaceChoice } from "../support/default-workspace";
 import { navItem } from "../support/api-stub";
 import { expect, test } from "@playwright/test";
 
@@ -7,7 +8,8 @@ import { expect, test } from "@playwright/test";
  * 前端对 API 失败的处理是落到 ErrorBanner / .ant-alert（已由组件测试覆盖），
  * 而非抛 React render error。测试通过开发态会话进入页面，覆盖断网后的渲染。
  */
-test("后端不可达时页面仍渲染外壳、不白屏", async ({ page }) => {
+test("后端不可达时页面仍渲染外壳、不白屏", async ({ page, request }) => {
+  await handleWorkspaceChoice(page, request);
   const errors: string[] = [];
   const failed: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

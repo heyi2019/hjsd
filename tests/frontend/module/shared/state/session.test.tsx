@@ -154,6 +154,7 @@ describe("角色与用户分离", () => {
     renderLight(<MemoryRouter initialEntries={["/me"]}><Probe /><MyPage /></MemoryRouter>, { user: "admin", syncDevUser: true });
 
     await waitFor(() => expect(screen.getByTestId("username")).toHaveTextContent("19873133890"));
+    expect(screen.getByTestId("role")).toHaveTextContent(/^admin$/);
     const card = screen.getByLabelText("个人名片");
     expect(card.querySelector(".h5-profile__avatar")).toHaveTextContent(/^一$/);
     expect(card.querySelector(".h5-profile__employee-code")).toHaveTextContent(/^yy001$/);

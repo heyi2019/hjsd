@@ -225,7 +225,9 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
-    await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
+    const cancelledProfit = page.getByRole("row").filter({ hasText: order.order_no });
+    const expectedLoss = scenario.refund === "40" ? "-60.00" : "-100.00";
+    await expect(cancelledProfit.getByRole("cell", { name: expectedLoss, exact: true })).toBeVisible();
     const rebought = await createInventoryOrder(scenario, "1");
     expect(rebought.id).not.toBe(order.id);
     expect(rebought.account_id).not.toBe(order.account_id);

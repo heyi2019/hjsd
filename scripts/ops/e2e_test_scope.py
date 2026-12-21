@@ -297,6 +297,8 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
         elif path == "tests/e2e/support/h5-modal-select.ts":
             specs = (H5_MODAL_SELECT, BUSINESS_MODAL_SPEC, FUND_ACTIONS_SPEC, MODAL_WORKFLOWS,
                      MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
+        elif path == "tests/e2e/support/default-workspace.ts":
+            specs = (FUND_ACTIONS_SPEC, MODAL_SETTINGS, MODAL_MESSAGES, "tests/e2e/system/fallback.spec.ts")
         elif path == "tests/e2e/support/modal-workflows.ts":
             specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC, H5_MODAL_SELECT, *WEIBO_SPECS)
         elif path == "tests/e2e/support/import-workbook.ts":

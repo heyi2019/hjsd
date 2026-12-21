@@ -646,7 +646,8 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await expect(stock).toBeVisible();
-  await expect(stock).toContainText("100.00");
+  // 回库时支出 100 + 退款 50，减去首付与实收各 50。
+  await expect(stock.getByRole("cell", { name: "50.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
@@ -995,7 +996,8 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
   await expect(stock).toBeVisible();
-  await expect(stock).toContainText("80.00");
+  // 回收估值计入利润核算，新库存订单尚无现金支出。
+  await expect(stock.getByRole("cell", { name: "0.00", exact: true })).toBeVisible();
   await stock.getByRole("button", { name: "售出" }).click();
   const resale = page.getByRole("dialog", { name: "售出提号账号" });
   await selectParty(page, request, resale, "customer", buyer);

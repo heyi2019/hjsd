@@ -312,9 +312,9 @@ export function SessionProvider({
         const current = await currentUserApi();
         if (!isCurrent()) return;
         setSessionError(null);
-        if ((token && !isDev) || current.role === "CUSTOM_SUPER_ADMIN") setRole(current.role.toLowerCase());
+        setRole(current.role.toLowerCase());
         setRoleName(current.role_name ?? null);
-        setServerPermissions(current.permissions ?? (isDev ? ROLE_PERMISSIONS[devRole(currentDevUser())] ?? [] : null));
+        setServerPermissions(current.permissions ?? (isDev ? ROLE_PERMISSIONS[current.role.toLowerCase()] ?? [] : null));
         setUsername(current.username);
         setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);

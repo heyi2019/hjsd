@@ -1,7 +1,10 @@
+import { defaultWorkspace, handleWorkspaceChoice } from "../support/default-workspace";
 import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { importWorkbook } from "../support/import-workbook";
 import { api, workflow } from "../support/modal-workflows";
+
+test.beforeEach(async ({ page, request }) => handleWorkspaceChoice(page, request));
 
 async function references(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, settings, call, btn, dialog, send } = workflow(page, request, info);
@@ -122,8 +125,7 @@ async function users(page: Page, request: APIRequestContext, info: TestInfo) {
 
 async function delegatedUsers(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, mobile, settings, call, btn, dialog, send } = workflow(page, request, info);
-  const teams = await call("/teams");
-  const team = teams.find((item: { code: string }) => item.code === "team_01") ?? await call("/teams", { name: "权限验收工作室" });
+  const team = await defaultWorkspace(request);
   const manager = await call("/roles", { name: tag + "人员维护", permissions: ["user.update", "user.reset-password"] });
   const restricted = await call("/roles", { name: tag + "试用", permissions: [] });
   const username = "desk_" + crypto.randomUUID().slice(0, 7);
@@ -206,8 +208,7 @@ async function version(page: Page, request: APIRequestContext, info: TestInfo) {
 
 async function restricted(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, mobile, call, go, btn, click, tab, dialog, shot, choose, send } = workflow(page, request, info);
-  const teams = await call("/teams");
-  const team = teams.find((item: { code: string }) => item.code === "team_01") ?? await call("/teams", { name: "权限验收工作室" });
+  const team = await defaultWorkspace(request);
   const name = tag + "受限";
   const permissions = ["customer.read", "counterparty.read", "lead.close"];
   const role = await call("/roles", { name, permissions });
@@ -217,7 +218,7 @@ async function restricted(page: Page, request: APIRequestContext, info: TestInfo
   const row = page.locator(".roles-panel").getByRole("row").filter({ hasText: name });
   await btn(/^编\s*辑$/, row);
   const editor = page.getByRole("region", { name: "编辑角色" });
-  await expect(editor.getByRole("checkbox")).toHaveCount(104);
+  await expect(editor.getByRole("checkbox")).toHaveCount(106);
   for (const label of ["新建合作方", "使用 AI 找号", "使用微博铺货"]) {
     await click(editor.getByText(label, { exact: true }));
     await expect(editor.getByRole("checkbox", { name: label, exact: true })).toBeChecked();
@@ -277,7 +278,7 @@ async function independentGrants(page: Page, request: APIRequestContext, info: T
   const name = tag + "独立权限";
   const role = await call("/roles", { name, permissions: ["payroll.read"] });
   const username = "isolated_" + crypto.randomUUID().slice(0, 8);
-  await call("/users", { username, display_name: username, password: "first-pass-1", role: role.code, owner_scope: "SELF" });
+  await call("/users", { username, display_name: username, password: "first-pass-1", role: role.code, owner_scope: "SELF", team_ids: [(await defaultWorkspace(request)).id] });
   await signInAs(page, request, info, username);
   const errors: string[] = [];
   const requests: string[] = [];
@@ -348,10 +349,11 @@ async function independentGrants(page: Page, request: APIRequestContext, info: T
 async function organizationGrants(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, mobile, call, go, btn, tab, click, shot, settings } = workflow(page, request, info);
   const name = tag + "授权管理";
+  const workspace = await defaultWorkspace(request);
   const technician = await call("/roles", { name, permissions: ["role.manage", "order.read"] });
   const username = "mgr_" + crypto.randomUUID().slice(0, 8);
-  await call("/users", { username, display_name: username, password: "first-pass-1", role: technician.code, owner_scope: "ALL" });
-  await signInAs(page, request, info, username);
+  await call("/users", { username, display_name: username, password: "first-pass-1", role: technician.code, owner_scope: "ALL", team_ids: [workspace.id] });
+  const token = await signInAs(page, request, info, username);
   const configure = (permissions: string[]) => call("/roles/" + technician.code, { name, permissions }, "PUT");
   await go(mobile ? "settings/roles" : "settings");
   if (!mobile) await tab("角色与权限");
@@ -382,7 +384,7 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   await btn(/^保\s*存$/, form);
   const user = await result;
   expect(user.status()).toBe(201);
-  expect(await user.json()).toMatchObject({ username: target, role: code, owner_scope: "SELF", pool_ids: [], team_ids: [] });
+  expect(await user.json()).toMatchObject({ username: target, role: code, owner_scope: "SELF", pool_ids: [], team_ids: [workspace.id] });
   await configure(["user.status", "order.read"]);
   await settings("人员与团队", mobile ? "用户管理" : undefined);
   const row = page.locator("tr").filter({ hasText: target }).first();
@@ -394,19 +396,24 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   await expect(row.getByRole("button", { name: /启\s*用/ })).toBeVisible();
   await configure(["team.create"]);
   await settings("人员与团队", mobile ? "团队管理" : undefined);
-  await btn(/^新\s*增$/, page.locator(".organization-panel"));
-  await form.getByPlaceholder("团队名称").fill(tag + "团队");
-  await shot("仅新增团队", form);
-  const team = page.waitForResponse(r => r.url().endsWith("/teams") && r.request().method() === "POST");
-  await btn(/^保\s*存$/, form);
-  expect((await team).status()).toBe(201);
+  // 已绑定工作室的委派账号不能跨团队创建新工作室。
+  await expect(page.locator(".organization-panel")).toBeVisible();
+  await expect(page.locator(".organization-panel").getByRole("button", { name: /^新\s*增$/ })).toHaveCount(0);
+  const teamName = tag + "团队";
+  const denied = await request.post(api + "/teams", {
+    headers: { Authorization: "Bearer " + token }, data: { name: teamName },
+  });
+  expect(denied.status()).toBe(403);
+  expect(await denied.json()).toMatchObject({ message: "无权新增团队" });
+  const team = await call("/teams", { name: teamName });
+  expect(team.name).toBe(teamName);
   await expect(page.getByRole("button", { name: /停\s*用/ })).toHaveCount(0);
 }
 
 async function permissionMatrix(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, mobile, call, btn, go, tab, shot, click } = workflow(page, request, info);
-  const roles = await call("/roles");
-  const all = roles.find((role: { code: string }) => role.code === "ADMIN").permissions as string[];
+  const all = (await call("/auth/me")).permissions as string[];
+  expect(all).toEqual(expect.arrayContaining(["studio.invest", "studio.withdraw"]));
   const name = tag + "矩阵";
   const role = await call("/roles", { name, permissions: [] });
   const path = "/roles/" + role.code;
@@ -467,7 +474,7 @@ test.describe("PC", () => {
   test("PC 用户中心修改本人密码并校验旧会话失效", ({ page, request }, info) => account(page, request, info));
   test("PC 版本更新展开说明后按端确认并回读", ({ page, request }, info) => version(page, request, info));
   test("PC 独立权限分离台账和资金页签与只读分润", ({ page, request }, info) => independentGrants(page, request, info));
-  test("PC 组织委派按授权创建受限账号和团队并单独停用账号", ({ page, request }, info) => organizationGrants(page, request, info));
+  test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
   test("PC 权限矩阵逐项勾选保存回读及单项撤权", ({ page, request }, info) => permissionMatrix(page, request, info));
   test("PC 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
   test("PC 业务字典资金账户与业务类型修改回读后恢复", ({ page, request }, info) => references(page, request, info));
@@ -482,7 +489,7 @@ test.describe("H5", () => {
   test("H5 用户中心修改本人密码并校验旧会话失效", ({ page, request }, info) => account(page, request, info));
   test("H5 版本更新展开说明后按端确认并回读", ({ page, request }, info) => version(page, request, info));
   test("H5 独立权限分离台账和资金页签与只读分润", ({ page, request }, info) => independentGrants(page, request, info));
-  test("H5 组织委派按授权创建受限账号和团队并单独停用账号", ({ page, request }, info) => organizationGrants(page, request, info));
+  test("H5 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
   test("H5 权限矩阵逐项勾选保存回读及单项撤权", ({ page, request }, info) => permissionMatrix(page, request, info));
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
   test("H5 业务字典资金账户与业务类型修改回读后恢复", ({ page, request }, info) => references(page, request, info));

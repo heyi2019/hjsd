@@ -4,7 +4,8 @@
 
 :root .desktop-form-dialog.order-create-modal {
   & .account-section .ant-input-password {
-    padding-inline: var(--space-2-half);
+    /* 四列和窄窗下保留密码文本空间，同时维持右侧显隐按钮的点击区域。 */
+    padding-inline: var(--space-1) 0;
   }
   & .account-section .ant-input-password .ant-input-suffix { margin-inline-start: 0; }
 

@@ -93,7 +93,12 @@
   & .order-profile-content .business-registration-section__title::before { content: none; }
   & .order-profile-content .business-registration-section__title .anticon { color: var(--color-primary); }
   & .order-profile-content .business-registration-section__fields { grid-template-columns: minmax(0, 1fr); }
-  & .order-profile-description-field { display: block; padding: 0; }
+  & .order-profile-description-field {
+    display: grid;
+    width: min(100%, 340px);
+    padding: 0;
+  }
+  & .order-profile-description-field::before { content: ""; }
   & .order-profile-description-field textarea { min-height: 154px; padding: var(--space-3); background: var(--profile-fill); }
   & .order-profile-content .ant-form-item { width: min(100%, 340px); margin-bottom: 0; }
   & .order-profile-content .ant-select { width: 100%; }

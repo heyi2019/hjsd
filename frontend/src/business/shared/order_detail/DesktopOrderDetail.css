@@ -178,6 +178,10 @@
   }
 }
 
+:root[data-dark-surface="black"] .desktop-ledger .ui-table-expanded-content .order-detail.order-detail--desktop-expanded.ui-desktop-detail-sections {
+  background: var(--tech-panel-light), var(--tech-panel);
+}
+
 .desktop-ledger .ui-table-expanded-content .order-detail.order-detail--desktop-expanded {
   .order-detail--editing { --detail-group-gap: 10px; }
   .order-detail__editable, .order-detail__editable > .business-registration-form { gap: 10px; }

@@ -73,6 +73,12 @@
   overflow-wrap: anywhere;
 }
 
+.h5-contract-drawer .h5-detail-fields > [data-field-key="next_due_on"] {
+  grid-template-columns: max-content max-content;
+  justify-content: start;
+  column-gap: var(--space-half);
+}
+
 .h5-contract-drawer .h5-contract-remaining {
   min-width: 0;
   color: var(--color-primary-text);
@@ -175,6 +181,7 @@
 
 .h5-contract-drawer {
   & .ant-drawer-body { background: var(--color-bg); }
+  & .installment-detail-stack { border-radius: 12px; }
   & .h5-detail-group {
     border: 1px solid var(--color-border);
     border-radius: 12px;

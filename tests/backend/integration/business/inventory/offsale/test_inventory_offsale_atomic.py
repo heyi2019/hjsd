@@ -845,6 +845,7 @@ def test_system_offsale_retires_cancelled_consignment_inventory(seeded_db, has_l
     cancel_order(seeded_db, order.id, actor="pytest", reason="普通取消")
     assert order.status == "CANCELLED"
     assert seeded_db.get(Account, order.account_id).status == "WAITING"
+    assert order_profit_detail(seeded_db)["items"] == []
     with pytest.raises(Conflict):
         post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST",
             occurred_on=date(2026, 11, 3), actor="pytest", form_extra={"platform_unlist_scope": "SYSTEM"})

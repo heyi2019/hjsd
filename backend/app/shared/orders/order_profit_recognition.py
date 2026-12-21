@@ -63,6 +63,12 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
         func.pg_input_is_valid(offsale_at, "timestamp without time zone"),
         func.pg_input_is_valid(offsale_date, "date"),
     )
+    # 已绑定库存的代挂订单，账号实际退出库存后才算最终取消。
+    final_cancellation = and_(
+        Order.status == OrderStatus.CANCELLED.value,
+        Order.form_extra["platform_unlist_scope"].as_string().is_(None),
+        or_(Order.order_type != CONSIGNMENT_ORDER_TYPE, Order.account_id.is_(None), retired_account),
+    )
     inconsistent_sale_account = and_(
         Order.order_type == CONSIGNMENT_ORDER_TYPE,
         exists(select(Account.id).where(
@@ -75,15 +81,7 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
     return case(
         *([(pending_installment_expression(), None)] if not include_unfinished_installments else []),
         (is_system_offsale, cast(offsale_date, Date)),
-        # 历史代挂单可能已标为取消但退款后账号仍在库，等待实际退出库存再核算。
-        (and_(Order.order_type == CONSIGNMENT_ORDER_TYPE,
-              Order.status == OrderStatus.CANCELLED.value,
-              exists(select(Account.id).where(
-                  Account.id == Order.account_id,
-                  Account.inventory_status == InventoryStatus.IN_STOCK.value,
-              ).correlate(Order))), None),
-        (and_(Order.status == OrderStatus.CANCELLED.value,
-              Order.form_extra["platform_unlist_scope"].as_string().is_(None)), _cancelled_profit_date()),
+        (final_cancellation, _cancelled_profit_date()),
         (inconsistent_sale_account, None),
         else_=recognized_sale_date_expression(sale_date=sale_date),
     )

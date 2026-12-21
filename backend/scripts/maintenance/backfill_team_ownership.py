@@ -22,7 +22,7 @@ def _snapshot(db: Session, table: str) -> tuple:
     )).one())
 
 
-def assign_history(db: Session, *, apply: bool) -> tuple[int, dict[str, int]]:
+def assign_history(db: Session, *, apply: bool, approved_0020: bool = False) -> tuple[int, dict[str, int]]:
     # 注册完整模型，清单与实际安装的归属列必须完全相符。
     for module in ("attachments", "foundation", "lists", "notifications", "parties", "trade_models", "wechat", "wechat_ai"):
         import_module(f"app.domain.{module}")
@@ -36,15 +36,25 @@ def assign_history(db: Session, *, apply: bool) -> tuple[int, dict[str, int]]:
         db.execute(text("SET LOCAL lock_timeout='5s'"))
         db.execute(text("LOCK TABLE teams, users, " + ", ".join(tables) + " IN SHARE ROW EXCLUSIVE MODE"))
     teams = db.scalars(select(Team)).all()
-    if len(teams) != 1:
+    # 仅 0020 的已确认双工作室快照允许定向归属，不改变日常补录规则。
+    preserve_accounts = approved_0020 and {
+        (item.id, item.code, item.name, item.is_active) for item in teams
+    } == {(1, "team_01", "宜游轩", True), (2, "team_02", "测试", True)}
+    if not preserve_accounts and len(teams) != 1:
         raise RuntimeError("目标团队不唯一")
-    team = teams[0]
+    team = next(item for item in teams if item.id == 1) if preserve_accounts else teams[0]
     if not team.is_active or team.enabled_modules is not None:
         raise RuntimeError("唯一工作室未启用或已配置功能限制，需先人工核对历史权限")
     users = db.scalars(select(User).order_by(User.id)).all()
-    if any(user.team_ids not in ([], [team.id]) or user.owner_scope == "TEAM" for user in users):
+    if preserve_accounts:
+        if any(user.team_ids != [team.id] and not (
+            user.username == "admin" and user.role == "CUSTOM_SUPER_ADMIN"
+            and user.owner_scope == "ALL" and user.team_ids == []
+        ) for user in users):
+            raise RuntimeError("人员归属与已确认的工作室不一致")
+    elif any(user.team_ids not in ([], [team.id]) or user.owner_scope == "TEAM" for user in users):
         raise RuntimeError("人员已有其他团队归属或团队数据权限，需重新确认")
-    pending = [user for user in users if not user.team_ids]
+    pending = [] if preserve_accounts else [user for user in users if not user.team_ids]
     counts = {}
     for table in tables:
         missing, conflicts = db.execute(text(

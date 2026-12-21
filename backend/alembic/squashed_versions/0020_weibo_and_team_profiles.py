@@ -135,7 +135,7 @@ def _scoped_keys(bind) -> None:
 
 
 def _assign_existing_history(bind) -> None:
-    """有历史数据时只允许唯一、未限权的工作室自动接管。"""
+    """有历史数据时只允许唯一工作室或已确认的宜游轩双工作室配置接管。"""
     if not bind.scalar(text("SELECT EXISTS (SELECT 1 FROM teams)")):
         # 空库仍可无工作室运行；首次创建工作室时再处理历史归属。
         return
@@ -148,7 +148,7 @@ def _assign_existing_history(bind) -> None:
     from scripts.maintenance.backfill_team_ownership import assign_history
 
     with Session(bind=bind, join_transaction_mode="create_savepoint") as session, session.begin():
-        assign_history(session, apply=True)
+        assign_history(session, apply=True, approved_0020=True)
 
 
 def upgrade() -> None:

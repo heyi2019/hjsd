@@ -474,6 +474,36 @@ def test_0020_refuses_ambiguous_legacy_team_assignment(migration_db):
         assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL")) == before
 
 
+def test_0020_approved_team_preserves_accounts_and_test_workspace(migration_db):
+    import runpy
+
+    engine, _target, _env = migration_db
+    assign = runpy.run_path(str(BACKEND_DIR / "alembic/squashed_versions/0020_weibo_and_team_profiles.py"))["_assign_existing_history"]
+    with engine.begin() as connection:
+        connection.execute(text("""
+            INSERT INTO teams (id, code, name, is_active)
+            VALUES (1, 'team_01', '宜游轩', true), (2, 'team_02', '测试', true)
+        """))
+        connection.execute(text("""
+            INSERT INTO users (username, display_name, password_hash, role, owner_scope,
+                               pool_ids, team_ids, is_active, must_change_password)
+            VALUES ('admin', '管理', 'dummy', 'CUSTOM_SUPER_ADMIN', 'ALL', '[]', '[]', true, false),
+                   ('staff', '员工', 'dummy', 'OPERATOR', 'TEAM', '[]', '[2]', true, false)
+        """))
+        with pytest.raises(RuntimeError, match="人员归属"):
+            assign(connection)
+        connection.execute(text("UPDATE users SET team_ids='[1]' WHERE username='staff'"))
+        snapshot = text("SELECT to_jsonb(u) FROM users u ORDER BY id")
+        before = connection.execute(snapshot).all()
+        count = connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL"))
+        assert count > 0
+        assign(connection)
+        assign(connection)
+        assert connection.execute(snapshot).all() == before
+        assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id=1")) == count
+        assert connection.scalar(text("SELECT name FROM teams WHERE id=2 AND is_active")) == "测试"
+
+
 def test_0020_bridge_preserves_legacy_weibo_and_is_repeatable(migration_db):
     from scripts.maintenance.bridge_team_weibo_0020 import apply_bridge
 

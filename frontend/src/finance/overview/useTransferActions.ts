@@ -7,6 +7,7 @@ import { transfersApi } from "../../shared/api/transfers.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
+import { proofImagesPayload } from "../../shared/lib/proofImages";
 import { today } from "../../shared/lib/format";
 
 interface TransferActionsDeps {
@@ -48,6 +49,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
         note: values.note as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
+        ...proofImagesPayload(values),
       }, draft.get().key);
       if (!session.isCurrent(token)) return;
       lastNotice.current = appMessage.success("资金账户划转已登记");

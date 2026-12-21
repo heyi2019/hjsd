@@ -35,6 +35,7 @@ def create_rebate(
     form_extra: dict[str, Any] | None = None,
     pool_id: int | None = None,
     user: CurrentUser | None = None,
+    proof_images: list[str] | None = None,
 ) -> RebateRecord:
     """返点记录：来源订单必填且必须已成单（REB-01-02）。
 
@@ -136,6 +137,7 @@ def create_rebate(
         form_extra_scope="INVREBATE",
         form_extra_context=field_context,
         user=user,
+        proof_images=proof_images,
     )
     record_audit(
         session,

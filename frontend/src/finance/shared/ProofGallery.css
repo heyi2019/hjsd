@@ -1,0 +1,19 @@
+/* 资金凭证查看弹窗：图片网格 + 眼睛放大，视频按钮。 */
+.proof-gallery__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.proof-gallery__video {
+  margin-top: 8px;
+}
+
+.proof-gallery__player {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.proof-gallery__thumb {
+  object-fit: cover;
+}

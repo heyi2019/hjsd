@@ -24,7 +24,7 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.forms.form_field_rules import validate_form_extra
 
 from .._common import _text
-from .flows import new_deposit_flow
+from .flows import attach_deposit_proofs, new_deposit_flow
 from ._shared import (
     _assert_returnable,
     _locked_deposit,
@@ -50,6 +50,7 @@ def return_deposit(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
     expected_revision: str | None = None,
+    proof_images: list[str] | None = None,
 ) -> Deposit:
     deposit = _locked_deposit(session, deposit_id, user)
     check_deposit_revision(session, deposit, expected_revision)
@@ -80,6 +81,7 @@ def return_deposit(
     )
     session.add(flow)
     session.flush()
+    attach_deposit_proofs(session, flow, proof_images, user)
     operation = upsert_operation_operators(
         session,
         entity_type="deposit",
@@ -137,6 +139,7 @@ def lose_deposit(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
     expected_revision: str | None = None,
+    proof_images: list[str] | None = None,
 ) -> Cashflow:
     """把未释放押金转为受控运营费用，押金占用同步减少。"""
     deposit = _locked_deposit(session, deposit_id, user)
@@ -184,6 +187,7 @@ def lose_deposit(
     flow.form_extra = checked_extra or None
     session.add(flow)
     session.flush()
+    attach_deposit_proofs(session, flow, proof_images, user)
     operation = upsert_operation_operators(
         session,
         entity_type="deposit",

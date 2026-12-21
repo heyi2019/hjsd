@@ -13,6 +13,7 @@ import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { countCustomFields, formExtraOrUndefined } from "../../../shared/lib/formExtra";
+import { proofImagesPayload } from "../../../shared/lib/proofImages";
 import { useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
@@ -171,6 +172,7 @@ export function useInventoryRebate(props: InventoryRebateProps) {
           note: REBATE_KIND_LABEL[kind],
           operator_user_ids: values.operator_user_ids,
           form_extra: formExtraOrUndefined(values.form_extra),
+          ...proofImagesPayload(values as unknown as Record<string, unknown>),
         }, draft.key);
         appMessage.success("返点已登记");
         if (session.isCurrent(submittedSession)) {

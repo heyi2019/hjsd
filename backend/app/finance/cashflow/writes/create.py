@@ -29,6 +29,7 @@ from app.finance.attributes import (
     normalize_cashflow_category,
 )
 from app.settings.field_definitions.pools import assert_pool_usable
+from app.settings.attachments.service import create_attachment
 from app.shared.orders.order_access import get_order
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.finance._common import _text
@@ -59,6 +60,7 @@ def create_cashflow(
     imported_flow_no: str | None = None,
     entry_source: str | None = None,
     payroll_generated: bool = False,
+    proof_images: list[str] | None = None,
 ) -> Cashflow:
     """创建一笔独立现金流；独立录入直接入账，业务派生流水不走此入口。"""
     try:
@@ -186,4 +188,36 @@ def create_cashflow(
             "amount": str(money),
         },
     )
+    _write_flow_proofs(session, flow, proof_images=proof_images, actor=actor, user=user)
     return flow
+
+
+def _write_flow_proofs(
+    session: Session,
+    flow: Cashflow,
+    *,
+    proof_images: list[str] | None,
+    actor: str,
+    user: CurrentUser | None,
+) -> None:
+    """把录入时附的凭证图写入资金流水附件；无凭证或内部派生调用直接跳过。
+
+    凭证是流水的补充材料，随主记录在同一事务落库。用户缺失（内部派生）时
+    不写附件，避免无权限上下文触发附件服务的权限校验。
+    """
+    if not proof_images:
+        return
+    if user is None:
+        raise Validation("上传凭证需要有效的登录用户", details={"field": "proof_images"})
+    for index, proof in enumerate(proof_images, 1):
+        create_attachment(
+            session,
+            entity_type="cashflow",
+            entity_id=flow.flow_no,
+            file_name=f"收支凭证-{index}",
+            content_type="application/octet-stream",
+            content_base64=proof,
+            user=user,
+            validate_proof_media=True,
+            allow_duplicate=True,
+        )

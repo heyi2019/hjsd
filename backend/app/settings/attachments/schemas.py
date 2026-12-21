@@ -39,4 +39,16 @@ class AttachmentListOut(BaseModel):
     total: int
 
 
-__all__ = ["AttachmentCreate", "AttachmentListOut", "AttachmentOut"]
+class ProofOcrIn(RequestModel):
+    image: str = Field(min_length=1, description="凭证图片 data URL")
+
+
+class ProofOcrOut(BaseModel):
+    text: str
+    amounts: list[str] = Field(default_factory=list)
+
+
+__all__ = [
+    "AttachmentCreate", "AttachmentListOut", "AttachmentOut",
+    "ProofOcrIn", "ProofOcrOut",
+]

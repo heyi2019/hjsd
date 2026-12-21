@@ -24,6 +24,7 @@ from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconcil
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.shared.orders.order_amounts import business_cashflow_filter
 from app.settings.field_definitions.pools import assert_pool_usable
+from app.settings.attachments.service import create_attachment
 
 from .._common import _text
 
@@ -49,6 +50,7 @@ def create_reconciliation(
     form_extra: dict[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    proof_images: list[str] | None = None,
 ) -> Reconciliation:
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
@@ -169,6 +171,21 @@ def create_reconciliation(
     )
     session.add(item)
     session.flush()
+    if proof_images:
+        if user is None:
+            raise Validation("上传凭证需要有效的登录用户", details={"field": "proof_images"})
+        for index, proof in enumerate(proof_images, 1):
+            create_attachment(
+                session,
+                entity_type="reconciliation",
+                entity_id=str(item.id),
+                file_name=f"对账凭证-{index}",
+                content_type="application/octet-stream",
+                content_base64=proof,
+                user=user,
+                validate_proof_media=True,
+                allow_duplicate=True,
+            )
     # 已有历史快照时保留原值，新快照取本次对账的系统余额。
     existing_snapshot = session.scalar(
         select(BalanceSnapshot.id).where(

@@ -6,13 +6,23 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from app.settings.attachments import schemas, service
+from app.settings.attachments import ocr, schemas, service
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.settings.auth.session import get_current_user
 
 router = APIRouter(tags=["SYS-01-03 订单详情附件"])
+
+
+@router.post("/attachments/ocr", response_model=schemas.ProofOcrOut)
+def recognize_proof_amount(
+    payload: schemas.ProofOcrIn,
+    user: CurrentUser = Depends(get_current_user),
+) -> schemas.ProofOcrOut:
+    """本地 OCR 识别凭证图金额，供录入时辅助回填；结果由用户确认，不作为记账依据。"""
+    result = ocr.recognize_amount(payload.image)
+    return schemas.ProofOcrOut(text=result.text, amounts=list(result.amounts))
 
 
 @router.get("/attachments", response_model=schemas.AttachmentListOut)

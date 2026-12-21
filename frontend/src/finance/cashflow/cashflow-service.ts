@@ -1,4 +1,5 @@
 import { orderCashflowsApi } from "../../shared/api/orderCashflows.api";
+import { proofImagesPayload } from "../../shared/lib/proofImages";
 import type { CashflowFormValues } from "./types";
 
 export async function createOrderCashflow(orderId: number, values: CashflowFormValues, key: string, occurredOn: string): Promise<void> {
@@ -14,5 +15,6 @@ export async function createOrderCashflow(orderId: number, values: CashflowFormV
     note: values.note,
     ...(values.operator_user_ids?.length ? { operator_user_ids: values.operator_user_ids } : {}),
     ...(values.form_extra ? { form_extra: values.form_extra } : {}),
+    ...proofImagesPayload(values as unknown as Record<string, unknown>),
   }, key);
 }

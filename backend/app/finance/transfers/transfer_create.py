@@ -17,6 +17,7 @@ from app.domain.enums import AccountingAttribute, AuditAction, CashflowSourceTyp
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.settings.field_definitions.pools import assert_pool_usable
+from app.settings.attachments.service import create_attachment
 
 
 def create_transfer(
@@ -31,6 +32,7 @@ def create_transfer(
     form_extra: dict[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    proof_images: list[str] | None = None,
 ) -> dict[str, Any]:
     """原子生成一出一入的 INTERNAL 流水，完成池间转移且不改变合并现金。"""
     if source_pool_id == target_pool_id:
@@ -76,6 +78,22 @@ def create_transfer(
     )
     session.add_all([outgoing, incoming])
     session.flush()
+    if proof_images:
+        if user is None:
+            raise Validation("上传凭证需要有效的登录用户", details={"field": "proof_images"})
+        for flow in (outgoing, incoming):
+            for index, proof in enumerate(proof_images, 1):
+                create_attachment(
+                    session,
+                    entity_type="cashflow",
+                    entity_id=flow.flow_no,
+                    file_name=f"划转凭证-{index}",
+                    content_type="application/octet-stream",
+                    content_base64=proof,
+                    user=user,
+                    validate_proof_media=True,
+                    allow_duplicate=True,
+                )
     record_audit(
         session,
         action=AuditAction.TRANSFER_CREATE,

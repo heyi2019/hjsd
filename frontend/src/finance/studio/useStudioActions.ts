@@ -7,6 +7,7 @@ import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
 import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
+import { proofImagesPayload } from "../../shared/lib/proofImages";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
@@ -64,6 +65,7 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
         form_extra: editing
           ? mergeFormExtra(values.form_extra, editing.form_extra)
           : formExtraOrUndefined(values.form_extra),
+        ...(editing ? {} : proofImagesPayload(values)),
       };
       if (editing) {
         await cashflowsApi.update(editing.id, { ...payload, expected_revision: editing.revision });

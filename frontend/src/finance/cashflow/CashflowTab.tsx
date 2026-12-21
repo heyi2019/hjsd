@@ -19,10 +19,12 @@ import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText } from "../../shared/ui";
 import { CashflowListSummary } from "../shared/CashflowListSummary";
+import { ProofGallery } from "../shared/ProofGallery";
 import { visibleColumnKeys, useListViewColumns } from "../../shared/lib/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
+import "./CashflowTab.css";
 import {
   ACCOUNTING_ATTRIBUTE_LABEL,
   ACTIVE_CASHFLOW_CATEGORY_OPTIONS,
@@ -122,7 +124,11 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
     { title: "资金账户", key: "pool_name", render: (_v, row) => poolLabel(row) },
     { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => v && mobile && row.order_id && can("order.read") ? <CashflowOrderLink orderId={row.order_id} orderNo={v} /> : v || "—" },
-    { title: "流水号", dataIndex: "flow_no" },
+    { title: "流水号", dataIndex: "flow_no",
+      render: (v: string, row) => <span className="cashflow-flow-no-cell">
+        <span>{v}</span>
+        <ProofGallery entityType="cashflow" entityId={row.flow_no} permission="finance.detail.read" />
+      </span> },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at",
       shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },

@@ -10,6 +10,7 @@ import type { Deposit } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
+import { proofImagesPayload } from "../../shared/lib/proofImages";
 import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 
 interface DepositActionsDeps {
@@ -95,6 +96,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
         ...(Object.keys(formExtra).length || (editing && (editing.form_extra != null || values.form_extra != null))
           ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
+        ...(editing ? {} : proofImagesPayload(values)),
       };
       try {
         if (editing && (draft || customerDraft)) await depositsApi.update(editing.id, payload, createDraft.get(token).key);

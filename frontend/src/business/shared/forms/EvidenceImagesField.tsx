@@ -1,5 +1,7 @@
-import { CloudUploadOutlined } from "@ant-design/icons";
-import { Image, Typography, Upload } from "antd";
+import { CloudUploadOutlined, EyeOutlined } from "@ant-design/icons";
+import { Form, Image, Typography, Upload } from "antd";
+import { attachmentsApi } from "../../../shared/api/attachments.api";
+import { appConfirm } from "../../../shared/ui/appFeedback";
 import type { UploadFile } from "antd/es/upload/interface";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "@h5/business/shared/H5OrderRegistration.css";
@@ -15,14 +17,16 @@ import { evidenceAccept, isEvidenceVideo, readEvidence } from "./accountEvidence
 const EVIDENCE_HINTS = ["最多 3 个文件", "支持 MP4、MOV、WebM", "单个视频不超过 14 MB"];
 
 /** 凭证上传：受控值即 data URL 数组，最多 3 个文件。二次验证、钱包实名注销与业务凭证共用。 */
-function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus, id }: {
+function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus, id, ocrAmountField }: {
   wideUpload?: boolean;
   id?: string;
   namePrefix: string;
   value?: string[];
   onChange?: (next: string[]) => void;
   onReadStatus: (message: string) => void;
+  ocrAmountField?: string;
 }) {
+  const form = Form.useFormInstance();
   const cards = useContext(H5FormCardsContext);
   const [preview, setPreview] = useState("");
   const [video, setVideo] = useState("");
@@ -30,6 +34,38 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
   const [readError, setReadError] = useState<{ message: string; retryable: boolean } | null>(null);
   const wide = wideUpload && !cards && !fileList.length;
   const beginRead = useFileReadSignal(null);
+
+  // 资金录入凭证：识别图中金额，空则回填、非空则校对；OCR 失败不阻断录入。
+  const recognizeAmount = async (image: string) => {
+    if (!ocrAmountField || !form) return;
+    try {
+      const { amounts } = await attachmentsApi.recognizeAmount(image);
+      if (!amounts.length) return;
+      const detected = amounts[0];
+      const current = form.getFieldValue(ocrAmountField);
+      const normalize = (v: unknown) => {
+        const text = String(v ?? "").replace(/,/g, "").trim();
+        const num = Number(text);
+        return text && Number.isFinite(num) ? num.toFixed(2) : "";
+      };
+      const currentNorm = normalize(current);
+      if (!currentNorm) {
+        form.setFieldValue(ocrAmountField, detected);
+        return;
+      }
+      if (currentNorm === normalize(detected)) return;
+      const keepCurrent = await appConfirm({
+        title: "凭证金额与填写金额不一致",
+        content: `已填写 ¥${currentNorm}，凭证识别为 ¥${normalize(detected)}。是否仍按已填金额继续录入？`,
+        okText: "按已填金额继续",
+        cancelText: "改用识别金额",
+      });
+      if (!keepCurrent) form.setFieldValue(ocrAmountField, detected);
+    } catch {
+      // OCR 仅辅助，失败不影响凭证上传和表单提交。
+    }
+  };
+
   useEffect(() => {
     setFileList((current) => {
       const currentUrls = current.map((file) => file.url).filter((url): url is string => Boolean(url));
@@ -62,6 +98,8 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
       onReadStatus("");
       setFileList(ready);
       onChange?.(urls);
+      const first = urls[0];
+      if (ocrAmountField && first && !isEvidenceVideo(first)) void recognizeAmount(first);
     };
     void prepare().catch((error) => {
       if (signal.aborted) return;
@@ -79,7 +117,7 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
       onPreview={cards ? (file) => { if (file.url) setPreview(file.url); } : undefined}
       showUploadList={cards ? {
         showPreviewIcon: file => Boolean(file.url),
-        previewIcon: <span aria-label="预览凭证">预览</span>,
+        previewIcon: <EyeOutlined aria-label="放大查看凭证" />,
         removeIcon: <span aria-label="移除凭证">移除</span>,
       } : undefined}
       accept={evidenceAccept}
@@ -115,8 +153,8 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
   );
 }
 
-export function EvidenceImagesField({ name, title, wideUpload, required = false, h5Submit }: {
-  name: string; title: string; wideUpload?: boolean; required?: boolean; h5Submit?: ReactNode;
+export function EvidenceImagesField({ name, title, wideUpload, required = false, h5Submit, ocrAmountField }: {
+  name: string; title: string; wideUpload?: boolean; required?: boolean; h5Submit?: ReactNode; ocrAmountField?: string;
 }) {
   const status = useRef("");
   const config = useFieldConfig();
@@ -133,7 +171,7 @@ export function EvidenceImagesField({ name, title, wideUpload, required = false,
         { validator: async () => { if (status.current) throw new Error(status.current); } },
         ...(required ? [{ required: true, type: "array" as const, min: 1, message: `请上传${title}` }] : []),
       ]}>
-      <EvidenceUpload wideUpload={wideUpload} namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
+      <EvidenceUpload wideUpload={wideUpload} namePrefix={title} ocrAmountField={ocrAmountField} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
   return proofCard ? (

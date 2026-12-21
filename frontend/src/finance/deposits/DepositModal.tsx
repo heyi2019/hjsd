@@ -12,6 +12,7 @@ import { CounterpartyField } from "../../shared/forms/party-input/CounterpartyFi
 import { CustomerField } from "../../shared/forms/party-input/CustomerField";
 import { DepositSourceOrderField } from "./DepositSourceOrderField";
 import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/ParticipantChoice";
+import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
 
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
@@ -46,7 +47,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
   </CfgItem>;
   return (
     <FundsActionModal h5FormCards
-      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={9} wrapClassName="deposit-modal"
+      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10} wrapClassName="deposit-modal"
       desktopPolish={polished ? {} : undefined} afterOperator={polished && noteField}
       open={depositOpen} onCancel={closeDeposit}
       scope="FUNDDEPOSIT" form={depositForm} onFinish={(values) => submitDeposit(values, choice, customerChoice)}
@@ -80,6 +81,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       </CfgItem>
       {!polished && expectedReleaseField}
       {!polished && noteField}
+      {!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" ocrAmountField="amount" />}
     </FundsActionModal>
   );
 }

@@ -37,7 +37,7 @@ from app.customers.counterparty.counterparties import assert_counterparty_usable
 from app.customers.profiles.customer_merge import assert_customer_usable
 from app.finance.deposits.deposit_schemas import DepositCounterpartyInput, DepositCustomerInput
 
-from .flows import new_deposit_flow
+from .flows import attach_deposit_proofs, new_deposit_flow
 from ._shared import (
     _can_see_pool,
     _deposit_actions,
@@ -149,6 +149,7 @@ def create_deposit(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    proof_images: list[str] | None = None,
 ) -> Deposit:
     if customer_input is not None:
         if customer_id is not None:
@@ -194,6 +195,7 @@ def create_deposit(
     )
     session.add(hold)
     session.flush()
+    attach_deposit_proofs(session, hold, proof_images, user)
     operation = upsert_operation_operators(
         session,
         entity_type="deposit",

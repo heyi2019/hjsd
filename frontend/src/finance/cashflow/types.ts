@@ -18,6 +18,7 @@ export type CashflowFormValues = {
   note: string;
   operator_user_ids?: number[];
   form_extra?: Record<string, unknown>;
+  proof_images?: string[];
 };
 
 export type CashflowModalProps = {

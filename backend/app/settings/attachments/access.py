@@ -13,15 +13,16 @@ from app.core.security import (
     PERM_PAYROLL_PAY, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
     PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, PERM_REPORT_READ,
     PERM_ORDER_TYPE_MANAGE, PERM_TRANSFER_POST, CurrentUser,
+    PERM_RECONCILIATION_READ, PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE,
 )
 from app.domain.foundation import GameCatalogEntry
-from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
 from app.shared.games.game_knowledge import CATALOG_IMAGE
 
-ENTITY_TYPES = frozenset({"order", "order_event", "cashflow", "installment", CATALOG_IMAGE})
+ENTITY_TYPES = frozenset({"order", "order_event", "cashflow", "installment", "reconciliation", CATALOG_IMAGE})
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,7 @@ class AttachmentTarget:
     order: Order | None = None
     pool_id: int | None = None
     cashflow: Cashflow | None = None
+    reconciliation: Reconciliation | None = None
 
 
 def validate_entity_type(entity_type: str) -> str:
@@ -86,6 +88,14 @@ def load_target(session: Session, entity_type: str, entity_id: str) -> Attachmen
             raise NotFound("附件关联的分期合约不存在", details={"inst_no": identifier})
         return AttachmentTarget(entity_type, identifier, order=session.get(Order, installment.order_id))
 
+    if entity_type == "reconciliation":
+        if not identifier.isascii() or not identifier.isdecimal() or len(identifier) > 10:
+            raise Validation("对账记录编号无效")
+        recon = session.get(Reconciliation, int(identifier))
+        if recon is None:
+            raise NotFound("附件关联的对账记录不存在", details={"reconciliation_id": identifier})
+        return AttachmentTarget(entity_type, identifier, pool_id=recon.pool_id, reconciliation=recon)
+
     raise Validation("附件关联对象类型无效", details={"field": "entity_type", "value": entity_type})
 
 
@@ -121,6 +131,8 @@ def assert_permission(user: CurrentUser, target: AttachmentTarget, *, write: boo
                 user.has("cashflow.read.studio" if flow.ledger_type == "STUDIO" else "cashflow.read")
                 or (flow.order_id is not None and user.has("finance.detail.read"))
             )
+    elif target.entity_type == "reconciliation":
+        allowed = user.has_any((PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE)) if write else user.has(PERM_RECONCILIATION_READ)
     elif write:
         allowed = user.has_any((PERM_ORDER_UPDATE, PERM_ORDER_EVENT_POST))
     else:

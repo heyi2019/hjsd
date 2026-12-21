@@ -135,6 +135,7 @@ def create_deposit(
         form_extra=payload.form_extra,
         operator_user_ids=payload.operator_user_ids,
         user=user,
+        proof_images=payload.proof_images,
     )
     response = _deposit_out(item, db, user=user)
     complete_idempotency(record, response)
@@ -243,6 +244,7 @@ def return_deposit(
         expected_revision=payload.expected_revision,
         actor=_actor(user),
         user=user,
+        proof_images=payload.proof_images,
     )
     response = _deposit_out(item, db, user=user)
     complete_idempotency(record, response)
@@ -290,6 +292,7 @@ def lose_deposit(
         expected_revision=payload.expected_revision,
         actor=_actor(user),
         user=user,
+        proof_images=payload.proof_images,
     )
     response = cashflow_model_out(db, flow)
     complete_idempotency(record, response)

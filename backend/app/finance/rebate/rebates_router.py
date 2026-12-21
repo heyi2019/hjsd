@@ -112,6 +112,7 @@ def create_rebate(
         note=payload.note,
         form_extra=payload.form_extra,
         user=user,
+        proof_images=payload.proof_images,
     )
     result = _rebate_outputs(db, [item])[0]
     complete_idempotency(record, result)

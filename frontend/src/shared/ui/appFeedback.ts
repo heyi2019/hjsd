@@ -40,6 +40,12 @@ export const appMessage: MsgFacade = {
   destroy: (...args: Parameters<Msg["destroy"]>) => resolveMsg().destroy(...args),
 };
 
+/** 项目标准命令式确认框，复用 App 上下文的 locale/theme；业务代码勿直接用 Modal.confirm。 */
+export function appConfirm(options: Parameters<NonNullable<typeof ctx>["modal"]["confirm"]>[0]): Promise<boolean> {
+  if (!ctx) return Promise.resolve(false);
+  return Promise.resolve(ctx.modal.confirm(options));
+}
+
 
 /** 只有主动确认另一笔，才能用原草稿继续本次提交。 */
 async function confirmDuplicatePayment(message: string): Promise<boolean> {

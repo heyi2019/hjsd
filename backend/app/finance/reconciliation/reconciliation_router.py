@@ -124,6 +124,7 @@ def create_reconciliation(
         operator_user_ids=payload.operator_user_ids,
         actor=_actor(user),
         user=user,
+        proof_images=payload.proof_images,
     )
     return _reconciliation_out(item, db)
 
@@ -221,6 +222,7 @@ def create_transfer(
         form_extra=payload.form_extra,
         operator_user_ids=payload.operator_user_ids,
         user=user,
+        proof_images=payload.proof_images,
     )
     response = _transfer_out(db, result)
     complete_idempotency(record, response)

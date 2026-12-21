@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
-from pydantic import computed_field, BaseModel, Field
+from pydantic import computed_field, BaseModel, Field, model_serializer
 from app.finance.write_revisions import studio_revision
 from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CashflowLedgerType
@@ -88,6 +88,14 @@ class CashflowCreate(RequestModel):
     note: str | None = None
     # 表单字段配置体系（STUDIOEXP 作用域）：自定义字段值落 Cashflow.form_extra。
     form_extra: dict[str, Any] | None = None
+    # 录入时附的凭证图（data URL），随流水同事务写入附件；不进入幂等摘要。
+    proof_images: list[str] | None = Field(default=None, max_length=3)
+
+    @model_serializer(mode="wrap")
+    def serialize_cashflow(self, handler):
+        data = handler(self)
+        data.pop("proof_images", None)
+        return data
 
 
 class CashflowUpdate(RequestModel):

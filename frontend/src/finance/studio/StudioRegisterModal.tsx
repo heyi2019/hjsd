@@ -14,6 +14,7 @@ import { DateField, BusinessRegistrationModal, BusinessRegistrationSection, Inli
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
+import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 import type { useStudioActions } from "./useStudioActions";
 import "./StudioExpensePanel.css";
@@ -57,7 +58,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         h5FormCards
         desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
         h5Sheet="adaptive"
-        fieldCount={7 + customFieldCount}
+        fieldCount={8 + customFieldCount}
         wrapClassName="studio-ledger-modal registration-design"
         title={editTarget ? "编辑工作室收支" : "工作室收支登记"}
         open={registerOpen}
@@ -122,6 +123,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           <Input.TextArea rows={2} />
         </CfgItem>
         <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
+        {!editTarget && <EvidenceImagesField name="proof_images" title="收支凭证" ocrAmountField="amount" />}
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix="studio-expense" afterFields={inlineSubmit} />
         </FieldConfigBoundary>

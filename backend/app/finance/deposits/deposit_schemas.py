@@ -47,10 +47,13 @@ class DepositCreate(RequestModel):
     expected_release_on: date | None = None
     note: str | None = None
     form_extra: dict[str, Any] | None = None
+    # 录入时附的凭证图（data URL），挂到押金派生流水；不进入幂等摘要。
+    proof_images: list[str] | None = Field(default=None, max_length=3)
 
     @model_serializer(mode="wrap")
     def serialize_deposit(self, handler):
         data = handler(self)
+        data.pop("proof_images", None)
         # 仅选择已有档案的请求沿用升级前的幂等摘要。
         if self.counterparty_input is None:
             data.pop("counterparty_input", None)
@@ -78,6 +81,13 @@ class DepositReturn(RequestModel):
     released_on: date
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     form_extra: dict[str, Any] | None = None
+    proof_images: list[str] | None = Field(default=None, max_length=3)
+
+    @model_serializer(mode="wrap")
+    def serialize_return(self, handler):
+        data = handler(self)
+        data.pop("proof_images", None)
+        return data
 
 
 class DepositLoss(RequestModel):
@@ -88,6 +98,13 @@ class DepositLoss(RequestModel):
     reason: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     form_extra: dict[str, Any] | None = None
+    proof_images: list[str] | None = Field(default=None, max_length=3)
+
+    @model_serializer(mode="wrap")
+    def serialize_loss(self, handler):
+        data = handler(self)
+        data.pop("proof_images", None)
+        return data
 
 
 class DepositActionOut(BaseModel):

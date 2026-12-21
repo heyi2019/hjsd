@@ -1,0 +1,6 @@
+/* 流水号单元格：流水号文本与凭证眼睛按钮并排。 */
+.cashflow-flow-no-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

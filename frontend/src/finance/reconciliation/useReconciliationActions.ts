@@ -8,6 +8,7 @@ import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
+import { proofImagesPayload } from "../../shared/lib/proofImages";
 import { today } from "../../shared/lib/format";
 
 interface ReconciliationActionsDeps {
@@ -56,6 +57,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         note: values.note as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
+        ...proofImagesPayload(values),
       }).catch((error: unknown) => {
         const { code, details } = normalizeError(error);
         if (submitReconciliationSession.isCurrent(token) && code === "VALIDATION_ERROR" && (details?.field === "reason" || details?.field === "expected_system_balance")) onReasonError();

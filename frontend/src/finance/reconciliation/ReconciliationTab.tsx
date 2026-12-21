@@ -1,4 +1,5 @@
 import { usePoolIndex } from "../shared/usePoolIndex";
+import { ProofGallery } from "../shared/ProofGallery";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FinanceList, h5FinancePagination, h5FinanceRecordLayout } from "@h5/finance/shared/H5FinanceReport";
 import { H5OpenReconciliations, H5ReconciliationDifference, H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
@@ -51,7 +52,8 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
         ? <><span>{current}</span>（<span>{row.account_label}</span>）</>
         : current;
     } },
-    { title: mobile ? "日期" : "对账日期", dataIndex: "reconciled_on" },
+    { title: mobile ? "日期" : "对账日期", dataIndex: "reconciled_on",
+      render: (v: string, row) => <span>{v} <ProofGallery entityType="reconciliation" entityId={String(row.id)} permission="reconciliation.read" label="凭证" /></span> },
     { title: "系统余额", key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
     { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <CalibrationHistory row={row} /> },
     { title: "差异", key: "difference", align: "right", render: (_v, row) => {

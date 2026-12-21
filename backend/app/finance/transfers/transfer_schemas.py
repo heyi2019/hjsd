@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 from app.core.schemas import DatabaseId, RequestModel
 from app.finance.cashflow.cashflow_schemas import CashflowOut
 from app.finance.operation_schemas import DepositOperationOperatorOut
@@ -17,6 +17,14 @@ class TransferCreate(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     note: str | None = None
     form_extra: dict[str, Any] | None = None
+    # 录入时附的凭证图（data URL），复制到划转派生的两条流水；不进入幂等摘要。
+    proof_images: list[str] | None = Field(default=None, max_length=3)
+
+    @model_serializer(mode="wrap")
+    def serialize_transfer(self, handler):
+        data = handler(self)
+        data.pop("proof_images", None)
+        return data
 
 
 class TransferRepair(RequestModel):

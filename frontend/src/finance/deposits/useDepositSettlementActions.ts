@@ -7,6 +7,7 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { today } from "../../shared/lib/format";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
+import { proofImagesPayload } from "../../shared/lib/proofImages";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 
@@ -48,6 +49,7 @@ export function useDepositSettlementActions({ load, write }: {
         released_on: values.released_on as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
+        ...proofImagesPayload(values),
       }, returnDraft.get().key);
       if (!submitReturnSession.isCurrent(token)) return;
       appMessage.success("押金释放已登记");
@@ -71,6 +73,7 @@ export function useDepositSettlementActions({ load, write }: {
         reason: values.reason as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
+        ...proofImagesPayload(values),
       }, lossDraft.get().key);
       if (!submitLossSession.isCurrent(token)) return;
       appMessage.success("押金损失已登记");

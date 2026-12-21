@@ -67,6 +67,7 @@ def _create_cashflow_result(
         entry_source=entry_source,
         actor=_actor(user),
         user=user,
+        proof_images=payload.proof_images,
     )
     result = cashflow_model_out(db, flow)
     complete_idempotency(record, result)

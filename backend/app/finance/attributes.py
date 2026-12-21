@@ -55,6 +55,9 @@ STUDIO_EXPENSE_ATTRIBUTE = AccountingAttribute.OPERATING_EXPENSE.value
 STUDIO_INCOME_ATTRIBUTE = AccountingAttribute.SELF_REVENUE.value
 
 
+STUDIO_CAPITAL = {"投资款": ("IN", "studio.invest"), "利润提取": ("OUT", "studio.withdraw")}
+
+
 def normalize_cashflow_category(value: str) -> str:
     """字典编码保留小写；系统科目继续使用大写编码。"""
     value = value.strip()

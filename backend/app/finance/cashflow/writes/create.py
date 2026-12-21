@@ -25,6 +25,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.finance.attributes import (
     accounting_attribute_for_manual_cashflow,
     assert_order_cost_attribute,
+    STUDIO_CAPITAL,
     normalize_cashflow_category,
 )
 from app.settings.field_definitions.pools import assert_pool_usable
@@ -122,6 +123,8 @@ def create_cashflow(
         normalized_source_type != CashflowSourceType.MANUAL.value or order_id is not None
     ):
         raise Validation("工作室运营账簿必须是无订单归属的手工流水")
+    if label in STUDIO_CAPITAL and (normalized_ledger_type != CashflowLedgerType.STUDIO.value or payroll_generated):
+        raise Validation("资本收支仅允许工作室手工登记")
     if payroll_generated and (entry_source != "PAYROLL" or direction not in (Direction.OUT.value, Direction.IN.value) or normalized_ledger_type != CashflowLedgerType.STUDIO.value
                               or normalized_source_type != CashflowSourceType.MANUAL.value or order_id is not None):
         raise Validation("工资流水来源无效")
@@ -131,7 +134,7 @@ def create_cashflow(
             category=label, amount=amount,
         )
         if not payroll_generated:
-            _validate_studio_category_enabled(session, direction, label)
+            _validate_studio_category_enabled(session, direction, label, user)
     else:
         money = positive_amount(amount, field="amount")
     operator_ids = _validate_operator_user_ids(session, operator_user_ids)

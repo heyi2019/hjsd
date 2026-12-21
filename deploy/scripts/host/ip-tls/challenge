@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+[[ $CERTBOT_TOKEN =~ ^[A-Za-z0-9_-]+$ ]]
+dest=/usr/share/nginx/html/.well-known/acme-challenge
+if [[ $1 == clean ]]; then
+  docker exec deploy-frontend-1 unlink "$dest/$CERTBOT_TOKEN"
+else
+  docker exec deploy-frontend-1 mkdir -p "$dest"
+  printf '%s' "$CERTBOT_VALIDATION" | docker exec -i deploy-frontend-1 sh -c 'cat > "$1" && chmod 644 "$1"' sh "$dest/$CERTBOT_TOKEN"
+fi

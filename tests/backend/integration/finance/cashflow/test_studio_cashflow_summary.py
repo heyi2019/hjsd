@@ -740,3 +740,62 @@ def test_studio_import_template_dropdowns_follow_direction_and_roundtrip():
     output = BytesIO()
     workbook.save(output)
     assert read_rows(output.getvalue()) == [(2, ("2026-12-19", "收入", "account_0", "REVENUE", "10.25", None))]
+
+
+def test_studio_investment_increases_cash_without_operating_income(seeded_db):
+    from app.core.security import CurrentUser
+    from app.finance.cashflow.reads.studio import studio_summary
+
+    pool = _pool(seeded_db)
+    user = CurrentUser.build(id=1, username="admin", roles=["CUSTOM_SUPER_ADMIN"])
+    before = monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)
+    create_cashflow(seeded_db, pool_id=pool.id, occurred_on=TODAY, direction="IN",
+                    category="投资款", amount="100000", ledger_type="STUDIO", note="投资款",
+                    actor=user.username, user=user)
+    seeded_db.flush()
+    assert pool_balance(seeded_db, pool.id)["cash_balance"] == Decimal("100000")
+    assert Decimal(studio_summary(seeded_db)["income"]) == Decimal("100000")
+    assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY) == before
+
+
+def test_capital_permissions_are_separate_and_protected(seeded_db):
+    from app.core.errors import PermissionDenied
+    from app.core.security import CurrentUser, ROLE_PERMISSIONS, ROLE_SUPER_ADMIN
+    from app.finance.cashflow.writes.studio import _assert_editable_studio_cashflow
+    from app.finance.studio_import.service import references
+    from app.settings.users._validation import protect_capital_account
+
+    admin = CurrentUser.build(id=1, username="ordinary", roles=["ADMIN"])
+    root = CurrentUser.build(id=2, username="admin", roles=[ROLE_SUPER_ADMIN])
+    assert root.is_admin and root.is_super_admin and not admin.is_super_admin
+    with pytest.raises(PermissionDenied):
+        protect_capital_account(seeded_db, admin, role=ROLE_SUPER_ADMIN)
+    pool = _pool(seeded_db)
+    for category, direction, permission in [("投资款", "IN", "studio.invest"), ("利润提取", "OUT", "studio.withdraw")]:
+        assert [role for role, grants in ROLE_PERMISSIONS.items() if permission in grants] == [ROLE_SUPER_ADMIN]
+        assert category not in references(seeded_db, admin).categories[direction]
+        assert category in references(seeded_db, root).categories[direction]
+        values = dict(pool_id=pool.id, occurred_on=TODAY, direction=direction, ledger_type="STUDIO",
+                      amount="123", category=category, actor="pytest")
+        with pytest.raises(PermissionDenied):
+            create_cashflow(seeded_db, user=admin, **values)
+        flow = create_cashflow(seeded_db, user=root, **values)
+        seeded_db.flush()
+        for action in ("编辑", "删除"):
+            with pytest.raises(PermissionDenied):
+                _assert_editable_studio_cashflow(seeded_db, flow.id, admin, action=action)
+        assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)["items"] == []
+
+
+def test_profit_withdrawal_debits_selected_account_only_without_profit_change(seeded_db):
+    from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
+
+    user = CurrentUser.build(id=1, username="admin", roles=[ROLE_SUPER_ADMIN])
+    pools = list(seeded_db.scalars(select(Pool).where(Pool.status == "ACTIVE").order_by(Pool.id)))[:2]
+    assert len(pools) == 2
+    before = monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)
+    create_cashflow(seeded_db, pool_id=pools[1].id, occurred_on=TODAY, direction="OUT",
+                    category="利润提取", amount="123.45", ledger_type="STUDIO", actor=user.username, user=user)
+    seeded_db.flush()
+    assert [pool_balance(seeded_db, p.id)["cash_balance"] for p in pools] == [0, Decimal("-123.45")]
+    assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY) == before

@@ -18,6 +18,10 @@ from app.core.errors import AuthError
 
 # ------------------------------------------------------------------ 角色与权限点
 ROLE_ADMIN = "ADMIN"
+# 使用已有角色扩展命名空间，固定保留码不由自定义角色生成器分配。
+ROLE_SUPER_ADMIN = "CUSTOM_SUPER_ADMIN"
+ADMIN_ROLES = frozenset({ROLE_ADMIN, ROLE_SUPER_ADMIN})
+CAPITAL_PERMISSIONS = frozenset({"studio.invest", "studio.withdraw"})
 ROLE_OPERATOR = "OPERATOR"
 ROLE_FINANCE = "FINANCE"
 ROLE_AUDITOR = "AUDITOR"
@@ -26,6 +30,7 @@ ROLE_EMPLOYEE = "EMPLOYEE"
 
 ALL_ROLES: tuple[str, ...] = (ROLE_ADMIN, ROLE_OPERATOR, ROLE_FINANCE, ROLE_AUDITOR, ROLE_VIEWER, ROLE_EMPLOYEE)
 SYSTEM_ROLE_LABELS: dict[str, str] = {
+    ROLE_SUPER_ADMIN: "超级管理员",
     ROLE_ADMIN: "系统管理员", ROLE_OPERATOR: "业务经办人", ROLE_FINANCE: "财务",
     ROLE_AUDITOR: "审核人", ROLE_VIEWER: "查看人", ROLE_EMPLOYEE: "普通员工",
 }
@@ -175,6 +180,7 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_CASHFLOW_EXPORT,
         PERM_INSTALLMENT_EXPORT,
         PERM_DEPOSIT_POST,
+        *CAPITAL_PERMISSIONS,
         PERM_STUDIO_CREATE,
         PERM_STUDIO_UPDATE,
         PERM_STUDIO_DELETE,
@@ -255,7 +261,8 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
 )
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
-    ROLE_ADMIN: ALL_PERMISSIONS,
+    ROLE_SUPER_ADMIN: ALL_PERMISSIONS,
+    ROLE_ADMIN: ALL_PERMISSIONS - CAPITAL_PERMISSIONS,
     ROLE_OPERATOR: frozenset(
         {
             PERM_CUSTOMER_READ,
@@ -411,7 +418,7 @@ class CurrentUser:
         # 未知角色必须 fail-fast：静默丢弃会让调用方以为自己有某个角色，
         # 实际却是零权限用户，鉴权失败时极难定位（2026-11-29 审查模式 4）。
         role_tuple = tuple(roles)
-        invalid = [role for role in role_tuple if role not in ALL_ROLES and not (custom_permissions is not None and role.startswith("CUSTOM_"))]
+        invalid = [role for role in role_tuple if role not in ROLE_PERMISSIONS and not (custom_permissions is not None and role.startswith("CUSTOM_"))]
         if invalid:
             raise ValueError(f"未知角色：{invalid}，合法角色为 {ALL_ROLES}")
         permissions: frozenset[str] = frozenset()
@@ -423,7 +430,11 @@ class CurrentUser:
 
     @property
     def is_admin(self) -> bool:
-        return ROLE_ADMIN in self.roles
+        return bool(ADMIN_ROLES.intersection(self.roles))
+
+    @property
+    def is_super_admin(self) -> bool:
+        return ROLE_SUPER_ADMIN in self.roles
 
     def has(self, code: str) -> bool:
         return code in self.permissions
@@ -462,7 +473,7 @@ def user_from_payload(payload: dict[str, Any]) -> CurrentUser:
             raise ValueError("身份声明无效")
         if not isinstance(roles, list) or not isinstance(pool_ids, list) or not isinstance(team_ids, list):
             raise ValueError("角色或范围集合格式无效")
-        if any(not isinstance(role, str) or role not in ALL_ROLES for role in roles):
+        if any(not isinstance(role, str) or role not in ROLE_PERMISSIONS for role in roles):
             raise ValueError("角色权限无效")
         if any(isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in pool_ids + team_ids):
             raise ValueError("数据范围(scope)无效")
@@ -489,7 +500,7 @@ def user_from_payload(payload: dict[str, Any]) -> CurrentUser:
 # ------------------------------------------------------------------ 依赖注入
 DEV_USERS: dict[str, CurrentUser] = {
     "admin": CurrentUser.build(
-        id=1, username="admin", roles=[ROLE_ADMIN], display_name="系统管理员", owner_scope="ALL"
+        id=1, username="admin", roles=[ROLE_SUPER_ADMIN], display_name="超级管理员", owner_scope="ALL"
     ),
     "operator": CurrentUser.build(
         id=2, username="operator", roles=[ROLE_OPERATOR], display_name="业务经办人"

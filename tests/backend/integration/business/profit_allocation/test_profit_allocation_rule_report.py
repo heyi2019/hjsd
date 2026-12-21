@@ -666,7 +666,7 @@ def test_loss_to_profit_preserves_staff_weights_across_rules(seeded_db, field, f
     from app.finance.payroll.order_locks import lock_orders
     from app.finance.payroll.reading import period_commissions
 
-    oid = _order_with_profit(seeded_db, sell="500", entry_date=date(2026, 9, 30))
+    oid = _order_with_profit(seeded_db, sell="500", sale_date=date(2026, 11, 17), entry_date=date(2026, 9, 30))
     order = seeded_db.get(Order, oid)
     policy_allocations.set_allocations(seeded_db, oid, items=[
         {"user_id": 1, "role": "OWNER", field: first},
@@ -682,7 +682,7 @@ def test_loss_to_profit_preserves_staff_weights_across_rules(seeded_db, field, f
         assert confirmed_allocation_ids(seeded_db, [order]) == {oid}
         group = commission_reconciliation(seeded_db, order_id=oid)["order_groups"][0]
         assert {r["user_id"]: r["profit_base"] for r in group["orders"]} == expected
-        payroll = period_commissions(seeded_db, "2026-10-16")
+        payroll = period_commissions(seeded_db, "2026-11-16")
         people = {r["user_id"]: Decimal(r["profit"]) for r in payroll["items"]}
         assert (people[1], people[2]) == (expected[1], expected[2])
         direction = "LOSS" if expected[None] < 0 else "PROFIT"
@@ -706,7 +706,7 @@ def test_loss_to_profit_preserves_staff_weights_across_rules(seeded_db, field, f
     change_profit("OUT")
     check("01", {1: -100, 2: -150, None: -250})
     change_profit("IN")
-    lock_orders(seeded_db, [oid], month=date(2026, 10, 16), actor="pytest")
+    lock_orders(seeded_db, [oid], month=date(2026, 11, 16), actor="pytest")
     change_profit("OUT")
     check("02", {1: 280, 2: 420, None: 300})
 

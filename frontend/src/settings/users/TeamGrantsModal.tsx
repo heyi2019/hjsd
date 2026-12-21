@@ -14,7 +14,7 @@ import "./TeamGrantsModal.css";
 
 async function loadCatalog() {
   const [modules, roles] = await Promise.all([teamsApi.modules(), rolesApi.list()]);
-  return { modules, roles: roles.filter(role => role.code !== "ADMIN" && role.is_active !== false) };
+  return { modules, roles: roles.filter(role => role.code !== "ADMIN" && role.code !== "CUSTOM_SUPER_ADMIN" && role.is_active !== false) };
 }
 
 type Props = { team: Team; close: () => void; reload: () => Promise<void> };

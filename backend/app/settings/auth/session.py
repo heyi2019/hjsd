@@ -24,7 +24,7 @@ from app.core.errors import AuthError, ErrorCode, PermissionDenied
 from app.core.security import (
     DEV_USERS,
     CurrentUser,
-    ROLE_ADMIN,
+    ADMIN_ROLES,
     effective_grants,
     user_from_payload,
 )
@@ -39,8 +39,8 @@ from app.domain.users import CustomRole, RevokedToken, User
 def role_for_delegation_check(account: User, db: Session, *, lock_grants: bool = False) -> CurrentUser:
     """仅用于比较被管理人的完整角色，不能作为登录身份。"""
     custom = db.get(CustomRole, account.role, with_for_update={"read": True} if lock_grants else None,
-                    populate_existing=lock_grants) if account.role != ROLE_ADMIN else None
-    if account.role.startswith("CUSTOM_") and custom is None:
+                    populate_existing=lock_grants) if account.role not in ADMIN_ROLES else None
+    if account.role.startswith("CUSTOM_") and account.role not in ADMIN_ROLES and custom is None:
         raise AuthError("角色不存在，请联系管理员")
     if custom is not None and (custom.is_deleted or not custom.is_active):
         raise AuthError("角色已停用，请联系管理员")

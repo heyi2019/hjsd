@@ -79,6 +79,23 @@ def _effective_studio_values():
     return direction, amount
 
 
+def studio_capital_filter(flow):
+    """工作室资本收支不参与损益，普通业务同名分类仍按原口径核算。"""
+    return and_(flow.ledger_type == CashflowLedgerType.STUDIO.value, flow.order_id.is_(None),
+                or_(flow.entry_source.is_not_distinct_from("PAYROLL"),
+                    and_(flow.direction == Direction.IN.value, flow.category == "投资款"),
+                    and_(flow.direction == Direction.OUT.value, flow.category == "利润提取")))
+
+
+def _distribution_reversal(*, payroll_only: bool = False):
+    original = aliased(Cashflow)
+    excluded = original.entry_source == "PAYROLL" if payroll_only else studio_capital_filter(original)
+    return and_(
+        Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+        select(original.id).where(original.flow_no == Cashflow.source_id, excluded).exists(),
+    )
+
+
 def studio_totals_by_date(
     session: Session, *, occurred_from: date | None = None,
     occurred_to: date | None = None, user: CurrentUser | None = None,
@@ -90,7 +107,11 @@ def studio_totals_by_date(
             Order, Order.id == Cashflow.order_id
         ),
         session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user,
-    ).where(_studio_scope()).group_by(Cashflow.occurred_on, direction)
+    ).where(
+        _studio_scope(),
+        # 出资和分配只影响资金，历史冲销按原流水归类。
+        ~studio_capital_filter(Cashflow), ~_distribution_reversal(),
+    ).group_by(Cashflow.occurred_on, direction)
     totals: dict[date, tuple[Decimal, Decimal]] = {}
     for occurred_on, kind, value in session.execute(stmt):
         income, expense = totals.get(occurred_on, (Decimal("0.00"), Decimal("0.00")))
@@ -141,7 +162,8 @@ def studio_summary(
                 "count_out": 0,
             }
 
-    conditions = [_studio_scope()]
+    conditions = [_studio_scope(), Cashflow.entry_source.is_distinct_from("PAYROLL"),
+                  ~_distribution_reversal(payroll_only=True)]
     if category is not None:
         # 冲销行的科目固定为 REVERSAL，按原流水科目筛选才能正确抵消金额。
         original = aliased(Cashflow)

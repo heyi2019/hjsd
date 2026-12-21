@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew ERP IP certificate
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/heijin/ip-tls
+ExecStart=/opt/heijin/ip-tls/venv/bin/certbot renew --cert-name heijin-ip --quiet --no-random-sleep-on-renew
+ExecStart=/opt/heijin/ip-tls/activate

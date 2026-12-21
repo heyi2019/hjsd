@@ -17,6 +17,7 @@ from app.settings.auth.account_output import public_user
 from app.settings.auth.schemas import OkOut, PublicUserOut
 from app.settings.auth.session import get_current_user
 from app.settings.users import users as user_writes
+from app.settings.users._validation import protect_capital_account
 from app.settings.users._validation import can_change_status, check_account_creation, delegated_user_access
 from app.settings.users.schemas import EmployeeOption, PasswordResetRequest, UserCreate, UserUpdate
 
@@ -88,6 +89,7 @@ def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_us
 
 @router.patch("/{user_id}", response_model=PublicUserOut)
 def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PublicUserOut:
+    protect_capital_account(db, actor, target_id=user_id, role=payload.role)
     can_reset = False
     if not actor.is_admin:
         if payload.model_fields_set - {"expected_revision"} == {"is_active"}:
@@ -110,6 +112,7 @@ def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(
 
 @router.post("/{user_id}/reset-password", response_model=OkOut)
 def reset_password(user_id: int, payload: PasswordResetRequest, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> OkOut:
+    protect_capital_account(db, actor, target_id=user_id)
     if not actor.is_admin:
         _check_delegated_write(db, actor, user_id, reset=True)
     credentials.reset_password(db, user_id, password=payload.password, actor=actor.username)

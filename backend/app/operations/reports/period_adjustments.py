@@ -8,11 +8,13 @@ from sqlalchemy.orm import Session, aliased
 
 from app.domain.enums import AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
+from app.finance.cashflow.reads.studio import studio_capital_filter
 from app.shared.orders.order_amounts import business_cashflow_filter
 
 
 def _excluded(flow):
     return or_(
+        studio_capital_filter(flow),
         flow.source_type.in_((CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value)),
         flow.accounting_attribute.in_((AccountingAttribute.DEPOSIT.value, AccountingAttribute.INTERNAL_TRANSFER.value)),
     )

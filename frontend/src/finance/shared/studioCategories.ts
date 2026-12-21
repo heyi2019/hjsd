@@ -4,6 +4,8 @@ type Category = { value: string; label: string };
 export function studioCategories(expenses: readonly Category[], incomes: readonly Category[]) {
   const expense = new Map(expenses.map(item => [item.value, item.label]));
   const income = new Map(incomes.map(item => [item.value, item.label]));
+  expense.set("利润提取", "利润提取");
+  income.set("投资款", "投资款");
   const options = Array.from(new Set([...expense.keys(), ...income.keys()]), value => ({
     value,
     label: [...new Set([expense.get(value), income.get(value)].filter(Boolean))].join(" / "),

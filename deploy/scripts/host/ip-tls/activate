@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+umask 077
+cd /opt/heijin/ip-tls
+src=/etc/letsencrypt/live/heijin-ip
+dst=/opt/heijin/deploy/certs
+openssl verify -verify_ip 8.155.132.208 -untrusted "$src/chain.pem" "$src/cert.pem"
+openssl verify -verify_hostname jr1y.work -untrusted "$src/chain.pem" "$src/cert.pem"
+if cmp -s "$src/fullchain.pem" "$dst/server.crt" && cmp -s "$src/privkey.pem" "$dst/server.key"; then exit 0; fi
+mkdir -p previous
+cp "$dst/server.crt" "$dst/server.key" previous/
+rollback(){
+ cp previous/server.* "$dst/"
+ docker exec deploy-frontend-1 nginx -s reload
+}
+trap rollback ERR
+install -m 600 "$src/privkey.pem" "$dst/server.key"
+install -m 644 "$src/fullchain.pem" "$dst/server.crt"
+docker exec deploy-frontend-1 nginx -t
+docker exec deploy-frontend-1 nginx -s reload
+sleep 2
+curl --noproxy '*' --resolve 8.155.132.208:443:127.0.0.1 --max-time 10 -fsS https://8.155.132.208/api/health -o /dev/null -w 'HTTPS %{http_code}\n'
+curl --noproxy '*' --resolve jr1y.work:443:127.0.0.1 --max-time 10 -fsS https://jr1y.work/api/health -o /dev/null -w 'domain HTTPS %{http_code}\n'

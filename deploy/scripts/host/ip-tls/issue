@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+cd /opt/heijin/ip-tls
+exec venv/bin/certbot certonly --manual --preferred-challenges http --manual-auth-hook "$PWD/challenge auth" --manual-cleanup-hook "$PWD/challenge clean" --non-interactive --agree-tos --register-unsafely-without-email --required-profile shortlived --ip-address 8.155.132.208 -d jr1y.work --cert-name heijin-ip "$@"

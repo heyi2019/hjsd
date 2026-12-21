@@ -333,7 +333,7 @@ def test_builtin_roles_keep_existing_export_capabilities(client: TestClient):
     response = client.get("/api/roles", headers={"X-Dev-User": "admin"})
     assert response.status_code == 200
     roles = {item["code"]: set(item["permissions"]) for item in response.json() if item["system"]}
-    assert set(roles) == {"ADMIN", "OPERATOR", "FINANCE", "AUDITOR", "VIEWER", "EMPLOYEE"}
+    assert set(roles) == {"CUSTOM_SUPER_ADMIN", "ADMIN", "OPERATOR", "FINANCE", "AUDITOR", "VIEWER", "EMPLOYEE"}
     assert all({"installment.export", "cashflow.export"} <= permissions for permissions in roles.values())
 
 def test_system_role_can_be_edited_and_applies_to_existing_session(client: TestClient):
@@ -874,7 +874,9 @@ def test_delegated_user_edit_and_reset_protect_privileged_accounts(seeded_client
     assert client.patch(path, headers=auth, json={"display_name": "拒绝"}).status_code == 403
     for target in (privileged, operator, normal):
         assert client.post(f"/api/users/{target['id']}/reset-password", headers=auth, json=reset).status_code == 403
+    assert client.post("/api/teams", headers=admin, json={"name": "历史团队"}).status_code == 201
     team = client.post("/api/teams", headers=admin, json={"name": "限权团队", "enabled_modules": ["organization"]})
+    assert team.status_code == 201, team.text
     for member in (operator, normal):
         assigned = client.patch(f"/api/users/{member['id']}", headers=admin, json={"team_ids": [team.json()["id"]]})
         assert assigned.status_code == 200, assigned.text
@@ -1008,7 +1010,7 @@ def test_all_permissions_round_trip_without_implicit_grants(client: TestClient):
     admin = {"X-Dev-User": "admin"}
     viewer = {"X-Dev-User": "viewer"}
     roles = client.get("/api/roles", headers=admin).json()
-    assert {role["code"] for role in roles if "weibo.use" in role["permissions"]} == {"ADMIN"}
+    assert {role["code"] for role in roles if "weibo.use" in role["permissions"]} == {"ADMIN", "CUSTOM_SUPER_ADMIN"}
     dependencies = {"order.export": "order.read", "inventory.export": "inventory.read",
                     "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read"}
     for code in sorted(ALL_PERMISSIONS):
@@ -1019,3 +1021,18 @@ def test_all_permissions_round_trip_without_implicit_grants(client: TestClient):
         assert set(client.get("/api/auth/me", headers=viewer).json()["permissions"]) == set(grants)
     invalid = client.put("/api/roles/VIEWER", headers=admin, json={"name": "拒绝内部标记", "permissions": ["@independent-v1"]})
     assert invalid.status_code == 422
+
+
+def test_ordinary_admin_cannot_elevate_or_reset_super_admin(client: TestClient):
+    root = _create_user(client, username="root-test", role="CUSTOM_SUPER_ADMIN")
+    ordinary = _create_user(client, username="ordinary-admin", role="ADMIN")
+    token = _login(client, "ordinary-admin", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"},
+                          json={"old_password": "password123", "new_password": "password456"})
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    me = client.get("/api/auth/me", headers=auth).json()
+    assert me["role"] == "ADMIN" and not {"studio.withdraw", "studio.invest"}.intersection(me["permissions"])
+    assert client.patch(f"/api/users/{ordinary['id']}", headers=auth, json={"role": "CUSTOM_SUPER_ADMIN"}).status_code == 403
+    assert client.post(f"/api/users/{root['id']}/reset-password", headers=auth, json={"password": "password789"}).status_code == 403
+    for permission in ("studio.invest", "studio.withdraw"):
+        assert client.post("/api/roles", headers=auth, json={"name": "越权", "permissions": [permission]}).status_code == 403

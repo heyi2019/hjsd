@@ -101,6 +101,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       key: "actions",
       width: can("studio.update") && can("studio.delete") ? 150 : 86,
       render: (_v, row) => (
+        (row.category === "投资款" && !can("studio.invest")) || (row.category === "利润提取" && !can("studio.withdraw")) ||
         row.source_type !== "MANUAL" || row.entry_source === "PAYROLL" || row.is_reversed ? null : (
           <Space size={2}>
             <PermissionButton permission="studio.update" size="small" disabled={ctrl ? !ctrl.fundsReady : false} onClick={() => openEdit(row)}>

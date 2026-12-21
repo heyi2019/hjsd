@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from app.core.money import ZERO, to_money
 
-PAYROLL_START_DATE = date(2026, 10, 16)
+PAYROLL_START_DATE = date(2026, 11, 16)
 
 
 def _first_payday_after(period_end: date, payday: int) -> date:

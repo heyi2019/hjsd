@@ -537,3 +537,28 @@ def test_profit_and_report_totals_share_same_cashflow_basis(seeded_db):
     assert profits[order_id] == Decimal("650.00")
     assert by_order[0] == Decimal("1680.00")
     assert by_order[1] == Decimal("1030.00")
+
+
+@pytest.mark.parametrize("expense,expected", [("135", "-95.40"), ("0", "39.60"), ("39.60", "0")])
+def test_final_cancellation_recognizes_actual_flows_once(seeded_db, expense, expected):
+    """卖出退款回库暂缓，最终取消退回本金后按实际净额归期，不触发分润。"""
+    order_id = _order_with_events(seeded_db, buy="1150", sell="1320")
+    buy, sale = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id).order_by(OrderEvent.id))
+    _add_flow(seeded_db, order_id, "IN", "39.60")
+    if Decimal(expense):
+        _add_flow(seeded_db, order_id, "OUT", expense)
+    post_event(seeded_db, order_id, event_type="CANCEL", amount="1320", occurred_on=D,
+               actor="pytest", offset_event_id=sale.id, reason="退款回库")
+    assert not order_profit_detail(seeded_db)["items"]
+    end = date(2026, 11, 2)
+    post_event(seeded_db, order_id, event_type="CANCEL", amount="1150", occurred_on=end,
+               actor="pytest", offset_event_id=buy.id, reason="退回本金")
+    assert not monthly_pnl_report(seeded_db, to_date=D)["items"]
+    detail, = order_profit_detail(seeded_db)["items"]
+    assert (detail["status"], detail["sale_date"], detail["net_profit"]) == ("CANCELLED", end.isoformat(), Decimal(expected))
+    assert detail["income"] == Decimal("2509.60") and detail["cost"] == Decimal("2470") + Decimal(expense)
+    assert business_pnl_report(seeded_db)["total"]["main_profit"] == Decimal(expected)
+    for daily in (True, False):
+        report = monthly_pnl_report(seeded_db, from_date=end, to_date=end, group_by_day=daily)
+        assert report["total"]["net_profit"] == report["total"]["operating_profit"] == Decimal(expected)
+    assert not commission_reconciliation(seeded_db, from_date=end, to_date=end)["order_groups"]

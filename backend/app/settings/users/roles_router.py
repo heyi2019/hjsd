@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import RequestModel
-from app.core.security import ALL_PERMISSIONS, ROLE_ADMIN, ROLE_PERMISSIONS, SYSTEM_ROLE_LABELS, CurrentUser, configured_role_name, effective_grants, stored_grants
+from app.core.security import ALL_PERMISSIONS, ADMIN_ROLES, CAPITAL_PERMISSIONS, ROLE_PERMISSIONS, SYSTEM_ROLE_LABELS, CurrentUser, configured_role_name, effective_grants, stored_grants
 from app.domain.users import CustomRole, User
 from app.domain.enums import AuditAction
 from app.settings.auth.schemas import OkOut
@@ -59,6 +59,11 @@ def _authorize_write(db: Session, actor: CurrentUser, code: str | None = None, p
     if not actor.has("role.manage"):
         raise PermissionDenied("无权维护角色")
     _lock_roles(db)
+    if not actor.is_super_admin:
+        existing = db.get(CustomRole, code, populate_existing=True) if code else None
+        if ((payload and CAPITAL_PERMISSIONS.intersection(payload.permissions))
+                or (existing and CAPITAL_PERMISSIONS.intersection(existing.permissions))):
+            raise PermissionDenied("仅超级管理员可维护投资款或利润提取授权")
     if actor.is_admin:
         return
     if payload and not can_delegate_role(actor, code or "", set(payload.permissions)):
@@ -100,9 +105,9 @@ def list_roles(actor: CurrentUser = Depends(get_current_user), db: Session = Dep
     if not actor.has_any(("role.manage", "user.manage")):
         raise PermissionDenied("无权查看角色")
     records = {role.code: role for role in db.scalars(select(CustomRole).order_by(CustomRole.name))}
-    builtins = [_data(records[code]) if code in records and code != ROLE_ADMIN else
+    builtins = [_data(records[code]) if code in records and code not in ADMIN_ROLES else
                 {"code": code, "name": SYSTEM_ROLE_LABELS[code], "permissions": sorted(permissions), "system": True, "is_active": True}
-                for code, permissions in ROLE_PERMISSIONS.items() if code not in records or not records[code].is_deleted or code == ROLE_ADMIN]
+                for code, permissions in ROLE_PERMISSIONS.items() if code not in records or not records[code].is_deleted or code in ADMIN_ROLES]
     roles = builtins + [_data(role) for code, role in records.items() if code not in ROLE_PERMISSIONS and not role.is_deleted]
     counts = dict(db.execute(select(User.role, func.count(User.id)).group_by(User.role)).all())
     if not actor.is_admin:
@@ -129,7 +134,7 @@ def create_role(payload: RoleInput, actor: CurrentUser = Depends(get_current_use
 @router.put("/{code}", response_model=RoleOut)
 def update_role(code: str, payload: RoleInput, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     _authorize_write(db, actor, code, payload)
-    if code == ROLE_ADMIN:
+    if code in ADMIN_ROLES:
         raise Validation("系统管理员角色不可修改")
     role = db.get(CustomRole, code, populate_existing=True)
     if (role is None and code not in ROLE_PERMISSIONS) or (role is not None and role.is_deleted):
@@ -151,7 +156,7 @@ def update_role(code: str, payload: RoleInput, actor: CurrentUser = Depends(get_
 @router.patch("/{code}/status", response_model=RoleOut)
 def set_role_status(code: str, payload: RoleStatus, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     _authorize_write(db, actor, code)
-    if code == ROLE_ADMIN:
+    if code in ADMIN_ROLES:
         raise Validation("系统管理员角色不可停用")
     role = db.get(CustomRole, code, populate_existing=True)
     if (role is None and code not in ROLE_PERMISSIONS) or (role is not None and role.is_deleted):
@@ -171,7 +176,7 @@ def set_role_status(code: str, payload: RoleStatus, actor: CurrentUser = Depends
 @router.delete("/{code}", response_model=OkOut)
 def delete_role(code: str, expected_revision: str | None = Header(default=None, alias="If-Match"), actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     _authorize_write(db, actor, code)
-    if code == ROLE_ADMIN:
+    if code in ADMIN_ROLES:
         raise Validation("系统管理员角色不可删除")
     role = db.get(CustomRole, code, populate_existing=True)
     if (role is None and code not in ROLE_PERMISSIONS) or (role is not None and role.is_deleted):

@@ -15,6 +15,7 @@ import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, Select, StatusTag } from "../../shared/ui";
 import "./RolesPanel.css";
 
+const fixedRole = (code: string) => code === "ADMIN" || code === "CUSTOM_SUPER_ADMIN";
 const roleName = (role: ManagedRole) => role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name;
 const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
   { name: "AI作图", codes: ["artwork.use", "artwork.value.manage", "artwork.configure", "artwork.usage.read"] },
@@ -22,7 +23,7 @@ const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
   { name: "客户中心", codes: ["wechat.read.team", "wechat.read.all", "counterparty.create", "counterparty.update", "counterparty.merge", "lead.create", "lead.update", "lead.close", "lead.convert", "wechat.read", "wechat.manage", "wechat.followup", "wechat.export", "customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
   { name: "资金中心", codes: ["finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center", "deposit.link",
     "finance.read", "cashflow.export", "finance.order.event.post", "finance.transfer",
-    "studio.create", "studio.update", "studio.delete",
+    "studio.create", "studio.update", "studio.delete", "studio.invest", "studio.withdraw",
     "deposit.post", "deposit.update", "deposit.release", "deposit.loss",
     "reconciliation.create", "reconciliation.resolve", "reconciliation.calibrate", "reconciliation.correct",
     "payroll.read", "payroll.read.all", "payroll.manage", "payroll.confirm", "payroll.pay",
@@ -44,8 +45,10 @@ const permissionGroups = PERMISSION_GROUPS.map(group => ({
 export function RolesPanel() {
   const mobile = useH5Viewport();
   const { role: currentRole, can } = useSession();
-  const admin = currentRole === "admin";
-  const assignablePermissions = ALL_PERMISSIONS.filter(code => admin || (can(code) && !organizationGrants.has(code)));
+  const superAdmin = currentRole === "custom_super_admin";
+  const admin = currentRole === "admin" || superAdmin;
+  const assignablePermissions = ALL_PERMISSIONS.filter(code => code === "studio.invest" || code === "studio.withdraw"
+    ? superAdmin : admin || (can(code) && !organizationGrants.has(code)));
   const load = useCallback(() => rolesApi.list(), []);
   const { data: loaded, loading, error, reload } = useSettingsResource(load);
   const data = admin ? loaded : loaded?.filter(role => !role.system && !role.user_count);
@@ -128,15 +131,15 @@ export function RolesPanel() {
   });
   const disabled = action.pending || loading || Boolean(error);
   const managementActions = (role: ManagedRole) => [
-    role.code !== "ADMIN" && <ConfirmButton key="status" permission="role.manage" size="small" disabled={disabled}
+    !fixedRole(role.code) && <ConfirmButton key="status" permission="role.manage" size="small" disabled={disabled}
       danger={mobile && role.is_active !== false}
       title={role.is_active === false ? "启用角色" : "停用角色"}
       description={role.is_active === false ? "启用后该角色可重新分配和使用。" : "停用后使用该角色的用户将无法继续使用，且不能再分配该角色。"}
       onConfirm={async () => { await action.run(async () => { await rolesApi.setStatus(role.code, role.is_active === false, role.revision); await reload(); }); }}>
       {role.is_active === false ? "启用" : "停用"}
     </ConfirmButton>,
-    <span key="delete" title={role.code === "ADMIN" ? "系统管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}>
-      <ConfirmButton permission="role.manage" size="small" disabled={disabled || role.code === "ADMIN" || (role.user_count ?? 0) > 0}
+    <span key="delete" title={fixedRole(role.code) ? "管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}>
+      <ConfirmButton permission="role.manage" size="small" disabled={disabled || fixedRole(role.code) || (role.user_count ?? 0) > 0}
         danger title="删除角色" description="删除后不可恢复；仍有用户使用的角色不能删除。"
         onConfirm={async () => { await action.run(async () => { await rolesApi.remove(role.code, role.revision); await reload(); }); }}>删除</ConfirmButton>
     </span>,
@@ -153,9 +156,9 @@ export function RolesPanel() {
       { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => <span className="roles-permission-count">{role.permissions.length} 项</span> },
       { title: "使用人数", key: "users", render: (_: unknown, role: ManagedRole) => role.user_count ?? 0 },
       { title: "状态", key: "status", render: (_: unknown, role: ManagedRole) => <StatusTag status={role.is_active === false ? "DISABLED" : "ACTIVE"} label={role.is_active === false ? "停用" : "启用"} /> },
-      { title: "操作", key: "actions", width: mobile ? undefined : actionColumnWidth(data ?? [], role => role.code === "ADMIN" ? [44] : [44, 44, 44]),
-        render: (_: unknown, role: ManagedRole) => mobile && (role.code === "ADMIN" || !can("role.manage")) ? null : <Space size={4} wrap>
-          {role.code !== "ADMIN" && <PermissionButton permission="role.manage" size="small" disabled={disabled}
+      { title: "操作", key: "actions", width: mobile ? undefined : actionColumnWidth(data ?? [], role => fixedRole(role.code) ? [44] : [44, 44, 44]),
+        render: (_: unknown, role: ManagedRole) => mobile && (fixedRole(role.code) || !can("role.manage")) ? null : <Space size={4} wrap>
+          {!fixedRole(role.code) && <PermissionButton permission="role.manage" size="small" disabled={disabled}
             id={triggerId(`edit-${role.code}`)} onClick={() => begin(role)}>编辑</PermissionButton>}
           {managementActions(role)}
         </Space> },

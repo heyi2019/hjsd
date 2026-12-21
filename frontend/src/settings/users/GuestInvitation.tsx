@@ -37,7 +37,7 @@ export function InvitationDialog({ close }: { close: () => void }) {
   const [loadError, setLoadError] = useState("");
   const team = teams.find(row => row.id === teamId);
   useEffect(() => {
-    if (role !== "admin" || window.location.origin !== origin) return;
+    if ((role !== "admin" && role !== "custom_super_admin") || window.location.origin !== origin) return;
     const token = session.start();
     setLoadError("");
     setResult(undefined);
@@ -74,7 +74,7 @@ export function InvitationDialog({ close }: { close: () => void }) {
   return <BusinessActionModal open title="公网游客邀请" width={520}
     footer={null} onCancel={() => { if (!action.isPending()) close(); }}>
     <Flex vertical gap="middle">
-      {role !== "admin" || window.location.origin !== origin ?
+      {(role !== "admin" && role !== "custom_super_admin") || window.location.origin !== origin ?
         <Alert type="warning" message="请使用线上员工 ERP 的管理员账号" /> : <>
         <Select aria-label="工作室" value={teamId} disabled={action.pending || teams.length < 2}
           options={teams.map(t => ({ value: t.id, label: t.name + (t.is_active ? "" : "（停用）") }))}

@@ -1,10 +1,14 @@
 """订单利润核算日期，供订单台账、经营报表和客户利润共用。"""
 from sqlalchemy import Date, and_, case, cast, exists, func, or_, select
 
-from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, InstallmentStatus, InventoryStatus, InventoryType, OrderStatus
+from sqlalchemy.orm import aliased
+
+from app.domain.enums import AccountStatus, AuditAction, CONSIGNMENT_ORDER_TYPE, EventType, InstallmentStatus, InventoryStatus, InventoryType, OrderStatus
+from app.domain.foundation import AuditLog
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.order_sale import recognized_sale_date_expression
 
 
@@ -22,8 +26,24 @@ def pending_installment_expression():
     return or_(unfinished_installment, and_(Order.status == OrderStatus.INSTALLMENT.value, ~active_installment))
 
 
+def _cancelled_profit_date():
+    """最终取消按最后登记的有效取消事件归期，直接取消查审计，历史缺失时取最后流水日。"""
+    cancellation = aliased(OrderEvent, name="final_cancellation")
+    event_date = (select(cancellation.occurred_on).where(
+        cancellation.order_id == Order.id, cancellation.event_type == EventType.CANCEL.value,
+        cancellation.is_posted.is_(True),
+    ).order_by(cancellation.id.desc()).limit(1).correlate(Order).scalar_subquery())
+    audit_date = (select(cast(AuditLog.occurred_at, Date)).where(
+        AuditLog.entity_type == "order", AuditLog.entity_id == Order.order_no,
+        AuditLog.action == AuditAction.ORDER_CANCEL.value,
+    ).order_by(AuditLog.id.desc()).limit(1).correlate(Order).scalar_subquery())
+    return (select(func.coalesce(event_date, audit_date, func.max(Cashflow.occurred_on))).where(
+        Cashflow.order_id == Order.id, Cashflow.deleted_at.is_(None),
+    ).having(func.count() > 0).correlate(Order).scalar_subquery())
+
+
 def recognized_profit_date_expression(*, include_unfinished_installments: bool = False, sale_date=None):
-    """售出利润按售出日，结束代挂的利润按实际本系统下架日核算。"""
+    """售出、最终取消、代挂退出库存分别按售出日、取消日、本系统下架日核算。"""
     offsale_at = Order.form_extra["platform_unlisted_at"].as_string()
     offsale_date = func.substr(offsale_at, 1, 10)
     retired_account = exists(select(Account.id).where(
@@ -55,6 +75,9 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
     return case(
         *([(pending_installment_expression(), None)] if not include_unfinished_installments else []),
         (is_system_offsale, cast(offsale_date, Date)),
+        # 系统下架须通过上面的专用校验，退款回库仍为 ACTIVE，不进入此分支。
+        (and_(Order.status == OrderStatus.CANCELLED.value,
+              Order.form_extra["platform_unlist_scope"].as_string().is_(None)), _cancelled_profit_date()),
         (inconsistent_sale_account, None),
         else_=recognized_sale_date_expression(sale_date=sale_date),
     )

@@ -14,6 +14,7 @@ from app.domain.enums import PoolStatus
 from app.domain.foundation import Pool
 from app.domain.options import OptionSet
 from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.attributes import STUDIO_CAPITAL
 from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields
 from app.finance.studio_import.workbook import DIRECTIONS, occurred_on, read_rows
 from app.shared.forms.form_field_rules import validate_form_extra
@@ -53,6 +54,12 @@ def references(db: Session, user: CurrentUser) -> StudioReferences:
         row.code: {item["value"]: item["label"] for item in row.options or [] if not item.get("disabled")}
         for row in db.scalars(select(OptionSet).where(OptionSet.code.in_(CATEGORY_SETS.values())))
     }
+    for category, (direction, permission) in STUDIO_CAPITAL.items():
+        items = options.setdefault(CATEGORY_SETS[direction], {})
+        if user.has(permission):
+            items[category] = category
+        else:
+            items.pop(category, None)
     return StudioReferences(
         pools={pool.code: pool for pool in pools if user.can_see_pool(pool.id)},
         categories={direction: options.get(code, {}) for direction, code in CATEGORY_SETS.items()},

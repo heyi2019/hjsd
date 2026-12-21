@@ -40,6 +40,7 @@ export const FUND_FLOW_SOURCE_LABEL: Record<string, string> = {
 };
 
 export const USER_ROLE_LABEL: Record<string, string> = {
+  CUSTOM_SUPER_ADMIN: "超级管理员",
   ADMIN: "系统管理员",
   OPERATOR: "业务经办人",
   FINANCE: "财务",
@@ -100,6 +101,8 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "cashflow.export": "导出资金流水",
   "installment.export": "导出分期与回款",
   "deposit.post": "登记押金",
+  "studio.invest": "投资款注入",
+  "studio.withdraw": "利润提取",
   "studio.create": "新增工作室收支",
   "studio.update": "编辑工作室收支",
   "studio.delete": "删除工作室收支",

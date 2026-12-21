@@ -64,7 +64,7 @@ const USER_SUMMARY = ["display_name", "username", "role"] as const;
 
 export function UsersPanel() {
   const { can, role } = useSession();
-  const admin = role === "admin";
+  const admin = role === "admin" || role === "custom_super_admin";
   const canCreate = can("user.manage");
   const builtinRoleOptions = useOptionSet("USER_ROLE") ?? USER_ROLE_FALLBACK;
   const scopeOptions = useOptionSet("OWNER_SCOPE") ?? OWNER_SCOPE_FALLBACK;
@@ -109,7 +109,7 @@ export function UsersPanel() {
     }
   };
   const rows = loaded?.rows ?? [];
-  const managedRoles = loaded?.roles ?? [];
+  const managedRoles = (loaded?.roles ?? []).filter(item => role === "custom_super_admin" || item.code !== "CUSTOM_SUPER_ADMIN" && !item.permissions?.some(code => code === "studio.invest" || code === "studio.withdraw"));
   const systemRoles = managedRoles.filter((role) => role.system);
   const roleOptions: { value: string; label: string; disabled?: boolean }[] = !admin || systemRoles.length > 0
     ? managedRoles.map((role) => ({ value: role.code, label: role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name, disabled: role.is_active === false }))
@@ -172,9 +172,9 @@ export function UsersPanel() {
       { title: "角色", dataIndex: "role", render: (v: string) => { const role = loaded?.roleByCode.get(v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
       { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
       { title: "团队", key: "team_ids", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => loaded?.teamById.get(id)?.name ?? id).join("、") || "-" },
-      { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => user.role === "ADMIN" ? "全部" : (user.pool_ids ?? []).map((id) => loaded?.poolById.get(id)?.name ?? id).join("、") || "-" },
+      { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => ["ADMIN", "CUSTOM_SUPER_ADMIN"].includes(user.role) ? "全部" : (user.pool_ids ?? []).map((id) => loaded?.poolById.get(id)?.name ?? id).join("、") || "-" },
       { title: "状态", dataIndex: "is_active", render: (v: boolean) => <StatusTag status={v ? "ACTIVE" : "DISABLED"} label={v ? "启用" : "停用"} /> },
-      { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.update" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearEditError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton>{(admin || user.can_change_status) && <ConfirmButton
+      { title: "操作", key: "actions", render: (_: unknown, user: User) => role !== "custom_super_admin" && user.role === "CUSTOM_SUPER_ADMIN" ? null : <Space size={2}><PermissionButton permission="user.update" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearEditError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton>{(admin || user.can_change_status) && <ConfirmButton
             permission="user.status"
             size="small"
             disabled={loading || Boolean(loadError)}

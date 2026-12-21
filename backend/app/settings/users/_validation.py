@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AuthError, Conflict, PermissionDenied, Validation
 from app.core.phone import assert_valid_phone, normalize_phone
 from app.core.security import (
-    CurrentUser, ROLE_ADMIN, ROLE_PERMISSIONS, PERM_USER_RESET_PASSWORD, PERM_USER_UPDATE, effective_grants,
+    CurrentUser, ADMIN_ROLES, CAPITAL_PERMISSIONS, ROLE_SUPER_ADMIN, ROLE_PERMISSIONS, PERM_USER_RESET_PASSWORD, PERM_USER_UPDATE, effective_grants,
 )
 from app.domain.foundation import Pool
 from app.domain.users import CustomRole, Team, User
@@ -27,11 +27,24 @@ def can_delegate_role(actor: CurrentUser, code: str, permissions: set[str] | fro
     """委派不能传递组织管理权，也不能通过新账号获得额外业务能力。"""
     privileged = {"user.manage", "user.status", "role.manage", "team.create", "team.status",
                   "user.reset-password", "user.update"}
-    return (code != ROLE_ADMIN and code not in actor.roles and not permissions.intersection(privileged)
+    return (code not in ADMIN_ROLES and code not in actor.roles and not permissions.intersection(privileged)
             and permissions <= actor.permissions)
 
 
+def protect_capital_account(session: Session, actor: CurrentUser, *, target_id: int | None = None,
+                            role: str | None = None) -> None:
+    if actor.is_super_admin:
+        return
+    session.execute(select(func.pg_advisory_xact_lock(1212831575, 4)))
+    target = session.get(User, target_id, with_for_update=True, populate_existing=True) if target_id else None
+    for code in {role, target.role if target else None} - {None}:
+        record = session.get(CustomRole, code, populate_existing=True)
+        if code == ROLE_SUPER_ADMIN or (record and CAPITAL_PERMISSIONS.intersection(record.permissions)):
+            raise PermissionDenied("仅超级管理员可管理该资金授权账号")
+
+
 def check_account_creation(session: Session, actor: CurrentUser, payload) -> None:
+    protect_capital_account(session, actor, role=payload.role)
     if actor.is_admin:
         return
     if (not actor.has("user.manage") or payload.owner_scope != "SELF" or payload.team_ids or payload.pool_ids
@@ -58,7 +71,7 @@ def can_change_status(session: Session, actor: CurrentUser, target: User) -> boo
 
 def delegated_user_access(session: Session, actor: CurrentUser, target: User) -> tuple[bool, bool]:
     """资料编辑仅开放显示名。重置密码不能取得授权人没有的角色或账户范围。"""
-    if (actor.id == target.id or target.role == ROLE_ADMIN or not target.is_active
+    if (actor.id == target.id or target.role in ADMIN_ROLES or not target.is_active
             or (actor.owner_scope != "ALL" and not (
                 actor.owner_scope == "TEAM" and actor.team_ids.intersection(target.team_ids or [])
             ))):

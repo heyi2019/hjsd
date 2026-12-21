@@ -57,6 +57,8 @@ export const ALL_PERMISSIONS = [
   "cashflow.export",
   "installment.export",
   "deposit.post",
+  "studio.invest",
+  "studio.withdraw",
   "studio.create",
   "studio.update",
   "studio.delete",
@@ -117,7 +119,8 @@ export type Permission = (typeof ALL_PERMISSIONS)[number];
 
 /** 角色 → 权限点。导出仅供测试与权限矩阵校验使用；运行时请走 useSession().can。 */
 export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
-  admin: [...ALL_PERMISSIONS],
+  custom_super_admin: [...ALL_PERMISSIONS],
+  admin: ALL_PERMISSIONS.filter(code => code !== "studio.invest" && code !== "studio.withdraw"),
   operator: [
     "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale", "inventory.cancel", "installment.cancel", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
     "lead.create", "lead.update", "lead.close", "lead.convert", "order.import", "order.import.edit", "order.import.revert", "notification.read", "notification.profit", "ai-finder.use", "account.self", "release.read", "order.link.customer", "order.link.counterparty",
@@ -199,7 +202,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
 };
 
 export const DEV_ROLES: { value: string; label: string }[] = [
-  { value: "admin", label: "系统管理员" },
+  { value: "admin", label: "超级管理员" },
   { value: "operator", label: "业务经办人" },
   { value: "finance", label: "财务" },
   { value: "auditor", label: "业务审核人" },
@@ -303,7 +306,7 @@ export function SessionProvider({
         const current = await currentUserApi();
         if (!isCurrent()) return;
         setSessionError(null);
-        if (token && !isDev) setRole(current.role.toLowerCase());
+        if ((token && !isDev) || current.role === "CUSTOM_SUPER_ADMIN") setRole(current.role.toLowerCase());
         setRoleName(current.role_name ?? null);
         setServerPermissions(current.permissions ?? (isDev ? ROLE_PERMISSIONS[currentDevUser()] ?? [] : null));
         setUsername(current.username);

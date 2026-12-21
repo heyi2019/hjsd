@@ -12,7 +12,7 @@ from app.core.write_revision import check_revision
 from app.finance.write_revisions import studio_revision
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
-from app.core.errors import Conflict, ErrorCode, NotFound, Validation
+from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.core.time import now_second
@@ -21,6 +21,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.options import OptionSet
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES,
+    STUDIO_CAPITAL,
     STUDIO_EXPENSE_ATTRIBUTE,
     STUDIO_INCOME_ATTRIBUTE,
     normalize_cashflow_category,
@@ -62,10 +63,21 @@ def _assert_editable_studio_cashflow(
         )
     ):
         raise Validation(f"已冲销的工作室收支不能{action}", details={"cashflow_id": flow.id})
+    _check_capital(flow.direction, flow.category, user)
     return flow
 
 
-def _validate_studio_category_enabled(session: Session, direction: str, category: str) -> None:
+def _check_capital(direction: str, category: str, user: CurrentUser | None) -> None:
+    if category in STUDIO_CAPITAL:
+        expected, permission = STUDIO_CAPITAL[category]
+        if user is None or not user.has(permission):
+            raise PermissionDenied("无权办理该资金业务", details={"required": [permission]})
+        if direction != expected:
+            raise Validation("资金科目与收支方向不符")
+
+
+def _validate_studio_category_enabled(session: Session, direction: str, category: str, user: CurrentUser | None) -> None:
+    _check_capital(direction, category, user)
     code = "STUDIO_EXPENSE_ITEM" if direction == Direction.OUT.value else "STUDIO_INCOME_ITEM"
     row = session.scalar(select(OptionSet).where(OptionSet.code == code).with_for_update().execution_options(populate_existing=True))
     item = next((item for item in (row.options or []) if item.get("value") == category), None) if row else None
@@ -162,7 +174,7 @@ def update_cashflow(
         amount=amount,
     )
     if normalized_direction != flow.direction or label != flow.category:
-        _validate_studio_category_enabled(session, normalized_direction, label)
+        _validate_studio_category_enabled(session, normalized_direction, label, user)
     operator_ids = validate_optional_operator_ids(session, operator_user_ids)
     effective_extra = merge_form_extra_for_edit(
         session, order_type_code="STUDIOEXP", existing=flow.form_extra, values=form_extra,

@@ -51,7 +51,7 @@ export function TeamsPanel() {
   const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { expected_revision: team.revision, is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
   const { can, role, teamIds } = useSession();
   const { arrange } = useListViewColumns("TEAMS", !mobile);
-  const admin = role === "admin";
+  const admin = role === "admin" || role === "custom_super_admin";
   const [grantTeam, setGrantTeam] = useState<Team | null>(null);
   const [editing, setEditing] = useState<Team | null>(null);
   const [editForm] = Form.useForm();
@@ -85,7 +85,7 @@ export function TeamsPanel() {
         <ConfirmButton
           permission="team.status"
           size="small"
-          disabled={loading || Boolean(error) || (role !== "admin" && teamIds.includes(team.id))}
+          disabled={loading || Boolean(error) || (!admin && teamIds.includes(team.id))}
           title={team.is_active ? "停用该团队" : "启用该团队"}
           description={team.is_active ? "停用后团队成员的数据范围将受影响。" : "启用后恢复该团队的数据范围。"}
           okText={team.is_active ? "确认停用" : "确认启用"}

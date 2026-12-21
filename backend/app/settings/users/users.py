@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.write_revision import check_revision, write_revision
 from app.core.errors import Validation
-from app.core.security import ALL_ROLES, OWNER_SCOPES, ROLE_ADMIN
+from app.core.security import ALL_ROLES, OWNER_SCOPES, ADMIN_ROLES
 from app.core.tokens import hash_password
 from app.domain.enums import AuditAction, OrderStatus
 from app.domain.trade_models.order import Order
@@ -33,7 +33,7 @@ from app.settings.users._validation import (
 def _valid_role(session: Session, role: object) -> bool:
     if not isinstance(role, str):
         return False
-    if role == ROLE_ADMIN:
+    if role in ADMIN_ROLES:
         return True
     session.execute(select(func.pg_advisory_xact_lock(1212831575, 4)))
     record = session.scalar(select(CustomRole).where(CustomRole.code == role).with_for_update())

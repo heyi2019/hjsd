@@ -1,5 +1,6 @@
 import { AccountBookOutlined, EditOutlined, WalletOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useSession } from "../../shared/state/session";
 import { useId } from "react";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { Input, Segmented } from "antd";
@@ -28,8 +29,14 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   fundsReady?: boolean; onClose?: () => void; initialValues?: Record<string, unknown>;
 }) {
   const mobile = useH5Viewport();
-  const formId = useId();
+  const { can } = useSession();
   const { registerOpen, editTarget, registerDirection, setRegisterDirection, registerForm, write, submitRegister, closeRegister } = actions;
+  const options = [...(registerDirection === "OUT" ? expenseItems : incomeItems)];
+  const capital = registerDirection === "OUT" ? "利润提取" : "投资款";
+  if (can(registerDirection === "OUT" ? "studio.withdraw" : "studio.invest")) {
+    options.push({ value: capital, label: capital });
+  }
+  const formId = useId();
   const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const registerVersion = useOpenVersion(registerOpen);
@@ -104,7 +111,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         </CfgItem>
         <CfgItem name="category" label="科目" rules={[{ required: true, message: "请选择科目" }]}>
           <Select
-            options={registerDirection === "OUT" ? expenseItems : incomeItems}
+            options={options}
             placeholder="请选择科目"
           />
         </CfgItem>

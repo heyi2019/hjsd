@@ -39,6 +39,7 @@ class AccountOut(BaseModel):
     inventory_status: str
     inventory_entry_at: datetime
     cost_amount: Decimal | None
+    actual_cost: Decimal | None = None
     buy_date: date | None = None
     created_by: str
     inventory_operator: str | None = None

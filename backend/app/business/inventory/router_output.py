@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 
+from .inventory import _cost_pools, in_transit_cost_by_order_query
 from .schemas import AccountOut
 
 def _source_orders(
@@ -123,9 +126,16 @@ def _account_outputs(
         )
         for account in accounts
     ]
+    costs: dict[int, Decimal] = {}
+    ids = {order.id for order in source_orders.values()} - restricted
+    if ids:
+        totals = in_transit_cost_by_order_query(pool_ids=_cost_pools(user)).subquery()
+        costs = dict(db.execute(select(totals.c.order_id, totals.c.cost).where(totals.c.order_id.in_(ids))).all())
     for row in outputs:
         if user is not None and not user.is_admin and (row.source_order_id is None or row.source_order_id in restricted):
             row.cost_amount = None
+        elif row.source_order_id is not None:
+            row.actual_cost = costs.get(row.source_order_id, Decimal("0.00"))
     return outputs
 
 

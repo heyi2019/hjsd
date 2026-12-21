@@ -140,6 +140,8 @@ def inventory_ledger(
                     func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).in_(matching_channels),
                 ]
                 if amount is not None:
+                    costs = in_transit_cost_by_order_query(pool_ids=_cost_pools(user)).subquery()
+                    conditions.append(Order.id.in_(select(costs.c.order_id).where(costs.c.cost == amount)))
                     conditions.append(Account.cost_amount == amount)
                     conditions.append(exists(select(OrderEvent.id).where(
                         OrderEvent.order_id == Order.id, OrderEvent.event_type == "BUY",

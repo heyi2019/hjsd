@@ -28,7 +28,7 @@ export function mergeInventoryAccount(row: Order, account: Account): InventoryOr
     account_status: account.status,
     inventory_entry_at: account.inventory_entry_at,
     inventory_operator: account.inventory_operator,
-    cost_amount: account.cost_amount,
+    cost_amount: account.actual_cost ?? null,
     inventory_type: inventoryTypeOfOrder(row, account),
   };
 }

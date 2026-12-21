@@ -34,6 +34,7 @@ export interface Account {
   inventory_entry_at?: string | null;
   inventory_operator?: string | null;
   cost_amount: string | null;
+  actual_cost?: string | null;
   buy_date?: string | null;
   created_by: string;
   created_at?: string | null;

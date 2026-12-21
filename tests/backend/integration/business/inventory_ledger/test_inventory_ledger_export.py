@@ -233,6 +233,7 @@ def test_inventory_export_excludes_deposit_loss_reclassification(seeded_client, 
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     row = next(item for item in csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))) if item["订单号"] == order.order_no)
+    assert Decimal(row["成本"]) == 0
     assert row["支出笔数"] == "1" and row["收入笔数"] == "1"
     assert Decimal(row["总支出"]) == Decimal("1000") and Decimal(row["总收入"]) == Decimal("700")
     xlsx = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers, params={"mode": "full"})
@@ -250,12 +251,21 @@ def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, s
     account = create_account(seeded_db, game_account="rebate-finance-export", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="2550", occurred_on=day, actor="pytest")
     create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="30", collected_on=day, actor="pytest")
     seeded_db.commit()
 
     response = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     workbook = load_workbook(io.BytesIO(response.content), data_only=True)
+    ledger = seeded_client.get("/api/stocks/inventory/ledger", headers=headers).json()
+    item = next(item for item in ledger["items"] if item["account"]["id"] == account.id)
+    assert Decimal(item["account"]["actual_cost"]) == Decimal("2520")
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    assert Decimal(detail["account"]["actual_cost"]) == Decimal("2520")
+    visible = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "visible"})
+    rows = csv.DictReader(io.StringIO(visible.text.lstrip("\ufeff")))
+    assert Decimal(next(row["成本"] for row in rows if row["订单号"] == order.order_no)) == Decimal("2520")
     execution = list(workbook["执行明细"].values)
     finance = list(workbook["资金明细"].values)
     execution_rows = [dict(zip(execution[0], row)) for row in execution[1:]]
@@ -266,7 +276,7 @@ def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, s
 
 def test_inventory_csv_escapes_formula_like_account_text(monkeypatch):
     account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
-                              camp_account="", stock_no="KU", cost_amount=Decimal("-12.50"), inventory_status="IN_STOCK",
+                              camp_account="", stock_no="KU", actual_cost=Decimal("-12.50"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="=1+1", account_images=[], note="@SUM(A1)")
     monkeypatch.setattr(inventory_export, "load_order_execution_batch", lambda *_, **_kwargs: [None])
@@ -282,7 +292,7 @@ def test_inventory_csv_escapes_formula_like_account_text(monkeypatch):
 
 def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
     account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
-                              camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
+                              camp_account="", stock_no="KU", actual_cost=Decimal("0"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="", account_images=[], note="")
     pairs = [(None, SimpleNamespace(id=i, account_snapshot=None)) for i in range(1001)]
@@ -320,7 +330,7 @@ def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
 @pytest.mark.parametrize("format_name", ["csv", "xlsx"])
 def test_inventory_export_counts_detail_as_failed_when_savepoint_release_fails(monkeypatch, format_name):
     account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
-                              camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
+                              camp_account="", stock_no="KU", actual_cost=Decimal("0"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="", account_images=[], note="")
     pairs = [(None, SimpleNamespace(id=i, order_no=f"HS{i}", account_snapshot=None)) for i in (1, 2)]

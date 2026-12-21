@@ -95,7 +95,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
             "customers": format_order_customers(customers_by_order.get(order.id)) or "-",
             "inventory_entry_at": _minute(account.inventory_entry_at),
             "inventory_operator": account.inventory_operator or "-",
-            "cost_amount": account.cost_amount,
+            "cost_amount": account.actual_cost,
             "account_game_type": _historical_label(order, "game_type", account.game_type, game_labels) or "-",
             "account_game_account": account.game_account or "-",
             "business_mode": BUSINESS_MODE_LABEL.get(business_mode or "", business_mode or "-"),

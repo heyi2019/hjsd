@@ -96,7 +96,7 @@ def _row(account: AccountOut, detail_text: dict[str, Any], game_labels: dict[str
         account.game_account or "",
         account.camp_account or "",
         account.stock_no or "",
-        account.cost_amount,
+        account.actual_cost,
         INVENTORY_STATUS_LABEL.get(account.inventory_status, account.inventory_status),
         "" if account.inventory_age_days is None else f"{account.inventory_age_days}天",
         account.created_by,

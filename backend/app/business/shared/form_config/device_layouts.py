@@ -41,7 +41,7 @@ def save_layout(db: Session, scope: str, layout: DeviceLayout, actor: str, *, ex
     # 两端只锁定各自的行。初次并发创建也走相同的唯一约束。
     db.execute(insert(OrderFormSectionLabel).values(
         order_type_code=scope, section_key=key, label=layout.device, created_by=actor, updated_by=actor,
-    ).on_conflict_do_nothing(index_elements=["order_type_code", "section_key"]))
+    ).on_conflict_do_nothing())
     row = db.scalars(_query(scope).where(OrderFormSectionLabel.section_key == key).with_for_update().execution_options(populate_existing=True)).one()
     before = row.layout
     if expected is not ...:

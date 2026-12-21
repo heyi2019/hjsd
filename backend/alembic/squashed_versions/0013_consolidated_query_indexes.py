@@ -67,7 +67,7 @@ def upgrade() -> None:
              false, NULL, true, 60, true, false, 'OPERATOR', true, '分润保存时是否回写覆盖该操作人', 'system', 'system'),
             ('ALLOCATION', 'operation_responsible_ids', '运营操作人', 'MULTI_SELECT', NULL, NULL,
              false, NULL, true, 70, true, false, 'OPERATOR', false, '分润保存时是否回写覆盖该操作人', 'system', 'system')
-        ON CONFLICT (order_type_code, field_key) DO NOTHING
+        ON CONFLICT DO NOTHING
     """)
     op.execute("""
         INSERT INTO order_form_fields (order_type_code, field_key, label, field_type, required, is_active,
@@ -82,14 +82,14 @@ def upgrade() -> None:
                ('INVCANCEL', 'refund_amount', '实际退款金额', 'NUMBER', true, true, 20, true, false, 'FINANCE', 'system', 'system'),
                ('INSTCANCEL', 'refund_pool_id', '退款账户', 'SELECT', false, true, 30, true, false, 'FINANCE', 'system', 'system'),
                ('INVCANCEL', 'refund_pool_id', '退款账户', 'SELECT', false, true, 30, true, false, 'FINANCE', 'system', 'system')
-        ON CONFLICT (order_type_code, field_key) DO NOTHING
+        ON CONFLICT DO NOTHING
     """)
     op.execute("""
         INSERT INTO order_form_fields (order_type_code, field_key, label, field_type, required, is_active,
             sort_order, locked, is_custom, section, created_by, updated_by)
         VALUES ('HS', 'customer_id', '客户', 'SELECT', true, true, 10, false, false, 'PARTICIPANT', 'system', 'system'),
                ('DG', 'customer_id', '客户', 'SELECT', true, true, 10, false, false, 'PARTICIPANT', 'system', 'system')
-        ON CONFLICT (order_type_code, field_key) DO NOTHING
+        ON CONFLICT DO NOTHING
     """)
     order_columns = {column["name"]: column["type"] for column in inspect(bind).get_columns("orders")}
     for column_name in ("account_snapshot", "form_extra"):

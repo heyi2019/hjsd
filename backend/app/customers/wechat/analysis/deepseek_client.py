@@ -14,16 +14,19 @@ _context.minimum_version = ssl.TLSVersion.TLSv1_2
 _context.maximum_version = ssl.TLSVersion.TLSv1_2
 _context.set_alpn_protocols(['http/1.1'])
 _OPENER = build_opener(ProxyHandler({}), HTTPSHandler(context=_context))
+_team = ContextVar('wechat_ai_team', default=None)
 _usage_observer = ContextVar('wechat_usage_observer', default=None)
 
 
 @contextmanager
-def observe_usage(observer):
+def observe_usage(observer, team_id=None):
+    scope = _team.set(team_id)
     token = _usage_observer.set(observer)
     try:
         yield
     finally:
         _usage_observer.reset(token)
+        _team.reset(scope)
 
 
 class AnalysisError(ValueError):
@@ -33,7 +36,7 @@ class AnalysisError(ValueError):
 def request_model(request, open_request):
     if open_request is None:
         def open_request(req, timeout):
-            return open_model(req, _OPENER.open, timeout=timeout)
+            return open_model(req, _OPENER.open, timeout=timeout, team_id=_team.get())
     observer = _usage_observer.get()
     if observer: observer('start', None)
     try:

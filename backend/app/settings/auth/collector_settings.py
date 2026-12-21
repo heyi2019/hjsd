@@ -42,7 +42,7 @@ def get_collector_settings(db: Session = Depends(get_db), user: CurrentUser = De
 @router.put('/collector-settings', response_model=CollectorSettingsOutput)
 def update_collector_settings(payload: CollectorSettingsUpdate, db: Session = Depends(get_db),
                               user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
-    db.execute(insert(OptionSet).values(code=WECHAT_COLLECTOR_SESSION_CODE, label='微信采集助手登录设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=['code']))
+    db.execute(insert(OptionSet).values(code=WECHAT_COLLECTOR_SESSION_CODE, label='微信采集助手登录设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing())
     row = db.scalar(select(OptionSet).where(OptionSet.code == WECHAT_COLLECTOR_SESSION_CODE).with_for_update().execution_options(populate_existing=True))
     before = collector_hours(db)
     if before != payload.expected_hours: raise Conflict('设置已更改，请重新读取')

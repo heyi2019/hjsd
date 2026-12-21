@@ -18,7 +18,7 @@ class PayrollSettings(Base, AuditMixin):
 
 class PayrollPeriodPolicy(Base, AuditMixin):
     __tablename__ = "payroll_period_policies"
-    __table_args__ = (UniqueConstraint("effective_from", name="uq_payroll_period_effective"),
+    __table_args__ = (UniqueConstraint("team_id", "effective_from", name="uq_payroll_period_effective", postgresql_nulls_not_distinct=True),
                       CheckConstraint("start_day BETWEEN 1 AND 31", name="payroll_period_start_day"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     effective_from: Mapped[date] = mapped_column(Date, nullable=False)
@@ -36,7 +36,7 @@ class PayrollProject(Base, AuditMixin):
 
 class PayrollStatement(Base, AuditMixin):
     __tablename__ = "payroll_statements"
-    __table_args__ = (UniqueConstraint("month", "user_id", name="uq_payroll_month_user"),)
+    __table_args__ = (UniqueConstraint("team_id", "month", "user_id", name="uq_payroll_month_user", postgresql_nulls_not_distinct=True),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     month: Mapped[date] = mapped_column(Date, nullable=False)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)

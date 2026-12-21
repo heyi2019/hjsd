@@ -1,3 +1,4 @@
+import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { captureApiSession } from "../shared/api/client";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
@@ -15,10 +16,11 @@ const loadSignedInShell = () => import("./SignedInShell").then(module => ({ defa
 const SignedInShell = lazyPage(loadSignedInShell);
 
 export function AppShell() {
-  const { authenticated, mustChangePassword, dataOwnerKey, permissionsReady, sessionError, can } = useSession();
+  const { teamScope, authenticated, mustChangePassword, dataOwnerKey, permissionsReady, sessionError, can } = useSession();
   const { pathname, search } = useLocation();
   const mobile = useH5Viewport();
-  const signedIn = authenticated && !mustChangePassword && permissionsReady !== false;
+  const choosingTeam = teamScope && teamScope.teams.length > 1 && !teamScope.selected;
+  const signedIn = !choosingTeam && authenticated && !mustChangePassword && permissionsReady !== false;
   const collector = pathname === "/collector/authorize";
   // 权限读取期间仅并行下载界面代码，页面挂载及数据请求仍等待权限通过。
   useEffect(() => {
@@ -87,6 +89,7 @@ export function AppShell() {
   if (permissionsReady === false) return <div className="page-loading" role="status">
     {sessionError ? <>{sessionError}<button type="button" onClick={() => window.location.reload()}>重新加载</button></> : "正在读取权限…"}
   </div>;
+  if (choosingTeam) return <TeamSwitcher initial />;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   return <DayScheduleContext.Provider value={schedule}>
     <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>

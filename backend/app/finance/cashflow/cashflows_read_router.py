@@ -18,6 +18,7 @@ from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
 from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
 from app.finance.attributes import normalize_cashflow_category
+from app.shared.team_scope import inherit_team
 from app.shared.scope import visible_pool_ids
 from app.finance.cashflow.output import _cashflow_outputs
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
@@ -191,6 +192,7 @@ def export_cashflows_csv(
         engine = bind.engine if isinstance(bind, Connection) else bind
         with engine.connect().execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True) as connection:
             with Session(bind=connection, autoflush=False) as snapshot:
+                inherit_team(db, snapshot)
                 while True:
                     items, total = finance_list_cashflows(
                         snapshot, limit=CASHFLOW_EXPORT_BATCH_SIZE, offset=offset, sort_desc=sort_desc, **filters,

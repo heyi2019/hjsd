@@ -467,7 +467,7 @@ def test_create_user_rejects_unknown_pool_and_team_ids(client: TestClient):
 def test_create_user_with_existing_team_ids(client: TestClient):
     team = client.post(
         "/api/teams",
-        json={"name": "一组"},
+        json={"name": "一组", "member_limit": 1},
         headers={"X-Dev-User": "admin"},
     )
     assert team.status_code == 201, team.text
@@ -483,6 +483,14 @@ def test_create_user_with_existing_team_ids(client: TestClient):
     )
     assert created.status_code == 201, created.text
     assert created.json()["team_ids"] == [team.json()["id"]]
+
+    admin = {"X-Dev-User": "admin"}
+    assert client.get("/api/teams", headers=admin).json()[0]["member_count"] == 1
+    blocked = client.post("/api/users", headers=admin, json={
+        "username": "dave2", "display_name": "Dave2", "password": "password123", "team_ids": [team.json()["id"]],
+    })
+    assert blocked.status_code == 422 and "上限" in blocked.json()["message"]
+
 
 def test_create_user_non_admin_forbidden(client: TestClient):
     response = client.post(
@@ -866,6 +874,12 @@ def test_delegated_user_edit_and_reset_protect_privileged_accounts(seeded_client
     assert client.patch(path, headers=auth, json={"display_name": "拒绝"}).status_code == 403
     for target in (privileged, operator, normal):
         assert client.post(f"/api/users/{target['id']}/reset-password", headers=auth, json=reset).status_code == 403
+    team = client.post("/api/teams", headers=admin, json={"name": "限权团队", "enabled_modules": ["organization"]})
+    for member in (operator, normal):
+        assigned = client.patch(f"/api/users/{member['id']}", headers=admin, json={"team_ids": [team.json()["id"]]})
+        assert assigned.status_code == 200, assigned.text
+    configure("VIEWER", ["customer.read"])
+    assert client.post(path + "/reset-password", headers=auth, json=reset).status_code == 403
     configure("VIEWER", [])
     visible = client.get("/api/users", headers=auth)
     assert visible.status_code == 200

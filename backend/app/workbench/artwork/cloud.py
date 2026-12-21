@@ -1,7 +1,9 @@
 """云端执行进程。模型调用和图片合成不持有数据库连接。"""
 import logging
+from functools import partial
 from threading import Event, Thread
 
+from app.shared.team_scope import bind_team, current_team
 from app.core.database import get_session_factory
 from app.domain.artwork import ArtworkAsset, ArtworkConfig
 from app.settings.ai_configuration import cipher
@@ -11,9 +13,9 @@ from app.workbench.artwork import assets, dispatch, vision
 log = logging.getLogger(__name__)
 
 
-def _open_cloud(request, direct, *, timeout):
+def _open_cloud(request, direct, *, timeout, team_id=None):
     try:
-        return open_model(request, direct, timeout=timeout)
+        return open_model(request, direct, timeout=timeout, team_id=team_id)
     except NetworkUnavailable as exc:
         raise vision.ServiceError(str(exc)) from exc
 
@@ -22,10 +24,12 @@ def run_once():
     factory = get_session_factory()
     with factory.begin() as db:
         task = dispatch.claim(db, None)
+        team_id = current_team(db)
     if not task:
         return False
 
     def leased(session):
+        bind_team(session, team_id)
         return dispatch.lease(session, None, task["id"], task["lease"])
 
     def report(*args):
@@ -39,11 +43,12 @@ def run_once():
     result, output, error = {}, None, ""
     try:
         with factory.begin() as db:
+            bind_team(db, team_id)
             config = db.get(ArtworkConfig, task["config_id"])
             key = cipher().decrypt(config.secret).decode()
             files = [assets.root() / db.get(ArtworkAsset, i).storage_key for i in task["inputs"]]
         images = [vision.opened(p.read_bytes()) for p in files]
-        task["config"]["open_model"] = _open_cloud
+        task["config"]["open_model"] = partial(_open_cloud, team_id=team_id)
         result, output = vision.execute(task, images, key, report, references)
     except vision.ServiceError as exc:
         error = str(exc)

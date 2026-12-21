@@ -94,7 +94,7 @@ async def _probe(session, merchant):
 
 
 async def render(key, uid, is_admin, mode, window, pointer=None, digit=None, moves=None, streaming=False):
-    merchant = key == browser.MERCHANT
+    merchant = browser.is_merchant(key)
     session = browser.current_session(key)
     if mode == "status":
         if session and session.login:

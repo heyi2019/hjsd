@@ -163,7 +163,7 @@ def test_weibo_concurrent_import_keeps_each_sources_newest_snapshot(v1_engine):
 
     from app.core.security import DEV_USERS
     from app.domain.base import Base
-    from app.domain.users import User
+    from app.domain.users import Team, User
     from app.domain.weibo import WeiboProduct, WeiboProductRead
     from app.workbench.weibo_publisher import schemas, service
 
@@ -187,7 +187,7 @@ def test_weibo_concurrent_import_keeps_each_sources_newest_snapshot(v1_engine):
 
     try:
         Base.metadata.create_all(engine, tables=[
-            table.__table__ for table in (User, WeiboProduct, WeiboProductRead, AuditLog)
+            table.__table__ for table in (Team, User, WeiboProduct, WeiboProductRead, AuditLog)
         ])
         with ThreadPoolExecutor(max_workers=2) as pool:
             first = pool.submit(upload, ("123", "456"), 11, 20)

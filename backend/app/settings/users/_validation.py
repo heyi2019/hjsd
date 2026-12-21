@@ -11,7 +11,7 @@ from app.core.security import (
 )
 from app.domain.foundation import Pool
 from app.domain.users import CustomRole, Team, User
-from app.settings.auth.session import current_for_account
+from app.settings.auth.session import role_for_delegation_check
 
 _USER_MUTABLE_FIELDS = frozenset(
     {
@@ -19,7 +19,8 @@ _USER_MUTABLE_FIELDS = frozenset(
         "is_active", "handover_user_id", "handover_note",
     }
 )
-_TEAM_MUTABLE_FIELDS = frozenset({"name", "description", "is_active"})
+_TEAM_MUTABLE_FIELDS = frozenset({"name", "description", "is_active", "team_type",
+                                  "contact_name", "contact_phone", "member_limit", "expires_on", "enabled_modules"})
 
 
 def can_delegate_role(actor: CurrentUser, code: str, permissions: set[str] | frozenset[str]) -> bool:
@@ -48,7 +49,7 @@ def can_change_status(session: Session, actor: CurrentUser, target: User) -> boo
     if not actor.has("user.status") or actor.owner_scope != "ALL" or target.id == actor.id:
         return False
     try:
-        other = current_for_account(target, session)
+        other = role_for_delegation_check(target, session)
     except AuthError:
         return False
     return (can_delegate_role(actor, target.role, other.permissions) and other.pool_ids <= actor.pool_ids
@@ -66,7 +67,7 @@ def delegated_user_access(session: Session, actor: CurrentUser, target: User) ->
     if not actor.has(PERM_USER_RESET_PASSWORD) or actor.owner_scope != "ALL":
         return edit, False
     try:
-        other = current_for_account(target, session)
+        other = role_for_delegation_check(target, session)
     except AuthError:
         return edit, False
     reset = (other.permissions <= actor.permissions and other.pool_ids <= actor.pool_ids
@@ -133,6 +134,12 @@ def _team_snapshot(team: Team) -> dict[str, object]:
         "code": team.code,
         "name": team.name,
         "description": team.description,
+        "team_type": team.team_type,
+        "enabled_modules": team.enabled_modules,
+        "contact_name": team.contact_name,
+        "contact_phone": team.contact_phone,
+        "member_limit": team.member_limit,
+        "expires_on": team.expires_on.isoformat() if team.expires_on else None,
         "is_active": team.is_active,
     }
 

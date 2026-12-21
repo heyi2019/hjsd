@@ -1,0 +1,24 @@
+name: yyx-guest
+services:
+  preview:
+    image: heijin-backend:1.7.8
+    pull_policy: never
+    user: "65534:65534"
+    working_dir: /app
+    entrypoint: ["python", "-B", "-m", "uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log", "--no-proxy-headers", "--no-server-header", "--ws", "none"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    pids_limit: 48
+    mem_limit: 128m
+    volumes:
+      - ./app:/app:ro
+      - ./invites:/invites:ro
+    networks:
+      isolated:
+        aliases: [yyx-preview]
+networks:
+  isolated:
+    name: yyx-guest-isolated
+    internal: true

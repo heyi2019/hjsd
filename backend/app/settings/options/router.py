@@ -93,7 +93,7 @@ def create_option_set(
         editable=payload.editable,
         options=options,
         description=payload.description,
-    ).on_conflict_do_nothing(index_elements=["code"]).returning(OptionSet))
+    ).on_conflict_do_nothing().returning(OptionSet))
     if row is None:
         raise Validation("选项词典 code 已存在", code=ErrorCode.DUPLICATE_CODE, details={"code": payload.code})
     record_audit(

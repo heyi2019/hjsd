@@ -23,6 +23,7 @@ from app.shared.audit import record_audit
 from app.shared.orders.order_access import assert_orders_visible
 from app.shared.user_identity import actor_display_names
 from .batches import _CREATE, _ENTITY, _REVERT, _view
+from app.shared.team_scope import team_filter
 from .snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
 
 
@@ -48,7 +49,7 @@ def _check_external_references(session: Session, created: dict[str, list[int]]) 
             target = foreign_key.column.table.name
             if target not in batches or foreign_key.column.name != "id":
                 continue
-            query = select(1).select_from(table).where(foreign_key.parent == batches[target])
+            query = select(1).select_from(table).where(team_filter(session, table), foreign_key.parent == batches[target])
             if table.name in batches:
                 query = query.where(~(table.c.id == batches[table.name]))
             checks.append(query)
@@ -159,8 +160,8 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
             table = SNAPSHOT_TABLES[name]
             groups = {}
             for row_id, values in rows.items():
-                params = {key: _restore_value(table.c[key], value) for key, value in values.items()}
-                groups.setdefault(tuple(sorted(values)), []).append({"restore_id": int(row_id), **params})
+                params = {key: _restore_value(table.c[key], value) for key, value in values.items() if key != "team_id"}
+                groups.setdefault(tuple(sorted(params)), []).append({"restore_id": int(row_id), **params})
             for keys, batch in groups.items():
                 stmt = update(table).where(table.c.id == bindparam("restore_id")).values(
                     {key: bindparam(key) for key in keys}

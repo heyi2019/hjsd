@@ -266,6 +266,7 @@ SOURCE_FILES = {
     "frontend/src/shared/api/loginBackground.api.ts": LOGIN_SPECS,
     "frontend/src/shared/hooks/useDayImage.ts": (VISUAL_SPEC,),
     "frontend/src/shared/api/weiboProducts.api.ts": WEIBO_SPECS,
+    "frontend/src/shared/api/weiboWorkbench.api.ts": WEIBO_SPECS,
     "backend/app/domain/weibo.py": WEIBO_SPECS,
     "backend/app/workbench/overview/day_schedule.py": (VISUAL_SPEC,),
     "backend/app/workbench/overview/day_schedule_images.py": (VISUAL_SPEC,),

@@ -23,6 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.domain.base import TeamOwnershipMixin
 from app.domain.base import Base
 from app.domain.base import AuditMixin, TimestampMixin
 from app.core.money import Amount
@@ -47,7 +48,7 @@ class Customer(Base, AuditMixin):
             f"status IN {CustomerStatus.values()!r}".replace("[", "(").replace("]", ")"),
             name="customer_status_valid",
         ),
-        UniqueConstraint("customer_no", name="uq_customers_no"),
+        UniqueConstraint("team_id", "customer_no", name="uq_customers_no", postgresql_nulls_not_distinct=True),
         Index("ix_customers_phone", "phone"),
         Index("ix_customers_wechat", "wechat"),
         Index("ix_customers_qq", "qq"),
@@ -89,7 +90,7 @@ class CustomerLead(Base, AuditMixin):
             name="lead_status_valid",
         ),
         CheckConstraint("budget IS NULL OR budget >= 0", name="lead_budget_nonneg"),
-        UniqueConstraint("lead_no", name="uq_customer_leads_no"),
+        UniqueConstraint("team_id", "lead_no", name="uq_customer_leads_no", postgresql_nulls_not_distinct=True),
         Index("ix_customer_leads_customer_status", "customer_id", "status"),
         Index("ix_customer_leads_owner_status", "owner_id", "status"),
     )
@@ -128,7 +129,7 @@ class Counterparty(Base, AuditMixin):
             .replace("[", "(").replace("]", ")"),
             name="counterparty_status_valid",
         ),
-        UniqueConstraint("counterparty_no", name="uq_counterparties_no"),
+        UniqueConstraint("team_id", "counterparty_no", name="uq_counterparties_no", postgresql_nulls_not_distinct=True),
         Index("ix_counterparties_type_status", "type", "status"),
     )
 
@@ -153,7 +154,7 @@ class Counterparty(Base, AuditMixin):
 
 
 # ------------------------------------------------------------------ 订单参与方
-class OrderCustomerRole(Base, TimestampMixin):
+class OrderCustomerRole(Base, TimestampMixin, TeamOwnershipMixin):
     """订单客户角色：同一订单同一客户同一角色仅一条（CUS-01-04）。"""
 
     __tablename__ = "order_customer_roles"
@@ -176,7 +177,7 @@ class OrderCustomerRole(Base, TimestampMixin):
     role: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
-class OrderCounterpartyRole(Base, TimestampMixin):
+class OrderCounterpartyRole(Base, TimestampMixin, TeamOwnershipMixin):
     """订单合作方角色：TH 同行、DG 平台由此关联。"""
 
     __tablename__ = "order_counterparty_roles"

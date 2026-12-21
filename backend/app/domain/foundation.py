@@ -29,17 +29,18 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.domain.base import TeamOwnershipMixin
 from app.domain.base import Base
 from app.core.time import now_second
 from app.domain.base import AuditMixin, TimestampMixin
 from app.domain.enums import PoolStatus, PoolType
 
 
-class IdempotencyRecord(Base):
+class IdempotencyRecord(Base, TeamOwnershipMixin):
     """一次成功请求及其响应；与业务写入属于同一个事务。"""
 
     __tablename__ = "idempotency_records"
-    __table_args__ = (UniqueConstraint("user_id", "scope", "key"),)
+    __table_args__ = (UniqueConstraint("team_id", "user_id", "scope", "key", name="uq_idempotency_records_user_id_scope_key", postgresql_nulls_not_distinct=True),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -59,8 +60,8 @@ class Pool(Base, AuditMixin):
             f"status IN {PoolStatus.values()!r}".replace("[", "(").replace("]", ")"),
             name="status_valid",
         ),
-        UniqueConstraint("code", name="uq_pools_code"),
-        Index("uq_pools_single_default", "is_default", unique=True,
+        UniqueConstraint("team_id", "code", name="uq_pools_code", postgresql_nulls_not_distinct=True),
+        Index("uq_pools_single_default", "team_id", "is_default", unique=True, postgresql_nulls_not_distinct=True,
               postgresql_where=text("is_default IS TRUE")),
     )
 
@@ -86,8 +87,8 @@ class OrderTypeDef(Base, AuditMixin):
     __tablename__ = "order_type_defs"
     __table_args__ = (
         CheckConstraint("sort_order >= 0", name="order_type_sort_order_nonnegative"),
-        UniqueConstraint("code", name="uq_order_type_defs_code"),
-        UniqueConstraint("sequence_prefix", name="uq_order_type_defs_sequence_prefix"),
+        UniqueConstraint("team_id", "code", name="uq_order_type_defs_code", postgresql_nulls_not_distinct=True),
+        UniqueConstraint("team_id", "sequence_prefix", name="uq_order_type_defs_sequence_prefix", postgresql_nulls_not_distinct=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -109,7 +110,7 @@ class GameTypeOption(Base, AuditMixin):
     __table_args__ = (
         CheckConstraint("sort_order >= 0", name="game_type_sort_order_nonnegative"),
         CheckConstraint("json_typeof(channel_regions) = 'array'", name="channel_regions_array"),
-        UniqueConstraint("name", name="uq_game_type_options_name"),
+        UniqueConstraint("team_id", "name", name="uq_game_type_options_name", postgresql_nulls_not_distinct=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -123,12 +124,12 @@ class GameTypeOption(Base, AuditMixin):
     def value(self) -> str:
         return f"game_{self.id:02d}"
 
-class DocumentSequence(Base, TimestampMixin):
+class DocumentSequence(Base, TimestampMixin, TeamOwnershipMixin):
     """编号序列表：事务内递增，位数不足时自动扩展。"""
 
     __tablename__ = "document_sequences"
     __table_args__ = (
-        UniqueConstraint("sequence_key", name="uq_document_sequences_key"),
+        UniqueConstraint("team_id", "sequence_key", name="uq_document_sequences_key", postgresql_nulls_not_distinct=True),
         CheckConstraint("padding > 0", name="padding_positive"),
         CheckConstraint("padding <= 6", name="padding_max"),
         CheckConstraint("current_value >= 0", name="current_value_nonneg"),
@@ -145,7 +146,7 @@ class DocumentSequence(Base, TimestampMixin):
 
 
 
-class AuditLog(Base):
+class AuditLog(Base, TeamOwnershipMixin):
     """受控操作审计日志：只追加，禁止编辑与删除（BAS-05-03）。"""
 
     __tablename__ = "audit_logs"

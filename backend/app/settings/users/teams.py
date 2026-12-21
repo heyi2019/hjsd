@@ -7,10 +7,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
-from app.core.write_revision import check_revision, write_revision
+from app.shared.team_scope import bind_team
+from app.settings.field_definitions.seeds import seed_foundation
+from app.settings.field_definitions.catalog_seed import seed_catalog
+from app.core.write_revision import check_revision
+from app.settings.users.schemas import TeamOut
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
-from app.domain.users import Team
+from app.domain.users import Team, User
 from app.shared.options.option_codes import allocate_option_code
 from app.settings.auth.account_validation import required_text
 from app.settings.users._validation import (
@@ -20,18 +24,44 @@ from app.settings.users._validation import (
 )
 
 
+def member_counts(session: Session) -> dict[int, int]:
+    counts: dict[int, int] = {}
+    for ids in session.scalars(select(User.team_ids).where(User.is_active.is_(True))):
+        for key in set(ids or []):
+            counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def check_capacity(session: Session, ids: list[int]) -> None:
+    if not ids:
+        return
+    teams = session.scalars(select(Team).where(Team.id.in_(ids)).order_by(Team.id)
+                            .with_for_update().execution_options(populate_existing=True)).all()
+    counts = member_counts(session)
+    for team in teams:
+        if team.member_limit is not None and counts.get(team.id, 0) >= team.member_limit:
+            raise Validation(f"团队「{team.name}」在职人数已达上限")
+
+
 def create_team(
     session: Session,
     *,
     name: str,
     description: str | None,
+    profile: dict | None = None,
     actor: str,
 ) -> Team:
     normalized_name = required_text(name, message="团队名称不能为空")
     normalized_code = allocate_option_code(session, "team", "team", list(session.scalars(select(Team.code))))
-    team = Team(code=normalized_code, name=normalized_name, description=description)
+    team = Team(code=normalized_code, name=normalized_name, description=description, **(profile or {}))
     session.add(team)
     session.flush()
+    # 使用同一数据库事务的保存点，避免污染创建人的团队会话。
+    with Session(bind=session.connection(), join_transaction_mode="create_savepoint", autoflush=False) as setup:
+        with setup.begin():
+            bind_team(setup, team.id)
+            seed_foundation(setup, actor=actor)
+            seed_catalog(setup, actor=actor)
     record_audit(
         session,
         action=AuditAction.TEAM_CREATE,
@@ -54,7 +84,7 @@ def update_team(
     team = session.get(Team, team_id, with_for_update=True, populate_existing=True)
     if team is None:
         raise Validation("团队不存在")
-    check_revision(expected_revision, write_revision(team.id, team.code, team.name, team.description, team.is_active), "团队")
+    check_revision(expected_revision, TeamOut.model_validate(team, from_attributes=True).profile_revision(), "团队")
     unsupported = sorted(set(changes) - _TEAM_MUTABLE_FIELDS)
     if unsupported:
         raise Validation("团队更新字段不受支持", details={"fields": unsupported})
@@ -67,6 +97,9 @@ def update_team(
         normalized_changes["is_active"] = _required_bool(
             normalized_changes["is_active"], message="启用状态必须为布尔值"
         )
+    limit = normalized_changes.get("member_limit")
+    if isinstance(limit, int) and limit < member_counts(session).get(team.id, 0):
+        raise Validation("人数上限不能低于当前在职人数")
     before = _team_snapshot(team)
     for key, value in normalized_changes.items():
         setattr(team, key, value)

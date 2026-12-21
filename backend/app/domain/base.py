@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, MetaData, String, event, func, text
+from sqlalchemy import DateTime, ForeignKey, MetaData, String, event, func, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -107,7 +107,14 @@ class TimestampMixin:
     )
 
 
-class AuditMixin(TimestampMixin):
+class TeamOwnershipMixin:
+    """持久业务归属，独立于经办人和负责人后续的团队变动。"""
+
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="RESTRICT"), index=True,
+                                                default=lambda ctx: ctx.execution_options.get("erp_team_id"))
+
+
+class AuditMixin(TimestampMixin, TeamOwnershipMixin):
     """带操作人痕迹的通用混入。
 
     匿名用户（迁移/种子）写 `system`，保证责任人永不为空。
@@ -117,4 +124,4 @@ class AuditMixin(TimestampMixin):
     updated_by: Mapped[str] = mapped_column(String(64), nullable=False, default="system")
 
 
-__all__ = ["AuditMixin", "Base", "NAMING_CONVENTION", "TimestampMixin"]
+__all__ = ["TeamOwnershipMixin", "AuditMixin", "Base", "NAMING_CONVENTION", "TimestampMixin"]

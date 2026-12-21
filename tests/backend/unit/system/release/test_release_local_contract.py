@@ -1451,24 +1451,240 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
     assert calls['后端静态检查'] == 4  # 新一次失败不能被更早的通过记录覆盖。
 
 
+def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_import_impact', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    paths = ['backend/app/finance/payroll/importing.py', 'backend/app/finance/studio_import/service.py',
+             'frontend/src/shared/api/payrollImport.api.ts', 'frontend/src/settings/order-import/PayrollImportPanel.tsx']
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: paths)
+    observed = []
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda values: observed.extend(values) or True)
+    plan = module.release_test_plan('a' * 40, {'commit': 'b' * 40})
+    assert plan['severity'] == 'P0' and plan['mode'] == 'selected'
+    assert plan['impact_scope'] == 'module'
+    assert 'backend/app/finance/payroll/' in observed and 'backend/app/finance/cashflow/' in observed
+    assert 'frontend/src/settings/order-import/' in plan['frontend_paths']
+    assert not any(path.startswith('frontend/src/shared/') for path in plan['frontend_paths'])
+    assert 'tests/e2e/finance/other-integration.spec.ts' in plan['e2e_paths']
+    assert 'tests/e2e/settings/modal-settings.spec.ts' in plan['e2e_paths']
+    assert 'tests/e2e/cross/finance-write-ui.spec.ts' in plan['e2e_paths']
+    assert not any('wechat' in path or 'visual.spec' in path for path in plan['e2e_paths'])
+    impact = module.release_impact_module()
+    monkeypatch.setattr(impact, 'registry_only', lambda *args: args[-1] == 'tests/config/catalog.py')
+    monkeypatch.setattr(module, 'release_impact_module', lambda: impact)
+    paths.append('tests/config/catalog.py')
+    assert module.release_test_plan('a' * 40, {'commit': 'b' * 40})['mode'] == 'selected'
+    paths.pop()
+    for shared in ('backend/app/finance/overview/balances.py', 'backend/app/finance/cashflow/writes/create.py',
+                   'backend/app/core/security.py', 'frontend/src/shared/api/client.ts', 'backend/alembic/versions/0019.py'):
+        monkeypatch.setattr(module, 'release_diff_paths', lambda *_, extra=shared: [*paths, extra])
+        assert module.release_test_plan('a' * 40, {'commit': 'b' * 40})['mode'] == 'full'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: paths)
+    assert module.release_test_plan('a' * 40, {})['mode'] == 'full'
 
 
+def test_release_registry_scope_requires_actual_ast_proof(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('impact_registry', PROJECT_ROOT / 'scripts/ops/release/impact_scope.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    path = tmp_path / 'backend/app/finance/router.py'
+    path.parent.mkdir(parents=True)
+    baseline = 'from fastapi import APIRouter\nrouter = APIRouter()\n'
+    def commit(text):
+        path.write_text(text)
+        subprocess.run(['git', 'add', '--', str(path.relative_to(tmp_path))], cwd=tmp_path, check=True)
+        subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'fixture'], cwd=tmp_path, check=True)
+        return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=tmp_path, text=True).strip()
+    old = commit(baseline)
+    registered = baseline + 'from app.finance.payroll.import_router import router as payroll_import_router\nrouter.include_router(payroll_import_router)\n'
+    new = commit(registered)
+    assert module.registry_only(tmp_path, old, new, 'backend/app/finance/router.py')
+    unsafe = commit(registered.replace('APIRouter()', 'APIRouter(dependencies=[])'))
+    assert not module.registry_only(tmp_path, old, unsafe, 'backend/app/finance/router.py')
+    assert not module.registry_only(tmp_path, 'f' * 40, new, 'backend/app/finance/router.py')
+
+    path = tmp_path / 'tests/config/catalog.py'
+    path.parent.mkdir(parents=True)
+    old = commit('BACKEND_FILE_TO_FUNC: dict[str, str] = {"old.py": "D01"}\n')
+    new = commit('BACKEND_FILE_TO_FUNC: dict[str, str] = {"old.py": "D01", "new.py": "D02"}\n')
+    assert module.registry_only(tmp_path, old, new, 'tests/config/catalog.py')
+    changed = commit('BACKEND_FILE_TO_FUNC: dict[str, str] = {"old.py": "D02", "new.py": "D02"}\n')
+    assert not module.registry_only(tmp_path, old, changed, 'tests/config/catalog.py')
+    removed = commit('BACKEND_FILE_TO_FUNC: dict[str, str] = {"new.py": "D02"}\n')
+    assert not module.registry_only(tmp_path, old, removed, 'tests/config/catalog.py')
 
 
+def test_resource_api_scope_traces_ast_consumers_and_rejects_global_or_unknown(tmp_path):
+    import json
+    script = PROJECT_ROOT / 'frontend/scripts/testing/business-api-impact.mjs'
+    target = tmp_path / 'frontend/src/shared/api/sample.api.ts'
+    target.parent.mkdir(parents=True)
+    target.write_text('export const value = 1;')
+    consumer = tmp_path / 'frontend/src/settings/order-import/Sample.tsx'
+    consumer.parent.mkdir(parents=True)
+    consumer.write_text('import {value} from "@/shared/api/sample.api"; export const x = value;')
+    def resolve():
+        return json.loads(subprocess.check_output(['node', str(script), str(tmp_path), 'frontend/src/shared/api/sample.api.ts'], text=True))
+    assert resolve() == {'domains': ['settings'], 'consumers': ['frontend/src/settings/order-import/Sample.tsx']}
+    other = tmp_path / 'frontend/src/finance/Sample.tsx'
+    other.parent.mkdir(parents=True)
+    other.write_text('export {value} from "@/shared/api/sample.api";')
+    assert resolve()['domains'] == ['finance', 'settings']
+    app = tmp_path / 'frontend/src/main.tsx'
+    app.write_text('import {value} from "@/shared/api/sample.api";')
+    assert resolve() is None
+    app.unlink()
+    consumer.write_text('const target = "something"; import(target);')
+    assert resolve() is None
+    consumer.write_text('import {value} from "@/shared/api/sample.api";')
+    target.unlink()
+    assert resolve() is None
 
 
+def test_finance_module_scope_excludes_shared_write_and_preserves_dependencies(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_finance_impact', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
+    for path in ('backend/app/finance/deposits/reading.py', 'backend/app/finance/payroll/reading.py',
+                 'backend/app/finance/reconciliation/reading.py', 'frontend/src/finance/payroll/PayrollPanel.tsx'):
+        monkeypatch.setattr(module, 'release_diff_paths', lambda *_, p=path: [p])
+        plan = module.release_test_plan('a' * 40, {'commit': 'b' * 40})
+        assert plan['mode'] == 'selected' and plan['severity'] == 'P0', plan
+        assert 'backend/app/finance/cashflow/writes/' in plan['backend_paths']
+        assert 'frontend/src/operations/' in plan['frontend_paths']
+        assert 'tests/e2e/cross/finance-write-ui.spec.ts' in plan['e2e_paths']
+    for path in ('backend/app/finance/payroll/writes.py', 'backend/app/finance/payroll/order_locks.py',
+                 'backend/app/finance/cashflow/writes/create.py', 'backend/app/finance/overview/balances.py'):
+        monkeypatch.setattr(module, 'release_diff_paths', lambda *_, p=path: [p])
+        assert module.release_test_plan('a' * 40, {'commit': 'b' * 40})['mode'] == 'full'
 
 
+def _candidate_preflight_fixture(tmp_path):
+    import importlib.util
+    path = PROJECT_ROOT / 'scripts/ops/release/candidate_preflight.py'
+    spec = importlib.util.spec_from_file_location('candidate_preflight_test', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=tmp_path, text=True).strip()
+    git('init', '-q', '-b', 'dev')
+    git('config', 'user.name', 'Release test')
+    git('config', 'user.email', 'release@example.invalid')
+    def commit(filename):
+        (tmp_path / filename).write_text(filename)
+        git('add', '--', filename)
+        git('-c', 'commit.gpgsign=false', 'commit', '-qm', filename)
+        return git('rev-parse', 'HEAD')
+    base = commit('base.txt')
+    remote = commit('production.txt')
+    git('checkout', '-q', '--detach', base)
+    source = commit('selected.txt')
+    return module, git, base, remote, source
 
 
+def test_release_preflight_detects_divergence_without_touching_parallel_files(tmp_path):
+    module, git, base, remote, source = _candidate_preflight_fixture(tmp_path)
+    parallel = tmp_path / 'parallel.txt'
+    parallel.write_text('keep unchanged')
+    before = git('status', '--porcelain')
+    result = module.inspect_candidate(tmp_path, source, remote, {'version': '1.7.4', 'commit': remote})
+    assert result['source_commit'] == source
+    assert result['production_in_source'] == result['remote_in_source'] == 'diverged'
+    assert result['production_in_remote'] == 'ancestor'
+    assert result['suggested_patch_version'] == '1.7.5'
+    assert '仅重放指定提交' in result['recommendation']
+    assert git('status', '--porcelain') == before and parallel.read_text() == 'keep unchanged'
+    with pytest.raises(ValueError, match='未包含线上提交'):
+        module.require_production_base(tmp_path, {'commit': remote}, source)
+    module.require_production_base(tmp_path, {'commit': base}, source)
 
 
+def test_release_preflight_reuses_valid_base_and_does_not_guess_missing_history(tmp_path):
+    module, git, base, remote, source = _candidate_preflight_fixture(tmp_path)
+    ready = module.inspect_candidate(tmp_path, remote, remote, {'version': '1.7.4', 'commit': base})
+    assert ready['production_in_source'] == ready['remote_in_source'] == 'ancestor'
+    assert '无需重建隔离目录' in ready['recommendation']
+    missing = module.inspect_candidate(tmp_path, source, 'f' * 40, {'version': '1.7.4', 'commit': base})
+    assert missing['remote_in_source'] == missing['production_in_remote'] == 'unknown'
+    assert '先获取缺失基准' in missing['recommendation']
+    with pytest.raises(ValueError, match='对象不可核验'):
+        module.require_production_base(tmp_path, {'commit': 'f' * 40}, source)
+    module.require_production_base(tmp_path, {'commit': ''}, source)
+    unknown_online = module.inspect_candidate(tmp_path, source, remote, {'version': '1.7.4', 'commit': ''})
+    assert unknown_online['production_in_source'] == 'unknown'
+    assert '回退全量' in unknown_online['recommendation']
+    with pytest.raises(ValueError, match='指定提交不存在'):
+        module.inspect_candidate(tmp_path, '--not-a-revision', remote, {'commit': base})
+    with pytest.raises(ValueError, match='远端 dev 提交格式无效'):
+        module.inspect_candidate(tmp_path, source, '--invalid', {'commit': base})
 
 
+def test_release_plan_skips_candidate_setup_tests_build_and_deploy(monkeypatch, capsys):
+    import importlib.util
+    from types import SimpleNamespace
+    spec = importlib.util.spec_from_file_location('release_plan_main', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    source, remote = 'a' * 40, 'b' * 40
+    production = {'version': '1.7.4', 'commit': remote}
+    events = []
+    monkeypatch.setattr(module.sys, 'argv', ['local_release.py', 'plan', '--source-commit', source])
+    monkeypatch.setattr(module, 'select_production_route', lambda *_: production)
+    monkeypatch.setattr(module, 'call', lambda args, **kwargs: events.append(args) or remote + '\trefs/heads/dev')
+    def inspect(root, target, upstream, live):
+        assert (target, upstream, live) == (source, remote, production)
+        return {'source_commit': target, 'production_version': '1.7.4'}
+    monkeypatch.setattr(module, 'candidate_preflight_module', lambda: SimpleNamespace(inspect_candidate=inspect))
+    def forbidden(*args, **kwargs):
+        raise AssertionError('plan must not prepare or deploy')
+    for name in ['candidate_state', 'run_gates', 'build_package', 'deploy_package']:
+        monkeypatch.setattr(module, name, forbidden)
+    assert module.main() == 0
+    assert events == [['git', 'ls-remote', '--exit-code', 'origin', 'refs/heads/dev']]
+    assert source in capsys.readouterr().out
 
 
+@pytest.mark.parametrize('args', [
+    ['prepare', '--source-commit', 'HEAD'], ['plan', '--no-resume'], ['plan', 'some-bundle'],
+])
+def test_release_preflight_invalid_options_fail_before_network(monkeypatch, args):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_plan_invalid', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module.sys, 'argv', ['local_release.py', *args])
+    def forbidden(*_):
+        raise AssertionError('invalid options must not connect to production')
+    monkeypatch.setattr(module, 'select_production_route', forbidden)
+    with pytest.raises(SystemExit) as stopped:
+        module.main()
+    assert stopped.value.code == 2
 
 
+def test_candidate_state_rejects_old_production_base_before_release_preparation(monkeypatch, tmp_path):
+    import importlib.util
+    preflight, git, base, production_commit, source = _candidate_preflight_fixture(tmp_path)
+    spec = importlib.util.spec_from_file_location('candidate_state_base_guard', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.setattr(module, 'candidate_preflight_module', lambda: preflight)
+    def candidate_git(*args):
+        values = {('branch', '--show-current'): 'dev', ('rev-parse', 'HEAD'): source,
+                  ('status', '--porcelain', '--untracked-files=normal'): '',
+                  ('show', f'{source}:VERSION'): '1.7.5'}
+        assert args in values, 'must stop before reading pending record'
+        return values[args]
+    monkeypatch.setattr(module, 'git', candidate_git)
+    monkeypatch.setattr(module, 'call', lambda *_args, **_kwargs: source + '\trefs/heads/dev')
+    with pytest.raises(ValueError, match='未包含线上提交'):
+        module.candidate_state({'version': '1.7.4', 'commit': production_commit})
 
 
 @pytest.mark.parametrize('changed_side', ['frontend', 'backend'])

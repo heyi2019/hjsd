@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.domain.base import TeamOwnershipMixin
 from app.domain.base import Base
 from app.core.money import Amount
 from app.domain.base import (
@@ -46,7 +47,7 @@ class Installment(Base, AuditMixin):
             f"status IN {InstallmentStatus.values()!r}".replace("[", "(").replace("]", ")"),
             name="installment_status_valid",
         ),
-        UniqueConstraint("inst_no", name="uq_installments_no"),
+        UniqueConstraint("team_id", "inst_no", name="uq_installments_no", postgresql_nulls_not_distinct=True),
         Index("uq_installments_active_order", "order_id", unique=True, postgresql_where=text("status <> 'CANCELLED'")),
         Index("ix_installments_status", "status", "first_due_on"),
         CheckConstraint(
@@ -90,7 +91,7 @@ class Installment(Base, AuditMixin):
     form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
-class InstallmentSchedule(Base, TimestampMixin):
+class InstallmentSchedule(Base, TimestampMixin, TeamOwnershipMixin):
     """分期计划明细：支持部分收款、逾期、减免与展期留痕。"""
 
     __tablename__ = "installment_schedules"

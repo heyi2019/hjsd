@@ -81,7 +81,7 @@ export function LoginPage() {
               <Button type="primary" htmlType="submit" block loading={submitting}>登录</Button>
             </Form>
           </div>
-          <div className="login-card-foot"><p>如需帮助，请联系管理员</p><span>V{version.trim()}</span></div>
+          <div className="login-card-foot"><p><a href="/guest.html">游客体验</a> · 如需帮助，请联系管理员</p><span>V{version.trim()}</span></div>
         </Card>
       </div>
     </main>

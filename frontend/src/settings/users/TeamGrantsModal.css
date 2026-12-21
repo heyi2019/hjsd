@@ -1,0 +1,22 @@
+.team-grants {
+  display: grid;
+  gap: var(--space-4);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.team-grants .team-grants-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: var(--space-3);
+}
+
+.team-grants-preview {
+  display: grid;
+  gap: var(--space-px9);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--desk-fill);
+  max-height: 24dvh;
+  overflow: auto;
+}

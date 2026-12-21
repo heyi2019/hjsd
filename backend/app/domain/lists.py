@@ -24,7 +24,7 @@ class ListColumnConfig(Base, AuditMixin):
 
     __tablename__ = "list_column_configs"
     __table_args__ = (
-        UniqueConstraint("scope", "column_key", name="uq_list_column_configs_scope_column"),
+        UniqueConstraint("team_id", "scope", "column_key", name="uq_list_column_configs_scope_column", postgresql_nulls_not_distinct=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -41,7 +41,7 @@ class ListCustomColumn(Base, AuditMixin):
 
     __tablename__ = "list_custom_columns"
     __table_args__ = (
-        UniqueConstraint("scope", "column_key", name="uq_list_custom_columns_scope_column"),
+        UniqueConstraint("team_id", "scope", "column_key", name="uq_list_custom_columns_scope_column", postgresql_nulls_not_distinct=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

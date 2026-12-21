@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
+from app.shared.team_scope import current_team
 from app.settings.ai_configuration import cipher
 from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
 from app.shared.ai.ai_usage import finder_event
@@ -93,7 +94,7 @@ def call_json(
         )
         finder_event('start', model=model)
         try:
-            with open_model(request, _LLM_OPENER.open, timeout=20) as response:
+            with open_model(request, _LLM_OPENER.open, timeout=20, team_id=current_team(db)) as response:
                 payload = json.loads(response.read(65536))
         except Exception:
             finder_event('unknown')

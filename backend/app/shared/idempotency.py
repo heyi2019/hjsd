@@ -46,7 +46,7 @@ def reserve_idempotency(
     digest = _payload_digest(key, payload)
     inserted = db.execute(
         insert(IdempotencyRecord).values(user_id=user_id, scope=scope, key=key, payload_hash=digest)
-        .on_conflict_do_nothing(index_elements=["user_id", "scope", "key"])
+        .on_conflict_do_nothing()
         .returning(IdempotencyRecord)
     ).scalar_one_or_none()
     if inserted is not None:

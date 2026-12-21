@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.shared.team_scope import bind_team
 from app.core.errors import Validation
 from app.core.money import to_money
 from app.domain.weibo import (
@@ -168,4 +169,5 @@ def _save(db, user, report, *, recheck=None):
 
 def complete(bind, user, report, *, recheck=None):
     with Session(bind) as db, db.begin():
+        bind_team(db, user.active_team_id)
         return _save(db, user, report, recheck=recheck)

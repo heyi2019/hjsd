@@ -28,6 +28,13 @@ export interface ManagedUser extends EmployeeOption {
 }
 
 export interface Team {
+  enabled_modules?: string[] | null;
+  team_type?: "SELF" | "TRIAL" | "PAID" | "DEMO";
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  member_count?: number;
+  member_limit?: number | null;
+  expires_on?: string | null;
   revision?: string;
   id: number;
   code: string;

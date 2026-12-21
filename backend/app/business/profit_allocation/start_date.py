@@ -21,7 +21,7 @@ def read_start_date(db: Session) -> date | None:
 
 def update_start_date(db: Session, value: date | None, expected: date | None, actor: str) -> date | None:
     db.execute(insert(OptionSet).values(code=REMINDER_CODE, label="业务提醒", group="SYSTEM", editable=True,
-                                        options=[], created_by=actor, updated_by=actor).on_conflict_do_nothing(index_elements=["code"]))
+                                        options=[], created_by=actor, updated_by=actor).on_conflict_do_nothing())
     row = db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE).with_for_update().execution_options(populate_existing=True))
     assert row is not None
     before = list(row.options or [])

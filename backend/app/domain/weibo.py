@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.money import Amount
 from app.core.time import now_second
+from app.domain.base import TeamOwnershipMixin
 from app.domain.base import AuditMixin, Base
 
 
@@ -29,7 +30,7 @@ class WeiboProduct(Base, AuditMixin):
     price_alert: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
 
 
-class WeiboProductRead(Base):
+class WeiboProductRead(Base, TeamOwnershipMixin):
     __tablename__ = "weibo_product_reads"
 
     goods: Mapped[str] = mapped_column(ForeignKey("weibo_products.goods", ondelete="CASCADE"), primary_key=True)
@@ -106,7 +107,7 @@ class WeiboSetting(Base, AuditMixin):
     collection_report: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
 
-class WeiboStateRevision(Base):
+class WeiboStateRevision(Base, TeamOwnershipMixin):
     """整份工作台状态的乐观锁版本，防止两个窗口互相覆盖。"""
     __tablename__ = "weibo_state_revisions"
 

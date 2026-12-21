@@ -25,7 +25,7 @@ def upgrade() -> None:
         VALUES ('STUDIO_INCOME_ITEM', '收入科目', 'FUND', true,
                 '[{"value":"studio_income_item_01","label":"货款"},{"value":"studio_income_item_02","label":"其他"}]'::json,
                 'system', 'system')
-        ON CONFLICT (code) DO NOTHING
+        ON CONFLICT DO NOTHING
     """))
     from app.settings.field_definitions.sequences import initialize_editable_option_sequences
     with Session(bind=bind) as session:

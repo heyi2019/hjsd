@@ -1,3 +1,4 @@
+import { requestTeamId, type TeamChoice } from "./teamSelection";
 import { connectionFailed, connectionFailureKind, isTransientGateway } from "../reload/recoveryPolicy";
 import axios, { type AxiosResponse } from "axios";
 import { installGetCache, type CacheAwareRequestConfig } from "./getCache";
@@ -29,6 +30,8 @@ api.interceptors.request.use((config) => {
     if (token) config.headers.Authorization = `Bearer ${token}`;
     else config.headers["X-Dev-User"] = currentDevUser();
   }
+  const teamId = requestTeamId();
+  if (teamId) config.headers.set("X-Team-Id", String(teamId));
   prepareWrite(config, captureApiSession());
   return config;
 });
@@ -68,6 +71,7 @@ export type SessionUser = {
   display_name: string;
   permissions?: string[] | null;
   team_ids?: number[];
+  team_choices?: TeamChoice[];
   owner_scope?: "SELF" | "TEAM" | "ALL";
   must_change_password?: boolean;
 };
@@ -77,7 +81,8 @@ export function captureApiSession() {
   const generation = authGeneration;
   const identity = () => import.meta.env.DEV ? currentDevUser() : localStorage.getItem(ACCESS_TOKEN_KEY);
   const owner = identity();
-  return () => generation === authGeneration && owner === identity();
+  const teamId = requestTeamId();
+  return () => generation === authGeneration && owner === identity() && teamId === requestTeamId();
 }
 
 export async function login(username: string, password: string) {

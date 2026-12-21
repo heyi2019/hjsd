@@ -40,11 +40,17 @@ class Heartbeat(RequestModel):
     failed: bool = False
 
 
-def snapshot(state):
+def device_prefix(team_id):
+    return "" if team_id in (None, 1) else f"team-{team_id}-"
+
+
+def snapshot(state, team_id=None):
     try:
         live = openai_channel.online()
     except (OSError, RedisError):
         live = {}
+    prefix = device_prefix(team_id)
+    live = {k: v for k, v in live.items() if (k.startswith(prefix) if prefix else not k.startswith("team-"))}
     approved = state["devices"]
     return {"revision": state["revision"], "mode": state["mode"], "devices": [
         {"id": key, "name": label, "online": key in live, "approved": key in approved}
@@ -54,7 +60,7 @@ def snapshot(state):
 
 @router.get("")
 def read(db: DB, user: Manager) -> dict:
-    return snapshot(policy(db)[1])
+    return snapshot(policy(db)[1], user.active_team_id)
 
 
 @router.put("")
@@ -63,7 +69,7 @@ def update(payload: Change, db: DB, user: Manager) -> dict:
     row, old = policy(db)
     if old["revision"] != payload.revision:
         raise Conflict("网络设置已变化，请刷新设备")
-    known = {item["id"]: item["name"] for item in snapshot(old)["devices"]}
+    known = {item["id"]: item["name"] for item in snapshot(old, user.active_team_id)["devices"]}
     if not set(payload.devices).issubset(known):
         raise Validation("电脑已离线，请刷新设备后重试")
     new = {"revision": old["revision"] + 1, "mode": payload.mode,
@@ -75,14 +81,14 @@ def update(payload: Change, db: DB, user: Manager) -> dict:
     row.updated_by = user.username
     record_audit(db, action="OPTION_SET_UPDATE", entity_type="openai_network", entity_id=CODE,
                  actor=user.username, before=old, after=new)
-    return snapshot(new)
+    return snapshot(new, user.active_team_id)
 
 
 @assistant_router.post("/exchange")
 def exchange(request: Request, payload: Heartbeat, db: DB, user: Assistant) -> dict:
     if not getattr(request.state, "wechat_collector", False):
         raise PermissionDenied("请使用微信助手登录")
-    device = sha256(f"{user.id}:{payload.identity.get_secret_value()}".encode()).hexdigest()
+    device = device_prefix(user.active_team_id) + sha256(f"{user.id}:{payload.identity.get_secret_value()}".encode()).hexdigest()
     _, state = policy(db)
     approved = device in state["devices"] and state["mode"] != "CLOUD"
     try:
@@ -91,6 +97,7 @@ def exchange(request: Request, payload: Heartbeat, db: DB, user: Assistant) -> d
         raise Validation("连接数据无效") from exc
     if len(data) > openai_channel.BLOCK or (not payload.ticket and (data or payload.failed)):
         raise Validation("连接数据无效")
-    label = f"{user.username} · {payload.platform} · {device[:8]}"
+    short_id = device.split("-")[-1][:8]
+    label = f"{user.username} · {payload.platform} · {short_id}"
     ticket, outgoing = openai_channel.exchange(device, label, payload.ticket, data, payload.failed, approved)
-    return {"device": device[:8], "ticket": ticket, "data": b64encode(outgoing).decode(), "approved": approved}
+    return {"device": short_id, "ticket": ticket, "data": b64encode(outgoing).decode(), "approved": approved}

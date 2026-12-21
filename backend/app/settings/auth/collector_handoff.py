@@ -17,6 +17,7 @@ from app.core.settings import Settings, get_settings
 from app.core.tokens import build_access_token, credential_stamp, decode_token, encode_token
 from app.domain.enums import AuditAction
 from app.domain.users import RevokedToken, User
+from app.settings.auth.team_context import select_team
 from app.settings.auth.collector_settings import collector_hours
 from app.settings.auth.session import current_for_account, require_permissions
 from app.shared.audit import record_audit
@@ -87,6 +88,7 @@ def exchange_grant(payload: ExchangeRequest, response: Response, db: Session = D
     current = current_for_account(account, db)
     if not current.has(PERM_WECHAT_READ) or not current.has(PERM_WECHAT_MANAGE):
         raise AuthError('账号不再具有采集权限')
+    select_team(db, current, None)
     claimed = db.scalar(insert(RevokedToken).values(jti=data['jti'], expires_at=data['exp']).on_conflict_do_nothing(index_elements=['jti']).returning(RevokedToken.jti))
     if not claimed: raise AuthError('授权码已使用，请重新授权')
     token = build_access_token(current, password_hash=account.password_hash, expires_minutes=collector_hours(db) * 60, client='wechat_collector', settings=settings, development_only=data.get('dev_only') is True)

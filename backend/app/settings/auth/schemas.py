@@ -46,6 +46,15 @@ class PublicUserOut(BaseModel):
     created_at: str | None = None
 
 
+class TeamChoice(BaseModel):
+    id: int
+    name: str
+
+
+class SessionUserOut(PublicUserOut):
+    team_choices: list[TeamChoice]
+
+
 class OkOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -57,7 +66,7 @@ class LoginOut(BaseModel):
 
     access_token: str
     token_type: str
-    user: PublicUserOut
+    user: SessionUserOut
 
 
 class PasswordChangeOut(OkOut):

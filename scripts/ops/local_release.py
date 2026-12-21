@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import argparse
 import ast
-import gzip
 import hashlib
 import importlib.util
 import ipaddress
 import json
 import os
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -29,6 +29,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[2]
 PY313 = "/Users/aries/Applications/Python_3.13/bin/python3"
 SSH_TARGET = "heijin-prod"
+IMAGE_LAYERS = runpy.run_path(str(ROOT / "scripts/ops/release/image_layers.py"))
 
 
 def failure_detail(exc: BaseException) -> str:
@@ -304,6 +305,14 @@ def audit_production_form_cleanup(revision: str) -> str:
     return module.audit_0006_form_config(revision, ssh_prefix=ssh_command())
 
 
+def candidate_preflight_module():
+    path = ROOT / "scripts/ops/release/candidate_preflight.py"
+    spec = importlib.util.spec_from_file_location("release_candidate_preflight", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def candidate_state(production: dict[str, str]) -> tuple[str, str]:
     branch = git("branch", "--show-current")
     commit = git("rev-parse", "HEAD")
@@ -312,6 +321,7 @@ def candidate_state(production: dict[str, str]) -> tuple[str, str]:
     dirty = bool(git("status", "--porcelain", "--untracked-files=normal"))
     version = git("show", f"{commit}:VERSION").strip()
     validate_candidate(branch, commit, remote, dirty, version, production["version"])
+    candidate_preflight_module().require_production_base(ROOT, production, commit)
     validate_pending_record(git("show", f"{commit}:docs/版本管理.md"), version)
     return commit, version
 
@@ -386,6 +396,13 @@ def presentation_only(base: str, commit: str, path: str) -> bool:
     return True
 
 
+def release_impact_module():
+    spec = importlib.util.spec_from_file_location('release_impact_scope', Path(__file__).with_name('release') / 'impact_scope.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def release_test_plan(commit: str, production: dict) -> dict:
     full = {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}
     base = production.get('commit')
@@ -397,7 +414,16 @@ def release_test_plan(commit: str, production: dict) -> dict:
     def fallback(reason: str) -> dict:
         return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': paths, 'reason': reason}
 
-    # 发布基础设施、权限、共享层、数据结构和全站入口不可由调用方降级。
+    impact = release_impact_module()
+    api_scope = impact.resource_api_scope(ROOT, paths)
+    if api_scope is None:
+        return fallback('资源 API 的实际消费者无法证明')
+    api_paths = set(api_scope['paths'])
+    finance_paths = {path for path in paths if impact.local_finance(path) or impact.financial_ui(ROOT, path)}
+    registries = {path for path in paths if path in {'backend/app/finance/router.py', 'tests/config/catalog.py'}
+                  and impact.registry_only(ROOT, base, commit, path)}
+    scoped = {path for path in paths if impact.import_source(path)} | api_paths | finance_paths
+    # 局部业务边界显式映射；共享底层、未知路径及混合变更仍不可降级。
     critical = ('scripts/', 'deploy/', 'backend/alembic/', 'backend/app/core/', 'backend/app/domain/', 'backend/app/auth/',
                 'backend/app/shared/', 'backend/app/finance/', 'backend/app/settings/auth/',
                 'backend/app/settings/users/', 'backend/app/business/orders/', 'backend/app/business/installments/',
@@ -410,6 +436,8 @@ def release_test_plan(commit: str, production: dict) -> dict:
     critical_files = {'frontend/index.html', 'frontend/nginx.conf', 'frontend/public/manifest.json',
                       'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
     for path in paths:
+        if path in scoped or path in registries:
+            continue
         if path in critical_files or path.startswith(critical):
             return fallback(f'P0 全站或关键基础设施变更：{path}')
         for prefix in ('frontend/src/', 'frontend/H5/'):
@@ -419,7 +447,7 @@ def release_test_plan(commit: str, production: dict) -> dict:
                     return fallback(f'前端影响范围无法确认：{path}')
     allowed = ('backend/app/', 'tests/backend/', 'frontend/src/', 'frontend/H5/',
                'tests/frontend/', 'tests/e2e/', 'docs/')
-    if any(path not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and not path.startswith(allowed) for path in paths):
+    if any(path not in registries and path not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and not path.startswith(allowed) for path in paths):
         return fallback('包含不支持选测的路径')
     for path in paths:
         if path.startswith('tests/frontend/'):
@@ -444,9 +472,16 @@ def release_test_plan(commit: str, production: dict) -> dict:
     if unit_only:
         return {'mode': 'unit', 'severity': 'P2', 'base': base, 'paths': paths}
     # 单独修改板块测试时也必须选中整个板块；版本与文档不参与源码选测。
-    material = [p for p in paths if p not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and not p.startswith('docs/')]
-    backend_paths = list(material)
-    frontend_paths = list(material)
+    material = [p for p in paths if p not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and p not in registries and not p.startswith('docs/')]
+    backend_paths = [path for path in material if not (path in scoped and path.startswith('backend/'))] + impact.dependency_paths(material)
+    if finance_paths:
+        backend_paths.append('backend/app/finance/cashflow/writes/')
+    frontend_paths = [path for path in material if path not in api_paths and path not in impact.IMPORT_APIS]
+    if scoped & impact.IMPORT_APIS:
+        frontend_paths.append('frontend/src/settings/order-import/')
+    frontend_paths.extend(f'frontend/src/{domain}/' for domain in api_scope['domains'])
+    if finance_paths:
+        frontend_paths.extend(f'frontend/src/{domain}/' for domain in ('finance', 'business', 'operations'))
     domains = {'business', 'customers', 'finance', 'operations', 'settings', 'workbench'}
     for path in material:
         if path.startswith('tests/backend/integration/'):
@@ -466,13 +501,20 @@ def release_test_plan(commit: str, production: dict) -> dict:
         return fallback('浏览器测试范围无法确认')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    e2e_mode, e2e_paths = module.select(material, False)
+    for consumer in api_scope['consumers']:
+        consumer_mode, consumer_specs = module.select([consumer], False)
+        if consumer_mode != 'selected' or not consumer_specs:
+            return fallback(f'资源 API 消费者缺少浏览器映射：{consumer}')
+    browser_material = [path for path in material if path not in scoped or path in finance_paths] + api_scope['consumers']
+    e2e_mode, e2e_paths = module.select(browser_material, False)
+    if any(impact.import_source(path) for path in scoped):
+        e2e_paths = list(dict.fromkeys([*e2e_paths, *impact.IMPORT_SPECS]))
     if e2e_mode == 'all':
         return fallback('浏览器测试影响范围无法收窄')
     if cosmetic:
         severity = 'P3'
         extra = (module.VISUAL_SPEC,)
-    elif any(path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
+    elif any(path not in finance_paths and path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
                               'frontend/src/business/shared/operations/', 'frontend/H5/business/shared/operations/',
                               'frontend/src/business/shared/sale/', 'frontend/src/business/shared/rebate/',
                               'frontend/src/business/shared/cancellation/', 'frontend/src/business/installments/',
@@ -484,13 +526,14 @@ def release_test_plan(commit: str, production: dict) -> dict:
         severity = 'P2'
         extra = ('tests/e2e/customers/wechat-association.spec.ts',)
     else:
-        severity = 'P1'
+        severity = 'P0' if scoped else 'P1'
         extra = _SMOKE
     if not all((ROOT / spec).is_file() for spec in extra):
         return fallback('必要浏览器规格缺失')
     e2e_paths = list(dict.fromkeys([*e2e_paths, *extra]))
     e2e_mode = 'selected'
     return {'mode': 'selected', 'severity': severity, 'base': base, 'paths': paths,
+            'impact_scope': 'module',
             'backend_paths': sorted(set(backend_paths)), 'frontend_paths': sorted(set(frontend_paths)),
             'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths}
 
@@ -1234,6 +1277,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             "| --- | --- |",
             f"| ERP 版本 | `{version}` |",
             f"| 风险等级 | {plan.get('severity', 'P0')} |" if plan else "| 风险等级 | P0 |",
+            f"| 影响范围 | {plan.get('impact_scope', '全站或未明确')} |" if plan else "| 影响范围 | 全站或未明确 |",
             f"| PC 版本变化 | {versions['pc_before']} → {versions['pc_after']} |" if versions else "| PC 版本变化 | 未提供 |",
             f"| H5 版本变化 | {versions['h5_before'] or '线上版本无法确认'} → {versions['h5_after']} |" if versions else "| H5 版本变化 | 未提供 |",
             f"| 候选提交 | `{commit}` |",
@@ -1335,14 +1379,9 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
 '''
         call(["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", tags[0], "-c", inspect_script])
         images = output / "images.tar.gz"
-        with images.open("wb") as dest:
-            with gzip.GzipFile(fileobj=dest, mode="wb") as compressed:
-                proc = subprocess.Popen(["docker", "save", *tags], stdout=subprocess.PIPE)
-                assert proc.stdout is not None
-                shutil.copyfileobj(proc.stdout, compressed)
-                proc.stdout.close()
-                if proc.wait() != 0:
-                    raise RuntimeError("导出镜像失败")
+        with tempfile.TemporaryFile() as raw:
+            subprocess.run(["docker", "save", *tags], stdout=raw, check=True)
+            layer_sizes = IMAGE_LAYERS["pack"](raw, images)
         deployment = output / "deployment.tar.gz"
         with tarfile.open(deployment, "w:gz") as data:
             for name in ("VERSION", "deploy/docker-compose.yml", "deploy/scripts", "frontend/nginx.conf"):
@@ -1356,6 +1395,7 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
         manifest = {
             "version": version, "commit": commit, "production": production,
             "created_at": datetime.now(timezone.utc).isoformat(), "gates": [*gates, "镜像架构和内容"],
+            "image_member_sizes": layer_sizes,
             "images": tags, "schema_sha256": schema_digest, "form_config_sha256": form_digest,
             "sha256": {images.name: sha256(images), deployment.name: sha256(deployment)},
         }
@@ -1384,11 +1424,13 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
     stage = call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "mktemp", "-d", "/tmp/heijin-local-cd.XXXXXXXXXX"], capture=True)
     if not re.fullmatch(r"/tmp/heijin-local-cd\.[A-Za-z0-9]{10}", stage):
         raise ValueError("服务器返回了不安全的临时目录")
-    for name in ("images.tar.gz", "deployment.tar.gz"):
-        print(f"==> 上传 {name}", flush=True)
-        with (directory / name).open("rb") as stream:
-            subprocess.run([*ssh_command(), "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET,
-                            f"umask 077; cat > {stage}/{name}"], stdin=stream, check=True)
+    ssh = [*ssh_command(), "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET]
+    print("==> 核对镜像层并补传缺失内容", flush=True)
+    images = directory / "images.tar.gz"
+    IMAGE_LAYERS["upload"](ssh, stage, images, manifest.get("image_member_sizes", [images.stat().st_size]),
+                           manifest["sha256"]["images.tar.gz"])
+    with (directory / "deployment.tar.gz").open("rb") as stream:
+        subprocess.run([*ssh, f"umask 077; cat > {stage}/deployment.tar.gz"], stdin=stream, check=True)
     args = [stage, version, commit, production["version"], production["backend_image"],
             production["frontend_image"], manifest["sha256"]["images.tar.gz"],
             manifest["sha256"]["deployment.tar.gz"], schema_digest, manifest["form_config_sha256"] or "-",
@@ -1476,7 +1518,8 @@ def select_production_route(route: str, interface: str) -> dict[str, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check", "prepare", "deploy"))
+    parser.add_argument("action", choices=("plan", "check", "prepare", "deploy"))
+    parser.add_argument("--source-commit", help="plan 时指定本次提交；默认 HEAD，不要求工作区干净")
     parser.add_argument("bundle", nargs="?", type=Path, help="deploy 时指定 prepare 生成的目录")
     parser.add_argument("--ssh-route", choices=("auto", "tun", "direct"), default="auto", help="auto 先 TUN 后直连；tun 使用 TUN；direct 使用物理网卡直连")
     parser.add_argument("--ssh-interface", default="en0", help="direct 模式的物理网卡，默认 en0")
@@ -1487,7 +1530,20 @@ def main() -> int:
     parser.add_argument("--browser-resume-log", type=Path, help="上一轮浏览器续跑的日志")
     parser.add_argument("--browser-resume-json", type=Path, help="上一轮 Playwright 结构化报告")
     args = parser.parse_args()
+    if args.source_commit is not None and args.action != "plan":
+        parser.error("--source-commit 仅用于 plan")
+    if args.action == "plan" and (args.bundle is not None or args.no_resume or args.resume_report or args.resume_log
+                                  or args.browser_resume_report or args.browser_resume_log or args.browser_resume_json):
+        parser.error("plan 仅核对基准，不接收发布包或检查复用参数")
+    preflight_started = time.perf_counter()
     production = select_production_route(args.ssh_route, args.ssh_interface)
+    if args.action == "plan":
+        remote = call(["git", "ls-remote", "--exit-code", "origin", "refs/heads/dev"], capture=True).split()[0]
+        plan = candidate_preflight_module().inspect_candidate(ROOT, args.source_commit or "HEAD", remote, production)
+        plan["preflight_seconds"] = round(time.perf_counter() - preflight_started, 3)
+        print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
+        print("仅完成只读基准核对；未创建隔离目录、测试、构建、推送或部署。", flush=True)
+        return 0
     if args.action == "deploy":
         if args.no_resume or args.resume_report or args.resume_log or args.browser_resume_report or args.browser_resume_log or args.browser_resume_json:
             raise ValueError("部署时不能替换复用证据")

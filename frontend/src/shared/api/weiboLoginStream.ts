@@ -1,3 +1,4 @@
+import { needsTeamHeader } from "./teamSelection";
 import { ACCESS_TOKEN_KEY, API_BASE, currentDevUser } from "./client";
 import type { LoginInput, LoginView, LoginWindow } from "./weiboWorkbench.api";
 
@@ -10,6 +11,8 @@ export interface LoginChannel {
 // 必须先由已鉴权的 HTTP 请求打开窗口。连接只用于同源的氪金联盟登录页。
 export function openLoginStream(target: LoginWindow, onReady: () => void,
   onView: (view: LoginView) => void, onFallback: () => void): LoginChannel | null {
+  // WebSocket 不能携带自定义请求头，多团队沿用带团队头的 HTTP 通道。
+  if (needsTeamHeader()) return null;
   const local = import.meta.env.DEV && ["http://127.0.0.1:5188", "http://localhost:5188"].includes(location.origin);
   if (target.platform !== "merchant" || !window.WebSocket || (!local && location.protocol !== "https:")) return null;
   const url = new URL(local ? "/api" : API_BASE, location.href);

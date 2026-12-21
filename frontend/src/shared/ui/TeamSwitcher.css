@@ -1,0 +1,4 @@
+.team-entry { min-height: 100dvh; padding: 20px; }
+.team-entry .team-entry__card { width: min(100%, 420px); }
+.team-switcher__option.ant-typography { max-width: 65vw; }
+.team-switcher__name.ant-typography { max-width: min(55vw, 10em); color: inherit; vertical-align: middle; }

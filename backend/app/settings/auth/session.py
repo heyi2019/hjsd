@@ -30,10 +30,14 @@ from app.core.security import (
 )
 from app.core.settings import Settings, get_settings
 from app.core.tokens import credential_stamp, decode_token
+from app.settings.auth.team_grants import restrict_team_grants
+from app.settings.auth.team_context import select_team
+from app.shared.team_scope import bind_team, current_team, reset_scope
 from app.domain.users import CustomRole, RevokedToken, User
 
 
-def current_for_account(account: User, db: Session, *, lock_grants: bool = False) -> CurrentUser:
+def role_for_delegation_check(account: User, db: Session, *, lock_grants: bool = False) -> CurrentUser:
+    """仅用于比较被管理人的完整角色，不能作为登录身份。"""
     custom = db.get(CustomRole, account.role, with_for_update={"read": True} if lock_grants else None,
                     populate_existing=lock_grants) if account.role != ROLE_ADMIN else None
     if account.role.startswith("CUSTOM_") and custom is None:
@@ -46,7 +50,14 @@ def current_for_account(account: User, db: Session, *, lock_grants: bool = False
         team_ids=frozenset(account.team_ids or []), owner_scope=account.owner_scope,
         custom_permissions=frozenset(custom.permissions) if custom and account.role.startswith("CUSTOM_") else None,
     )
-    return replace(current, permissions=effective_grants(custom.permissions)) if custom else current
+    if custom:
+        current = replace(current, permissions=effective_grants(custom.permissions))
+    return current
+
+
+def current_for_account(account: User, db: Session, *, lock_grants: bool = False) -> CurrentUser:
+    current = role_for_delegation_check(account, db, lock_grants=lock_grants)
+    return restrict_team_grants(current, db, lock=lock_grants)
 
 
 def get_current_user(
@@ -56,7 +67,21 @@ def get_current_user(
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> CurrentUser:
-    """解析当前登录用户；无凭证返回 401 `AUTH_REQUIRED`。"""
+    reset_scope(db)
+    user = _resolve_identity(request, authorization, x_dev_user, settings, db)
+    path = request.url.path.removeprefix(settings.api_prefix)
+    organization = path.startswith(("/teams", "/roles", "/users")) and path != "/users/options"
+    if path not in {"/auth/me", "/auth/change-password", "/auth/change-username"}:
+        select_team(db, user, request.headers.get("x-team-id"), organization=organization,
+                    development_alias=bool(not authorization and settings.is_development and x_dev_user))
+    elif len(user.team_ids) == 1:
+        bind_team(db, next(iter(user.team_ids)), organization=user.is_admin)
+    return replace(user, active_team_id=current_team(db))
+
+
+def _resolve_identity(request: Request, authorization: str | None, x_dev_user: str | None,
+                      settings: Settings, db: Session) -> CurrentUser:
+    """解析当前登录用户；无凭证返回 401 AUTH_REQUIRED。"""
     if authorization:
         scheme, _, token = authorization.partition(" ")
         if scheme.lower() != "bearer" or not token:

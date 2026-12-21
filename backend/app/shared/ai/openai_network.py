@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.core.database import get_session_factory
 from app.domain.options import OptionSet
+from app.shared.team_scope import bind_team, current_team
 import app.shared.ai.openai_channel as openai_channel
 
 CODE = "OPENAI_NETWORK"
@@ -21,7 +22,7 @@ class NetworkUnavailable(OSError):
 
 
 def policy(db):
-    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE))
+    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE, OptionSet.team_id == current_team(db)))
     return row, row.options[0] if row else {"mode": "AUTO", "devices": {}, "revision": 0}
 
 
@@ -45,10 +46,12 @@ def _connection(devices, timeout):
     return None
 
 
-def open_model(request, direct, *, timeout):
+def open_model(request, direct, *, timeout, team_id=None):
     if request.full_url not in URLS or request.get_method() != "POST":
         return direct(request, timeout=timeout)
     with get_session_factory()() as db:
+        if team_id is not None:
+            bind_team(db, team_id)
         _, state = policy(db)
     if state["mode"] == "CLOUD":
         return direct(request, timeout=timeout)

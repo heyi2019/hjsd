@@ -45,7 +45,7 @@ class Account(Base, AuditMixin):
             f"status IN {AccountStatus.values()!r}".replace("[", "(").replace("]", ")"),
             name="account_status_valid",
         ),
-        UniqueConstraint("stock_no", name="uq_accounts_stock_no"),
+        UniqueConstraint("team_id", "stock_no", name="uq_accounts_stock_no"),
         Index("ix_accounts_status", "status"),
         # 库存台账/工作台提醒/在途成本的第一步过滤都是 inventory_status，选择性极高（在库 ~8%）；
         # 缺索引时全部 Seq Scan stocks，数据量增长后是慢查询主因。

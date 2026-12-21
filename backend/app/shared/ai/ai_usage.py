@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.shared.team_scope import inherit_team
 from app.domain.wechat_ai import WechatAiUsage
 
 PRICE_VERSION = 'deepseek-2026-12-11-peak'
@@ -37,6 +38,7 @@ def make_observer(db, *, actor_id, operation, model=None, conversation_id=None, 
     def observer(event, response, request_model=None):
         nonlocal current
         with Session(bind=db.get_bind()) as independent, independent.begin():
+            inherit_team(db, independent)
             if event == 'start':
                 item = WechatAiUsage(actor_id=actor_id, operation=operation, operation_group=group, model=request_model or model, conversation_id=conversation_id, batch_id=batch_id, status='PENDING')
                 independent.add(item); independent.flush(); current = item.id

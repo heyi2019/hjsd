@@ -1,7 +1,7 @@
 """微信业务分析历史和语音归档。"""
 from sqlalchemy import DateTime, ForeignKey, Integer, JSON, LargeBinary, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
-from app.domain.base import AuditMixin, Base
+from app.domain.base import AuditMixin, Base, TeamOwnershipMixin
 from app.core.time import now_second
 from datetime import datetime
 from decimal import Decimal
@@ -46,7 +46,7 @@ class WechatBatchAnalysis(Base, AuditMixin):
     rule_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
-class WechatBatchAnalysisItem(Base):
+class WechatBatchAnalysisItem(Base, TeamOwnershipMixin):
     __tablename__ = 'wechat_batch_analysis_items'
     __table_args__ = (UniqueConstraint('batch_id', 'conversation_id', name='uq_wechat_batch_conversation'),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -63,7 +63,7 @@ class WechatBatchAnalysisItem(Base):
     analysis_model: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-class WechatAiUsage(Base):
+class WechatAiUsage(Base, TeamOwnershipMixin):
     """每次外部调用独立记录，未知用量不可当成零。"""
     __tablename__ = 'wechat_ai_usage'
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

@@ -3,13 +3,14 @@ from datetime import datetime
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.domain.base import TeamOwnershipMixin
 from app.domain.base import AuditMixin, Base
 from app.core.time import now_second
 
 
 class WechatConversation(Base, AuditMixin):
     __tablename__ = "wechat_conversations"
-    __table_args__ = (UniqueConstraint("owner_id", "account", "source_id", name="uq_wechat_conversation_source"),)
+    __table_args__ = (UniqueConstraint("team_id", "owner_id", "account", "source_id", name="uq_wechat_conversation_source", postgresql_nulls_not_distinct=True),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(Integer, nullable=False)
     account: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -18,7 +19,7 @@ class WechatConversation(Base, AuditMixin):
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
 
 
-class WechatMessage(Base):
+class WechatMessage(Base, TeamOwnershipMixin):
     __tablename__ = "wechat_messages"
     __table_args__ = (UniqueConstraint("conversation_id", "source_id", name="uq_wechat_message_source"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -30,7 +31,7 @@ class WechatMessage(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
 
 
-class WechatConversationCustomer(Base):
+class WechatConversationCustomer(Base, TeamOwnershipMixin):
     __tablename__ = "wechat_conversation_customers"
     __table_args__ = (UniqueConstraint("conversation_id", "customer_id", name="uq_wechat_conversation_customer"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -38,7 +39,7 @@ class WechatConversationCustomer(Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False)
 
 
-class WechatFollowup(Base):
+class WechatFollowup(Base, TeamOwnershipMixin):
     """人工跟进追加记录，客户为空表示会话级记录。"""
     __tablename__ = "wechat_followups"
     __table_args__ = (Index("ix_wechat_followups_scope_latest", "conversation_id", "customer_id", "id"),)
@@ -56,7 +57,7 @@ class WechatFollowup(Base):
 class WechatSyncTask(Base, AuditMixin):
     """一次助手同步，记录来源及幂等标识，不保存聊天正文或密钥。"""
     __tablename__ = 'wechat_sync_tasks'
-    __table_args__ = (UniqueConstraint('owner_id', 'request_key', name='uq_wechat_sync_task_request'),)
+    __table_args__ = (UniqueConstraint("team_id", 'owner_id', 'request_key', name="uq_wechat_sync_task_request", postgresql_nulls_not_distinct=True),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     request_key: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -64,7 +65,7 @@ class WechatSyncTask(Base, AuditMixin):
     account: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
-class WechatSyncTaskItem(Base):
+class WechatSyncTaskItem(Base, TeamOwnershipMixin):
     """单个业务会话的同步范围和结果。"""
     __tablename__ = 'wechat_sync_task_items'
     __table_args__ = (UniqueConstraint('task_id', 'source_id', name='uq_wechat_sync_task_source'),)

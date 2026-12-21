@@ -6,6 +6,7 @@ from secrets import compare_digest, token_urlsafe
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.shared.team_scope import active_team_filter, bind_team
 from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.time import now_second
 from app.domain.artwork import ArtworkCall, ArtworkConfig, ArtworkJob
@@ -28,7 +29,9 @@ def digest(value: str) -> str:
 
 
 def claim(db: Session, device_id: int | None):
-    query = select(ArtworkJob, ArtworkConfig).join(ArtworkConfig).where(ArtworkConfig.device_id == device_id)
+    query = select(ArtworkJob, ArtworkConfig).join(ArtworkConfig).where(
+        active_team_filter(ArtworkJob.team_id),
+        ArtworkConfig.device_id == device_id, ArtworkConfig.team_id.is_not_distinct_from(ArtworkJob.team_id))
     now = now_second()
     for expired, _ in db.execute(query.where(
         ArtworkJob.status == "RUNNING", ArtworkJob.lease_until < now
@@ -47,6 +50,8 @@ def claim(db: Session, device_id: int | None):
     if not row:
         return None
     job, config = row
+    db.flush()
+    bind_team(db, job.team_id)
     token = token_urlsafe(32)
     job.status = "RUNNING"
     job.attempt += 1

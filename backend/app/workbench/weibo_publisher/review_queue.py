@@ -4,6 +4,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.shared.team_scope import bind_team
 from app.core.errors import Conflict, ErrorCode, Validation
 from app.core.money import to_money
 from app.domain.weibo import (
@@ -43,6 +44,7 @@ def prepare(bind, user, payload):
     batch = schemas.ApprovedBatch.model_validate(payload)
     uid = user.id
     with Session(bind) as db:
+        bind_team(db, user.active_team_id)
         _, rows = _approved(db, uid, batch)
         keys = [prefix + row.goods for row in rows for prefix in ("shots:", "productImages:")]
         assets = dict(db.execute(select(WeiboAsset.storage_key, WeiboAsset.images).where(
@@ -65,6 +67,7 @@ def append(bind, user, payload, result):
     batch = schemas.ApprovedBatch.model_validate(payload)
     uid = user.id
     with Session(bind) as db, db.begin():
+        bind_team(db, user.active_team_id)
         revision, rows = _approved(db, uid, batch)
         existing = db.scalars(select(WeiboJob).where(WeiboJob.user_id == uid)).all()
         seen = {job.goods for job in existing}

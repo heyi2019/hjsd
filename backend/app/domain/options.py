@@ -23,11 +23,12 @@ class OptionSet(Base, AuditMixin):
 
     __tablename__ = "option_sets"
     __table_args__ = (
+        sa.UniqueConstraint("team_id", "code", name="uq_option_sets_code", postgresql_nulls_not_distinct=True),
         sa.Index("ix_option_sets_group", "group"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
     label: Mapped[str] = mapped_column(String(128), nullable=False)
     group: Mapped[str] = mapped_column(String(64), nullable=False, server_default="GENERAL")
     # editable=False 表示后端死枚举（只读，值受 CHECK 约束），True 为纯字典可增删改

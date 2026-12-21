@@ -1,0 +1,16 @@
+@media (max-width: 740px) {
+  .guest-welcome { display: block; padding: 38px 0; }
+  .guest-welcome section { margin: 0 5px 28px; }
+  .guest-welcome h1 { font-size: 2.2rem; margin: 12px 0; }
+  .guest form { padding: 24px; }
+  .guest-demo { width: 92%; padding: 16px 0 calc(24px + env(safe-area-inset-bottom)); gap: 14px; }
+  .guest-facts { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .guest-facts button, .guest-list { padding: 16px; border-radius: 15px; }
+  .guest-hero { padding: 20px; }
+  .guest-hero strong { font-size: 2rem; }
+  .guest-hero svg { width: 39%; bottom: 25%; }
+  .guest nav button, .guest nav [aria-current] { font-size: .875rem; padding: 8px 0; }
+  .guest h2 { font-size: 1.25rem; }
+  .guest header { padding: 12px 4%; font-size: .9rem; }
+  .guest-brand { gap: 6px; }
+}

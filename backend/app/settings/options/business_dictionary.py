@@ -29,7 +29,7 @@ def update_business_dictionary(session: Session, *, overrides: Mapping[str, str]
     session.flush()
     session.execute(pg_insert(OptionSet).values(code=BUSINESS_DICTIONARY_TEXT, label="业务字典说明", group="SYSTEM",
                                               editable=False, options=[], created_by=actor, updated_by=actor)
-                    .on_conflict_do_nothing(index_elements=["code"]))
+                    .on_conflict_do_nothing())
     row = session.scalar(select(OptionSet).where(OptionSet.code == BUSINESS_DICTIONARY_TEXT)
                          .with_for_update().execution_options(populate_existing=True))
     if row is None:

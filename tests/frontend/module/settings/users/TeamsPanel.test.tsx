@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,9 +65,10 @@ describe("TeamsPanel：团队管理", () => {
     const pending = new Promise<{ data: object }>((resolve) => { finish = resolve; });
     vi.mocked(client.api).post.mockReturnValueOnce(pending as never);
     renderLight(<TeamsPanel />, { user: "admin" });
-    await screen.findByText("T01");
-    expect(screen.getByText("核心团队")).toBeInTheDocument();
-    expect(vi.mocked(client.api).get).toHaveBeenCalledWith("/teams");
+    await screen.findByText("核心团队");
+    expect(screen.queryByRole("columnheader", { name: "编码" })).toBeNull();
+    expect(screen.queryByText("T01")).toBeNull();
+    expect(vi.mocked(client.api).get).toHaveBeenCalledWith("/teams", { refreshCache: true });
     expect(screen.queryByPlaceholderText("团队编码")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "新增" }));
     expect(screen.getByPlaceholderText("团队名称")).toHaveFocus();
@@ -94,7 +95,7 @@ describe("TeamsPanel：团队管理", () => {
   it("新增失败提示错误", async () => {
     vi.mocked(client.api).post.mockRejectedValue(new Error("create fail"));
     renderLight(<TeamsPanel />, { user: "admin" });
-    await screen.findByText("T01");
+    await screen.findByText("核心团队");
     await ui.click(screen.getByRole("button", { name: "新增" }));
     await ui.type(screen.getByPlaceholderText("团队名称"), "新团队");
     await ui.click(screen.getByRole("button", { name: "保存" }));
@@ -105,7 +106,7 @@ describe("TeamsPanel：团队管理", () => {
   it("停用和启用团队均需二次确认", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [activeTeam, inactiveTeam] });
     renderLight(<TeamsPanel />, { user: "admin" });
-    await screen.findByText("T01");
+    await screen.findByText("核心团队");
     await ui.click(screen.getByRole("button", { name: /停用/ }));
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
     await waitFor(() =>
@@ -115,15 +116,27 @@ describe("TeamsPanel：团队管理", () => {
     const enable = await screen.findByRole("button", { name: /启用/ });
     await waitFor(() => expect(enable).toBeEnabled());
     await ui.click(enable);
-    await ui.click(await screen.findByRole("button", { name: /确认/ }));
+    await ui.click(await screen.findByRole("button", { name: /确认启用/ }));
     await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/2", { is_active: true }));
     expect(vi.mocked(message.success)).toHaveBeenCalledWith("团队已启用");
+  });
+
+  it("管理员编辑团队可登记负责人和到期日并携带原版本", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [{ ...activeTeam, revision: "r1", team_type: "TRIAL" }] });
+    renderLight(<TeamsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const modal = within(await screen.findByRole("dialog"));
+    await ui.type(modal.getByPlaceholderText("负责人姓名"), "张经理");
+    fireEvent.change(modal.getByLabelText(/有效期至/), { target: { value: "2030-12-31" } });
+    await ui.click(screen.getByRole("button", { name: /确\s*定|^OK$/ }));
+    await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/1",
+      expect.objectContaining({ contact_name: "张经理", expires_on: "2030-12-31", expected_revision: "r1" })));
   });
 
   it("切换状态失败提示错误", async () => {
     vi.mocked(client.api).patch.mockRejectedValue(new Error("toggle fail"));
     renderLight(<TeamsPanel />, { user: "admin" });
-    await screen.findByText("T01");
+    await screen.findByText("核心团队");
     await ui.click(screen.getByRole("button", { name: /停用/ }));
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
     await waitFor(() => expect(message.error).toHaveBeenCalled());
@@ -145,10 +158,31 @@ describe("TeamsPanel：团队管理", () => {
   });
   it("已有团队刷新失败时禁止基于旧数据切换状态", async () => {
     renderLight(<TeamsPanel />, { user: "admin" });
-    await screen.findByText("T01");
+    await screen.findByText("核心团队");
     vi.mocked(client.api).get.mockRejectedValue(new Error("刷新失败"));
     act(() => window.dispatchEvent(new StorageEvent("storage", { key: "hj.reference-data-changed", newValue: JSON.stringify({ resource: "teams" }) })));
     await waitFor(() => expect(screen.getByText("刷新失败")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "停用" })).toBeDisabled();
   });
+});
+
+it("团队授权预览按角色取交集，保存仅提交所选功能和原版本", async () => {
+  vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/teams/modules" ? [
+    { key: "customers", label: "客户与合作方", permissions: ["customer.read", "customer.create"] },
+    { key: "finder", label: "AI 找号", permissions: ["ai-finder.use"] },
+  ] : url === "/roles" ? [
+    { code: "VIEWER", name: "查看员", permissions: ["customer.read", "ai-finder.use"] },
+  ] : [{ ...activeTeam, revision: "g1", enabled_modules: null }] }));
+  renderLight(<TeamsPanel />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "授权" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await waitFor(() => expect(dialog.getByRole("radio", { name: "指定开放功能" })).toBeEnabled());
+  await ui.click(dialog.getByRole("radio", { name: "指定开放功能" }));
+  await ui.click(dialog.getByRole("checkbox", { name: "AI 找号" }));
+  expect(dialog.getByText(/限制 1 项 · 使用 AI 找号/)).toBeVisible();
+  expect(dialog.getByText(/保留 1 项 · 查看客户/)).toBeVisible();
+  expect(dialog.queryByText(/新建客户/)).toBeNull();
+  await ui.click(dialog.getByRole("button", { name: "保存授权" }));
+  await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/1",
+    { enabled_modules: ["customers"], expected_revision: "g1" }));
 });

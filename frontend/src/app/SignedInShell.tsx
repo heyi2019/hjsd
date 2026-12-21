@@ -1,3 +1,4 @@
+import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
@@ -194,6 +195,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 ))}
               </div>
             </div>
+            {!mobile && <TeamSwitcher />}
             {!mobile && active === "workbench" && !toolTitle && can("notification.read") &&
               <button className="topbar-action inbox-link" type="button" aria-label="查看我的消息"
                 onClick={() => document.getElementById("workbench-inbox")?.focus()}><BellOutlined /></button>}

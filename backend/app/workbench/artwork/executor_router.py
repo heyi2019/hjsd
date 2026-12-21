@@ -10,6 +10,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.shared.team_scope import active_team_filter, bind_team
 from app.core.database import get_db
 from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import RequestModel
@@ -43,9 +44,11 @@ class Finish(RequestModel):
 
 def find_device(db: Session, token: str):
     device = db.scalar(select(ArtworkDevice).where(
+        active_team_filter(ArtworkDevice.team_id),
         ArtworkDevice.token_hash == dispatch.digest(token), ArtworkDevice.revoked.is_(False)).with_for_update())
     if not device:
         raise PermissionDenied("无效的设备凭据")
+    bind_team(db, device.team_id)
     return device
 
 

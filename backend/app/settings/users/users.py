@@ -17,6 +17,7 @@ from app.domain.trade_models.order import Order
 from app.domain.users import CustomRole, User
 from app.settings.auth.account_output import user_snapshot
 from app.settings.auth.account_validation import claim_username, required_password, required_text
+from app.settings.users.teams import check_capacity
 from app.settings.users._validation import (
     _USER_MUTABLE_FIELDS,
     _check_phone_unique,
@@ -67,6 +68,7 @@ def create_user(
     _check_phone_unique(session, phone)
     _check_pool_ids(session, pool_ids)
     _check_team_ids(session, team_ids)
+    check_capacity(session, team_ids)
     user = User(
         username=normalized_username,
         display_name=normalized_display_name,
@@ -195,6 +197,10 @@ def update_user(
         normalized_changes["deactivated_on"] = date.today()
     elif normalized_changes.get("is_active") is True:
         normalized_changes["deactivated_on"] = None
+    if normalized_changes.get("is_active", user.is_active):
+        target = normalized_changes.get("team_ids", user.team_ids) or []
+        previous = user.team_ids if user.is_active else []
+        check_capacity(session, sorted(set(target) - set(previous)))
     for key, value in normalized_changes.items():
         setattr(user, key, value)
     session.flush()

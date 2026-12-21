@@ -73,6 +73,16 @@ def test_team_creation_rename_and_deactivation(client: TestClient):
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["code"] == "team_01"
+    assert body["team_type"] == "SELF"
+    url = f"/api/teams/{body['id']}"
+    profile = {"team_type": "TRIAL", "contact_name": "李经理", "contact_phone": "13800000000",
+               "expires_on": "2030-12-31", "member_limit": 2}
+    saved = client.patch(url, headers=admin, json={**profile, "expected_revision": body["revision"]})
+    assert saved.status_code == 200, saved.text
+    assert profile.items() <= saved.json().items()
+    assert client.get("/api/teams", headers={"X-Dev-User": "viewer"}).json()[0]["contact_phone"] is None
+    assert client.patch(url, headers=admin, json={"member_limit": 0}).status_code == 422
+    assert client.patch(url, headers=admin, json={"expires_on": None}).json()["expires_on"] is None
     assert body["name"] == "一组"
     assert body["is_active"] is True
 
@@ -155,6 +165,8 @@ def test_admin_mutations_write_audit(client: TestClient, db: Session):
     )
     assert team_update.status_code == 200, team_update.text
 
+    from app.shared.team_scope import reset_scope
+    reset_scope(db)  # 平台侧核对建队前后的全部审计
     actions = {
         row.action
         for row in db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
@@ -206,6 +218,15 @@ def test_bearer_permissions_refresh_after_user_role_change(
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 201, response.text
+
+    admin = {"X-Dev-User": "admin"}
+    auth = {"Authorization": f"Bearer {token}"}
+    team = seeded_client.post("/api/teams", headers=admin, json={"name": "仅基础权限", "enabled_modules": []})
+    assigned = seeded_client.patch(f"/api/users/{created['id']}", headers=admin, json={"team_ids": [team.json()["id"]]})
+    assert assigned.status_code == 200, assigned.text
+    assert set(seeded_client.get("/api/auth/me", headers=auth).json()["permissions"]) == {"account.self", "release.read"}
+    assert seeded_client.post("/api/customers", headers=auth, json={"display_name": "禁止新增"}).status_code == 403
+
 
 def test_bearer_permissions_refresh_after_user_deactivation(client: TestClient):
     created = _create_user(client, username="live-active", role="OPERATOR")
@@ -284,3 +305,211 @@ def test_stale_team_status_rejected(client, headers):
     data = {"is_active": False, "expected_revision": created["revision"]}
     assert client.patch(url, headers=headers, json=data).status_code == 200
     assert client.patch(url, headers=headers, json={**data, "is_active": True}).status_code == 409
+
+
+def test_team_modules_restrict_role_and_live_requests(client: TestClient):
+    """团队只能收窄角色，旧令牌、跨团队和直接调用接口均受限。"""
+    from app.core.security import ALL_PERMISSIONS
+
+    admin = {"X-Dev-User": "admin"}
+    catalog = client.get("/api/teams/modules", headers=admin).json()
+    codes = [code for group in catalog for code in group["permissions"]]
+    assert len(codes) == len(set(codes))
+    assert set(codes) == ALL_PERMISSIONS - {"account.self", "release.read"}
+    assert client.get("/api/teams/modules", headers={"X-Dev-User": "viewer"}).status_code == 403
+    first = client.post("/api/teams", headers=admin, json={"name": "试用", "enabled_modules": ["customers"]}).json()
+    second = client.post("/api/teams", headers=admin, json={"name": "演示"}).json()
+    role = client.post("/api/roles", headers=admin, json={
+        "name": "团队只读", "permissions": ["customer.read", "report.read", "account.self"],
+    }).json()
+    created = client.post("/api/users", headers=admin, json={
+        "username": "limited-team", "display_name": "受限成员", "role": role["code"],
+        "team_ids": [first["id"], second["id"]], "password": "password123",
+    })
+    assert created.status_code == 201, created.text
+    token = _login(client, "limited-team", "password123")
+    auth = {"Authorization": f"Bearer {token}"}
+    changed = client.post("/api/auth/change-password", headers=auth, json={
+        "old_password": "password123", "new_password": "password456",
+    })
+    auth = {"Authorization": "Bearer " + changed.json()["access_token"]}
+    assert client.get("/api/customers", headers=auth).status_code == 403
+    assert client.get("/api/auth/me", headers=auth).json()["team_choices"] == [
+        {"id": first["id"], "name": "试用"}, {"id": second["id"], "name": "演示"}]
+    assert client.get("/api/customers", headers={**auth, "X-Team-Id": str(second["id"])}).status_code == 200
+    auth["X-Team-Id"] = str(first["id"])
+    assert client.get("/api/auth/me", headers=auth).json()["permissions"] == ["account.self", "customer.read"]
+    assert client.get("/api/customers", headers=auth).status_code == 200
+    assert client.post("/api/customers", headers=auth, json={"display_name": "越权"}).status_code == 403
+    url = f"/api/teams/{second['id']}"
+    patch = {"expected_revision": second["revision"], "enabled_modules": ["reports"]}
+    assert client.patch(url, headers=auth, json=patch).status_code == 403
+    assert client.patch(url, headers=admin, json={**patch, "enabled_modules": ["unknown"]}).status_code == 422
+    saved = client.patch(url, headers=admin, json=patch)
+    assert saved.status_code == 200, saved.text
+    assert client.patch(url, headers=admin, json=patch).status_code == 409
+    assert client.get("/api/auth/me", headers=auth).json()["permissions"] == ["account.self"]
+    assert client.get("/api/customers", headers=auth).status_code == 403
+    restored = client.patch(url, headers=admin, json={
+        "expected_revision": saved.json()["revision"], "enabled_modules": None,
+    })
+    assert restored.status_code == 200
+    assert client.get("/api/customers", headers=auth).status_code == 200
+
+
+def test_team_history_backfill_preserves_user_and_business_values(db: Session):
+    from app.domain.foundation import DocumentSequence
+    from app.domain.users import Team
+    from scripts.maintenance.backfill_team_ownership import assign_history
+
+    team = Team(name="宜游轩", code="team_01")
+    member = User(username="existing", display_name="原员工", password_hash="unused", pool_ids=[7])
+    sequence = DocumentSequence(sequence_key="legacy", prefix="HS", current_value=178)
+    db.add_all([team, member, sequence])
+    db.flush()
+    original_time = sequence.updated_at
+    assert assign_history(db, apply=False) == (1, {"document_sequences": 1})
+    assert member.team_ids == [] and sequence.team_id is None
+    assert assign_history(db, apply=True) == (1, {"document_sequences": 1})
+    sequence = db.get(DocumentSequence, sequence.id, populate_existing=True)
+    assert sequence.team_id == team.id and sequence.current_value == 178 and sequence.updated_at == original_time
+    assert member.team_ids == [team.id] and member.pool_ids == [7] and member.owner_scope == "SELF"
+    assert assign_history(db, apply=True) == (0, {})
+    assert len(db.scalars(select(AuditLog).where(AuditLog.actor == "team_ownership_backfill")).all()) == 2
+    db.add(Team(name="其他工作室", code="team_02"))
+    db.flush()
+    with pytest.raises(RuntimeError, match="不唯一"):
+        assign_history(db, apply=True)
+
+
+def test_team_isolation_live_customer_and_export(client: TestClient, db: Session):
+    """两个团队独立发号，列表、按 ID 读取、修改和导出均不得串组。"""
+    from app.domain.parties import Customer
+    from app.shared.team_scope import reset_scope
+
+    admin = {"X-Dev-User": "admin"}
+    customers = []
+    for i in (1, 2):
+        team = client.post("/api/teams", headers=admin, json={"name": f"工作室{i}"})
+        assert team.status_code == 201, team.text
+        key = team.json()["id"]
+        name = f"desk{i}"
+        created = client.post("/api/users", headers=admin, json={
+            "username": name, "password": "password123", "display_name": name, "role": "OPERATOR",
+            "owner_scope": "ALL", "team_ids": [key],
+        })
+        assert created.status_code == 201, created.text
+        token = _login(client, name, "password123")
+        changed = client.post("/api/auth/change-password", headers={"Authorization": "Bearer " + token},
+                              json={"old_password": "password123", "new_password": "password456"})
+        auth = {"Authorization": "Bearer " + changed.json()["access_token"]}
+        result = client.post("/api/customers", headers=auth, json={"display_name": f"专属客户{i}"})
+        assert result.status_code == 201, result.text
+        customers.append((key, auth, result.json()["customer"]["id"]))
+    reset_scope(db)
+    assert [(c.team_id, c.customer_no) for c in db.scalars(select(Customer).order_by(Customer.id))] == [
+        (key, "CUS0001") for key, _, _ in customers]
+    first, second = customers
+    auth = first[1]
+    for path in ("/api/customers", "/api/customers/export.csv"):
+        response = client.get(path, headers=auth)
+        assert response.status_code == 200, response.text
+        assert "专属客户1" in response.text and "专属客户2" not in response.text
+    wrong = f"/api/customers/{second[2]}"
+    assert client.get(wrong, headers=auth).status_code in (403, 404)
+    assert client.patch(wrong, headers=auth, json={"display_name": "越界"}).status_code in (403, 404)
+    assert client.get(wrong, headers={**auth, "X-Team-Id": str(second[0])}).status_code == 403
+    assert client.get(wrong, headers=second[1]).json()["display_name"] == "专属客户2"
+
+
+def test_team_isolation_orm_cache_aggregate_and_writes(db: Session):
+    """切换团队后，缓存、聚合、批量写入和关联字段均受限。"""
+    from sqlalchemy import delete, func, insert, update
+    from sqlalchemy.orm import aliased
+    from app.core.errors import PermissionDenied
+    from app.domain.parties import Customer
+    from app.domain.users import Team
+    from app.shared.team_scope import bind_team
+
+    first, second = [Team(code=f"team_0{i}", name=f"工作室{i}") for i in (1, 2)]
+    db.add_all([first, second, Customer(customer_no="CUS0000", display_name="待归属")])
+    db.flush()
+    a, b = first.id, second.id
+    bind_team(db, b)
+    other = Customer(customer_no="CUS0001", display_name="乙")
+    db.add(other)
+    db.flush()
+    oid = other.id
+    bind_team(db, a)
+    db.execute(insert(Customer).values(customer_no="CUS0001", display_name="甲"))
+    assert db.get(Customer, oid) is None
+    assert db.scalar(select(func.count()).select_from(aliased(Customer))) == 1
+    assert db.scalar(select(Customer)).team_id == a
+    assert db.execute(update(Customer).where(Customer.id == oid).values(note="越界")).rowcount == 0
+    assert db.execute(delete(Customer).where(Customer.id == oid)).rowcount == 0
+    with pytest.raises(PermissionDenied):
+        db.execute(update(Customer).values(team_id=b))
+    with pytest.raises(PermissionDenied):
+        db.execute(insert(Customer).values(team_id=b, customer_no="CUS0002", display_name="越界"))
+    with pytest.raises(PermissionDenied), db.begin_nested():
+        db.add(Customer(customer_no="CUS0002", display_name="越界", merged_into_id=oid))
+        db.flush()
+
+
+def test_team_isolation_cached_finance_summary(db: Session):
+    """平台管理员复用资金聚合查询时，只能看到当前团队资金账户。"""
+    from app.domain.foundation import Pool
+    from app.domain.users import Team
+    from app.operations.reports.finance_overview import finance_overview_summary
+    from app.shared.team_scope import bind_team
+
+    teams = [Team(code=f"team_0{i}", name=f"工作室{i}") for i in (1, 2)]
+    db.add_all(teams)
+    db.flush()
+    keys = [team.id for team in teams]
+    admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    for key in keys:
+        bind_team(db, key)
+        db.add(Pool(code="P01", name=f"专属账户{key}", is_default=True))
+        db.flush()
+    for key in [*keys, keys[0]]:
+        bind_team(db, key)
+        result = finance_overview_summary(db, user=admin)
+        assert [item["pool_name"] for item in result["items"]] == [f"专属账户{key}"]
+
+
+def test_team_guest_invitation_isolated_preview(client, db, monkeypatch):
+    """游客码只开放模拟快照，过期、换码和停用均阻止后续访问。"""
+    from app.settings.auth import guest
+    from app.domain.options import OptionSet
+    admin = {"X-Dev-User": "admin"}
+    assert client.post("/api/teams", headers=admin, json={"name": "绝不出现在演示中的工作室"}).status_code == 201
+    url = "/api/guest/invitation"
+    assert client.post(url, headers={"X-Dev-User": "viewer"}, json={"enabled": True}).status_code == 403
+    assert client.post(url, json={"enabled": True}).status_code == 401
+
+    def issue():
+        result = client.post(url, headers=admin, json={"enabled": True})
+        assert result.status_code == 200, result.text
+        return result.json()["code"]
+
+    def preview(value):
+        return client.post("/api/guest/preview", json={"code": value})
+
+    code = issue()
+    assert code not in str(db.scalar(select(OptionSet.options).where(OptionSet.code == "GUEST_INVITATION")))
+    assert preview("invalid").status_code == 403
+    result = preview(code.lower())
+    assert result.status_code == 200, result.text
+    assert result.headers["cache-control"] == "no-store"
+    assert set(result.json()) == {"seconds", "orders"} and len(result.json()["orders"]) == 8
+    assert "绝不出现在演示中的工作室" not in result.text
+    assert client.get("/api/customers", headers={"Authorization": f"Bearer {code}"}).status_code == 401
+    new = issue()
+    assert preview(code).status_code == 403
+    with monkeypatch.context() as ctx:
+        ctx.setattr(guest, "time", lambda: 2200000000)
+        assert preview(new).status_code == 403
+    assert preview(new).status_code == 200
+    assert client.post(url, headers=admin, json={"enabled": False}).status_code == 200
+    assert preview(new).status_code == 403

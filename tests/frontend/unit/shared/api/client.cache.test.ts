@@ -591,3 +591,22 @@ it("诊断日志区分划转提交和核单，不记录业务编号", async () =
     vi.useRealTimers();
   }
 });
+
+it("同账号切换团队后缓存隔离且读取携带当前团队", async () => {
+  const { loadTeamScope, resetTeamScope } = await import("@/shared/api/teamSelection");
+  const transport = (axios as any).__instances[1];
+  clearApiCache();
+  try {
+    const read = async (id: number) => {
+      loadTeamScope({ id: 7, team_choices: [{ id, name: "工作室" + id }] });
+      const response = await apiInstance().get("/customers");
+      expect(transport.request.mock.lastCall[0].headers.get("X-Team-Id")).toBe(String(id));
+      return response.data;
+    };
+    const first = await read(1);
+    expect(await read(2)).not.toEqual(first);
+  } finally {
+    resetTeamScope();
+    clearApiCache();
+  }
+});

@@ -35,7 +35,7 @@ def get_recognition_settings(db: Session = Depends(get_db), user: CurrentUser = 
 
 @router.put('/wechat/recognition-settings', response_model=RecognitionState, response_model_exclude_unset=True)
 def save_recognition_settings(payload: RecognitionUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
-    db.execute(insert(OptionSet).values(code=RECOGNITION_CONFIG, label='微信识别设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=['code']))
+    db.execute(insert(OptionSet).values(code=RECOGNITION_CONFIG, label='微信识别设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing())
     row = db.scalar(select(OptionSet).where(OptionSet.code == RECOGNITION_CONFIG).with_for_update().execution_options(populate_existing=True))
     before = _recognition_settings(db)
     if before != payload.expected.model_dump(): raise Conflict('设置已更改，请重新读取')

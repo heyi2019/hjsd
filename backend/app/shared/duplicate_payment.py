@@ -38,7 +38,7 @@ def check_recent_payment(db: Session, record: IdempotencyRecord, payload: BaseMo
     namespace = "system/recent-payment"
     db.execute(insert(IdempotencyRecord).values(
         user_id=0, scope=namespace, key=signature, payload_hash=signature,
-    ).on_conflict_do_nothing(index_elements=["user_id", "scope", "key"]))
+    ).on_conflict_do_nothing())
     marker = db.scalars(select(IdempotencyRecord).where(
         IdempotencyRecord.user_id == 0, IdempotencyRecord.scope == namespace, IdempotencyRecord.key == signature,
     ).with_for_update().execution_options(populate_existing=True)).one()

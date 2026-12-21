@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
   const define = mode === "e2e" ? { "import.meta.env.DEV": "true" } : {};
 
   return {
-    plugins: [versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")), react()],
+    plugins: [mode !== "guest" && versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")), react()],
     define,
     resolve: {
       alias: { "@h5": here("./H5"), "@": here("./src") },
@@ -52,9 +52,11 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       proxy: apiProxy,
     },
+    ...(mode === "guest" ? { base: "/experience/", publicDir: false as const } : {}),
     build: {
       chunkSizeWarningLimit: 1200,
       rollupOptions: {
+        input: mode === "guest" ? here("./guest.html") : { app: here("./index.html"), guest: here("./guest.html") },
         output: {
           // React 运行时独立缓存。让 Rollup 按实际引用拆分 antd 和 rc 依赖，
           // 避免登录入口预加载业务组件，也避免手工拆分循环依赖。

@@ -18,7 +18,7 @@ def ensure_locked(db: Session, code: str, label: str, actor: str, *, seed: list[
     db.execute(insert(OptionSet).values(
         code=code, label=label, group="SYSTEM", editable=False,
         options=seed if seed is not None else [], created_by=actor, updated_by=actor,
-    ).on_conflict_do_nothing(index_elements=["code"]))
+    ).on_conflict_do_nothing())
     row = lock_existing(db, code)
     if row is None:
         raise RuntimeError(f"系统选项初始化后未找到记录 {code}")

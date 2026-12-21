@@ -20,6 +20,12 @@ class Team(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    team_type: Mapped[str] = mapped_column(String(16), default="SELF", server_default="SELF")
+    contact_name: Mapped[str | None] = mapped_column(String(64))
+    contact_phone: Mapped[str | None] = mapped_column(String(32))
+    member_limit: Mapped[int | None] = mapped_column(Integer)
+    enabled_modules: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+    expires_on: Mapped[date | None] = mapped_column(Date)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 

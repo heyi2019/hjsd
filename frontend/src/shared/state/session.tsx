@@ -1,3 +1,4 @@
+import { loadTeamScope, resetTeamScope, resolveTeamScope } from "../api/teamSelection";
 /** 权限点：以后端 `core/security.py` 的 `PERM_*` 为唯一来源。
  * 前端只用它控制按钮显隐；后端仍会二次鉴权，隐藏菜单不构成权限控制。 */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -219,6 +220,7 @@ interface SessionValue {
   employeeCode: string | null;
   displayName: string | null;
   teamIds: number[];
+  teamScope?: ReturnType<typeof loadTeamScope>;
   ownerScope: "SELF" | "TEAM" | "ALL";
   /** 开发态请求以 X-Dev-User 识别，资料同步返回的用户名可能不同。 */
   dataOwnerKey: string;
@@ -264,6 +266,7 @@ export function SessionProvider({
   const [username, setUsername] = useState<string>(() => import.meta.env.DEV ? currentDevUser() : "");
   const [employeeCode, setEmployeeCode] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [teamScope, setTeamScope] = useState<ReturnType<typeof loadTeamScope>>();
   const [teamIds, setTeamIds] = useState<number[]>([]);
   const [ownerScope, setOwnerScope] = useState<"SELF" | "TEAM" | "ALL">(() => import.meta.env.DEV && currentDevUser() === "admin" ? "ALL" : "SELF");
   // DEV 态始终视为已登录，使用 X-Dev-User 直通，不受残留生产 token 或首次改密状态影响。
@@ -306,6 +309,7 @@ export function SessionProvider({
         setUsername(current.username);
         setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);
+        setTeamScope(loadTeamScope(current));
         setTeamIds(current.team_ids ?? []);
         setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
         if (!isDev) setMustChangePassword(Boolean(current.must_change_password));
@@ -329,6 +333,8 @@ export function SessionProvider({
     setUsername("");
     setEmployeeCode(null);
     setDisplayName(null);
+    resetTeamScope();
+    setTeamScope(undefined);
     setTeamIds([]);
     setOwnerScope("SELF");
     setMustChangePassword(false);
@@ -369,6 +375,14 @@ export function SessionProvider({
         const current = await currentUserApi();
         if (!isCurrent()) return;
         recovery.reset();
+        const nextTeam = resolveTeamScope(current);
+        if (nextTeam.selected?.id !== teamScope?.selected?.id) {
+          clearApiCache();
+          window.location.reload();
+          return;
+        }
+        loadTeamScope(current);
+        setTeamScope(previous => JSON.stringify(previous) === JSON.stringify(nextTeam) ? previous : nextTeam);
         const nextRole = current.role.toLowerCase();
         const nextScope = current.owner_scope ?? (nextRole === "admin" ? "ALL" : "SELF");
         // 同一令牌的授权也会变化。清掉旧请求和常驻页面，避免继续显示原范围的数据。
@@ -394,7 +408,7 @@ export function SessionProvider({
     window.addEventListener("focus", onFocus);
     const timer = window.setInterval(() => { if (document.visibilityState !== "hidden") void refresh(); }, 60_000);
     return () => { active = false; recovery.cancel(); window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
-  }, [authenticated, syncDevUser, currentAccess]);
+  }, [authenticated, syncDevUser, currentAccess, teamScope]);
   const switchUser = useCallback((next: string) => {
     sessionGeneration.current += 1;
     persistDevUser(next);
@@ -405,6 +419,8 @@ export function SessionProvider({
     setUsername(next);
     setEmployeeCode(null);
     setDisplayName(null);
+    resetTeamScope();
+    setTeamScope(undefined);
     setTeamIds([]);
     setOwnerScope(next === "admin" ? "ALL" : "SELF");
   }, []);
@@ -419,6 +435,8 @@ export function SessionProvider({
       setUsername("admin");
       setEmployeeCode(null);
       setDisplayName(null);
+      resetTeamScope();
+      setTeamScope(undefined);
       setTeamIds([]);
       setOwnerScope("ALL");
       setMustChangePassword(false);
@@ -434,6 +452,7 @@ export function SessionProvider({
     setUsername(loggedIn.username);
     setEmployeeCode(loggedIn.employee_code ?? null);
     setDisplayName(loggedIn.display_name ?? null);
+    setTeamScope(loadTeamScope(loggedIn));
     setTeamIds(loggedIn.team_ids ?? []);
     setOwnerScope(loggedIn.owner_scope ?? (loggedIn.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
     setMustChangePassword(Boolean(loggedIn.must_change_password));
@@ -470,9 +489,10 @@ export function SessionProvider({
     const permissionsReady = !authenticated || serverPermissions !== null
       || (import.meta.env.DEV ? !syncDevProfile : Boolean(role));
     const permissions = new Set<string>(permissionsReady ? serverPermissions ?? ROLE_PERMISSIONS[role] ?? [] : []);
-    const dataOwnerKey = import.meta.env.DEV ? currentDevUser() : username;
-    return { role, roleName, username, employeeCode, displayName, teamIds, ownerScope, dataOwnerKey, permissions, permissionsReady, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
-  }, [role, roleName, serverPermissions, syncDevProfile, username, employeeCode, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
+    const identity = import.meta.env.DEV ? currentDevUser() : username;
+    const dataOwnerKey = teamScope?.selected ? identity + "/team/" + teamScope.selected.id : identity;
+    return { role, roleName, username, employeeCode, displayName, teamIds, teamScope, ownerScope, dataOwnerKey, permissions, permissionsReady, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
+  }, [role, roleName, serverPermissions, syncDevProfile, username, employeeCode, displayName, teamIds, teamScope, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
   return <SessionContext.Provider key={accessRevision} value={value}>{children}</SessionContext.Provider>;
 }
 

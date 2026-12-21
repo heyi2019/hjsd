@@ -8,6 +8,9 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from dataclasses import replace
+from app.shared.team_scope import bind_team
+from app.settings.auth.team_context import select_team
 from app.core.errors import AppError, Conflict, ErrorCode, NotFound
 from app.core.time import now_second
 from app.core.security import PERM_WEIBO_USE
@@ -80,7 +83,7 @@ def submit(db, user, action, payload, tasks, *, scheduled_slot=None):
     response = output(row)
     bind = db.get_bind()
     db.commit()
-    key = browser.session_key(user.id, action, stored)
+    key = browser.scoped_key(browser.session_key(user.id, action, stored), user.active_team_id)
     tasks.add_task(run, bind, user, response.id, {k: payload[k] for k in _PRIVATE if k in payload}, key)
     return response
 
@@ -129,11 +132,15 @@ def cancel(db, user, cid):
 def _start(bind, key, cid, private):
     with Session(bind) as db, db.begin():
         row = db.get(WeiboCommand, cid, with_for_update=True)
-        if not row or row.status != "QUEUED" or browser.session_key(row.user_id, row.action, row.payload) != key:
+        if not row or row.status != "QUEUED" or browser.scoped_key(
+                browser.session_key(row.user_id, row.action, row.payload), row.team_id) != key:
             return None
         # 共享的是商户登录，数据、审计与权限始终属于本条任务的发起人。
         account = db.get(User, row.user_id)
         user = current_for_account(account, db)
+        if row.team_id is not None:
+            select_team(db, user, str(row.team_id))
+            user = replace(user, active_team_id=row.team_id)
         if not account.is_active or not user.has(PERM_WEIBO_USE):
             raise PermissionError("铺货权限已变更")
         row.status = "RUNNING"
@@ -148,6 +155,7 @@ def _start(bind, key, cid, private):
 
 def _finish(bind, user, cid, result, error, *, queued_only=False):
     with Session(bind) as db, db.begin():
+        bind_team(db, user.active_team_id)
         row = _row(db, user, cid)
         if row.status not in _ACTIVE or (queued_only and row.status != "QUEUED"):
             return
@@ -174,6 +182,7 @@ async def view(db, user, request):
 
 
 async def render_view(bind, key, user, request, *, streaming=False):
+    key = browser.scoped_key(key, user.active_team_id)
     try:
         async with asyncio.timeout(24):
             return await _route(bind, key, None, {
@@ -202,6 +211,7 @@ async def _execute(bind, key, cid, private):
 
     def progress(value):
         with Session(bind) as db, db.begin():
+            bind_team(db, user.active_team_id)
             row = _row(db, user, cid)
             row.progress = value
             row.lease_until = now_second() + timedelta(hours=1)
@@ -210,9 +220,10 @@ async def _execute(bind, key, cid, private):
 
     def save(value):
         with Session(bind) as db, db.begin():
+            bind_team(db, user.active_team_id)
             state = schemas.StateIn.model_validate(value)
             revision = service.save_state(db, user, state).revision
-            if key == browser.MERCHANT:
+            if browser.is_merchant(key):
                 changes = []
                 for row in state.captures:
                     data = row.payload
@@ -230,6 +241,7 @@ async def _execute(bind, key, cid, private):
 
     def stock(goods):
         with Session(bind) as db:
+            bind_team(db, user.active_team_id)
             product = db.get(WeiboProduct, goods)
             return product.capture if product else None
 
@@ -240,6 +252,7 @@ async def _execute(bind, key, cid, private):
         if command["action"] in {"collage", "generateCopy"}:
             return {}
         with Session(bind) as db:
+            bind_team(db, user.active_team_id)
             if command["action"] == "recheck":
                 return scheduled_review.prepare(db, user, command["payload"])
             return service.load_state(db, user).model_dump(mode="json", by_alias=True)

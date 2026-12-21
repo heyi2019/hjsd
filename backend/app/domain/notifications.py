@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domain.base import Base
@@ -15,12 +15,13 @@ class Notification(Base, AuditMixin):
 
     __tablename__ = "notifications"
     __table_args__ = (
+        UniqueConstraint("team_id", "notification_no", name="uq_notifications_notification_no", postgresql_nulls_not_distinct=True),
         Index("ix_notifications_recipient_read", "recipient_user_id", "read_at"),
         Index("ix_notifications_entity", "entity_type", "entity_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    notification_no: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    notification_no: Mapped[str] = mapped_column(String(32), nullable=False)
     recipient_user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )

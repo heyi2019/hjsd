@@ -1,3 +1,4 @@
+import { requestTeamId } from "./teamSelection";
 import axios, { type AxiosAdapter, type AxiosInstance, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 import { readRetryDelay, readRetryTimeout } from "../reload/recoveryPolicy";
 import { startConnectionTrace } from "./connectionDiagnostics";
@@ -117,7 +118,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
 
   function currentIdentity(): string {
     const token = import.meta.env.DEV ? null : localStorage.getItem(accessTokenKey);
-    return token ? `Bearer ${token}` : getDevUser();
+    return JSON.stringify([token ? `Bearer ${token}` : getDevUser(), requestTeamId()]);
   }
 
   function buildCacheKey(config: Pick<AxiosRequestConfig, "method" | "url" | "params" | "headers">): string {
@@ -173,6 +174,8 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     const token = import.meta.env.DEV ? null : localStorage.getItem(accessTokenKey);
     if (token) headers.set("Authorization", `Bearer ${token}`);
     else headers.set("X-Dev-User", getDevUser());
+    const teamId = requestTeamId();
+    if (teamId) headers.set("X-Team-Id", String(teamId));
     const cfg: AxiosRequestConfig = {
       ...config,
       headers,

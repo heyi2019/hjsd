@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.domain.base import TeamOwnershipMixin
 from app.domain.base import Base
 from app.core.money import Amount
 from app.domain.base import (
@@ -62,7 +63,7 @@ class Cashflow(Base, AuditMixin):
             "source_type != 'TRANSFER' OR source_id IS NOT NULL",
             name="transfer_source_required",
         ),
-        UniqueConstraint("flow_no", name="uq_cashflow_no"),
+        UniqueConstraint("team_id", "flow_no", name="uq_cashflow_no", postgresql_nulls_not_distinct=True),
         # 业务事件可关联多条流水；普通售出只登记一笔收款。
         Index("ix_cashflow_pool_date", "pool_id", "occurred_on"),
         Index("ix_cashflow_order", "order_id"),
@@ -204,7 +205,7 @@ class BalanceSnapshot(Base, AuditMixin):
     )
 
 
-class OrderProfitAllocation(Base, TimestampMixin):
+class OrderProfitAllocation(Base, TimestampMixin, TeamOwnershipMixin):
     """多人利润分配：同订单有效比例合计必须为 100%（BAS-06-03）。"""
 
     __tablename__ = "order_profit_allocations"

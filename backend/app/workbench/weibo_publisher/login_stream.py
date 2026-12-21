@@ -54,7 +54,7 @@ async def _stream(ws, window, token, dev_user):
         nonlocal last_auth
         if monotonic() - last_auth >= 1:
             _, current = await asyncio.to_thread(_authorize, ws.scope, token, dev_user)
-            if current.id != user.id:
+            if current.id != user.id or current.active_team_id != user.active_team_id:
                 raise ValueError
             last_auth = monotonic()
         return await commands.render_view(bind, browser.MERCHANT, user, request, streaming=True)

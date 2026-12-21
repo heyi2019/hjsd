@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 from fastapi import BackgroundTasks
 from sqlalchemy import select
 
+from dataclasses import replace
+from app.settings.auth.team_context import select_team
 from app.core.database import get_session_factory
 from app.core.security import PERM_WEIBO_USE
 from app.domain.users import User
@@ -56,6 +58,9 @@ def _submit(uid, plan, slot):
         if not settings or settings.collection_plan != plan or not account or not account.is_active:
             return None
         user = current_for_account(account, db)
+        if settings.team_id is not None:
+            select_team(db, user, str(settings.team_id))
+            user = replace(user, active_team_id=settings.team_id)
         if not user.has(PERM_WEIBO_USE) or account.must_change_password:
             return None
         commands.submit(db, user, "collect", {

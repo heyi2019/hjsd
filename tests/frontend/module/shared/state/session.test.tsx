@@ -1,3 +1,4 @@
+import { App } from "antd";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,9 +112,6 @@ describe("SessionProvider：角色 → 权限", () => {
       }
     }
   });
-});
-
-describe("switchUser：切换角色", () => {
 });
 
 describe("开发版免密登录", () => {
@@ -346,4 +344,22 @@ describe("useSession 边界", () => {
     renderLight(<PermissionProbe />, { user: "admin" });
     expect(screen.getByText("已知：true，未知：false")).toBeInTheDocument();
   });
+});
+
+it("多团队账号在手机我的页显示当前工作室，取消切换保留原选择", async () => {
+  const { requestTeamId, resetTeamScope } = await import("@/shared/api/teamSelection");
+  sessionStorage.setItem("erp.activeTeam", "7/2");
+  try {
+    vi.mocked(client.currentUser).mockResolvedValue({
+      id: 7, username: "member", role: "OPERATOR", display_name: "成员", team_ids: [1, 2],
+      team_choices: [{ id: 1, name: "宜游轩" }, { id: 2, name: "独立工作室" }], permissions: ["account.self"],
+    });
+    renderLight(<App><MemoryRouter initialEntries={["/me"]}><MyPage /></MemoryRouter></App>, { syncDevUser: true });
+    await ui.click(await screen.findByRole("button", { name: "切换工作室，当前独立工作室" }));
+    await ui.click(await screen.findByText("宜游轩"));
+    await ui.click(await screen.findByRole("button", { name: /取\s*消/ }));
+    expect(requestTeamId()).toBe(2);
+  } finally {
+    resetTeamScope();
+  }
 });

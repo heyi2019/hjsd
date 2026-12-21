@@ -93,7 +93,15 @@ const BANNED = [
 ];
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 const READ_ONLY_BUTTONS = new Map([
+  ["src/settings/users/GuestInvitation.tsx", [
+    '<Button disabled={action.pending} onClick={close}>关闭</Button>',
+  ]],
+  ["src/business/shared/order_detail/DesktopOrderDetail.tsx", [
+    '<Button type="link" icon={<UpOutlined />} onClick={summary.onCollapse}>收起详情</Button>',
+  ]],
   ["src/business/installments/InstallmentsPanel.tsx", [
+    '<Button type="link" onClick={() => setDetailContractId(row.id)}>查看</Button>',
+    '<Button onClick={() => setDetailContractId(null)}>关闭</Button>',
     '<Button type="link" onClick={() => { setStatus(undefined); setDateRange(null); setPage(1); }}>清空分期筛选条件</Button>',
   ]],
   ["src/business/orders/ledger/OrdersLedgerTable.tsx", [

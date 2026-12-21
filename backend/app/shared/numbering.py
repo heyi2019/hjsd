@@ -65,7 +65,7 @@ def ensure_sequence(
             padding=padding,
             current_value=0,
         )
-        .on_conflict_do_nothing(index_elements=["sequence_key"])
+        .on_conflict_do_nothing()
     )
     row = session.scalar(
         select(DocumentSequence).where(DocumentSequence.sequence_key == key_value)

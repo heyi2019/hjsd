@@ -53,7 +53,7 @@ def save_configuration(payload: ConfigurationIn, db: Annotated[Session, Depends(
         raise Validation("API Key 格式无效")
     db.execute(select(func.pg_advisory_xact_lock(15004061)))
     update_deepseek_references(db, payload.model, user.username)
-    db.execute(insert(OptionSet).values(code=CODE, label=payload.model, group="SYSTEM", editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=["code"]))
+    db.execute(insert(OptionSet).values(code=CODE, label=payload.model, group="SYSTEM", editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing())
     row = db.scalar(select(OptionSet).where(OptionSet.code == CODE).with_for_update().execution_options(populate_existing=True))
     if api_key is None and not row.description:
         raise Validation("请先填写 DeepSeek API Key")

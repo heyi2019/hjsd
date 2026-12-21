@@ -118,7 +118,7 @@ def ensure_schema(engine, *, apply=False, backup=None):
         if state['options'] == 'missing':
             connection.execute(insert(OptionSet).values(code=WECHAT_FOLLOWUP_STATUS_CODE, label='微信跟进状态',
                 group='CUSTOMER', editable=True, options=[], created_by='system', updated_by='system')
-                .on_conflict_do_nothing(index_elements=['code']))
+                .on_conflict_do_nothing())
             state['options'] = 'created'
         _inspect_state(connection)
         return state

@@ -10,14 +10,16 @@ from app.core.ratelimit import login_limiter
 from app.core.security import CurrentUser, PERM_ACCOUNT_SELF, PERM_RELEASE_READ, configured_role_name
 from app.core.settings import get_settings
 from app.core.tokens import build_access_token, decode_token, verify_password
-from app.domain.users import CustomRole, User
+from app.domain.users import CustomRole, Team, User
 from app.settings.auth import credentials, release_acknowledgements
 from app.settings.auth.account_output import public_user
+from app.settings.auth.team_context import select_team
 from app.settings.auth.collector_settings import collector_hours
 from app.settings.auth.schemas import (
-    LoginOut, LoginRequest, OkOut, PasswordChange, PasswordChangeOut, PublicUserOut,
+    LoginOut, LoginRequest, OkOut, PasswordChange, PasswordChangeOut, SessionUserOut,
     ReleaseAcknowledgement, ReleasePlatform, ReleaseStatus, UsernameChange,
 )
+from app.shared.team_scope import reset_scope
 from app.settings.auth.session import current_for_account, get_current_user, require_permissions
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -43,9 +45,19 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _team_choices(db: Session, user: CurrentUser) -> list[dict]:
+    query = select(Team.id, Team.name).where(Team.is_active.is_(True)).order_by(Team.id)
+    if not user.is_admin:
+        query = query.where(Team.id.in_(user.team_ids))
+    return [dict(row) for row in db.execute(query).mappings()]
+
+
 def _login_result(user: User, db: Session, *, collector: bool = False) -> LoginOut:
     current = current_for_account(user, db)
+    if collector:
+        select_team(db, current, None)
     public = public_user(user)
+    public["team_choices"] = _team_choices(db, current)
     public["permissions"] = sorted(current.permissions)
     role = db.get(CustomRole, user.role)
     public["role_name"] = configured_role_name(user.role, role.name if role else user.role)
@@ -54,6 +66,7 @@ def _login_result(user: User, db: Session, *, collector: bool = False) -> LoginO
 
 @router.post("/login", response_model=LoginOut)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db), client_type: str | None = Header(default=None, alias="X-ERP-Client")) -> LoginOut:
+    reset_scope(db)
     # 登录限流：仅在生产生效（app_env=production），避免打断开发与 k6 压测。
     # PBKDF2 校验约 45ms/次，在 2 核服务器上暴力破解会显著挤占 CPU，故在 DB 查询前拦截。
     settings = get_settings()
@@ -68,7 +81,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     return _login_result(user, db, collector=client_type == "wechat-collector")
 
 
-@router.get("/me", response_model=PublicUserOut)
+@router.get("/me", response_model=SessionUserOut)
 def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     record = db.get(User, user.id)
     payload = public_user(record) if record else {
@@ -77,7 +90,7 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
     }
     # 开发身份可能与同编号人员的角色和范围不同，返回鉴权实际采用的授权。
     role_code = user.roles[0] if user.roles else "VIEWER"
-    payload.update(role=role_code, owner_scope=user.owner_scope, team_ids=sorted(user.team_ids),
+    payload.update(team_choices=_team_choices(db, user), role=role_code, owner_scope=user.owner_scope, team_ids=sorted(user.team_ids),
                    pool_ids=sorted(user.pool_ids), permissions=sorted(user.permissions))
     custom_role = db.get(CustomRole, role_code)
     payload["role_name"] = configured_role_name(role_code, custom_role.name if custom_role else role_code)

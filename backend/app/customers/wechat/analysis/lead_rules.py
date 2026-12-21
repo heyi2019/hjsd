@@ -131,7 +131,7 @@ def read_rules(db: Session = Depends(get_db), user: CurrentUser = require_permis
 @router.put('/wechat/lead-rules', response_model=LeadRuleState)
 def save_rules(payload: LeadRuleUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     default = default_lead_rules()
-    db.execute(insert(OptionSet).values(code=WECHAT_LEAD_RULES_CODE, label='微信获客规则', group='SYSTEM', editable=False, options=[default], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=['code']))
+    db.execute(insert(OptionSet).values(code=WECHAT_LEAD_RULES_CODE, label='微信获客规则', group='SYSTEM', editable=False, options=[default], created_by=user.username, updated_by=user.username).on_conflict_do_nothing())
     row = db.scalar(select(OptionSet).where(OptionSet.code == WECHAT_LEAD_RULES_CODE).with_for_update().execution_options(populate_existing=True))
     before = _read_state(row)
     if before['revision'] != payload.expected_revision:

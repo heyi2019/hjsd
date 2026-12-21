@@ -55,7 +55,7 @@ def get_batch_settings(db: Session = Depends(get_db), user: CurrentUser = Depend
 
 @router.put('/wechat/analysis-settings', response_model=BatchSettings, response_model_exclude_unset=True)
 def put_batch_settings(payload: BatchSettingsUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
-    db.execute(insert(OptionSet).values(code=BATCH_CONFIG, label='微信自动分析设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=['code']))
+    db.execute(insert(OptionSet).values(code=BATCH_CONFIG, label='微信自动分析设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing())
     row=db.scalar(select(OptionSet).where(OptionSet.code==BATCH_CONFIG).with_for_update().execution_options(populate_existing=True))
     before=_batch_enabled(db)
     if before != payload.expected_auto_enabled: raise Conflict('设置已更改，请重新读取')

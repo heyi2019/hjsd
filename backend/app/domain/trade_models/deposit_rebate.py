@@ -102,7 +102,7 @@ class RebateRecord(Base, AuditMixin):
             f"rebate_type IN {RebateType.values()!r}".replace("[", "(").replace("]", ")"),
             name="rebate_type_valid",
         ),
-        UniqueConstraint("rebate_no", name="uq_rebate_records_no"),
+        UniqueConstraint("team_id", "rebate_no", name="uq_rebate_records_no", postgresql_nulls_not_distinct=True),
         Index("ix_rebate_records_source_order", "source_order_id"),
         CheckConstraint(
             "amount >= 0",

@@ -22,6 +22,7 @@ FRONTEND = ROOT / "frontend"
 DEFAULT_SPEC_SECONDS = 15
 SPEC_SECONDS = {
     "system/visual.spec.ts": 291,
+    "cross/h5-modal-select.spec.ts": 185,
     "cross/upgrade-integration.spec.ts": 162,
     "settings/modal-settings.spec.ts": 139,
     "finance/fund-actions.spec.ts": 130,

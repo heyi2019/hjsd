@@ -30,7 +30,7 @@ def upgrade():
     op.execute('ALTER TABLE wechat_batch_analysis_items ADD COLUMN IF NOT EXISTS analysis_model TEXT')
     with Session(bind=bind) as session:
         session.execute(insert(OptionSet).values(code=WECHAT_FOLLOWUP_STATUS_CODE, label='微信跟进状态', group='CUSTOMER',
-            editable=True, options=[], created_by='system', updated_by='system').on_conflict_do_nothing(index_elements=['code']))
+            editable=True, options=[], created_by='system', updated_by='system').on_conflict_do_nothing())
         followup_options = session.scalar(select(OptionSet.options).where(OptionSet.code == WECHAT_FOLLOWUP_STATUS_CODE)) or []
         if not isinstance(followup_options, list) or any(not isinstance(item, dict) for item in followup_options):
             raise RuntimeError('微信跟进状态字典格式异常，请先核对')

@@ -1,3 +1,4 @@
+import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { LogoutButton } from "@/settings/auth/LogoutButton";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
@@ -28,6 +29,7 @@ function ProfileHome() {
           {employeeCode && <span className="h5-profile__employee-code">{employeeCode}</span>}
         </div>
       </div>
+      <TeamSwitcher mobile />
       <H5Menu label="个人与业务入口">
         {can("account.self") && <H5NavLink code="account" to="/me/account">{accountTitles.account}</H5NavLink>}
         {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} to={`/${entry.key}`}>

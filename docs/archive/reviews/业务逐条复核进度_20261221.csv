@@ -5492,119 +5492,119 @@ IT-SYS08-2015,IT-SYS08-2013,P0,P0,保留,订单流水附件同时检查负责人
 IT-SYS08-2020,IT-SYS08-2018,P1,P1,保留,附件删除幂等且只生成一条审计,tests/backend/integration/settings/attachments/test_attachments_service.py,test_repeat_delete_returns_original_attachment_and_one_audit
 IT-SYS08-2039,IT-SYS08-2037,P1,P1,保留,未知附件关联对象类型被拒绝,tests/backend/integration/settings/attachments/test_attachments_service.py,test_validate_entity_type_rejects_unknown
 IT-SYS08-2040,IT-SYS08-2038,P0,P1,调整,附件文件名和内容类型校验,tests/backend/integration/settings/attachments/test_attachments_service.py,test_validate_file_rejects_paths_and_blank_content_type
-UT-SYS09-2030,UT-SYS09-2023,P1,P1,保留,空数据库备份成功并显示提示,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_allows_empty_database
-UT-SYS09-2031,UT-SYS09-2024,P0,P0,保留,数据库备份失败不得遗留正式文件或半成品,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_fails_loudly_when_pg_dump_fails
-UT-SYS09-2032,UT-SYS09-2025,P0,P0,保留,数据库容器未运行时禁止备份成功,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_refuses_when_db_service_not_running
-UT-SYS09-2033,UT-SYS09-2026,P1,P0,调整,备份表数不一致不能生成正式文件,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_rejects_truncated_archive
-UT-SYS09-2034,UT-SYS09-2027,P0,P0,保留,备份轮换删除最旧备份及其校验文件,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_rotates_and_keeps_latest
-UT-SYS09-2035,UT-SYS09-2028,P0,P0,保留,成功备份必须生成校验文件并清理半成品,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_writes_dump_and_sha256
-UT-SYS09-2036,UT-SYS09-2029,P0,P0,保留,本机多个数据库备份分别校验并轮换,tests/backend/unit/system/release/test_backup_scripts.py,test_local_backup_defaults_to_seven_independent_copies_per_database
-UT-SYS09-2023,UT-SYS09-2017,P0,P0,保留,任一本机数据库备份失败不得报告整体成功,tests/backend/unit/system/release/test_backup_scripts.py,test_local_backup_does_not_report_success_when_release_dump_fails
-UT-SYS09-2037,UT-SYS09-2030,P0,P1,调整,已下线 SQLite 备份恢复入口不得重新引用,tests/backend/unit/system/release/test_backup_scripts.py,test_no_sqlite_backup_entry_point_left
-UT-SYS09-2038,UT-SYS09-2031,P0,P0,保留,恢复必须单事务且失败时报告错误,tests/backend/unit/system/release/test_backup_scripts.py,test_restore_is_single_transaction_and_tolerates_broken_backup
-UT-SYS09-2039,UT-SYS09-2032,P1,P0,调整,备份校验和不符时禁止恢复,tests/backend/unit/system/release/test_backup_scripts.py,test_restore_rejects_checksum_mismatch
-UT-SYS09-2040,UT-SYS09-2033,P1,P0,调整,数据恢复必须显式确认,tests/backend/unit/system/release/test_backup_scripts.py,test_restore_requires_explicit_confirmation
-UT-SYS09-2041,UT-SYS09-2034,P0,P0,调整,空库首次创建管理员且密码不暴露在容器参数,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_admin_password_is_not_exposed_in_docker_command_arguments
-UT-SYS09-2042,UT-SYS09-2035,P1,P0,调整,字典迁移只允许声明的选项变更并保护自定义配置,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_0017_protects_party_status_and_audit_options
+UT-SYS09-2030,UT-SYS09-2028,P1,P1,保留,空数据库备份成功并显示提示,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_allows_empty_database
+UT-SYS09-2031,UT-SYS09-2029,P0,P0,保留,数据库备份失败不得遗留正式文件或半成品,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_fails_loudly_when_pg_dump_fails
+UT-SYS09-2032,UT-SYS09-2030,P0,P0,保留,数据库容器未运行时禁止备份成功,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_refuses_when_db_service_not_running
+UT-SYS09-2033,UT-SYS09-2031,P1,P0,调整,备份表数不一致不能生成正式文件,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_rejects_truncated_archive
+UT-SYS09-2034,UT-SYS09-2032,P0,P0,保留,备份轮换删除最旧备份及其校验文件,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_rotates_and_keeps_latest
+UT-SYS09-2035,UT-SYS09-2033,P0,P0,保留,成功备份必须生成校验文件并清理半成品,tests/backend/unit/system/release/test_backup_scripts.py,test_backup_daily_writes_dump_and_sha256
+UT-SYS09-2036,UT-SYS09-2034,P0,P0,保留,本机多个数据库备份分别校验并轮换,tests/backend/unit/system/release/test_backup_scripts.py,test_local_backup_defaults_to_seven_independent_copies_per_database
+UT-SYS09-2023,UT-SYS09-2021,P0,P0,保留,任一本机数据库备份失败不得报告整体成功,tests/backend/unit/system/release/test_backup_scripts.py,test_local_backup_does_not_report_success_when_release_dump_fails
+UT-SYS09-2037,UT-SYS09-2035,P0,P1,调整,已下线 SQLite 备份恢复入口不得重新引用,tests/backend/unit/system/release/test_backup_scripts.py,test_no_sqlite_backup_entry_point_left
+UT-SYS09-2038,UT-SYS09-2036,P0,P0,保留,恢复必须单事务且失败时报告错误,tests/backend/unit/system/release/test_backup_scripts.py,test_restore_is_single_transaction_and_tolerates_broken_backup
+UT-SYS09-2039,UT-SYS09-2037,P1,P0,调整,备份校验和不符时禁止恢复,tests/backend/unit/system/release/test_backup_scripts.py,test_restore_rejects_checksum_mismatch
+UT-SYS09-2040,UT-SYS09-2038,P1,P0,调整,数据恢复必须显式确认,tests/backend/unit/system/release/test_backup_scripts.py,test_restore_requires_explicit_confirmation
+UT-SYS09-2041,UT-SYS09-2039,P0,P0,调整,空库首次创建管理员且密码不暴露在容器参数,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_admin_password_is_not_exposed_in_docker_command_arguments
+UT-SYS09-2042,UT-SYS09-2040,P1,P0,调整,字典迁移只允许声明的选项变更并保护自定义配置,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_0017_protects_party_status_and_audit_options
 UT-SYS09-2001,UT-SYS09-2001,P1,P0,调整,迁移前备份后初始化幂等表且回滚时不初始化,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_accepts_current_schema_without_legacy_policy_table
-UT-SYS09-2043,UT-SYS09-2036,P1,P0,调整,字典迁移后检查已配置条目不得丢失,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_accepts_internal_archive_but_detects_lost_dictionary
+UT-SYS09-2043,UT-SYS09-2041,P1,P0,调整,字典迁移后检查已配置条目不得丢失,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_accepts_internal_archive_but_detects_lost_dictionary
 UT-SYS09-2002,UT-SYS09-2002,P0,P0,保留,微信字典迁移保护已有值并限制新增范围,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_checks_declared_wechat_dictionary_without_losing_existing_configuration
-UT-SYS09-2044,UT-SYS09-2037,P1,P0,调整,发布后自定义表单字段只能新增不能丢失或改写,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_checks_fields_again_after_start
-UT-SYS09-2045,UT-SYS09-2038,P1,P0,调整,迁移只允许预期废弃字典删除,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_excludes_only_retired_dictionary_codes_from_count
-UT-SYS09-2046,UT-SYS09-2039,P1,P1,保留,发布健康检查失败不得报告成功,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_exits_nonzero_when_post_start_health_check_fails
-UT-SYS09-2047,UT-SYS09-2040,P1,P0,调整,表单旧字段迁移限定版本和允许的删除范围,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_preserves_field_identities_except_0006_cleanup
-UT-SYS09-2048,UT-SYS09-2041,P2,P2,保留,发布输出展示当前版本号,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_reads_project_version_when_not_overridden
-UT-SYS09-2049,UT-SYS09-2042,P1,P0,调整,启动后未声明的字典变更应阻断发布,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_rechecks_dictionary_after_service_start
-UT-SYS09-2020,UT-SYS09-2034,P1,P0,合并,空库首次创建管理员已由凭据安全场景覆盖,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_empty_database_deployment_can_create_first_administrator
+UT-SYS09-2044,UT-SYS09-2042,P1,P0,调整,发布后自定义表单字段只能新增不能丢失或改写,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_checks_fields_again_after_start
+UT-SYS09-2045,UT-SYS09-2043,P1,P0,调整,迁移只允许预期废弃字典删除,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_excludes_only_retired_dictionary_codes_from_count
+UT-SYS09-2046,UT-SYS09-2044,P1,P1,保留,发布健康检查失败不得报告成功,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_exits_nonzero_when_post_start_health_check_fails
+UT-SYS09-2047,UT-SYS09-2045,P1,P0,调整,表单旧字段迁移限定版本和允许的删除范围,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_preserves_field_identities_except_0006_cleanup
+UT-SYS09-2048,UT-SYS09-2046,P2,P2,保留,发布输出展示当前版本号,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_reads_project_version_when_not_overridden
+UT-SYS09-2049,UT-SYS09-2047,P1,P0,调整,启动后未声明的字典变更应阻断发布,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_deploy_rechecks_dictionary_after_service_start
+UT-SYS09-2020,UT-SYS09-2039,P1,P0,合并,空库首次创建管理员已由凭据安全场景覆盖,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_empty_database_deployment_can_create_first_administrator
 UT-SYS09-2003,UT-SYS09-2003,P0,P0,保留,迁移失败后停止服务且不启动新版本,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_failed_migration_does_not_restart_old_backend
 UT-SYS09-2050,UT-SYS09-2007,P0,P0,合并,数据库迁移前必须备份,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_first_deployment_backs_up_empty_database_then_deploys
-UT-SYS09-2051,UT-SYS09-2043,P1,P1,保留,跳过构建时缺少缓存镜像必须阻断发布,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_offline_deploy_refuses_missing_rate_limit_image
+UT-SYS09-2051,UT-SYS09-2048,P1,P1,保留,跳过构建时缺少缓存镜像必须阻断发布,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_offline_deploy_refuses_missing_rate_limit_image
 UT-SYS09-2004,UT-SYS09-2004,P0,P0,保留,半初始化数据库启动发布应进行识别,tests/backend/unit/system/release/test_deploy_migration_contract.py,test_partial_schema_rebuilds_from_active_migration_chain
-UT-SYS09-2052,UT-SYS09-2044,P1,P1,保留,容器编排传递应用版本配置,tests/backend/unit/system/release/test_deploy_script_contract.py,test_backend_runtime_receives_explicit_release_version
-UT-SYS09-2053,UT-SYS09-2045,P1,P1,保留,发布时显式版本优先于环境文件,tests/backend/unit/system/release/test_deploy_script_contract.py,test_explicit_app_version_overrides_deploy_env_file
-UT-SYS09-2054,UT-SYS09-2046,P1,P1,保留,上线模型训练先检查后在健康通过时应用回滚不执行,tests/backend/unit/system/release/test_deploy_script_contract.py,test_finder_release_training_only_after_healthy_forward_deploy
-UT-SYS09-2055,UT-SYS09-2047,P1,P1,保留,CI 按完整测试和候选提交配置浏览器任务,tests/backend/unit/system/release/test_deploy_script_contract.py,test_frontend_full_cloud_gate_includes_isolated_browser_tests
-UT-SYS09-2056,UT-SYS09-2048,P0,P0,保留,生产健康和版本通过后才写发布回执,tests/backend/unit/system/release/test_deploy_script_contract.py,test_github_release_requires_matching_health_before_public_receipt
-UT-SYS09-2057,UT-SYS09-2049,P0,P0,保留,发布回执原子保存且拒绝不合法版本时间,tests/backend/unit/system/release/test_deploy_script_contract.py,test_public_release_receipt_is_atomic_validated_and_keeps_original_time
-UT-SYS09-2058,UT-SYS09-2050,P0,P0,保留,发布记录保留候选提交迁移号和数据库重建声明,tests/backend/unit/system/release/test_deploy_script_contract.py,test_release_workflow_outputs_the_requested_database_mode
-UT-SYS09-2059,UT-SYS09-2051,P0,P0,调整,迁移前备份失败恢复原后端并停止迁移,tests/backend/unit/system/release/test_release_backup_contract.py,test_backup_failure_restarts_previously_running_backend
-UT-SYS09-2060,UT-SYS09-2052,P0,P0,保留,受控清空先备份保留附件且不可重复执行,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_backs_up_before_clearing_and_keeps_other_volumes
-UT-SYS09-2061,UT-SYS09-2053,P0,P0,保留,清空前备份失败不得删除业务数据及附件,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_does_not_clear_when_backup_fails
-UT-SYS09-2062,UT-SYS09-2054,P0,P0,保留,非授权版本不能触发生产数据库清空,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_is_not_available_to_other_versions
-UT-SYS09-2063,UT-SYS09-2055,P0,P0,保留,管理员凭据缺失时禁止生产数据库清空,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_requires_admin_before_clearing
-UT-SYS09-2005,UT-SYS09-2051,P0,P0,合并,迁移前备份失败提示并中止发布,tests/backend/unit/system/release/test_release_backup_contract.py,test_deploy_aborts_when_pre_migration_backup_fails
+UT-SYS09-2052,UT-SYS09-2049,P1,P1,保留,容器编排传递应用版本配置,tests/backend/unit/system/release/test_deploy_script_contract.py,test_backend_runtime_receives_explicit_release_version
+UT-SYS09-2053,UT-SYS09-2050,P1,P1,保留,发布时显式版本优先于环境文件,tests/backend/unit/system/release/test_deploy_script_contract.py,test_explicit_app_version_overrides_deploy_env_file
+UT-SYS09-2054,UT-SYS09-2051,P1,P1,保留,上线模型训练先检查后在健康通过时应用回滚不执行,tests/backend/unit/system/release/test_deploy_script_contract.py,test_finder_release_training_only_after_healthy_forward_deploy
+UT-SYS09-2055,UT-SYS09-2052,P1,P1,保留,CI 按完整测试和候选提交配置浏览器任务,tests/backend/unit/system/release/test_deploy_script_contract.py,test_frontend_full_cloud_gate_includes_isolated_browser_tests
+UT-SYS09-2056,UT-SYS09-2053,P0,P0,保留,生产健康和版本通过后才写发布回执,tests/backend/unit/system/release/test_deploy_script_contract.py,test_github_release_requires_matching_health_before_public_receipt
+UT-SYS09-2057,UT-SYS09-2054,P0,P0,保留,发布回执原子保存且拒绝不合法版本时间,tests/backend/unit/system/release/test_deploy_script_contract.py,test_public_release_receipt_is_atomic_validated_and_keeps_original_time
+UT-SYS09-2058,UT-SYS09-2055,P0,P0,保留,发布记录保留候选提交迁移号和数据库重建声明,tests/backend/unit/system/release/test_deploy_script_contract.py,test_release_workflow_outputs_the_requested_database_mode
+UT-SYS09-2059,UT-SYS09-2056,P0,P0,调整,迁移前备份失败恢复原后端并停止迁移,tests/backend/unit/system/release/test_release_backup_contract.py,test_backup_failure_restarts_previously_running_backend
+UT-SYS09-2060,UT-SYS09-2057,P0,P0,保留,受控清空先备份保留附件且不可重复执行,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_backs_up_before_clearing_and_keeps_other_volumes
+UT-SYS09-2061,UT-SYS09-2058,P0,P0,保留,清空前备份失败不得删除业务数据及附件,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_does_not_clear_when_backup_fails
+UT-SYS09-2062,UT-SYS09-2059,P0,P0,保留,非授权版本不能触发生产数据库清空,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_is_not_available_to_other_versions
+UT-SYS09-2063,UT-SYS09-2060,P0,P0,保留,管理员凭据缺失时禁止生产数据库清空,tests/backend/unit/system/release/test_release_backup_contract.py,test_database_reset_requires_admin_before_clearing
+UT-SYS09-2005,UT-SYS09-2056,P0,P0,合并,迁移前备份失败提示并中止发布,tests/backend/unit/system/release/test_release_backup_contract.py,test_deploy_aborts_when_pre_migration_backup_fails
 UT-SYS09-2006,UT-SYS09-2005,P0,P0,保留,备份后核对表单配置不符时停止迁移并恢复服务,tests/backend/unit/system/release/test_release_backup_contract.py,test_deploy_checks_reviewed_config_after_backup_before_migration
 UT-SYS09-2007,UT-SYS09-2006,P0,P0,保留,备份后核对迁移版本不符时停止迁移并恢复服务,tests/backend/unit/system/release/test_release_backup_contract.py,test_deploy_checks_reviewed_revision_after_backup_before_migration
 UT-SYS09-2008,UT-SYS09-2007,P0,P0,调整,停止后端后备份迁移校验再启动服务,tests/backend/unit/system/release/test_release_backup_contract.py,test_deploy_quiesces_backend_before_backup_and_migration
-UT-SYS09-2064,UT-SYS09-2056,P1,P0,调整,演练数据库地址严格限制本机和专用库名,tests/backend/unit/system/release/test_release_backup_contract.py,test_drill_provision_rejects_nonlocal_or_unowned_database
-UT-SYS09-2065,UT-SYS09-2057,P0,P0,保留,已有用户的发布不得重置管理员,tests/backend/unit/system/release/test_release_backup_contract.py,test_existing_users_do_not_have_their_admin_password_reset_on_deploy
-UT-SYS09-2066,UT-SYS09-2058,P0,P0,保留,本地发布备份健康检查和发布回执完整流程,tests/backend/unit/system/release/test_release_backup_contract.py,test_local_cd_stops_before_changes_without_backup_and_deploys_after_backup
+UT-SYS09-2064,UT-SYS09-2061,P1,P0,调整,演练数据库地址严格限制本机和专用库名,tests/backend/unit/system/release/test_release_backup_contract.py,test_drill_provision_rejects_nonlocal_or_unowned_database
+UT-SYS09-2065,UT-SYS09-2062,P0,P0,保留,已有用户的发布不得重置管理员,tests/backend/unit/system/release/test_release_backup_contract.py,test_existing_users_do_not_have_their_admin_password_reset_on_deploy
+UT-SYS09-2066,UT-SYS09-2063,P0,P0,保留,本地发布备份健康检查和发布回执完整流程,tests/backend/unit/system/release/test_release_backup_contract.py,test_local_cd_stops_before_changes_without_backup_and_deploys_after_backup
 UT-SYS09-2009,UT-SYS09-2008,P1,P1,保留,线上结构演练期间变化时拒绝使用结果,tests/backend/unit/system/release/test_release_backup_contract.py,test_local_drill_stays_on_server_and_rechecks_production_schema
 UT-SYS09-2010,UT-SYS09-2009,P1,P0,调整,恢复演练使用专用数据库并按顺序迁移校验清理,tests/backend/unit/system/release/test_release_backup_contract.py,test_local_release_provisions_only_restored_drill_before_schema_check
-UT-SYS09-2067,UT-SYS09-2059,P0,P0,保留,生产清库声明必须与目标版本明确匹配,tests/backend/unit/system/release/test_release_backup_contract.py,test_only_explicit_v1_release_request_enables_database_reset
-UT-SYS09-2021,UT-SYS09-2016,P1,P0,调整,备份恢复演练失败时仅清理本次创建的库,tests/backend/unit/system/release/test_release_backup_contract.py,test_restore_drill_cleans_up_only_a_database_it_created
-UT-SYS09-2068,UT-SYS09-2060,P1,P0,调整,演练归档拒绝敏感文件路径穿越和链接,tests/backend/unit/system/release/test_release_backup_contract.py,test_server_drill_source_archive_rejects_sensitive_files_and_links
-UT-SYS09-2069,UT-SYS09-2061,P1,P1,保留,生产演练构建候选镜像并在结束后清理,tests/backend/unit/system/release/test_release_backup_contract.py,test_server_drill_uses_candidate_runtime_and_cleans_it_before_exit
-UT-SYS09-2028,,P1,,本提交范围外,镜像分层传输复用已缓存内容,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_cold_warm_and_changed_page
-UT-SYS09-2070,,P0,,本提交范围外,镜像层不完整或整体校验失败不得生成包,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_fail_closed_before_docker_load
-UT-SYS09-2071,,P0,,本提交范围外,镜像索引拒绝长度与摘要不一致,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_reject_invalid_index_and_digest
-UT-SYS09-2072,,P1,,本提交范围外,镜像缓存层丢失或损坏必须重新传输,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_repair_only_damaged_member
+UT-SYS09-2067,UT-SYS09-2064,P0,P0,保留,生产清库声明必须与目标版本明确匹配,tests/backend/unit/system/release/test_release_backup_contract.py,test_only_explicit_v1_release_request_enables_database_reset
+UT-SYS09-2021,UT-SYS09-2019,P1,P0,调整,备份恢复演练失败时仅清理本次创建的库,tests/backend/unit/system/release/test_release_backup_contract.py,test_restore_drill_cleans_up_only_a_database_it_created
+UT-SYS09-2068,UT-SYS09-2065,P1,P0,调整,演练归档拒绝敏感文件路径穿越和链接,tests/backend/unit/system/release/test_release_backup_contract.py,test_server_drill_source_archive_rejects_sensitive_files_and_links
+UT-SYS09-2069,UT-SYS09-2066,P1,P1,保留,生产演练构建候选镜像并在结束后清理,tests/backend/unit/system/release/test_release_backup_contract.py,test_server_drill_uses_candidate_runtime_and_cleans_it_before_exit
+UT-SYS09-2028,UT-SYS09-2026,P1,P1,保留,镜像分层传输复用已缓存内容,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_cold_warm_and_changed_page
+UT-SYS09-2070,UT-SYS09-2067,P0,P0,保留,镜像层不完整或整体校验失败不得生成包,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_fail_closed_before_docker_load
+UT-SYS09-2071,UT-SYS09-2068,P0,P0,保留,镜像索引拒绝长度与摘要不一致,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_reject_invalid_index_and_digest
+UT-SYS09-2072,UT-SYS09-2069,P1,P1,保留,镜像缓存层丢失或损坏必须重新传输,tests/backend/unit/system/release/test_release_image_layers.py,test_release_image_layers_repair_only_damaged_member
 UT-SYS09-2011,UT-SYS09-2010,P1,P0,调整,表单清理前审核线上配置历史与迁移版本,tests/backend/unit/system/release/test_release_local_contract.py,test_0006_audit_rejects_changed_config_or_wrong_revision
 UT-SYS09-2015,UT-SYS09-2014,P1,P0,调整,浏览器失败恢复证据校验候选差异和跳过状态,tests/backend/unit/system/release/test_release_local_contract.py,test_browser_resume_binds_previous_scope_and_retests_failed_specs
-UT-SYS09-2073,,P1,,本提交范围外,发布候选必须包含线上提交,tests/backend/unit/system/release/test_release_local_contract.py,test_candidate_state_rejects_old_production_base_before_release_preparation
-UT-SYS09-2074,UT-SYS09-2062,P0,P0,保留,0011 字典清理保护用户自定义数据,tests/backend/unit/system/release/test_release_local_contract.py,test_consolidated_0011_only_allows_declared_dictionary_changes
-UT-SYS09-2075,UT-SYS09-2063,P1,P1,保留,迁移收入配置校验命令返回正确结果,tests/backend/unit/system/release/test_release_local_contract.py,test_deploy_checks_0012_income_dictionary
-UT-SYS09-2016,,P0,,本提交范围外,资金读取和写入改动选择相应测试范围,tests/backend/unit/system/release/test_release_local_contract.py,test_finance_module_scope_excludes_shared_write_and_preserves_dependencies
-UT-SYS09-2076,UT-SYS09-2064,P0,P0,保留,收入选项迁移保留自定义并限定默认值,tests/backend/unit/system/release/test_release_local_contract.py,test_income_options_drill_allows_only_declared_0012_creation
+UT-SYS09-2073,UT-SYS09-2070,P1,P0,调整,发布候选必须包含线上提交,tests/backend/unit/system/release/test_release_local_contract.py,test_candidate_state_rejects_old_production_base_before_release_preparation
+UT-SYS09-2074,UT-SYS09-2071,P0,P0,保留,0011 字典清理保护用户自定义数据,tests/backend/unit/system/release/test_release_local_contract.py,test_consolidated_0011_only_allows_declared_dictionary_changes
+UT-SYS09-2075,UT-SYS09-2072,P1,P1,保留,迁移收入配置校验命令返回正确结果,tests/backend/unit/system/release/test_release_local_contract.py,test_deploy_checks_0012_income_dictionary
+UT-SYS09-2016,UT-SYS09-2015,P0,P0,保留,资金读取和写入改动选择相应测试范围,tests/backend/unit/system/release/test_release_local_contract.py,test_finance_module_scope_excludes_shared_write_and_preserves_dependencies
+UT-SYS09-2076,UT-SYS09-2073,P0,P0,保留,收入选项迁移保留自定义并限定默认值,tests/backend/unit/system/release/test_release_local_contract.py,test_income_options_drill_allows_only_declared_0012_creation
 UT-SYS09-2012,UT-SYS09-2011,P0,P0,保留,跟进状态迁移只改预期文案不覆盖自定义,tests/backend/unit/system/release/test_release_local_contract.py,test_lead_status_migration_only_changes_the_legacy_open_label
-UT-SYS09-2077,UT-SYS09-2065,P1,P0,调整,发布包校验版本测试计划迁移摘要和内容,tests/backend/unit/system/release/test_release_local_contract.py,test_local_cd_accepts_intact_bundle_then_rejects_tampering
-UT-SYS09-2078,UT-SYS09-2066,P1,P0,调整,发布归档拒绝路径穿越并检查必需文件,tests/backend/unit/system/release/test_release_local_contract.py,test_local_cd_rejects_archive_path_escape
-UT-SYS09-2024,UT-SYS09-2018,P1,P0,调整,发布检查失败时生成脱敏报告并禁止打包,tests/backend/unit/system/release/test_release_local_contract.py,test_local_full_release_retains_versioned_report
-UT-SYS09-2079,UT-SYS09-2067,P0,P0,保留,跨版本表单清理必须先审计再运行检查及打包,tests/backend/unit/system/release/test_release_local_contract.py,test_local_prepare_automatically_binds_audited_snapshot
-UT-SYS09-2080,UT-SYS09-2068,P1,P0,调整,发布候选版本远端提交和工作区必须一致,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_rejects_same_version_or_different_commit
-UT-SYS09-2081,UT-SYS09-2069,P1,P1,保留,待发布记录必须有正确版本状态和更新内容,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_requires_a_pending_version_record
-UT-SYS09-2082,UT-SYS09-2070,P0,P0,保留,跨表单清理迁移需要有效审计摘要,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_requires_review_digest_only_when_crossing_0006
-UT-SYS09-2083,UT-SYS09-2071,P1,P1,保留,发布脚本加载锁定运行时并识别迁移链,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_uses_locked_alembic_without_pythonpath
-UT-SYS09-2084,UT-SYS09-2072,P0,P0,保留,推送结果不确定时检查远端和本地候选状态,tests/backend/unit/system/release/test_release_local_contract.py,test_push_dev_checks_remote_after_uncertain_upload
-UT-SYS09-2085,UT-SYS09-2073,P1,P1,保留,推送超时时终止对应进程组,tests/backend/unit/system/release/test_release_local_contract.py,test_push_dev_timeout_terminates_upload_process_group
-UT-SYS09-2086,UT-SYS09-2074,P0,P0,保留,dev 推送支持重试及空运行并保护未提交文件,tests/backend/unit/system/release/test_release_local_contract.py,test_push_dev_uses_fixed_candidate_and_safe_transport
-UT-SYS09-2087,UT-SYS09-2075,P0,P0,保留,发布选测计划与实际门禁集合一致,tests/backend/unit/system/release/test_release_local_contract.py,test_release_actual_selection_and_bundle_gate_validation_stay_consistent
-UT-SYS09-2088,UT-SYS09-2076,P0,P0,保留,发布报告断言源码脱敏且拒绝路径穿越,tests/backend/unit/system/release/test_release_local_contract.py,test_release_assertion_source_redacts_literal_values
-UT-SYS09-2027,UT-SYS09-2021,P1,P0,调整,审计动作迁移保留原有和自定义选项,tests/backend/unit/system/release/test_release_local_contract.py,test_release_audit_labels_allow_only_declared_system_updates
-UT-SYS09-2089,UT-SYS09-2077,P1,P1,保留,TUN 不可用时自动回退指定网络地址,tests/backend/unit/system/release/test_release_local_contract.py,test_release_auto_falls_back_to_direct_when_tun_fails
-UT-SYS09-2090,UT-SYS09-2078,P1,P1,保留,自动选择发布网络及全部不可用提示,tests/backend/unit/system/release/test_release_local_contract.py,test_release_auto_keeps_tun_or_fails_when_no_route
-UT-SYS09-2091,UT-SYS09-2079,P1,P1,保留,串行并行检查提取同样的脱敏错误位置,tests/backend/unit/system/release/test_release_local_contract.py,test_release_captures_failure_from_real_gate_without_storing_values
-UT-SYS09-2029,UT-SYS09-2022,P0,P0,保留,大规模中文路径差异完整传递选测计划,tests/backend/unit/system/release/test_release_local_contract.py,test_release_diff_keeps_large_git_path_list_and_applies_risk_rules
-UT-SYS09-2092,UT-SYS09-2080,P1,P1,保留,重命名同时纳入新旧路径且拒绝反向基准,tests/backend/unit/system/release/test_release_local_contract.py,test_release_diff_uses_ancestor_and_includes_both_sides_of_rename
-UT-SYS09-2093,UT-SYS09-2081,P1,P1,调整,失败位置提取去除敏感值并排除无关诊断,tests/backend/unit/system/release/test_release_local_contract.py,test_release_extracts_safe_failure_locations_without_values
-UT-SYS09-2094,UT-SYS09-2082,P0,P0,保留,失败详情不得泄露命令或异常敏感内容,tests/backend/unit/system/release/test_release_local_contract.py,test_release_failure_detail_excludes_sensitive_exception_text
-UT-SYS09-2095,UT-SYS09-2081,P2,P1,合并,失败位置不包含通过项目及警告位置,tests/backend/unit/system/release/test_release_local_contract.py,test_release_failure_locations_ignore_unrelated_diagnostics
-UT-SYS09-2096,UT-SYS09-2083,P0,P0,保留,并行门禁失败后停止其他任务并生成脱敏报告,tests/backend/unit/system/release/test_release_local_contract.py,test_release_failure_stops_parallel_gate_and_blocks_build
+UT-SYS09-2077,UT-SYS09-2074,P1,P0,调整,发布包校验版本测试计划迁移摘要和内容,tests/backend/unit/system/release/test_release_local_contract.py,test_local_cd_accepts_intact_bundle_then_rejects_tampering
+UT-SYS09-2078,UT-SYS09-2075,P1,P0,调整,发布归档拒绝路径穿越并检查必需文件,tests/backend/unit/system/release/test_release_local_contract.py,test_local_cd_rejects_archive_path_escape
+UT-SYS09-2024,UT-SYS09-2022,P1,P0,调整,发布检查失败时生成脱敏报告并禁止打包,tests/backend/unit/system/release/test_release_local_contract.py,test_local_full_release_retains_versioned_report
+UT-SYS09-2079,UT-SYS09-2076,P0,P0,保留,跨版本表单清理必须先审计再运行检查及打包,tests/backend/unit/system/release/test_release_local_contract.py,test_local_prepare_automatically_binds_audited_snapshot
+UT-SYS09-2080,UT-SYS09-2077,P1,P0,调整,发布候选版本远端提交和工作区必须一致,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_rejects_same_version_or_different_commit
+UT-SYS09-2081,UT-SYS09-2078,P1,P1,保留,待发布记录必须有正确版本状态和更新内容,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_requires_a_pending_version_record
+UT-SYS09-2082,UT-SYS09-2079,P0,P0,保留,跨表单清理迁移需要有效审计摘要,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_requires_review_digest_only_when_crossing_0006
+UT-SYS09-2083,UT-SYS09-2080,P1,P1,保留,发布脚本加载锁定运行时并识别迁移链,tests/backend/unit/system/release/test_release_local_contract.py,test_local_release_uses_locked_alembic_without_pythonpath
+UT-SYS09-2084,UT-SYS09-2081,P0,P0,保留,推送结果不确定时检查远端和本地候选状态,tests/backend/unit/system/release/test_release_local_contract.py,test_push_dev_checks_remote_after_uncertain_upload
+UT-SYS09-2085,UT-SYS09-2082,P1,P1,保留,推送超时时终止对应进程组,tests/backend/unit/system/release/test_release_local_contract.py,test_push_dev_timeout_terminates_upload_process_group
+UT-SYS09-2086,UT-SYS09-2083,P0,P0,保留,dev 推送支持重试及空运行并保护未提交文件,tests/backend/unit/system/release/test_release_local_contract.py,test_push_dev_uses_fixed_candidate_and_safe_transport
+UT-SYS09-2087,UT-SYS09-2084,P0,P0,保留,发布选测计划与实际门禁集合一致,tests/backend/unit/system/release/test_release_local_contract.py,test_release_actual_selection_and_bundle_gate_validation_stay_consistent
+UT-SYS09-2088,UT-SYS09-2085,P0,P0,保留,发布报告断言源码脱敏且拒绝路径穿越,tests/backend/unit/system/release/test_release_local_contract.py,test_release_assertion_source_redacts_literal_values
+UT-SYS09-2027,UT-SYS09-2025,P1,P0,调整,审计动作迁移保留原有和自定义选项,tests/backend/unit/system/release/test_release_local_contract.py,test_release_audit_labels_allow_only_declared_system_updates
+UT-SYS09-2089,UT-SYS09-2086,P1,P1,保留,TUN 不可用时自动回退指定网络地址,tests/backend/unit/system/release/test_release_local_contract.py,test_release_auto_falls_back_to_direct_when_tun_fails
+UT-SYS09-2090,UT-SYS09-2087,P1,P1,保留,自动选择发布网络及全部不可用提示,tests/backend/unit/system/release/test_release_local_contract.py,test_release_auto_keeps_tun_or_fails_when_no_route
+UT-SYS09-2091,UT-SYS09-2088,P1,P1,保留,串行并行检查提取同样的脱敏错误位置,tests/backend/unit/system/release/test_release_local_contract.py,test_release_captures_failure_from_real_gate_without_storing_values
+UT-SYS09-2029,UT-SYS09-2027,P0,P0,保留,大规模中文路径差异完整传递选测计划,tests/backend/unit/system/release/test_release_local_contract.py,test_release_diff_keeps_large_git_path_list_and_applies_risk_rules
+UT-SYS09-2092,UT-SYS09-2089,P1,P1,保留,重命名同时纳入新旧路径且拒绝反向基准,tests/backend/unit/system/release/test_release_local_contract.py,test_release_diff_uses_ancestor_and_includes_both_sides_of_rename
+UT-SYS09-2093,UT-SYS09-2090,P1,P1,调整,失败位置提取去除敏感值并排除无关诊断,tests/backend/unit/system/release/test_release_local_contract.py,test_release_extracts_safe_failure_locations_without_values
+UT-SYS09-2094,UT-SYS09-2091,P0,P0,保留,失败详情不得泄露命令或异常敏感内容,tests/backend/unit/system/release/test_release_local_contract.py,test_release_failure_detail_excludes_sensitive_exception_text
+UT-SYS09-2095,UT-SYS09-2090,P2,P1,合并,失败位置不包含通过项目及警告位置,tests/backend/unit/system/release/test_release_local_contract.py,test_release_failure_locations_ignore_unrelated_diagnostics
+UT-SYS09-2096,UT-SYS09-2092,P0,P0,保留,并行门禁失败后停止其他任务并生成脱敏报告,tests/backend/unit/system/release/test_release_local_contract.py,test_release_failure_stops_parallel_gate_and_blocks_build
 UT-SYS09-2013,UT-SYS09-2012,P0,P0,保留,表单字段迁移仅允许声明的新增及删除,tests/backend/unit/system/release/test_release_local_contract.py,test_release_form_field_impact_tracks_only_crossed_migrations
-UT-SYS09-2022,,P0,,本提交范围外,局部导入按依赖选测共享基础变更回退全量,tests/backend/unit/system/release/test_release_local_contract.py,test_release_import_risk_keeps_p0_without_global_regression
-UT-SYS09-2097,UT-SYS09-2084,P1,P1,保留,检查中断时结束所有进程并报告各阶段状态,tests/backend/unit/system/release/test_release_local_contract.py,test_release_interrupt_terminates_both_process_groups
-UT-SYS09-2098,UT-SYS09-2085,P0,P1,调整,前后端检查并行且构建与演练按顺序执行,tests/backend/unit/system/release/test_release_local_contract.py,test_release_overlaps_backend_with_browser_but_waits_before_build
-UT-SYS09-2099,UT-SYS09-2086,P0,P0,保留,未知基准全量及各业务改动的分级选测,tests/backend/unit/system/release/test_release_local_contract.py,test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_diff
-UT-SYS09-2100,UT-SYS09-2087,P0,P0,保留,发布测试计划须与候选差异和全量原因一致,tests/backend/unit/system/release/test_release_local_contract.py,test_release_plan_rejects_changed_manifest
-UT-SYS09-2101,,P0,,本提交范围外,计划模式只读检查候选不打包或部署,tests/backend/unit/system/release/test_release_local_contract.py,test_release_plan_skips_candidate_setup_tests_build_and_deploy
-UT-SYS09-2102,,P0,,本提交范围外,候选分叉时只读报告且禁止缺失线上基准,tests/backend/unit/system/release/test_release_local_contract.py,test_release_preflight_detects_divergence_without_touching_parallel_files
-UT-SYS09-2103,,P1,,本提交范围外,无效发布参数不得连接生产,tests/backend/unit/system/release/test_release_local_contract.py,test_release_preflight_invalid_options_fail_before_network
-UT-SYS09-2104,,P0,,本提交范围外,基准提交不可核验时回退或阻断,tests/backend/unit/system/release/test_release_local_contract.py,test_release_preflight_reuses_valid_base_and_does_not_guess_missing_history
-UT-SYS09-2105,UT-SYS09-2088,P1,P0,调整,文案样式与功能改动按实际影响分级,tests/backend/unit/system/release/test_release_local_contract.py,test_release_presentation_requires_only_literal_changes
-UT-SYS09-2017,,P0,,本提交范围外,仅注册项增加才允许按模块选测,tests/backend/unit/system/release/test_release_local_contract.py,test_release_registry_scope_requires_actual_ast_proof
-UT-SYS09-2025,UT-SYS09-2019,P1,P1,保留,发布报告记录全量原因变更文件和基准,tests/backend/unit/system/release/test_release_local_contract.py,test_release_report_keeps_full_fallback_reason_and_known_base
-UT-SYS09-2018,UT-SYS09-2015,P0,P0,保留,恢复前后端检查须验证完整证据及变更范围,tests/backend/unit/system/release/test_release_local_contract.py,test_release_resume_reuses_only_passed_stages_and_retests_failed_scopes
-UT-SYS09-2106,UT-SYS09-2089,P1,P1,保留,默认浏览器门禁使用并行入口,tests/backend/unit/system/release/test_release_local_contract.py,test_release_runs_full_e2e_with_isolated_parallel_entry
-UT-SYS09-2107,UT-SYS09-2090,P0,P0,保留,前后端选测须匹配受影响范围未知时保守执行,tests/backend/unit/system/release/test_release_local_contract.py,test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates
-UT-SYS09-2108,UT-SYS09-2091,P2,P2,保留,网络路由提示识别 TUN 接口,tests/backend/unit/system/release/test_release_local_contract.py,test_release_ssh_route_hint_only_for_tunnel
-UT-SYS09-2109,UT-SYS09-2092,P1,P1,保留,SSH 命令根据网络路径构造并校验地址,tests/backend/unit/system/release/test_release_local_contract.py,test_release_ssh_route_selects_system_or_direct
-UT-SYS09-2110,UT-SYS09-2093,P1,P1,保留,TUN 路由必须实际匹配,tests/backend/unit/system/release/test_release_local_contract.py,test_release_tun_route_requires_tunnel
-UT-SYS09-2111,UT-SYS09-2094,P0,P0,保留,仅测试文件变更选择相关检查共享改动回退全量,tests/backend/unit/system/release/test_release_local_contract.py,test_release_unit_only_changes_run_exact_files_without_unrelated_suites
-UT-SYS09-2026,UT-SYS09-2020,P2,P1,调整,PC 和 H5 版本分别读取并报告差异,tests/backend/unit/system/release/test_release_local_contract.py,test_release_versions_report_pc_and_h5_with_unknown_baseline
-UT-SYS09-2019,,P0,,本提交范围外,共享 API 的导入依赖解析不能漏掉跨域消费者,tests/backend/unit/system/release/test_release_local_contract.py,test_resource_api_scope_traces_ast_consumers_and_rejects_global_or_unknown
+UT-SYS09-2022,UT-SYS09-2020,P0,P0,保留,局部导入按依赖选测共享基础变更回退全量,tests/backend/unit/system/release/test_release_local_contract.py,test_release_import_risk_keeps_p0_without_global_regression
+UT-SYS09-2097,UT-SYS09-2093,P1,P1,保留,检查中断时结束所有进程并报告各阶段状态,tests/backend/unit/system/release/test_release_local_contract.py,test_release_interrupt_terminates_both_process_groups
+UT-SYS09-2098,UT-SYS09-2094,P0,P1,调整,前后端检查并行且构建与演练按顺序执行,tests/backend/unit/system/release/test_release_local_contract.py,test_release_overlaps_backend_with_browser_but_waits_before_build
+UT-SYS09-2099,UT-SYS09-2095,P0,P0,保留,未知基准全量及各业务改动的分级选测,tests/backend/unit/system/release/test_release_local_contract.py,test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_diff
+UT-SYS09-2100,UT-SYS09-2096,P0,P0,保留,发布测试计划须与候选差异和全量原因一致,tests/backend/unit/system/release/test_release_local_contract.py,test_release_plan_rejects_changed_manifest
+UT-SYS09-2101,UT-SYS09-2097,P0,P0,保留,计划模式只读检查候选不打包或部署,tests/backend/unit/system/release/test_release_local_contract.py,test_release_plan_skips_candidate_setup_tests_build_and_deploy
+UT-SYS09-2102,UT-SYS09-2098,P0,P0,保留,候选分叉时只读报告且禁止缺失线上基准,tests/backend/unit/system/release/test_release_local_contract.py,test_release_preflight_detects_divergence_without_touching_parallel_files
+UT-SYS09-2103,UT-SYS09-2099,P1,P1,保留,无效发布参数不得连接生产,tests/backend/unit/system/release/test_release_local_contract.py,test_release_preflight_invalid_options_fail_before_network
+UT-SYS09-2104,UT-SYS09-2100,P0,P0,保留,基准提交不可核验时回退或阻断,tests/backend/unit/system/release/test_release_local_contract.py,test_release_preflight_reuses_valid_base_and_does_not_guess_missing_history
+UT-SYS09-2105,UT-SYS09-2101,P1,P0,调整,文案样式与功能改动按实际影响分级,tests/backend/unit/system/release/test_release_local_contract.py,test_release_presentation_requires_only_literal_changes
+UT-SYS09-2017,UT-SYS09-2016,P0,P0,保留,仅注册项增加才允许按模块选测,tests/backend/unit/system/release/test_release_local_contract.py,test_release_registry_scope_requires_actual_ast_proof
+UT-SYS09-2025,UT-SYS09-2023,P1,P1,保留,发布报告记录全量原因变更文件和基准,tests/backend/unit/system/release/test_release_local_contract.py,test_release_report_keeps_full_fallback_reason_and_known_base
+UT-SYS09-2018,UT-SYS09-2017,P0,P0,保留,恢复前后端检查须验证完整证据及变更范围,tests/backend/unit/system/release/test_release_local_contract.py,test_release_resume_reuses_only_passed_stages_and_retests_failed_scopes
+UT-SYS09-2106,UT-SYS09-2102,P1,P1,保留,默认浏览器门禁使用并行入口,tests/backend/unit/system/release/test_release_local_contract.py,test_release_runs_full_e2e_with_isolated_parallel_entry
+UT-SYS09-2107,UT-SYS09-2103,P0,P0,保留,前后端选测须匹配受影响范围未知时保守执行,tests/backend/unit/system/release/test_release_local_contract.py,test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates
+UT-SYS09-2108,UT-SYS09-2104,P2,P2,保留,网络路由提示识别 TUN 接口,tests/backend/unit/system/release/test_release_local_contract.py,test_release_ssh_route_hint_only_for_tunnel
+UT-SYS09-2109,UT-SYS09-2105,P1,P1,保留,SSH 命令根据网络路径构造并校验地址,tests/backend/unit/system/release/test_release_local_contract.py,test_release_ssh_route_selects_system_or_direct
+UT-SYS09-2110,UT-SYS09-2106,P1,P1,保留,TUN 路由必须实际匹配,tests/backend/unit/system/release/test_release_local_contract.py,test_release_tun_route_requires_tunnel
+UT-SYS09-2111,UT-SYS09-2107,P0,P0,保留,仅测试文件变更选择相关检查共享改动回退全量,tests/backend/unit/system/release/test_release_local_contract.py,test_release_unit_only_changes_run_exact_files_without_unrelated_suites
+UT-SYS09-2026,UT-SYS09-2024,P2,P1,调整,PC 和 H5 版本分别读取并报告差异,tests/backend/unit/system/release/test_release_local_contract.py,test_release_versions_report_pc_and_h5_with_unknown_baseline
+UT-SYS09-2019,UT-SYS09-2018,P0,P0,保留,共享 API 的导入依赖解析不能漏掉跨域消费者,tests/backend/unit/system/release/test_release_local_contract.py,test_resource_api_scope_traces_ast_consumers_and_rejects_global_or_unknown
 UT-SYS09-2014,UT-SYS09-2013,P0,P0,保留,数据库结构摘要忽略无关随机标记但识别实质变化,tests/backend/unit/system/release/test_release_local_contract.py,test_schema_fingerprint_ignores_dump_tokens_but_detects_schema_changes
-UT-SYS09-2112,UT-SYS09-2095,P0,P0,保留,长变更路径通过文件传递并清理陈旧环境输入,tests/backend/unit/system/release/test_release_local_contract.py,test_selected_release_gates_use_same_complete_diff
-UT-SYS09-2113,UT-SYS09-2096,P0,P0,保留,阶段缓存按证据复用支持跨检出和强制重查,tests/backend/unit/system/release/test_release_local_contract.py,test_stage_cache_reuses_each_passed_check_after_another_fails
+UT-SYS09-2112,UT-SYS09-2108,P0,P0,保留,长变更路径通过文件传递并清理陈旧环境输入,tests/backend/unit/system/release/test_release_local_contract.py,test_selected_release_gates_use_same_complete_diff
+UT-SYS09-2113,UT-SYS09-2109,P0,P0,保留,阶段缓存按证据复用支持跨检出和强制重查,tests/backend/unit/system/release/test_release_local_contract.py,test_stage_cache_reuses_each_passed_check_after_another_fails
 IT-SYS10-2002,IT-SYS10-2002,P2,P2,保留,夹具响应包络与分页资金分润和客户结构,tests/frontend/unit/system/fixtures.test.ts,提供符合接口契约的分页、台账汇总和流水汇总响应
 IT-SYS10-2004,IT-SYS10-2003,P2,P2,保留,重置会话角色和主题隔离,tests/frontend/unit/system/fixtures.test.ts,清理角色、会话和页面级主题状态
 IT-SYS10-2007,IT-SYS10-2006,P1,P1,调整,表单和选项种子稳定且编号值唯一,tests/frontend/unit/system/fixtures.test.ts,表单字段种子重复读取时保持稳定且编号唯一

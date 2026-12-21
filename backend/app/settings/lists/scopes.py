@@ -458,8 +458,11 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         label="人员与团队·团队",
         desktop_only=True,
         columns=(
-            ListColumn("code", "编码"),
             ListColumn("name", "团队名称"),
+            ListColumn("team_type", "团队类型"),
+            ListColumn("contact_name", "负责人"),
+            ListColumn("member_count", "在职人数 / 上限"),
+            ListColumn("expires_on", "有效期"),
             ListColumn("description", "说明"),
             ListColumn("is_active", "状态"),
             ListColumn("actions", "操作", default_fixed="right"),

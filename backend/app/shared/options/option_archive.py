@@ -15,7 +15,7 @@ def lock_archive(session: Session, *, code: str, label: str, actor: str) -> Opti
     session.execute(insert(OptionSet).values(
         code=code, label=label, group="SYSTEM", editable=False,
         options=[], created_by=actor, updated_by=actor,
-    ).on_conflict_do_nothing(index_elements=["code"]))
+    ).on_conflict_do_nothing())
     return session.scalars(
         select(OptionSet).where(OptionSet.code == code).with_for_update().execution_options(populate_existing=True)
     ).one()

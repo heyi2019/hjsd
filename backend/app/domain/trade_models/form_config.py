@@ -41,9 +41,7 @@ class OrderFormField(Base, AuditMixin):
             "field_type IN ('TEXT','NUMBER','DATE','BOOLEAN','SELECT','MULTI_SELECT')",
             name="order_form_field_type_valid",
         ),
-        UniqueConstraint(
-            "order_type_code", "field_key", name="uq_order_form_fields_code_key"
-        ),
+        UniqueConstraint("team_id", "order_type_code", "field_key", name="uq_order_form_fields_code_key", postgresql_nulls_not_distinct=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -98,9 +96,7 @@ class OrderFormSectionLabel(Base, AuditMixin):
 
     __tablename__ = "order_form_section_labels"
     __table_args__ = (
-        UniqueConstraint(
-            "order_type_code", "section_key", name="uq_order_form_section_labels_code_key"
-        ),
+        UniqueConstraint("team_id", "order_type_code", "section_key", name="uq_order_form_section_labels_code_key", postgresql_nulls_not_distinct=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

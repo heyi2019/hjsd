@@ -403,6 +403,7 @@ class CurrentUser:
     permissions: frozenset[str] = field(default_factory=frozenset)
     pool_ids: frozenset[int] = frozenset()  # 空集表示“无池授权”，明细接口应返回空
     team_ids: frozenset[int] = frozenset()
+    active_team_id: int | None = None
     owner_scope: str = "SELF"  # SELF / TEAM / ALL
 
     @classmethod

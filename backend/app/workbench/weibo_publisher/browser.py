@@ -30,7 +30,18 @@ def session_key(uid, action, payload):
     return uid
 
 
+def scoped_key(key, team_id):
+    # 已有宜游轩工作室保留原登录目录和进程锁。
+    return key if team_id in (None, 1) else f"team-{team_id}-{key}"
+
+
+def is_merchant(key):
+    return key == MERCHANT or str(key).endswith("-merchant")
+
+
 def profile_path(uid, is_admin, key):
+    if str(key).startswith("team-") and all(part.isdecimal() or part == MERCHANT for part in key.split("-")[1:]):
+        return _PROFILES / key
     if key == MERCHANT:
         return _PROFILES / "merchant"
     legacy = _PROFILES / "browser"
@@ -75,7 +86,7 @@ async def _open_warehouse(page):
 
 class BrowserSession:
     def __init__(self, context, key):
-        self.hosts = _MERCHANT_HOSTS if key == MERCHANT else _WEIBO_HOSTS
+        self.hosts = _MERCHANT_HOSTS if is_merchant(key) else _WEIBO_HOSTS
         self.login = None
         self.context = context
         self.pages = {}
@@ -188,7 +199,7 @@ async def session_for(uid, is_admin, key):
 
 async def run(user, **kwargs):
     command = kwargs["command"]
-    key = session_key(user.id, command["action"], command["payload"])
+    key = scoped_key(session_key(user.id, command["action"], command["payload"]), getattr(user, "active_team_id", None))
     session = await session_for(user.id, user.is_admin, key)
     try:
         if session.login:

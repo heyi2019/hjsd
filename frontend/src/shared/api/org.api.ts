@@ -25,7 +25,10 @@ export const usersApi = {
     api.post<{ ok: boolean }>(`/users/${id}/reset-password`, { password }).then((r) => r.data),
 };
 
+export interface TeamModule { key: string; label: string; permissions: string[] }
+
 export const teamsApi = {
+  modules: () => api.get<TeamModule[]>("/teams/modules", { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   list: (options?: { fresh?: boolean }) => {
     const config: CacheAwareRequestConfig = { refreshCache: true };
     const request = options?.fresh ? api.get<Team[]>("/teams", config) : api.get<Team[]>("/teams");
@@ -40,3 +43,7 @@ export const teamsApi = {
     return r.data;
   }),
 };
+
+export function changeGuestInvitation(enabled: boolean) {
+  return api.post<{ code: string | null; expires: number | null }>("/guest/invitation", { enabled }).then(r => r.data);
+}

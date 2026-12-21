@@ -17,7 +17,7 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   check("account.self", !!surfaces.permissions, "用户中心");
   check("finance.center", !!surfaces.funds?.includes("资金明细") && surfaces.funds.includes("押金"), "资金中心 → 明细、押金");
   check("ai-finder.use", surfaces.workbench.includes("AI 找号"), "工作台 → AI 找号");
-  check("weibo.use", surfaces.permissions?.includes("使用微博铺货助手") ?? false, "用户中心 → 使用微博铺货助手");
+  check("weibo.use", surfaces.permissions?.includes("使用微博铺货") ?? false, "用户中心 → 使用微博铺货");
   const { id, day, pool: pool_id, tag, order, customer, party } = f;
   const operator_user_ids = [id];
   // 只在前置操作被拒绝时使用占位编号。未授权请求必须返回明确的权限错误。

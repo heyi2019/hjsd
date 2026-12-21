@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, Identity, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,8 +16,11 @@ from app.domain.base import AuditMixin, Base
 
 class WeiboProduct(Base, AuditMixin):
     __tablename__ = "weibo_products"
+    __table_args__ = (UniqueConstraint("team_id", "goods", name="uq_weibo_products_team_goods",
+                                       postgresql_nulls_not_distinct=True),)
 
-    goods: Mapped[str] = mapped_column(String(18), primary_key=True)
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    goods: Mapped[str] = mapped_column(String(18), nullable=False)
     # 两个来源各自携带版本。金额独立使用定点列，资料只保存接口白名单内的非金额字段。
     capture: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     original: Mapped[Decimal | None] = mapped_column(Amount())
@@ -32,9 +35,17 @@ class WeiboProduct(Base, AuditMixin):
 
 class WeiboProductRead(Base, TeamOwnershipMixin):
     __tablename__ = "weibo_product_reads"
+    __table_args__ = (
+        UniqueConstraint("team_id", "goods", "user_id", name="uq_weibo_product_reads_team_goods_user",
+                         postgresql_nulls_not_distinct=True),
+        ForeignKeyConstraint(["team_id", "goods"], ["weibo_products.team_id", "weibo_products.goods"],
+                             ondelete="CASCADE", name="fk_weibo_product_reads_team_goods"),
+    )
 
-    goods: Mapped[str] = mapped_column(ForeignKey("weibo_products.goods", ondelete="CASCADE"), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("weibo_products.row_id", ondelete="CASCADE"), nullable=False)
+    goods: Mapped[str] = mapped_column(String(18), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     alert_id: Mapped[str] = mapped_column(String(36), nullable=False)
     read_at: Mapped[datetime] = mapped_column(DateTime, default=now_second, server_default=func.now())
 
@@ -48,11 +59,13 @@ class WeiboJob(Base, AuditMixin):
     """发布队列任务（含已发记录，status 区分）。"""
     __tablename__ = "weibo_jobs"
     __table_args__ = (
+        UniqueConstraint("team_id", "id", name="uq_weibo_jobs_team_id", postgresql_nulls_not_distinct=True),
         Index("ix_weibo_jobs_user_status", "user_id", "status"),
         Index("ix_weibo_jobs_user_goods", "user_id", "goods"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)  # 扩展生成的 uuid
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    id: Mapped[str] = mapped_column(String(36), nullable=False)  # 扩展生成的 uuid
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     goods: Mapped[str] = mapped_column(String(18), nullable=False)
     code: Mapped[str] = mapped_column(String(24), nullable=False)  # 我方编号 YYWxxx
@@ -65,9 +78,11 @@ class WeiboJob(Base, AuditMixin):
 class WeiboProductArchive(Base, AuditMixin):
     """本机商品档案（区别于 weibo_products 的共享清单）。"""
     __tablename__ = "weibo_product_archives"
+    __table_args__ = (UniqueConstraint("team_id", "goods", "user_id", name="uq_weibo_archives_team_goods_user", postgresql_nulls_not_distinct=True),)
 
-    goods: Mapped[str] = mapped_column(String(18), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    goods: Mapped[str] = mapped_column(String(18), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     code: Mapped[str] = mapped_column(String(24), nullable=False)
     revision: Mapped[str] = mapped_column(String(36), nullable=False)  # 扩展乐观锁
     count: Mapped[int] = mapped_column(nullable=False, default=0)
@@ -77,9 +92,11 @@ class WeiboProductArchive(Base, AuditMixin):
 class WeiboCapture(Base, AuditMixin):
     """氪金联盟采集记录。"""
     __tablename__ = "weibo_captures"
+    __table_args__ = (UniqueConstraint("team_id", "goods", "user_id", name="uq_weibo_captures_team_goods_user", postgresql_nulls_not_distinct=True),)
 
-    goods: Mapped[str] = mapped_column(String(18), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    goods: Mapped[str] = mapped_column(String(18), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     synced_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     payload: Mapped[dict] = mapped_column(JSONB(none_as_null=True), nullable=False)
 
@@ -87,17 +104,21 @@ class WeiboCapture(Base, AuditMixin):
 class WeiboAsset(Base, AuditMixin):
     """配图存档。key = 批次 uuid 或 productImages:<goods>，值为 base64 图片数组。"""
     __tablename__ = "weibo_assets"
+    __table_args__ = (UniqueConstraint("team_id", "storage_key", "user_id", name="uq_weibo_assets_team_key_user", postgresql_nulls_not_distinct=True),)
 
-    storage_key: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    storage_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     images: Mapped[list] = mapped_column(JSONB(none_as_null=True), nullable=False)
 
 
 class WeiboSetting(Base, AuditMixin):
     """每个 ERP 账号一份发布设置/定价/采集计划/编号序列。"""
     __tablename__ = "weibo_settings"
+    __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_weibo_settings_team_user", postgresql_nulls_not_distinct=True),)
 
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     interval: Mapped[str] = mapped_column(String(8), nullable=False, default="60")
     daily: Mapped[str] = mapped_column(String(8), nullable=False, default="10")
     topics: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -110,8 +131,10 @@ class WeiboSetting(Base, AuditMixin):
 class WeiboStateRevision(Base, TeamOwnershipMixin):
     """整份工作台状态的乐观锁版本，防止两个窗口互相覆盖。"""
     __tablename__ = "weibo_state_revisions"
+    __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_weibo_revisions_team_user", postgresql_nulls_not_distinct=True),)
 
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     revision: Mapped[str] = mapped_column(String(36), nullable=False)
 
 

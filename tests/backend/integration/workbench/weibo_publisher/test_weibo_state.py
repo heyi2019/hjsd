@@ -23,6 +23,33 @@ def job(code="YYW001", goods="00123", status="ready", batch="aaaaaaaa-aaaa-aaaa-
             "payload": {"copy": "文案", "url": "https://weibo.com/p/100808x"}}
 
 
+def test_same_account_and_goods_remain_independent_between_teams(seeded_client, seeded_db, headers):
+    from app.domain.users import Team
+    from app.shared.team_scope import reset_scope
+
+    reset_scope(seeded_db)
+    teams = [Team(code="weibo_team_a", name="铺货甲"), Team(code="weibo_team_b", name="铺货乙")]
+    seeded_db.add_all(teams)
+    seeded_db.flush()
+    scoped = [{**headers, "X-Team-Id": str(team.id)} for team in teams]
+    products = "/api/workbench/weibo/products"
+    revisions = []
+    for auth, cost in zip(scoped, ("100", "200")):
+        result = seeded_client.post(products + "/sync", headers=auth, json={"items": [
+            {"goods": "00123", "capture": {"syncedAt": 1, "cost": cost}},
+        ]})
+        assert result.status_code == 200, result.text
+        saved = seeded_client.put(URL, headers=auth, json=state(jobs=[job()]))
+        assert saved.status_code == 200, saved.text
+        revisions.append(saved.json()["revision"])
+    assert revisions[0] != revisions[1]
+    for auth, cost, revision in zip(scoped, ("100.00", "200.00"), revisions):
+        assert seeded_client.get(products, headers=auth).json()["items"][0]["capture"]["cost"] == cost
+        current = seeded_client.get(URL, headers=auth).json()
+        assert current["revision"] == revision
+        assert len(current["jobs"]) == 1 and current["jobs"][0]["id"] == job()["id"]
+
+
 def test_weibo_state_requires_permission(client, viewer_headers):
     assert client.get(URL).status_code == 401
     assert client.get(URL, headers=viewer_headers).status_code == 403

@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0019"
+EXPECTED_HEAD = "0020"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -441,8 +441,37 @@ def test_active_migration_chain_is_single_current_baseline():
         "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py",
         "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py",
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
-        "0019_weibo_products.py",
+        "0019_weibo_products.py", "0020_weibo_and_team_profiles.py",
     ]
+
+
+def test_0020_assigns_legacy_rows_to_only_active_team(migration_db):
+    import runpy
+
+    engine, _target, _env = migration_db
+    assign = runpy.run_path(str(BACKEND_DIR / "alembic/squashed_versions/0020_weibo_and_team_profiles.py"))["_assign_existing_history"]
+    with engine.begin() as connection:
+        team_id = connection.scalar(text("INSERT INTO teams (code, name, is_active) VALUES ('legacy_team', '历史工作室', true) RETURNING id"))
+        before = connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL"))
+        assert before > 0
+        assign(connection)
+        assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id = :team"), {"team": team_id}) == before
+        assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL")) == 0
+        assign(connection)
+
+
+def test_0020_refuses_ambiguous_legacy_team_assignment(migration_db):
+    import runpy
+
+    engine, _target, _env = migration_db
+    assign = runpy.run_path(str(BACKEND_DIR / "alembic/squashed_versions/0020_weibo_and_team_profiles.py"))["_assign_existing_history"]
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO teams (code, name, is_active) VALUES ('legacy_a', '甲', true), ('legacy_b', '乙', true)"))
+        before = connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL"))
+        assert before > 0
+        with pytest.raises(RuntimeError, match="不唯一"):
+            assign(connection)
+        assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL")) == before
 
 
 def test_upgrade_0019_shares_products_and_preserves_per_user_reads(migration_0001_db):
@@ -464,16 +493,16 @@ def test_upgrade_0019_shares_products_and_preserves_per_user_reads(migration_000
     upgraded = _alembic(env, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr
     schema = inspect(engine)
-    assert schema.get_pk_constraint("weibo_products")["constrained_columns"] == ["goods"]
-    assert set(schema.get_pk_constraint("weibo_product_reads")["constrained_columns"]) == {"goods", "user_id"}
+    assert schema.get_pk_constraint("weibo_products")["constrained_columns"] == ["row_id"]
+    assert schema.get_pk_constraint("weibo_product_reads")["constrained_columns"] == ["row_id"]
     with engine.begin() as connection:
         connection.execute(text("""
             INSERT INTO weibo_products (goods, capture, cost, created_by, updated_by)
             VALUES ('830001', '{"goods":"830001"}', 1050.20, 'test', 'test')
         """))
         connection.execute(text("""
-            INSERT INTO weibo_product_reads (goods, user_id, alert_id)
-            VALUES ('830001', :user_id, 'price-change')
+            INSERT INTO weibo_product_reads (product_id, goods, user_id, alert_id)
+            SELECT row_id, '830001', :user_id, 'price-change' FROM weibo_products WHERE goods = '830001'
         """), [{"user_id": user_id} for user_id in user_ids])
         connection.execute(text("UPDATE alembic_version SET version_num = '0018'"))
     replay = _alembic(env, "upgrade", "head")

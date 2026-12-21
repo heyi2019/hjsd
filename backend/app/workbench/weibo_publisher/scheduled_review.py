@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.shared.team_scope import bind_team
+from app.workbench.weibo_publisher.scoped_store import get_scoped
 from app.core.errors import Validation
 from app.core.money import to_money
 from app.domain.weibo import (
@@ -25,7 +26,7 @@ def check_missing(db, user, payload):
     """旧采集没有任务分组，按当前账号实际存档核对一件，禁止自动通过。"""
     request = schemas.MissingImages.model_validate(payload)
     uid, goods = user.id, request.missing_goods
-    version = db.get(WeiboStateRevision, uid, with_for_update=True, populate_existing=True)
+    version = get_scoped(db, WeiboStateRevision, user_id=uid, lock=True, refresh=True)
     if not version or version.revision != request.revision:
         raise Validation("采集数据已更新，请刷新后重新检测")
     row = db.scalar(select(WeiboCapture).where(WeiboCapture.user_id == uid, WeiboCapture.goods == goods))
@@ -51,7 +52,7 @@ def prepare(db, user, payload):
         if not set(request.refreshed).issubset(goods):
             raise Validation("重新采集的商品不属于该任务分组")
         goods = request.refreshed
-    version = db.get(WeiboStateRevision, uid, with_for_update={"read": True})
+    version = get_scoped(db, WeiboStateRevision, user_id=uid, lock={"read": True})
     if not version or version.revision != request.revision:
         raise Validation("采集数据已更新，请刷新后重新检测")
     rows = db.scalars(select(WeiboCapture).where(
@@ -64,7 +65,7 @@ def prepare(db, user, payload):
     captures = [service._capture_out(row) for row in rows if row.goods not in linked]
     keys = ["shots:" + row["goods"] for row in captures]
     assets = db.scalars(select(WeiboAsset).where(WeiboAsset.user_id == uid, WeiboAsset.storage_key.in_(keys)))
-    return {"revision": request.revision, "settings": service._settings_out(db.get(WeiboSetting, uid)),
+    return {"revision": request.revision, "settings": service._settings_out(get_scoped(db, WeiboSetting, user_id=uid)),
             "captures": captures, "skipped": len(rows) - len(captures),
             "assets": [{"storageKey": a.storage_key, "images": a.images} for a in assets]}
 
@@ -97,8 +98,8 @@ def _issue(row, product, size, count):
 
 def _save(db, user, report, *, recheck=None):
     uid = user.id
-    version = db.get(WeiboStateRevision, uid, with_for_update=True)
-    settings = db.get(WeiboSetting, uid)
+    version = get_scoped(db, WeiboStateRevision, user_id=uid, lock=True)
+    settings = get_scoped(db, WeiboSetting, user_id=uid)
     plan = settings.collection_plan if settings else None
     reasons = {key: [] for key in _LABELS}
     for key in ("source", "price", "text", "images"):

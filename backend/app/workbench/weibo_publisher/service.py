@@ -7,6 +7,7 @@ from uuid import uuid4
 from sqlalchemy import and_, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from app.workbench.weibo_publisher.scoped_store import get_scoped
 
 from app.core.errors import Conflict, ErrorCode, NotFound
 from app.core.money import to_money
@@ -87,6 +88,7 @@ def list_products(db: Session, user: CurrentUser) -> schemas.ProductsOut:
     rows = db.execute(
         select(WeiboProduct, WeiboProductRead.alert_id)
         .outerjoin(WeiboProductRead, and_(WeiboProductRead.goods == WeiboProduct.goods,
+                                          WeiboProductRead.team_id.is_not_distinct_from(WeiboProduct.team_id),
                                           WeiboProductRead.user_id == user.id))
         .order_by(WeiboProduct.goods)
     )
@@ -164,7 +166,7 @@ def sync_products(db: Session, user: CurrentUser, payload: schemas.SyncRequest) 
     goods = sorted(item.goods for item in payload.items)
     db.execute(insert(WeiboProduct).values([
         {"goods": key, "created_by": user.username, "updated_by": user.username} for key in goods
-    ]).on_conflict_do_nothing(index_elements=[WeiboProduct.goods]))
+    ]).on_conflict_do_nothing(index_elements=[WeiboProduct.team_id, WeiboProduct.goods]))
     locked = db.scalars(select(WeiboProduct).where(WeiboProduct.goods.in_(goods))
                         .order_by(WeiboProduct.goods).with_for_update().execution_options(populate_existing=True))
     rows = {row.goods: row for row in locked}
@@ -180,7 +182,7 @@ def sync_products(db: Session, user: CurrentUser, payload: schemas.SyncRequest) 
 
 
 def edit_product(db: Session, user: CurrentUser, goods: str, edit: schemas.EditRequest) -> schemas.ProductOut:
-    row = db.get(WeiboProduct, goods, with_for_update=True, populate_existing=True)
+    row = get_scoped(db, WeiboProduct, goods=goods, lock=True, refresh=True)
     if row is None:
         raise NotFound("微博商品不存在")
     version = (row.product or {}).get("updatedAt")
@@ -192,22 +194,22 @@ def edit_product(db: Session, user: CurrentUser, goods: str, edit: schemas.EditR
     fields.update(edit.model_dump(by_alias=True, exclude={"expected_version", "expected_cost"}))
     fields["updatedAt"] = max(time_ns() // 1_000_000, (version or 0) + 1)
     _merge(db, row, schemas.ProductItem(goods=goods, product=schemas.Product.model_validate(fields)), user)
-    read = db.get(WeiboProductRead, (goods, user.id))
+    read = get_scoped(db, WeiboProductRead, goods=goods, user_id=user.id)
     return _item(row, read.alert_id if read else None)
 
 
 def mark_read(db: Session, user: CurrentUser, goods: str, alert_id: str) -> schemas.ProductOut:
-    row = db.get(WeiboProduct, goods, with_for_update=True, populate_existing=True)
+    row = get_scoped(db, WeiboProduct, goods=goods, lock=True, refresh=True)
     if row is None:
         raise NotFound("微博商品不存在")
     if not row.price_alert or row.price_alert["id"] != alert_id:
         raise Conflict("价格提醒已变化，请刷新商品列表后核对", code=ErrorCode.VERSION_CONFLICT)
-    read = db.get(WeiboProductRead, (goods, user.id), populate_existing=True)
+    read = get_scoped(db, WeiboProductRead, goods=goods, user_id=user.id, refresh=True)
     if read is not None and read.alert_id == alert_id:
         return _item(row, alert_id)
     before = {"alertId": read.alert_id, "userId": user.id} if read else None
     if read is None:
-        read = WeiboProductRead(goods=goods, user_id=user.id)
+        read = WeiboProductRead(product_id=row.row_id, goods=goods, user_id=user.id)
         db.add(read)
     read.alert_id = alert_id
     read.read_at = now_second()
@@ -262,15 +264,15 @@ def _settings_out(row: WeiboSetting | None) -> dict:
 
 def load_state(db: Session, user: CurrentUser) -> schemas.StateOut:
     rows = _state_rows(db, user.id)
-    setting = db.get(WeiboSetting, user.id)
-    version = db.get(WeiboStateRevision, user.id)
+    setting = get_scoped(db, WeiboSetting, user_id=user.id)
+    version = get_scoped(db, WeiboStateRevision, user_id=user.id)
     return schemas.StateOut(revision=version.revision if version else "00000000-0000-0000-0000-000000000000",
                             settings=_settings_out(setting), **rows)
 
 
 def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schemas.StateOut:
     # 乐观锁：首次 revision 为 None 时允许初始化；已有版本必须精确匹配。
-    version = db.get(WeiboStateRevision, user.id, with_for_update=True)
+    version = get_scoped(db, WeiboStateRevision, user_id=user.id, lock=True)
     current_rev = version.revision if version else None
     if state.revision != current_rev and not (current_rev is None and state.revision == "00000000-0000-0000-0000-000000000000"):
         raise Conflict("工作台状态已在其他窗口更新，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
@@ -279,7 +281,7 @@ def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schema
     retained = reviews.retained(db, user.id, state, existing)
     before = {key: len(value) for key, value in existing.items()}
     del existing
-    before["settings"] = _settings_out(db.get(WeiboSetting, user.id))
+    before["settings"] = _settings_out(get_scoped(db, WeiboSetting, user_id=user.id))
 
     uid = user.id
     # 整份替换该账号的状态，事务内先删后插，避免残留已移除的任务或配图。
@@ -308,7 +310,7 @@ def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schema
                           created_by=user.username, updated_by=user.username))
 
     settings = state.settings
-    row = db.get(WeiboSetting, uid)
+    row = get_scoped(db, WeiboSetting, user_id=uid)
     if row is None:
         row = WeiboSetting(user_id=uid, created_by=user.username)
         db.add(row)
@@ -338,8 +340,8 @@ def import_chrome_page(db: Session, user: CurrentUser, page: schemas.ChromePage)
     """共享价格与个人截图在同一事务写入，不改计划或队列。"""
     uid = user.id
     db.execute(insert(WeiboStateRevision).values(user_id=uid, revision="00000000-0000-0000-0000-000000000000")
-               .on_conflict_do_nothing(index_elements=[WeiboStateRevision.user_id]))
-    version = db.get(WeiboStateRevision, uid, with_for_update=True, populate_existing=True)
+               .on_conflict_do_nothing(index_elements=[WeiboStateRevision.team_id, WeiboStateRevision.user_id]))
+    version = get_scoped(db, WeiboStateRevision, user_id=uid, lock=True, refresh=True)
     if version.revision != page.revision:
         raise Conflict("采集期间工作台已更新，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
     goods = sorted(item.goods for item in page.items)
@@ -351,7 +353,7 @@ def import_chrome_page(db: Session, user: CurrentUser, page: schemas.ChromePage)
             raise Conflict("商品已入队、归档或不在异常分组中", code=ErrorCode.VERSION_CONFLICT)
     db.execute(insert(WeiboProduct).values([
         {"goods": key, "created_by": user.username, "updated_by": user.username} for key in goods
-    ]).on_conflict_do_nothing(index_elements=[WeiboProduct.goods]))
+    ]).on_conflict_do_nothing(index_elements=[WeiboProduct.team_id, WeiboProduct.goods]))
     shared = {row.goods: row for row in db.scalars(select(WeiboProduct).where(WeiboProduct.goods.in_(goods))
               .order_by(WeiboProduct.goods).with_for_update().execution_options(populate_existing=True))}
     personal = {row.goods: row for row in db.scalars(select(WeiboCapture).where(

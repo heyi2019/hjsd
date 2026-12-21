@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.team_scope import bind_team
+from app.workbench.weibo_publisher.scoped_store import get_scoped
 from app.core.errors import Conflict, ErrorCode, Validation
 from app.core.money import to_money
 from app.domain.weibo import (
@@ -15,7 +16,7 @@ from app.workbench.weibo_publisher import reviews, schemas, service
 
 
 def _approved(db, uid, batch):
-    revision = db.get(WeiboStateRevision, uid, with_for_update=True, populate_existing=True)
+    revision = get_scoped(db, WeiboStateRevision, user_id=uid, lock=True, refresh=True)
     if not revision or revision.revision != batch.revision:
         raise Conflict("工作台已更新，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
     refs = {item.goods: item.version for item in batch.items}
@@ -58,7 +59,7 @@ def prepare(bind, user, payload):
             selected.append({"draft": draft, "images": [images[i] for i in draft["selected"]]})
         jobs = db.scalars(select(WeiboJob).where(WeiboJob.user_id == uid)).all()
         archives = db.scalars(select(WeiboProductArchive).where(WeiboProductArchive.user_id == uid))
-        return {"revision": batch.revision, "settings": service._settings_out(db.get(WeiboSetting, uid)),
+        return {"revision": batch.revision, "settings": service._settings_out(get_scoped(db, WeiboSetting, user_id=uid)),
                 "jobs": [service._job_out(j) for j in jobs], "archives": [service._archive_out(a) for a in archives],
                 "captures": [service._capture_out(row) for row in rows], "approved": selected}
 
@@ -94,7 +95,7 @@ def append(bind, user, payload, result):
             for key, images in assets.items():
                 db.add(WeiboAsset(user_id=uid, storage_key=key, images=images,
                                   created_by=user.username, updated_by=user.username))
-            setting = db.get(WeiboSetting, uid)
+            setting = get_scoped(db, WeiboSetting, user_id=uid)
             if setting:
                 setting.next_code = result["next"]
                 setting.updated_by = user.username

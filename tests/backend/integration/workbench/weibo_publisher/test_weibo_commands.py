@@ -352,7 +352,11 @@ def test_weibo_shared_merchant_personal_queue_and_login(
         monkeypatch.setattr(schedule, "get_session_factory", lambda: factory)
         plan = {"enabled": True, "times": ["09:00"], "pages": 1, "filters": {},
                 "autoApprove": True, "pricing": {"mode": "fixed", "fixed": "18.50"}}
-        seeded_db.merge(WeiboSetting(user_id=1, collection_plan=plan))
+        setting = seeded_db.query(WeiboSetting).filter_by(user_id=1, team_id=None).one_or_none()
+        if setting is None:
+            setting = WeiboSetting(user_id=1)
+            seeded_db.add(setting)
+        setting.collection_plan = plan
         seeded_db.commit()
         for _ in range(2):
             tasks = schedule._submit(1, plan, "2026-12-20T09:00:00+08:00")

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from dataclasses import replace
 from app.shared.team_scope import bind_team
+from app.workbench.weibo_publisher.scoped_store import get_scoped
 from app.settings.auth.team_context import select_team
 from app.core.errors import AppError, Conflict, ErrorCode, NotFound
 from app.core.time import now_second
@@ -242,7 +243,7 @@ async def _execute(bind, key, cid, private):
     def stock(goods):
         with Session(bind) as db:
             bind_team(db, user.active_team_id)
-            product = db.get(WeiboProduct, goods)
+            product = get_scoped(db, WeiboProduct, goods=goods)
             return product.capture if product else None
 
     def load():

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
@@ -56,6 +56,13 @@ def create_team(
     team = Team(code=normalized_code, name=normalized_name, description=description, **(profile or {}))
     session.add(team)
     session.flush()
+    if session.connection().scalar(text("SELECT count(*) FROM teams")) == 1:
+        # 允许空库先保持无团队模式；创建首个团队时，历史数据须在种子写入前归属。
+        from scripts.maintenance.backfill_team_ownership import assign_history
+
+        with Session(bind=session.connection(), join_transaction_mode="create_savepoint") as migration:
+            with migration.begin():
+                assign_history(migration, apply=True)
     # 使用同一数据库事务的保存点，避免污染创建人的团队会话。
     with Session(bind=session.connection(), join_transaction_mode="create_savepoint", autoflush=False) as setup:
         with setup.begin():

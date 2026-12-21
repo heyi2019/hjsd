@@ -69,7 +69,7 @@ def put_state(payload: schemas.StateIn, db: DB, tasks: BackgroundTasks,
               user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.StateOut:
     saved = service.save_state(db, user, payload)
     db.commit()
-    tasks.add_task(schedule.update, user.id, payload.settings.collection_plan)
+    tasks.add_task(schedule.update, user.id, payload.settings.collection_plan, user.active_team_id)
     return saved
 
 

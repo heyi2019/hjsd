@@ -221,6 +221,8 @@ def test_bearer_permissions_refresh_after_user_role_change(
 
     admin = {"X-Dev-User": "admin"}
     auth = {"Authorization": f"Bearer {token}"}
+    # 首个工作室先承接历史数据，功能限制在独立工作室验证。
+    assert seeded_client.post("/api/teams", headers=admin, json={"name": "宜游轩"}).status_code == 201
     team = seeded_client.post("/api/teams", headers=admin, json={"name": "仅基础权限", "enabled_modules": []})
     assigned = seeded_client.patch(f"/api/users/{created['id']}", headers=admin, json={"team_ids": [team.json()["id"]]})
     assert assigned.status_code == 200, assigned.text
@@ -317,6 +319,8 @@ def test_team_modules_restrict_role_and_live_requests(client: TestClient):
     assert len(codes) == len(set(codes))
     assert set(codes) == ALL_PERMISSIONS - {"account.self", "release.read"}
     assert client.get("/api/teams/modules", headers={"X-Dev-User": "viewer"}).status_code == 403
+    # 首个工作室先承接历史数据，功能限制在独立工作室验证。
+    assert client.post("/api/teams", headers=admin, json={"name": "宜游轩"}).status_code == 201
     first = client.post("/api/teams", headers=admin, json={"name": "试用", "enabled_modules": ["customers"]}).json()
     second = client.post("/api/teams", headers=admin, json={"name": "演示"}).json()
     role = client.post("/api/roles", headers=admin, json={

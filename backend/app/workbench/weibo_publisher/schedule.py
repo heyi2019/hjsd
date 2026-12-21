@@ -16,6 +16,7 @@ from app.domain.users import User
 from app.domain.weibo import WeiboSetting
 from app.settings.auth.session import current_for_account
 from app.workbench.weibo_publisher import commands
+from app.workbench.weibo_publisher.scoped_store import get_scoped
 
 _timers = {}
 _running = set()
@@ -34,33 +35,36 @@ def next_time(plan, now):
     return min(candidates, default=None)
 
 
-def _wake(uid, plan, slot):
-    task = asyncio.create_task(_collect(uid, plan, slot))
+def _wake(uid, plan, slot, team_id):
+    task = asyncio.create_task(_collect(uid, plan, slot, team_id))
     _running.add(task)
     task.add_done_callback(_running.discard)
 
 
-async def update(uid, plan):
-    previous = _timers.pop(uid, None)
+async def update(uid, plan, team_id=None):
+    key = (team_id, uid)
+    previous = _timers.pop(key, None)
     if previous:
         previous.cancel()
     now = datetime.now(ZoneInfo("Asia/Shanghai"))
     at = next_time(plan, now)
     if at:
-        _timers[uid] = asyncio.get_running_loop().call_later((at - now).total_seconds(), _wake, uid, plan, at.isoformat())
+        _timers[key] = asyncio.get_running_loop().call_later((at - now).total_seconds(), _wake, uid, plan, at.isoformat(), team_id)
 
 
-def _submit(uid, plan, slot):
+def _submit(uid, plan, slot, team_id=None):
     tasks = BackgroundTasks()
     with get_session_factory()() as db:
-        settings = db.get(WeiboSetting, uid)
         account = db.get(User, uid)
-        if not settings or settings.collection_plan != plan or not account or not account.is_active:
+        if not account or not account.is_active:
             return None
         user = current_for_account(account, db)
-        if settings.team_id is not None:
-            select_team(db, user, str(settings.team_id))
-            user = replace(user, active_team_id=settings.team_id)
+        if team_id is not None:
+            select_team(db, user, str(team_id))
+            user = replace(user, active_team_id=team_id)
+        settings = get_scoped(db, WeiboSetting, user_id=uid)
+        if not settings or settings.collection_plan != plan:
+            return None
         if not user.has(PERM_WEIBO_USE) or account.must_change_password:
             return None
         commands.submit(db, user, "collect", {
@@ -69,27 +73,27 @@ def _submit(uid, plan, slot):
     return tasks
 
 
-async def _collect(uid, plan, slot):
+async def _collect(uid, plan, slot, team_id):
     try:
-        tasks = await asyncio.to_thread(_submit, uid, plan, slot)
+        tasks = await asyncio.to_thread(_submit, uid, plan, slot, team_id)
         if tasks:
-            await update(uid, plan)
+            await update(uid, plan, team_id)
             await tasks()
     except Exception as exc:
         _log.error("微博定时采集失败 uid=%s %s", uid, type(exc).__name__)
-        await update(uid, plan)
+        await update(uid, plan, team_id)
 
 
 def _plans():
     with get_session_factory()() as db:
-        return db.execute(select(WeiboSetting.user_id, WeiboSetting.collection_plan)
+        return db.execute(select(WeiboSetting.user_id, WeiboSetting.collection_plan, WeiboSetting.team_id)
                           .where(WeiboSetting.collection_plan.is_not(None))).all()
 
 
 async def restore():
     try:
-        for uid, plan in await asyncio.to_thread(_plans):
-            await update(uid, plan)
+        for uid, plan, team_id in await asyncio.to_thread(_plans):
+            await update(uid, plan, team_id)
     except Exception as exc:
         _log.warning("微博采集计划未恢复 %s", type(exc).__name__)
 

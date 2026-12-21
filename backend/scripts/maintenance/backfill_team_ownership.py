@@ -1,4 +1,4 @@
-"""单团队历史归属补录。仅适用已核对并备份的本地开发库，默认只预览。"""
+"""单团队历史归属补录；命令行入口仅允许已备份的本地开发库。"""
 import argparse
 from importlib import import_module
 
@@ -39,8 +39,8 @@ def assign_history(db: Session, *, apply: bool) -> tuple[int, dict[str, int]]:
     if len(teams) != 1:
         raise RuntimeError("目标团队不唯一")
     team = teams[0]
-    if (team.code, team.name, team.is_active, team.enabled_modules) != ("team_01", "宜游轩", True, None):
-        raise RuntimeError("目标团队不唯一或授权已改变")
+    if not team.is_active or team.enabled_modules is not None:
+        raise RuntimeError("唯一工作室未启用或已配置功能限制，需先人工核对历史权限")
     users = db.scalars(select(User).order_by(User.id)).all()
     if any(user.team_ids not in ([], [team.id]) or user.owner_scope == "TEAM" for user in users):
         raise RuntimeError("人员已有其他团队归属或团队数据权限，需重新确认")
@@ -59,7 +59,10 @@ def assign_history(db: Session, *, apply: bool) -> tuple[int, dict[str, int]]:
     bind_team(db, team.id, organization=True)
     for user in pending:
         update_user(db, user.id, changes={"team_ids": [team.id]}, actor="team_ownership_backfill")
-    for table, expected in counts.items():
+    # 微博已读记录以 (team_id, goods) 引用商品，须先更新商品归属。
+    ordered_tables = sorted(counts, key=lambda table: (table == "weibo_product_reads", table))
+    for table in ordered_tables:
+        expected = counts[table]
         before = _snapshot(db, table)
         result = db.execute(text(f"UPDATE {table} SET team_id=:id WHERE team_id IS NULL"), {"id": team.id})
         if result.rowcount != expected or _snapshot(db, table) != before:

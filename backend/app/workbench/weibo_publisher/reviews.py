@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from app.workbench.weibo_publisher.scoped_store import get_scoped
 
 from app.core.errors import Conflict, ErrorCode, Validation
 from app.core.security import CurrentUser
@@ -51,7 +52,7 @@ def retained(db: Session, uid: int, state: schemas.StateIn, existing: dict) -> d
 
 
 def load(db: Session, user: CurrentUser) -> dict:
-    version = db.get(WeiboStateRevision, user.id, with_for_update={"read": True})
+    version = get_scoped(db, WeiboStateRevision, user_id=user.id, lock={"read": True})
     rows = db.scalars(select(WeiboCapture.payload[KEY]).where(
         WeiboCapture.user_id == user.id, WeiboCapture.payload[KEY].is_not(None)))
     return {"revision": version.revision if version else "00000000-0000-0000-0000-000000000000",
@@ -59,7 +60,7 @@ def load(db: Session, user: CurrentUser) -> dict:
 
 
 def save(db: Session, user: CurrentUser, batch: schemas.ReviewBatch) -> dict:
-    version = db.get(WeiboStateRevision, user.id, with_for_update=True, populate_existing=True)
+    version = get_scoped(db, WeiboStateRevision, user_id=user.id, lock=True, refresh=True)
     if not version or version.revision != batch.revision:
         raise Conflict("采集数据已更新，请刷新后重新审核", code=ErrorCode.VERSION_CONFLICT)
     goods = [item.goods for item in batch.items]

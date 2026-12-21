@@ -1857,7 +1857,7 @@ def test_release_merge_increments_replay_skip_and_conflict(tmp_path):
         merge(tmp_path, {"commits": ["a" * 40]})
 
 
-def test_release_increment_inventory_verified_only_and_drift(tmp_path):
+def test_release_increment_inventory_verified_only_and_drift(tmp_path, monkeypatch):
     import hashlib
     import json
     import runpy
@@ -1892,6 +1892,32 @@ def test_release_increment_inventory_verified_only_and_drift(tmp_path):
     path.write_text(json.dumps(receipt))
     version.write_text("2.0.1")
     assert not read(tmp_path)["commits"]
+
+    # 历史版本仅允许已归档的整套文件；新增、缺失或替换资源均阻断。
+    version.write_text("1.7.8")
+    snapshot = tmp_path / ".increment-history/persist-rank-178/snapshot"
+    snapshot.mkdir(parents=True)
+    (snapshot / "index.html").write_bytes(b"rank")
+    live = tmp_path / "increments/1.7.8/frontend"
+    live.mkdir(parents=True)
+    (live / "index.html").write_bytes(b"capital")
+    asset = live / "app.js"
+    asset.write_bytes(b"bundle")
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    monkeypatch.setitem(read.__globals__, "RANK_INDEX", sha(b"rank"))
+    monkeypatch.setitem(read.__globals__, "RANK_SNAPSHOT", mod["inventory_digest"]({"index.html": sha(b"rank")}))
+    monkeypatch.setitem(read.__globals__, "CAPITAL_OVERLAY", mod["inventory_digest"]({
+        "index.html": sha(b"capital"), "app.js": sha(b"bundle"),
+    }))
+    assert read(tmp_path)["commits"][-1] == mod["CAPITAL_SOURCE"]
+    asset.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="不一致"):
+        read(tmp_path)
+    asset.unlink()
+    with pytest.raises(ValueError, match="不一致"):
+        read(tmp_path)
 
 
 def test_release_increment_cli_preflight_and_locked_inventory(monkeypatch):

@@ -4,6 +4,12 @@ import json
 import re
 from pathlib import Path
 
+# 1.7.8 两批历史静态资源已逐文件核对，详见 deploy/scripts/host/ip-tls/README.md。
+RANK_INDEX = "d82197b72b0acd958af9068bedf9db46e3d2cc548e87405f8fe0bb90e5e923b6"
+RANK_SNAPSHOT = "3c1a5a6826c880a8ec88f52782c48760686823cc8176c053cd84d8d828f8ab27"
+CAPITAL_OVERLAY = "19c69d254e3391640e90cbc66bd047ad5a1c7bf05f7b6715665ca1c24bec9a84"
+CAPITAL_SOURCE = "9b58d05a424c75e5e4da79547168bf2424519114"
+
 
 def inventory(root):
     if not (root / "VERSION").exists() and not (root / "increments").exists() and not (root / "deploy/.increment-history").exists():
@@ -29,7 +35,7 @@ def inventory(root):
     overlay = root / "increments" / version / "frontend"
     legacy = root / ".increment-history/persist-rank-178/snapshot/index.html"
     if version == "1.7.8" and legacy.exists():
-        if hashlib.sha256(legacy.read_bytes()).hexdigest() != "d82197b72b0acd958af9068bedf9db46e3d2cc548e87405f8fe0bb90e5e923b6":
+        if hashlib.sha256(legacy.read_bytes()).hexdigest() != RANK_INDEX:
             raise ValueError("首次持久化快照不匹配")
         commits.extend(["3e216b2410cd12e55263e1d4be1597eeea6b6324",
                         "d0c618cb283ac91bed25c3912bf7005ba9d62970",
@@ -47,13 +53,18 @@ def inventory(root):
         commits.extend(row["source_commits"])
     actual = {str(p.relative_to(overlay)): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in overlay.rglob("*") if p.is_file()}
-    if expected != actual or overlay.is_symlink() or any(p.is_symlink() for p in overlay.rglob("*")):
+    digest = inventory_digest(actual)
+    if overlay.is_symlink() or any(p.is_symlink() for p in overlay.rglob("*")):
+        raise ValueError("增量目录与验收记录不一致，禁止覆盖")
+    if commits and version == "1.7.8" and not records and inventory_digest(expected) == RANK_SNAPSHOT and digest == CAPITAL_OVERLAY:
+        commits.append(CAPITAL_SOURCE)
+    elif expected != actual:
         raise ValueError("增量目录与验收记录不一致，禁止覆盖")
     if not all(isinstance(c, str) and re.fullmatch("[0-9a-f]{40}", c) for c in commits):
         raise ValueError("增量来源提交格式错误")
     return {"base": version, "commits": list(dict.fromkeys(commits)),
             "receipts": [r[1:3] for r in records],
-            "overlay": hashlib.sha256(json.dumps(actual, sort_keys=True).encode()).hexdigest()}
+            "overlay": digest}
 
 
 def inventory_digest(state):

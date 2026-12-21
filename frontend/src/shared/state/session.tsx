@@ -1,4 +1,5 @@
 import { loadTeamScope, resetTeamScope, resolveTeamScope } from "../api/teamSelection";
+import { USER_ROLE_LABEL } from "../lib/labels";
 /** 权限点：以后端 `core/security.py` 的 `PERM_*` 为唯一来源。
  * 前端只用它控制按钮显隐；后端仍会二次鉴权，隐藏菜单不构成权限控制。 */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -201,8 +202,13 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "wechat.read", "wechat.manage", "wechat.followup", "wechat.export", "order.create", "order.allocation.read", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
 };
 
+function devRole(username: string) {
+  return username === "admin" ? "custom_super_admin" : username;
+}
+
 export const DEV_ROLES: { value: string; label: string }[] = [
-  { value: "admin", label: "超级管理员" },
+  { value: "admin", label: USER_ROLE_LABEL.ADMIN },
+  { value: "custom_super_admin", label: USER_ROLE_LABEL.CUSTOM_SUPER_ADMIN },
   { value: "operator", label: "业务经办人" },
   { value: "finance", label: "财务" },
   { value: "auditor", label: "业务审核人" },
@@ -263,7 +269,7 @@ export function SessionProvider({
 }) {
   // role 与 username 分开存：dev 态直接拿 dev 身份兜底（此时两者同为 dev 用户名，
   // 与 X-Dev-User 直通口径一致）；有 token 时由 /auth/me 分别回填真实角色与用户名。
-  const [role, setRole] = useState<string>(() => import.meta.env.DEV ? currentDevUser() : "");
+  const [role, setRole] = useState<string>(() => import.meta.env.DEV ? devRole(currentDevUser()) : "");
   const [roleName, setRoleName] = useState<string | null>(null);
   const [serverPermissions, setServerPermissions] = useState<string[] | null>(null);
   const [username, setUsername] = useState<string>(() => import.meta.env.DEV ? currentDevUser() : "");
@@ -308,7 +314,7 @@ export function SessionProvider({
         setSessionError(null);
         if ((token && !isDev) || current.role === "CUSTOM_SUPER_ADMIN") setRole(current.role.toLowerCase());
         setRoleName(current.role_name ?? null);
-        setServerPermissions(current.permissions ?? (isDev ? ROLE_PERMISSIONS[currentDevUser()] ?? [] : null));
+        setServerPermissions(current.permissions ?? (isDev ? ROLE_PERMISSIONS[devRole(currentDevUser())] ?? [] : null));
         setUsername(current.username);
         setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);
@@ -415,8 +421,7 @@ export function SessionProvider({
   const switchUser = useCallback((next: string) => {
     sessionGeneration.current += 1;
     persistDevUser(next);
-    // dev 直通时「当前身份」本身就是这个 dev 用户名，role 与 username 同步。
-    setRole(next);
+    setRole(devRole(next));
     setRoleName(null);
     setServerPermissions(null);
     setUsername(next);
@@ -432,7 +437,7 @@ export function SessionProvider({
     setSessionError(null);
     if (import.meta.env.DEV && account.trim().toLowerCase() === "admin" && !password) {
       persistDevUser("admin");
-      setRole("admin");
+      setRole(devRole("admin"));
       setRoleName(null);
       setServerPermissions(null);
       setUsername("admin");

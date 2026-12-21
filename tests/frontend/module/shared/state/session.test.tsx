@@ -72,6 +72,7 @@ describe("SessionProvider：角色 → 权限", () => {
   it("无服务端权限时 admin 使用默认全部权限", () => {
     const admin = renderLight(<Probe />, { user: "admin" });
     expect(client.currentUser).not.toHaveBeenCalled();
+    expect(screen.getByTestId("role")).toHaveTextContent(/^custom_super_admin$/);
     expect(JSON.parse(screen.getByTestId("perm-list").textContent!)).toEqual([...ALL_PERMISSIONS].sort());
     expect(screen.getByTestId("can-create").textContent).toBe("true");
     admin.unmount();

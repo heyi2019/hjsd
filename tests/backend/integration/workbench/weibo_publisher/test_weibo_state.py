@@ -24,12 +24,14 @@ def job(code="YYW001", goods="00123", status="ready", batch="aaaaaaaa-aaaa-aaaa-
 
 
 def test_same_account_and_goods_remain_independent_between_teams(seeded_client, seeded_db, headers):
-    from app.domain.users import Team
+    from app.domain.users import Team, User
     from app.shared.team_scope import reset_scope
 
     reset_scope(seeded_db)
     teams = [Team(code="weibo_team_a", name="铺货甲"), Team(code="weibo_team_b", name="铺货乙")]
     seeded_db.add_all(teams)
+    seeded_db.flush()
+    seeded_db.get(User, 1).team_ids = [team.id for team in teams]
     seeded_db.flush()
     scoped = [{**headers, "X-Team-Id": str(team.id)} for team in teams]
     products = "/api/workbench/weibo/products"

@@ -159,7 +159,7 @@ def test_income_sequence_upgrade_covers_archived_codes_without_decreasing(migrat
             INSERT INTO option_sets (code, label, "group", editable, options, created_by, updated_by)
             VALUES ('OPTION_ITEM_ARCHIVE', '历史字典选项', 'SYSTEM', false,
                     '[{"value":"STUDIO_INCOME_ITEM:studio_income_item_21","label":"旧科目"}]'::json, 'test', 'test')
-            ON CONFLICT (code) DO UPDATE SET options = EXCLUDED.options
+            ON CONFLICT (team_id, code) DO UPDATE SET options = EXCLUDED.options
         """))
         connection.execute(text("UPDATE alembic_version SET version_num = '0011'"))
     result = _alembic(env, "upgrade", "head")
@@ -400,7 +400,7 @@ def test_adds_idempotency_storage_to_existing_database_without_reseeding(migrati
         assert result.returncode == 0, result.stdout + result.stderr
 
     keys = inspect(engine).get_unique_constraints("idempotency_records")
-    assert any(key["column_names"] == ["user_id", "scope", "key"] for key in keys)
+    assert any(key["column_names"] == ["team_id", "user_id", "scope", "key"] for key in keys)
     with engine.connect() as connection:
         description = connection.scalar(text("SELECT description FROM order_type_defs WHERE code = 'HS'"))
         assert description == "现有自定义说明"
@@ -472,6 +472,72 @@ def test_0020_refuses_ambiguous_legacy_team_assignment(migration_db):
         with pytest.raises(RuntimeError, match="不唯一"):
             assign(connection)
         assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL")) == before
+
+
+def test_0020_bridge_preserves_legacy_weibo_and_is_repeatable(migration_db):
+    from scripts.maintenance.bridge_team_weibo_0020 import apply_bridge
+
+    engine, _target, _env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE weibo_product_reads, weibo_products"))
+        connection.execute(text("CREATE TABLE weibo_products (goods varchar(18) PRIMARY KEY, team_id integer REFERENCES teams(id), cost numeric(18,2))"))
+        connection.execute(text("CREATE TABLE weibo_product_reads (goods varchar(18) REFERENCES weibo_products(goods), user_id integer REFERENCES users(id), team_id integer REFERENCES teams(id), alert_id varchar(36), PRIMARY KEY(goods, user_id))"))
+        team_id = connection.scalar(text("INSERT INTO teams (code, name, is_active) VALUES ('bridge_only', '唯一团队', true) RETURNING id"))
+        connection.execute(text("INSERT INTO users (id, username, display_name, password_hash, role, owner_scope, pool_ids, team_ids, is_active, must_change_password) VALUES (9001, 'bridge_user', '演练', 'dummy', 'ADMIN', 'ALL', '[]', '[]', true, false)"))
+        connection.execute(text("INSERT INTO weibo_products (goods, cost) VALUES ('00123', 123.45)"))
+        connection.execute(text("INSERT INTO weibo_product_reads (goods, user_id, alert_id) VALUES ('00123', 9001, 'alert')"))
+        apply_bridge(connection)
+        apply_bridge(connection)
+        row = connection.execute(text("SELECT p.goods, p.cost, r.user_id, r.alert_id FROM weibo_products p JOIN weibo_product_reads r ON r.product_id = p.row_id")).one()
+        assert (row.goods, str(row.cost), row.user_id, row.alert_id) == ('00123', '123.45', 9001, 'alert')
+        assert connection.scalar(text("SELECT team_id FROM weibo_product_reads WHERE goods = '00123'")) == team_id
+        assert connection.scalar(text("SELECT team_ids FROM users WHERE id = 9001")) == [team_id]
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0020"
+
+
+def test_0020_bridge_conflict_rolls_back(migration_db):
+    from scripts.maintenance.bridge_team_weibo_0020 import apply_bridge
+
+    engine, _target, _env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO teams (code, name, is_active) VALUES ('bridge_a', '甲', true), ('bridge_b', '乙', true)"))
+        before = connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL"))
+    with pytest.raises(RuntimeError, match="不唯一"):
+        with engine.begin() as connection:
+            apply_bridge(connection)
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL")) == before
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0020"
+
+
+def test_0020_bridge_orphan_read_rolls_back_schema_changes(migration_db):
+    from scripts.maintenance.bridge_team_weibo_0020 import apply_bridge
+
+    engine, _target, _env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE weibo_product_reads, weibo_products"))
+        connection.execute(text("CREATE TABLE weibo_products (goods varchar(18) PRIMARY KEY, team_id integer REFERENCES teams(id))"))
+        connection.execute(text("CREATE TABLE weibo_product_reads (goods varchar(18), user_id integer, team_id integer REFERENCES teams(id), PRIMARY KEY(goods, user_id))"))
+        connection.execute(text("INSERT INTO weibo_product_reads (goods, user_id) VALUES ('orphan', 1)"))
+    with pytest.raises(RuntimeError, match="缺少同工作室商品"):
+        with engine.begin() as connection:
+            apply_bridge(connection)
+    assert "row_id" not in _column_names(engine, "weibo_products")
+    assert "product_id" not in _column_names(engine, "weibo_product_reads")
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT goods FROM weibo_product_reads")) == "orphan"
+
+
+def test_0020_bridge_cli_rejects_nonlocal_target(tmp_path):
+    backup = tmp_path / "backup.dump"
+    backup.write_bytes(b"PGDMP")
+    result = subprocess.run(
+        [sys.executable, "-m", "scripts.maintenance.bridge_team_weibo_0020", "--apply", "--backup", str(backup), "--backup-restored-confirmed"],
+        cwd=BACKEND_DIR, env={**os.environ, "ERP_0020_BRIDGE_URL": "postgresql://user@remote.example/heijin_erp_dev"},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "只允许本机" in result.stderr
 
 
 def test_upgrade_0019_shares_products_and_preserves_per_user_reads(migration_0001_db):

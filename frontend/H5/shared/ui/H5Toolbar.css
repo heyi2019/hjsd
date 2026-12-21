@@ -266,7 +266,12 @@
 }
 .h5-toolbar-searches {
   grid-template-columns: minmax(0, 1fr) auto auto;
-  & > .ant-space-item:first-child:has(> .ui-search-field) { grid-column: 1 / -1; }
+  & > .ant-space-item:first-child:has(> .ui-search-field) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: inherit;
+  }
   & > .ant-space-item:has(> .ui-search-submit) { grid-column: 2 / -1; }
 }
 .h5-toolbar-filters {

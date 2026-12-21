@@ -226,8 +226,22 @@ print(json.dumps({'status':'error' if deployed and os.environ['FAIL_HEALTH']=='1
                 entry.size = len(body)
                 data.addfile(entry, io.BytesIO(body))
         hashes = [hashlib.sha256(p.read_bytes()).hexdigest() for p in (images, source)]
+        reader = stage / "inventory.py"
+        shutil.copy2(path.parent / "release/increment_inventory.py", reader)
+        helpers = module.runpy.run_path(str(reader))
+        increments = helpers["inventory"](root)
         args = (stage, "1.0.1", "c" * 40, "1.0.0", backend_id, frontend_id,
-                *hashes, module.schema_digest_bytes(b"CREATE TABLE t (id int);\n"), "d" * 64, "0005")
+                *hashes, module.schema_digest_bytes(b"CREATE TABLE t (id int);\n"), "d" * 64, "0005",
+                helpers["inventory_digest"](increments), module.sha256(reader))
+        change = deploy / ".increment-history/increment-new"
+        change.mkdir(parents=True)
+        new_receipt = change / "receipt.json"
+        new_receipt.write_text(json.dumps({"status": "verified", "order_ns": 1, "release_base": "1.0.0",
+                                           "source_commits": ["f" * 40], "mount": "/app"}))
+        with pytest.raises(ValueError, match="线上增量已变化"):
+            module.apply(*args)
+        assert not (tmp_path / "backed-up").exists()
+        new_receipt.write_text(json.dumps({"status": "rolled_back"}))
         monkeypatch.setenv("FORM_EXPECTED", "d" * 64)
         if backup_fails:
             with pytest.raises(subprocess.CalledProcessError):
@@ -249,6 +263,7 @@ print(json.dumps({'status':'error' if deployed and os.environ['FAIL_HEALTH']=='1
             record = json.loads((root / ("releases/local-1.0.1-" + "c" * 12) / "release.json").read_text())
             assert record["version"] == "1.0.1" and record["previous_version"] == "1.0.0"
             assert record["commit"] == "c" * 40
+            assert record["increments"] == increments
             assert record["backend_image"] == backend_id and record["frontend_image"] == frontend_id
             receipt = json.loads((root / "release-info" / "1.0.1.json").read_text())
             assert receipt == {"version": "1.0.1", "published_at": record["published_at"]}

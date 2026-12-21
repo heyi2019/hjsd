@@ -107,6 +107,9 @@ def apply(plan, root, cid, history, inspect_only):
                 raise ValueError("备份期间目标已变化")
     receipt = {**plan, "files": {k: v["sha256"] for k, v in plan["files"].items()},
                "root": str(root), "time": int(time.time()), "status": "prepared"}
+    if history.parent == Path("/opt/heijin/deploy"):
+        receipt["release_base"] = (history.parent.parent / "VERSION").read_text().strip()
+        receipt["order_ns"] = time.time_ns()
     def record(status):
         receipt["status"] = status
         write_file(backup / "receipt.json", json.dumps(receipt, indent=2).encode())

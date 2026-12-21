@@ -39,7 +39,7 @@ def package(args):
         if not refs or not set(refs) <= config["files"].keys():
             raise ValueError("首页缺少构建资源或引用不完整")
     required = {"project", "service", "mount", "image", "probe", "files"}
-    if set(config) - {"previous"} != required or not isinstance(config["files"], dict) or not config["files"]:
+    if set(config) - {"previous", "source_commits"} != required or not isinstance(config["files"], dict) or not config["files"]:
         raise ValueError("清单须填写 project、service、mount、image、probe 和非空 files")
     if not re.fullmatch(r"/opt/[\w.-]+(?:/[\w.-]+)*", config["project"]) or ".." in Path(config["project"]).parts:
         raise ValueError("项目目录无效")
@@ -61,6 +61,15 @@ def package(args):
         files[destination] = {"sha256": digest(data), "content": base64.b64encode(data).decode()}
     config["files"] = files
     config["commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    if config["project"] == "/opt/heijin/deploy" and "source_commits" not in config:
+        raise ValueError("ERP 增量须明确填写本次变更的 source_commits，禁止按当前分支猜测来源")
+    sources = config.setdefault("source_commits", [config["commit"]])
+    if not isinstance(sources, list) or not sources:
+        raise ValueError("须按应用顺序列出增量源码提交")
+    for source in sources:
+        if (not isinstance(source, str) or not re.fullmatch("[a-f0-9]{40}", source)
+                or subprocess.run(["git", "merge-base", "--is-ancestor", source, "HEAD"], cwd=ROOT).returncode):
+            raise ValueError("增量来源必须是当前源码包含的完整提交")
     config["runner"] = digest(APPLIER.read_bytes())
     return json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
 

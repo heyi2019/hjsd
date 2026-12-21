@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -111,7 +112,7 @@ def update_env_version(version: str) -> None:
 
 def apply(stage: Path, version: str, commit: str, previous: str,
           backend_id: str, frontend_id: str, images_hash: str, source_hash: str, schema_hash: str,
-          form_config_hash: str, expected_revision: str) -> None:
+          form_config_hash: str, expected_revision: str, increment_hash: str, reader_hash: str) -> None:
     if (not re.fullmatch(r"/tmp/heijin-local-cd\.[A-Za-z0-9]{10}", str(stage))
             or stage.is_symlink() or stage.resolve().parent != Path("/tmp").resolve()):
         raise ValueError("临时目录不安全")
@@ -134,6 +135,13 @@ def apply(stage: Path, version: str, commit: str, previous: str,
     verify_source_archive(source, version, require_receipt=True)
     with (DEPLOY / ".local-cd.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        reader = stage / "inventory.py"
+        if reader.is_symlink() or sha256(reader) != reader_hash:
+            raise ValueError("增量核验脚本校验失败")
+        helpers = runpy.run_path(str(reader))
+        increments = helpers["inventory"](ROOT)
+        if helpers["inventory_digest"](increments) != increment_hash:
+            raise ValueError("准备后线上增量已变化，请重新准备")
         if (ROOT / "VERSION").read_text().strip() != previous:
             raise ValueError("线上版本已变化")
         for service, image_id in (("backend", backend_id), ("frontend", frontend_id)):
@@ -214,7 +222,7 @@ def apply(stage: Path, version: str, commit: str, previous: str,
         except Exception:
             print("服务已更新，但版本配置写入失败；请勿重启，先检查生产配置。", file=sys.stderr)
             raise
-        record = {"version": version, "commit": commit, "previous_version": previous,
+        record = {"increments": increments, "version": version, "commit": commit, "previous_version": previous,
                   "previous_backend_image": backend_id, "previous_frontend_image": frontend_id,
                   "backend_image": output(["docker", "image", "inspect", "--format", "{{.Id}}", f"heijin-backend:{version}"]),
                   "frontend_image": output(["docker", "image", "inspect", "--format", "{{.Id}}", f"heijin-frontend:{version}"]),
@@ -229,13 +237,13 @@ def apply(stage: Path, version: str, commit: str, previous: str,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("stage", "version", "commit", "previous", "backend_id", "frontend_id", "images_hash", "source_hash", "schema_hash", "form_config_hash", "expected_revision"):
+    for name in ("stage", "version", "commit", "previous", "backend_id", "frontend_id", "images_hash", "source_hash", "schema_hash", "form_config_hash", "expected_revision", "increment_hash", "reader_hash"):
         parser.add_argument(name)
     args = parser.parse_args()
     try:
         apply(Path(args.stage), args.version, args.commit, args.previous, args.backend_id,
               args.frontend_id, args.images_hash, args.source_hash, args.schema_hash, args.form_config_hash,
-              args.expected_revision)
+              args.expected_revision, args.increment_hash, args.reader_hash)
     except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError, tarfile.TarError) as exc:
         print(f"本地部署失败：{exc}", file=sys.stderr)
         raise SystemExit(1)

@@ -272,9 +272,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          reader=scripts/ops/release/increment_inventory.py
+          remote="${ECS_USER}@${ECS_HOST}"
+          ssh -p "$ECS_PORT" "$remote" 'python3 -' < "$reader" > "$RUNNER_TEMP/increments.json"
+          python3 scripts/ops/release/merge_increments.py < "$RUNNER_TEMP/increments.json"
+          receipt_hash=$(sha256sum "$RUNNER_TEMP/increments.json" | cut -d' ' -f1)
+          reader_b64=$(base64 < "$reader" | tr -d '\n')
+          candidate=$(git rev-parse HEAD)
           ssh -p "$ECS_PORT" "${ECS_USER}@${ECS_HOST}" \
-            "APP_VERSION='${APP_VERSION}' DEPLOY_PACKAGE_SHA256='${DEPLOY_PACKAGE_SHA256}' RESET_DATABASE='${RESET_DATABASE}' bash -s" <<'REMOTE'
+            "APP_VERSION='${APP_VERSION}' DEPLOY_PACKAGE_SHA256='${DEPLOY_PACKAGE_SHA256}' RESET_DATABASE='${RESET_DATABASE}' READER_B64='$reader_b64' INCREMENT_HASH='$receipt_hash' CANDIDATE='$candidate' bash -s" <<'REMOTE'
           set -euo pipefail
+          mkdir -p /opt/heijin/deploy
+          exec 9>>/opt/heijin/deploy/.local-cd.lock
+          flock -n 9
+          receipt=$(mktemp)
+          trap 'rm -f "$receipt"' EXIT
+          printf '%s' "$READER_B64" | base64 -d | python3 - > "$receipt"
+          echo "$INCREMENT_HASH  $receipt" | sha256sum -c -
           rm -rf /tmp/heijin-gh-cd
           mkdir -p /tmp/heijin-gh-cd
 
@@ -308,6 +322,8 @@ jobs:
           ERP_SKIP_BUILD=1 APP_VERSION="$APP_VERSION" bash scripts/deploy.sh </dev/null
           curl -fsS http://127.0.0.1/api/health | python3 -c \
             'import json, os, sys; health = json.load(sys.stdin); print(json.dumps(health)); sys.exit(0 if health.get("status") == "ok" and health.get("database_status") == "ok" and health.get("app_version") == os.environ["APP_VERSION"] else 1)'
+          install -d -m 700 /opt/heijin/releases/increments
+          install -m 600 "$receipt" "/opt/heijin/releases/increments/$APP_VERSION-$CANDIDATE.json"
           REMOTE
 
       - name: Capture verified release time

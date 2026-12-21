@@ -1810,3 +1810,113 @@ def test_incremental_files_reject_drift_and_restore_on_failure(tmp_path, monkeyp
     plan["files"] = {"alias/bad.js": files["assets/new.js"]}
     with pytest.raises(ValueError, match="越界"):
         run()
+
+
+def test_release_merge_increments_replay_skip_and_conflict(tmp_path):
+    import runpy
+    import subprocess
+
+    merge = runpy.run_path(str(PROJECT_ROOT / "scripts/ops/release/merge_increments.py"))["reconcile"]
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-b", "dev")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    def commit(name, value):
+        (tmp_path / name).write_text(value + "\n")
+        git("add", name)
+        git("commit", "-m", value)
+        return git("rev-parse", "HEAD")
+
+    base = commit("page", "old")
+    git("switch", "-c", "fix")
+    one = commit("style", "blue")
+    two = commit("page", "new")
+    state = {"commits": [one, two]}
+    assert merge(tmp_path, state)["included"] == state["commits"]
+    git("revert", "--no-edit", two)
+    with pytest.raises(ValueError, match="撤销"):
+        merge(tmp_path, state)
+    git("switch", "dev")
+    commit("unrelated", "keep")
+    assert merge(tmp_path, state)["missing"] == [one, two]
+    assert not git("status", "--porcelain")
+    with pytest.raises(ValueError, match="已合并"):
+        merge(tmp_path, state, stage=True)
+    assert (tmp_path / "page").read_text() == "new\n"
+    assert git("diff", "--cached", "--name-only") == "page\nstyle"
+    git("commit", "-m", "combined")
+    assert not merge(tmp_path, state)["missing"]
+    git("switch", "-C", "dev", base)
+    commit("page", "other")
+    with pytest.raises(ValueError, match="冲突"):
+        merge(tmp_path, state, stage=True)
+    assert not git("status", "--porcelain") and not (tmp_path / "style").exists()
+    with pytest.raises(ValueError, match="无法定位"):
+        merge(tmp_path, {"commits": ["a" * 40]})
+
+
+def test_release_increment_inventory_verified_only_and_drift(tmp_path):
+    import hashlib
+    import json
+    import runpy
+
+    mod = runpy.run_path(str(PROJECT_ROOT / "scripts/ops/release/increment_inventory.py"))
+    read = mod["inventory"]
+    version = tmp_path / "VERSION"
+    version.write_text("2.0.0")
+    folder = tmp_path / "deploy/.increment-history/increment-1"
+    folder.mkdir(parents=True)
+    path = folder / "receipt.json"
+    overlay = tmp_path / "increments/2.0.0/frontend"
+    overlay.mkdir(parents=True)
+    receipt = {"status": "verified", "release_base": "2.0.0", "source_commits": ["a" * 40],
+               "mount": "/usr/share/nginx/html/__increment", "root": str(overlay), "order_ns": 1,
+               "files": {"index.html": hashlib.sha256(b"live").hexdigest()}}
+    path.write_text(json.dumps(receipt))
+    page = overlay / "index.html"
+    page.write_bytes(b"live")
+    state = read(tmp_path)
+    assert state["commits"] == receipt["source_commits"]
+    assert mod["inventory_digest"](state) == mod["inventory_digest"](json.loads(json.dumps(state)))
+    page.write_bytes(b"drift")
+    with pytest.raises(ValueError, match="不一致"):
+        read(tmp_path)
+    page.unlink()
+    path.write_text(json.dumps(dict(receipt, status="prepared")))
+    with pytest.raises(ValueError, match="未完成"):
+        read(tmp_path)
+    path.write_text(json.dumps(dict(receipt, status="rolled_back")))
+    assert not read(tmp_path)["commits"]
+    path.write_text(json.dumps(receipt))
+    version.write_text("2.0.1")
+    assert not read(tmp_path)["commits"]
+
+
+def test_release_increment_cli_preflight_and_locked_inventory(monkeypatch):
+    import json
+    import runpy
+
+    cli = runpy.run_path(str(PROJECT_ROOT / "scripts/ops/local_release.py"))
+    mod = cli["main"].__globals__
+    state = {"commits": ["1" * 40], "base": "1.7.8"}
+    def fake_call(args, **kwargs):
+        assert "inventory(Path(" in kwargs["input_text"]
+        return "\n".join(["1.7.8", "sha256:" + "a"*64, "sha256:" + "b"*64,
+                           "0018", "-", json.dumps(state)])
+    monkeypatch.setitem(mod, "call", fake_call)
+    monkeypatch.setitem(mod, "ssh_command", lambda: ["ssh"])
+    assert mod["remote_state"]()["increments"] == state
+    monkeypatch.setitem(mod, "select_production_route", lambda *_: {"increments": state})
+    def require_review(root, inventory, *, stage):
+        assert stage and inventory == state
+        raise ValueError("需要审查")
+    monkeypatch.setitem(mod, "RECONCILE", require_review)
+    monkeypatch.setattr(sys, "argv", ["local_release.py", "prepare"])
+    with pytest.raises(ValueError, match="需要审查"):
+        mod["main"]()
+    server = runpy.run_path(str(PROJECT_ROOT / "scripts/ops/local_release_apply.py"))
+    import inspect
+    source = inspect.getsource(server["apply"])
+    assert source.index("fcntl.flock") < source.index('helpers["inventory_digest"]') < source.index("线上版本已变化")

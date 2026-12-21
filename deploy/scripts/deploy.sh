@@ -322,6 +322,14 @@ if ! docker compose up -d; then
   docker compose up -d
 fi
 
+# 保留已有游客服务的隔离网络，未部署游客站的环境无需创建网络。
+if docker network inspect yyx-guest-isolated >/dev/null 2>&1; then
+  gateway="$(docker compose ps -q frontend)"
+  if ! docker network inspect yyx-guest-isolated --format '{{json .Containers}}' | grep -Fq "$gateway"; then
+    docker network connect yyx-guest-isolated "$gateway"
+  fi
+fi
+
 if [ "$pre_users" = "0" ]; then
   if [ -n "${ADMIN_PASSWORD:-}" ]; then
     echo "==> 初始化管理员账号"

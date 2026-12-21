@@ -32,6 +32,10 @@ SSH_TARGET = "heijin-prod"
 IMAGE_LAYERS = runpy.run_path(str(ROOT / "scripts/ops/release/image_layers.py"))
 
 
+INVENTORY = ROOT / "scripts/ops/release/increment_inventory.py"
+RECONCILE = runpy.run_path(str(ROOT / "scripts/ops/release/merge_increments.py"))["reconcile"]
+
+
 def failure_detail(exc: BaseException) -> str:
     """只保留可安全公开的失败类型和退出码，不记录命令或输出。"""
     if isinstance(exc, subprocess.CalledProcessError):
@@ -230,16 +234,20 @@ for path in glob.glob('/opt/heijin/releases/local-*/release.json'):
 print(next(iter(commits)) if len(commits) == 1 else '-')
 PY
 '''
+    script += "python3 - <<'INVENTORY'\n" + INVENTORY.read_text() + "\nINVENTORY\n"
     try:
         lines = call([*ssh_command(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SSH_TARGET, "bash", "-s"],
                      input_text=script, capture=True).splitlines()
     except subprocess.CalledProcessError as exc:
         hint = diagnose_ssh_route()
         raise RuntimeError("生产 SSH 或远端预检失败。" + hint) from exc
-    if (len(lines) != 5 or not all(re.fullmatch(r"sha256:[0-9a-f]{64}", x) for x in lines[1:3])
+    if (len(lines) != 6 or not all(re.fullmatch(r"sha256:[0-9a-f]{64}", x) for x in lines[1:3])
             or not re.fullmatch(r"[A-Za-z0-9_]+", lines[3]) or not re.fullmatch(r"(?:[0-9a-f]{40}|-)", lines[4])):
         raise ValueError("无法确认线上版本和可回滚镜像")
-    return {"version": lines[0], "backend_image": lines[1], "frontend_image": lines[2], "revision": lines[3], "commit": lines[4] if lines[4] != '-' else ''}
+    increments = json.loads(lines[5])
+    if increments["base"] != lines[0]:
+        raise ValueError("预检期间生产版本已变化")
+    return {"increments": increments, "version": lines[0], "backend_image": lines[1], "frontend_image": lines[2], "revision": lines[3], "commit": lines[4] if lines[4] != '-' else ''}
 
 
 def crosses_form_cleanup(revision: str) -> bool:
@@ -1434,7 +1442,10 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
     args = [stage, version, commit, production["version"], production["backend_image"],
             production["frontend_image"], manifest["sha256"]["images.tar.gz"],
             manifest["sha256"]["deployment.tar.gz"], schema_digest, manifest["form_config_sha256"] or "-",
-            production["revision"]]
+            production["revision"], hashlib.sha256(json.dumps(production["increments"], sort_keys=True).encode()).hexdigest(),
+            sha256(INVENTORY)]
+    with INVENTORY.open("rb") as stream:
+        subprocess.run([*ssh, f"umask 077; cat > {stage}/inventory.py"], stdin=stream, check=True)
     command = "python3 - " + " ".join(shlex.quote(value) for value in args)
     script = subprocess.check_output(["git", "show", f"{commit}:scripts/ops/local_release_apply.py"], cwd=ROOT)
     print("==> 执行部署并核对健康状态", flush=True)
@@ -1540,10 +1551,17 @@ def main() -> int:
     if args.action == "plan":
         remote = call(["git", "ls-remote", "--exit-code", "origin", "refs/heads/dev"], capture=True).split()[0]
         plan = candidate_preflight_module().inspect_candidate(ROOT, args.source_commit or "HEAD", remote, production)
+        if "increments" in production:
+            plan["increments"] = RECONCILE(ROOT, production["increments"], args.source_commit or "HEAD")
         plan["preflight_seconds"] = round(time.perf_counter() - preflight_started, 3)
         print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
         print("仅完成只读基准核对；未创建隔离目录、测试、构建、推送或部署。", flush=True)
         return 0
+    if "increments" in production:
+        result = RECONCILE(ROOT, production["increments"], stage=args.action == "prepare")
+        if result["missing"]:
+            raise ValueError("候选缺少增量，请先执行 prepare：" + str(result["missing"]))
+        print("增量源码核对通过", result["included"], flush=True)
     if args.action == "deploy":
         if args.no_resume or args.resume_report or args.resume_log or args.browser_resume_report or args.browser_resume_log or args.browser_resume_json:
             raise ValueError("部署时不能替换复用证据")

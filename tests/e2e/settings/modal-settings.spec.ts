@@ -407,6 +407,9 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   expect(await denied.json()).toMatchObject({ message: "无权新增团队" });
   const team = await call("/teams", { name: teamName });
   expect(team.name).toBe(teamName);
+  // 还原本用例创建前的可选工作室集合，避免干扰同一分片后续的登录流程。
+  const retired = await call("/teams/" + team.id, { is_active: false }, "PATCH");
+  expect(retired.is_active).toBe(false);
   await expect(page.getByRole("button", { name: /停\s*用/ })).toHaveCount(0);
 }
 

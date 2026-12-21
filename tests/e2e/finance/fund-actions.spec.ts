@@ -438,6 +438,8 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
     const dialog = worker.getByRole("dialog");
     await choose(dialog, "资金账户", pool.name);
     await dialog.getByLabel("账面余额").fill("99");
+    await dialog.getByLabel("账面余额").blur();
+    await expect(dialog.getByRole("checkbox", { name: "以此余额校准" })).toBeVisible();
     await checkModalSelects(dialog, 2, "inspect");
     await dialog.getByLabel("差异原因").fill("仅授权直接校准");
     await expect(button(dialog, "确认校准余额")).toBeDisabled();

@@ -4088,7 +4088,10 @@ test.describe("UI visual baseline", () => {
   test("电脑端审计按配置中心筛选客户建档", async ({ page }) => {
     await page.goto("/#/settings");
     await expect(page.getByRole("heading", { name: "业务分类口径" })).toBeVisible();
-    await page.getByRole("tab", { name: "审计记录", exact: true }).click();
+    const audit = page.getByRole("tab", { name: "审计记录", exact: true });
+    await audit.scrollIntoViewIfNeeded();
+    await audit.click();
+    await expect(audit).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel", { name: "审计记录", exact: true })).toBeVisible();
     await page.locator(".audit-config-item-select .ant-select-selector").click();
     await expect(page.getByText("业务分类", { exact: true })).toBeVisible();

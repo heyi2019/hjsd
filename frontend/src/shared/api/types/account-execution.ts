@@ -97,7 +97,8 @@ export interface AccountExecutionOrder {
 export interface OrderDetailExecutionRow {
   key: string;
   order_id: number;
-  category: "INBOUND" | "OPERATING" | "OUTBOUND";
+  category: "INBOUND" | "OPERATING" | "OUTBOUND" | "DELIVERY" | "CHANGE"
+    | "FINANCE" | "REBATE" | "DEPOSIT" | "INSTALLMENT" | "PROFILE" | "ALLOCATION";
   action: string;
   occurred_at?: string | null;
   amount?: string | null;

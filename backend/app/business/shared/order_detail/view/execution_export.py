@@ -62,7 +62,9 @@ def load_order_execution_details_for_export(
                     seen_order_ids.add(order_id)
             ids = [order.id for order in visible]
             relations = load_relations(db, visible)
-            context = load_event_context(db, ids)
+            context = load_event_context(
+                db, ids, include_contracts=user.has(PERM_AUDIT_READ) and user.has("installment.read"),
+            )
             responsible_ids = {
                 uid for values in relations.order_extra_values.values()
                 for uid in (values.get("business_responsible_ids") or [])
@@ -96,6 +98,9 @@ def load_order_execution_details_for_export(
                         (event.id for event in context.events_by_order.get(order.id, [])),
                         (flow.flow_no for flow in context.order_cashflows.get(order.id, [])),
                     )
+                    refs.update(("installment", number) for number in context.contracts.get(order.id, ()))
+                    refs.update(("cashflow", flow.flow_no) for flow in context.order_cashflows.get(order.id, ()))
+                    refs.update(("cashflow", flow.flow_no) for event in context.events_by_order.get(order.id, ()) for flow in event.cashflows)
                     refs_by_order[order.id] = refs
                 refs = list(set().union(*refs_by_order.values())) if refs_by_order else []
                 audit_by_ref = {}

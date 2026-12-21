@@ -87,6 +87,7 @@ def update_account_profile(
         if form_extra is not _UNSET else None
     )
     before = _profile_audit_snapshot(account)
+    password_changed = game_password is not _UNSET and game_password != account.game_password
     next_game_account = account.game_account
     if game_account is not _UNSET:
         identifier = game_account.strip() if isinstance(game_account, str) else ""
@@ -157,7 +158,7 @@ def update_account_profile(
         entity_id=account.stock_no,
         actor=actor,
         before=before,
-        after=_profile_audit_snapshot(account),
+        after={**_profile_audit_snapshot(account), **({"password_changed": True} if password_changed else {})},
     )
     return account
 

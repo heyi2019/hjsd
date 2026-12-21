@@ -841,7 +841,9 @@ describe("OrderDetail", () => {
       orders: [{ active_consignments: [], order_id: 34, order_no: "DG0034", order_type: "DG", created_at: "2026-10-15T10:19:00", operator: "admin", events: [] }],
       detail_view: {
         operation_rows: [],
-        execution_rows: [{ key: "34-inventory-entry", order_id: 34, category: "INBOUND", action: "代挂入库", occurred_at: "2026-10-15T10:19:00", amount: "-", operator: "admin", note: "-", platform: "-" }],
+        execution_rows: [
+          { key: "audit-1", order_id: 34, category: "PROFILE", action: "修改备注", occurred_at: "2026-10-16T10:19:00", operator: "admin", note: "备注：甲 → 乙", platform: "-" },
+          { key: "34-inventory-entry", order_id: 34, category: "INBOUND", action: "代挂入库", occurred_at: "2026-10-15T10:19:00", amount: "-", operator: "admin", note: "-", platform: "-" }],
         finance_rows: [],
         lifecycle: {},
         order_notes: "-",
@@ -855,6 +857,9 @@ describe("OrderDetail", () => {
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={34} loading={false} editing={account} onOrderEdit={onOrderEdit} employees={[]} />);
     await settleFieldConfig();
 
+    expect(screen.getByText("备注：甲 → 乙")).toBeInTheDocument();
+    expect(screen.queryByLabelText("编辑执行时间 修改备注")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("编辑执行备注 修改备注")).not.toBeInTheDocument();
     const note = screen.getByLabelText("编辑执行备注 代挂入库");
     fireEvent.change(note, { target: { value: "补充入库说明" } });
     expect(onOrderEdit).toHaveBeenCalledWith(34, { note: "补充入库说明" });

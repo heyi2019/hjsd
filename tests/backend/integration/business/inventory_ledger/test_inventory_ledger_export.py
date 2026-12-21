@@ -586,7 +586,7 @@ def test_inventory_batch_loader_splits_501_orders_without_changing_order(seeded_
         item: (SimpleNamespace(id=item, account_id=item), SimpleNamespace(id=item)) for item in ids
     })
     monkeypatch.setattr(execution_export, "load_relations", lambda db, orders: SimpleNamespace(order_extra_values={}))
-    def load_context(db, ids):
+    def load_context(db, ids, *, include_contracts=False):
         calls.append(len(ids))
         return SimpleNamespace(events_by_order={})
     monkeypatch.setattr(execution_export, "load_event_context", load_context)
@@ -608,12 +608,12 @@ def test_inventory_export_falls_back_per_row_when_batch_prefetch_fails(seeded_cl
     original = execution.load_event_context
     calls = 0
 
-    def fail_once(db, order_ids):
+    def fail_once(db, order_ids, *, include_contracts=False):
         nonlocal calls
         calls += 1
         if calls == 1:
             db.execute(text("SELECT 1/0"))
-        return original(db, order_ids)
+        return original(db, order_ids, include_contracts=include_contracts)
 
     monkeypatch.setattr(execution_export, "load_event_context", fail_once)
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})

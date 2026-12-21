@@ -163,7 +163,9 @@ class TestInstallmentsApi:
     def test_settle_early_and_default_endpoints(
         self, seeded_client, seeded_db, headers
     ):
-        order = _order(seeded_db)
+        from integration.shared.installment_service_data import _account
+        account = _account(seeded_db, "early-history", business_mode="DISTRIBUTION", inventory_type="PICKUP")
+        order = _order(seeded_db, account_id=account.id)
         contract = _contract(
             seeded_db,
             order.id,
@@ -189,6 +191,11 @@ class TestInstallmentsApi:
         )
         assert early.status_code == 200, early.text
         assert early.json()["status"] == InstallmentStatus.SETTLED.value
+
+        detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+        assert detail.status_code == 200, detail.text
+        rows = [row for row in detail.json()["detail_view"]["execution_rows"] if row["category"] == "INSTALLMENT"]
+        assert sorted((row["action"], row["amount"]) for row in rows) == sorted([("分期首付", "100.00"), ("提前结清", "300.00")])
 
         overdue_order = _order(seeded_db)
         overdue_contract = _contract(

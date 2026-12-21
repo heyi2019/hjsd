@@ -31,18 +31,24 @@ ENTRY_ACTION = {
     OrderType.TH.value: "提号入库",
     OrderType.DG.value: "代挂入库",
 }
-EVENT_ACTION = {
-    "DELIVER": "买号交付",
-    "SELL": "账号售出",
-    "CANCEL": "取消",
-    "OPERATE": "运营",
+OPERATION_ACTION = {
+    "IMAGE": "作图",
+    "DESCRIPTION": "描述",
+    "CONSIGNMENT": "上架",
+    "UNLIST": "下架",
 }
+
+
 def _event_action(event: Any, order_type: str) -> str:
+    if event.event_type == "OPERATE":
+        return OPERATION_ACTION.get(event.operation_type, "运营")
+    if event.event_type == "SELL":
+        return "分期售出" if event.form_extra.get("sale_mode") == "INSTALLMENT" else "全款售出"
     if event.event_type == "BUY":
         return ENTRY_ACTION.get(order_type, "账号入库")
     if event.event_type == "DELIVER":
         return "买号交付" if event.delivery_direction == "BUY" else "卖号交付"
-    return EVENT_ACTION.get(event.event_type, "运营")
+    return "取消" if event.event_type == "CANCEL" else "运营"
 
 
 def _consignment_platform(order: AccountExecutionOrderOut) -> str:
@@ -92,7 +98,8 @@ def _execution_rows(orders: list[AccountExecutionOrderOut]) -> list[DetailExecut
             DetailExecutionRowOut(
                 key=f"{order.order_id}-{event.id}",
                 order_id=order.order_id,
-                category="INBOUND" if event.event_type == "BUY" else "OUTBOUND" if event.event_type == "SELL" else "OPERATING",
+                category={"BUY": "INBOUND", "SELL": "OUTBOUND", "DELIVER": "DELIVERY",
+                          "CANCEL": "CHANGE"}.get(event.event_type, "OPERATING"),
                 action=_event_action(event, order.order_type),
                 occurred_at=event.occurred_at,
                 amount=event.amount,

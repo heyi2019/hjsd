@@ -23,13 +23,11 @@ import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
 import { currentDevUser } from "../../../shared/api/client";
 import { useOptionSetWithHistory } from "../../../shared/lib/optionSets";
 
-const CATEGORY_RANK: Record<OrderExecutionCategory, number> = {
-  INBOUND: 0,
-  OPERATING: 1,
-  OUTBOUND: 2,
-};
+/** 无事件的入库行可编辑订单，其他派生记录只读。 */
+function historyOnly(item: OrderExecutionRow) {
+  return !item.event && item.category !== "INBOUND";
+}
 
-/** 操作明细（账号入库 / 账号运营 / 账号出库），含操作人列。 */
 export function OrderDetailExecutionSection({
   rows,
   order,
@@ -57,10 +55,6 @@ export function OrderDetailExecutionSection({
   const platformOptions = useOptionSetWithHistory("INTERMEDIARY_PLATFORM");
   const platformLabels = useMemo(() => new Map((platformOptions ?? []).map((option) => [option.value, option.label])), [platformOptions]);
   const { employeeOptions, defaultOperatorIds } = useOrderOperatorOptions(editing ? employees : undefined, operatorUsername);
-  const sortedRows = useMemo(
-    () => [...rows].sort((a, b) => CATEGORY_RANK[a.category] - CATEGORY_RANK[b.category]),
-    [rows],
-  );
   const columns = useMemo<ColumnsType<OrderExecutionRow>>(() => [
     {
       title: "操作分类",
@@ -82,7 +76,7 @@ export function OrderDetailExecutionSection({
       className: editing ? undefined : "ui-table-date",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing || (event ? event.can_edit_funding === false : order?.can_shift_dates === false)) return value;
+        if (!editing || historyOnly(item) || (event ? event.can_edit_funding === false : order?.can_shift_dates === false)) return value;
         if (event?.offset_event_id != null && event.cashflows?.length) return value;
         const draftValue = event
           ? eventDrafts?.[event.id]?.occurred_at ?? event.occurred_at ?? ""
@@ -111,7 +105,7 @@ export function OrderDetailExecutionSection({
       key: "operator",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing) return value;
+        if (!editing || historyOnly(item)) return value;
         if (!event || item.category === "INBOUND") {
           const draftIds = orderDrafts?.[item.orderId]?.form_extra?.business_responsible_ids as number[] | undefined;
           const storedIds = item.operatorUserIds ?? [];
@@ -165,7 +159,7 @@ export function OrderDetailExecutionSection({
       className: editing ? undefined : "ui-table-note",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing) return value || "-";
+        if (!editing || historyOnly(item)) return value || "-";
         if (!event) {
           return (
             <Input
@@ -182,7 +176,7 @@ export function OrderDetailExecutionSection({
 
   return (
     <OrderDetailSection className="order-detail__section--execution inventory-execution-list" title="操作明细">
-      <H5DetailTable compact ariaLabel="操作明细" className="inventory-execution-table" columns={columns} rows={sortedRows} rowKey="key" />
+      <H5DetailTable compact ariaLabel="操作明细" className="inventory-execution-table" columns={columns} rows={rows} rowKey="key" />
     </OrderDetailSection>
   );
 }

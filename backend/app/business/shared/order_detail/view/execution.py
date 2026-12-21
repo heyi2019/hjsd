@@ -26,6 +26,7 @@ from ..funding_access import can_change_funding
 from .audit_refs import order_detail_audit_refs
 from .assembler import active_consignment_outputs, build_order_outputs
 from .derived import build_detail_view
+from .history import append_history
 from .events import DetailEventContext, _event_occurrence, load_event_context
 from .finance import build_finance_summary
 from .relations import DetailRelations, load_relations
@@ -90,7 +91,9 @@ def assemble_order_execution_detail(
     # 这里直接复用已加载的订单，避免为同一详情重复查订单。
     orders = [order]
     relations = preloaded.relations if preloaded is not None else load_relations(db, orders)
-    context = preloaded.context if preloaded is not None else load_event_context(db, [order.id])
+    context = preloaded.context if preloaded is not None else load_event_context(
+        db, [order.id], include_contracts=user.has(PERM_AUDIT_READ) and user.has("installment.read"),
+    )
     all_events = context.events_by_order.get(order.id, [])
     def flow_visible(flow: Cashflow | None) -> bool:
         return (flow is not None and user.has(PERM_FINANCE_READ) and user.has("finance.detail.read")
@@ -123,18 +126,23 @@ def assemble_order_execution_detail(
     rebate_nos = context.action_model_rebate_nos_by_order.get(order.id, set())
     event_ids = [event.id for rows in events.values() for event in rows]
     audit: list[AccountAuditOut] = []
+    audit_rows = []
     if user.has(PERM_AUDIT_READ):
         flow_nos = [flow.flow_no for flow in visible_cashflows[order.id]]
+        refs = order_detail_audit_refs(order, account, event_ids, flow_nos)
+        refs.update(("cashflow", number) for number in flow_nos)
+        refs.update(("cashflow", flow.flow_no) for event in events[order.id] for flow in event.cashflows)
+        if user.has("installment.read"):
+            refs.update(("installment", number) for number in context.contracts.get(order.id, ()))
         if preloaded is not None:
             audit_rows = [row for row in preloaded.audits.get(order.id, [])
-                          if row.entity_type != "inventory_cashflow_edit" or row.entity_id in flow_nos]
+                          if (row.entity_type, row.entity_id) in refs]
         else:
-            refs = order_detail_audit_refs(order, account, event_ids, flow_nos)
             audit_rows = db.scalars(
                 select(AuditLog).where(tuple_(AuditLog.entity_type, AuditLog.entity_id).in_(refs))
                 .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc())
             ).all()
-        audit = [AccountAuditOut(id=row.id, action=row.action, entity_type=row.entity_type, entity_id=row.entity_id, actor=row.actor, reason=row.reason, occurred_at=row.occurred_at) for row in audit_rows]
+        audit = [AccountAuditOut(id=row.id, action=row.action, entity_type=row.entity_type, entity_id=row.entity_id, actor=row.actor, reason=row.reason, occurred_at=row.occurred_at) for row in audit_rows if row.entity_type not in {"cashflow", "installment"}]
     responsible_ids = {
         user_id
         for values in (relations.order_extra_values.get(order.id, {}),)
@@ -165,7 +173,7 @@ def assemble_order_execution_detail(
         and all(flow_visible(flow) and can_change_funding(user, flow.source_type, flow.pool_id, flow.category)
                 for flow in context.order_cashflows.get(order.id, []))
     )
-    return AccountExecutionDetailOut(
+    result = AccountExecutionDetailOut(
         account=preloaded.accounts[account.id] if preloaded is not None else _account_outputs(db, [account], user)[0],
         finance_summary=build_finance_summary(
             db,
@@ -187,3 +195,5 @@ def assemble_order_execution_detail(
         ),
         audit=audit,
     )
+    append_history(result.detail_view.execution_rows, outputs[0], user, audit_rows, context, complete)
+    return result

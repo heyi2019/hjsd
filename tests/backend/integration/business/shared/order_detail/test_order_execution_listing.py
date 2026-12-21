@@ -64,7 +64,10 @@ def test_edited_operation_time_matches_execution_rows(seeded_client, seeded_db, 
     detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
     view = detail["detail_view"]
     assert next(row["occurred_at"] for row in view["operation_rows"] if row["key"] == key) == selected
-    assert next(row["occurred_at"] for row in view["execution_rows"] if row["event_id"] == event.id) == selected
+    execution = next(row for row in view["execution_rows"] if row["event_id"] == event.id)
+    assert execution["occurred_at"] == selected
+    assert execution["category"] == "OPERATING"
+    assert execution["action"] == {"images": "作图", "description": "描述", "consignment": "上架", "unlist": "下架"}[key]
     if kind == "CONSIGNMENT":
         assert detail["orders"][0]["active_consignments"][0]["listed_at"] == selected
     if kind == "UNLIST":

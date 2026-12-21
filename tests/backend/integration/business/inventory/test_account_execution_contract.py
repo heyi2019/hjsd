@@ -74,6 +74,8 @@ class TestAccountsApi:
         order_payload = next(
             item for item in response.json()["orders"] if item["order_id"] == order.id
         )
+        rows = response.json()["detail_view"]["execution_rows"]
+        assert sorted(row["action"] for row in rows) == sorted(["回收入库", "新增支出"])
         actual, = order_payload["cashflows"]
         timestamp = datetime.fromisoformat(actual["occurred_at"])
         assert timestamp.date() == TODAY
@@ -202,4 +204,52 @@ class TestAccountsApi:
         assert finance_rows[1]["event_id"] == rebate_event["id"]
         assert finance_rows[1]["amount"] == "300.00"
         execution_rows = response.json()["detail_view"]["execution_rows"]
-        assert [row["action"] for row in execution_rows] == ["回收入库"]
+        assert sorted(row["action"] for row in execution_rows) == sorted(["回收入库", "买号返点"])
+
+    def test_history_masks_password_and_tracks_linked_deposits(self, seeded_client, seeded_db, headers):
+        from integration.shared.deposit_test_data import deposit_counterparty
+        from app.business.inventory.profile import update_account_profile
+        from app.finance.deposits.writes import create_deposit
+        from app.finance.deposits.lifecycle import lose_deposit, return_deposit
+
+        account = _account(seeded_db, "history-profile", game_password="old-secret")
+        order = _buy(seeded_db, account, amount="300")
+        update_account_profile(seeded_db, account.id, actor="pytest", game_password="new-secret")
+        update_account_profile(seeded_db, account.id, actor="pytest", note="已复核")
+        deposit = create_deposit(seeded_db, pool_id=_invest_pool(seeded_db).id, amount="60", paid_on=TODAY,
+                                 actor="pytest", source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db))
+        lose_deposit(seeded_db, deposit.id, amount="10", lost_on=TODAY, category="服务费", reason="扣费", actor="pytest")
+        return_deposit(seeded_db, deposit.id, amount="50", released_on=TODAY, actor="pytest")
+        response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+        assert response.status_code == 200, response.text
+        rows = response.json()["detail_view"]["execution_rows"]
+        assert "secret" not in str(rows)
+        assert sorted(row["action"] for row in rows) == sorted([
+            "回收入库", "修改账号密码", "修改备注", "缴纳押金", "押金损失", "退回押金",
+        ])
+        assert "空 → 已复核" in next(row["note"] for row in rows if row["action"] == "修改备注")
+        times = [row["occurred_at"] for row in rows]
+        assert times == sorted(times, reverse=True)
+
+    def test_history_allocation_changes_require_audit_and_allocation_access(self, seeded_client, seeded_db, headers):
+        from app.business.shared.order_detail.view.execution import assemble_order_execution_detail
+        from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
+        from app.shared.audit import record_audit
+
+        account = _account(seeded_db, "history-allocations")
+        order = _buy(seeded_db, account)
+        for amount in ("25", "40", None):
+            record_audit(seeded_db, action="PROFIT_ALLOCATION_SET", entity_type="order", entity_id=order.order_no,
+                         actor="pytest", after={"allocations": [{"user_id": 1, "amount": amount}] if amount else []})
+        seeded_db.commit()
+        response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+        assert response.status_code == 200
+        rows = [row for row in response.json()["detail_view"]["execution_rows"] if row["category"] == "ALLOCATION"]
+        assert sorted(row["action"] for row in rows) == sorted(["设置分润", "修改分润", "取消分润"])
+        change = next(row for row in rows if row["action"] == "修改分润")
+        assert "25元" in change["note"] and "40元" in change["note"]
+        permissions = {PERM_AUDIT_READ, PERM_FINANCE_READ, "finance.detail.read", "order.read", "order.allocation.read"}
+        for missing in (PERM_AUDIT_READ, "order.allocation.read"):
+            user = CurrentUser(id=1, username="limited", permissions=frozenset(permissions - {missing}), pool_ids=frozenset({1}))
+            detail = assemble_order_execution_detail(seeded_db, order, account, user)
+            assert not any(row.category == "ALLOCATION" for row in detail.detail_view.execution_rows)

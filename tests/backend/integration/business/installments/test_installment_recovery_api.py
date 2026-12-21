@@ -108,6 +108,7 @@ class TestInstallmentsApi:
         assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-600.00")
         original_detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
         assert original_detail.status_code == 200, original_detail.text
+        assert "分期回收" in [row["action"] for row in original_detail.json()["detail_view"]["execution_rows"]]
         assert Decimal(original_detail.json()["finance_summary"]["net_amount"]) == Decimal("-600.00")
         assert Decimal(original_detail.json()["finance_summary"]["recovery_income"]) == Decimal("200.00")
         from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export

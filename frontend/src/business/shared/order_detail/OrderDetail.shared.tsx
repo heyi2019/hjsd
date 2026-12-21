@@ -4,7 +4,7 @@ import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
 import type { ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5OrderDisclosure, type OrderSectionTitle } from "@h5/business/shared/order_detail/H5OrderDisclosure";
-import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../shared/api/types/account-execution";
+import type { AccountExecutionEvent, AccountExecutionOrder, OrderDetailExecutionRow } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
 
@@ -20,12 +20,20 @@ export type OrderOperationRow = {
   ariaLabelSuffix?: string;
 };
 
-export type OrderExecutionCategory = "INBOUND" | "OPERATING" | "OUTBOUND";
+export type OrderExecutionCategory = OrderDetailExecutionRow["category"];
 
 export const OPERATION_CATEGORY_LABEL: Record<OrderExecutionCategory, string> = {
   INBOUND: "账号入库",
   OPERATING: "账号运营",
   OUTBOUND: "账号出库",
+  DELIVERY: "订单交付",
+  CHANGE: "订单变更",
+  FINANCE: "资金收支",
+  REBATE: "返点",
+  DEPOSIT: "押金",
+  INSTALLMENT: "分期",
+  PROFILE: "资料修改",
+  ALLOCATION: "分润",
 };
 
 export type OrderExecutionRow = {

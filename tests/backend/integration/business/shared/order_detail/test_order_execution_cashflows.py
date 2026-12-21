@@ -139,6 +139,8 @@ def test_order_detail_edit_updates_cashflow_and_operators(seeded_client, seeded_
     detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
     assert detail.status_code == 200
     shown = detail.json()["detail_view"]["finance_rows"][0]
+    edits = [row for row in detail.json()["detail_view"]["execution_rows"] if row["action"] == "修改收支"]
+    assert len(edits) == 1 and "100.00 → 88.50" in edits[0]["note"]
     assert shown["amount"] == "88.50"
     assert shown["pool_id"] == target_pool.id
 
@@ -186,6 +188,9 @@ def test_consignment_sale_pool_edit_is_used_by_later_refund(seeded_client, seede
             json={"event_type": "CANCEL", "amount": "200", "occurred_on": "2026-10-02", "offset_event_id": sale.id,
                   "pool_id": target.id, "reason": "取消售出", "finalize_sale_cancel": True})
         assert refund.status_code == 201, refund.text
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    actions = [row["action"] for row in detail.json()["detail_view"]["execution_rows"]]
+    assert actions.count("取消售出回库" if zero_refund_first else "退款回库") == 1
     offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
         headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"reason": "结束代挂", "occurred_on": "2026-10-03", "unlisted_at": "2026-10-03T12:00"})

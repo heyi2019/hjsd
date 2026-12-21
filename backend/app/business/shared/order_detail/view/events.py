@@ -15,6 +15,7 @@ from app.domain.enums import CashflowSourceType, EventType
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.installment import Installment
 from app.shared.operator_display import OperatorDisplay
 from app.shared.orders.order_amounts import is_deposit_loss_flow
 from app.business.shared.cancellation.refund_basis import commission_receipts
@@ -42,6 +43,7 @@ class DetailEventContext:
     order_cashflows: dict[int, list[ExecutionCashflowOut]]
     deposit_loss_flow_nos: set[str]
     action_model_rebate_nos_by_order: dict[int, set[str]] = field(default_factory=dict)
+    contracts: dict[int, set[str]] = field(default_factory=dict)
     rebate_no_by_event_no: dict[str, str] = field(default_factory=dict)
 
 
@@ -64,7 +66,7 @@ def _event_occurrence(event: OrderEvent) -> tuple[datetime, dict[str, object]]:
     return business_timestamp(event.occurred_on, event.posted_at or event.created_at), extra
 
 
-def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
+def load_event_context(db: Session, order_ids: list[int], *, include_contracts: bool = False) -> DetailEventContext:
     if not order_ids:
         return DetailEventContext({}, {}, set())
 
@@ -153,7 +155,14 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
                 operator_user_ids=event.operator_user_ids,
             )
         )
+    contracts: dict[int, set[str]] = {}
+    if include_contracts:
+        for order_id, number in db.execute(
+            select(Installment.order_id, Installment.inst_no).where(Installment.order_id.in_(order_ids))
+        ):
+            contracts.setdefault(order_id, set()).add(number)
     return DetailEventContext(
+        contracts=contracts,
         events_by_order=events_by_order,
         order_cashflows=order_cashflows,
         deposit_loss_flow_nos=deposit_loss_flow_nos,

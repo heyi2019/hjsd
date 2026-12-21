@@ -25,6 +25,7 @@ APP = BACKEND / "app"
 
 # 归位理由简表：新增模块必须在此登记，否则门禁红。
 REGISTRY: dict[str, str] = {
+    "team_scope": "业务、客户、资金、设置与工作台共用请求和后台会话的团队数据隔离规则",
     "ai.openai_channel": "settings 助手交换与 workbench、customers 模型调用共用的 TLS 密文通道",
     "ai.openai_network": "settings 出口授权、workbench 作图和找号、customers 微信分析共用的连接策略",
     "ai.ai_training": "settings 管理专项样本，workbench 与 customers 仅检索已启用示例",

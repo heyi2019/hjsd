@@ -18,7 +18,28 @@ services:
     networks:
       isolated:
         aliases: [yyx-preview]
+  manager:
+    image: heijin-backend:1.7.8
+    pull_policy: never
+    user: "65534:65534"
+    working_dir: /app
+    entrypoint: ["python", "-B", "-m", "uvicorn", "manager:app", "--host", "0.0.0.0", "--port", "8081", "--no-access-log", "--no-proxy-headers", "--no-server-header", "--ws", "none"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    pids_limit: 48
+    mem_limit: 128m
+    volumes:
+      - ./manager:/app:ro
+      - ./invites:/invites:rw
+    networks:
+      employees:
+        aliases: [yyx-guest-manager]
 networks:
+  employees:
+    external: true
+    name: deploy_default
   isolated:
     name: yyx-guest-isolated
     internal: true

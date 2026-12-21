@@ -1,8 +1,4 @@
 """Isolated guest preview. No ERP imports, employee credentials or database."""
-import hashlib
-import hmac
-import json
-import time
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -12,6 +8,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from guest_snapshot import snapshot
+from invitations import remaining_seconds
 
 
 async def home(request: Request):
@@ -24,9 +21,8 @@ async def preview(request: Request):
         if not isinstance(body, dict) or set(body) != {"code"} or not isinstance(body["code"], str):
             raise ValueError
         code = body["code"].strip().upper().replace("-", "")
-        invitation = json.loads(Path("/invites/current.json").read_text())
-        remaining = invitation["expires"] - int(time.time())
-        if remaining > 0 and hmac.compare_digest(hashlib.sha256(code.encode()).hexdigest(), invitation["digest"]):
+        remaining = remaining_seconds(Path("/invites"), code)
+        if remaining > 0:
             return JSONResponse(snapshot(remaining))
     except (ValueError, OSError, KeyError, TypeError):
         pass

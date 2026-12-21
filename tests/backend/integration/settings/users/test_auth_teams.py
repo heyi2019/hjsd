@@ -517,3 +517,53 @@ def test_team_guest_invitation_isolated_preview(client, db, monkeypatch):
     assert preview(new).status_code == 200
     assert client.post(url, headers=admin, json={"enabled": False}).status_code == 200
     assert preview(new).status_code == 403
+
+
+def test_team_public_guest_manager_admin_and_revoke(tmp_path, monkeypatch):
+    """公网管理校验正式员工权限、团队、并发版本和旧码，游客端只读。"""
+    from pathlib import Path
+    import hashlib
+    import json
+    import time
+
+    root = Path(__file__).resolve().parents[5]
+    monkeypatch.syspath_prepend(str(root / "deploy/guest"))
+    monkeypatch.syspath_prepend(str(root / "backend/app/settings/auth"))
+    import invitations
+    import manager
+    (tmp_path / "public/assets").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    import server
+    monkeypatch.setattr(manager, "DIRECTORY", tmp_path)
+    monkeypatch.setattr(server, "remaining_seconds", lambda _, code: invitations.remaining_seconds(tmp_path, code))
+    legacy = tmp_path / "current.json"
+    legacy.write_text(json.dumps({"expires": int(time.time()) + 500, "digest": hashlib.sha256(b"ORIGINAL").hexdigest()}))
+    actor = {"id": 7, "role": "VIEWER", "is_active": True, "must_change_password": False}
+    teams = [{"id": i, "is_active": True} for i in (1, 2)]
+    monkeypatch.setattr(manager, "employee_read", lambda path, auth: {"/api/auth/me": actor, "/api/teams": teams}[path])
+    api = TestClient(manager.app)
+    visitor = TestClient(server.app)
+    def send(team=1, **fields):
+        return api.post("/api/guest/public-invitation", json={"team_id": team, **fields})
+    def allowed(code):
+        return visitor.post("/experience/api/guest/preview", json={"code": code}).status_code == 200
+    assert allowed("ORIGINAL")
+    assert send().status_code == 403
+    api.headers["Authorization"] = "Bearer test-fixture"
+    assert send().status_code == 403
+    actor["role"] = "ADMIN"
+    assert send(3).status_code == 403
+    before = send().json()
+    assert set(before) == {"revision", "expires"}
+    two = send(2, enabled=True, revision=send(2).json()["revision"]).json()
+    assert allowed("ORIGINAL") and allowed(two["code"])
+    one = send(enabled=True, revision=before["revision"]).json()
+    assert allowed(one["code"]) and not allowed("ORIGINAL")
+    assert one["code"] not in legacy.read_text()
+    assert send(enabled=False, revision=before["revision"]).status_code == 409
+    assert send(enabled=False, revision=one["revision"]).status_code == 200
+    assert not allowed(one["code"]) and allowed(two["code"])
+    teams[1]["is_active"] = False
+    assert send(2, enabled=True, revision=two["revision"]).status_code == 403
+    assert send(2, enabled=False, revision=two["revision"]).status_code == 200
+    assert not allowed(two["code"])

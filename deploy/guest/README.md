@@ -4,7 +4,11 @@
 
 ## 发码与停用
 
-在服务器 `/opt/yyx-guest` 执行。与 ERP 里的本地游客邀请分别管理。发码覆盖上一个码，明文只显示一次。已打开的模拟快照最多显示 30 分钟。
+在正式员工 ERP 的「设置 → 人员与团队 → 团队 → 游客邀请」管理，或打开 [公网邀请管理](https://8.155.132.208/#/guest-invitation)。5188 打开同一个正式窗口。管理员选择正式工作室，核对到期时间再操作。每个团队一个有效码，默认 24 小时。换码会覆盖上一个码，明文只显示一次。已打开的模拟快照最多显示 30 分钟。停用工作室前应先停用邀请码。
+
+员工管理进程仅接入 deploy_default。它通过现有后端核验员工身份和工作室，不接收开发身份，不读取数据库密码。只读游客进程仅接入独立网络。两个进程只通过 invites 目录共享摘要、版本和到期时间。网关只在 HTTPS 转发 `POST /api/guest/public-invitation`。本机测试用的 `/api/guest/invitation` 不写公网。
+
+应急命令在服务器 `/opt/yyx-guest` 执行，默认团队 1（宜游轩）。其他工作室加 `--team` 和正式团队 ID。
 
 ```sh
 python3 invite.py status
@@ -16,18 +20,20 @@ python3 invite.py revoke
 
 ## 更新游客版
 
-从仓库根目录执行以下命令打包。仅上传新目录中的 app、compose.yaml 和 invite.py，保留线上 invites 目录。
+从仓库根目录执行以下命令打包。仅上传新目录中的 app、manager、compose.yaml、invitations.py 和 invite.py，保留线上 invites 目录。
 
 ```sh
 stage=$(mktemp -d)
-mkdir -p "$stage/app"
-cp deploy/guest/compose.yaml deploy/guest/invite.py "$stage/"
+mkdir -p "$stage/app" "$stage/manager"
+cp deploy/guest/compose.yaml deploy/guest/invite.py deploy/guest/invitations.py "$stage/"
+cp deploy/guest/manager.py deploy/guest/invitations.py "$stage/manager/"
+cp deploy/guest/invitations.py "$stage/app/"
 cp deploy/guest/server.py backend/app/settings/auth/guest_snapshot.py "$stage/app/"
 (cd frontend && ../node_modules/.bin/vite build --mode guest --outDir "$stage/app/public")
 find "$stage" -type f
 ```
 
-服务器使用已安装的 heijin-backend 运行时，应用目录由只读挂载替换，未加载 ERP 环境文件。检查固定版本镜像仍在，确保 app 及 invites 下的文件可供容器 UID 65534 读取，主目录仅允许运维进入。执行 `docker compose up -d --force-recreate preview`。仅重建游客容器，不停止整套编排。
+服务器使用已安装的 heijin-backend 运行时，应用目录由只读挂载替换，未加载 ERP 环境文件。检查固定版本镜像仍在，确保 app、manager 及 invites 下的文件可供容器 UID 65534 读取，invites 目录属主为 UID 65534，主目录仅允许运维进入。执行 `docker compose up -d --force-recreate manager preview`。仅重建游客和邀请管理容器，不停止整套编排。
 
 如果 ERP 发布重建了 frontend 容器，检查 HTTPS 网关的游客路由及专用内网连接。缺失连接时执行以下命令重新挂接，当前网关名称由 ERP 编排获取。
 
@@ -37,3 +43,8 @@ docker network connect yyx-guest-isolated "$gateway"
 ```
 
 验证 HTTPS 游客入口、错误码拒绝、正确码展示、退出和员工站点根路径。停止演示优先使用 revoke。需要撤除路由时仅移除游客路径和 guest_preview 限流区，检查 nginx -t 后平滑重载，保留其他业务改动。
+
+
+## 员工端增量发布记录
+
+员工端 1.7.8 的页面从 2a4d17398a59 对应版本单独构建，仅合入邀请窗口、团队入口和管理员快捷路由，保留旧哈希资源。生产服务器 /opt/yyx-guest/public-manager-01 保存增量静态资源及 backup/index.html。重建员工前端容器会使用镜像内原始资源。下一次正式员工版本须包含上述入口和 frontend/nginx.conf 的两处游客路由，并复核独立内网挂接。不要向其他版本复制 1.7.8 首页。

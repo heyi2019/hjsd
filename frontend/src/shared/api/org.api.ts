@@ -43,7 +43,3 @@ export const teamsApi = {
     return r.data;
   }),
 };
-
-export function changeGuestInvitation(enabled: boolean) {
-  return api.post<{ code: string | null; expires: number | null }>("/guest/invitation", { enabled }).then(r => r.data);
-}

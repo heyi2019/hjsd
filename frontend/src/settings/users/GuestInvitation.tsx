@@ -1,51 +1,104 @@
 import { Alert, Button, Flex, Typography } from "antd";
-import { useState } from "react";
-import { changeGuestInvitation } from "@/shared/api/org.api";
+import { useEffect, useState } from "react";
+import { publicInvite, type PublicInvite } from "@/shared/api/guestInvitation.api";
+import { teamsApi } from "@/shared/api/org.api";
+import type { Team } from "@/shared/api/types/org";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useSession } from "@/shared/state/session";
-import { ConfirmButton, PermissionButton } from "@/shared/ui";
+import { ConfirmButton, PermissionButton, Select } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
+
+const origin = "https://8.155.132.208";
+const url = origin + "/experience/";
 
 export function GuestInvitation() {
   const [open, setOpen] = useState(false);
-  const { teamScope } = useSession();
+  const show = () => {
+    if (window.location.origin !== origin) {
+      window.open(origin + "/#/guest-invitation", "_blank", "noopener,noreferrer");
+    } else {
+      setOpen(true);
+    }
+  };
   return <>
-    <PermissionButton permission="team.create" onClick={() => setOpen(true)}>游客邀请</PermissionButton>
-    {open && <InvitationDialog team={teamScope?.selected?.name} close={() => setOpen(false)} />}
+    <PermissionButton permission="team.create" onClick={show}>游客邀请</PermissionButton>
+    {open && <InvitationDialog close={() => setOpen(false)} />}
   </>;
 }
 
-function InvitationDialog({ team, close }: { team?: string; close: () => void }) {
+export function InvitationDialog({ close }: { close: () => void }) {
+  const { role } = useSession();
   const action = useAsyncAction();
-  const session = useRequestSession(team);
-  const [result, setResult] = useState<Awaited<ReturnType<typeof changeGuestInvitation>>>();
-  const url = new URL("/guest.html", window.location.origin).href;
-  const change = (enabled: boolean) => action.run(async () => {
+  const session = useRequestSession("public-invitation");
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [teamId, setTeamId] = useState<number>();
+  const [result, setResult] = useState<PublicInvite>();
+  const [loadError, setLoadError] = useState("");
+  const team = teams.find(row => row.id === teamId);
+  useEffect(() => {
+    if (role !== "admin" || window.location.origin !== origin) return;
     const token = session.start();
-    const next = await changeGuestInvitation(enabled);
-    if (session.isCurrent(token)) setResult(next);
-  });
-  const invitation = result?.code && result.expires
-    ? "宜游轩 ERP 游客体验\n" + url + "\n邀请码 " + result.code + "\n有效至 " + new Date(result.expires * 1000).toLocaleString("zh-CN")
+    setLoadError("");
+    setResult(undefined);
+    void (async () => {
+      try {
+        if (!teamId) {
+          const list = await teamsApi.list({ fresh: true });
+          if (!session.isCurrent(token)) return;
+          setTeams(list);
+          if (!list.length) setLoadError("请先创建工作室");
+          else setTeamId((list.find(item => item.is_active) ?? list[0]).id);
+          return;
+        }
+        const status = await publicInvite(teamId);
+        if (session.isCurrent(token)) setResult(status);
+      } catch {
+        if (session.isCurrent(token)) setLoadError("读取公网邀请码状态失败，请重新打开");
+      }
+    })();
+    return () => session.invalidate();
+  }, [teamId, role, session]);
+  const change = async (enabled: boolean) => {
+    if (!teamId || !result || action.isPending()) return;
+    const token = session.start();
+    const next = await action.run(() => publicInvite(teamId, { enabled, revision: result.revision }));
+    if (!session.isCurrent(token)) return;
+    setResult(next);
+    if (!next) setLoadError("请重新打开，核对公网邀请码的最新状态。");
+  };
+  const expires = result?.expires ? new Date(result.expires * 1000).toLocaleString("zh-CN") : "";
+  const invitation = result?.code && expires
+    ? "欢迎体验宜游轩 ERP\n" + url + "\n邀请码 " + result.code + "\n有效至 " + expires
     : "";
-  return <BusinessActionModal open title={team ? team + " · 游客邀请" : "游客邀请"} width={520}
+  return <BusinessActionModal open title="公网游客邀请" width={520}
     footer={null} onCancel={() => { if (!action.isPending()) close(); }}>
     <Flex vertical gap="middle">
-      <Alert type="info" showIcon message="仅展示模拟数据，游客无法登录员工系统"
-        description="邀请码可重复使用，有效期 24 小时。每次生成都会替换当前工作室的旧码。请在关闭前复制，关闭后无法查看原码。" />
-      {action.error && <Alert type="error" message={action.error.message} />}
-      {result && (invitation ? <div>
-        <Typography.Title level={3}>{result.code}</Typography.Title>
-        <Typography.Paragraph copyable={{ text: invitation }}>复制邀请信息（含链接和邀请码）</Typography.Paragraph>
-        <Typography.Text type="secondary">{url} · {new Date(result.expires! * 1000).toLocaleString("zh-CN")} 到期</Typography.Text>
-      </div> : <Alert type="success" message="已停用，旧码无法再次进入" />)}
+      {role !== "admin" || window.location.origin !== origin ?
+        <Alert type="warning" message="请使用线上员工 ERP 的管理员账号" /> : <>
+        <Select aria-label="工作室" value={teamId} disabled={action.pending || teams.length < 2}
+          options={teams.map(t => ({ value: t.id, label: t.name + (t.is_active ? "" : "（停用）") }))}
+          onChange={id => { action.clearError(); setResult(undefined); setTeamId(Number(id)); }} />
+        <Alert type="info" showIcon message="仅展示模拟数据，游客无法登录员工系统"
+          description="每个工作室一个公网码，可重复使用 24 小时。关闭窗口后无法查看原码，请先复制。" />
+        {action.error && <Alert type="error" message={action.error.message} />}
+        {loadError && <Alert type="error" message={loadError} />}
+        {result ? <div>
+          {invitation && <Typography.Title level={3}>{result.code}</Typography.Title>}
+          <Typography.Paragraph copyable={{ text: invitation || url }}>{invitation ? "复制邀请信息（含链接和邀请码）" : "复制游客网址"}</Typography.Paragraph>
+          <Typography.Text type="secondary">{url}</Typography.Text>
+          <div>{expires ? "使用中 · " + expires + " 到期" : "暂无有效邀请码"}</div>
+        </div> : !loadError && <span role="status">正在核对公网状态…</span>}
+      </>}
       <Flex gap="small" wrap>
-        <PermissionButton permission="team.create" type="primary" loading={action.pending}
-          onClick={() => void change(true)}>生成邀请码</PermissionButton>
-        <ConfirmButton permission="team.create" title="停用当前工作室的邀请码？" danger disabled={action.pending}
-          description="旧码不能再次进入。已打开的模拟快照可查看至本次体验结束。" okText="停用"
-          onConfirm={async () => { await change(false); }}>停用邀请码</ConfirmButton>
+        {result && (expires ? <>
+          <ConfirmButton permission="team.create" title="重新生成公网邀请码？" disabled={action.pending || !team?.is_active}
+            description="旧码将立即失效，已发出的邀请需要重新发送。" okText="重新生成" onConfirm={() => change(true)}>重新生成</ConfirmButton>
+          <ConfirmButton permission="team.create" title="停用当前工作室的公网邀请码？" danger disabled={action.pending}
+            description="旧码不能再次进入。已打开的模拟快照可查看至本次体验结束。" okText="停用"
+            onConfirm={() => change(false)}>停用邀请码</ConfirmButton>
+        </> : <PermissionButton permission="team.create" type="primary" loading={action.pending} disabled={!team?.is_active}
+          onClick={() => void change(true)}>生成邀请码</PermissionButton>)}
         <Button disabled={action.pending} onClick={close}>关闭</Button>
       </Flex>
     </Flex>

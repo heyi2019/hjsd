@@ -11,6 +11,7 @@ import { useDayPeriod } from "../shared/hooks/useDayPeriod";
 import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { matchPath, Navigate, useLocation } from "react-router-dom";
 
+const InvitationDialog = lazyPage(() => import("../settings/users/GuestInvitation").then(module => ({ default: module.InvitationDialog })));
 const CollectorAuthorizePage = lazyPage(() => import("../settings/auth/CollectorAuthorizePage").then(module => ({ default: module.CollectorAuthorizePage })));
 const loadSignedInShell = () => import("./SignedInShell").then(module => ({ default: module.SignedInShell }));
 const SignedInShell = lazyPage(loadSignedInShell);
@@ -90,6 +91,9 @@ export function AppShell() {
     {sessionError ? <>{sessionError}<button type="button" onClick={() => window.location.reload()}>重新加载</button></> : "正在读取权限…"}
   </div>;
   if (choosingTeam) return <TeamSwitcher initial />;
+  if (pathname === "/guest-invitation") return <Suspense fallback={<div role="status">正在打开…</div>}>
+    <InvitationDialog close={() => window.location.replace("#/workbench")} />
+  </Suspense>;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   return <DayScheduleContext.Provider value={schedule}>
     <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>

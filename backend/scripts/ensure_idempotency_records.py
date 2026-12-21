@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from importlib import import_module
 
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -10,7 +11,8 @@ from sqlalchemy.engine import make_url
 from app.core.database import get_engine
 from app.core.settings import get_settings
 from app.domain.foundation import IdempotencyRecord
-from app.domain.users import Team  # noqa: F401 — 注册 teams，供 team_id 外键解析
+
+import_module("app.domain.users")  # 注册 teams，供 team_id 外键解析
 
 
 def drill_database_url(base: str, name: str) -> str:

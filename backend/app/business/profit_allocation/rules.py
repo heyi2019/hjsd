@@ -13,7 +13,7 @@ from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_sale import order_sale_dates
+from app.shared.orders.profit_allocation import allocation_dates
 
 from .rule_dates import RuleDate, in_period, rule_dates
 from .terms import AllocationCandidate, MatchedRule, order_profit_of
@@ -60,7 +60,7 @@ def rules_for_orders(
     rules = list_rules(session) if available_rules is None else available_rules
     by_id = {rule.id: rule for rule in rules}
     if sale_dates is None:
-        sale_dates = order_sale_dates(session, bound)
+        sale_dates = allocation_dates(session, bound)
     dates = rule_dates(session, sale_dates, profits, entry_dates=entry_dates)
     if lock_snapshots is None:
         lock_snapshots = dict(session.execute(select(PayrollOrderLock.order_id, PayrollOrderLock.snapshot)
@@ -88,7 +88,7 @@ def rules_for_orders(
 
 def order_rule_context(session: Session, order: Order) -> tuple[date | None, Decimal, MatchedRule | None]:
     """分润表单读取和保存共用同一利润及规则口径，保留出库日用于展示。"""
-    sales = order_sale_dates(session, [order.id])
+    sales = allocation_dates(session, [order.id])
     profit = order_profit_of(session, order)
     rules = rules_for_orders(session, [order], sale_dates=sales, profits={order.id: profit})
     return sales.get(order.id), profit, rules.get(order.id)

@@ -26,8 +26,16 @@ def pending_installment_expression():
     return or_(unfinished_installment, and_(Order.status == OrderStatus.INSTALLMENT.value, ~active_installment))
 
 
-def _cancelled_profit_date():
-    """最终取消按最后登记的有效取消事件归期，直接取消查审计，历史缺失时取最后流水日。"""
+def cancelled_profit_date_expression():
+    """零退回取消入库不产生退款事件，优先取本次退出库存日期，避免误取历史售出退款日。"""
+    exit_at = Order.form_extra["platform_unlisted_at"].as_string()
+    exit_day = func.substr(exit_at, 1, 10)
+    inventory_cancel = case((and_(
+        Order.order_type != CONSIGNMENT_ORDER_TYPE,
+        exit_at.op("~")(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?$"),
+        func.pg_input_is_valid(exit_at, "timestamp without time zone"),
+        func.pg_input_is_valid(exit_day, "date"),
+    ), cast(exit_day, Date)))
     cancellation = aliased(OrderEvent, name="final_cancellation")
     event_date = (select(cancellation.occurred_on).where(
         cancellation.order_id == Order.id, cancellation.event_type == EventType.CANCEL.value,
@@ -37,7 +45,7 @@ def _cancelled_profit_date():
         AuditLog.entity_type == "order", AuditLog.entity_id == Order.order_no,
         AuditLog.action == AuditAction.ORDER_CANCEL.value,
     ).order_by(AuditLog.id.desc()).limit(1).correlate(Order).scalar_subquery())
-    return (select(func.coalesce(event_date, audit_date, func.max(Cashflow.occurred_on))).where(
+    return (select(func.coalesce(inventory_cancel, event_date, audit_date, func.max(Cashflow.occurred_on))).where(
         Cashflow.order_id == Order.id, Cashflow.deleted_at.is_(None),
     ).having(func.count() > 0).correlate(Order).scalar_subquery())
 
@@ -81,7 +89,7 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
     return case(
         *([(pending_installment_expression(), None)] if not include_unfinished_installments else []),
         (is_system_offsale, cast(offsale_date, Date)),
-        (final_cancellation, _cancelled_profit_date()),
+        (final_cancellation, cancelled_profit_date_expression()),
         (inconsistent_sale_account, None),
         else_=recognized_sale_date_expression(sale_date=sale_date),
     )

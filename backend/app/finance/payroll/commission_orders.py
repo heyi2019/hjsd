@@ -21,8 +21,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_sale import recognized_sale_date_expression
-from app.shared.orders.profit_allocation import allocation_block_reason
+from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.reminder_config import read_reminder_config
 
 from .calculation import PAYROLL_START_DATE
@@ -44,7 +43,7 @@ def _commission_orders(starts: list[date], end: date):
     dated = (
         select(
             Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id,
-            case((unlocked, recognized_sale_date_expression())).label("sold_on"),
+            case((unlocked, allocation_date_expression())).label("sold_on"),
             lock.month.label("locked_month"), lock.snapshot["amounts"].label("amounts"),
             lock.snapshot["profit"].as_string().label("profit"),
             lock.snapshot["rule_type"].as_string().label("rule_type"),
@@ -76,7 +75,7 @@ def _commission_orders(starts: list[date], end: date):
 
 
 def shares_by_period(session: Session, starts: list[date], end: date) -> dict[date, PeriodShares]:
-    """连续期次共用一批订单和规则，锁单按快照期次，草稿按售出日归期。"""
+    """连续期次共用一批订单和规则，锁单按快照期次，草稿按售出日或最终取消日归期。"""
     periods = {start: PeriodShares() for start in starts}
     if not starts:
         return periods
@@ -98,7 +97,7 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
                 order_period[oid] = periods[locked_month]
                 locked[oid] = (amounts, rule_type, deferred_from)
                 order_period[oid].directions[oid] = "LOSS" if Decimal(profit) < 0 else "PROFIT"
-            elif allocation_block_reason(status, contract) is None:
+            elif allocation_block_reason(status, contract, final_with_profit=sold_on is not None) is None:
                 original_period[oid] = starts[bisect_right(starts, sold_on) - 1]
                 order_period[oid] = periods[original_period[oid]]
                 sale_dates[oid] = sold_on
@@ -132,6 +131,9 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
             continue
         configured = rows.get(oid, [])
         profit = profits.get(oid, ZERO)
+        if order.status == "CANCELLED" and not profit:
+            shares.directions.pop(oid, None)
+            continue
         rule = rules.get(oid)
         rate = company_rate_for_order(profit, rule=rule, allocations=configured)
         _, distribution, _, needs_adjustment = distribution_for_rule(configured, profit, rate, rule)

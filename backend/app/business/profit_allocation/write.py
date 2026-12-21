@@ -93,7 +93,7 @@ def set_allocations(
         check_revision(expected_revision, write_revision(get_allocations_view(session, order_id, user=user)), "分润配置")
     _, order_profit, rule = order_rule_context(session, order)
     if rule is None:
-        basis = "入库日期" if order_profit < 0 else "出库日期"
+        basis = "入库日期" if order_profit < 0 else "取消日期" if order.status == "CANCELLED" else "出库日期"
         raise Validation(f"{basis}未匹配分润规则，请检查日期和规则有效期")
     rule_one = rule.rule_type == "profit_allocation_rule_01"
     configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])

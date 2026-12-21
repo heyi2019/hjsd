@@ -549,8 +549,8 @@ def test_profit_and_report_totals_share_same_cashflow_basis(seeded_db):
 
 
 @pytest.mark.parametrize("expense,expected", [("135", "-95.40"), ("0", "39.60"), ("39.60", "0")])
-def test_final_cancellation_recognizes_actual_flows_once(seeded_db, expense, expected):
-    """卖出退款回库暂缓，最终取消退回本金后按实际净额归期，不触发分润。"""
+def test_final_cancellation_recognizes_actual_flows_once(seeded_db, seeded_client, headers, expense, expected):
+    """卖出退款回库暂缓，最终取消退回本金后按实际净额归期，仅非零利润进入分润。"""
     order_id = _order_with_events(seeded_db, buy="1150", sell="1320")
     buy, sale = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id).order_by(OrderEvent.id))
     _add_flow(seeded_db, order_id, "IN", "39.60")
@@ -559,7 +559,15 @@ def test_final_cancellation_recognizes_actual_flows_once(seeded_db, expense, exp
     post_event(seeded_db, order_id, event_type="CANCEL", amount="1320", occurred_on=D,
                actor="pytest", offset_event_id=sale.id, reason="退款回库")
     assert not order_profit_detail(seeded_db)["items"]
-    end = date(2026, 11, 2)
+    from app.business.orders.querying.queries import list_orders
+    from app.finance.payroll.commission_orders import shares_by_period
+    from app.business.profit_allocation.view import get_allocations_view
+
+    def matches(status):
+        return order_id in [row.id for row in list_orders(seeded_db, allocation_status=status).orders]
+
+    assert not matches("pending")
+    end = date(2026, 12, 2)
     post_event(seeded_db, order_id, event_type="CANCEL", amount="1150", occurred_on=end,
                actor="pytest", offset_event_id=buy.id, reason="退回本金")
     assert not monthly_pnl_report(seeded_db, to_date=D)["items"]
@@ -571,3 +579,64 @@ def test_final_cancellation_recognizes_actual_flows_once(seeded_db, expense, exp
         report = monthly_pnl_report(seeded_db, from_date=end, to_date=end, group_by_day=daily)
         assert report["total"]["net_profit"] == report["total"]["operating_profit"] == Decimal(expected)
     assert not commission_reconciliation(seeded_db, from_date=end, to_date=end)["order_groups"]
+
+    view = get_allocations_view(seeded_db, order_id)
+    row, = seeded_client.get("/api/orders", headers=headers).json()["items"]
+    assert row["profit_allocation_allowed"] == bool(Decimal(expected))
+    assert row["allocation_status"] == ("pending" if Decimal(expected) else None)
+    assert view["allocation_allowed"] == matches("pending") == bool(Decimal(expected))
+    items = [{"user_id": 1, "role": "OWNER", "allocation_rate": "50" if Decimal(expected) < 0 else "60"}]
+    if not Decimal(expected):
+        with pytest.raises(Validation):
+            policy_allocations.set_allocations(seeded_db, order_id, items=items)
+        return
+    policy_allocations.set_allocations(seeded_db, order_id, items=items)
+    assert matches("allocated") and not matches("pending")
+    group, = commission_reconciliation(seeded_db, from_date=end, to_date=end)["order_groups"]
+    assert group["order_id"] == order_id
+    start = date(2026, 11, 16)
+    period = shares_by_period(seeded_db, [start], date(2026, 12, 16))[start]
+    assert period.amounts[1] == (Decimal("-47.70") if Decimal(expected) < 0 else Decimal("23.76"))
+
+
+def test_final_cancellation_without_refund_uses_inventory_exit_date(seeded_client, seeded_db, headers):
+    """零退回也有实际亏损，按取消入库日期归期，不能沿用旧售出退款日。"""
+    order_id = _order_with_events(seeded_db)
+    sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
+    post_event(seeded_db, order_id, event_type="CANCEL", amount="1500", occurred_on=D,
+               actor="pytest", offset_event_id=sale.id, reason="退款回库")
+    response = seeded_client.post(f"/api/orders/{order_id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "零退回", "amount": "0", "occurred_on": "2026-12-03", "unlisted_at": "2026-12-03T10:00"})
+    assert response.status_code == 200, response.text
+    view = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers).json()
+    assert view["allocation_allowed"] and view["sale_date"] == "2026-12-03"
+    item, = order_profit_detail(seeded_db)["items"]
+    assert item["sale_date"] == "2026-12-03" and item["net_profit"] == Decimal("-1000")
+
+
+def test_inventory_cancellation_allocation_without_sale(seeded_client, seeded_db, headers):
+    """未售出取消入库，部分退回产生的亏损可以通过台账分润表单分配给入库人。"""
+    account = create_account(seeded_db, game_account="cancel-before-sale", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=D, actor="pytest", account_id=account.id)
+    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("1000"), occurred_on=D,
+                     actor="pytest", pool_id=1, operator_user_ids=[1])
+    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "部分退回", "amount": "900", "pool_id": 1, "offset_event_id": buy.id,
+              "occurred_on": "2026-12-04", "unlisted_at": "2026-12-04T10:00"})
+    assert response.status_code == 200, response.text
+    url = f"/api/orders/{order.id}/profit-allocations"
+    view = seeded_client.get(url, headers=headers).json()
+    assert view["allocation_allowed"] and Decimal(view["order_profit"]) == -100
+    saved = seeded_client.put(url, headers=headers, json={
+        "expected_revision": view["revision"], "amounts_changed": True, "items": [
+            {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "-50"},
+            {"allocation_type": "SELL", "employee_ids": [], "role": "SALES", "allocation_amount": "0"},
+            {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", "allocation_amount": "0"},
+        ],
+    })
+    assert saved.status_code == 200, saved.text
+    row, = seeded_client.get("/api/orders", headers=headers, params={"allocation_status": "allocated"}).json()["items"]
+    assert row["id"] == order.id and row["status"] == "CANCELLED"

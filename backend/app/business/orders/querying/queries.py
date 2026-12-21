@@ -30,7 +30,7 @@ class OrderPage:
 def _ledger_ordering(sort_desc: bool | None, sale_time=None):
     if sort_desc is None:
         return Order.trade_date.desc(), Order.id.desc()
-    # 分润候选只含已完成和分期订单，不需要解析已取消代挂订单的下架时间。
+    # 代挂系统下架不参与分润，取消分润归期不改写台账售出时间。
     outbound = sold_outbound_time(sale_time) if sale_time is not None else outbound_time_expression()
     return (
         (outbound.desc() if sort_desc else outbound.asc()).nullslast(),

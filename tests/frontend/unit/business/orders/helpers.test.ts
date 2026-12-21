@@ -13,6 +13,12 @@ const order = (overrides: Partial<Order> = {}): Order => ({
 });
 
 describe("OrdersPage helpers", () => {
+  it("最终取消可分润时显示实际盈亏，仍在库时暂缓", () => {
+    const base = { status: "CANCELLED", profit_base: "-95.40" };
+    expect(getLedgerProfit(order({ ...base, profit_allocation_allowed: true }))).toBe("-95.40");
+    expect(getLedgerProfit(order({ ...base, account_status: "WAITING", profit_allocation_allowed: false }))).toBeNull();
+  });
+
   it("分期结束前不显示台账利润，结束后显示实际利润", () => {
     const base = { account_id: 1, account_status: "SOLD", status: "INSTALLMENT", profit_base: "-40.00" };
     for (const installment_status of ["PENDING", "ACTIVE", "OVERDUE", "DEFAULTED", null]) {

@@ -18,7 +18,8 @@ WORKFLOWS = {
     "finance/other-integration": {"verifyRecoveryInstallment": "回收分期收款、减免及提前结清后的流水与利润"},
     "business/modal-footer": {"inspectBusiness": "业务弹窗布局、草稿保护与库存详情"},
     "business/order-resale": {"verify": "退款回库再售及分润"},
-    "business/profit-allocation-access": {"changeAccess": "分润授权与撤权", "verifyAccess": "分润只读权限"},
+    "business/profit-allocation-access": {"changeAccess": "分润授权与撤权", "verifyAccess": "分润只读权限",
+                                          "verifyCancellation": "最终取消订单分润配置、保存和回读"},
     "cross/modal-workflows": {
         "links": "订单及押金补关联", "parties": "档案新建、编辑与合并",
         "leads": "需求编辑、关闭和转单", "chat": "微信人工跟进保存与回读",

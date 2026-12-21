@@ -1,4 +1,4 @@
-"""仅决定分润规则有效期。报表、工资和分润起算日始终使用各自原有的出库日期。"""
+"""仅决定分润规则有效期。分润归期由有效售出日或最终取消日决定。"""
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -30,7 +30,7 @@ def rule_dates(
     session: Session, sale_dates: dict[int, date], profits: dict[int, Decimal] | None = None,
     *, entry_dates: dict[int, date] | None = None,
 ) -> dict[int, RuleDate]:
-    """已售订单盈利或持平按出库日，亏损按台账入库日。缺入库记录时不套用出库比例。"""
+    """盈利或持平按分润归期日，亏损按台账入库日。缺入库记录时不套用出库比例。"""
     if profits is None:
         profits = order_cashflow_profit_by_order(session, order_ids=sale_dates)
     dates = {oid: RuleDate("PROFIT", day) for oid, day in sale_dates.items() if profits.get(oid, 0) >= 0}

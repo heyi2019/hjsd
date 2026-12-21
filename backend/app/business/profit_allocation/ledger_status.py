@@ -7,7 +7,7 @@ from itertools import groupby, starmap
 from operator import attrgetter
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Select, and_, cast, null, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, cast, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, array
 from sqlalchemy.orm import Session
 
@@ -19,8 +19,8 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.orders.order_amounts import ZERO, order_cashflow_profit_by_order
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_sale import latest_posted_sale, order_sale_date_expression
-from app.shared.orders.profit_allocation import allocation_block_reason
+from app.shared.orders.order_sale import latest_posted_sale
+from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression, allocation_dates
 from app.shared.reminder_config import read_reminder_config
 from .rule_distribution import distribution_for_rule
 from .rules import list_rules, rules_for_orders
@@ -50,7 +50,9 @@ class LedgerAllocations:
         self.profits.update((oid, profits.get(oid, ZERO)) for oid in ids)
         if self.available_rules is None:
             self.available_rules = list_rules(db)
-        dates = None if self.sale_dates is None else {
+        if self.sale_dates is None:
+            self.sale_dates = allocation_dates(db, ids)
+        dates = {
             oid: self.sale_dates[oid] for oid in ids if oid in self.sale_dates
         }
         self.rules.update(rules_for_orders(
@@ -90,7 +92,7 @@ def matching_allocation_orders(
     sale_date_column: ColumnElement[date] | None = None,
 ) -> list[AllocationCandidate]:
     # uq_installments_active_order 保证每单至多一份未取消合约，关联不会重复计数。
-    narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT"))).outerjoin(
+    narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT", "CANCELLED"))).outerjoin(
         Installment, and_(Installment.order_id == Order.id, Installment.status != InstallmentStatus.CANCELLED.value),
     )
     if basis is None:
@@ -101,17 +103,15 @@ def matching_allocation_orders(
     has_rows = Order.id.in_(select(OrderProfitAllocation.order_id))
     if status == "allocated":
         narrowed = narrowed.where(has_rows)
-    # 先按最后一次有效售出过滤，再排序。起算日当天和缺售出记录的历史单仍须判定。
+    # 分润起算日使用有效售出日或最终取消日，不能用回库前的售出日。
+    if basis.profit_start is not None and sale_date_column is None:
+        sale = latest_posted_sale(OrderEvent.occurred_on).lateral()
+        narrowed = narrowed.outerjoin(sale, true())
+        sale_date_column = sale.c.occurred_on
+    sale_date_column = allocation_date_expression(sale_date=sale_date_column)
     if basis.profit_start is not None:
-        if sale_date_column is None:
-            sale = latest_posted_sale(OrderEvent.occurred_on).lateral()
-            narrowed = narrowed.outerjoin(sale, true())
-            sale_date_column = sale.c.occurred_on
         narrowed = narrowed.where(or_(sale_date_column.is_(None), sale_date_column >= basis.profit_start))
-    elif sale_date_column is None and status == "allocated":
-        sale_date_column = order_sale_date_expression()
-    if sale_date_column is not None:
-        basis.sale_dates = {}
+    basis.sale_dates = {}
     # 工资结算只为已确认的分润写入锁。候选阶段只取快照是否完整，不把全部人员金额带回内存。
     # 缺少绑定或历史快照不完整时仍按原规则核算，不能仅凭一条锁记录确认分润。
     settled = and_(
@@ -121,14 +121,14 @@ def matching_allocation_orders(
     )
     candidates = narrowed.outerjoin(PayrollOrderLock, PayrollOrderLock.order_id == Order.id).with_only_columns(
         Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id,
-        Installment.status, sale_date_column if sale_date_column is not None else null(),
+        Installment.status, sale_date_column,
         has_rows if status == "pending" else true(), settled, maintain_column_froms=True,
     ).execution_options(yield_per=_FETCH_SIZE)
     eligible: list[AllocationCandidate] = []
     assigned: list[AllocationCandidate] = []
     locked: set[int] = set()
     for oid, number, kind, state, rule_id, contract, sale_date, assigned_row, is_settled in session.execute(candidates):
-        if allocation_block_reason(state, contract) is not None:
+        if allocation_block_reason(state, contract, final_with_profit=sale_date is not None) is not None:
             continue
         if sale_date and basis.sale_dates is not None:
             basis.sale_dates[oid] = sale_date
@@ -138,5 +138,11 @@ def matching_allocation_orders(
             locked.add(oid)
         elif assigned_row:
             assigned.append(order)
+    cancelled = [order for order in eligible if order.status == "CANCELLED"]
+    if cancelled:
+        basis.load_basis(session, cancelled)
+        zero = {order.id for order in cancelled if not basis.profits[order.id]}
+        eligible = [order for order in eligible if order.id not in zero]
+        assigned = [order for order in assigned if order.id not in zero]
     basis.confirmed = locked | confirmed_allocation_ids(session, assigned, basis=basis)
     return [order for order in eligible if (order.id in basis.confirmed) == (status == "allocated")]

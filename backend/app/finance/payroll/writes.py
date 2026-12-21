@@ -16,7 +16,7 @@ from app.domain.users import User
 from app.core.security import CurrentUser
 from app.finance.cashflow.writes.create import create_cashflow
 from app.shared.audit import record_audit
-from app.shared.orders.order_sale import recognized_sale_date_expression
+from app.shared.orders.profit_allocation import allocation_date_expression
 
 from app.core.write_revision import check_revision
 from .order_locks import lock_orders
@@ -121,7 +121,7 @@ def settle_nonpositive(db: Session, *, month: str, user_id: int, actor: str, exp
 
 
 def _lock_month_orders(db: Session, start: date, end: date) -> None:
-    sale_date = recognized_sale_date_expression()
+    sale_date = allocation_date_expression()
     prior_locked = select(PayrollOrderLock.order_id).where(PayrollOrderLock.month < end)
     list(db.scalars(select(Order.id).where(or_((sale_date >= start) & (sale_date < end), Order.id.in_(prior_locked)))
                     .order_by(Order.id).with_for_update()))

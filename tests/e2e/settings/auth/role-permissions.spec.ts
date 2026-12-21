@@ -12,6 +12,8 @@ async function verifyRole(page: Page, request: APIRequestContext, info: TestInfo
   const me = page.waitForResponse(r => new URL(r.url()).pathname === "/api/auth/me");
   await page.goto("/#/workbench");
   const user = await (await me).json();
+  const chooser = page.getByText("选择本次要进入的工作室，之后可以随时切换。");
+  if (await chooser.isVisible()) await page.getByRole("button", { name: f.workspaceName }).click();
   expect(user.username).toBe(f.username);
   expect(user.role).toBe(f.code);
   expect(user.permissions.sort()).toEqual([...preset[role]].sort());

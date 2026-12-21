@@ -1227,41 +1227,6 @@ describe("OrdersPage：四类订单台账", () => {
 
 });
 
-// —— 原 OrdersPageAccountEdit.test.tsx ——
-// 同一订单台账页面与接口 mock，编辑专项只保留独立 fixture 作用域。
-describe("订单台账统一编辑入口（#15 需求1）", () => {
-  let accountUi: ReturnType<typeof userEvent.setup>;
-
-  const accountOrders = [
-    {
-      id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", account_id: 99,
-      account_game_type: "原神", account_game_account: "seller-001", account_status: "WAITING", party_name: "卖家甲", party_source: "同行推荐",
-      sale_amount: "1234.00", last_event_type: "BUY", inventory_operator: "入库员", inventory_entry_at: "2026-10-01T09:30:00", sale_operator: "售卖员", sale_at: "2026-10-17T16:45:00",
-    },
-    { id: 2, order_no: "TH-2026-0002", order_type: "TH", trade_date: "2026-10-02", status: "COMPLETED" },
-  ];
-  const accountTypes = [{ id: 1, code: "HS", name: "回收", is_active: true }];
-
-  beforeEach(() => {
-    accountUi = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.clearAllMocks();
-    seedOptionSets();
-    seedOrderFormFields();
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse(accountOrders));
-    vi.mocked(ordersApi.ledgerSummary).mockResolvedValue(orderLedgerSummary({ total_count: accountOrders.length, status_counts: { ACTIVE: 1, COMPLETED: 1 }, type_counts: { HS: 1, TH: 1 } }));
-    vi.mocked(orderTypesApi.list).mockResolvedValue(accountTypes as never);
-    vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([]) as never);
-    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
-      account: { id: 99, stock_no: "KU_00001", game_account: "acc-99", game_type: "原神", status: "WAITING", inventory_type: "RECOVERY" },
-      orders: [{ active_consignments: [], order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", events: [] }],
-      finance_summary: { total_income: "0", total_expense: "0", net_profit: "0" },
-    } as never);
-  });
-
-
-});
-
 it("订单台账常用列优先保留隐藏列设置，关闭后恢复原列序", async () => {
   updateListColumnScope({ code: "LEDGER", label: "订单台账", columns: [
     { key: "stock_no", label: "库存编号", sort_order: 0, is_visible: true, fixed: "left", locked: false },

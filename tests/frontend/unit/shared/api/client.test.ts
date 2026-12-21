@@ -261,12 +261,6 @@ it("凭证失效时结束对应会话，旧请求和错误密码不会退出新�
   }
 });
 
-describe("errorMessage：展示层统一文案", () => {
-});
-
-describe("checkBackendHealth：启动前置检查", () => {
-});
-
 describe("changePassword：会话操作超时边界", () => {
   it("改密后更新当前会话令牌，并保留另一个已登录会话", async () => {
     localStorage.setItem(ACCESS_TOKEN_KEY, "old-token");

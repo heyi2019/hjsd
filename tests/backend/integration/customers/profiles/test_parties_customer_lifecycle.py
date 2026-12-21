@@ -537,6 +537,7 @@ class TestListAndGetCustomers:
         team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM",
                                       team_ids=frozenset({team.id}), pool_ids=frozenset({1}))
         member.team_ids = [team.id]
+        seeded_db.get(User, 1).team_ids = []
         seeded_db.flush()
         team_detail = get_counterparty_detail(seeded_db, counterparty["id"], team_user)
         assert [row["order_no"] for row in team_detail["orders"]] == [order.order_no]

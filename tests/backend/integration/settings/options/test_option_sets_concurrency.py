@@ -10,6 +10,7 @@ pytestmark = pytest.mark.db
 
 
 from app.domain.options import OptionSet
+from app.domain.users import Team
 
 from sqlalchemy import event, select
 
@@ -114,6 +115,7 @@ def test_concurrent_first_archive_preserves_both_entries(v1_engine, archive_kind
         with admin.connect() as conn:
             conn.exec_driver_sql(f'CREATE DATABASE "{name}"')
         engine = create_engine(v1_engine.url.set(database=name), pool_size=2)
+        Team.__table__.create(engine)
         OptionSet.__table__.create(engine)
         barrier = Barrier(2, timeout=10)
         def write(index):
@@ -175,6 +177,7 @@ def test_option_set_write_uses_current_locked_values(v1_engine, action):
         with admin.connect() as connection:
             connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
         engine = create_engine(v1_engine.url.set(database=name))
+        Team.__table__.create(engine)
         OptionSet.__table__.create(engine)
         AuditLog.__table__.create(engine)
         with Session(engine) as session:

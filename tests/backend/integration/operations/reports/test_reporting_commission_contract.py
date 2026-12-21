@@ -144,11 +144,7 @@ def _pool1_user(seeded_db) -> CurrentUser:
     )
 
 def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seeded_client, headers):
-    from app.domain.users import Team
-    team = Team(code="ranking-team", name="排行团队")
-    seeded_db.add(team)
-    seeded_db.flush()
-    seeded_db.get(User, 7).team_ids = [team.id]
+    from app.settings.users.teams import create_team
     orders = []
     for trade_day in (EARLY, D, D):
         order = _order(seeded_db, trade_date=trade_day)
@@ -156,6 +152,8 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
         post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
         _set_equal_allocations(seeded_db, order)
         orders.append(order)
+    seeded_db.flush()
+    team = create_team(seeded_db, name="排行团队", description=None, actor="pytest")
     params = {"all_people": "true", "user_id": 7, "limit": 1, "offset": 1, "sort_desc": "true"}
     page = seeded_client.get("/api/reports/commission", params=params, headers=headers)
     assert page.status_code == 200, page.text
@@ -174,6 +172,8 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     ], actor="pytest")
     ranking = seeded_client.get("/api/reports/commission", params={"all_people": "true", "limit": 1}, headers=headers).json()["people_summary"]
     assert [(person["user_id"], person["profit_base"]) for person in ranking] == [(8, "60.00"), (7, "48.00")]
+    seeded_db.get(User, 8).team_ids = []
+    seeded_db.flush()
     team_ranking = seeded_client.get("/api/reports/commission", params={"all_people": "true", "limit": 1, "team_id": team.id}, headers=headers).json()["people_summary"]
     assert [(person["user_id"], person["profit_base"]) for person in team_ranking] == [(7, "48.00")]
     ascending = seeded_client.get("/api/reports/commission", params={**params, "offset": 0, "limit": 2, "sort_desc": "false"}, headers=headers)

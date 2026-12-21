@@ -425,4 +425,4 @@ def test_team_wechat_read_follows_active_membership_on_existing_session(followup
     assert client.get(url + "/messages", headers=auth).status_code == 200
     assert client.get(url + "/export", headers=auth).status_code == 403
     assert client.patch("/api/teams/" + str(team["id"]), headers=admin, json={"is_active": False}).status_code == 200
-    assert client.get(url + "/messages", headers=auth).status_code == 404
+    assert client.get(url + "/messages", headers=auth).status_code == 403

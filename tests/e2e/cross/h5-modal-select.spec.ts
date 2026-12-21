@@ -105,7 +105,7 @@ test("H5 寄售、返点和资金明细行内编辑及分期售出下拉", { tag
       const dialog = await openBusinessAction(page, true, orders, action);
       if (action === "售出") {
         await dialog.getByText("分期付款", { exact: true }).tap();
-        await checkModalSelects(dialog.locator(".inventory-sale-installment-fields"), 1);
+        await checkModalSelects(dialog.locator(".inventory-sale-installment-fields--grid"), 1);
       } else {
         await btn("编辑", dialog);
         await checkModalSelects(dialog.getByRole("table").last(), action === "寄售（上架）" ? 2 : 1, "inspect");

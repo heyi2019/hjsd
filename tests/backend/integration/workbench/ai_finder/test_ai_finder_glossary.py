@@ -344,6 +344,7 @@ def test_search_parser_uses_only_training_examples():
 ])
 def test_ai_retries_invalid_budget_before_accepting_result(invalid_budget):
     from app.workbench.ai_finder import model_client, requirements
+    from sqlalchemy.orm import Session
 
     outputs = iter([
         {"game": "王者荣耀", **invalid_budget},
@@ -357,7 +358,8 @@ def test_ai_retries_invalid_budget_before_accepting_result(invalid_budget):
 
     with patch.object(model_client, "_load_llm", return_value=("test-key", "test-model", "https://api.deepseek.com")), \
          patch.object(model_client._LLM_OPENER, "open", side_effect=respond):
-        filters = requirements.parse_with_ai(None, "王者荣耀3000以内", [])
+        with Session() as db:
+            filters = requirements.parse_with_ai(db, "王者荣耀3000以内", [], include_training_examples=False)
     assert filters is not None
     assert filters.price_min is None and filters.price_max == 3000
 
@@ -457,6 +459,7 @@ def test_search_matches_ownership_words_without_losing_exclusions():
 
 
 def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
+    from sqlalchemy.orm import Session
     from unittest.mock import MagicMock
     from app.workbench.ai_finder import model_client, requirements
 
@@ -505,7 +508,8 @@ def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
 
     with patch.object(model_client, '_load_llm', return_value=('test-key', 'test-model', 'https://api.deepseek.com')), \
          patch.object(model_client._LLM_OPENER, 'open', side_effect=respond):
-        result = requirements.parse_with_ai(None, '王者荣耀皮肤多', [])
+        with Session() as db:
+            result = requirements.parse_with_ai(db, '王者荣耀皮肤多', [], include_training_examples=False)
     assert result is not None and result.keywords == ['皮肤多']
 
 

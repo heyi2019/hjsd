@@ -125,6 +125,7 @@ def test_media_recognition_concurrent_requests_replay_completed_result(v1_engine
     from app.core.security import DEV_USERS
     from app.domain.base import Base
     from app.domain.foundation import AuditLog
+    from app.domain.users import Team
     from app.domain.wechat import WechatConversation
     from app.domain.wechat_ai import WechatImage
 
@@ -132,7 +133,7 @@ def test_media_recognition_concurrent_requests_replay_completed_result(v1_engine
     with v1_engine.begin() as conn:
         conn.execute(text(f'CREATE SCHEMA "{schema}"'))
     isolated=v1_engine.execution_options(schema_translate_map={None:schema})
-    tables=[WechatConversation.__table__, WechatMessage.__table__, WechatVoice.__table__, WechatImage.__table__, AuditLog.__table__]
+    tables=[Team.__table__, WechatConversation.__table__, WechatMessage.__table__, WechatVoice.__table__, WechatImage.__table__, AuditLog.__table__]
     try:
         Base.metadata.create_all(bind=isolated,tables=tables)
         factory=sessionmaker(bind=isolated,autoflush=False)

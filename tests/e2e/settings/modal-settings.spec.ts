@@ -122,12 +122,14 @@ async function users(page: Page, request: APIRequestContext, info: TestInfo) {
 
 async function delegatedUsers(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, mobile, settings, call, btn, dialog, send } = workflow(page, request, info);
+  const teams = await call("/teams");
+  const team = teams.find((item: { code: string }) => item.code === "team_01") ?? await call("/teams", { name: "权限验收工作室" });
   const manager = await call("/roles", { name: tag + "人员维护", permissions: ["user.update", "user.reset-password"] });
   const restricted = await call("/roles", { name: tag + "试用", permissions: [] });
   const username = "desk_" + crypto.randomUUID().slice(0, 7);
   const target = "trial_" + crypto.randomUUID().slice(0, 7);
-  await call("/users", { username, display_name: tag, password: "first-pass-1", role: manager.code, owner_scope: "ALL" });
-  const user = await call("/users", { username: target, display_name: tag + "试用", role: restricted.code, password: "initial-test-987" });
+  await call("/users", { username, display_name: tag, password: "first-pass-1", role: manager.code, owner_scope: "ALL", team_ids: [team.id] });
+  const user = await call("/users", { username: target, display_name: tag + "试用", role: restricted.code, password: "initial-test-987", team_ids: [team.id] });
   await signInAs(page, request, info, username);
   await settings("人员与团队", mobile ? "用户管理" : undefined);
   const row = page.locator("tr").filter({ hasText: target }).first();
@@ -204,6 +206,8 @@ async function version(page: Page, request: APIRequestContext, info: TestInfo) {
 
 async function restricted(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, mobile, call, go, btn, click, tab, dialog, shot, choose, send } = workflow(page, request, info);
+  const teams = await call("/teams");
+  const team = teams.find((item: { code: string }) => item.code === "team_01") ?? await call("/teams", { name: "权限验收工作室" });
   const name = tag + "受限";
   const permissions = ["customer.read", "counterparty.read", "lead.close"];
   const role = await call("/roles", { name, permissions });
@@ -228,7 +232,7 @@ async function restricted(page: Page, request: APIRequestContext, info: TestInfo
   expect((await result.json()).permissions.sort()).toEqual([...permissions, "counterparty.create", "ai-finder.use", "weibo.use"].sort());
 
   const username = "acl_" + crypto.randomUUID().slice(0, 7);
-  await call("/users", { username, display_name: username, password: "first-pass-1", role: role.code, owner_scope: "ALL" });
+  await call("/users", { username, display_name: username, password: "first-pass-1", role: role.code, owner_scope: "ALL", team_ids: [team.id] });
   const leadName = tag + "委托";
   const customer = (await call("/customers", { display_name: leadName })).customer;
   const lead = await call("/leads", { customer_id: customer.id, request_type: "FIND_ACCOUNT", target: tag + "需求" });

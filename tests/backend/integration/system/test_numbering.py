@@ -148,6 +148,7 @@ def test_concurrent_allocation_is_unique():
     from app.domain.base import Base
     from app.core.settings import get_settings
     from app.domain.foundation import DocumentSequence
+    from app.domain.users import Team
 
     base = get_settings().alembic_url
     parsed = urlparse(base)
@@ -163,7 +164,7 @@ def test_concurrent_allocation_is_unique():
     engine = create_engine(target)
     try:
         # 只建编号表，隔离且轻量
-        Base.metadata.create_all(bind=engine, tables=[DocumentSequence.__table__])
+        Base.metadata.create_all(bind=engine, tables=[Team.__table__, DocumentSequence.__table__])
 
         bootstrap = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)()
         ensure_sequence(bootstrap, SequenceKey.ORDER_HS, "HS", 4)

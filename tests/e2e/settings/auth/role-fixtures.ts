@@ -89,11 +89,15 @@ export const preset: Record<string, string[]> = {
 };
 
 export async function roleFixture(page: Page, request: APIRequestContext, info: TestInfo, role: string) {
-  const primary = await fundingAccount(request, api);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const password = "E2e!" + crypto.randomUUID();
   const mobile = page.viewportSize()!.width <= 640;
   const { call, tag } = workflow(page, request, info);
+  const teams = await call("/teams");
+  const workspace = teams.find((item: { code: string }) => item.code === "team_01")
+    ?? (!teams.length ? await call("/teams", { name: "权限验收工作室" }) : null);
+  if (!workspace) throw new Error("权限矩阵需要默认工作室");
+  const primary = await fundingAccount(request, api);
   const pool: number = (await call("/pools", { name: "权限" + suffix })).id;
   // 每个端、每个岗位独立账号。只向已校验所有权的临时 E2E 库插入合成数据。
   const seed: { id: number; username: string; code: string; unlinked: number; peer: number; team: number; own: number; other: number } =
@@ -117,6 +121,9 @@ role, pool, primary, suffix, password = json.load(sys.stdin)
 with Session(create_engine(url)) as db:
     if db.scalar(text("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=current_database()")) != MARKER:
         raise RuntimeError("隔离库标记不匹配")
+    default_team = db.scalar(text("SELECT id FROM teams WHERE code='team_01' AND is_active"))
+    if default_team is None:
+        raise RuntimeError("权限矩阵需要先建立默认工作室")
     if role == "SAVED":
         role = "CUSTOM_SAVED_" + suffix.upper()
         db.add(CustomRole(code=role, name="旧审核岗" + suffix, permissions=["audit.read","cashflow.export","counterparty.read","customer.export","customer.read","finance.read","installment.export","policy.manage","report.export","report.read","wechat.export","wechat.read"]))
@@ -124,16 +131,16 @@ with Session(create_engine(url)) as db:
     db.add(team)
     db.flush()
     actor = User(username="matrix_" + suffix, display_name="验收" + suffix[:5], role=role,
-                 owner_scope="ALL", pool_ids=[pool, primary], password_hash=hash_password(password))
+                 owner_scope="ALL", team_ids=[default_team], pool_ids=[pool, primary], password_hash=hash_password(password))
     peer = User(username="peer_" + suffix, display_name="对象" + suffix[:5], role="VIEWER",
-                team_ids=[team.id], password_hash=hash_password(password))
+                team_ids=[default_team, team.id], password_hash=hash_password(password))
     db.add_all([actor, peer])
     db.flush()
     def chat(person):
         return WechatConversation(owner_id=person.id, account=person.username, source_id=suffix, name=person.username,
-                                  kind="GROUP", created_by="e2e", updated_by="e2e")
+                                  team_id=default_team, kind="GROUP", created_by="e2e", updated_by="e2e")
     own, other = chat(actor), chat(peer)
-    unlinked = Deposit(pool_id=primary, paid_amount=23, paid_on=date(2026, 11, 12), created_by="e2e", updated_by="e2e")
+    unlinked = Deposit(team_id=default_team, pool_id=primary, paid_amount=23, paid_on=date(2026, 11, 12), created_by="e2e", updated_by="e2e")
     db.add_all([own, other, unlinked])
     db.flush()
     result = dict(id=actor.id, username=actor.username, code=role, unlinked=unlinked.id, team=team.id, peer=peer.id, own=own.id, other=other.id)
@@ -185,7 +192,7 @@ with Session(create_engine(url)) as db:
     amount: "48", category: "OPERATING", operator_user_ids: [seed.id] });
   const pending = await call("/reconciliations", { pool_id: pool, reconciled_on: day, statement_balance: "399",
     reason: tag, operator_user_ids: [seed.id] });
-  return { ...seed, settlement, th, sale, stock, contract, orderType, rule, primary, existing, pending, employee, period, deposits, pool, day, mobile, tag, role, order: order.id as number, customer, party,
+  return { ...seed, workspaceName: workspace.name as string, settlement, th, sale, stock, contract, orderType, rule, primary, existing, pending, employee, period, deposits, pool, day, mobile, tag, role, order: order.id as number, customer, party,
     start: (await call("/profit-allocation/start-date")).start_date,
     schedule: (await call("/workbench/day-schedule")).schedule, dictionary: await call("/business-dictionary") };
 }

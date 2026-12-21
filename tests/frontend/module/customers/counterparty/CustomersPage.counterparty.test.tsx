@@ -316,7 +316,7 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText("同行商户", { selector: ".ant-select-item-option-content" })).toBeVisible();
     await screen.findByLabelText("名称");
     expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);
-    await user.click(within(dialog).getByRole("button", { name: "取消" }));
+    await user.click(within(dialog).getByRole("button", { name: /^(取消|Cancel)$/ }));
     await user.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "编辑" }));
     await screen.findByText("编辑合作方 · CP-0001");
     expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);

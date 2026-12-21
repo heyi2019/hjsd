@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { ResizableModal } from "@/shared/ui/AdaptiveFormGrid/ResizableModal";
@@ -67,7 +67,7 @@ describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
     expect(modal.getAttribute("data-modal-layout")).toBeNull();
   });
 
-  it("拖动：超过 6px 阈值后改为 fixed 定位并更新 left/top", () => {
+  it("拖动：超过 6px 阈值后改为 fixed 定位并更新 left/top", async () => {
     const { modal } = renderInModal(
       <ResizableModal>
         <span>拖我</span><button type="button">内有按钮</button>
@@ -88,7 +88,7 @@ describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
     window.dispatchEvent(makePointer("pointermove", 52, 52));
     expect(modal.style.position).toBe("");
     window.dispatchEvent(makePointer("pointermove", 70, 75));
-    expect(modal.style.position).toBe("fixed");
+    await waitFor(() => expect(modal.style.position).toBe("fixed"));
     expect(modal.style.left).toBe("120px");
     expect(modal.style.top).toBe("125px");
     expect(modal.style.margin).toBe("0px");

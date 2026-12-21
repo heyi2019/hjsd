@@ -478,7 +478,7 @@ def test_case_priority_follows_failure_impact_across_layers():
     assert case_priority("IT-E01-999", "E01", "月报", "TestMonthlyPnl::test_reversal_filters") == "P0"
     assert case_priority("IT-E01-998", "E01", "分润对账翻页", "next_page") == "P2"
     assert case_priority("IT-B01-998", "B01", "取消分期订单遇到分页缺失", "stop") == "P0"
-    assert case_priority("E2E-SYS12-2006", "SYS12", "分润消息已读", "read") == "P2"
+    assert case_priority("E2E-SYS12-9999", "SYS12", "分润消息已读", "read") == "P2"
 
 
 def test_case_library_grades_new_cases_without_annotations(tmp_path, monkeypatch):

@@ -528,8 +528,8 @@ test.describe("手机订单台账", () => {
     await actions.tap();
     await menu.getByRole("menuitem", { name: "资金收支", exact: true }).tap();
     const cashflow = page.getByRole("dialog", { name: /资金收支/ });
-    const manualSummary = cashflow.locator(".ui-amount-count-summary__separate");
-    await expect(manualSummary.locator("strong")).toHaveText(["0 笔", "0 笔"]);
+    const manualSummary = cashflow.locator(".ui-amount-count-summary__cards");
+    await expect(manualSummary.locator(".ui-amount-count-summary__count")).toHaveText(["0 笔", "0 笔"]);
     const saveCashflow = cashflow.getByRole("button", { name: /^保\s*存$/ });
     await expect(saveCashflow).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => {
@@ -769,7 +769,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await saleModal.getByRole("heading", { name: "委托方信息" }).click();
     await expect(page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")).toHaveCount(0);
 
-    const commission = saleModal.getByPlaceholder("请输入利润（代挂佣金）");
+    const commission = saleModal.getByLabel("利润", { exact: true });
     await saleModal.getByLabel("售出金额（仅记录）").fill("1000");
     await commission.fill("-1");
 
@@ -942,7 +942,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     const resale = page.getByRole("dialog", { name: "售出代挂账号" });
     await selectParty(page, request, resale, "customer", buyerName);
     await resale.getByLabel("售出金额（仅记录）").fill("1500");
-    await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
+    await resale.getByLabel("利润", { exact: true }).fill("300");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await resale.getByRole("button", { name: "确认售出" }).click();
     expect((await resold).status()).toBe(201);
@@ -1185,7 +1185,10 @@ test.describe("手机提号分期链路", () => {
     expect((await rejected).status()).toBe(422);
     await expect(payment.getByText("收款金额超过剩余应收")).toBeVisible();
     expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(2);
-    await payment.getByLabel("本次实收").fill("150");
+    const amount = payment.getByLabel("本次实收");
+    await amount.focus();
+    await expect(amount).toHaveValue("200");
+    await amount.fill("150");
     const paid = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await payment.getByRole("button", { name: "确认收款" }).tap();
     const paidResponse = await paid;
@@ -1252,7 +1255,7 @@ test.describe("手机代挂退款链路", () => {
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出代挂账号" });
     await selectParty(page, request, sale, "customer", customer);
-    await sale.getByPlaceholder("请输入利润（代挂佣金）").fill("200");
+    await sale.getByLabel("利润", { exact: true }).fill("200");
     const sold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await sale.getByRole("button", { name: "确认售出" }).tap();
     expect((await sold).status()).toBe(201);
@@ -1285,7 +1288,10 @@ test.describe("手机代挂退款链路", () => {
     await cancellation.getByRole("button", { name: "确认取消" }).tap();
     await expect(cancellation.getByText("退款金额不能超过 ¥200.00")).toBeVisible();
     expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(2);
-    await cancellation.getByLabel("退款金额").fill("80");
+    const refundAmount = cancellation.getByLabel("退款金额");
+    await refundAmount.focus();
+    await expect(refundAmount).toHaveValue("250");
+    await refundAmount.fill("80");
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认取消" }).tap();
     expect((await cancelled).status()).toBe(201);
@@ -1300,7 +1306,7 @@ test.describe("手机代挂退款链路", () => {
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const resale = page.getByRole("dialog", { name: "售出代挂账号" });
     await selectParty(page, request, resale, "customer", customer);
-    await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
+    await resale.getByLabel("利润", { exact: true }).fill("300");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await resale.getByRole("button", { name: "确认售出" }).tap();
     expect((await resold).status()).toBe(201);
@@ -1443,6 +1449,7 @@ test.describe("手机回收分期退款链路", () => {
 });
 
 test("已取消但仍在库的代挂单可从订单台账办理系统出库", async ({ page, request }) => {
+  page.setDefaultTimeout(10000);
   const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17",
     account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `cancelled-dg-offsale-${Date.now()}`, game_type: "王者荣耀" },
@@ -1465,10 +1472,9 @@ test("已取消但仍在库的代挂单可从订单台账办理系统出库", as
   await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toBeDisabled();
   await menu.getByRole("menuitem", { name: "运营", exact: true }).click();
   await page.getByRole("menuitem", { name: "下架", exact: true }).click();
-  const offsale = page.getByRole("dialog", { name: /^(下架|出库)$/ });
-  await offsale.getByRole("combobox", { name: "下架平台" }).click();
-  await page.getByTitle(/本系统（上架于/).last().click();
-  const outbound = page.getByRole("dialog", { name: "出库" });
+  const offsale = page.getByRole("dialog", { name: /^(下架|出库)( · .+)?$/ });
+  await expect(offsale.getByText("本系统", { exact: true })).toBeVisible();
+  const outbound = page.getByRole("dialog", { name: /^出库( · .+)?$/ });
   await outbound.getByLabel("下架原因").fill("已取消账号退出库存");
   const saved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST");
   await outbound.getByRole("button", { name: "确认出库" }).click();

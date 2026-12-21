@@ -292,9 +292,9 @@ class TestFoundationApi:
             field_type="SELECT", options=[{"value": "", "label": "标签甲"}], actor="pytest",
         )
         _pool(seeded_db, "SEQ")
-        create_team(seeded_db, name="序列团队", description=None, actor="pytest")
+        team = create_team(seeded_db, name="序列团队", description=None, actor="pytest")
         seeded_db.add(DocumentSequence(
-            sequence_key="OPTION_00000000000000000000000000000000", prefix="D", padding=2, current_value=1,
+            team_id=team.id, sequence_key="OPTION_00000000000000000000000000000000", prefix="D", padding=2, current_value=1,
         ))
         seeded_db.commit()
 

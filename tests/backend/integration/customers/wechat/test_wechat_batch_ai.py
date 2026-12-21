@@ -438,6 +438,7 @@ def test_concurrent_create_inserts_exactly_one_task(v1_engine, automatic, unique
     from app.customers.wechat.batch.batch_router import BatchCreate, create_batch
     from app.domain.base import Base
     from app.domain.foundation import IdempotencyRecord, AuditLog
+    from app.domain.users import Team
     from app.domain.options import OptionSet
     from app.domain.wechat import WechatConversation, WechatMessage
     from app.domain.wechat_ai import WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatVoice, WechatImage
@@ -445,7 +446,7 @@ def test_concurrent_create_inserts_exactly_one_task(v1_engine, automatic, unique
     with v1_engine.begin() as conn:
         conn.execute(text(f'CREATE SCHEMA "{schema}"'))
     isolated=v1_engine.execution_options(schema_translate_map={None:schema})
-    tables=[OptionSet.__table__,WechatConversation.__table__,WechatMessage.__table__,WechatAnalysis.__table__,WechatVoice.__table__,WechatImage.__table__,WechatBatchAnalysis.__table__,WechatBatchAnalysisItem.__table__,IdempotencyRecord.__table__,AuditLog.__table__]
+    tables=[Team.__table__,OptionSet.__table__,WechatConversation.__table__,WechatMessage.__table__,WechatAnalysis.__table__,WechatVoice.__table__,WechatImage.__table__,WechatBatchAnalysis.__table__,WechatBatchAnalysisItem.__table__,IdempotencyRecord.__table__,AuditLog.__table__]
     try:
         Base.metadata.create_all(bind=isolated,tables=tables)
         factory=sessionmaker(bind=isolated,autoflush=False)

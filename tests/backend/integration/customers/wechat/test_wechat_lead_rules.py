@@ -139,6 +139,7 @@ def test_concurrent_rule_updates_have_one_winner(v1_engine):
     from app.domain.base import Base
     from app.domain.foundation import AuditLog
     from app.domain.options import OptionSet
+    from app.domain.users import Team
     from app.shared.options.fixed_option_codes import WECHAT_LEAD_RULES_CODE
 
     schema = 'wx_rule_race_' + uuid4().hex[:12]
@@ -146,7 +147,7 @@ def test_concurrent_rule_updates_have_one_winner(v1_engine):
         conn.execute(text(f'CREATE SCHEMA "{schema}"'))
     isolated = v1_engine.execution_options(schema_translate_map={None: schema})
     try:
-        Base.metadata.create_all(bind=isolated, tables=[OptionSet.__table__, AuditLog.__table__])
+        Base.metadata.create_all(bind=isolated, tables=[Team.__table__, OptionSet.__table__, AuditLog.__table__])
         factory = sessionmaker(bind=isolated, autoflush=False)
         with factory.begin() as db:
             db.add(OptionSet(code=WECHAT_LEAD_RULES_CODE, label='规则', group='SYSTEM', editable=False,

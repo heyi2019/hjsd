@@ -422,13 +422,10 @@ class TestReports:
 def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(seeded_db, seeded_client, headers):
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.parties import Customer, CustomerLead
-    from app.domain.users import Team, User
+    from app.domain.users import User
+    from app.settings.users.teams import create_team
 
     order = _order(seeded_db)
-    team = Team(code='daily-team', name='日常团队')
-    seeded_db.add(team)
-    seeded_db.flush()
-    seeded_db.get(User, 7).team_ids = [team.id]
     post_event(seeded_db, order.id, pool_id=1, event_type='BUY', amount='100', occurred_on=EARLY, actor='pytest')
     post_event(seeded_db, order.id, pool_id=1, event_type='SELL', amount='160', occurred_on=D, actor='pytest')
     order.owner_id = 7
@@ -448,6 +445,7 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
         CustomerLead(lead_no='daily-l2', owner_id=8, created_at=datetime(2026, 10, 5)),
     ])
     seeded_db.flush()
+    team = create_team(seeded_db, name='日常团队', description=None, actor='pytest')
     from app.shared.scope import team_member_ids
     assert order.owner_id == 7
     assert 7 in team_member_ids(seeded_db, team.id)
@@ -468,6 +466,8 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     row = next(item for item in daily.json()['items'] if item['date'] == D.isoformat())
     assert (row['order_count'], row['recognized_order_count']) == (1, 1)
     assert (Decimal(row['recognized_income']), Decimal(row['recognized_expense']), Decimal(row['net_profit'])) == (Decimal('180'), Decimal('100'), Decimal('80'))
+    seeded_db.get(User, 8).team_ids = []
+    seeded_db.flush()
     team_daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31', 'team_id': team.id}, headers=headers)
     assert team_daily.status_code == 200, team_daily.text
     team_customer_day = next(item for item in team_daily.json()['items'] if item['date'] == '2026-10-05')

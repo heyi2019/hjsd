@@ -356,6 +356,8 @@ def test_order_date_shift_checks_event_snapshot_before_shifting(seeded_client, s
                     "expected": {"occurred_at": "2020-01-01T00:00:00"}}],
     })
     assert response.status_code == 409, response.text
+    # 测试客户端复用会话；生产 get_db 在请求异常时回滚事务。
+    seeded_db.rollback()
     seeded_db.expire_all()
     assert seeded_db.get(Order, order_id).trade_date == D1
     assert seeded_db.get(OrderEvent, event_id).occurred_on == flow.occurred_on == D1

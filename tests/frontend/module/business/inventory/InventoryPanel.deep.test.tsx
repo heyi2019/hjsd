@@ -210,7 +210,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
     await openPanel([{ ...inStockRow, account_images: null }]);
     await clickOperation(rowOf(1), "描述");
-    const description = await screen.findByRole("dialog", { name: "描述" });
+    const description = await screen.findByRole("dialog", { name: /^描述/ });
     expect(within(description).getByLabelText("账号描述")).toBeVisible();
     await ui.click(within(description).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(description).not.toBeVisible());
@@ -219,7 +219,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(await within(modal).findByRole("img", { name: "作图1" })).toHaveAttribute("src", "data:image/png;base64,cHJvZmlsZQ==");
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(21, { fresh: true });
     await ui.click(within(modal).getByRole("button", { name: "编辑" }));
-    await ui.click(within(modal).getByRole("button", { name: "保存" }));
+    await ui.click(within(modal).getByRole("button", { name: "保存图片" }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
       profile: { account_images: ["data:image/png;base64,cHJvZmlsZQ=="] },
     })));

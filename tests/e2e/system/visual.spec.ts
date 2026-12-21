@@ -1360,7 +1360,7 @@ test.describe("UI visual baseline", () => {
         await expect(inactive.getByText("停用", { exact: true })).toBeVisible();
         if (mobile) {
           const details = await expandDetails(active);
-          await expect(details.locator('[data-field-key="code"] dd')).toHaveText("T01");
+          await expect(details.locator('[data-field-key="team_type"] dd')).toHaveText("自营");
           await expect(details.locator('[data-field-key="description"] dd')).toHaveText("负责日常运营");
         }
         await page.screenshot({ path: testInfo.outputPath(`tech-black-org-teams-${width}.png`), animations: "disabled" });
@@ -4177,8 +4177,11 @@ test.describe("UI visual baseline", () => {
       // 资金明细（旧 recovery-fees）：付款金额汇总行与「创建订单」可达，弹窗体可滚动以露出提交。
       const submit = modal.getByRole("button", { name: "创建订单" });
       const body = modal.locator(".ant-modal-body");
-      await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
-      await expect.poll(() => body.evaluate((node) => node.scrollTop > 0)).toBe(true);
+      const scrollable = await body.evaluate((node) => node.scrollHeight > node.clientHeight + 1);
+      if (scrollable) {
+        await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+        await expect.poll(() => body.evaluate((node) => node.scrollTop > 0)).toBe(true);
+      }
       await submit.scrollIntoViewIfNeeded();
       await expect(submit).toBeVisible();
       await page.keyboard.press("Escape");

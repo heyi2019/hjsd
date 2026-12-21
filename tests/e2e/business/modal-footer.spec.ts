@@ -138,18 +138,11 @@ async function checkCashflowKeyboard(dialog: Locator) {
 
 async function checkPickerPopups(dialog: Locator, action: "建单" | "登记收款") {
   const page = dialog.page();
-  const field = action === "建单" ? dialog.getByRole("combobox", { name: "钱包实名" }) : dialog.getByLabel("收款日期");
-  const popup = page.locator(action === "建单" ? ".ui-select-pop:visible" : ".h5-date-picker-popup:visible");
-  await field.tap();
-  if (action === "建单") {
-    await checkSelectPosition(field, true);
-  } else {
-    await expect(popup).toBeVisible();
-    await expect.poll(() => popup.evaluate(node => {
-      const box = node.getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth + 1 && box.top >= 0 && Math.abs(box.bottom - innerHeight + 8) <= 2;
-    })).toBe(true);
-  }
+  const field = action === "建单" ? dialog.getByRole("combobox", { name: "钱包实名" }) : dialog.getByLabel("本次收款账户");
+  const popup = page.locator(".ui-select-pop:visible");
+  if (action === "建单") await field.tap();
+  else await field.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").tap({ timeout: 10000 });
+  await checkSelectPosition(field, true);
   await field.press("Escape");
   await expect(popup).toBeHidden();
   await expect(dialog).toBeVisible();

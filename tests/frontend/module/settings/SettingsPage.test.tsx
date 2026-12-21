@@ -86,7 +86,8 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
     ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
-    : path === "/ai-search-configuration" ? { website_url: "" } : { overrides: {}, revision: "v1" } }) as never);
+    : path === "/ai-search-configuration" ? { website_url: "" }
+    : path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
   let refreshed = false;
   vi.mocked(api.request).mockImplementation(async ({ url }) => ({ data: url?.endsWith("/model-selection")
     ? { revision: refreshed ? "2" : "1", values: { acquisition: refreshed ? "cloud" : "", artwork: "", description: "", finder: "" }, choices: [{ value: "cloud", label: "OpenAI · test", features: ["acquisition", "artwork", "description", "finder"] }], default_model: "未配置" }

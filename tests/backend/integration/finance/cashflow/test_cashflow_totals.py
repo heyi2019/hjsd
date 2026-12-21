@@ -35,6 +35,26 @@ pytestmark = pytest.mark.db
 TODAY = date(2026, 10, 4)
 
 
+def test_team_cashflow_empty_and_out_of_range_keep_totals(seeded_db, seeded_client, headers):
+    from app.settings.users.teams import create_team
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.shared.team_scope import bind_team
+
+    team = create_team(seeded_db, name="资金测试工作室", description=None, actor="pytest")
+    scoped = {**headers, "X-Team-Id": str(team.id)}
+    empty = seeded_client.get("/api/cashflows/studio-summary", headers=scoped)
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["count"] == 0 and empty.json()["items"] == []
+    bind_team(seeded_db, team.id)
+    create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, ledger_type="STUDIO", direction="IN",
+                    amount="15", category="其他", actor="pytest")
+    seeded_db.flush()
+    page = seeded_client.get("/api/cashflows/studio-summary", headers=scoped, params={"offset": 10})
+    assert page.status_code == 200, page.text
+    assert page.json()["count"] == 1 and page.json()["items"] == []
+    assert Decimal(page.json()["income"]) == Decimal("15")
+
+
 def test_cashflow_shared_filter_never_exposes_unauthorized_pool(seeded_db):
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order

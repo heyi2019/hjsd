@@ -81,6 +81,8 @@ services:
       - ./certs:/etc/nginx/certs:ro
       # 只公开发布完成后的版本与时间，不挂载备份、环境变量或发布包。
       - ../release-info:/usr/share/nginx/release-info:ro
+      # 版本独立的静态增量目录，容器重建仍可复用，升级时自动切换。
+      - ../increments/${APP_VERSION:-latest}/frontend:/usr/share/nginx/html/__increment:ro
     depends_on:
       backend:
         condition: service_healthy

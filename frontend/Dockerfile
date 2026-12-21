@@ -52,6 +52,7 @@ COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 # 安全头片段：被 server 块与三个自带 add_header 的 location 共同 include。
 # 必须放 snippets/ 而非 conf.d/，否则会被 conf.d/*.conf 的 include 当成站点加载。
 COPY frontend/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY frontend/guest-headers.conf /etc/nginx/snippets/guest-headers.conf
 
 # apk 版 nginx 默认用 /etc/nginx/http.d/，本镜像已在 nginx.global.conf 里改为
 # include /etc/nginx/conf.d/*.conf，故自带默认站点不会被加载，无端口冲突。

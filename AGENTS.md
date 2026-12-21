@@ -49,6 +49,10 @@
 - 前端字典两级：动态字典走 `useOptionSet(code)`（19 处在用，全量缓存 + 写入后清缓存刷新），加载中为 `null`，部分页面用 `useOptionSet(code) ?? STATIC_FALLBACK` 兜底（如 POOL_TYPE/USER_ROLE，3 处），否则加载期下拉空白；静态文案兜底在 `labels.ts`，未知值保留原编码不静默吞。编辑历史单据需展示已删除选项时用 `useOptionSetWithHistory`（2 处，只读展示、不可重新选择），不用普通 `useOptionSet`。
 - 提交：先 `git status --short`；只 pathspec 暂存；禁 `git add -A` / `--no-verify`；不 push 除非明确要求。
 
+## 2.1 增量上线
+
+用户明确说「增量上线」时，按 [发布流程](docs/发布流程.md) 的增量上线入口执行，适用于所有业务域。按本次授权的改动范围选择文件或镜像增量，先预检、按影响验证、备份、核对线上基线，再部署和验收。其他并行工作不得夹带上线。仅说「提交」「开发」「预检」不触发生产写入。增量上线不代表授权推送 main、清库或重置数据。
+
 ## 3. GitHub CI 闭环（验收场）
 
 - `.github/workflows/`：`backend-gate` / `frontend-gate` / `lint-gate` / `main-ci-cd` / `deploy-production` / `rollback`。

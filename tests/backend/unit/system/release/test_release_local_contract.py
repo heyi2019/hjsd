@@ -1736,3 +1736,77 @@ def test_release_actual_selection_and_bundle_gate_validation_stay_consistent(mon
     assert suites == expected
     assert titles | {'依赖锁文件一致性', '线上结构恢复演练', '镜像架构和内容'} == set(module.required_gates(plan))
     assert {'前端生产构建', '前端类型检查', '迁移基线', '浏览器 E2E'} <= titles
+
+
+def test_incremental_files_dry_run_and_fingerprint(tmp_path, monkeypatch, capsys):
+    """默认只预检，文件变化后旧摘要不能触发 SSH。"""
+    import json
+    monkeypatch.syspath_prepend(str(PROJECT_ROOT / "scripts/ops"))
+    import incremental_release as cli
+
+    (tmp_path / "page.js").write_text("first")
+    manifest = tmp_path / "plan.json"
+    manifest.write_text(json.dumps({
+        "project": "/opt/demo", "service": "web", "mount": "/app",
+        "image": "sha256:" + "a" * 64, "probe": "https://example.org/",
+        "files": {"page.js": "page.js"}, "previous": {"page.js": None},
+    }))
+    original = subprocess.run
+    def offline(cmd, **kwargs):
+        assert cmd[0] == "git"
+        return original(cmd, **kwargs)
+    monkeypatch.setattr(subprocess, "run", offline)
+    monkeypatch.setattr(sys, "argv", ["incremental_release", "files", "--manifest", str(manifest)])
+    assert cli.main() == 0
+    plan, _ = json.JSONDecoder().raw_decode(capsys.readouterr().out)
+    (tmp_path / "page.js").write_text("second")
+    sys.argv.extend(["--apply", plan["fingerprint"]])
+    with pytest.raises(SystemExit) as err:
+        cli.main()
+    assert err.value.code == 2
+
+
+def test_incremental_files_reject_drift_and_restore_on_failure(tmp_path, monkeypatch):
+    """已变动的线上文件拒绝覆盖，验收失败还原原件并移除新增文件。"""
+    import base64
+    import json
+    monkeypatch.syspath_prepend(str(PROJECT_ROOT / "scripts/ops/release"))
+    import apply_files as runner
+
+    root = tmp_path / "app"
+    root.mkdir()
+    page = root / "index.html"
+    page.write_bytes(b"previous")
+    history = tmp_path / "history"
+    files = {key: {"content": base64.b64encode(data).decode(), "sha256": runner.digest(data)}
+             for key, data in [("index.html", b"new"), ("assets/new.js", b"module")]}
+    plan = {"files": files, "mount": "/app", "previous": {"index.html": None, "assets/new.js": None}}
+    monkeypatch.setattr(runner, "target", lambda _: ("instance", root))
+    probes = []
+    def verify(_, cid, *, restored=False):
+        probes.append(restored)
+        if not restored:
+            assert page.read_bytes() == b"new"
+            raise RuntimeError("health")
+    monkeypatch.setattr(runner, "verify", verify)
+    def run(inspect=False):
+        runner.apply(plan, root, "instance", history, inspect)
+    run(True)
+    with pytest.raises(ValueError, match="基准"):
+        run()
+    assert not history.exists()
+    plan["previous"]["index.html"] = runner.digest(page.read_bytes())
+    with pytest.raises(RuntimeError, match="health"):
+        run()
+    assert probes == [False, True] and page.read_bytes() == b"previous"
+    assert not (root / "assets/new.js").exists()
+    assert json.loads(next(history.glob("*/receipt.json")).read_text())["status"] == "rolled_back"
+    monkeypatch.setattr(runner, "verify", lambda *args: None)
+    run()
+    assert page.read_bytes() == b"new"
+    run()
+    assert len(list(history.glob("*/receipt.json"))) == 2
+    (root / "alias").symlink_to(root / "assets", target_is_directory=True)
+    plan["files"] = {"alias/bad.js": files["assets/new.js"]}
+    with pytest.raises(ValueError, match="越界"):
+        run()

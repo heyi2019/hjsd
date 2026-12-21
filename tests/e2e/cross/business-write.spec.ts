@@ -7,7 +7,7 @@ import { navItem } from "../support/api-stub";
 
 async function openOrderImport(page: Page) {
   await page.goto("/#/settings");
-  const tab = page.getByRole("tab", { name: "订单导入" });
+  const tab = page.getByRole("tab", { name: "订单导入", exact: true }).and(page.locator('[aria-controls$="-panel-order-import"]'));
   // 等待设置页入场完成，避免点击点在布局切换时落到顶栏。
   await tab.evaluate(async node => {
     const animations = node.closest(".page-enter")?.getAnimations() ?? [];

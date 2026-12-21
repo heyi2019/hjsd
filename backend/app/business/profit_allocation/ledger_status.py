@@ -11,7 +11,7 @@ from sqlalchemy import ColumnElement, Select, and_, cast, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, array
 from sqlalchemy.orm import Session
 
-from app.domain.enums import InstallmentStatus
+from app.domain.enums import InstallmentStatus, OrderStatus
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
@@ -19,7 +19,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.orders.order_amounts import ZERO, order_cashflow_profit_by_order
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_sale import latest_posted_sale
+from app.shared.orders.order_sale import latest_posted_sale, order_sale_dates
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression, allocation_dates
 from app.shared.reminder_config import read_reminder_config
 from .rule_distribution import distribution_for_rule
@@ -51,7 +51,14 @@ class LedgerAllocations:
         if self.available_rules is None:
             self.available_rules = list_rules(db)
         if self.sale_dates is None:
-            self.sale_dates = allocation_dates(db, ids)
+            # 仅最终取消判定需要关联库存，普通台账复用已加载的订单状态。
+            if any(order.status == OrderStatus.CANCELLED.value for order in missing):
+                self.sale_dates = allocation_dates(db, ids)
+            else:
+                self.sale_dates = order_sale_dates(db, (
+                    order.id for order in missing
+                    if order.status in (OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value)
+                ))
         dates = {
             oid: self.sale_dates[oid] for oid in ids if oid in self.sale_dates
         }

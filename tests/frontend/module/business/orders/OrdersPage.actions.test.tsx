@@ -210,6 +210,16 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(row).not.toHaveTextContent("已关闭");
     expect(row).toHaveTextContent("分期已收 ¥3,000.00");
   });
+  it("手机订单列表显示最终取消单的实际亏损与未分润状态", async () => {
+    const row: Order = { ...order1, status: "CANCELLED", account_status: "VOID", profit_base: "-95.40",
+      profit_allocation_allowed: true, allocation_status: "pending" };
+    renderLight(<H5OrdersList rows={[row]} columns={[{ dataIndex: "order_no" }, { dataIndex: "profit_base" }, { dataIndex: "allocation_status" }]}
+      loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
+    const card = await screen.findByRole("button", { name: /HS-2026-0001/ });
+    expect(card).toHaveTextContent("未分润");
+    expect(card).toHaveTextContent(/利润 .*95.40/);
+    expect(card).not.toHaveTextContent("售出金额");
+  });
   it("手机订单列表只显示已核算的代挂售出和系统下架利润", async () => {
     const rows: Order[] = [
       { ...order2, id: 31, order_no: "DG-0031", status: "CANCELLED", account_status: "VOID", profit_base: "80.00", consignment_profit_recognition_date: "2026-12-03" },

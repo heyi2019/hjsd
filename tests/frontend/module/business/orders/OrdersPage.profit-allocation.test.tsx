@@ -323,7 +323,13 @@ describe("OrdersPage：订单分润", () => {
   it.each([
     ["500.00", "出库日期"],
     ["-500.00", "入库日期"],
+    ["39.60", "取消日期"],
   ])("利润 %s 未匹配分润规则时提示对应日期并禁止保存", async (profit, dateLabel) => {
+    if (dateLabel === "取消日期") {
+      const cancelled: Order = { ...order1, status: "CANCELLED", account_status: "VOID", profit_allocation_allowed: true };
+      vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([cancelled]));
+      vi.mocked(ordersApi.ledgerRow).mockResolvedValue(cancelled);
+    }
     const result = profitAllocationResponse([], {
       order_profit: profit, company_rate: null, allocatable_profit: null,
       company_rate_editable: false, rule_configured: false, profit_rule: null,

@@ -131,11 +131,11 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
                                        previous_amounts=previous_amounts)
     if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule
-        from app.shared.orders.order_sale import order_sale_dates
+        from app.shared.orders.profit_allocation import allocation_dates
 
         db.flush()
         reconcile_resale(db, order, user.username)
-        sale_date = order_sale_dates(db, [order.id]).get(order.id)
+        sale_date = allocation_dates(db, [order.id]).get(order.id)
         if sale_date is not None:
             assign_sale_rule(db, order, sale_date)
     apply_party_edits(db, account.id, order, payload.parties, user)

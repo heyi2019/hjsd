@@ -163,7 +163,7 @@ export interface ExecutionFinanceSummary {
   rebate_income: string;
   /** 分期回收估值，属于非现金收入。 */
   recovery_income?: string;
-  /** 总收入包含现金流水、未入流水返点和非现金回收估值。 */
+  /** 总收入包含现金流入和非现金回收估值。 */
   total_income: string;
   /** 流出流水合计。 */
   total_expense: string;

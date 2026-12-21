@@ -16,6 +16,10 @@ REBATE_CORRECTION_REASON = "返点误登记撤销"
 
 
 def rebate_pool_filter(pool_ids: frozenset[int]):
+    return rebate_flow_exists(pool_ids) if pool_ids else False
+
+
+def rebate_flow_exists(pool_ids: frozenset[int] | None = None):
     """返点事件不直接记录账户，按同一订单的实际入账流水判定。"""
     event = aliased(OrderEvent)
     flow = aliased(Cashflow)
@@ -26,7 +30,7 @@ def rebate_pool_filter(pool_ids: frozenset[int]):
         event.order_id == RebateRecord.source_order_id, event.event_type == "REBATE",
         event.source_type == "REBATE", event.source_id == RebateRecord.rebate_no,
         event.is_posted.is_(True), flow.direction == "IN", flow.category == "REBATE",
-        flow.pool_id.in_(pool_ids), flow.deleted_at.is_(None),
+        flow.pool_id.in_(pool_ids) if pool_ids is not None else True, flow.deleted_at.is_(None),
     ).correlate(RebateRecord).exists()
 
 
@@ -81,7 +85,7 @@ def rebate_links_match(event: OrderEvent, flow: Cashflow, *, order_id: int, reba
     return (
         event.order_id == order_id and event.event_type == "REBATE" and event.is_posted
         and event.source_type in (None, "", "REBATE") and event.source_id in (None, "", rebate_no)
-        and flow.order_id == order_id and flow.direction == "IN" and flow.category == "REBATE"
+        and flow.deleted_at is None and flow.order_id == order_id and flow.direction == "IN" and flow.category == "REBATE"
         and flow.source_type == "ORDER_EVENT" and flow.source_id in (None, "", event.event_no)
     )
 
@@ -106,7 +110,7 @@ def rebate_audit_evidence(session: Session, candidates: dict[str, int]) -> Rebat
     event_nos = {pair[0] for pair in pairs.values()}
     flow_nos = {flow_no for values in pointers.values() for flow_no in values}
     events = {item.event_no: item for item in session.scalars(select(OrderEvent).where(OrderEvent.event_no.in_(event_nos)))} if event_nos else {}
-    flows = {item.flow_no: item for item in session.scalars(select(Cashflow).where(Cashflow.flow_no.in_(flow_nos)))} if flow_nos else {}
+    flows = {item.flow_no: item for item in session.scalars(select(Cashflow).where(Cashflow.flow_no.in_(flow_nos), Cashflow.deleted_at.is_(None)))} if flow_nos else {}
     with_existing_flow = {number for number, values in pointers.items() if not values.isdisjoint(flows)}
     event_counts: dict[str, int] = defaultdict(int)
     flow_counts: dict[str, int] = defaultdict(int)

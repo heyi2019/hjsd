@@ -200,7 +200,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     companyRateEditable ? "profit_allocation_rule_01" : "profit_allocation_rule_02",
     allocationIsLoss ? "LOSS" : "PROFIT",
   );
-  const ruleDateLabel = allocationIsLoss ? "入库日期" : "出库日期";
+  const ruleDateLabel = allocationIsLoss ? "入库日期" : actionOrder?.status === "CANCELLED" ? "取消日期" : "出库日期";
   const mobile = useH5Viewport();
   const config = useOrderFormConfig(allocationOpen ? "ALLOCATION" : undefined);
   const { labels } = useOrderFormSectionLabels(allocationOpen ? "ALLOCATION" : undefined);

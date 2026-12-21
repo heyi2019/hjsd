@@ -167,14 +167,18 @@ def order_list_payload(
         events = events_by_order.get(order.id, [])
         installment = installments.get(order.id)
         amounts = amount_summaries[order.id]
-        block_reason = allocation_block_reason(order.status, installment.status if installment else None)
+        allocation_day = (basis.sale_dates or {}).get(order.id)
+        block_reason = allocation_block_reason(
+            order.status, installment.status if installment else None,
+            final_with_profit=bool(allocation_day and basis.profits.get(order.id)),
+        )
         latest = events[0] if events else None
         sale_event = latest_sale_event(order.order_type, events)
         allocation_status = None
         if block_reason is None:
             if order.id in basis.confirmed:
                 allocation_status = "allocated"
-            elif not basis.profit_start or not sale_event or sale_event.occurred_on >= basis.profit_start:
+            elif not basis.profit_start or not allocation_day or allocation_day >= basis.profit_start:
                 allocation_status = "pending"
         party = parties.get(order.id)
         sale_at = (

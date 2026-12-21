@@ -13,8 +13,7 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.profit_allocation.terms import allocatable_profit_for, company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.rule_distribution import distribution_for_rule
-from app.shared.orders.order_sale import order_sale_dates
-from app.shared.orders.profit_allocation import allocation_block_reasons
+from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_dates
 from app.shared.scope import owner_scope_filter
 from .schemas import ProfitNotificationDetailOut
 
@@ -35,7 +34,7 @@ def profit_details_for_notifications(db: Session, notifications: list[Notificati
     orders_by_number = {order.order_no: order for order in orders}
     block_reasons = allocation_block_reasons(db, orders)
     results = []
-    sale_dates = order_sale_dates(db, (order.id for order in orders))
+    sale_dates = allocation_dates(db, (order.id for order in orders))
     rules = rules_for_orders(db, orders, sale_dates=sale_dates,
                              profits={oid: summary.profit_base for oid, summary in amounts_by_id.items()})
     allocations_by_order: dict[int, list[OrderProfitAllocation]] = defaultdict(list)

@@ -543,8 +543,9 @@ def test_batch_detail_keeps_rebate_scope_with_cross_order_historical_reference(s
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     expected = execution.load_order_execution_detail(seeded_db, orders[0].id, user)
     actual = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)[0]
-    assert expected.finance_summary.rebate_income == Decimal("50")
-    assert next(row for row in expected.detail_view.finance_rows if row.flow_no == rebate.rebate_no).type == "买号返点"
+    assert expected.finance_summary.rebate_income == expected.finance_summary.total_income == Decimal("0")
+    assert not expected.detail_view.finance_rows
+    assert not any(row.category == "REBATE" for row in expected.detail_view.execution_rows)
     assert actual.finance_summary == expected.finance_summary
     assert actual.detail_view == expected.detail_view
 

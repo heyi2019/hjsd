@@ -22,8 +22,7 @@ from app.core.money import to_money_or_zero
 from app.business.profit_allocation.rule_distribution import distribution_for_rule
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
-from app.shared.orders.order_sale import recognized_sale_date_expression
-from app.shared.orders.profit_allocation import allocation_block_reason
+from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
@@ -63,7 +62,7 @@ def _commission_query(
             stmt = stmt.where(scope)
     orders = period_order_query(
         session, stmt, from_date=from_date, to_date=to_date, user=None,
-        sale_date=recognized_sale_date_expression(),
+        sale_date=allocation_date_expression(),
     ).subquery()
     # 有效合约每单至多一份。先按订单确定售出日，再关联人员行，避免按人数反复查询事件。
     order = orders.c
@@ -99,7 +98,7 @@ def _commission_rows_and_bases(
     allocations_by_order: dict[int, list[AllocationLine]] = defaultdict(list)
     for oid, number, kind, status, rule_id, sold_on, contract, entered_at, *line in session.execute(stmt):
         if oid not in orders:
-            if allocation_block_reason(status, contract) is not None:
+            if allocation_block_reason(status, contract, final_with_profit=sold_on is not None) is not None:
                 continue
             orders[oid] = AllocationCandidate(oid, number, kind, status, rule_id)
             sale_dates[oid] = sold_on
@@ -107,7 +106,7 @@ def _commission_rows_and_bases(
                 entry_dates[oid] = entered_at.date()
         allocations_by_order[oid].append(AllocationLine(*line))
 
-    # 订单全部收支与利润报表同源。亏损按入库日匹配规则，对账始终按售出日归期。
+    # 订单全部收支与利润报表同源。亏损按入库日匹配规则，对账按售出日或最终取消日归期。
     per_order_profit = {
         oid: to_money_or_zero(income - expense)
         for oid, (income, expense, _) in cashflow_totals_by_order(session, order_ids=orders).items()
@@ -121,6 +120,8 @@ def _commission_rows_and_bases(
     for order_id, allocations in allocations_by_order.items():
         order = orders[order_id]
         profit = per_order_profit.get(order_id, ZERO)
+        if order.status == "CANCELLED" and not profit:
+            continue
         rule = rules.get(order_id)
         company_rate = company_rate_for_order(profit, rule=rule, allocations=allocations)
         if company_rate is None:

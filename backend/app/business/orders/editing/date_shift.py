@@ -129,8 +129,7 @@ def shift_accounting_dates(
         session.flush()
         reconcile_resale(session, order, actor)
 
-    # #7 旧模型返点按 collected_on 归期；新模型返点走 REBATE 事件
-    # （已在上面 events 平移），此处覆盖旧模型无事件的返点记录。
+    # 同步登记日期与上方已平移的返点事件、收入流水，保持三者归期一致。
     rebates = session.scalars(
         select(RebateRecord).where(RebateRecord.source_order_id == order.id)
     ).all()

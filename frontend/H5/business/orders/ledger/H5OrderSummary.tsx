@@ -32,7 +32,7 @@ export function H5OrderSummary({ order, visible }: {
       if (order.status === "ACTIVE" && order.order_type !== "DG") return null;
       return <>
         <span>业务日期 {order.trade_date || "—"}</span>
-        {order.status === "CANCELLED" && order.order_type === "DG" && profit !== null && profitAmount}
+        {order.status === "CANCELLED" && profit !== null && profitAmount}
         {visible.has("inventory_operator") && <span>业务负责人 {order.business_operator || "—"}</span>}
       </>;
     default:

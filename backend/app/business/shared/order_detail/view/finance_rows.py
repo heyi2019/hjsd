@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from .schemas import DetailFinanceRowOut
 
 if TYPE_CHECKING:
-    from .execution_schemas import AccountExecutionOrderOut, ExecutionRebateOut
+    from .execution_schemas import AccountExecutionOrderOut
 
 
 def _finance_type(
@@ -29,17 +29,11 @@ def _finance_type(
     return labels.get(event_type) or labels.get(category or "") or ("其他收入" if direction == "IN" else "其他支出")
 
 
-def _rebate_type(rebate: ExecutionRebateOut) -> str:
-    return {"BUY": "买号返点", "SELL": "卖号返点"}.get(rebate.rebate_type, rebate.rebate_type)
-
-
 def build_finance_rows(
     orders: list[AccountExecutionOrderOut],
     *,
-    action_model_rebate_nos: set[str] | None = None,
     deposit_loss_flow_nos: set[str] | None = None,
 ) -> list[DetailFinanceRowOut]:
-    action_model_rebate_nos = action_model_rebate_nos or set()
     deposit_loss_flow_nos = deposit_loss_flow_nos or set()
     rows: list[DetailFinanceRowOut] = []
     for order in orders:
@@ -62,14 +56,4 @@ def build_finance_rows(
                 occurred_at=flow.occurred_at, pool_id=flow.pool_id, pool_name=flow.pool_name or "未分配资金账户", note=flow.note or "", operator=flow.operator,
                 operator_user_ids=flow.operator_user_ids,
             ))
-        for rebate in order.rebates:
-            if rebate.rebate_no in action_model_rebate_nos:
-                continue
-            rows.append(DetailFinanceRowOut(
-                key=f"rebate-{rebate.id}", flow_no=rebate.rebate_no, type=_rebate_type(rebate),
-                direction="收入", amount=rebate.amount, occurred_at=rebate.collected_at,
-                pool_name="-", note="", operator="-",
-            ))
     return rows
-
-

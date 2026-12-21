@@ -14,7 +14,7 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_sale import order_sale_dates
+from app.shared.orders.profit_allocation import allocation_dates
 
 
 def lock_orders(session: Session, order_ids: list[int], *, month, actor: str,
@@ -35,7 +35,7 @@ def lock_orders(session: Session, order_ids: list[int], *, month, actor: str,
     ids = [order.id for order in orders]
     profits = order_cashflow_profit_by_order(session, order_ids=ids)
     rules = rules_for_orders(
-        session, orders, sale_dates=order_sale_dates(session, ids), profits=profits, lock_snapshots={},
+        session, orders, sale_dates=allocation_dates(session, ids), profits=profits, lock_snapshots={},
     )
     rows_by_order = defaultdict(list)
     lines = select(*AllocationLine.columns()).where(

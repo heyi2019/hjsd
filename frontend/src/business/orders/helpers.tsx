@@ -86,6 +86,7 @@ export function getLedgerProfit(order: Order): string | null {
   if (order.order_type === "DG") {
     return order.consignment_profit_recognition_date != null ? order.profit_base ?? null : null;
   }
+  if (order.status === "CANCELLED" && order.profit_allocation_allowed) return order.profit_base ?? null;
   const realized = order.account_status === "SOLD" || (order.account_id == null && order.status === "COMPLETED");
   return realized ? order.profit_base ?? null : null;
 }

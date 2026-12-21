@@ -42,7 +42,6 @@ class DetailEventContext:
     events_by_order: dict[int, list[ExecutionEventOut]]
     order_cashflows: dict[int, list[ExecutionCashflowOut]]
     deposit_loss_flow_nos: set[str]
-    action_model_rebate_nos_by_order: dict[int, set[str]] = field(default_factory=dict)
     contracts: dict[int, set[str]] = field(default_factory=dict)
     rebate_no_by_event_no: dict[str, str] = field(default_factory=dict)
 
@@ -77,11 +76,9 @@ def load_event_context(db: Session, order_ids: list[int], *, include_contracts: 
             .order_by(OrderEvent.occurred_on, OrderEvent.id)
         ).all()
     )
-    action_model_rebate_nos_by_order: dict[int, set[str]] = {}
     rebate_no_by_event_no: dict[str, str] = {}
     for event in events:
         if event.event_type == EventType.REBATE.value and event.source_type == CashflowSourceType.REBATE.value and event.source_id:
-            action_model_rebate_nos_by_order.setdefault(event.order_id, set()).add(event.source_id)
             rebate_no_by_event_no[event.event_no] = event.source_id
     event_nos = [event.event_no for event in events]
     event_cashflows: dict[str, list[ExecutionCashflowOut]] = {}
@@ -166,7 +163,6 @@ def load_event_context(db: Session, order_ids: list[int], *, include_contracts: 
         events_by_order=events_by_order,
         order_cashflows=order_cashflows,
         deposit_loss_flow_nos=deposit_loss_flow_nos,
-        action_model_rebate_nos_by_order=action_model_rebate_nos_by_order,
         rebate_no_by_event_no=rebate_no_by_event_no,
     )
 

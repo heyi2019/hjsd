@@ -158,7 +158,9 @@ async function publish() {
 
 function localTime(offset: number) {
   const at = new Date(Date.now()+offset);
-  return new Date(at.getTime()-at.getTimezoneOffset()*60000).toISOString().slice(0,19);
+  const value = new Date(at.getTime()-at.getTimezoneOffset()*60000).toISOString().slice(0,19);
+  // datetime-local 在整分钟省略秒，保持与浏览器规范化后的值一致。
+  return value.endsWith(":00") ? value.slice(0,16) : value;
 }
 
 async function bookBatch(delay: number) {

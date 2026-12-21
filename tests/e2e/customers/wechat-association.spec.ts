@@ -141,8 +141,8 @@ with Session(engine) as db:
         raise RuntimeError('E2E 数据库缺少所有权标记')
     for item in json.load(sys.stdin):
         db.execute(text('''INSERT INTO wechat_analyses
-            (conversation_id, summary, evidence_ids, message_ids, lead_data, status, kind, created_by, updated_by)
-            VALUES (:cid, '合成业务摘要', CAST(:ids AS json), CAST(:ids AS json), CAST(:lead AS json),
+            (team_id, conversation_id, summary, evidence_ids, message_ids, lead_data, status, kind, created_by, updated_by)
+            VALUES ((SELECT team_id FROM wechat_conversations WHERE id=:cid), :cid, '合成业务摘要', CAST(:ids AS json), CAST(:ids AS json), CAST(:lead AS json),
                     'COMPLETE', 'BATCH_SUMMARY', 'e2e', 'e2e')'''),
             {'cid': item['conversation_id'], 'ids': json.dumps([item['message_id']]),
              'lead': json.dumps(item['lead']) if item['lead'] is not None else None})

@@ -1,6 +1,7 @@
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import { createModalOrders } from "../business/modal-orders";
 import { openBusinessAction, type Action } from "../business/modal-navigation";
+import { defaultWorkspace } from "../support/default-workspace";
 import { workflow } from "../support/modal-workflows";
 import { checkModalSelects, checkSelectPosition } from "../support/h5-modal-select";
 
@@ -80,8 +81,8 @@ test("H5 客户、合作方和需求新建弹窗逐项选择", { tag: "@h5-selec
 });
 
 test("H5 用户编辑弹窗与新增角色逐项选择", { tag: "@h5-select" }, async ({ page, request }, info) => {
-  const { tag, call, settings, btn, dialog } = workflow(page, request, info);
-  await call("/teams", { name: tag });
+  const { settings, btn, dialog } = workflow(page, request, info);
+  await defaultWorkspace(request);
   await settings("人员与团队", "用户管理");
   await btn("编辑");
   await checkModalSelects(dialog, 4);

@@ -998,7 +998,7 @@ test.describe("UI visual baseline", () => {
           expect(longWidth).toBeLessThanOrEqual(110);
           await body.locator(".ant-pagination-prev").click();
           await expect(firstHero).toBeVisible();
-          await expect.poll(() => firstHero.evaluate(node => node.getBoundingClientRect().width)).toBe(shortWidth);
+          await expect.poll(() => firstHero.evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(shortWidth, 3);
         }
         for (const [tab, name] of [[/^道具\s*\(/, "皮肤体验卡"], [/^行业术语\s*\(/, "全皮肤"], [/^皮肤\s*\(/, "月下剑影"]] as const) {
           const category = body.getByRole("tab", { name: tab });

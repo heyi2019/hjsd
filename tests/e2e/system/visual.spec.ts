@@ -4626,9 +4626,9 @@ test.describe("业务列表触屏布局", () => {
   }
 
   test("手机库存保留历史游戏名称，库龄居中且成本和客户链接各自可读", async ({ page }) => {
-    const items = ["0.00", "112348665.20"].map((cost_amount, index) => ({
+    const items = ["0.00", "112348665.20"].map((actual_cost, index) => ({
       account: { id: index + 1, game_type: "old_game", game_account: "317179978" + index, status: "WAITING",
-        stock_no: "KU_0000" + (index + 1), inventory_age_days: index * 8, inventory_age_level: index ? "OVERDUE" : "NORMAL", cost_amount },
+        stock_no: "KU_0000" + (index + 1), inventory_age_days: index * 8, inventory_age_level: index ? "OVERDUE" : "NORMAL", actual_cost },
       order: { id: index + 1, order_no: "HS000" + (index + 1), order_type: "HS", status: "ACTIVE",
         account_game_type: "old_game", account_game_type_label: "历史游戏名称", customers: [{ id: 7, role: "SELLER", name: "清川" }] },
     }));

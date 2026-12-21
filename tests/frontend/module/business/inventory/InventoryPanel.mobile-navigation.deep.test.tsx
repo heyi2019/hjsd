@@ -53,14 +53,14 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
   it.each(["admin", "operator", "employee", "finance", "auditor"])("手机点击库存进入详情，%s 只能在有权限的操作菜单中售出", async (user) => {
     mockH5Viewport();
-    const account = { ...inStockRow, game_type: "王者荣耀", stock_no: "KU_00001", inventory_age_days: 12 };
+    const account = { ...inStockRow, actual_cost: "87.50", game_type: "王者荣耀", stock_no: "KU_00001", inventory_age_days: 12 };
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(activeStockDetail(account));
     await openPanel([account], user);
     const entry = await screen.findByRole("button", { name: /KU_00001.*HS-2026-0001/ });
     expect(entry).toHaveTextContent("王者荣耀");
     expect(entry).toHaveTextContent("acc-1");
     expect(entry).toHaveTextContent(/12\s*天/);
-    expect(entry).toHaveTextContent("100");
+    expect(entry).toHaveTextContent("87.50");
     const stats = screen.getByText("在库账号").closest(".ui-stat-row")!;
     const search = screen.getByRole("searchbox", { name: "搜索库存账号" });
     expect(search.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

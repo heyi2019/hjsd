@@ -15,11 +15,14 @@ export async function selectParty(page: Page, request: APIRequestContext, dialog
     row = kind === "customer" ? result.customer : result;
   }
   const number = kind === "customer" ? row.customer_no : row.counterparty_no;
-  const control = dialog.getByRole("combobox", { name: kind === "customer" ? /客户\s*:?$/ : /合作方\s*:?$/ });
+  const field = kind === "customer" ? "customer_id" : "counterparty_id";
+  const control = dialog.locator(`input[role="combobox"][id$="${field}"]`);
   await control.click();
   await control.fill(number);
   const details = page.waitForResponse((response) => response.url().endsWith(`/${resource}/${row.id}`) && response.request().method() === "GET");
-  await page.getByTitle(`${number} · ${name}`, { exact: true }).click();
+  const listId = await control.getAttribute("aria-controls");
+  expect(listId).toBeTruthy();
+  await page.locator(`[role="listbox"][id=${JSON.stringify(listId)}]`).getByRole("option").filter({ hasText: number }).click();
   expect((await details).status()).toBe(200);
-  if (kind === "customer") await expect(dialog.getByText("正在加载客户资料")).toHaveCount(0);
+  if (kind === "customer") await expect(dialog.locator(":is(.customer-section, .dg-customer-section)").getByRole("status")).toHaveCount(0);
 }

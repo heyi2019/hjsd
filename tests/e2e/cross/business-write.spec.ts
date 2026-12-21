@@ -387,7 +387,7 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   await modal.locator("#counterparty_id").click();
   await modal.locator("#counterparty_id").fill(supplier);
   const loadedParty = page.waitForResponse((response) => response.url().endsWith(`/counterparties/${party.id}`) && response.request().method() === "GET");
-  await page.getByTitle(`${party.counterparty_no} · ${supplier}`, { exact: true }).click();
+  await page.getByRole("option").filter({ hasText: party.counterparty_no }).click();
   expect((await loadedParty).status()).toBe(200);
 
   const keys: Array<string | null> = [];
@@ -435,7 +435,7 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   await sale.getByRole("combobox", { name: /客户/ }).click();
   await sale.getByRole("combobox", { name: /客户/ }).fill(buyer);
   const buyerLoaded = page.waitForResponse((response) => response.url().endsWith(`/customers/${buyerRecord.id}`) && response.request().method() === "GET");
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await page.getByRole("option").filter({ hasText: buyerRecord.customer_no }).click();
   expect((await buyerLoaded).status()).toBe(200);
   await expect(sale.getByRole("status")).toHaveCount(0);
   await sale.getByLabel("售出金额").fill("160");
@@ -500,7 +500,7 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   await resale.getByRole("combobox", { name: /客户/ }).click();
   await resale.getByRole("combobox", { name: /客户/ }).fill(buyer);
   const resaleBuyerLoaded = page.waitForResponse((response) => response.url().endsWith(`/customers/${buyerRecord.id}`) && response.request().method() === "GET");
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await page.getByRole("option").filter({ hasText: buyerRecord.customer_no }).click();
   expect((await resaleBuyerLoaded).status()).toBe(200);
   await expect(resale.getByRole("status")).toHaveCount(0);
   await resale.getByPlaceholder("请输入金额").fill("200");
@@ -553,7 +553,7 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   await create.locator("#counterparty_id").click();
   await create.locator("#counterparty_id").fill(supplier);
   const supplierLoaded = page.waitForResponse((response) => response.url().endsWith(`/counterparties/${supplierRecord.id}`) && response.request().method() === "GET");
-  await page.getByTitle(`${supplierRecord.counterparty_no} · ${supplier}`, { exact: true }).click();
+  await page.getByRole("option").filter({ hasText: supplierRecord.counterparty_no }).click();
   expect((await supplierLoaded).status()).toBe(200);
   const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
   await create.getByRole("button", { name: "创建订单" }).click();
@@ -568,7 +568,7 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   const sale = page.getByRole("dialog", { name: "售出提号账号" });
   await sale.getByRole("combobox", { name: /客户/ }).click();
   await sale.getByRole("combobox", { name: /客户/ }).fill(buyer);
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await page.getByRole("option").filter({ hasText: buyerRecord.customer_no }).click();
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("250");

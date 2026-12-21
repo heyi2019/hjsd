@@ -35,7 +35,21 @@ export default defineConfig(({ mode }) => {
   const define = mode === "e2e" ? { "import.meta.env.DEV": "true" } : {};
 
   return {
-    plugins: [mode !== "guest" && versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")), react()],
+    plugins: [
+      mode !== "guest" && versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")),
+      react(),
+      mode !== "guest" && {
+        name: "verify-weibo-page",
+        apply: "build",
+        generateBundle(_, bundle) {
+          // E2E 构建会打开 DEV，正式构建也必须实际包含铺货页面。
+          const page = "/src/workbench/weibo_publisher/WeiboPublisherPage.tsx";
+          const included = Object.values(bundle).some(chunk => chunk.type === "chunk"
+            && Object.entries(chunk.modules).some(([id, mod]) => id.endsWith(page) && mod.renderedLength > 0));
+          if (!included) this.error("构建产物缺少微博铺货页面，请检查工作台路由。");
+        },
+      },
+    ],
     define,
     resolve: {
       alias: { "@h5": here("./H5"), "@": here("./src") },

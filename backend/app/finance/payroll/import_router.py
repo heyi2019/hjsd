@@ -33,7 +33,7 @@ async def _upload(file: UploadFile) -> bytes:
     return await file.read(MAX_FILE_BYTES + 1)
 
 
-@router.get("/template")
+@router.get("/template", response_class=Response)
 def download_template(db: Session = Depends(get_db), user: CurrentUser = _access) -> Response:
     periods, employees, projects = references(db)
     return Response(template(periods=periods, employees=list(employees), projects=list(projects)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

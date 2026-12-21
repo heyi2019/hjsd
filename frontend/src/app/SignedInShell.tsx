@@ -27,9 +27,7 @@ import { themeOptions } from "./themeOptions";
 
 const AiAcquisitionPage = lazyPage(() => import("../customers/wechat/AiAcquisitionPage").then(module => ({ default: module.AiAcquisitionPage })));
 const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
-const WeiboPublisherPage = import.meta.env.DEV
-  ? lazyPage(() => import("../workbench/weibo_publisher/WeiboPublisherPage").then(module => ({ default: module.WeiboPublisherPage })))
-  : null;
+const WeiboPublisherPage = lazyPage(() => import("../workbench/weibo_publisher/WeiboPublisherPage").then(module => ({ default: module.WeiboPublisherPage })));
 const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
 
 import { lazyPage } from "../shared/reload/moduleRecovery";
@@ -37,7 +35,7 @@ import { useSession } from "../shared/state/session";
 
 function workbenchTool(pathname: string) {
   if (matchPath("/workbench/acquisition", pathname)) return { title: "AI获客分析", Page: AiAcquisitionPage };
-  if (WeiboPublisherPage && matchPath("/workbench/weibo", pathname)) {
+  if (matchPath("/workbench/weibo", pathname)) {
     return { title: "微博铺货", Page: WeiboPublisherPage };
   }
   const artwork = matchPath("/workbench/artwork/*", pathname);

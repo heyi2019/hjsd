@@ -1135,12 +1135,46 @@ Running 3 tests using 2 workers
     production = {'commit': base, 'version': '1.4.2'}
     evidence = module.resume_evidence(report, log, current, '1.4.3', production)
     original_log = log.read_text()
+    gui_skip = (
+        '  -   3 [chromium] › ../tests/e2e/customers/wechat-association.spec.ts:1:5 › Mac GUI\n'
+    )
+    skipped_log = original_log.replace(
+        'Running 3 tests using 2 workers\n',
+        f'Running 4 tests using 2 workers\n{gui_skip}',
+    ).replace('  1 passed\n全量测试报告', '  1 skipped\n  1 passed\n全量测试报告')
+    with monkeypatch.context() as mocked:
+        mocked.setattr(
+            module, 'git',
+            lambda *_: 'test("Mac GUI", () => {\n'
+                       '  test.skip(process.platform !== "darwin" || process.env.ERP_E2E_MAC_GUI !== "1", "GUI");',
+        )
+        log.write_text(skipped_log)
+        assert module.resume_evidence(report, log, current, '1.4.3', production)['e2e_paths'] == evidence['e2e_paths']
+        log.write_text(skipped_log.replace(gui_skip, gui_skip.replace('customers/wechat-association', 'system/smoke')))
+        with pytest.raises(ValueError, match='缺少已声明的运行条件'):
+            module.resume_evidence(report, log, current, '1.4.3', production)
     log.write_text(original_log.replace("3617 passed in", "3617 passed, 36 subtests passed in"))
     assert module.resume_evidence(report, log, current, '1.4.3', production)['commit'] == previous
     log.write_text(original_log.replace("3617 passed in", "3617 passed, 1 subtest failed in"))
     with pytest.raises(ValueError, match="缺少完整前后端测试结果"):
         module.resume_evidence(report, log, current, '1.4.3', production)
     log.write_text(original_log)
+    with monkeypatch.context() as mocked:
+        mocked.setattr(module, 'ROOT', tmp_path)
+        saved = tmp_path / 'outputs/local-release/reports' / '1.4.3-candidate-20261218T100000Z-run'
+        saved.mkdir(parents=True)
+        saved_report = saved / report.name
+        saved_log = saved / 'gate.log'
+        saved_report.write_text(report.read_text().replace('| 浏览器 E2E | 失败 |', '| 浏览器 E2E | 通过 |'))
+        saved_log.write_text(
+            original_log.split('==> 浏览器 E2E')[0]
+            + f'==> 浏览器 E2E\nRunning 3 tests using 2 workers\n  3 passed\n全量测试报告：{saved_report}\n'
+        )
+        mocked.setattr(module, 'release_diff_paths', lambda *_: [])
+        reused_all = module.find_resume_evidence(current, '1.4.3', production)
+        assert reused_all is not None
+        assert reused_all['e2e_paths'] == []
+        assert module.find_resume_evidence(current, '1.4.3', {**production, 'commit': 'd' * 40}) is None
     assert evidence['commit'] == previous
     assert evidence['e2e_paths'] == ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/visual.spec.ts']
     resumed = {**plan, 'resume': evidence}
@@ -1155,11 +1189,14 @@ Running 3 tests using 2 workers
     monkeypatch.setattr(module, 'git', lambda operation, *_: current if operation == 'rev-parse' else '')
     executed = []
     monkeypatch.setattr(module, 'run_serial_gate', lambda cwd, args, env: executed.append(args) or [])
-    passed, _ = module.run_gates(current, '1.4.3', resumed)
+    passed, _ = module.run_gates(current, '1.4.3', resumed, production_version='1.4.2')
     assert '后端全量' in passed and '前端全量' in passed and '浏览器 E2E' in passed
     assert not any('test:full:all' in command or 'ci' in command for command in executed)
     assert any('test:e2e' in command for command in executed)
-    generated = next((tmp_path / 'outputs/local-release/reports').glob('*/release-test-report.md')).read_text()
+    generated_path = next((tmp_path / 'outputs/local-release/reports').glob(f'1.4.3-{current[:12]}-*/release-test-report.md'))
+    captured = generated_path.with_name('gate.log').read_text()
+    assert f'提交: {current}' in captured and f'全量测试报告：{generated_path}' in captured
+    generated = generated_path.read_text()
     assert '| 后端全量 | 复用通过 |' in generated
     assert '| 前端全量 | 复用通过 |' in generated
     assert '| 浏览器 E2E | 通过 |' in generated
@@ -1214,6 +1251,15 @@ def test_browser_resume_binds_previous_scope_and_retests_failed_specs(tmp_path, 
     assert evidence['commit'] == previous
     assert evidence['e2e_paths'] == ['tests/e2e/cross/orders-lifecycle.spec.ts']
     data = json.loads(result.read_text())
+    data['stats'].update(expected=2, unexpected=0)
+    data['suites'][0]['specs'][0]['tests'][0] = {'status': 'expected', 'results': [{'status': 'passed'}]}
+    result.write_text(json.dumps(data))
+    report.write_text(report.read_text().replace('| 浏览器 E2E | 失败 |', '| 浏览器 E2E | 通过 |'))
+    log.write_text(log.read_text().replace('  1 failed\n  1 passed', '  2 passed'))
+    passed = module.browser_resume_evidence(
+        report, log, result, previous, '1.4.3', {'commit': base, 'version': '1.4.2'}, original,
+    )
+    assert passed['e2e_paths'] == []
     data['stats']['skipped'] = 1
     result.write_text(json.dumps(data))
     with pytest.raises(ValueError):

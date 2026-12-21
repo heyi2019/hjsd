@@ -24,6 +24,8 @@ beforeEach(() => {
   clearOptionSetsCache();
   seedOptionSets();
   seedOrderFormFields();
+  vi.mocked(customersApi.options).mockResolvedValue([]);
+  vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
 });
 
 it("分期计划未填写到期日时在对应日期旁显示错误", async () => {

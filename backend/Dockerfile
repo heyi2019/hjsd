@@ -1,11 +1,14 @@
 # Playwright 的 Linux 驱动使用 glibc。Chromium 由 ERP 按账号按需启动。
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS runtime-deps
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 TZ=Asia/Shanghai \
     WEIBO_PROFILE_DIR=/app/data/weibo-publisher
 COPY backend/requirements.lock.txt .
-RUN pip install -r requirements.lock.txt \
-    && python -m playwright install --with-deps --no-shell chromium \
+RUN pip install --no-compile -r requirements.lock.txt \
+    && find /usr/local/lib/python3.12/site-packages -name '*.pyc' -delete
+
+FROM runtime-deps AS runtime
+RUN python -m playwright install --with-deps --no-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 
 COPY desktop/workbench/weibo_publisher /desktop/workbench/weibo_publisher

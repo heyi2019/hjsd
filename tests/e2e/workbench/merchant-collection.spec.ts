@@ -612,7 +612,7 @@ test("ERP 只采集后直接展示商品列表和折后提货价、上架及采�
 
 test("氪金自定义上架时段按北京时间包含结束分钟，价格精确到分，拒绝错日和非折后价",async()=>{
   const result=await panel.evaluate(async()=>{
-    const moduleUrl="./collectionFilters.js";
+    const moduleUrl="./chrome/collectionFilters.js";
     const {collectionFilter,listedTime,formatBeijing}=await import(moduleUrl);
     const check=collectionFilter({within:"custom",from:"2026-12-18T00:00",until:"2026-12-18T00:01",minCost:"2000.01"},
       Date.parse("2026-12-18T00:00:00Z"));

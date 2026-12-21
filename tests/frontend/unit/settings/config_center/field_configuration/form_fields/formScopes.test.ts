@@ -60,21 +60,13 @@ describe("表单作用域顺序", () => {
       { value: "INVEDIT", label: "编辑" },
       { value: "INVOID", label: "下架" },
     ]);
-      expect(inventory?.options).toContainEqual({ value: "INVOID", label: "下架" });
+    const groups = buildGroupedScopeOptions(scopes);
+    expect(groups.find((group) => group.label === "库存中心")?.options.map((item) => item.value)).toContain("INVREFUND");
+    expect(groups.find((group) => group.label === "分期与回款")?.options.map((item) => item.value)).toContain("INVCANCEL");
+    expect(groups.find((group) => group.label === "库存操作")).toBeUndefined();
+    expect(groups.find((group) => group.label === "订单操作")?.options).toContainEqual({ value: "REFUND", label: "资金收支" });
     expect(inventory?.options.filter((item) => item.value === "INVOID")).toHaveLength(1);
   });
 
-  it("取消表单归入实际业务页面", () => {
-    const options = buildGroupedScopeOptions(scopes);
-    expect(options.find((group) => group.label === "库存中心")?.options.map((item) => item.value)).toContain("INVREFUND");
-    expect(options.find((group) => group.label === "分期与回款")?.options.map((item) => item.value)).toContain("INVCANCEL");
-    expect(options.find((group) => group.label === "库存操作")).toBeUndefined();
-  });
 
-
-  it("退款作用域在表单配置中显示为资金收支", () => {
-    const orderOperations = buildGroupedScopeOptions(scopes)
-      .find((group) => group.label === "订单操作");
-    expect(orderOperations?.options).toContainEqual({ value: "REFUND", label: "资金收支" });
-  });
 });

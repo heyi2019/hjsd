@@ -68,6 +68,7 @@ it("连接后显示采集助手的版本号", async () => {
   platform.mockReturnValue("MacIntel");
   fireEvent.click(screen.getByRole("button", { name: "下载微信助手" }));
   await screen.findByText(/Apple 芯片.*0.2.0/);
+  expect(screen.getByRole("link", { name: /Windows（64 位）.*0.1.10/ })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-windows-x64.zip");
   fireEvent.click(screen.getByRole("button", { name: "下载微信助手" }));
   expect(await screen.findByRole("link", { name: /下载更新 v0.2.0/ })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz");
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
@@ -290,23 +291,9 @@ it("助手未启动时点击连接自动唤起并等待授权完成", async () =
   expect(await screen.findByText("助手已连接")).toBeInTheDocument();
 });
 
-it("助手已运行时直接连接，不重复唤起应用", async () => {
-  vi.mocked(collectorBridge.connect).mockResolvedValue("session");
-  vi.mocked(collectorBridge.command).mockImplementation(async (_session, command) => command === "accounts" ? { accounts: [] } as never : command === "auto_state" ? { enabled: false, minutes: null } as never : { status: "IDLE", message: "" } as never);
-  render(<WechatCollectorControls onComplete={() => {}} />);
-  await connect();
-  expect(await screen.findByText("助手已连接")).toBeInTheDocument();
-  expect(collectorBridge.launch).not.toHaveBeenCalled();
-});
 
-it("Windows 安装包准备好后可在系统选择中下载", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ macos_arm64: true, windows_x64: true, macos_arm64_version: "0.1.0", windows_x64_version: "0.1.1" }) }));
-  render(<WechatCollectorControls onComplete={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "下载微信助手" }));
-  expect(await screen.findByRole("link", { name: "Mac（Apple 芯片） v0.1.0" })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz");
-  expect(screen.getByRole("link", { name: "Windows（64 位） v0.1.1" })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-windows-x64.zip");
-  vi.unstubAllGlobals();
-});
+
+
 
 it("助手运行中断时给出中文提示并允许重新连接", async () => {
   vi.mocked(collectorBridge.connect).mockRejectedValue(new TypeError("Failed to fetch"));

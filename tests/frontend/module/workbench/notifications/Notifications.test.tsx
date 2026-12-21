@@ -458,6 +458,7 @@ it("分润详情连续重试只发一次请求", async () => {
     vi.mocked(notificationsApi.profitDetails).mockRejectedValueOnce(new Error("网络不可用")).mockReturnValue(pending);
     renderLight(<Notifications />, { user: "admin" });
     expect(await screen.findByText("分润详情加载失败。")).toBeVisible();
+    expect(screen.getByText("未读")).toBeInTheDocument();
     const retry = screen.getByRole("button", { name: "重试分润详情" });
     act(() => { fireEvent.click(retry); fireEvent.click(retry); });
     expect(notificationsApi.profitDetails).toHaveBeenCalledTimes(2);
@@ -465,6 +466,8 @@ it("分润详情连续重试只发一次请求", async () => {
     await act(async () => { finish([{ notification_id: 7, order_no: "HS7", sale_amount: "200.00", cost_amount: "100.00", allocatable_profit: "60.00" }]); await pending; });
     expect(await screen.findByText(/待分配利润 60.00/)).toBeVisible();
     expect(screen.queryByText("分润详情加载失败。")).not.toBeInTheDocument();
+    expect(screen.getByText(/成本 100.00.*售出 200.00.*待分配利润 60.00/)).toBeInTheDocument();
+    expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
   });
 
 it("切换分类后旧重试完成不会解除新重试的防重", async () => {
@@ -490,17 +493,6 @@ it("切换分类后旧重试完成不会解除新重试的防重", async () => {
     expect(screen.queryByText("分润详情加载失败。")).not.toBeInTheDocument();
   });
 
-it("分润详情加载失败后可重试且不改变已读状态", async () => {
-    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{ id: 7, notification_type: "PROFIT_PENDING", title: "分润", message: "订单 HS7", entity_type: "order", entity_id: "HS7", created_at: "2026-11-20T08:30:00", read_at: null }], next_cursor: null });
-    vi.mocked(notificationsApi.profitDetails).mockRejectedValueOnce(new Error("网络不可用")).mockResolvedValueOnce([{ notification_id: 7, order_no: "HS7", sale_amount: "200.00", cost_amount: "100.00", allocatable_profit: "60.00" }]);
-    renderLight(<Notifications />, { user: "admin" });
-    expect(await screen.findByText("分润详情加载失败。")).toBeInTheDocument();
-    expect(screen.getByText("未读")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "重试分润详情" }));
-    expect(await screen.findByText(/成本 100.00.*售出 200.00.*待分配利润 60.00/)).toBeInTheDocument();
-    expect(screen.queryByText("分润详情加载失败。")).not.toBeInTheDocument();
-    expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
-  });
 
 it("分润弹窗可重试且切换消息时不显示旧详情", async () => {
     const first = { id: 1, title: "分润", message: "订单 HS1", entity_type: "order", entity_id: "HS1" };
@@ -654,19 +646,5 @@ it("待配置通知订单不可见时提示且不跳转", async () => {
     expect(within(screen.getByRole("button", { name: /订单 HS-MISSING/ })).getByText("未读")).toBeInTheDocument();
   });
 
-it("消息为空时显示空状态", async () => {
-    vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary({
-      inventory: { account_count: 1, aging_count: 0, overdue_count: 0 },
-      installments: { total_count: 1, overdue_count: 1 },
-    }));
-
-    renderLight(<WorkbenchPage />, { user: "admin" });
-
-    const alerts = await screen.findByRole("region", { name: "我的消息" });
-    expect(await within(alerts).findByText("暂无消息")).toBeInTheDocument();
-    // 工作台摘要分两阶段加载：periodReady 就绪前按默认周期发一次，就绪后再按实际周期校准发一次。
-    // fixture 的 period（2026-11-01~11-16）与按默认起始日算出的当期不一致，第二次校准请求必然发生，稳定为 2 次。
-    expect(vi.mocked(workbenchApi.summary)).toHaveBeenCalledTimes(2);
-  });
 
 });

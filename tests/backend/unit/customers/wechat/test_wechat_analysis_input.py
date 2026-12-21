@@ -54,20 +54,6 @@ class AnalysisInputTests(unittest.TestCase):
         self.assertEqual(module.model_content(message, empty_voice, empty_image), '原始消息')
         self.assertEqual(module.model_content(message, empty_voice, image), '已完成图片')
 
-    def test_snapshot_uses_the_same_completed_recognition_as_model_input(self):
-        from app.customers.wechat.batch.batch_snapshot import conversation_snapshot
-        from app.customers.wechat.batch.input_fingerprint import build_snapshot
-
-        class FakeSession:
-            def execute(self, statement):
-                return iter([(7, 1, '客户', 123, '[语音]', 'COMPLETE', '预算五千', None, None),
-                             (7, 2, '客户', 124, '[图片]', None, None, 'FAILED', '不应使用')])
-
-        expected = build_snapshot([
-            {'id': 1, 'sender': '客户', 'sent_at': 123, 'content': '预算五千'},
-            {'id': 2, 'sender': '客户', 'sent_at': 124, 'content': '[图片]'},
-        ])
-        self.assertEqual(conversation_snapshot(FakeSession(), 7), expected)
 
     def test_snapshot_reads_media_status_from_database_without_binary_content(self):
         from sqlalchemy import create_engine, event

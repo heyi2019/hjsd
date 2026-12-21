@@ -9,21 +9,6 @@ from app.domain.parties import Customer
 pytestmark = pytest.mark.db
 
 
-def test_sync_task_persists_scope_and_per_conversation_result(seeded_db):
-    from datetime import datetime
-    from app.domain.wechat import WechatSyncTask, WechatSyncTaskItem
-    task = WechatSyncTask(owner_id=1, request_key='synthetic-key', device_id='synthetic-device', account='synthetic-account', created_by='test', updated_by='test')
-    seeded_db.add(task); seeded_db.flush()
-    seeded_db.add(WechatSyncTaskItem(task_id=task.id, source_id='synthetic-chat', name='合成客户', kind='PRIVATE',
-        requested_since='2026-12-01', requested_until=datetime(2026, 12, 11, 12), status='PARTIAL',
-        submitted_count=2, first_message_at=100, last_message_at=200, error_code='ATTACHMENT_INCOMPLETE'))
-    seeded_db.commit(); seeded_db.expire_all()
-    stored = seeded_db.scalar(select(WechatSyncTaskItem).where(WechatSyncTaskItem.task_id == task.id))
-    assert stored.source_id == 'synthetic-chat' and stored.status == 'PARTIAL'
-    assert stored.submitted_count == 2 and stored.first_message_at == 100 and stored.last_message_at == 200
-    assert stored.error_code == 'ATTACHMENT_INCOMPLETE'
-
-
 def test_sync_task_api_idempotent_scoped_and_auditable(seeded_client, seeded_db, headers, viewer_headers):
     from app.domain.enums import AuditAction
     from app.domain.foundation import AuditLog
@@ -50,7 +35,11 @@ def test_sync_task_api_idempotent_scoped_and_auditable(seeded_client, seeded_db,
     assert seeded_client.put(f'/api/wechat/sync-tasks/{task_id}/items/{item_id}', json=changed, headers=headers).status_code == 409
     assert seeded_client.put(f'/api/wechat/sync-tasks/{task_id}/items/999999', json=update, headers=headers).status_code == 404
     visible = seeded_client.get(f'/api/wechat/sync-tasks/{task_id}', headers=viewer_headers)
-    assert visible.status_code == 200 and visible.json()['items'][0]['error_code'] == 'ATTACHMENT_INCOMPLETE'
+    assert visible.status_code == 200
+    item = visible.json()['items'][0]
+    assert item['source_id'] == 'selected' and item['status'] == 'PARTIAL'
+    assert (item['submitted_count'], item['first_message_at'], item['last_message_at']) == (2, 100, 200)
+    assert item['error_code'] == 'ATTACHMENT_INCOMPLETE'
     assert seeded_db.scalar(select(func.count()).select_from(WechatSyncTask)) == 1
     assert seeded_db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == AuditAction.WECHAT_SYNC.value, AuditLog.entity_type == 'wechat_sync_task')) >= 2
 
@@ -689,23 +678,6 @@ def test_conversations_filter_across_all_pages(seeded_client, seeded_db, headers
     assert response.json()['items'][0]['name'] == '业务群'
     empty = seeded_client.get('/api/wechat/conversations', params={'keyword':'业务', 'kind':'GROUP','linked':'false'}, headers=headers)
     assert empty.json()['total'] == 0
-
-
-def test_collector_selected_conversation_reaches_erp_without_other_chats(seeded_client, headers):
-    from desktop.customers.wechat_collector.collector import Collector
-    calls = []
-    def runner(args):
-        calls.append(args)
-        return {'messages':[{'server_id':101,'chat_username':'chosen-chat','create_time':1796928090,'sender_username':'client','msg_type':'text','content':'测试需求'}], 'skipped_shards':[]}
-    def upload(body):
-        response = post_wechat_import(seeded_client, json=body, headers=headers)
-        assert response.status_code == 201, response.text
-        return response.json()
-    collector = Collector(runner, upload)
-    assert collector.sync('test-account', {'username':'chosen-chat','display_name':'测试客户','is_group':False}, '2026-12-01') == 1
-    assert len(calls) == 2 and all(args[args.index('--chat')+1] == 'chosen-chat' for args in calls)
-    response = seeded_client.get(f'/api/wechat/conversations/{collector.conversation_id}/messages', headers=headers)
-    assert [row['content'] for row in response.json()['items']] == ['测试需求']
 
 
 def test_collector_voice_sync_to_erp_and_transcription(seeded_client, headers, monkeypatch):

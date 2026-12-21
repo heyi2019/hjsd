@@ -68,12 +68,11 @@ describe("applyColumnConfig", () => {
     })).toBe("原甲、原乙");
   });
 
-  it("无配置时原样返回（列表不能因为没配置而少列）", () => {
-    expect(applyColumnConfig(columns, undefined)).toEqual(columns);
-  });
-
   it("按配置排序并剔除隐藏列", () => {
-    const result = applyColumnConfig(columns, config);
+    expect(applyColumnConfig(columns, undefined)).toEqual(columns);
+    const result = applyColumnConfig([...columns, { dataIndex: "internal" }], {
+      ...config, columns: [...config.columns, { key: "internal", label: "内部", locked: false, is_visible: false, sort_order: 20 }],
+    });
     expect(result.map(columnKey)).toEqual(["trade_date", "order_no", "unknown_new"]);
       expect(result[result.length - 1]).toEqual({ dataIndex: "unknown_new" });
   });
@@ -101,25 +100,11 @@ describe("applyColumnConfig", () => {
     // 未配置宽度的列不受影响（仍是原对象，不无谓重建）
     const tradeDate = result.find((column) => columnKey(column) === "trade_date");
     expect(tradeDate).toEqual({ dataIndex: "trade_date" });
-  });
-
-  it("fixed 为 null 时不覆盖，沿用列定义默认值", () => {
     const original = [{ dataIndex: "order_no", width: 220 }];
-    const result = applyColumnConfig(original, {
-      code: "LEDGER",
-      label: "订单台账",
-      columns: [
-        {
-          key: "order_no",
-          label: "订单号",
-          locked: true,
-          is_visible: true,
-          sort_order: 0,
-          fixed: null,
-        },
-      ],
+    const nullFixed = applyColumnConfig(original, { ...config,
+      columns: [{ key: "order_no", label: "订单号", locked: true, is_visible: true, sort_order: 0, fixed: null }],
     });
-    expect(result[0]).toEqual(original[0]);
+    expect(nullFixed[0]).toEqual(original[0]);
   });
 
   it("自定义列自动注入：生成列定义、按 sort_order 排序、按 is_visible 隐藏", () => {
@@ -164,30 +149,11 @@ describe("applyColumnConfig", () => {
       ),
     });
     expect(hidden.map(columnKey)).not.toContain("extra:vip_tag");
-  });
-
-  it("自定义列固定态覆盖同样生效，且不重复注入同名内置列", () => {
-    const withCustom: ListScopeConfig = {
-      ...config,
-      columns: [
-        ...config.columns,
-        {
-          key: "extra:vip_tag",
-          label: "VIP 标签",
-          locked: false,
-          is_visible: true,
-          sort_order: 30,
-          fixed: "left" as const,
-          custom: true,
-          source_key: "vip_tag",
-        },
-      ],
-    };
-    const result = applyColumnConfig(columns, withCustom);
-    expect(result.filter((column) => columnKey(column) === "extra:vip_tag")).toHaveLength(1);
-    expect(result.find((column) => columnKey(column) === "extra:vip_tag")).toMatchObject({
-      fixed: "left",
-    });
+    const fixed = applyColumnConfig(columns, { ...withCustom, columns: withCustom.columns.map(column =>
+      column.key === "extra:vip_tag" ? { ...column, fixed: "left" as const, sort_order: 30 } : column,
+    ) });
+    expect(fixed.filter(column => columnKey(column) === "extra:vip_tag")).toHaveLength(1);
+    expect(fixed.find(column => columnKey(column) === "extra:vip_tag")).toMatchObject({ fixed: "left" });
   });
 
   it("readCustomValue：form_extra 优先，其次 extra_values，最后行对象自身键", () => {

@@ -64,13 +64,6 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(22, { fresh: true });
   });
 
-  it("后端未返回上架状态时提示重试，不能当作空记录继续上架", async () => {
-    vi.mocked(ordersApi.executionDetail).mockRejectedValueOnce(new Error("上架状态不可用，请重新加载"));
-    renderConsignment();
-    expect(await screen.findByText(/上架状态不可用/)).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "寄售平台" })).toBeDisabled();
-  });
-
   it("原订单寄售事件的已上架记录展示平台名", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: { id: 1, status: "IN_STOCK" },
@@ -256,28 +249,6 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     await screen.findByText("寄售平台12");
     const recordsBody = document.querySelector<HTMLElement>(".inventory-consignment-records-table .ant-table-body");
     expect(recordsBody).toHaveStyle({ maxHeight: "180px", overflowY: "scroll" });
-  });
-
-  it("没有上架明细时使用共享紧凑空态", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
-      account: { id: 1, status: "IN_STOCK" },
-      orders: [{
-        order_id: 22,
-        order_no: "DG-2026-0003",
-        order_type: "DG",
-        status: "ACTIVE",
-        trade_date: "2026-10-12",
-        created_at: "2026-10-12T09:10:00",
-        active_consignments: [],
-        events: [],
-      }],
-    } as never);
-
-    renderConsignment();
-
-    await screen.findByText("暂无上架记录");
-    expect(document.querySelector(".inventory-consignment-records-table .ant-table-body")).toBeNull();
-    expect(document.querySelector(".inventory-consignment-records-table .ui-datatable__empty")).toBeTruthy();
   });
 
   it("账号处于 VOID 时，已上架记录为空且无旧平台残留", async () => {

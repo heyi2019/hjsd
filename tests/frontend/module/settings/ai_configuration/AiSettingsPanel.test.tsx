@@ -37,17 +37,6 @@ describe("AI 配置与话术训练", () => {
     expect(await screen.findByText("暂无调用记录")).toBeInTheDocument();
     expect(screen.getByText("调用明细")).toBeInTheDocument();
   });
-  it("AI 工具中配置 AI 获客识别与自动分析", async () => {
-    vi.mocked(wechatApi.recognitionSettings).mockResolvedValue({ voice_enabled: false, image_enabled: false });
-    vi.mocked(wechatApi.autoSettings).mockResolvedValue({ auto_enabled: false });
-    renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
-    const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.click(screen.getByRole("tab", { name: "AI 获客" }));
-    expect(await screen.findByRole("switch", { name: "语音转写" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "图片识别" })).toBeInTheDocument();
-    expect(await screen.findByRole("switch", { name: "自动分析" })).toBeInTheDocument();
-  });
-
   it("AI 获客支持新增业务分类与关键词并按版本保存", async () => {
     vi.mocked(wechatApi.leadRules).mockResolvedValue({ revision: 3, business_types: [{ code: "BUY", label: "买号", enabled: true, keywords: [] }] });
     const save = vi.mocked(wechatApi.saveLeadRules).mockResolvedValue({ revision: 4, business_types: [{ code: "BUY", label: "买号", enabled: true, keywords: [] }, { code: "RENT", label: "租号", enabled: true, keywords: ["租赁", "短租"] }] });
@@ -56,6 +45,9 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "AI 获客" }));
+    expect(await screen.findByRole("switch", { name: "语音转写" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "图片识别" })).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "自动分析" })).toBeInTheDocument();
     await ui.click(await screen.findByRole("button", { name: "新增业务分类" }));
     await ui.type(screen.getByLabelText("分类编码 2"), "BUY");
     expect(screen.getByLabelText("分类编码 2")).not.toBeDisabled();
@@ -70,6 +62,7 @@ describe("AI 配置与话术训练", () => {
     ]));
     await ui.hover(screen.getByRole("button", { name: "获客分类规则说明" }));
     expect(await screen.findByText(/仅影响之后新建的分析任务/)).toBeInTheDocument();
+    expect(screen.getByText(/编码以大写英文字母开头/)).toBeInTheDocument();
   });
 
   it("获客规则保存冲突时保留输入并显示原因", async () => {
@@ -100,18 +93,6 @@ describe("AI 配置与话术训练", () => {
     expect(screen.getByRole("button", { name: "确认删除" })).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "取消" }));
     expect(aiFinderApi.samples.remove).not.toHaveBeenCalled();
-  });
-  it("话术样本预算超过两位小数时提示并阻止保存", async () => {
-    renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
-    const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.click(screen.getByRole("tab", { name: "专项训练" }));
-    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
-    await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
-    await ui.type(screen.getByLabelText("找号原话"), "测试预算");
-    await ui.type(screen.getByLabelText("最高预算"), "1.234");
-    await ui.click(screen.getByRole("button", { name: "保存样本" }));
-    expect(await screen.findByText("最高预算必须是数字，最多两位小数")).toBeInTheDocument();
-    expect(aiFinderApi.samples.create).not.toHaveBeenCalled();
   });
   it("AI 识别填写需确认，结果供人工核对且不会自动保存", async () => {
     const suggested = { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["孙悟空"], exclude_keywords: ["封号"] };
@@ -339,7 +320,13 @@ describe("AI 配置与话术训练", () => {
     await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
     await ui.type(screen.getByLabelText("找号原话"), "王者3000内要猴子");
     await ui.type(screen.getByLabelText("游戏"), "王者荣耀");
-    await ui.type(screen.getByLabelText("最高预算"), "3000");
+    const budget = screen.getByLabelText("最高预算");
+    await ui.type(budget, "1.234");
+    await ui.click(screen.getByRole("button", { name: "保存样本" }));
+    expect(await screen.findByText("最高预算必须是数字，最多两位小数")).toBeInTheDocument();
+    expect(aiFinderApi.samples.create).not.toHaveBeenCalled();
+    await ui.clear(budget);
+    await ui.type(budget, "3000");
     await ui.type(screen.getByLabelText("需要包含（逗号分隔）"), "孙悟空");
     await ui.click(screen.getByRole("button", { name: "保存样本" }));
     await waitFor(() => expect(aiFinderApi.samples.create).toHaveBeenCalledWith({

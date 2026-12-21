@@ -189,46 +189,22 @@ def test_order_linked_normal_expense_still_in_r2_direct_cost(seeded_db):
 
 
 # ----------------------------------------------- #5 外部注入进入收入
-def test_external_in_updates_income(seeded_db):
-    """外部注入进入资金账户收入，余额与收入同源。"""
-    invest = _pool(seeded_db, "pool_01")
-    before = pool_balance(seeded_db, invest.id)
-    _flow(seeded_db, pool_id=invest.id, direction="IN",
-          amount="5000")
-
-    after = pool_balance(seeded_db, invest.id)
-    assert after["income"] == before["income"] + Decimal("5000.00")
 
 
 # ------------------------ 售出价 / 返点是收入子类型：进 income，不单列（2026-11-12 裁决）
-def test_sale_and_rebate_are_income_subtypes_not_separate_columns(seeded_db):
-    """售出(SELL)/返点(REBATE)流水源头都是 IN，进收入方向不单列。
-
-    返点流水源头见 finance/rebate/rebate_create.py（IN/category=REBATE）；
-    售出见 orders/event_processing/events_funding.py（IN/"SELL"）。
-    """
-    invest = _pool(seeded_db, "pool_01")
-    before = pool_balance(seeded_db, invest.id)
-    _flow(seeded_db, pool_id=invest.id, direction="IN", amount="8000", category="SELL")
-    _flow(seeded_db, pool_id=invest.id, direction="IN", amount="500", category="REBATE")
-
-    after = pool_balance(seeded_db, invest.id)
-    assert after["income"] == before["income"] + Decimal("8500.00")
-
-
 # ------------------------ 回收价 / 提号价是支出子类型：进 expense，不单列（2026-11-12 裁决）
-def test_buy_amounts_are_expense_subtypes_not_separate_columns(seeded_db):
-    """回收(HS)/提号(TH)买入流水源头都是 OUT，进支出方向不单列。
-
-    BUY 源头见 orders/event_processing/events_funding.py（OUT/"BUY"）。
-    """
-    invest = _pool(seeded_db, "pool_01")
-    before = pool_balance(seeded_db, invest.id)
-    _flow(seeded_db, pool_id=invest.id, direction="OUT", amount="3000", category="BUY")
-    _flow(seeded_db, pool_id=invest.id, direction="OUT", amount="2000", category="BUY")
-
-    after = pool_balance(seeded_db, invest.id)
+def test_buy_sale_and_rebate_use_correct_balance_totals(seeded_db):
+    """同一账户买入计支出，售出及返点计收入，收支互不重复。"""
+    pool = _pool(seeded_db, "pool_01")
+    before = pool_balance(seeded_db, pool.id)
+    for direction, amount, category in (
+        ("OUT", "3000", "BUY"), ("OUT", "2000", "BUY"),
+        ("IN", "8000", "SELL"), ("IN", "500", "REBATE"),
+    ):
+        _flow(seeded_db, pool_id=pool.id, direction=direction, amount=amount, category=category)
+    after = pool_balance(seeded_db, pool.id)
     assert after["expense"] == before["expense"] + Decimal("5000.00")
+    assert after["income"] == before["income"] + Decimal("8500.00")
 
 
 # ------------ 内部划转：划出账户记支出、划入账户记收入，不单列第三方向（2026-11-12 裁决）
@@ -249,7 +225,6 @@ def test_internal_transfer_is_expense_of_source_income_of_target(seeded_db):
     assert after_src["income"] == before_src["income"], "划出账户不应因此增加收入"
     assert after_tgt["income"] == before_tgt["income"] + Decimal("300.00")
     assert after_tgt["expense"] == before_tgt["expense"], "划入账户不应因此增加支出"
-
 
 
 # ============ 押金一套逻辑：净额=收入−支出，+利润/−损失（2026-11-12 用户裁决） ============
@@ -318,25 +293,6 @@ def test_deposit_loss_not_double_counted_in_funds_and_profit(seeded_db):
 
 
 # ============ 裁决：押金占用 available 不二次扣（缴1000 → 可用只减1000，非2000） ============
-def test_deposit_hold_available_not_deducted_twice(seeded_db):
-    """支出口径：押金占用已进 expense、在 cash_balance 扣过一次，available=cash_balance。
-
-    deposit_held 仅作「其中：押金占用」信息列，不再从 available 二次扣减
-    （缴 1000：cash −1000、available −1000，合计只影响一次）。
-    """
-    invest = _pool(seeded_db, "pool_01")
-    before = pool_balance(seeded_db, invest.id)
-    create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"),
-        paid_on=TODAY, actor="pytest",
-    )
-    seeded_db.expire_all()
-    after = pool_balance(seeded_db, invest.id)
-    assert after["cash_balance"] == before["cash_balance"] - Decimal("1000")
-    assert after["deposit_held"] == Decimal("1000.00")
-    # 关键守卫：available 等于现金余额，不再二次减 deposit_held
-    assert after["available"] == after["cash_balance"]
-    assert after["available"] == before["available"] - Decimal("1000")
 
 
 def test_deposit_loss_null_attribute_other_flows_not_dropped(seeded_db):

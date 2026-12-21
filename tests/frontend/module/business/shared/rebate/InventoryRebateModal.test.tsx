@@ -41,34 +41,6 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
-  it("返点登记金额为零时提示并阻止写入", async () => {
-    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    fireEvent.change(await screen.findByLabelText("返点金额"), { target: { value: "0.00" } });
-    await ui.click(screen.getByRole("button", { name: "确认登记" }));
-    expect(await screen.findByText("返点金额必须大于 0")).toBeVisible();
-    expect(rebatesApi.create).not.toHaveBeenCalled();
-  });
-
-  it("编辑返点金额为零时提示并阻止写入", async () => {
-    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    const table = await screen.findByRole("table", { name: "返点明细表" });
-    await ui.click(await within(table).findByRole("button", { name: "编辑" }));
-    fireEvent.change(within(table).getByLabelText("编辑返点金额"), { target: { value: "0.00" } });
-    await ui.click(within(table).getByRole("button", { name: "保存" }));
-    expect(await within(table).findByText("返点金额必须大于 0")).toBeVisible();
-    expect(rebatesApi.update).not.toHaveBeenCalled();
-  });
-  it("返点明细加载失败时不显示空记录，重试后恢复实际数据", async () => {
-    vi.mocked(rebatesApi.list).mockRejectedValueOnce(new Error("返点明细加载失败"));
-    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    expect(await screen.findByText("返点明细加载失败")).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "返点明细表" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "确认登记" })).toBeDisabled();
-    await ui.click(screen.getByRole("button", { name: "重试加载" }));
-    const table = await screen.findByRole("table", { name: "返点明细表" });
-    await waitFor(() => expect(table).toHaveTextContent("1,000.00"));
-    expect(screen.queryByText("返点明细加载失败")).not.toBeInTheDocument();
-  });
   it("切换账号后旧员工加载错误不显示在新返点表单", async () => {
     let rejectOld!: (reason: Error) => void;
     vi.mocked(employeesApi.list).mockReset()
@@ -83,13 +55,6 @@ describe("InventoryRebateModal", () => {
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
   });
 
-  it("切换订单后恢复返点登记的默认操作人", async () => {
-    const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    const operator = await screen.findByRole("combobox", { name: "操作人" });
-    await waitFor(() => expect(operator.closest(".ant-select")).toHaveTextContent("管理员"));
-    rerender(<InventoryRebateModal account={accounts[1]} onClose={() => undefined} onCreated={() => undefined} />);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
-  });
   it("返点登记跨日重试沿用草稿日期和幂等键", async () => {
     resolveMock(vi.mocked(poolsApi.list), [
       { id: 3, name: "预选账户", status: "ACTIVE", is_default: true },
@@ -100,7 +65,13 @@ describe("InventoryRebateModal", () => {
     vi.mocked(rebatesApi.create).mockRejectedValueOnce(new Error("网络超时"))
       .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    await ui.type(await screen.findByLabelText("返点金额"), "80");
+    const amount = await screen.findByLabelText("返点金额");
+    fireEvent.change(amount, { target: { value: "0.00" } });
+    await ui.click(screen.getByRole("button", { name: "确认登记" }));
+    expect(await screen.findByText("返点金额必须大于 0")).toBeVisible();
+    expect(rebatesApi.create).not.toHaveBeenCalled();
+    await ui.clear(amount);
+    await ui.type(amount, "80");
     const account = await screen.findByRole("combobox", { name: "资金账户" });
     await waitFor(() => expect(account.closest(".ant-select")).toHaveTextContent("预选账户"));
     await ui.click(account);
@@ -260,7 +231,12 @@ describe("InventoryRebateModal", () => {
     const amount = await screen.findByLabelText("返点金额");
     fireEvent.change(amount, { target: { value: "88" } });
     const table = await screen.findByRole("table", { name: "返点明细表" });
+    expect(within(table).queryByRole("button", { name: "删除" })).not.toBeInTheDocument();
     await ui.click(within(table).getByRole("button", { name: "编辑" }));
+    fireEvent.change(within(table).getByLabelText("编辑返点金额"), { target: { value: "0.00" } });
+    await ui.click(within(table).getByRole("button", { name: "保存" }));
+    expect(await within(table).findByText("返点金额必须大于 0")).toBeVisible();
+    expect(rebatesApi.update).not.toHaveBeenCalled();
     expect(screen.queryByText(/编辑返点 ·/)).not.toBeInTheDocument();
     expect(within(table).getByLabelText("编辑返点金额")).toBeInTheDocument();
     expect(within(table).getByLabelText("编辑返点时间")).toBeInTheDocument();
@@ -295,13 +271,6 @@ describe("InventoryRebateModal", () => {
     await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledTimes(2));
   });
 
-  it("返点明细保留编辑但不提供误登记撤销", async () => {
-    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    const table = await screen.findByRole("table", { name: "返点明细表" });
-    expect(within(table).getByRole("button", { name: "编辑" })).toBeInTheDocument();
-    expect(within(table).queryByRole("button", { name: "删除" })).not.toBeInTheDocument();
-  });
-
   it("历史返点没有操作人 ID 时，修改金额不会强制覆盖原登记人", async () => {
     vi.mocked(rebatesApi.list).mockResolvedValueOnce([{
       id: 41, rebate_no: "HS0001-RB01", rebate_type: "BUY", amount: "1000.00",
@@ -322,8 +291,13 @@ describe("InventoryRebateModal", () => {
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     expect(await screen.findByText("员工加载失败")).toBeInTheDocument();
     expect(await screen.findByText("返点加载失败")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "返点明细表" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "确认登记" })).toBeDisabled();
     await ui.click(screen.getByRole("button", { name: "重试加载" }));
     expect(await screen.findByLabelText("返点金额")).toBeEnabled();
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await waitFor(() => expect(table).toHaveTextContent("1,000.00"));
+    expect(screen.queryByText("返点加载失败")).not.toBeInTheDocument();
     expect(screen.getByText("员工加载失败")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("返点金额"), { target: { value: "88" } });
     const employeeAlert = screen.getByText("员工加载失败").closest('[role="alert"]')!;

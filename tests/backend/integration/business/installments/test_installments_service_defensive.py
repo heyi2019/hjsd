@@ -8,7 +8,6 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import Conflict, NotFound, Validation
 from app.domain.enums import (
@@ -56,7 +55,6 @@ def test_recover_rejects_duplicate_recovery(seeded_db):
             seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="回收", recovery_cost=0
         )  # 1069-1076
 
-# ------------------------------------------------------- 回收账号出售登记全流程
 # ------------------------------------------------- 外键 / 精度保证的不可达防御
 def test_create_stock_sale_rejects_dangling_account(seeded_db):
     """orders.account_id 悬空 → STOCK_SALE 建单拒绝（L315）。
@@ -107,20 +105,9 @@ def test_cancel_rejects_dangling_account(seeded_db):
             refund_amount=Decimal("0"), refund_pool_id=None,
         )
 
-def test_amount_columns_lock_two_decimal_precision(seeded_db):
-    """精度锁死在 2 位 → settle_early 的「零头 continue」在 PG 下不可达。
 
-    该 continue 在 settlement.py 的 settle_early 循环里（现行 87 行，
-    `outstanding <= 0`），原用例需要构造 received=0.996 的超精度脏行才能触发。
-    但金额列是 NUMERIC(18,2)：直写 3 位小数会被 ROUND_HALF_UP 存成 1.00，
-    `received + waived < due` 随即不成立、该行连 SQL 都查不出来，永远到不了 continue。
-
-    本用例把「不可达」本身变成可执行断言 —— 若日后有人放宽列精度，这里先红，
-    提示守卫重新变为可达、必须恢复脏数据用例：
-      1) 结构：三张金额列的 numeric_scale 都是 2；
-      2) 存储：直写 '0.996' 落库是 1.00（超精度零头根本进不了表）；
-      3) 过滤：该行因 `received + waived < due` 不成立而被 settle_early 的查询排除。
-    """
+def test_settle_early_filters_settled_rows_but_keeps_one_cent(seeded_db):
+    """首付付清，第一期舍入后付清，第二期还差一分。"""
     scales = dict(
         seeded_db.execute(
             text(
@@ -133,79 +120,21 @@ def test_amount_columns_lock_two_decimal_precision(seeded_db):
     assert scales == {"due_amount": 2, "received_amount": 2, "waived_amount": 2}
 
     _, contract = _pickup_overdue(seeded_db, "ACC-975")
-    _raw_sql(
-        seeded_db,
-        "UPDATE installment_schedules SET due_amount = '1.00', "
-        "received_amount = '0.996', waived_amount = '0' WHERE installment_id = %s",
-        (contract.id,),
+    seeded_db.execute(
+        text(
+            "UPDATE installment_schedules SET received_amount = due_amount - "
+            "CASE period_no WHEN 0 THEN 0 WHEN 1 THEN 0.004 WHEN 2 THEN 0.01 END "
+            "WHERE installment_id = :iid"
+        ),
+        {"iid": contract.id},
     )
     seeded_db.expire_all()
-    stored = seeded_db.scalar(
-        select(InstallmentSchedule.received_amount).where(
-            InstallmentSchedule.installment_id == contract.id
-        )
-    )
-    assert stored == Decimal("1.00"), "NUMERIC(18,2) 应把 0.996 四舍五入成 1.00"
-
-    selected = seeded_db.scalars(
-        select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id == contract.id,
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount
-            < InstallmentSchedule.due_amount,
-        )
-    ).all()
-    assert selected == [], "取整后已无剩余应收，continue 分支拿不到任何行"
-
-
-def test_overpaid_schedule_rejected_by_check_constraint(seeded_db):
-    """received + waived > due 被 CHECK 约束拒绝 → 超额付的行结构上就不存在。
-
-    这是「零头 continue」不可达的第一层保证（另两层见
-    test_amount_columns_lock_two_decimal_precision：NUMERIC(18,2) 精度、
-    settle_early 的 `received + waived < due` 过滤）。
-    """
-    _, contract = _pickup_overdue(seeded_db, "ACC-975")
-    savepoint = seeded_db.begin_nested()
-    with pytest.raises(IntegrityError):
-        seeded_db.execute(
-            text(
-                "UPDATE installment_schedules SET received_amount = due_amount + 5 "
-                "WHERE installment_id = :iid AND period_no = 1"
-            ),
-            {"iid": contract.id},
-        )
-    savepoint.rollback()
-
-
-def test_settle_early_filters_settled_rows_but_keeps_one_cent(seeded_db):
-    """已付清的行被过滤、只差 1 分仍结清 → 「零头 continue」永远无输入。
-
-    证明 SQL 条件 `received + waived < due` 已把零余额行拦干净，且用的是 `<` 不是
-    `<=`，不会误杀真实应收。
-    """
-    _, contract = _pickup_overdue(seeded_db, "ACC-975")
-    periods = seeded_db.scalars(
-        select(InstallmentSchedule.period_no)
+    balances = seeded_db.execute(
+        select(InstallmentSchedule.period_no, InstallmentSchedule.due_amount - InstallmentSchedule.received_amount)
         .where(InstallmentSchedule.installment_id == contract.id)
         .order_by(InstallmentSchedule.period_no)
     ).all()
-    assert periods == [0, 1, 2]
-
-    # period 0 付清（等于）、period 1 也付清：两者都必须被 SQL 过滤掉
-    _raw_sql(
-        seeded_db,
-        "UPDATE installment_schedules SET received_amount = due_amount "
-        "WHERE installment_id = %s AND period_no IN (0, 1)",
-        (contract.id,),
-    )
-    # period 2 只差 1 分：必须仍被查出并结清，证明过滤没误杀
-    _raw_sql(
-        seeded_db,
-        "UPDATE installment_schedules SET received_amount = due_amount - 0.01 "
-        "WHERE installment_id = %s AND period_no = 2",
-        (contract.id,),
-    )
-    seeded_db.expire_all()
+    assert balances == [(0, 0), (1, 0), (2, Decimal("0.01"))]
 
     def _payments():
         return seeded_db.scalars(

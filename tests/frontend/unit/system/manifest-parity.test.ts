@@ -71,58 +71,54 @@ describe("TESTING-06 前端测试文件与 manifest 一致", () => {
         expect(existsSync(path.join(REPO, prefix, region)), `${prefix}/${region} 缺失`).toBe(true);
       }
     }
-  });
-
-  it("业务与设置中已拆分的功能，在前后端和测试中有对应目录", () => {
-    for (const [region, module] of [
-      ["business", "orders"], ["business", "inventory"], ["business", "installments"],
-      ["business", "profit_allocation"], ["business", "shared"],
-      ["operations", "reports"],
-      ["settings", "lists"], ["settings", "field_definitions"],
-      ["settings", "auth"], ["settings", "audit"], ["settings", "users"], ["settings", "options"],
-    ]) {
-      const frontendLocations: Record<string, string> = {
-        "settings/lists": "settings/config_center/field_configuration/list_columns",
-        "settings/field_definitions": "settings/config_center/field_configuration/form_fields",
-        "settings/options": "settings/config_center/business_categories",
-      };
-      const location = `${region}/${module}`;
-      const frontendLocation = frontendLocations[location] ?? location;
-      expect(existsSync(path.join(REPO, "frontend/src", frontendLocation)), `frontend/src/${frontendLocation} 缺失`).toBe(true);
-      expect(existsSync(path.join(REPO, "backend/app", location)), `backend/app/${location} 缺失`).toBe(true);
-      for (const platform of ["frontend", "backend"]) {
-        const testLocation = platform === "frontend" && ["settings/lists", "settings/field_definitions"].includes(location)
-          ? frontendLocation : location;
-        const layers = platform === "frontend" ? ["unit", "module"] : ["unit", "integration"];
-        expect(
-          layers.some((layer) => existsSync(path.join(REPO, "tests", platform, layer, testLocation))),
-          `tests/${platform}/${testLocation} 缺失`,
-        ).toBe(true);
+    {
+      for (const [region, module] of [
+        ["business", "orders"], ["business", "inventory"], ["business", "installments"],
+        ["business", "profit_allocation"], ["business", "shared"],
+        ["operations", "reports"],
+        ["settings", "lists"], ["settings", "field_definitions"],
+        ["settings", "auth"], ["settings", "audit"], ["settings", "users"], ["settings", "options"],
+      ]) {
+        const frontendLocations: Record<string, string> = {
+          "settings/lists": "settings/config_center/field_configuration/list_columns",
+          "settings/field_definitions": "settings/config_center/field_configuration/form_fields",
+          "settings/options": "settings/config_center/business_categories",
+        };
+        const location = `${region}/${module}`;
+        const frontendLocation = frontendLocations[location] ?? location;
+        expect(existsSync(path.join(REPO, "frontend/src", frontendLocation)), `frontend/src/${frontendLocation} 缺失`).toBe(true);
+        expect(existsSync(path.join(REPO, "backend/app", location)), `backend/app/${location} 缺失`).toBe(true);
+        for (const platform of ["frontend", "backend"]) {
+          const testLocation = platform === "frontend" && ["settings/lists", "settings/field_definitions"].includes(location)
+            ? frontendLocation : location;
+          const layers = platform === "frontend" ? ["unit", "module"] : ["unit", "integration"];
+          expect(
+            layers.some((layer) => existsSync(path.join(REPO, "tests", platform, layer, testLocation))),
+            `tests/${platform}/${testLocation} 缺失`,
+          ).toBe(true);
+        }
       }
     }
-  });
-
-  it("资金流水与押金在前端、后端和后端测试中按功能归位", () => {
-    for (const module of ["cashflow", "deposits"]) {
-      for (const prefix of ["frontend/src/finance", "backend/app/finance", "tests/backend/integration/finance"]) {
-        expect(existsSync(path.join(REPO, prefix, module)), `${prefix}/${module} 缺失`).toBe(true);
+    {
+      for (const module of ["cashflow", "deposits"]) {
+        for (const prefix of ["frontend/src/finance", "backend/app/finance", "tests/backend/integration/finance"]) {
+          expect(existsSync(path.join(REPO, prefix, module)), `${prefix}/${module} 缺失`).toBe(true);
+        }
+        expect(existsSync(path.join(REPO, "tests/frontend/module/finance", module)), `前端 ${module} 测试目录缺失`).toBe(true);
       }
-      expect(existsSync(path.join(REPO, "tests/frontend/module/finance", module)), `前端 ${module} 测试目录缺失`).toBe(true);
     }
-  });
-
-  it("资金对账在前后端及测试中按功能归位", () => {
-    for (const prefix of ["frontend/src", "backend/app", "tests/frontend/module", "tests/backend/integration"]) {
-      expect(existsSync(path.join(REPO, prefix, "finance/reconciliation")), `${prefix} 对账目录缺失`).toBe(true);
+    {
+      for (const prefix of ["frontend/src", "backend/app", "tests/frontend/module", "tests/backend/integration"]) {
+        expect(existsSync(path.join(REPO, prefix, "finance/reconciliation")), `${prefix} 对账目录缺失`).toBe(true);
+      }
     }
-  });
-
-  it("订单详情的前后端目录使用相同名称", () => {
-    for (const prefix of ["frontend/src", "backend/app"]) {
-      expect(existsSync(path.join(REPO, prefix, "business/shared/order_detail")), `${prefix} 订单详情目录缺失`).toBe(true);
-    }
-    for (const prefix of ["tests/frontend/module", "tests/backend/integration"]) {
-      expect(existsSync(path.join(REPO, prefix, "business/shared/order_detail")), `${prefix} 订单详情测试目录缺失`).toBe(true);
+    {
+      for (const prefix of ["frontend/src", "backend/app"]) {
+        expect(existsSync(path.join(REPO, prefix, "business/shared/order_detail")), `${prefix} 订单详情目录缺失`).toBe(true);
+      }
+      for (const prefix of ["tests/frontend/module", "tests/backend/integration"]) {
+        expect(existsSync(path.join(REPO, prefix, "business/shared/order_detail")), `${prefix} 订单详情测试目录缺失`).toBe(true);
+      }
     }
   });
 
@@ -138,16 +134,13 @@ describe("TESTING-06 前端测试文件与 manifest 一致", () => {
     }
   });
 
-  it("扫描根非空（扫描写错时这里是第一道红灯）", () => {
-    expect(ALL.length, "tests/frontend 扫不到测试文件：扫描根写错了").toBeGreaterThan(0);
-  });
-
   it("分层清单里的每个测试文件都存在", () => {
     const missing = [...fastTests, ...quickTests].filter((file) => !existsSync(path.join(REPO, file)));
     expect(missing, "分层清单含已删除的测试文件").toEqual([]);
   });
 
   it("每个文件都落在 <kind>/<区域>/ 两层之下（kind ∈ unit|module，区域必须是已登记名）", () => {
+    expect(ALL.length, "tests/frontend 扫不到测试文件：扫描根写错了").toBeGreaterThan(0);
     const bad = ALL.filter((p) => {
       const at = placementOf(p);
       return !at || !["unit", "module"].includes(at.kind) || !REGIONS.includes(at.region);

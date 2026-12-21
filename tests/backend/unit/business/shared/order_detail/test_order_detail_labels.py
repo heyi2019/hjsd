@@ -18,17 +18,5 @@ def test_elapsed_label_uses_current_time_for_unsold_inventory():
         end=None,
         now=datetime(2026, 11, 17, 16, 45),
     ) == "7天7小时15分"
-
-
-def test_elapsed_label_clamps_same_day_date_only_sale_to_zero():
-    assert _elapsed_label(
-        start=datetime(2026, 11, 17, 2, 5),
-        end=datetime(2026, 11, 17, 0, 0),
-    ) == "0分"
-
-
-def test_elapsed_label_does_not_guess_when_timestamps_have_incompatible_timezones():
-    assert _elapsed_label(
-        start=datetime(2026, 11, 17, 2, 5),
-        end=datetime(2026, 11, 17, 3, 0, tzinfo=timezone.utc),
-    ) == "-"
+    assert _elapsed_label(start=datetime(2026, 11, 17, 2, 5), end=datetime(2026, 11, 17, 0, 0)) == "0分"
+    assert _elapsed_label(start=datetime(2026, 11, 17, 2, 5), end=datetime(2026, 11, 17, 3, 0, tzinfo=timezone.utc)) == "-"

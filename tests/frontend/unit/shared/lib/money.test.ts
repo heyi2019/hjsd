@@ -59,26 +59,17 @@ describe("shared/lib/money：前端金额一律按整数分运算", () => {
     expect(Number.isNaN(toCents("abc"))).toBe(true);
   });
 
-  it("sumMoney：0.1 + 0.2 必须等于 0.30", () => {
+  it("大额输入和支出合计保留分位精度", () => {
+    expect(sumMoney(["9999999999999999.98", "0.01"])).toBe("9999999999999999.99");
+    expect(sumMoney(["90071992547409.91", "0.01"])).toBe("90071992547409.92");
     expect(sumMoney([0.1, 0.2])).toBe("0.30");
-  });
-
-  it("正负金额在半分处均按四舍五入处理", () => {
+    expect(sumMoney([null, undefined, "", "abc", "10"])).toBe("10.00");
+    expect(sumMoney([])).toBe("0.00");
     expect(toCents(-1.005)).toBe(-101);
     expect(sumMoney(["-1.005"])).toBe("-1.01");
     expect(sumMoney(["1.005"])).toBe("1.01");
     expect(sumMoney(["-1.0049"])).toBe("-1.00");
     expect(sumMoney(["-9999999999999999.995"])).toBe("-10000000000000000.00");
-  });
-
-  it("大额输入和支出合计保留分位精度", () => {
-    expect(sumMoney(["9999999999999999.98", "0.01"])).toBe("9999999999999999.99");
-    expect(sumMoney(["90071992547409.91", "0.01"])).toBe("90071992547409.92");
-  });
-
-  it("sumMoney：空值与非法值按 0 计（表单里空着等于没填）", () => {
-    expect(sumMoney([null, undefined, "", "abc", "10"])).toBe("10.00");
-    expect(sumMoney([])).toBe("0.00");
   });
 
 });

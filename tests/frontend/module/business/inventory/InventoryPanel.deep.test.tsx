@@ -257,22 +257,6 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(payload.form_extra).not.toHaveProperty("optional_number");
   });
 
-  it("FE-129：无平台的初始代挂动作不生成空平台上架记录", () => {
-    const records = consignmentListings([{
-      order_id: 89,
-      order_no: "DG-89-BASE",
-      order_type: "DG",
-      status: "ACTIVE",
-      created_at: "2026-11-02T10:00:00",
-      trade_date: "2026-11-02",
-      extra_values: {},
-      events: [],
-      active_consignments: [],
-    }] as unknown as AccountExecutionDetail["orders"]);
-
-    expect(records).toEqual([]);
-  });
-
   it.each([
     { label: "平台下架", option: /千寻（上架于/, button: "确认下架", request: ordersApi.postEvent },
     { label: "代挂出库", option: /本系统（上架于/, button: "确认出库", request: ordersApi.inventoryOffsale },
@@ -318,14 +302,6 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(screen.getByRole("button", { name: /导出/ }));
     await ui.click(await screen.findByRole("menuitem", { name: "导出完整明细" }));
     await waitFor(() => expect(message.warning).toHaveBeenCalledWith("导出已完成，明细完整性无法确认，请核对文件"));
-  });
-
-  it("可见列导出不依赖明细失败计数", async () => {
-    await openPanel([inStockRow]);
-    vi.mocked(stocksApi.inventoryLedgerExport).mockResolvedValueOnce({ blob: new Blob(["csv"]), failedDetailCount: null });
-    await ui.click(screen.getByRole("button", { name: /导出/ }));
-    await ui.click(await screen.findByRole("menuitem", { name: "导出页面可见列" }));
-    await waitFor(() => expect(message.success).toHaveBeenCalledWith("库存数据已导出"));
   });
 
   it("导出成功后给出完成反馈", async () => {

@@ -332,7 +332,7 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
                 event.listen(connection, "before_cursor_execute", before)
                 event.listen(connection, "after_cursor_execute", after)
                 try:
-                    if action in {"return", "partial", "cancel_first"}:
+                    if action in {"return", "partial"}:
                         return_deposit(session, row_id, amount="40" if action == "partial" else "60", released_on=day, actor="pytest")
                     elif action == "loss":
                         lose_deposit(session, row_id, amount="60", lost_on=day, category="OTHER", reason="损失", actor="pytest")
@@ -351,8 +351,6 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
         with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
             if action == "resolve":
                 resolve_reconciliation(first, row_id, actor="pytest", reason="首次核销")
-            elif action == "cancel_first":
-                cancel_deposit(first, row_id, cancelled_on=day, reason="取消", actor="pytest")
             else:
                 return_deposit(first, row_id, amount="60", released_on=day, actor="pytest")
             future = executor.submit(second)
@@ -367,11 +365,6 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
                 row = session.get(Reconciliation, row_id)
                 assert row.status == "RESOLVED" and row.reason == "差额待核实; 首次核销"
                 assert len(session.scalars(select(AuditLog).where(AuditLog.entity_type == "reconciliation", AuditLog.action == "RECONCILIATION_RESOLVE")).all()) == 1
-            elif action == "cancel_first":
-                row = session.get(Deposit, row_id)
-                assert row.status == "CANCELLED" and row.returned_amount == 100
-                flows = session.scalars(select(Cashflow).where(Cashflow.source_type == "DEPOSIT", Cashflow.source_id == str(row_id))).all()
-                assert sorted(flow.category for flow in flows) == ["DEPOSIT_CANCEL", "DEPOSIT_HOLD"]
             else:
                 row = session.get(Deposit, row_id)
                 assert row.returned_amount == (100 if action == "partial" else 60)

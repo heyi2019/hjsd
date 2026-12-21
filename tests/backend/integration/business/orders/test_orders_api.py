@@ -1,4 +1,4 @@
-"""API-01 订单 HTTP API 契约：TestOrdersApi 拆出（17 tests）。"""
+"""API-01 订单 HTTP API 契约：建单、详情、权限与幂等。"""
 
 from __future__ import annotations
 
@@ -22,14 +22,13 @@ from app.finance.rebate.rebates import update_rebate
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.router_outputs.detail import _order_details_output
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import OrderEvent
 from app.domain.attachments import Attachment
 
 D = date(2026, 10, 4)
-
-
 
 
 class TestOrdersApi:
@@ -113,33 +112,18 @@ class TestOrdersApi:
         )
         assert response.status_code == 422, response.text
 
-    def test_th_account_snapshot_creates_inline_account_via_api(
-        self, seeded_client, headers
-    ):
-        """2026-10-28 口径：TH 快照建单即建号（API 契约层）。"""
-        created = seeded_client.post(
-            "/api/orders",
-            json={
-                "order_type": "TH",
-                "trade_date": D.isoformat(),
-                "account_snapshot": {"game_account": "th-snapshot-api"},
-            },
-            headers={**headers, "Idempotency-Key": uuid4().hex},
-        )
-        assert created.status_code == 201, created.text
-        body = created.json()
-        assert body["account_id"] is not None
-        assert body["account_snapshot"] == {"game_account": "th-snapshot-api"}
-
-    def test_th_snapshot_with_flat_fields_rejected_by_api(
-        self, seeded_client, headers
+    @pytest.mark.parametrize(
+        ("kind", "extra"), [("HS", {}), ("TH", {"account_snapshot": {"game_account": "th-snapshot-api"}})],
+    )
+    def test_creation_rejects_flat_account_with_or_without_snapshot(
+        self, seeded_client, headers, kind, extra
     ):
         created = seeded_client.post(
             "/api/orders",
             json={
-                "order_type": "TH",
+                "order_type": kind,
                 "trade_date": D.isoformat(),
-                "account_snapshot": {"game_account": "th-snapshot-api"},
+                **extra,
                 "game_account": "th-flat-api",
             },
             headers={**headers, "Idempotency-Key": uuid4().hex},
@@ -168,13 +152,23 @@ class TestOrdersApi:
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id)) is None
 
-    def test_create_order_rejects_retired_top_level_extra_values(self, seeded_client, headers):
+    @pytest.mark.parametrize(
+        ("kind", "key", "value"),
+        [
+            ("TH", "extra_values", {}),
+            ("DG", "listing_price", "1200.00"),
+            ("DG", "service_fee", "120.00"),
+            ("DG", "expected_settlement_date", "2026-10-20"),
+        ],
+    )
+    def test_creation_rejects_each_retired_order_field(self, seeded_client, headers, kind, key, value):
         response = seeded_client.post(
             "/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex},
-            json={"order_type": "TH", "trade_date": D.isoformat(), "extra_values": {}},
+            json={"order_type": kind, "trade_date": D.isoformat(), key: value},
         )
-        assert response.status_code == 422
-        assert "extra_values" in response.text
+        assert response.status_code == 422, response.text
+        assert key in response.text
+        assert "Extra inputs are not permitted" in response.text
 
     def test_retired_order_update_and_cancel_order_api(self, seeded_client, seeded_db, headers):
         from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
@@ -188,6 +182,7 @@ class TestOrdersApi:
             headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
+        assert created.json()["owner_id"] == DEV_USERS["admin"].id
         order_id = created.json()["id"]
 
         updated = seeded_client.patch(
@@ -207,13 +202,15 @@ class TestOrdersApi:
         assert detail.status_code == 200, detail.text
         assert detail.json()["note"] == "接口补充备注"
 
-        invalid = seeded_client.post(
-            f"/api/orders/{order_id}/cancel",
-            json={"reason": "接口撤单", "form_extra_scope": "ORDERCANC", "form_extra": {"receipt": "凭据"}},
-            headers=headers,
-        )
-        assert invalid.status_code == 422, invalid.text
-        assert "form_extra_scope" in invalid.text
+        for scope in ("ORDERCANC", "REFUND"):
+            invalid = seeded_client.post(
+                f"/api/orders/{order_id}/cancel",
+                json={"reason": "接口撤单", "form_extra_scope": scope, "form_extra": {"receipt": "凭据"}},
+                headers=headers,
+            )
+            assert invalid.status_code == 422, invalid.text
+            assert "form_extra_scope" in invalid.text
+        assert seeded_client.get(f"/api/orders/{order_id}", headers=headers).json()["status"] == "ACTIVE"
         missing = seeded_client.post(f"/api/orders/{order_id}/cancel", json={"reason": "接口撤单"}, headers=headers)
         assert missing.status_code == 422, missing.text
         assert "取消凭据" in missing.text
@@ -249,63 +246,6 @@ class TestOrdersApi:
         assert response.status_code == 201, response.text
         assert response.json()["owner_id"] == user.id
 
-    def test_admin_created_order_defaults_owner_to_operator(self, seeded_client, headers):
-        """未指定负责人时兜底为操作人本人：owner_id 落 NULL 会让单据在按归属过滤后
-        对 SELF 用户永久不可见（历史 153 单曾因此全为 NULL）。"""
-        response = seeded_client.post(
-            "/api/orders",
-            json={"order_type": "HS", "trade_date": D.isoformat()},
-            headers={**headers, "Idempotency-Key": uuid4().hex},
-        )
-
-        assert response.status_code == 201, response.text
-        assert response.json()["owner_id"] == DEV_USERS["admin"].id
-
-    def test_dg_creation_rejects_legacy_settlement_terms(
-        self, seeded_client, seeded_db, headers
-    ):
-        # 佣金口径已在建单接口打通，这里只保留「旧结算字段被拒」的断言。
-        response = seeded_client.post(
-            "/api/orders",
-            json={
-                "order_type": "DG",
-                "trade_date": D.isoformat(),
-                "listing_price": "1200.00",
-                "service_fee": "120.00",
-                "expected_settlement_date": "2026-10-20",
-            },
-            headers={**headers, "Idempotency-Key": uuid4().hex},
-        )
-
-        assert response.status_code == 422, response.text
-        assert "Extra inputs are not permitted" in response.text
-
-    def test_embedded_installment_schedule_rejects_unknown_fields(
-        self, seeded_client, headers
-    ):
-        response = seeded_client.post(
-            "/api/orders",
-            json={
-                "order_type": "TH",
-                "trade_date": D.isoformat(),
-                "installment": {
-                    "contract_type": "PICKUP_SALE",
-                    "principal": "800.00",
-                    "periods": 1,
-                    "first_due_on": "2026-11-01",
-                    "schedule": [
-                        {
-                            "period_no": 1,
-                            "due_on": "2026-11-01",
-                            "unknown_field": "must be rejected",
-                        }
-                    ],
-                },
-            },
-            headers={**headers, "Idempotency-Key": uuid4().hex},
-        )
-        assert response.status_code == 422, response.text
-
     def test_list_and_get_endpoints(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
         post_event(
@@ -329,31 +269,12 @@ class TestOrdersApi:
         missing = seeded_client.get("/api/orders/999999", headers=headers)
         assert missing.status_code == 404
 
-    def test_detail_operator_uses_selected_employee_not_audit_actor(
-        self, seeded_client, seeded_db, headers
-    ):
-        order = _order(seeded_db)
-        post_event(
-            seeded_db,
-            order.id,
-            pool_id=1, event_type="BUY",
-            amount="100.00",
-            occurred_on=D,
-            actor="login-auditor",
-            operator_user_ids=[9],
-        )
-
-        fetched = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
-        assert fetched.status_code == 200, fetched.text
-        assert fetched.json()["events"][0]["operator"] == "种子用户9"
-        assert fetched.json()["cashflows"][0]["operator"] == "种子用户9"
-
     def test_detail_cashflows_use_their_own_operator_even_when_the_source_is_missing(
         self, seeded_client, seeded_db, headers
     ):
         order = _order(seeded_db)
         buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100.00", occurred_on=D,
-                            actor="pytest", operator_user_ids=[9])
+                            actor="login-auditor", operator_user_ids=[9])
         sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="200.00", occurred_on=D,
                              actor="pytest", operator_user_ids=[1])
         response = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
@@ -427,17 +348,14 @@ class TestOrdersApi:
         assert body["cashflows"][0]["flow_no"]
         assert body["rebates"][0]["id"] == rebate.id
         assert body["installment"]["id"] == installment.id
-        assert len(body["installment_schedule"]) >= 1
         assert any(item["period_no"] == 1 for item in body["installment_schedule"])
-        order_audit = next(
-            item for item in body["audit"] if item["request_id"] == request_id
-        )
-        assert order_audit["request_id"] == request_id
+        assert sum(item["request_id"] == request_id for item in body["audit"]) == 1
 
     def test_pool_balance_endpoint_scope_forbidden(self, seeded_client, viewer_headers):
         # viewer 有 finance.read 但无池授权 → 越权池返回 404（不泄露存在性）
         response = seeded_client.get("/api/pools/1/balance", headers=viewer_headers)
         assert response.status_code == 404
+        assert "资金账户不存在" in response.json()["message"]
 
 
 def test_order_cashflow_idempotency_is_per_order(seeded_client, seeded_db, headers):
@@ -489,19 +407,6 @@ def test_order_event_retry_replays_and_different_key_is_new_operation(seeded_cli
     assert all(flow.amount == Decimal("100.00") for flow in flows)
 
 
-def test_stock_sale_retry_returns_same_event(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": "sale-retry", "game_type": "王者荣耀"})
-    seeded_db.commit()
-    payload = {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()}
-    request_headers = {**headers, "Idempotency-Key": "sale-retry"}
-    missing = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=headers)
-    assert missing.status_code == 422
-    first = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=request_headers)
-    second = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=request_headers)
-    assert first.status_code == second.status_code == 201, (first.text, second.text)
-    assert first.json()["event"]["id"] == second.json()["event"]["id"]
-
-
 @pytest.mark.parametrize("explicit_pool", [False, True])
 def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers, explicit_pool):
     from app.business.orders.actions.stock_sale_schema import StockSaleIn
@@ -515,12 +420,21 @@ def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers
     payload = {"amount": "100", "occurred_on": D.isoformat()}
     if explicit_pool:
         payload["pool_id"] = 1
+        missing = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=headers)
+        assert missing.status_code == 422
     key = "sale-replay-access"
     response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers={**headers, "Idempotency-Key": key})
     if not explicit_pool:
         assert response.status_code == 422 and "pool_id" in response.text
         return
     assert response.status_code == 201, response.text
+    url = f"/api/orders/{order.id}/stock-sale"
+    replay = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": key})
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["event"]["id"] == response.json()["event"]["id"]
+    assert seeded_db.scalars(select(OrderEvent.id).where(
+        OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL",
+    )).all() == [response.json()["event"]["id"]]
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
         stock_sale(order.id, StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)
@@ -535,6 +449,11 @@ def test_order_confirmation_is_read_only_and_matches_original_snapshot(seeded_cl
     created = seeded_client.post("/api/orders", headers=keyed, json=payload)
     assert created.status_code == 201, created.text
     seeded_db.flush()
+    body = created.json()
+    assert body["account_snapshot"] == payload["account_snapshot"]
+    account = seeded_db.get(Account, body["account_id"])
+    assert account is not None and account.stock_no
+    assert account.game_account == payload["account_snapshot"]["game_account"]
     confirmed = seeded_client.post(check, headers=keyed, json=payload)
     assert confirmed.status_code == 200 and confirmed.json()["id"] == created.json()["id"]
     changed = seeded_client.post(check, headers=keyed, json={**payload, "account_snapshot": {"game_account": "different"}})

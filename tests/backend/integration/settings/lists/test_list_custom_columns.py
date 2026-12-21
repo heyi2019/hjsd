@@ -17,7 +17,7 @@ from app.domain.foundation import AuditLog
 from app.domain.parties import Customer
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
-from app.settings.lists.services import configs, custom_columns, labels as list_labels
+from app.settings.lists.services import configs, labels as list_labels
 
 
 def _seed_custom_field(
@@ -289,6 +289,7 @@ def test_add_custom_column_appends_with_source_and_value_labels(seeded_client, h
     assert columns[-1]["key"] == "extra:vip_tag"
     # 其它列表不受影响
     assert all(column["key"] != "extra:vip_tag" for column in _columns(seeded_client, headers, "INVENTORY"))
+    assert list_labels.get_value_labels(seeded_db, "LEDGER")["extra:vip_tag"] == {"A": "甲", "B": "乙"}
 
 
 def test_custom_column_resolves_new_form_options_after_column_creation(seeded_client, headers, seeded_db):
@@ -423,26 +424,13 @@ def test_save_allows_custom_column_position_and_visibility(seeded_client, header
     assert by_key["extra:vip_tag"]["is_visible"] is False
     assert saved.json()["columns"][0]["key"] == "extra:vip_tag"
     assert by_key["extra:vip_tag"]["custom"] is True
-
-
-def test_reset_keeps_custom_column_definition(seeded_client, headers, seeded_db):
-    _seed_custom_field(seeded_db)
-    seeded_client.post(
-        "/api/list-columns/LEDGER/custom", json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers
-    )
-    columns = _columns(seeded_client, headers)
-    items = [
-        {"column_key": c["key"], "is_visible": c["key"] != "extra:vip_tag", "sort_order": i * 10}
-        for i, c in enumerate(columns)
-    ]
-    assert seeded_client.put("/api/list-columns/LEDGER", json={"items": items}, headers=headers).status_code == 200
-
     reset = seeded_client.delete("/api/list-columns/LEDGER", headers=headers)
     assert reset.status_code == 200, reset.text
-    reset_columns = reset.json()["columns"]
-    custom = next(c for c in reset_columns if c["key"] == "extra:vip_tag")
-    assert custom["is_visible"] is True  # 显示状态回默认
-    assert custom["source_key"] == "vip_tag"  # 定义保留
+    custom = next(c for c in reset.json()["columns"] if c["key"] == "extra:vip_tag")
+    assert custom["is_visible"] is True
+    assert custom["source_key"] == "vip_tag"
+
+
 
 
 def test_remove_custom_column(seeded_client, headers, viewer_headers, seeded_db):
@@ -459,23 +447,6 @@ def test_remove_custom_column(seeded_client, headers, viewer_headers, seeded_db)
     assert all(c["key"] != "extra:vip_tag" for c in _columns(seeded_client, headers))
 
     assert seeded_client.delete(url, headers=headers).status_code == 404
-
-
-def test_custom_column_writes_audit_actions(seeded_client, headers, seeded_db):
-    _seed_custom_field(seeded_db)
-    seeded_client.post(
-        "/api/list-columns/LEDGER/custom", json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers
-    )
-    seeded_client.delete("/api/list-columns/LEDGER/custom/extra:vip_tag", headers=headers)
     actions = _audit_actions(seeded_db)
     assert AuditAction.LIST_COLUMN_ADD.value in actions
     assert AuditAction.LIST_COLUMN_REMOVE.value in actions
-
-
-def test_value_labels_include_custom_column(seeded_db):
-    _seed_custom_field(seeded_db)
-    custom_columns.add_custom_column(
-        seeded_db, "LEDGER", field_key="vip_tag", source_scope="CUSTOMER", label=None, actor="tester"
-    )
-    labels = list_labels.get_value_labels(seeded_db, "LEDGER")
-    assert labels["extra:vip_tag"] == {"A": "甲", "B": "乙"}

@@ -52,45 +52,25 @@ describe("ConfirmButton", () => {
 });
 
 describe("MoneyText：金额只展示，不做浮点运算", () => {
-  it("带人民币符号时区分零值、负数、大额小数和缺失金额", () => {
-    const view = (value: string | null) => <MoneyText value={value} yuan emptyText="—" />;
-    const { container, rerender } = render(view("0"));
+  it("金额更新时同步格式、缺省值和收支样式", () => {
+    const { container, rerender } = render(<MoneyText value="1234567.891" />);
+    expect(container.textContent).toBe("1,234,567.89");
+    rerender(<MoneyText value={null} />);
+    expect(container.textContent).toBe("-");
+    for (const [value, tone] of [["100", "income"], ["-100", "expense"], ["0", "plain"]]) {
+      rerender(<MoneyText value={value} tone="auto" />);
+      expect(container.firstElementChild).toHaveClass("ui-money--" + tone);
+    }
+    rerender(<MoneyText value="-100" tone="income" strong />);
+    expect(container.firstElementChild).toHaveClass("ui-money--income", "ui-money--strong");
+    rerender(<MoneyText value="0" yuan emptyText="—" />);
     expect(container.textContent).toBe("¥0.00");
-    rerender(view("-9007199254740993.25"));
+    rerender(<MoneyText value="-9007199254740993.25" yuan emptyText="—" />);
     expect(container.textContent).toBe("¥-9,007,199,254,740,993.25");
     for (const value of [null, "", "  "]) {
-      rerender(view(value));
+      rerender(<MoneyText value={value} yuan emptyText="—" />);
       expect(container.textContent).toBe("—");
     }
-  });
-
-  it("字符串金额按千分位两位小数展示", () => {
-    render(<MoneyText value="1234567.891" />);
-    expect(screen.getByText("1,234,567.89")).toBeInTheDocument();
-  });
-
-  it("空值显示 -", () => {
-    const { container } = render(<MoneyText value={null} />);
-    expect(container.textContent).toBe("-");
-  });
-
-  it("tone=auto 时按正负自动上色（中国区惯例：正红负绿）", () => {
-    const { container: pos } = render(<MoneyText value="100" tone="auto" />);
-    expect(pos.querySelector(".ui-money--income")).toBeTruthy();
-    const { container: neg } = render(<MoneyText value="-100" tone="auto" />);
-    expect(neg.querySelector(".ui-money--expense")).toBeTruthy();
-    const { container: zero } = render(<MoneyText value="0" tone="auto" />);
-    expect(zero.querySelector(".ui-money--plain")).toBeTruthy();
-  });
-
-  it("显式 tone 覆盖 auto 推断", () => {
-    const { container } = render(<MoneyText value="-100" tone="income" />);
-    expect(container.querySelector(".ui-money--income")).toBeTruthy();
-  });
-
-  it("strong 追加强调类名", () => {
-    const { container } = render(<MoneyText value="1" strong />);
-    expect(container.querySelector(".ui-money--strong")).toBeTruthy();
   });
 
 });
@@ -123,30 +103,21 @@ describe("StatusTag：文案承载语义，颜色只是辅助", () => {
     }
   });
 
-  it("通用 PENDING 只表示待结算，不再表示账号待入库", () => {
-    render(<StatusTag status="PENDING" />);
-    expect(screen.getByText("待结算")).toBeInTheDocument();
+  it("结算与押金状态显示中文，未知状态保留原码", () => {
+    const { rerender, container } = render(<StatusTag status="PENDING" />);
+    expect(container).toHaveTextContent("待结算");
+    for (const [status, label] of [
+      ["PARTIALLY_LOST", "部分损失"], ["PARTIALLY_SETTLED", "部分结算"], ["SOME_NEW_STATUS", "SOME_NEW_STATUS"],
+    ] as const) {
+      rerender(<StatusTag status={status} />);
+      expect(container).toHaveTextContent(label);
+    }
   });
 
-  it("押金部分损失显示中文状态", () => {
-    render(<StatusTag status="PARTIALLY_LOST" />);
-    expect(screen.getByText("部分损失")).toBeInTheDocument();
-  });
-
-  it("未知状态回落到原始状态码（不显示空白）", () => {
-    render(<StatusTag status="SOME_NEW_STATUS" />);
-    expect(screen.getByText("SOME_NEW_STATUS")).toBeInTheDocument();
-  });
-
-  it("传入 label 时以 label 为准", () => {
-    render(<StatusTag status="ACTIVE" label="自定义" />);
-    expect(screen.getByText("自定义")).toBeInTheDocument();
-  });
-
-  it("传入 color 时覆盖 statusColor", () => {
-    const { container } = render(<StatusTag status="ACTIVE" color="red" />);
+  it("自定义标签覆盖默认文案和颜色", () => {
+    const { container } = render(<StatusTag status="ACTIVE" label="自定义" color="red" />);
     expect(statusColor("ACTIVE")).toBe("green"); // 默认应仍是绿
-    expect(container.querySelector(".ant-tag-red")).toBeTruthy();
+    expect(container.querySelector(".ant-tag-red")).toHaveTextContent("自定义");
   });
 
   it("10 个后端核心状态枚举必须都有中文文案（守卫规则⑦ 的运行时兜底）", () => {
@@ -170,57 +141,40 @@ describe("StatusTag：文案承载语义，颜色只是辅助", () => {
       expect(text.length).toBeGreaterThan(0);
     }
   });
-
-  it("金额相关状态不影响渲染（组件不参与金额计算）", () => {
-    renderLight(<StatusTag status="PARTIALLY_SETTLED" />);
-    expect(screen.getByText("部分结算")).toBeInTheDocument();
-  });
 });
 
 describe("PageHeader", () => {
-  it("渲染标题与说明", () => {
-    render(<PageHeader title="订单中心" description="订单与金额事件" />);
-    expect(screen.getByRole("heading", { name: "订单中心" })).toBeInTheDocument();
+  it("页头移除说明与操作后只保留标题", () => {
+    const { container, rerender } = render(
+      <PageHeader title="订单中心" description="订单与金额事件" actions={<button type="button">新建</button>} />,
+    );
     expect(screen.getByText("订单与金额事件")).toBeInTheDocument();
-  });
-
-  it("未传 description 时不渲染空段落", () => {
-    const { container } = render(<PageHeader title="订单中心" />);
+    expect(container.querySelector(".ui-page-header__actions")).toHaveTextContent("新建");
+    rerender(<PageHeader title="订单中心" />);
+    expect(screen.getByRole("heading", { name: "订单中心" })).toBeInTheDocument();
     expect(container.querySelector(".ui-page-header__desc")).toBeNull();
     expect(container.querySelector(".ui-page-header__actions")).toBeNull();
   });
 
 
-  it("actions 渲染到动作区", () => {
-    render(<PageHeader title="订单中心" actions={<button type="button">新建</button>} />);
-    const actions = document.querySelector(".ui-page-header__actions");
-    expect(actions?.textContent).toBe("新建");
-  });
 });
 
 describe("EntryCard：可点击入口卡", () => {
-  it("点击触发 onClick", async () => {
+  it("入口卡从统计切换为动作后清除数值并支持点击和键盘", async () => {
     const onClick = vi.fn();
-    render(<EntryCard title="订单总数" value="72" description="点击进入业务中心" onClick={onClick} />);
+    const { rerender } = render(<EntryCard title="订单总数" value="72" description="点击进入业务中心" onClick={onClick} />);
     expect(screen.getByText("订单总数")).toBeInTheDocument();
     expect(screen.getByText("72")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /订单总数/ }));
     expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
-  it("键盘可达：Enter 与空格都能触发（div+role=button 不自发响应）", async () => {
-    const onClick = vi.fn();
-    render(<EntryCard title="新建业务" description="打开登记弹窗" onClick={onClick} />);
+    rerender(<EntryCard title="新建业务" description="打开登记弹窗" onClick={onClick} />);
     const card = screen.getByRole("button", { name: /新建业务/ });
+    expect(card.querySelector(".ui-entry-card__value")).toBeNull();
     card.focus();
     await ui.keyboard("{Enter}");
-    await ui.keyboard(" ");
     expect(onClick).toHaveBeenCalledTimes(2);
-  });
-
-  it("动作卡无 value 时不渲染数值节点", () => {
-    render(<EntryCard title="新建业务" onClick={() => undefined} />);
-    expect(screen.queryByText("72")).toBeNull();
+    await ui.keyboard(" ");
+    expect(onClick).toHaveBeenCalledTimes(3);
   });
 
   it("tone 落到样式类上（primary/warn/plain）", () => {
@@ -239,57 +193,26 @@ describe("EntryCard：可点击入口卡", () => {
 });
 
 describe("StatRow：金额与计数不能混", () => {
-  it("kind=money → 千分位两位小数", () => {
-    render(<StatRow items={[{ label: "成交额", amount: "1234.5", kind: "money" }]} />);
+  it("统计行按显式类型和输入类型区分金额与数量", () => {
+    const { container, rerender } = render(<StatRow items={[
+      { label: "成交额", amount: "1234.5", kind: "money" },
+      { label: "订单数", amount: 14565, kind: "count" },
+    ]} />);
     expect(screen.getByText("1,234.50")).toBeInTheDocument();
-  });
-
-  it("kind=count → 原样显示，不加小数（订单数不能被当成金额）", () => {
-    render(<StatRow items={[{ label: "订单数", amount: 14565, kind: "count" }]} />);
     expect(screen.getByText("14565")).toBeInTheDocument();
-  });
-
-  it("number 型 amount 未显式 kind 时按 count 推断（守卫规则① 要求显式声明）", () => {
-    render(<StatRow items={[{ label: "订单数", amount: 14565 }]} />);
+    rerender(<StatRow items={[{ label: "订单数", amount: 14565 }, { label: "成交额", amount: "14565" }]} />);
     expect(screen.getByText("14565")).toBeInTheDocument();
-  });
-
-  it("字符串 amount 未显式 kind 时按 money 推断", () => {
-    render(<StatRow items={[{ label: "成交额", amount: "14565" }]} />);
     expect(screen.getByText("14,565.00")).toBeInTheDocument();
-  });
-
-  it("缺失金额显示 -，不显示 0", () => {
-    render(
-      <StatRow
-        items={[
-          { label: "成交额", amount: null },
-          { label: "订单数", amount: undefined },
-        ]}
-      />,
-    );
+    rerender(<StatRow items={[{ label: "成交额", amount: null }, { label: "订单数", amount: undefined }]} />);
     expect(screen.getAllByText("-")).toHaveLength(2);
-  });
-
-  it("tone=warn 不改变金额格式，只换卡片语气", () => {
-    const { container } = render(
-      <StatRow items={[{ label: "风险提示", amount: "88.8", tone: "warn" }]} />,
-    );
+    expect(container.querySelector(".ui-stat__hint")).toBeNull();
+    rerender(<StatRow items={[{ label: "风险提示", amount: "88.8", tone: "warn" }]} />);
     expect(screen.getByText("88.80")).toBeInTheDocument();
     expect(container.querySelector(".ui-stat--warn")).toBeTruthy();
-  });
-
-  it("tone=auto → 金额不参与上色决策（StatRow 回落到 plain）", () => {
-    const { container } = render(
-      <StatRow items={[{ label: "净额", amount: "-100", tone: "auto" }]} />,
-    );
+    rerender(<StatRow items={[{ label: "净额", amount: "-100", tone: "auto" }]} />);
     expect(container.querySelector(".ui-stat--plain")).toBeTruthy();
   });
 
-  it("hint 可选，未传不渲染空节点", () => {
-    const { container } = render(<StatRow items={[{ label: "成交额", amount: "1" }]} />);
-    expect(container.querySelector(".ui-stat__hint")).toBeNull();
-  });
 });
 
 describe("StatCard：基础容器", () => {
@@ -297,6 +220,7 @@ describe("StatCard：基础容器", () => {
     const open = vi.fn();
     render(<StatCard label="本金" value="¥100" hint="含税" onClick={open} />);
     expect(screen.getByText("本金")).toBeInTheDocument();
+    expect(screen.getByText("本金").closest(".ui-stat")).toHaveClass("ui-stat--plain");
     expect(screen.getByText("¥100")).toBeInTheDocument();
     expect(screen.queryByText("含税")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "本金说明" }));
@@ -306,10 +230,6 @@ describe("StatCard：基础容器", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it("默认 tone=plain", () => {
-    const { container } = render(<StatCard label="本金" value="1" />);
-    expect(container.querySelector(".ui-stat--plain")).toBeTruthy();
-  });
 });
 
 describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
@@ -338,9 +258,14 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
   });
 
   it("有错误码时同时给出文案与处置提示", () => {
-    render(<ErrorBanner error={{ message: "所选资金账户不可用", code: "POOL_DISABLED" }} />);
+    const { container, rerender } = render(<ErrorBanner error={{ message: "所选资金账户不可用", code: "POOL_DISABLED" }} />);
     expect(screen.getByText("所选资金账户不可用")).toBeInTheDocument();
     expect(screen.getByText(/请改用启用中的资金账户/)).toBeInTheDocument();
+    rerender(<ErrorBanner error={{ message: "未知错误", code: "WHATEVER" }} />);
+    expect(screen.getByText("未知错误")).toBeInTheDocument();
+    expect(container.querySelector(".ant-alert-description")).toBeNull();
+    rerender(<ErrorBanner error={null} />);
+    expect(container.firstChild).toBeNull();
   });
 
   it("显示接口指出的校验字段及原因", () => {
@@ -348,22 +273,6 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
       details: { errors: [{ field: "account_snapshot.game_account", msg: "Field required" }] },
     }} />);
     expect(screen.getByText("account_snapshot.game_account：此项必填")).toBeInTheDocument();
-  });
-
-  it("标准错误对象可以渲染后端不可达提示", () => {
-    render(<ErrorBanner error={{ message: "后端不可达" }} />);
-    expect(screen.getByText("后端不可达")).toBeInTheDocument();
-  });
-
-  it("无 message 时不渲染（不占版面）", () => {
-    const { container } = render(<ErrorBanner error={null} />);
-    expect(container.firstChild).toBeNull();
-  });
-
-  it("未知错误码不显示 hint，但 message 仍在", () => {
-    const { container } = render(<ErrorBanner error={{ message: "未知错误", code: "WHATEVER" }} />);
-    expect(screen.getByText("未知错误")).toBeInTheDocument();
-    expect(container.querySelector(".ant-alert-description")).toBeNull();
   });
 
   it("权限类错误给出「联系管理员」而非让用户重试", () => {
@@ -394,28 +303,14 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
     rerender(banner(false));
     await ui.click(button);
     expect(onRetry).toHaveBeenCalledOnce();
+    rerender(<ErrorBanner error={{ message: "后端不可达" }} onRetry={onRetry} />);
+    expect(screen.getByText("后端不可达")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
   });
 
-  it("可恢复错误提供重新加载动作", () => {
-    const onRetry = () => undefined;
-    render(<ErrorBanner error={{ message: "后端不可达" }} onRetry={onRetry} />);
-    expect(screen.getByRole("button", { name: /重新加载/ })).toBeInTheDocument();
-  });
 });
 
 describe("CompactActions", () => {
-  it("渲染确认子节点与右侧「取消」按钮", () => {
-    renderLight(
-      <CompactActions onCancel={vi.fn()}>
-        <button type="submit">确认锁定</button>
-      </CompactActions>,
-    );
-
-    expect(screen.getByText("确认锁定")).toBeInTheDocument();
-    const cancel = screen.getByText("取消").closest("button");
-    expect(cancel).toBeTruthy();
-  });
-
   it("点击「取消」走显式 onCancel prop（优先级最高）", () => {
     const onCancel = vi.fn();
     renderLight(
@@ -424,6 +319,7 @@ describe("CompactActions", () => {
       </CompactActions>,
     );
 
+    expect(screen.getByRole("button", { name: "确认" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("取消").closest("button")!);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
@@ -481,15 +377,15 @@ describe("Select：L270 关闭虚拟列表", () => {
 });
 
 describe("DateField value mapping", () => {
-  it("将接口日期字符串映射为日期控件值", () => {
-    expect(dateValueProps("2026-11-02").value?.format("YYYY-MM-DD")).toBe("2026-11-02");
-    expect(dateValueProps(undefined).value).toBeNull();
+  it("日期在接口和控件间往返且支持清空", () => {
+    const { value } = dateValueProps("2026-11-02");
+    expect(value?.format("YYYY-MM-DD")).toBe("2026-11-02");
+    expect(dateValueFromEvent(value)).toBe("2026-11-02");
+    const empty = dateValueProps(undefined).value;
+    expect(empty).toBeNull();
+    expect(dateValueFromEvent(empty)).toBeUndefined();
   });
 
-  it("将日期控件值转换回接口需要的日期字符串", () => {
-    expect(dateValueFromEvent({ format: () => "2026-11-02" } as never)).toBe("2026-11-02");
-    expect(dateValueFromEvent(null)).toBeUndefined();
-  });
 });
 
 describe("时序控件", () => {

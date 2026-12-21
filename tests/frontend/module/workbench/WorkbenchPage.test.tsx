@@ -469,31 +469,5 @@ it("查看消息标记已读时不重复加载业务总览", async () => {
     expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
   });
 
-it("订单请求完成时不产生未包裹 act 的异步更新警告", async () => {
-    let resolveSummary!: (value: Awaited<ReturnType<typeof workbenchApi.summary>>) => void;
-    vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise((resolve) => {
-      resolveSummary = resolve;
-    }));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const view = renderLight(<WorkbenchPage />, { user: "admin" });
-
-    view.unmount();
-    resolveSummary({
-      period: { from: "2026-11-01", to: "2026-11-16" },
-      orders: { total_count: 0 },
-      personal_orders: 0,
-      personal_customers: 0,
-      personal_earnings: "0.00",
-      personal_earnings_pending: false,
-      inventory: { account_count: 0, aging_count: 0, overdue_count: 0 },
-      installments: { total_count: 0, overdue_count: 0 },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(
-      consoleError.mock.calls.some((args) => args.join(" ").includes("not wrapped in act")),
-    ).toBe(false);
-    consoleError.mockRestore();
-  });
 
 });

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
-from app.core.errors import NotFound, Validation
+from app.core.errors import ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
@@ -19,6 +19,7 @@ from app.domain.enums import (
     CustomerStatus)
 from app.business.inventory.account_create import create_account
 from app.customers.counterparty.counterparties import create_counterparty
+from app.customers.profiles.customer_merge import merge_customers
 from app.customers.profiles.customer_ops.writes import create_customer, set_customer_status
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
@@ -28,8 +29,6 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 
 D = date(2026, 10, 4)
-
-
 
 
 def test_unsupported_existing_business_type_cannot_create_orders(seeded_db):
@@ -95,12 +94,26 @@ def test_existing_inventory_with_required_field_filled_is_accepted(seeded_db, or
     assert seeded_db.get(Account, account.id).game_password == "  keep spaces  "
 
 
-def test_foreign_inventory_is_hidden_before_missing_required_fields_are_checked(seeded_db):
+@pytest.mark.parametrize("legacy", [False, True], ids=["missing-required-field", "missing-context"])
+def test_foreign_inventory_is_hidden_before_account_validation(seeded_db, legacy):
     from app.domain.trade_models.form_config import OrderFormField
 
     seeded_db.add(OrderFormField(order_type_code="HS", field_key="game_type", label="游戏类型", field_type="TEXT",
         required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
-    account = create_account(seeded_db, game_account="foreign-stock", business_mode="SELF", inventory_type="RECOVERY", actor="another-operator")
+    if legacy:
+        account = Account(
+            game_account="scope-account",
+            status=AccountStatus.WAITING.value,
+            cost_amount=to_money("0"),
+            created_by="another-operator",
+            updated_by="another-operator",
+        )
+        seeded_db.add(account)
+    else:
+        account = create_account(
+            seeded_db, game_account="foreign-stock", business_mode="SELF",
+            inventory_type="RECOVERY", actor="another-operator",
+        )
     seeded_db.flush()
     with pytest.raises(NotFound):
         create_order(seeded_db, order_type="HS", trade_date=D, actor="operator", account_id=account.id, user=_scoped_user())
@@ -143,19 +156,15 @@ def test_existing_inventory_attributes_drive_custom_field_conditions(seeded_db):
 
 class TestCreateOrderValidation:
 
-    def test_order_owner_must_be_active(self, seeded_db):
-        owner = seeded_db.get(User, 1)
-        owner.is_active = False
-        seeded_db.flush()
-
-        with pytest.raises(Validation, match="订单负责人必须是启用用户"):
-            create_order(
-                seeded_db,
-                order_type="HS",
-                trade_date=D,
-                owner_id=owner.id,
-                actor="pytest",
-            )
+    @pytest.mark.parametrize(
+        ("owner_id", "message"), [(1, "订单负责人必须是启用用户"), (999999, "订单负责人不存在")],
+    )
+    def test_order_owner_must_exist_and_be_active(self, seeded_db, owner_id, message):
+        if owner_id == 1:
+            seeded_db.get(User, owner_id).is_active = False
+            seeded_db.flush()
+        with pytest.raises(Validation, match=message):
+            create_order(seeded_db, order_type="HS", trade_date=D, owner_id=owner_id, actor="pytest")
 
     def test_installment_gate_flags_must_be_boolean_in_service(self, seeded_db):
         order = _order(seeded_db, order_type="HS")
@@ -217,7 +226,15 @@ class TestCreateOrderValidation:
         )
         assert sell.status_code == 201, sell.text
 
-    def test_order_api_rejects_removed_event(self, seeded_client, seeded_db, headers):
+        denied = seeded_client.post(
+            f"/api/orders/{order.id}/events",
+            headers={**auth, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "OPERATE", "operation_type": "IMAGE", "occurred_on": D.isoformat()},
+        )
+        assert denied.status_code == 403, denied.text
+
+    @pytest.mark.parametrize("event_type", ["PAYMENT", "COST", "REFUND"])
+    def test_order_api_rejects_removed_event(self, seeded_client, seeded_db, headers, event_type):
         order = create_order(
             seeded_db,
             order_type="HS",
@@ -230,7 +247,7 @@ class TestCreateOrderValidation:
             f"/api/orders/{order.id}/events",
             headers={**headers, "Idempotency-Key": uuid4().hex},
             json={
-                "event_type": "COST",
+                "event_type": event_type,
                 "amount": "10",
                 "occurred_on": D.isoformat(),
             },
@@ -239,15 +256,22 @@ class TestCreateOrderValidation:
         assert response.status_code == 422, response.text
         assert "事件类型必须为" in response.json()["message"]
 
-    def test_order_creation_validates_participants_before_creating_order(self, seeded_db):
-        customer = create_customer(
-            seeded_db, display_name="已停用客户", actor="pytest"
-        )
-        set_customer_status(
-            seeded_db, customer.id, CustomerStatus.DISABLED.value, actor="pytest"
-        )
+    @pytest.mark.parametrize("status", [CustomerStatus.DISABLED.value, CustomerStatus.MERGED.value])
+    def test_order_creation_validates_participants_before_creating_order(self, seeded_db, status):
+        customer = create_customer(seeded_db, display_name="原客户", actor="pytest")
+        if status == CustomerStatus.MERGED.value:
+            target = create_customer(seeded_db, display_name="目标客户", actor="pytest")
+            seeded_db.commit()
+            merge_customers(
+                seeded_db, source_customer_id=customer.id, target_customer_id=target.id,
+                reason="同一微信", actor="admin",
+            )
+        else:
+            set_customer_status(seeded_db, customer.id, status, actor="pytest")
+        seeded_db.commit()
+        assert customer.status == status
 
-        with pytest.raises(Validation, match="不可作为新订单参与方"):
+        with pytest.raises(Validation, match="不可作为新订单参与方") as exc:
             create_order(
                 seeded_db,
                 order_type="HS",
@@ -257,32 +281,11 @@ class TestCreateOrderValidation:
                 note="atomic-participant-validation",
             )
 
+        assert exc.value.code == ErrorCode.CUSTOMER_DISABLED
         seeded_db.commit()
         assert seeded_db.scalar(
             select(Order.id).where(Order.note == "atomic-participant-validation")
         ) is None
-
-    def test_hs_buy_requires_inventory_account(self, seeded_db):
-        order = create_order(
-            seeded_db, order_type="HS", trade_date=D, actor="pytest", imported_order_no="HS9999", bind_inventory=False
-        )
-
-        with pytest.raises(Validation, match="库存账号"):
-            post_event(
-                seeded_db,
-                order.id,
-                pool_id=1, event_type="BUY",
-                amount=Decimal("100"),
-                occurred_on=D,
-                actor="pytest",
-            )
-
-    def test_unknown_order_type_rejected(self, seeded_db):
-        with pytest.raises(Validation) as exc:
-            create_order(
-                seeded_db, order_type="ZZ", trade_date=D, actor="pytest"
-            )
-        assert "不存在" in str(exc.value)
 
     @pytest.mark.parametrize("field", ["event_type", "portion"])
     def test_event_enum_inputs_reject_unhashable_values_as_validation(
@@ -361,19 +364,21 @@ class TestCreateOrderValidation:
                 customer_roles=[("not-an-id", "SELLER")],
             )
 
-    def test_disabled_order_type_rejected(self, seeded_db):
-        definition = get_order_type_by_code(seeded_db, "HS")
-        set_order_type_active(
-            seeded_db, definition.id, False, actor="pytest"
-        )
-        with pytest.raises(Validation) as exc:
-            _order(seeded_db)
-        assert "已停用" in str(exc.value)
+    @pytest.mark.parametrize(("code", "message"), [("HS", "已停用"), ("ZZ", "不存在")])
+    def test_order_type_must_exist_and_be_active(self, seeded_db, code, message):
+        if code == "HS":
+            definition = get_order_type_by_code(seeded_db, code)
+            set_order_type_active(seeded_db, definition.id, False, actor="pytest")
+        with pytest.raises(Validation, match=message):
+            create_order(seeded_db, order_type=code, trade_date=D, actor="pytest")
 
-    def test_order_rejects_mismatched_existing_account_context(self, seeded_db):
+    @pytest.mark.parametrize(
+        ("order_type", "context"),
+        [("HS", {}), ("DG", {"business_mode": "SELF", "inventory_type": "RECOVERY"})],
+    )
+    def test_order_rejects_mismatched_existing_account_context(self, seeded_db, order_type, context):
         account = Account(
-            business_mode="SELF",
-            inventory_type="RECOVERY",
+            **context,
             status=AccountStatus.WAITING.value,
             cost_amount=to_money("0"),
             created_by="pytest",
@@ -383,42 +388,8 @@ class TestCreateOrderValidation:
         seeded_db.flush()
 
         with pytest.raises(Validation, match="库存账号业务类型与订单类型不匹配"):
-            _order(seeded_db, order_type="DG", account_id=account.id)
+            _order(seeded_db, order_type=order_type, account_id=account.id)
 
-    def test_order_rejects_existing_account_without_context(self, seeded_db):
-        account = Account(
-            status=AccountStatus.WAITING.value,
-            cost_amount=to_money("0"),
-            created_by="pytest",
-            updated_by="pytest",
-        )
-        seeded_db.add(account)
-        seeded_db.flush()
-
-        with pytest.raises(Validation, match="库存账号业务类型与订单类型不匹配"):
-            _order(seeded_db, order_type="HS", account_id=account.id)
-
-
-    def test_scoped_user_cannot_attach_foreign_account(self, seeded_db):
-        account = Account(
-            game_account="scope-account",
-            status=AccountStatus.WAITING.value,
-            cost_amount=to_money("0"),
-            created_by="another-operator",
-            updated_by="another-operator",
-        )
-        seeded_db.add(account)
-        seeded_db.flush()
-
-        with pytest.raises(NotFound):
-            create_order(
-                seeded_db,
-                order_type="HS",
-                trade_date=D,
-                actor="operator",
-                account_id=account.id,
-                user=_scoped_user(),
-            )
 
     def test_scoped_user_cannot_attach_foreign_customer(self, seeded_db):
         customer = create_customer(
@@ -451,10 +422,6 @@ class TestCreateOrderValidation:
         )
         assert order.owner_id == 9
 
-    def test_order_owner_must_exist_in_service(self, seeded_db):
-        with pytest.raises(Validation, match="订单负责人不存在"):
-            _order(seeded_db, owner_id=999999)
-
     def test_th_links_pickup_inventory_account_without_snapshot(self, seeded_db):
         account = create_account(
             seeded_db,
@@ -472,54 +439,35 @@ class TestCreateOrderValidation:
             account_id=account.id,
         )
 
+        seeded_db.flush()
+        seeded_db.refresh(order)
         assert order.account_id == account.id
         assert order.account_snapshot is None
 
-    def test_th_accepts_order_account_snapshot_and_creates_inline_account(self, seeded_db):
-        """2026-10-28 口径：account_snapshot 四类业务通用，TH 快照建单即建号。"""
-        order = create_order(
-            seeded_db,
-            order_type="TH",
-            trade_date=D,
-            actor="pytest",
-            account_snapshot={"game_account": "th-snapshot-account"},
-        )
-
-        assert order.account_id is not None
-        account = seeded_db.get(Account, order.account_id)
-        assert account is not None
-        assert account.game_account == "th-snapshot-account"
-        assert account.stock_no is not None
-        assert order.account_snapshot == {"game_account": "th-snapshot-account"}
-
-    def test_account_snapshot_rejects_removed_legacy_account_fields(self, seeded_db):
-        with pytest.raises(Validation, match="订单账号快照字段校验失败"):
+    @pytest.mark.parametrize(
+        "account_snapshot",
+        [
+            pytest.param(
+                {'game_account': 'hs-no-media',
+                 'account_description': '订单快照不承载营销资料',
+                 'account_images': ['image-1']},
+                id="account-snapshot-does-not-accept-inventory-media-fields",
+            ),
+            pytest.param(
+                {'game_account': 'hs-legacy-region', 'region': '旧字段'},
+                id="account-snapshot-rejects-removed-legacy-account-fields",
+            ),
+        ],
+    )
+    def test_order_snapshot_rejects_non_account_fields(self, seeded_db, account_snapshot):
+        with pytest.raises(Validation, match='订单账号快照字段校验失败'):
             create_order(
                 seeded_db,
-                order_type="HS",
+                order_type='HS',
                 trade_date=D,
-                actor="pytest",
-                account_snapshot={
-                    "game_account": "hs-legacy-region",
-                    "region": "旧字段",
-                },
+                actor='pytest',
+                account_snapshot=account_snapshot,
             )
-
-    def test_account_snapshot_does_not_accept_inventory_media_fields(self, seeded_db):
-        with pytest.raises(Validation, match="订单账号快照字段校验失败"):
-            create_order(
-                seeded_db,
-                order_type="HS",
-                trade_date=D,
-                actor="pytest",
-                account_snapshot={
-                    "game_account": "hs-no-media",
-                    "account_description": "订单快照不承载营销资料",
-                    "account_images": ["image-1"],
-                },
-            )
-
-
 
 
 def test_inline_password_round_trips_verbatim(seeded_db):

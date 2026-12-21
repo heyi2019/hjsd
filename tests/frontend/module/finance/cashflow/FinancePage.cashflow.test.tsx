@@ -160,26 +160,17 @@ describe("FinancePage：资金流水", () => {
     expect(within(row).queryByRole("button", { name: "展开详情" })).not.toBeInTheDocument();
   });
 
-  it("进入总览不请求流水，打开资金明细后才加载", async () => {
-    renderLight(<><PeriodReadyProbe /><FinancePage /></>, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await screen.findByText("周期已就绪");
-    await act(async () => { await new Promise<void>((resolve) => window.setTimeout(resolve, 0)); });
-    expect(cashflowsApi.list).not.toHaveBeenCalled();
-
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    expect(await screen.findByText("ZC00001")).toBeInTheDocument();
-    expect(cashflowsApi.list).toHaveBeenCalled();
-  });
-
   it("离开明细时未完成的旧请求不能覆盖重新进入后的流水", async () => {
     let finishOld!: (value: Awaited<ReturnType<typeof cashflowsApi.list>>) => void;
     const oldRequest = new Promise<Awaited<ReturnType<typeof cashflowsApi.list>>>((resolve) => { finishOld = resolve; });
     vi.mocked(cashflowsApi.list).mockReturnValueOnce(oldRequest).mockResolvedValueOnce(
       cashflowPage([{ ...cashflows[1], flow_no: "FLOW-LATEST" }]),
     );
-    renderLight(<FinancePage />, { user: "admin" });
+    renderLight(<><PeriodReadyProbe /><FinancePage /></>, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
+    await screen.findByText("周期已就绪");
+    await act(async () => { await new Promise<void>((resolve) => window.setTimeout(resolve, 0)); });
+    expect(cashflowsApi.list).not.toHaveBeenCalled();
     try {
       await ui.click(screen.getByRole("tab", { name: "资金明细" }));
       await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledTimes(1));
@@ -229,14 +220,6 @@ describe("FinancePage：资金流水", () => {
     expect(result.current.cashflows[0]?.flow_no).toBe("AFTER-WRITE");
   });
 
-  it("资金明细显示每笔流水的资金账户", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    const row = (await screen.findByText("ZC00001")).closest("tr") as HTMLElement;
-    expect(screen.getByRole("columnheader", { name: "资金账户" })).toBeInTheDocument();
-    expect(within(row).getByText("经营主池")).toBeInTheDocument();
-  });
   it("从审计按流水号跨期查账，随后可按原业务周期筛选", async () => {
     const view = renderLight(<FinancePage initialFundsTab="cashflows" />, { user: "admin" });
     await screen.findByText("ZC00001");
@@ -279,30 +262,11 @@ describe("FinancePage：资金流水", () => {
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: "IN", offset: 0 })));
     expect(await screen.findByText("ZC00001")).toBeInTheDocument();
   });
-  it("资金明细不提供新增流水入口", async () => {
+  it("资金明细核对账户、订单、收支汇总、日期区间和只读入口", async () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    await screen.findByText("ZC00001");
-    expect(screen.queryByRole("button", { name: "新增流水" })).toBeNull();
-  });
-  it("资金流水日期筛选使用日期范围控件（与工作室经营一致）", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-
-    const rangeInputs = screen.getAllByLabelText("流水日期区间");
-    expect(rangeInputs).toHaveLength(2);
-    const rangePicker = rangeInputs[0]!.closest(".ant-picker");
-    expect(rangePicker).toBeInTheDocument();
-    expect(rangePicker!.querySelectorAll(".ant-picker-input")).toHaveLength(2);
-  });
-
-  it("展示订单号、收支明细及总收入/总支出", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    expect(screen.getByText("ZC00001")).toBeInTheDocument();
+    const row = (await screen.findByText("ZC00001")).closest("tr") as HTMLElement;
     expect(screen.getAllByText("HS0001").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("总收入")).toBeInTheDocument();
     expect(screen.getByText("总支出")).toBeInTheDocument();
@@ -310,27 +274,15 @@ describe("FinancePage：资金流水", () => {
     expect(screen.getByText("回收收入")).toBeInTheDocument();
     expect(screen.getAllByText("800.00").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("500.00").length).toBeGreaterThanOrEqual(1);
-  });
+    expect(screen.getByRole("columnheader", { name: "资金账户" })).toBeInTheDocument();
+    expect(within(row).getByText("经营主池")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新增流水" })).toBeNull();
 
-  it("总收入/总支出取服务端合计，不再对当页明细求和", async () => {
-    // 明细只回当页（limit 上限 2000），合计必须来自服务端聚合：
-    // 故意让合计与两条明细之和（IN 800 / OUT 500）不同，证明卡片没在本地累加。
-    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage(cashflows, {
-      total: 5000,
-      total_in: "123456.78",
-      total_out: "87654.32",
-      count_in: 3200,
-      count_out: 1800,
-    }));
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-
-    await waitFor(() => expect(screen.getByText("总收入").parentElement).toHaveTextContent("123,456.78"));
-    expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
-    expect(screen.getByText("总收入").parentElement).toHaveTextContent("3200 笔");
-    expect(screen.getByText("总支出").parentElement).toHaveTextContent("1800 笔");
-    expect(screen.getByText("当前结果").parentElement).toHaveTextContent("5000");
+    const rangeInputs = screen.getAllByLabelText("流水日期区间");
+    expect(rangeInputs).toHaveLength(2);
+    const rangePicker = rangeInputs[0]!.closest(".ant-picker");
+    expect(rangePicker).toBeInTheDocument();
+    expect(rangePicker!.querySelectorAll(".ant-picker-input")).toHaveLength(2);
   });
 
   it("流水支持按订单号、流水号或备注关键词筛选", async () => {
@@ -412,11 +364,16 @@ describe("FinancePage：资金流水", () => {
     // 当前页只有部分流水，关键词筛选后仍应使用服务端汇总而不是当页求和。
     vi.mocked(cashflowsApi.list).mockImplementation(async (params) => cashflowPage(
       params?.keyword ? [cashflows[1]] : cashflows,
-      { total: 5000, total_in: "123456.78", total_out: "87654.32" },
+      { total: 5000, total_in: "123456.78", total_out: "87654.32", count_in: 3200, count_out: 1800 },
     ));
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    await waitFor(() => expect(screen.getByText("总收入").parentElement).toHaveTextContent("123,456.78"));
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
+    expect(screen.getByText("总收入").parentElement).toHaveTextContent("3200 笔");
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("1800 笔");
+    expect(screen.getByText("当前结果").parentElement).toHaveTextContent("5000");
     await ui.type(screen.getByLabelText("流水搜索"), "SELL");
     await waitFor(() => expect(vi.mocked(cashflowsApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "SELL" })));
     // 本地已收窄到只剩 SELL 一条，但合计不得跟着塌成这一条的 800.00。
@@ -425,28 +382,6 @@ describe("FinancePage：资金流水", () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
   });
 
-  it("流水合计完全由服务端汇总，不按本地收窄重算", async () => {
-    // 1.005 + 0.005 的展示口径由服务端 Decimal 汇总决定；前端不再按当前已加载行二次运算。
-    const rows = [
-      { ...cashflows[1], id: 21, amount: "1.005", order_no: "SE-A", direction: "IN", accounting_attribute: "SELF_REVENUE" },
-      { ...cashflows[1], id: 22, amount: "0.005", order_no: "SE-B", direction: "IN", accounting_attribute: "SELF_REVENUE" },
-      { ...cashflows[0], id: 23, amount: "9.00", order_no: "BUY-C", direction: "OUT", accounting_attribute: "SELF_DIRECT_COST" },
-    ];
-    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage(rows, { total_in: "1.01", total_out: "9.00" }));
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    // 关键词 "SE" 本地收窄出两条 IN（SE-A / SE-B），排除 BUY-C；
-    // 即便当前页面已加载全部 3 条，合计仍使用服务端返回的 1.01。
-    vi.mocked(cashflowsApi.list).mockImplementation(async (params) => cashflowPage(
-      params?.keyword ? rows.filter((row) => `${row.order_no} ${row.flow_no}`.includes(params.keyword!)) : rows,
-      { total: rows.length, total_in: "1.01", total_out: "9.00" },
-    ));
-    await ui.type(screen.getByLabelText("流水搜索"), "SE");
-    await waitFor(() => expect(vi.mocked(cashflowsApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "SE" })));
-    expect(screen.queryByText("BUY-C")).not.toBeInTheDocument();
-    expect((await screen.findByText("总收入")).parentElement).toHaveTextContent("1.01");
-  });
 });
 
 describe("FinancePage：资金明细展示与筛选", () => {
@@ -464,6 +399,9 @@ describe("FinancePage：资金明细展示与筛选", () => {
     expect(screen.queryByRole("combobox", { name: "流水资金性质" })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "状态" })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "资金性质" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "操作" })).not.toBeInTheDocument();
+    const studioRow = screen.getByText("房租").closest("tr")!;
+    expect(within(studioRow).queryByRole("button", { name: "冲销" })).toBeNull();
   });
 
   it("资金流水加载期间统计显示占位，失败后显示不可用", async () => {
@@ -477,18 +415,9 @@ describe("FinancePage：资金明细展示与筛选", () => {
     expect(income).not.toHaveTextContent("不可用");
     await act(async () => fail(new Error("流水加载失败")));
     await waitFor(() => expect(income).toHaveTextContent("不可用"));
-  });
-
-  it("FE-229：资金流水失败时统计不可用且筛选禁用", async () => {
-    vi.mocked(cashflowsApi.list).mockRejectedValueOnce(new Error("cashflows down"));
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-
     expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
-    expect(screen.queryByText("资金流水数据不可用，请点击“重新加载”。")).not.toBeInTheDocument();
-    expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
     expect(screen.getByRole("combobox", { name: "流水方向" })).toBeDisabled();
+    expect(screen.queryByText("资金流水数据不可用，请点击“重新加载”。")).not.toBeInTheDocument();
   });
 
   it.each(["total_in", "total_out"] as const)("资金流水缺少 %s 时显示不可用并可重试", async (missing) => {
@@ -572,17 +501,6 @@ describe("FinancePage：资金明细展示与筛选", () => {
     expect(screen.queryByText("ZC00001")).toBeNull();
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("0.00");
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("0 笔");
-  });
-
-  it("资金明细不显示操作列", async () => {
-    const original = { ...cashflows[0], flow_no: "MANUAL-REV", source_type: "MANUAL", source: "MANUAL", order_id: null, is_reversed: false };
-    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([original]));
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    const row = (await screen.findByText("MANUAL-REV")).closest("tr") as HTMLElement;
-    expect(within(row).queryByRole("button", { name: "冲销" })).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: "操作" })).toBeNull();
   });
 
 });

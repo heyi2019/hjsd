@@ -3,18 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { useSettingsResource } from "@/shared/state/useSettingsResource";
 
 describe("useSettingsResource", () => {
-  it("加载设置资源并在成功后提供数据", async () => {
-    const load = vi.fn().mockResolvedValue(["teams"]);
-
-    const { result } = renderHook(() => useSettingsResource(load));
-
-    expect(result.current.loading).toBe(true);
-    await waitFor(() => expect(result.current.data).toEqual(["teams"]));
-    expect(result.current.error).toBeNull();
-    expect(result.current.loading).toBe(false);
-    expect(load).toHaveBeenCalledTimes(1);
-  });
-
   it("加载失败后可以通过 reload 重试", async () => {
     const load = vi.fn()
       .mockRejectedValueOnce(new Error("settings unavailable"))
@@ -95,7 +83,11 @@ describe("useSettingsResource", () => {
   it("同一目标刷新失败时保留已加载的数据并报告错误", async () => {
     const load = vi.fn().mockResolvedValueOnce(["已有配置"]).mockRejectedValueOnce(new Error("刷新失败"));
     const { result } = renderHook(() => useSettingsResource(load));
+    expect(result.current.loading).toBe(true);
     await waitFor(() => expect(result.current.data).toEqual(["已有配置"]));
+    expect(result.current.error).toBeNull();
+    expect(result.current.loading).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
     await act(async () => { await result.current.reload(); });
     expect(result.current.data).toEqual(["已有配置"]);
     expect(result.current.error?.message).toBe("刷新失败");
@@ -106,7 +98,7 @@ describe("useSettingsResource", () => {
     const pending = new Promise<string[]>((resolve) => { finish = resolve; });
     const first = vi.fn().mockResolvedValue(["旧配置"]);
     const second = vi.fn().mockReturnValue(pending);
-    const { result, rerender } = renderHook(({ load }) => useSettingsResource(load), { initialProps: { load: first } });
+    const { result, rerender, unmount } = renderHook(({ load }) => useSettingsResource(load), { initialProps: { load: first } });
     await waitFor(() => expect(result.current.data).toEqual(["旧配置"]));
     const oldReload = result.current.reload;
     rerender({ load: second });
@@ -115,15 +107,10 @@ describe("useSettingsResource", () => {
     await act(async () => { finish(["新配置"]); await pending; });
     expect(result.current.data).toEqual(["新配置"]);
     expect(result.current.loading).toBe(false);
-  });
-
-  it("卸载后旧 reload 不再发起请求", async () => {
-    const load = vi.fn().mockResolvedValue(["配置"]);
-    const { result, unmount } = renderHook(() => useSettingsResource(load));
-    await waitFor(() => expect(result.current.data).toEqual(["配置"]));
     const reload = result.current.reload;
     unmount();
     await act(async () => { await reload(); });
-    expect(load).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
   });
+
 });

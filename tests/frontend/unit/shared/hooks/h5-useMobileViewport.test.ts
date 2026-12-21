@@ -42,18 +42,6 @@ describe("useH5Viewport", () => {
     vi.clearAllMocks();
   });
 
-  it("matchMedia 命中移动端断点时返回 true", () => {
-    installMatchMedia(true);
-    const { result } = renderHook(() => useH5Viewport());
-    expect(result.current).toBe(true);
-  });
-
-  it("matchMedia 未命中时返回 false", () => {
-    installMatchMedia(false);
-    const { result } = renderHook(() => useH5Viewport());
-    expect(result.current).toBe(false);
-  });
-
   it("按页面开关启用和停用手机布局判定", () => {
     const media = installMatchMedia(true);
     const { result, rerender } = renderHook(enabled => useH5Viewport(enabled), { initialProps: false });
@@ -65,24 +53,14 @@ describe("useH5Viewport", () => {
     expect(result.current).toBe(false);
   });
 
-  it("视口跨断点时通过 change 事件实时同步判定", () => {
-    const media = installMatchMedia(false);
-    const { result } = renderHook(() => useH5Viewport());
-    expect(result.current).toBe(false);
-
-    act(() => media.fireChange(true));
-    expect(result.current).toBe(true);
-
-    act(() => media.fireChange(false));
-    expect(result.current).toBe(false);
-  });
-
   it("多个 H5 消费者共享一次视口订阅，最后卸载时解除监听", () => {
     const media = installMatchMedia(false);
     const first = renderHook(() => useH5Viewport());
     const second = renderHook(() => useH5Viewport());
     expect(media.matchMedia).toHaveBeenCalledTimes(1);
     expect(media.addEventListener).toHaveBeenCalledTimes(1);
+    expect(first.result.current).toBe(false);
+    expect(second.result.current).toBe(false);
 
     act(() => media.fireChange(true));
     expect(first.result.current).toBe(true);

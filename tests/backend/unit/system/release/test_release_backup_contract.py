@@ -262,6 +262,7 @@ def test_deploy_quiesces_backend_before_backup_and_migration(tmp_path):
     arguments = tmp_path / "docker-arguments"
     result = _run(script, fake_bin, extra_env={"FAKE_DOCKER_ARGUMENTS": str(arguments)})
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "BACKUP_OK" in result.stdout
     calls = arguments.read_text(encoding="utf-8").splitlines()
     stop = calls.index("stop")
     backup = next(index for index, value in enumerate(calls) if value.startswith("pg_dump "))
@@ -341,20 +342,13 @@ def test_backup_failure_restarts_previously_running_backend(tmp_path):
     arguments = tmp_path / "docker-arguments"
     result = _run(script, fake_bin, extra_env={"FAKE_DOCKER_ARGUMENTS": str(arguments)})
     assert result.returncode != 0
+    assert "迁移前备份失败" in result.stdout + result.stderr
     calls = arguments.read_text(encoding="utf-8").splitlines()
     assert calls.index("stop") < calls.index("start")
     assert calls[calls.index("start") + 1] == "backend"
     assert "alembic" not in calls
 
 
-def test_deploy_aborts_when_pre_migration_backup_fails(tmp_path):
-    """备份失败必须中止发布：没有可信快照就改结构是最高危的操作。"""
-    script, fake_bin = _release_tree(tmp_path, dump_exit=1)
-
-    result = _run(script, fake_bin)
-
-    assert result.returncode != 0
-    assert "迁移前备份失败" in result.stdout + result.stderr
 
 
 def test_existing_users_do_not_have_their_admin_password_reset_on_deploy(tmp_path):

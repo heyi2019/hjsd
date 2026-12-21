@@ -32,18 +32,11 @@ describe("库存纯逻辑", () => {
     expect(setFieldValue).toHaveBeenCalledWith("amount", "320.00");
     expect(setFieldValue).toHaveBeenCalledWith("pool_id", 8);
     expect(setFieldValue).toHaveBeenCalledWith("operator_user_ids", [42]);
-  });
-
-  it("切换到的新流水无资金账户时清空旧账户，不留残留", () => {
-    const setFieldValue = vi.fn();
+    setFieldValue.mockClear();
     applyOffsetEventSelection(setFieldValue, { remaining: "50.00" }, [7]);
-    // pool_id 必须被显式清空（undefined），否则会残留上一笔流水的账户。
     expect(setFieldValue).toHaveBeenCalledWith("pool_id", undefined);
     expect(setFieldValue).toHaveBeenCalledWith("operator_user_ids", [7]);
-  });
-
-  it("未提供默认操作人时清空，交给写路径兜底按当前会话解析", () => {
-    const setFieldValue = vi.fn();
+    setFieldValue.mockClear();
     applyOffsetEventSelection(setFieldValue, { remaining: "10.00", pool_id: 3 });
     expect(setFieldValue).toHaveBeenCalledWith("operator_user_ids", undefined);
   });

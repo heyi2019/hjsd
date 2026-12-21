@@ -619,47 +619,11 @@ def test_removed_external_funding_constraint_rejects_new_values(migration_db):
             session.flush()
 
 
-def test_external_funding_migration_stops_before_changing_historical_flows(migration_db):
-    from sqlalchemy.orm import Session
-    from app.domain.trade_models.cashflow import Cashflow
-    from app.settings.field_definitions.pools import create_pool
-    from datetime import date
-
-    engine, _, env = migration_db
-    with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE cashflow DROP CONSTRAINT ck_cashflow_cashflow_accounting_attribute_valid"))
-        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
-    with Session(engine) as session:
-        pool = create_pool(session, name="旧核算属性账户", actor="pytest")
-        session.flush()
-        session.add(Cashflow(flow_no="SR99999", pool_id=pool.id, occurred_on=date(2026, 1, 1),
-                             direction="IN", ledger_type="BUSINESS", accounting_attribute="EXTERNAL_FUNDING",
-                             category="OTHER", amount="10.00", source_type="MANUAL", created_by="pytest", updated_by="pytest"))
-        session.commit()
-    result = _alembic(env, "upgrade", "head")
-    assert result.returncode != 0
-    assert "EXTERNAL_FUNDING" in result.stderr
-    with engine.connect() as connection:
-        assert connection.scalar(text("SELECT count(*) FROM cashflow WHERE accounting_attribute='EXTERNAL_FUNDING'")) == 1
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
 
 
-def test_external_funding_migration_removes_only_retired_builtin_option(migration_db):
-    engine, _, env = migration_db
-    with engine.begin() as connection:
-        original = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
-        assert original is not None
-        changed = [*original, {"value": "EXTERNAL_FUNDING", "label": "外部资金"}]
-        connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"), {"options": json.dumps(changed, ensure_ascii=False)})
-        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
-    result = _alembic(env, "upgrade", "head")
-    assert result.returncode == 0, result.stderr
-    with engine.connect() as connection:
-        options = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
-        assert options == original
 
 
-@pytest.mark.parametrize("attribute", ["SERVICE_REVENUE"])
+@pytest.mark.parametrize("attribute", ["SERVICE_REVENUE", "EXTERNAL_FUNDING"])
 def test_retired_attribute_migration_preserves_historical_flow(migration_db, attribute):
     from datetime import date
     from sqlalchemy.orm import Session
@@ -685,12 +649,14 @@ def test_retired_attribute_migration_preserves_historical_flow(migration_db, att
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
 
 
-def test_retired_attribute_migration_preserves_other_options(migration_db):
+@pytest.mark.parametrize("attribute,label", [("SERVICE_REVENUE", "增值服务费收入"), ("EXTERNAL_FUNDING", "外部资金")])
+def test_retired_attribute_migration_preserves_other_options(migration_db, attribute, label):
     engine, _, env = migration_db
     with engine.begin() as connection:
         original = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
-        remaining = [item for item in original if item.get("value") != "SERVICE_REVENUE"]
-        old = remaining + [{"value": "SERVICE_REVENUE", "label": "增值服务费收入"}]
+        assert original is not None
+        remaining = [item for item in original if item.get("value") != attribute]
+        old = remaining + [{"value": attribute, "label": label}]
         connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"), {"options": json.dumps(old, ensure_ascii=False)})
         connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
     result = _alembic(env, "upgrade", "head")

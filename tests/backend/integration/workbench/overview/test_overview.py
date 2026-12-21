@@ -251,7 +251,8 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     assert workbench_order_counts(seeded_db, user=team, trade_date_from=date(2027, 1, 1)) == (0, 0)
 
 
-def test_workbench_summary_exposes_one_backend_aggregate(seeded_client, headers):
+def test_workbench_summary_exposes_one_backend_aggregate(seeded_client, headers, monkeypatch):
+    monkeypatch.setattr("app.workbench.overview.service.personal_commission_total", lambda *args, **kwargs: Decimal("123.45"))
     response = seeded_client.get("/api/workbench/summary", headers=headers)
 
     assert response.status_code == 200, response.text
@@ -269,22 +270,11 @@ def test_workbench_summary_exposes_one_backend_aggregate(seeded_client, headers)
     assert set(payload["period"]) == {"from", "to"}
     assert set(payload["orders"]) == {"total_count"}
     assert payload["personal_earnings_pending"] is False
+    assert payload["personal_earnings"] == "123.45"
     assert seeded_client.get("/api/stocks/dashboard-summary", headers=headers).status_code in {404, 405}
 
 
 
-def test_workbench_personal_earnings_uses_commission_profit_base(
-    seeded_client, headers, monkeypatch
-):
-    monkeypatch.setattr(
-        "app.workbench.overview.service.personal_commission_total",
-        lambda *args, **kwargs: Decimal("123.45"),
-    )
-
-    response = seeded_client.get("/api/workbench/summary", headers=headers)
-
-    assert response.status_code == 200, response.text
-    assert response.json()["personal_earnings"] == "123.45"
 
 
 def test_workbench_order_cards_use_the_current_period(seeded_client, seeded_db, headers, monkeypatch):

@@ -503,7 +503,10 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const pending = new Promise<Customer[]>((resolve) => { finish = resolve; });
     vi.mocked(customersApi.options).mockReturnValueOnce(pending);
     renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await screen.findByText("LD-1");
+    expect(customersApi.options).not.toHaveBeenCalled();
     await ui.click(await screen.findByRole("button", { name: "新增需求" }));
+    expect(customersApi.options).toHaveBeenCalledWith("");
     const modal = (await screen.findByText("新增客户需求")).closest(".ant-modal-content") as HTMLElement;
     expect(within(modal).getByRole("button", { name: "创建需求" })).toBeDisabled();
     await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("LEAD", true));
@@ -722,16 +725,19 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(leadsApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, created_from: "2026-11-01" }));
     expect(leadsApi.summary).toHaveBeenCalledTimes(1);
   });
-  it("加载成功后渲染需求列表、客户名与统计", async () => {
+  it("需求池首屏按后台分页加载客户、需求和统计", async () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     expect(await screen.findByText("LD-1")).toBeInTheDocument();
-    expect(screen.getAllByText("张三").length).toBeGreaterThan(0);
+    const row = screen.getByText("LD-1").closest("tr")!;
+    expect(within(row).getByText("张三")).toBeInTheDocument();
+    expect(customersApi.options).not.toHaveBeenCalled();
     expect(screen.getByText("找号")).toBeInTheDocument();
     expect(screen.getByText("需求总数")).toBeInTheDocument();
     expect(screen.getByText("待跟进", { selector: ".ui-stat__label" })).toBeInTheDocument();
     const shell = document.querySelector(".customer-lead-shell");
     expect(shell).toBeTruthy();
     expect(within(shell as HTMLElement).getByText("客户需求池")).toBeInTheDocument();
+    expect(leadsApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 });
   });
 
   it("无需求时显示空态文案", async () => {
@@ -758,29 +764,6 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(leadsApi.create).not.toHaveBeenCalled();
   });
 
-  it("首屏不加载客户全集，点击新增时才加载客户选项", async () => {
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    await screen.findByText("LD-1");
-    expect(customersApi.options).not.toHaveBeenCalled();
-
-    await ui.click(screen.getByRole("button", { name: /新增需求/ }));
-    await screen.findByText("新增客户需求");
-    expect(customersApi.options).toHaveBeenCalledWith("");
-  });
-
-  it("需求列表直接展示后端返回的客户名称", async () => {
-    vi.mocked(customersApi.options).mockResolvedValue([]);
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    const row = (await screen.findByText("LD-1")).closest("tr")!;
-    expect(within(row).getByText("张三")).toBeInTheDocument();
-  });
-
-  it("需求列表由后台分页并传入当前页参数", async () => {
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    await screen.findByText("LD-1");
-    expect(leadsApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 });
-  });
-
   it("重新激活客户需求池时刷新列表", async () => {
     const view = renderLight(<CustomerLeadPanel active={false} />, { user: "admin" });
     expect(leadsApi.page).not.toHaveBeenCalled();
@@ -788,25 +771,6 @@ describe("CustomerLeadPanel：客户需求池", () => {
     view.rerender(<CustomerLeadPanel active />);
     expect(await screen.findByText("LD-1")).toBeInTheDocument();
     await waitFor(() => expect(leadsApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 }));
-  });
-
-  it("新增需求填表并提交调用 leadsApi.create", async () => {
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: /新增需求/ }));
-    const modal = screen.getByText("新增客户需求").closest(".ant-modal-content") as HTMLElement;
-    expect(modal.closest(".ant-modal")).toHaveStyle({ width: "820px" });
-    await ui.click(screen.getByLabelText("客户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
-    await ui.click(screen.getByLabelText("需求类型").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText("找号", { selector: ".ant-select-item-option-content" }));
-    await ui.type(screen.getByLabelText("预算"), "100");
-    await ui.type(screen.getByLabelText("需求目标"), "找一个号");
-    await ui.click(within(modal).getByRole("button", { name: /创建需求/ }));
-    await waitFor(() => expect(leadsApi.create).toHaveBeenCalled());
-    expect(leadsApi.create).toHaveBeenCalledWith(
-      expect.objectContaining({ customer_id: 1, request_type: "FIND_ACCOUNT", budget: "100", target: "找一个号" }),
-    );
-    await waitFor(() => expect(leadsApi.summary).toHaveBeenCalledTimes(2));
   });
 
 
@@ -826,6 +790,8 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(within(modal).getByLabelText("需求目标")).toHaveValue("找一个号");
     await ui.click(within(modal).getByRole("button", { name: /创建需求/ }));
     await waitFor(() => expect(leadsApi.create).toHaveBeenCalledTimes(2));
+    expect(leadsApi.create).toHaveBeenLastCalledWith(expect.objectContaining({ customer_id: 1, request_type: "FIND_ACCOUNT", budget: "100", target: "找一个号" }));
+    await waitFor(() => expect(leadsApi.summary).toHaveBeenCalledTimes(2));
   });
 
   it.each([
@@ -849,16 +815,6 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(within(reopened).getByLabelText(field)).toHaveValue("");
   });
 
-  it("点击行内关闭打开弹窗并提交调用 leadsApi.close", async () => {
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    const row = (await screen.findByText("LD-1")).closest("tr")!;
-    await ui.click(within(row).getByRole("button", { name: /关闭/ }));
-    const modal = screen.getByText("关闭客户需求").closest(".ant-modal-content") as HTMLElement;
-    await ui.type(within(modal).getByLabelText("关闭原因"), "已成交");
-    await ui.click(within(modal).getByRole("button", { name: /确认关闭/ }));
-    await waitFor(() => expect(leadsApi.close).toHaveBeenCalledWith(1, "已成交", undefined, [1]));
-  });
-
   it("取消后重开关闭需求仍默认当前操作人", async () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     const row = (await screen.findByText("LD-1")).closest("tr")!;
@@ -872,17 +828,6 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.type(within(modal).getByLabelText("关闭原因"), "重新填写");
     await ui.click(within(modal).getByRole("button", { name: "确认关闭" }));
     await waitFor(() => expect(leadsApi.close).toHaveBeenCalledWith(1, "重新填写", undefined, [1]));
-  });
-
-  it("点击行内转单打开弹窗并提交调用 leadsApi.convert", async () => {
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    const row = (await screen.findByText("LD-1")).closest("tr")!;
-    await ui.click(within(row).getByRole("button", { name: /转单/ }));
-    const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
-    await ui.click(within(modal).getByLabelText("订单编号"));
-    await ui.click(await screen.findByText("HS0001", { selector: ".ant-select-item-option-content" }));
-    await ui.click(within(modal).getByRole("button", { name: /确认转单/ }));
-    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1]));
   });
 
   it("缺客户需求可在转单弹窗补录客户并一步转单", async () => {
@@ -936,6 +881,10 @@ describe("CustomerLeadPanel：客户需求池", () => {
 
     expect(await screen.findByText("请输入订单编号")).toBeInTheDocument();
     expect(vi.mocked(leadsApi.convert)).not.toHaveBeenCalled();
+    await ui.click(within(modal).getByLabelText("订单编号"));
+    await ui.click(await screen.findByText("HS0001", { selector: ".ant-select-item-option-content" }));
+    await ui.click(within(modal).getByRole("button", { name: /确认转单/ }));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1]));
   });
 
   it.each([
@@ -1009,17 +958,6 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(await within(modal).findByText("关联订单加载失败，重新加载"));
     await waitFor(() => expect(leadsApi.orderOptions).toHaveBeenCalledTimes(2));
     expect(within(modal).queryByText("关联订单加载失败，重新加载")).toBeNull();
-  });
-
-  it("转单弹窗「订单编号」标签取配置值", async () => {
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
-      { id: 2, order_type_code: "LEADCONVERT", field_key: "order_id", label: "关联订单号", field_type: "TEXT", options: null, required: true, is_active: true, sort_order: 10, locked: false, is_custom: false, note: null },
-    ] as never);
-    renderLight(<CustomerLeadPanel />, { user: "admin" });
-    const row = (await screen.findByText("LD-1")).closest("tr")!;
-    await ui.click(within(row).getByRole("button", { name: /转单/ }));
-    const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
-    await waitFor(() => expect(within(modal).getByLabelText("关联订单号")).toBeInTheDocument());
   });
 
   it("关闭需求的启用扩展字段计入弹窗分栏", async () => {

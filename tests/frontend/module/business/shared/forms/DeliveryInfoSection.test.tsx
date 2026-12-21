@@ -37,22 +37,10 @@ describe("DeliveryInfoSection：交易平台「其他」自定义输入（L254�
     vi.clearAllMocks();
   });
 
-  it("选「其他」后显示「其他平台」输入框", async () => {
-    const user = userEvent.setup();
-    renderLight(<Harness />, { user: "admin" });
-
-    // 初始不应有「其他平台」输入框
-    expect(screen.queryByLabelText("其他平台")).toBeNull();
-
-    await user.click(screen.getByText("交易平台").closest(".ant-form-item")!.querySelector(".ant-select-selector")!);
-    await user.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
-
-    await waitFor(() => expect(screen.getByLabelText("其他平台")).toBeInTheDocument());
-  });
-
   it("选「其他」且留空时校验提示「请输入交易平台名称」", async () => {
     const user = userEvent.setup();
     renderLight(<Harness />, { user: "admin" });
+    expect(screen.queryByLabelText("其他平台")).toBeNull();
 
     await user.click(screen.getByText("交易平台").closest(".ant-form-item")!.querySelector(".ant-select-selector")!);
     await user.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
@@ -61,19 +49,9 @@ describe("DeliveryInfoSection：交易平台「其他」自定义输入（L254�
     await user.click(screen.getByRole("button", { name: /提交/ }));
     await waitFor(() => expect(screen.getByText("请输入交易平台名称")).toBeInTheDocument());
     expect(screen.queryByTestId("submitted")).toBeNull();
-  });
-
-  it("切换为非「其他」时「其他平台」输入框消失", async () => {
-    const user = userEvent.setup();
-    renderLight(<Harness />, { user: "admin" });
-
-    await user.click(screen.getByText("交易平台").closest(".ant-form-item")!.querySelector(".ant-select-selector")!);
-    await user.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(screen.getByLabelText("其他平台")).toBeInTheDocument());
-
-    // 重新打开并改选「淘宝」
     await user.click(screen.getByText("交易平台").closest(".ant-form-item")!.querySelector(".ant-select-selector")!);
     await user.click(await screen.findByText("淘宝", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(screen.queryByLabelText("其他平台")).toBeNull());
   });
+
 });

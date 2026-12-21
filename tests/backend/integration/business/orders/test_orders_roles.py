@@ -22,12 +22,6 @@ TODAY = date(2026, 10, 4)
 TODAY2 = date(2026, 10, 18)
 
 
-
-
-
-
-
-
 def _account(seeded_db, *, game_account: str = "b4-acc", status: str = "WAITING") -> Account:
     acc = Account(
         game_account=game_account,
@@ -220,29 +214,27 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
             connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         admin.dispose()
 
-def test_add_customer_role_rejects_disabled_customer(seeded_db):
-    """停用客户不得作为新订单参与方（原实现缺 assert_customer_usable）。"""
-    order = _hs_order(seeded_db)
-    cust = create_customer(seeded_db, display_name="停用买家", actor="pytest")
-    set_customer_status(seeded_db, cust.id, "DISABLED", actor="pytest")
+@pytest.mark.parametrize(
+    ("order_type", "role", "disabled", "message"),
+    [
+        ("HS", "BUYER", True, "不可作为新订单参与方"),
+        ("HS", "NOT_A_ROLE", False, "客户角色必须为"),
+        ("TH", "SELLER", False, "不允许客户角色"),
+    ],
+)
+def test_invalid_customer_assignment_leaves_no_order_role(seeded_db, order_type, role, disabled, message):
+    order = _hs_order(seeded_db) if order_type == "HS" else create_order(
+        seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
+    )
+    cust = create_customer(seeded_db, display_name="追挂客户", actor="pytest")
+    if disabled:
+        set_customer_status(seeded_db, cust.id, "DISABLED", actor="pytest")
     seeded_db.commit()
-    with pytest.raises(Validation, match="不可作为新订单参与方"):
-        add_customer_role(seeded_db, order.id, cust.id, "BUYER", actor="pytest")
-
-def test_add_customer_role_rejects_invalid_role(seeded_db):
-    order = _hs_order(seeded_db)
-    cust = create_customer(seeded_db, display_name="追挂乙", actor="pytest")
-    seeded_db.commit()
-    with pytest.raises(Validation, match="客户角色必须为"):
-        add_customer_role(seeded_db, order.id, cust.id, "NOT_A_ROLE", actor="pytest")
-
-def test_add_customer_role_rejects_role_outside_order_type_whitelist(seeded_db):
-    """TH 订单仅允许 BUYER，追挂 SELLER 必须被白名单拦截（原实现三元组去重放行）。"""
-    th = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
-    cust = create_customer(seeded_db, display_name="追挂甲", actor="pytest")
-    seeded_db.commit()
-    with pytest.raises(Validation, match="不允许客户角色"):
-        add_customer_role(seeded_db, th.id, cust.id, "SELLER", actor="pytest")
+    with pytest.raises(Validation, match=message):
+        add_customer_role(seeded_db, order.id, cust.id, role, actor="pytest")
+    assert seeded_db.scalar(select(OrderCustomerRole).where(
+        OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == cust.id,
+    )) is None
 
 
 def test_retired_order_type_cannot_gain_participants(seeded_db):

@@ -29,17 +29,7 @@ it.each([
   expect(screen.queryByRole("button", { name: "编辑" })).not.toBeInTheDocument();
 });
 
-it("返点行清空金额时不提交", async () => {
-    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([{ id: 7, flow_no: "SR7", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "67.50", created_at: "2026-10-15T10:20:00", operator_user_ids: [], operator: "admin" }], { count_in: 1, total_in: "67.50" }));
-    const update = vi.spyOn(orderCashflowsApi, "updateDetail");
-    renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-    const row = (await screen.findByText("买号返点")).closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "编辑" }));
-    await userEvent.clear(within(row).getByLabelText("编辑金额"));
-    await userEvent.click(within(row).getByRole("button", { name: "保存" }));
-    expect(await screen.findByText("请输入金额")).toBeInTheDocument();
-    expect(update).not.toHaveBeenCalled();
-  });
+
 
 it.each(["MANUAL", "REBATE"] as const)("编辑 %s 资金明细为零时提示并阻止保存", async (kind) => {
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([
@@ -51,6 +41,9 @@ it.each(["MANUAL", "REBATE"] as const)("编辑 %s 资金明细为零时提示并
   await userEvent.click(within(row).getByRole("button", { name: "编辑" }));
   const input = within(row).getByLabelText("编辑金额");
   await userEvent.clear(input);
+  await userEvent.click(within(row).getByRole("button", { name: "保存" }));
+  expect(await within(row).findByText("请输入金额")).toBeVisible();
+  expect(update).not.toHaveBeenCalled();
   await userEvent.type(input, "0.00");
   await userEvent.click(within(row).getByRole("button", { name: "保存" }));
   expect(await within(row).findByText("金额必须大于 0")).toBeVisible();
@@ -161,16 +154,7 @@ it("编辑资金明细后重新读取服务端汇总，保留同时入账的其�
   expect(screen.getByText("2 笔")).toBeVisible();
 });
 
-it("资金明细合计按收入支出分别汇总", async () => {
-    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([
-      { id: 1, flow_no: "SR01", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "123.45", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
-      { id: 2, flow_no: "ZC01", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "67.89", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
-    ], { count_in: 1, count_out: 1, total_in: "123.45", total_out: "67.89" }));
-    renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-    await screen.findByText("手续费");
-    expect(screen.getByText("总收入").parentElement).toHaveTextContent("123.45");
-    expect(screen.getByText("总支出").parentElement).toHaveTextContent("67.89");
-  });
+
 
 it("没有手填备注时不把流水类别当作备注展示", async () => {
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([

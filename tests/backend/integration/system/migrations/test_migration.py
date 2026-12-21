@@ -616,13 +616,6 @@ def test_order_event_portion_check_matches_domain_enum(migration_db):
         assert f"'{value}'" in clause, f"order_events CHECK 缺少 {value}：{clause}"
 
 
-def test_accounts_status_check_drops_legacy_pending(migration_db):
-    """账号周期不再保留 INSTALLMENT，分期阶段由订单/分期状态承载。"""
-    engine, _target, _env = migration_db
-    clause = _check_clauses(engine, "stocks")
-    assert "'PENDING'" not in clause
-    for value in ("WAITING", "SOLD", "VOID"):
-        assert f"'{value}'" in clause, f"stocks CHECK 应含 {value}：{clause}"
 
 
 def test_retired_product_checks_are_removed(migration_db):
@@ -654,6 +647,10 @@ def test_account_status_constraint_keeps_inventory_status_independent(migration_
     )
     assert "WAITING" in status_clause, "status 应已更名为 WAITING"
     assert "IN_STOCK" not in status_clause, "旧 IN_STOCK 应从 status CHECK 移除"
+    clause = _check_clauses(engine, "stocks")
+    assert "'PENDING'" not in clause
+    for value in ("WAITING", "SOLD", "VOID"):
+        assert f"'{value}'" in clause
 
 
 def test_installment_status_options_hide_internal_pending(migration_db):

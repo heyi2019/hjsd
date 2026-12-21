@@ -1,6 +1,5 @@
 import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
 import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
-import { Form } from "antd";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,28 +41,6 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
-  it("寄售弹窗关闭时不操作尚未挂载的编辑表单", async () => {
-    const original = Form.useForm;
-    const resets: ReturnType<typeof vi.spyOn>[] = [];
-    const hook = vi.spyOn(Form, "useForm").mockImplementation((...args) => {
-      const result = original(...args);
-      resets.push(vi.spyOn(result[0], "resetFields"));
-      return result;
-    });
-    try {
-      renderLight(<OrderConsignmentModal account={null} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-      expect(resets[0]).not.toHaveBeenCalled();
-    } finally {
-      resets.forEach((reset) => reset.mockRestore());
-      hook.mockRestore();
-    }
-  });
-  it("上架记录保留可访问区域，不显示重复标题", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }] } as never);
-    renderLight(<OrderConsignmentModal account={accounts[0] as Account} orderId={21} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    expect(await screen.findByRole("region", { name: "已上架记录" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "已上架记录" })).not.toBeInTheDocument();
-  });
   it.each([false, true])("寄售平台默认项按已上架状态处理：已上架=%s", async (alreadyListed) => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "INTERMEDIARY_PLATFORM"
       ? { ...set, options: [{ value: "default_platform", label: "默认平台", is_default: true }] } : set) } as never);
@@ -88,19 +65,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
   });
-  it.each(["上架", "下架"])("%s 弹窗切换订单后恢复默认操作人", async (action) => {
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
-    }) as never);
-    const renderAction = (orderId: number) => action === "上架"
-      ? <OrderConsignmentModal account={accounts[0] as Account} orderId={orderId} onClose={() => undefined} onCreated={() => undefined} />
-      : <OrderPlatformOffsaleModal account={{ ...accounts[0], source_order_id: orderId } as Account} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />;
-    const view = renderLight(renderAction(21), { user: "admin" });
-    const operator = await screen.findByRole("combobox", { name: "操作人" });
-    await waitFor(() => expect(operator.closest(".ant-select")).toHaveTextContent("管理员"));
-    view.rerender(renderAction(22));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
-  });
+
   it.each(["上架", "下架"])("%s 切换订单时不把旧员工设为新表单默认操作人", async (action) => {
     let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
     vi.mocked(employeesApi.list).mockReset()

@@ -220,16 +220,6 @@ def test_pool_scope_update_applies_to_existing_session(client: TestClient):
     assert [pool["id"] for pool in after.json()] == [pool_id]
 
 
-def test_default_role_name_matches_role_management_after_login(client: TestClient):
-    roles = client.get('/api/roles', headers={'X-Dev-User': 'admin'}).json()
-    viewer_name = next(role['name'] for role in roles if role['code'] == 'VIEWER')
-    _create_user(client, username='default-viewer')
-    login = client.post('/api/auth/login', json={'username': 'default-viewer', 'password': 'password123'})
-    assert login.status_code == 200, login.text
-    assert login.json()['user']['role_name'] == viewer_name
-    me = client.get('/api/auth/me', headers={'Authorization': f"Bearer {login.json()['access_token']}"})
-    assert me.status_code == 200, me.text
-    assert me.json()['role_name'] == viewer_name
 
 def test_custom_role_permissions_take_effect_for_assigned_user(client: TestClient):
     admin = {"X-Dev-User": "admin"}
@@ -367,19 +357,13 @@ def test_system_role_can_be_edited_and_applies_to_existing_session(client: TestC
     assert client.get("/api/auth/me", headers=auth).status_code == 401
     assert client.patch("/api/roles/OPERATOR/status", headers=admin, json={"is_active": True}).status_code == 200
     assert client.get("/api/auth/me", headers=auth).json()["permissions"] == []
+    login = client.post("/api/auth/login", json={"username": "system-role-user", "password": "password456"})
+    assert login.status_code == 200, login.text
+    assert login.json()["user"]["role_name"] == "业务人员"
+    relogged = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=relogged).json()["role_name"] == "业务人员"
     assert client.delete("/api/roles/OPERATOR", headers=admin).status_code == 422
 
-def test_reenabled_system_role_returns_display_name(client: TestClient):
-    admin = {"X-Dev-User": "admin"}
-    _create_user(client, username="reenabled-operator", role="OPERATOR")
-    assert client.patch("/api/roles/OPERATOR/status", headers=admin, json={"is_active": False}).status_code == 200
-    assert client.patch("/api/roles/OPERATOR/status", headers=admin, json={"is_active": True}).status_code == 200
-    login = client.post("/api/auth/login", json={"username": "reenabled-operator", "password": "password123"})
-    assert login.status_code == 200, login.text
-    assert login.json()["user"]["role_name"] == "业务经办人"
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
-    assert me.status_code == 200, me.text
-    assert me.json()["role_name"] == "业务经办人"
 
 def test_unused_system_role_can_be_deleted_and_cannot_be_assigned(client: TestClient):
     admin = {"X-Dev-User": "admin"}
@@ -466,33 +450,19 @@ def test_create_user_duplicate_username(client: TestClient):
     )
     assert response.status_code == 409
 
-def test_create_user_with_unknown_team_ids(client: TestClient):
-    response = client.post(
-        "/api/users",
-        json={
-            "username": "carol",
-            "display_name": "Carol",
-            "password": "password123",
-            "team_ids": [999],
-        },
-        headers={"X-Dev-User": "admin"},
-    )
+def test_create_user_rejects_unknown_pool_and_team_ids(client: TestClient):
+    """新建用户必须指出不存在的团队或资金账户。"""
+    for field in ("pool_ids", "team_ids"):
+        response = client.post(
+            "/api/users", headers={"X-Dev-User": "admin"},
+            json={"username": "pool-user", "display_name": "授权用户", "password": "password123", field: [999]},
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["details"][field] == [999]
+    created = _create_user(client)
+    response = client.patch(f"/api/users/{created['id']}", json={"team_ids": [777]}, headers={"X-Dev-User": "admin"})
     assert response.status_code == 422
-    assert response.json()["details"]["team_ids"] == [999]
-
-def test_create_user_with_unknown_pool_ids(client: TestClient):
-    response = client.post(
-        "/api/users",
-        json={
-            "username": "pool-user",
-            "display_name": "池授权用户",
-            "password": "password123",
-            "pool_ids": [999],
-        },
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["details"]["pool_ids"] == [999]
+    assert response.json()["details"]["team_ids"] == [777]
 
 def test_create_user_with_existing_team_ids(client: TestClient):
     team = client.post(
@@ -535,35 +505,16 @@ def test_update_user_not_found(client: TestClient):
     assert response.status_code == 422
     assert response.json()["message"] == "用户不存在"
 
-def test_update_user_invalid_role(client: TestClient):
+def test_update_user_rejects_invalid_role_scope_and_blank_name(client: TestClient):
+    """更新账号拒绝非法角色、范围及空白名称。"""
     created = _create_user(client)
-    response = client.patch(
-        f"/api/users/{created['id']}",
-        json={"role": "KING"},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["message"] == "无效角色"
-
-def test_update_user_invalid_owner_scope_rejected(client: TestClient):
-    created = _create_user(client)
-    response = client.patch(
-        f"/api/users/{created['id']}",
-        json={"owner_scope": "PUBLIC"},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["message"] == "无效数据范围"
-
-def test_update_user_explicit_blank_display_name_rejected(client: TestClient):
-    created = _create_user(client)
-    response = client.patch(
-        f"/api/users/{created['id']}",
-        json={"display_name": "   "},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["message"] == "显示名称不能为空"
+    for field, value, message in (
+        ("role", "KING", "无效角色"), ("owner_scope", "PUBLIC", "无效数据范围"),
+        ("display_name", "   ", "显示名称不能为空"),
+    ):
+        response = client.patch(f"/api/users/{created['id']}", json={field: value}, headers={"X-Dev-User": "admin"})
+        assert response.status_code == 422, response.text
+        assert response.json()["message"] == message
 
 def test_update_user_success(client: TestClient):
     created = _create_user(client)

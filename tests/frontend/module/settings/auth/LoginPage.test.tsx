@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
@@ -32,18 +32,6 @@ describe("LoginPage：后端前置检查", () => {
     vi.unstubAllGlobals();
   });
 
-  it("展示品牌介绍与清晰的账号密码登录入口", () => {
-    vi.mocked(client.checkBackendHealth).mockResolvedValueOnce(undefined);
-    renderLight(<LoginPage />);
-    expect(screen.getByRole("heading", { name: "登录工作台", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "产品介绍" })).toHaveTextContent("让经营更清晰");
-    expect(screen.getByLabelText("用户名")).toHaveAttribute("autocomplete", "username");
-    expect(screen.getByLabelText("用户名")).not.toHaveFocus();
-    expect(screen.getByLabelText("密码")).toHaveAttribute("autocomplete", "current-password");
-    expect(screen.getByRole("button", { name: "登录" })).toBeInTheDocument();
-    expect(screen.getByText(`V${projectVersion.trim()}`)).toBeInTheDocument();
-  });
-
   it("未登录时无凭据读取背景，读取失败保留内置场景和登录表单", async () => {
     vi.setSystemTime(new Date(2026, 11, 16, 8, 0));
     vi.mocked(client.checkBackendHealth).mockResolvedValueOnce(undefined);
@@ -53,6 +41,12 @@ describe("LoginPage：后端前置检查", () => {
       expect.objectContaining({ credentials: "omit", cache: "no-store" }));
     expect(screen.getByRole("main")).toHaveAttribute("data-lake", "morning");
     expect(screen.getByRole("main").style.getPropertyValue("--login-scene-image")).toBe("");
+    expect(screen.getByRole("heading", { name: "登录工作台", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "产品介绍" })).toHaveTextContent("让经营更清晰");
+    expect(screen.getByLabelText("用户名")).toHaveAttribute("autocomplete", "username");
+    expect(screen.getByLabelText("用户名")).not.toHaveFocus();
+    expect(screen.getByLabelText("密码")).toHaveAttribute("autocomplete", "current-password");
+    expect(screen.getByText(`V${projectVersion.trim()}`)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "登录" })).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -93,6 +87,7 @@ describe("LoginPage：后端前置检查", () => {
     await ui.type(screen.getByLabelText("用户名"), "admin");
     await ui.click(screen.getByRole("button", { name: "登录" }));
 
+    await waitFor(() => expect(client.setDevUser).toHaveBeenCalledWith("admin"));
     expect(client.login).not.toHaveBeenCalled();
     expect(screen.queryByText("请输入密码")).toBeNull();
   });

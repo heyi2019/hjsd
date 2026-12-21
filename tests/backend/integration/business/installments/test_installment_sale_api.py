@@ -1,4 +1,4 @@
-"""API-01 分期 HTTP API 契约：TestInstallmentsApi 拆出（12 tests）。"""
+"""API-01 库存全款与分期售出的事务、客户及表单规则。"""
 
 from __future__ import annotations
 
@@ -27,34 +27,40 @@ TODAY = date(2026, 10, 12)
 PAST = date(2026, 9, 1)
 
 
-class TestInstallmentsApi:
-    def test_direct_pickup_contract_cannot_skip_sale_event(self, seeded_client, seeded_db, headers):
-        order = _order(seeded_db, order_type="TH")
-        seeded_db.commit()
-        response = seeded_client.post("/api/installments", headers=headers, json={
-            "order_id": order.id, "contract_type": "PICKUP_SALE", "principal": "200",
-            "down_payment": "0", "periods": 1, "per_period": "200", "first_due_on": TODAY.isoformat(),
-        })
-        assert response.status_code == 422, response.text
-        assert "分期售出" in response.json()["message"]
-        seeded_db.expire_all()
-        assert seeded_db.get(Order, order.id).status == "ACTIVE"
-        assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id)) is None
+def _use_sale_transaction(client, db):
+    def transactional_db():
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
 
-    def test_direct_stock_sale_contract_cannot_skip_sale_event(self, seeded_client, seeded_db, headers):
-        account = _account(seeded_db, "direct-contract-no-sale")
-        order = _order(seeded_db, order_type="HS", account_id=account.id)
-        _buy(seeded_db, order.id, "100")
+    client.app.dependency_overrides[get_db] = transactional_db
+
+
+class TestInstallmentsApi:
+
+    @pytest.mark.parametrize("order_type, contract_type", [("HS", "STOCK_SALE"), ("TH", "PICKUP_SALE")])
+    def test_direct_contract_cannot_skip_sale_event(self, seeded_client, seeded_db, headers, order_type, contract_type):
+        account = None
+        if order_type == "HS":
+            account = _account(seeded_db, "direct-contract-no-sale")
+            order = _order(seeded_db, order_type=order_type, account_id=account.id)
+            _buy(seeded_db, order.id, "100")
+        else:
+            order = _order(seeded_db, order_type=order_type)
         seeded_db.commit()
         response = seeded_client.post("/api/installments", headers=headers, json={
-            "order_id": order.id, "contract_type": "STOCK_SALE", "principal": "200",
+            "order_id": order.id, "contract_type": contract_type, "principal": "200",
             "down_payment": "0", "periods": 1, "per_period": "200", "first_due_on": TODAY.isoformat(),
         })
         assert response.status_code == 422, response.text
         assert "分期售出" in response.json()["message"]
         seeded_db.expire_all()
         assert seeded_db.get(Order, order.id).status == "ACTIVE"
-        assert seeded_db.get(Account, account.id).status == "WAITING"
+        if account is not None:
+            assert seeded_db.get(Account, account.id).status == "WAITING"
         assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id)) is None
 
     def test_stock_sale_automatic_down_payment_ignores_other_forms(self, seeded_client, seeded_db, headers):
@@ -248,14 +254,7 @@ class TestInstallmentsApi:
                                     required_when={"field": "intermediary_platform_other", "op": "filled"}, actor="pytest")
         seeded_db.commit()
 
-        def transactional_db():
-            try:
-                yield seeded_db
-                seeded_db.commit()
-            except Exception:
-                seeded_db.rollback()
-                raise
-        seeded_client.app.dependency_overrides[get_db] = transactional_db
+        _use_sale_transaction(seeded_client, seeded_db)
         other_receipt = {"receipt_other": "凭据B"} if check_other_platform else {}
         missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": other_receipt})
         assert missing.status_code == 422 and "售出凭据" in missing.text
@@ -410,31 +409,6 @@ class TestInstallmentsApi:
         assert seeded_db.scalar(select(OrderCustomerRole.customer_id).where(
             OrderCustomerRole.order_id == order.id, OrderCustomerRole.role == "BUYER")) == buyers[1].id
 
-    def test_full_stock_sale_failure_rolls_back_buyer_and_delivery(self, seeded_client, seeded_db, headers):
-        account = _account(seeded_db, "atomic-full-failed")
-        order = _order(seeded_db, order_type="HS", account_id=account.id)
-        _buy(seeded_db, order.id, "100")
-        order_id, account_id = order.id, account.id
-        seeded_db.commit()
-        def transactional_db():
-            try:
-                yield seeded_db
-                seeded_db.commit()
-            except Exception:
-                seeded_db.rollback()
-                raise
-        seeded_client.app.dependency_overrides[get_db] = transactional_db
-        response = seeded_client.post(f"/api/orders/{order_id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": 999999999,
-            "operator_user_ids": [1], "customer_input": {"display_name": "失败时不留买家", "role": "BUYER"},
-            "delivery_form_extra": {"delivery_responsible_ids": [1]},
-        })
-        assert response.status_code in (400, 404, 409, 422), response.text
-        seeded_db.expire_all()
-        assert seeded_db.get(Account, account_id).status == "WAITING"
-        assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "失败时不留买家")) is None
-        assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL")) is None
-        assert not (seeded_db.get(Order, order_id).form_extra or {}).get("sell_delivery_responsible_ids")
 
     def test_stock_sale_rejects_disabled_buyer_without_selling(self, seeded_client, seeded_db, headers):
         from app.customers.profiles.customer_ops.writes import create_customer
@@ -478,14 +452,7 @@ class TestInstallmentsApi:
         _buy(seeded_db, order.id, "100")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
         seeded_db.commit()
-        def transactional_db():
-            try:
-                yield seeded_db
-                seeded_db.commit()
-            except Exception:
-                seeded_db.rollback()
-                raise
-        seeded_client.app.dependency_overrides[get_db] = transactional_db
+        _use_sale_transaction(seeded_client, seeded_db)
         response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
             "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
@@ -570,60 +537,46 @@ class TestInstallmentsApi:
         assert extra["sell_bound_phone_owner"] == "实际卖号绑定人"
         assert extra["sell_delivery_responsible_ids"] == [1]
 
-    def test_stock_sale_rolls_back_when_down_payment_fails(self, seeded_client, seeded_db, headers):
+    @pytest.mark.parametrize("failure", ["full-payment-pool", "down-payment-pool", "invalid-plan"])
+    def test_stock_sale_failure_leaves_no_partial_writes(self, seeded_client, seeded_db, headers, failure):
         account = _account(seeded_db, "atomic-sale-rollback")
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         _buy(seeded_db, order.id, "100")
         order_id, account_id = order.id, account.id
         seeded_db.commit()
-        def transactional_db():
-            try:
-                yield seeded_db
-                seeded_db.commit()
-            except Exception:
-                seeded_db.rollback()
-                raise
-        seeded_client.app.dependency_overrides[get_db] = transactional_db
-        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "order_id": order_id, "principal": "200", "down_payment": "50", "periods": 1,
-            "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+        payload = {
             "pool_id": 999999999, "operator_user_ids": [1],
-            "customer_input": {"display_name": "分期失败买家", "role": "BUYER"},
+            "customer_input": {"display_name": "售出失败买家", "role": "BUYER"},
             "delivery_form_extra": {"delivery_responsible_ids": [1]},
-        })
-        assert response.status_code in (400, 404, 409, 422), response.text
+        }
+        if failure == "full-payment-pool":
+            url = f"/api/orders/{order_id}/stock-sale"
+            payload.update(amount="200", occurred_on=TODAY.isoformat())
+        else:
+            url = "/api/installments/stock-sale"
+            payload.update(
+                order_id=order_id, principal="200", down_payment="50", periods=1,
+                per_period="150", first_due_on=TODAY.isoformat(), paid_on=TODAY.isoformat(),
+            )
+            if failure == "invalid-plan":
+                payload.update(pool_id=1, down_payment="250", per_period="0")
+
+        _use_sale_transaction(seeded_client, seeded_db)
+        response = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+        if failure == "invalid-plan":
+            assert response.status_code == 422, response.text
+            assert "首付不能大于本金" in response.json()["message"]
+        else:
+            assert response.status_code in (400, 404, 409, 422), response.text
         seeded_db.expire_all()
+        assert seeded_db.get(Order, order_id).status == "ACTIVE"
         assert seeded_db.get(Account, account_id).status == "WAITING"
         assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order_id)) is None
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL")) is None
-        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order_id, Cashflow.category == "INSTALLMENT_PAYMENT")) is None
-        assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "分期失败买家")) is None
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order_id, Cashflow.category.in_(["SELL", "INSTALLMENT_PAYMENT"]))) is None
+        assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "售出失败买家")) is None
         assert not (seeded_db.get(Order, order_id).form_extra or {}).get("sell_delivery_responsible_ids")
 
-    def test_stock_sale_rolls_back_when_contract_plan_is_invalid(self, seeded_client, seeded_db, headers):
-        account = _account(seeded_db, "atomic-sale-invalid-plan")
-        order = _order(seeded_db, order_type="HS", account_id=account.id)
-        _buy(seeded_db, order.id, "100")
-        order_id, account_id = order.id, account.id
-        seeded_db.commit()
-        def transactional_db():
-            try:
-                yield seeded_db
-                seeded_db.commit()
-            except Exception:
-                seeded_db.rollback()
-                raise
-        seeded_client.app.dependency_overrides[get_db] = transactional_db
-        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "order_id": order_id, "principal": "200", "down_payment": "250", "periods": 1,
-            "per_period": "0", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
-            "operator_user_ids": [1],
-        })
-        assert response.status_code in (400, 409, 422), response.text
-        seeded_db.expire_all()
-        assert seeded_db.get(Account, account_id).status == "WAITING"
-        assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order_id)) is None
-        assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL")) is None
 
     def test_stock_sale_with_zero_down_payment_creates_no_cashflow(self, seeded_client, seeded_db, headers):
         from app.business.inventory.account_create import create_account

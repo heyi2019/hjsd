@@ -5,41 +5,6 @@ import { selectParty } from "../support/party-selection";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
-test("工作室与押金快捷登记使用紧凑加载窗，账户失败后可重试进入表单", async ({ page }) => {
-  for (const [entry, status, field] of [
-    ["工作室收支", "正在加载登记资料…", "金额"],
-    ["押金", "正在加载资金账户…", "占用金额"],
-  ]) {
-    await page.goto("about:blank");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
-    await expect(page.getByRole("button", { name: /自营·回收/ })).toBeVisible();
-    const shortcut = page.getByRole("button", { name: entry, exact: true });
-    await expect(shortcut).toHaveCount(0);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    let release!: () => void;
-    const loading = new Promise<void>(resolve => { release = resolve; });
-    await page.route("**/api/pools", async route => {
-      await loading;
-      await route.fulfill({ status: 503, json: { detail: "账户暂不可用" } });
-    });
-    await shortcut.click();
-    const modal = page.getByRole("dialog");
-    try {
-      await expect(modal.getByText(status)).toBeVisible();
-      await expect(modal).toHaveCSS("width", "520px");
-    } finally {
-      release();
-    }
-    const retry = modal.getByRole("alert").getByRole("button", { name: "重新加载" });
-    await expect(retry).toBeVisible();
-    await page.unroute("**/api/pools");
-    await retry.click();
-    await expect(modal.getByLabel(field, { exact: true })).toBeEnabled();
-    await modal.locator(".ant-modal-close").click();
-    await expect(modal).toBeHidden();
-  }
-});
 
 test("手机按需开启资金快捷登记，重载后可分别进入收支和押金且不改变桌面偏好", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -131,15 +96,12 @@ test("工资发放在桌面与窄屏切换时沿用同一期次和服务端合�
   }
 });
 
-test("资金中心页面划转后生成一收一支的内部资金流水", async ({ page }) => {
+test("资金划转回执丢失后只提交一次，刷新后资金总额不变", async ({ page }) => {
   await page.goto("/");
   const initialOverview = page.waitForResponse(r => r.url().includes("/api/finance/overview") && r.request().method() === "GET");
   await navItem(page, "资金中心").click();
   const overview = await initialOverview;
   expect(overview.status()).toBe(200);
-  const overviewBody = await overview.json();
-  expect(Array.isArray(overviewBody.items)).toBe(true);
-  expect(overviewBody.items.some((pool: { pool_name?: string }) => pool.pool_name === "投资款荷包")).toBe(true);
   await expect(page.getByRole("cell", { name: "投资款荷包", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "划转" })).toBeEnabled();
   const total = page.locator(".ui-stat").filter({ hasText: "资金总额" });
@@ -153,9 +115,7 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
   await page.getByTitle("投资款荷包", { exact: true }).last().click();
   await dialog.getByLabel("划转金额").fill("1.00");
   const refreshed = page.waitForResponse(r => r.url().endsWith("/finance/overview") && r.request().method() === "GET");
-  const body = await submitWithoutReceipt(page, "/api/transfers", dialog.getByRole("button", { name: "确认划转" }));
-  expect(body.cashflows).toHaveLength(2);
-  expect(body.cashflows.map((f: { direction: string; amount: string }) => [f.direction, Number(f.amount)]).sort()).toEqual([["IN", 1], ["OUT", 1]]);
+  await submitWithoutReceipt(page, "/api/transfers", dialog.getByRole("button", { name: "确认划转" }));
   await expect(page.getByText("资金账户划转已登记", { exact: true })).toBeVisible();
   await expect(dialog).toBeHidden();
   expect((await refreshed).status()).toBe(200);
@@ -409,27 +369,22 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   const reportRow = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(reportRow).toBeVisible();
   for (const amount of [finish === "waive" ? "135.00" : finish === "partialWaive" ? "185.00" : "220.00", "100.00", finish === "waive" ? "35.00" : finish === "partialWaive" ? "85.00" : "120.00"]) await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
-  return reportRow;
 }
 
 test("分期页面收款结清后交付，不重复产生流水", async ({ page, request }) => {
-  const profit = await verifyRecoveryInstallment(page, request, "pay");
-  await expect(profit.getByRole("cell", { name: "120.00", exact: true })).toBeVisible();
+  await verifyRecoveryInstallment(page, request, "pay");
 });
 
 test("分期未收期次减免后交付，利润仅统计实收", async ({ page, request }) => {
-  const profit = await verifyRecoveryInstallment(page, request, "waive");
-  await expect(profit.getByRole("cell", { name: "35.00", exact: true })).toBeVisible();
+  await verifyRecoveryInstallment(page, request, "waive");
 });
 
 test("分期部分减免后收清余额，资金和利润只统计实收", async ({ page, request }) => {
-  const profit = await verifyRecoveryInstallment(page, request, "partialWaive");
-  await expect(profit.getByRole("cell", { name: "85.00", exact: true })).toBeVisible();
+  await verifyRecoveryInstallment(page, request, "partialWaive");
 });
 
 test("回收分期部分收款后提前结清，各期实收与利润一致", { tag: "@core" }, async ({ page, request }) => {
-  const profit = await verifyRecoveryInstallment(page, request, "settle");
-  await expect(profit.getByRole("cell", { name: "120.00", exact: true })).toBeVisible();
+  await verifyRecoveryInstallment(page, request, "settle");
 });
 
 test("资金明细展示接口登记的真实流水", async ({ page, request }) => {

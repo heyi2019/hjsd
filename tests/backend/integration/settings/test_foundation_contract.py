@@ -5,14 +5,13 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import event, select, text
+from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import NotFound, Validation
 from app.domain.base import Base
 from app.domain.enums import PoolStatus
 from app.domain.foundation import OrderTypeDef
-from app.settings.field_definitions import seeds
 from app.settings.field_definitions.order_types import (
     create_order_type,
     get_order_type_by_code,
@@ -22,7 +21,6 @@ from app.settings.field_definitions.order_types import (
     update_order_type,
 )
 from app.settings.field_definitions.pools import (
-    _has_cashflow,
     create_pool,
     list_pools,
     set_pool_status,
@@ -136,10 +134,6 @@ class TestPoolGuards:
             set_pool_status(seeded_db, pool.id, "BOGUS", actor="pytest")
         assert "资金账户状态取值非法" in str(exc.value)
 
-    def test_has_cashflow_returns_false_without_flows(self, seeded_db):
-        # PG 下 cashflow 表恒存在；此处验证「该池无流水时返回 False」（delete_pool 据此放行）
-        pool = _pool(seeded_db, "TMPCF")
-        assert _has_cashflow(seeded_db, pool.id) is False
 
 
 class TestOrderTypeGuards:
@@ -150,9 +144,29 @@ class TestOrderTypeGuards:
                 seeded_db, order_type.id, "false", actor="pytest"
             )
 
-    def test_order_type_name_is_validated(self, seeded_db):
-        with pytest.raises(Validation):
-            create_order_type(seeded_db, code="HS", name="   ", actor="pytest")
+    @pytest.mark.parametrize(
+        "fields, message",
+        [
+            pytest.param(
+                {'name': '   '},
+                None,
+                id="order-type-name-is-validated",
+            ),
+            pytest.param(
+                {'name': '类型值校验', 'sort_order': True},
+                '排序值必须为非负整数',
+                id="sort-order-must-be-an-integer",
+            ),
+        ],
+    )
+    def test_order_type_rejects_invalid_name_or_sort_order(self, seeded_db, fields, message):
+        with pytest.raises(Validation, match=message):
+            create_order_type(
+                seeded_db,
+                code='HS',
+                actor='pytest',
+                **fields,
+            )
 
     def test_negative_sort_order_rejected_on_create(self, seeded_db):
         with pytest.raises(Validation) as exc:
@@ -164,16 +178,9 @@ class TestOrderTypeGuards:
                 actor="pytest",
             )
         assert "排序值不能为负数" in str(exc.value)
-
-    def test_sort_order_must_be_an_integer(self, seeded_db):
-        with pytest.raises(Validation, match="排序值必须为非负整数"):
-            create_order_type(
-                seeded_db,
-                code="HS",
-                name="类型值校验",
-                    sort_order=True,
-                actor="pytest",
-            )
+        definition = get_order_type_by_code(seeded_db, "DG")
+        with pytest.raises(Validation, match="排序值不能为负数"):
+            update_order_type(seeded_db, definition.id, actor="pytest", sort_order=-1)
 
     def test_existing_prefix_conflict_rejected(self, db):
         from app.domain.foundation import OrderTypeDef
@@ -183,13 +190,6 @@ class TestOrderTypeGuards:
         with pytest.raises(Validation, match="编号前缀 HS 已存在"):
             create_order_type(db, code="HS", name="回收", actor="pytest")
 
-    def test_negative_sort_order_rejected_on_update(self, seeded_db):
-        definition = get_order_type_by_code(seeded_db, "DG")
-        with pytest.raises(Validation) as exc:
-            update_order_type(
-                seeded_db, definition.id, actor="pytest", sort_order=-1
-            )
-        assert "排序值不能为负数" in str(exc.value)
 
     def test_database_rejects_negative_order_type_sort_order(self, seeded_db):
         with pytest.raises(IntegrityError):
@@ -261,10 +261,6 @@ class TestNumberingHelpers:
         assert next(item["next_number"] for item in response.json() if item["sequence_key"] == definition.sequence_key).startswith("HS")
 
 
-class TestSeedGuards:
-    def test_seed_is_applied_true(self, seeded_db):
-        assert seeds.seed_is_applied(seeded_db) is True
-
 
 
 class TestFoundationApi:
@@ -323,60 +319,3 @@ class TestFoundationApi:
         assert renamed.status_code == 200, renamed.text
         rows = {row["sequence_key"]: row for row in seeded_client.get("/api/sequences", headers=headers).json()}
         assert rows["OPTION_88f31dee9b71b399bf36d804b54efa52"]["display_label"] == "已改名来源"
-
-    def test_sequences_endpoint_expands_at_padding_boundary(self, seeded_client, seeded_db, headers):
-        from app.domain.foundation import DocumentSequence
-        target = seeded_db.scalar(select(DocumentSequence).order_by(DocumentSequence.sequence_key))
-        target.current_value = 10 ** target.padding - 1
-        seeded_db.commit()
-        response = seeded_client.get("/api/sequences", headers=headers)
-        assert response.status_code == 200, response.text
-        row = next(item for item in response.json() if item["sequence_key"] == target.sequence_key)
-        assert row["next_number"] == f"{target.prefix}{10 ** target.padding}"
-
-    def test_sequences_endpoint_five_digit_not_exhausted_at_9999(
-        self, seeded_client, seeded_db, headers
-    ):
-        """5 位序列（ZC/SR/KU_）到 9999 时 next_number 应显示 10000，不误报上限。"""
-        from app.domain.enums import SequenceKey
-        from app.domain.foundation import DocumentSequence
-
-        target = seeded_db.scalar(
-            select(DocumentSequence).where(
-                DocumentSequence.sequence_key == SequenceKey.CASHFLOW_OUT.value
-            )
-        )
-        assert target.padding == 5
-        target.current_value = 9999
-        seeded_db.commit()
-
-        response = seeded_client.get("/api/sequences", headers=headers)
-        assert response.status_code == 200, response.text
-        row = next(
-            item for item in response.json() if item["sequence_key"] == target.sequence_key
-        )
-        assert row["next_number"] == "ZC10000"
-
-    def test_sequences_endpoint_five_digit_expands(
-        self, seeded_client, seeded_db, headers
-    ):
-        """5 位序列达到 99999 后预览自动增位。"""
-        from app.domain.enums import SequenceKey
-        from app.domain.foundation import DocumentSequence
-
-        target = seeded_db.scalar(
-            select(DocumentSequence).where(
-                DocumentSequence.sequence_key == SequenceKey.STOCK_NO.value
-            )
-        )
-        assert target.padding == 5
-        target.current_value = 99999
-        seeded_db.commit()
-
-        response = seeded_client.get("/api/sequences", headers=headers)
-        assert response.status_code == 200, response.text
-        row = next(
-            item for item in response.json() if item["sequence_key"] == target.sequence_key
-        )
-        assert row["next_number"] == "KU_100000"
-

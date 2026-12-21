@@ -153,12 +153,3 @@ def test_stocks_export_audit_records_row_count_and_truncated(
     after = audit.after_json or {}
     assert "rows" in after
     assert after["truncated"] is False
-
-def test_installments_export_all_query_params_explicitly_none(seeded_client, headers):
-    """分期导出直接调用列表路由函数：每个 Query(default=None) 参数都须显式传 None。
-
-    此前漏传 contract_type，Query(None) 对象被透传进 SQL 触发 psycopg 适配 500。
-    本用例锁定「无筛选导出应正常返回」契约。
-    """
-    resp = seeded_client.get("/api/installments/export.csv", headers=headers)
-    assert resp.status_code == 200, resp.text

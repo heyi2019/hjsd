@@ -65,23 +65,6 @@ describe("OptionDictionarySection", () => {
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(within(row).getByRole("button", { name: "删除" })).toBeEnabled();
   });
-  it("字典加载中和失败时不误显示空列表，重试后恢复", async () => {
-    let reject!: (reason: Error) => void;
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
-    vi.mocked(optionSetsApi.get).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }))
-      .mockResolvedValueOnce({ options: [{ value: "one", label: "首保" }] } as never);
-    renderLight(<OptionDictionarySection code="COMPENSATION_TYPE" title="包赔类型" description="字典" />, { user: "admin" });
-    expect(screen.getByRole("status", { name: "正在加载数据" })).toBeInTheDocument();
-    expect(screen.queryByText("暂无包赔类型")).not.toBeInTheDocument();
-    await act(async () => reject(new Error("读取失败")));
-    expect(await screen.findByText("读取失败")).toBeVisible();
-    expect(screen.queryByText("包赔类型数据不可用，请点击重新加载")).toBeNull();
-    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText("首保")).toBeInTheDocument();
-  });
-
   it.each(["LEAD_TYPE", "CUSTOMER_SOURCE"])("%s 支持默认、停用和上下移动", async (code) => {
     const options = [{ value: "A", label: "甲" }, { value: "B", label: "乙" }];
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
@@ -107,22 +90,6 @@ describe("OptionDictionarySection", () => {
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
       expected_options: options, options: [options[1], options[0]],
     }));
-  });
-
-  it("新增入口展开字典表单并可取消", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
-    renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" />, { user: "admin" });
-    expect(await screen.findByPlaceholderText("请输入名称")).not.toBeVisible();
-    const add = await screen.findByRole("button", { name: "新增" });
-    await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.click(add);
-    expect(await screen.findByPlaceholderText("请输入名称")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
-    expect(await screen.findByPlaceholderText("请输入名称")).not.toBeVisible();
-    expect(screen.getByRole("button", { name: "新增" })).toBeInTheDocument();
   });
 
   it("列表统一名称列和操作顺序", async () => {
@@ -177,6 +144,11 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" description="字典" />, { user: "admin" });
     await waitFor(() => expect(screen.getByRole("button", { name: "新增" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "新增" }));
+    expect(await screen.findByPlaceholderText("请输入名称")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.getByPlaceholderText("请输入名称")).not.toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "新增" }));
     const input = await screen.findByLabelText("客户来源");
     fireEvent.change(input, { target: { value: "微博" } });
@@ -308,10 +280,13 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
+    expect(screen.getByRole("status", { name: "正在加载数据" })).toBeInTheDocument();
+    expect(screen.queryByText("暂无测试字典")).not.toBeInTheDocument();
     const input = await screen.findByLabelText("测试字典");
     expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     await act(async () => rejectLoad(new Error("字典读取失败")));
     expect(await screen.findByText(/字典读取失败/)).toBeInTheDocument();
+    expect(screen.queryByText("测试字典数据不可用，请点击重新加载")).toBeNull();
     expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     fireEvent.change(input, { target: { value: "新选项" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
@@ -351,12 +326,16 @@ describe("BusinessPeriodSettingsPanel", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     vi.mocked(optionSetsApi.update).mockRejectedValueOnce(new Error("保存失败，请重试")).mockResolvedValueOnce(undefined as never);
+    const changed = vi.fn();
+    window.addEventListener("business-period-config-changed", changed);
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
     await waitFor(() => expect(input).toHaveValue("16"));
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    expect(screen.getByText("每月 16 日开始")).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "10" } });
     fireEvent.blur(input);
+    expect(await screen.findByText("每月 10 日开始")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
     expect(await screen.findByText("保存失败，请重试")).toBeInTheDocument();
     expect(input).toHaveValue("10");
@@ -364,6 +343,8 @@ describe("BusinessPeriodSettingsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledTimes(2));
     expect(optionSetsApi.update).toHaveBeenLastCalledWith("BUSINESS_PERIOD", { options: [{ value: "start_day", label: "10" }], expected_options: [{ value: "start_day", label: "16" }] });
+    expect(changed).toHaveBeenCalled();
+    window.removeEventListener("business-period-config-changed", changed);
   });
 
   it("其他人修改周期后要求先重新加载", async () => {
@@ -411,25 +392,5 @@ describe("BusinessPeriodSettingsPanel", () => {
     expect(screen.getByRole("button", { name: /保存当期设置/ })).toHaveClass("ant-btn-loading");
     expect(input).toBeDisabled();
     expect(optionSetsApi.update).toHaveBeenCalledTimes(1);
-  });
-  it("保存每月起始日并更新统一周期", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
-    vi.mocked(optionSetsApi.update).mockResolvedValue(undefined as never);
-    const changed = vi.fn();
-    window.addEventListener("business-period-config-changed", changed);
-    renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
-    const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
-    await waitFor(() => expect(input).toHaveValue("16"));
-    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
-    expect(screen.getByText("每月 16 日开始")).toBeInTheDocument();
-    fireEvent.change(input, { target: { value: "10" } });
-    fireEvent.blur(input);
-    expect(await screen.findByText("每月 10 日开始")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
-    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_PERIOD", { options: [{ value: "start_day", label: "10" }], expected_options: [{ value: "start_day", label: "16" }] }));
-    expect(changed).toHaveBeenCalled();
-    window.removeEventListener("business-period-config-changed", changed);
   });
 });

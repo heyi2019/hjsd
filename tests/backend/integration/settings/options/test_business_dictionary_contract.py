@@ -147,7 +147,8 @@ def test_business_dictionary_rejects_stale_cached_row(v1_engine):
             connection.execute(delete(OptionSet).where(OptionSet.code == code))
 
 
-def test_dictionary_item_codes_increase_and_are_not_reused_after_deletion(client, headers):
+def test_dictionary_item_codes_increase_and_are_not_reused_after_deletion(client, headers, db):
+    from app.settings.lists.services.labels import option_labels_by_code
     created = client.post(OPTION_SETS, json={"code": "TEST_SOURCE", "label": "来源"}, headers=headers)
     assert created.status_code == 201
     url = f"{OPTION_SETS}/TEST_SOURCE"
@@ -156,6 +157,7 @@ def test_dictionary_item_codes_increase_and_are_not_reused_after_deletion(client
     assert first.json()["options"] == [{"value": "test_source_01", "label": "微博"}]
 
     assert _put_options(client, url, json={"options": []}, headers=headers).status_code == 200
+    assert option_labels_by_code(db, ["TEST_SOURCE"])["TEST_SOURCE"]["test_source_01"] == "微博"
     second = client.post(f"{url}/items", json={"label": "闲鱼"}, headers=headers)
     assert second.status_code == 201, second.text
     assert second.json()["options"] == [{"value": "test_source_02", "label": "闲鱼"}]
@@ -183,13 +185,6 @@ def test_archived_option_with_colon_keeps_historical_label(seeded_db):
     labels = option_label_maps(seeded_db, {"CUSTOMER_SOURCE"})
     assert labels[("CUSTOMER_SOURCE", "source:partner")] == "旧来源"
 
-def test_removed_dictionary_item_keeps_its_historical_label(client, headers, db):
-    from app.settings.lists.services.labels import option_labels_by_code
-    assert client.post(OPTION_SETS, json={"code": "TEST_ARCHIVE", "label": "来源"}, headers=headers).status_code == 201
-    url = f"{OPTION_SETS}/TEST_ARCHIVE"
-    assert client.post(f"{url}/items", json={"label": "微博"}, headers=headers).status_code == 201
-    assert _put_options(client, url, json={"options": []}, headers=headers).status_code == 200
-    assert option_labels_by_code(db, ["TEST_ARCHIVE"])["TEST_ARCHIVE"]["test_archive_01"] == "微博"
 
 def test_boolean_dictionary_labels_use_yes_no_values(client, headers):
     assert client.post(OPTION_SETS, json={"code": "TEST_YES_NO", "label": "是否"}, headers=headers).status_code == 201
@@ -241,18 +236,6 @@ def test_deleted_fixed_boolean_code_is_not_reused(client, headers, first, second
     assert client.get(url, headers=headers).json()["options"] == []
 
 
-def test_new_customer_source_can_be_default(seeded_client, seeded_db, headers):
-    from scripts.test_example_seed import seed_example_catalog
-    seed_catalog(seeded_db, actor="pytest")
-    seed_example_catalog(seeded_db)
-    url = f"{OPTION_SETS}/CUSTOMER_SOURCE"
-    original = seeded_client.get(url, headers=headers).json()["options"]
-    changed = [{**item, "is_default": index == 0} for index, item in enumerate(original)]
-    assert _put_options(seeded_client, url, json={"options": changed}, headers=headers).status_code == 200
-    added = seeded_client.post(f"{url}/items", json={"label": "新渠道", "is_default": True}, headers=headers)
-    assert added.status_code == 201, added.text
-    defaults = [item["label"] for item in added.json()["options"] if item.get("is_default")]
-    assert defaults == ["新渠道"]
 
 
 def test_studio_income_dictionary_creates_and_disables_configured_items(seeded_client, seeded_db, headers):
@@ -268,7 +251,7 @@ def test_studio_income_dictionary_creates_and_disables_configured_items(seeded_c
     assert updated.json()["options"][0]["disabled"] is True
 
 
-@pytest.mark.parametrize("code", ["INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM"])
+@pytest.mark.parametrize("code", ["INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "CUSTOMER_SOURCE"])
 def test_business_dictionary_can_configure_one_enabled_default(seeded_client, seeded_db, headers, code):
     from scripts.test_example_seed import seed_example_catalog
     seed_catalog(seeded_db, actor="pytest")

@@ -295,16 +295,6 @@ def test_orders_export_xlsx_splits_detail_json_into_columns(seeded_client, heade
         }
         assert not (header & system_only), f"{title} 出现系统内部字段：{header & system_only}"
 
-def test_orders_export_xlsx_writes_list_export_audit(seeded_client, headers, seeded_db):
-    seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full"})
-    audits = seeded_db.scalars(
-        select(AuditLog).where(AuditLog.entity_type == "list_export")
-    ).all()
-    assert any(
-        row.action == AuditAction.LIST_EXPORT.value
-        and (row.after_json or {}).get("format") == "xlsx"
-        for row in audits
-    )
 
 def test_readable_order_workbook_splits_structured_details(seeded_client, headers, seeded_db):
     _seed_order(seeded_db, order_no="HS9876", form_extra={"delivery_note": "交付完成"})

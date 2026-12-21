@@ -81,16 +81,6 @@ def test_saved_session_restores_only_after_server_validates_identity():
 
 
 
-def test_expired_session_is_removed_but_network_failure_preserves_it():
-    vault = MemoryVault(); vault.save({'server': 'https://erp.example.com', 'username': 'alice', 'token': 'synthetic-token'})
-    class Offline(Client):
-        def get(self, path): raise CollectorError('网络不可用', code='network')
-    with pytest.raises(CollectorError): restore_login(vault, Offline, value=vault.load())
-    assert vault.value is not None
-    class Expired(Client):
-        def get(self, path): raise CollectorError('已过期', code='auth_expired')
-    with pytest.raises(CollectorError): restore_login(vault, Expired, value=vault.load())
-    assert vault.value == {'server': 'https://erp.example.com', 'username': 'alice', 'token': ''}
 
 
 def test_mismatched_identity_is_not_restored():
@@ -118,6 +108,13 @@ def test_system_vault_roundtrips_and_clears_without_plaintext_files():
 def test_application_fills_saved_account_when_token_expired(monkeypatch):
     from types import SimpleNamespace
     from desktop.customers.wechat_collector import app
+    offline_vault = MemoryVault()
+    offline_vault.save({'server': 'https://erp.example.com', 'username': 'alice', 'token': 'synthetic-token'})
+    class Offline(Client):
+        def get(self, path): raise CollectorError('网络不可用', code='network')
+    with pytest.raises(CollectorError):
+        restore_login(offline_vault, Offline, value=offline_vault.load())
+    assert offline_vault.value is not None
     vault = MemoryVault(); vault.save({'server': 'https://erp.example.com', 'username': 'alice', 'token': 'synthetic-token'})
     class Expired(Client):
         def get(self, path): raise CollectorError('已过期', code='auth_expired')

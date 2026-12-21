@@ -32,17 +32,6 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: { overrides: {}, revision: "v1" } });
 });
 
-it("配置中心与 AI 配置提供二级标题，供读屏用户理解设置层级", async () => {
-  const ui = userEvent.setup({ pointerEventsCheck: 0 });
-  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/business-dictionary"
-    ? { overrides: {}, revision: "v1" } : path === "/ai-configuration"
-      ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false } : [] }) as never);
-  renderLight(<SettingsPage />, { user: "admin" });
-  await ui.click(screen.getByRole("tab", { name: "配置中心" }));
-  expect(screen.getByRole("heading", { name: "配置中心", level: 2 })).toBeInTheDocument();
-  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
-  expect(screen.getByRole("heading", { name: "AI 配置", level: 2 })).toBeInTheDocument();
-});
 
 it("人员与团队、角色与权限页提供二级标题", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
@@ -103,7 +92,10 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
     ? { revision: refreshed ? "2" : "1", values: { acquisition: refreshed ? "cloud" : "", artwork: "", description: "", finder: "" }, choices: [{ value: "cloud", label: "OpenAI · test", features: ["acquisition", "artwork", "description", "finder"] }], default_model: "未配置" }
     : url?.endsWith("/configuration") ? { revision: 0, mode: "CLOUD", providers: { "https://api.openai.com/v1": "OpenAI" }, models: [] } : [] }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "配置中心" }));
+  expect(screen.getByRole("heading", { name: "配置中心", level: 2 })).toBeInTheDocument();
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  expect(screen.getByRole("heading", { name: "AI 配置", level: 2 })).toBeInTheDocument();
   expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
   expect(await screen.findByText("功能模型")).toBeVisible();
   for (const name of ["AI获客分析", "AI作图", "AI描述", "AI找号"]) expect(await screen.findByRole("combobox", { name })).toBeDisabled();
@@ -405,19 +397,6 @@ it("业务字典读取失败时不显示未经确认的默认说明，重试后�
   expect(await screen.findByText("已保存的自营说明")).toBeInTheDocument();
 });
 
-it("业务字典按账号流转、资金动作和账务动作三层结构渲染", async () => {
-  renderLight(<SettingsPage />, { user: "admin" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
-
-  // 三层分组结构渲染（结构断言，不锁具体文案）
-  expect(document.querySelectorAll(".business-dictionary__group").length).toBeGreaterThanOrEqual(3);
-  // 动作行数量健康，防止整段误删
-  expect(document.querySelectorAll(".business-dictionary__action-line").length).toBeGreaterThan(10);
-  expect(screen.queryByText("业务事实冲销")).not.toBeInTheDocument();
-  expect(screen.getByText(/实际退回的资金按退款登记/)).toBeInTheDocument();
-  });
-
-
 it("业务字典编辑说明后保存并更新页面", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();
@@ -443,7 +422,10 @@ it("业务字典按主题分组编辑并保留跨组草稿", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();
   vi.mocked(api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
-  vi.mocked(api.put).mockImplementation((_path, data) => Promise.resolve({ data: { ...(data as object), revision: "v2" } }) as never);
+  let finish!: () => void;
+  vi.mocked(api.put).mockImplementation((_path, data) => new Promise(resolve => {
+    finish = () => resolve({ data: { ...(data as object), revision: "v2" } } as never);
+  }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(await screen.findByRole("button", { name: "编辑" }));
   const editor = await screen.findByRole("dialog", { name: "编辑业务字典说明" });
@@ -457,20 +439,10 @@ it("业务字典按主题分组编辑并保留跨组草稿", async () => {
   await ui.type(rebate, "返点新说明");
   await ui.click(screen.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith("/business-dictionary", expect.objectContaining({ overrides: expect.objectContaining({ "business_mode.self": "自营新说明", "rebate.buy": "返点新说明" }) })));
+  expect(rebate).toBeDisabled();
+  await act(async () => finish());
 });
 
-it("业务字典保存期间锁定说明输入", async () => {
-  const ui = userEvent.setup({ pointerEventsCheck: 0 });
-  setUpTextareaLayout();
-  vi.mocked(api.put).mockReturnValueOnce(new Promise(() => {}));
-  renderLight(<SettingsPage />, { user: "admin" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
-  await ui.click(screen.getByRole("button", { name: "编辑" }));
-  const field = await screen.findByDisplayValue("本方承担资金、库存和利润。");
-  await ui.click(screen.getByRole("button", { name: "保存" }));
-  await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
-  expect(field).toBeDisabled();
-});
 
 it("业务字典保存冲突后重新加载最新版本", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
@@ -518,14 +490,10 @@ it("业务字典读取并保存稳定标识，保留未知配置", async () => {
   }));
 });
 
-it("业务字典每个说明均有唯一稳定标识", () => {
-  const entries = BUSINESS_DICTIONARY_ENTRIES;
-  expect(entries).toHaveLength(59);
-  expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
-
-});
 
 it("业务字典页面展示全部说明", async () => {
+  expect(BUSINESS_DICTIONARY_ENTRIES).toHaveLength(59);
+  expect(new Set(BUSINESS_DICTIONARY_ENTRIES.map((entry) => entry.id)).size).toBe(BUSINESS_DICTIONARY_ENTRIES.length);
   const { container } = renderLight(<SettingsPage />, { user: "admin" });
   await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
   for (const entry of BUSINESS_DICTIONARY_ENTRIES) {
@@ -533,28 +501,30 @@ it("业务字典页面展示全部说明", async () => {
   }
 });
 
-it("业务字典在分润规则下方展示取消模型", async () => {
-  renderLight(<SettingsPage />, { user: "admin" });
 
-  const dictionary = within(await screen.findByRole("table"));
+it("业务字典按动作分组展示入库规则", async () => {
+  renderLight(<SettingsPage />, { user: "admin" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
+
+  const dictionary = within(screen.getByRole("table"));
   const profitRule = dictionary.getByText("分润规则");
   const cancellationModel = dictionary.getByText("取消模型");
   expect(profitRule.compareDocumentPosition(cancellationModel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(dictionary.getByText("回收/提号未售出")).toBeInTheDocument();
   expect(dictionary.getByText("已售出")).toBeInTheDocument();
-});
-
-it("业务字典展示账号入库规则：未售出禁止重复，已售出允许回流复购", async () => {
-  renderLight(<SettingsPage />, { user: "admin" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
-
-  const dictionary = within(screen.getByRole("table"));
   expect(dictionary.getByText("入库规则")).toBeInTheDocument();
   expect(dictionary.getByText(/只要历史账号仍未售出，就禁止重复入库/)).toBeInTheDocument();
   expect(dictionary.getByText(/历史账号已售出后，重复建单视为账号回流/)).toBeInTheDocument();
   expect(
     dictionary.getByText("取消模型").compareDocumentPosition(dictionary.getByText("入库规则")) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
+
+  // 三层分组结构渲染（结构断言，不锁具体文案）
+  expect(document.querySelectorAll(".business-dictionary__group").length).toBeGreaterThanOrEqual(3);
+  // 动作行数量健康，防止整段误删
+  expect(document.querySelectorAll(".business-dictionary__action-line").length).toBeGreaterThan(10);
+  expect(screen.queryByText("业务事实冲销")).not.toBeInTheDocument();
+  expect(screen.getByText(/实际退回的资金按退款登记/)).toBeInTheDocument();
 });
 
 it("游戏知识库与四类专项训练按入口加载，保留样图和排版审核路径", async () => {

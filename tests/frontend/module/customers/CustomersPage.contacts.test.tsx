@@ -65,22 +65,15 @@ describe("CustomersPage：联系方式直接展示", () => {
     expect(within(detail).getByText("10001")).toBeVisible();
   });
 
-  it("列表直接展示完整联系方式，不提供额外揭示动作", async () => {
-    vi.mocked(customerRows).mockResolvedValue([customers[0]]);
-    renderLight(<CustomersPage />, { user: "admin" });
-
-    expect(await screen.findByText("13800008888")).toBeInTheDocument();
-    expect(screen.getByText("zhangsan")).toBeInTheDocument();
-    expect(screen.getByText("10001")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /查看/ })).not.toBeInTheDocument();
-  });
-
   it("编辑保存时提交完整联系方式", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customerRows).mockResolvedValue([customers[0]]);
     vi.mocked(customersApi.patch).mockResolvedValue(customers[0]);
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("13800008888");
+    expect(screen.getByText("zhangsan")).toBeInTheDocument();
+    expect(screen.getByText("10001")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /查看/ })).not.toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: /详情/ })[0]);
     const drawer = await screen.findByRole("dialog");

@@ -22,34 +22,31 @@ const job: Detail = {
 
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
-it("复制当前描述并保存，连续点击只写一次", async () => {
+
+it("多人更新不覆盖当前草稿，可载入最新描述", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
   const reload = vi.fn();
   vi.mocked(artworkWrite).mockResolvedValue(18);
-  render(<AccountDescription job={job} reload={reload} />);
-  fireEvent.change(screen.getByLabelText("账号描述"), { target: { value: "苹果QQ 瑶差无双" } });
+  const view = render(<AccountDescription job={job} reload={reload} />);
+  fireEvent.change(screen.getByLabelText("账号描述"), { target: { value: "草稿" } });
+  view.rerender(<AccountDescription job={{ ...job, revision: 3, result: { description: "新文案" } }} reload={reload} />);
+  expect(screen.getByLabelText("账号描述")).toHaveValue("草稿");
+  expect(screen.getByRole("button", { name: "保存描述" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "载入最新内容" }));
+  expect(screen.getByLabelText("账号描述")).toHaveValue("新文案");
+  fireEvent.change(screen.getByLabelText("账号描述"), { target: { value: "新文案 瑶差无双" } });
   fireEvent.click(screen.getByRole("button", { name: "复制描述" }));
   await screen.findByText("已复制");
-  expect(writeText).toHaveBeenCalledWith("苹果QQ 瑶差无双");
+  expect(writeText).toHaveBeenCalledWith("新文案 瑶差无双");
   const save = screen.getByRole("button", { name: "保存描述" });
   fireEvent.click(save);
   fireEvent.click(save);
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   expect(artworkWrite).toHaveBeenCalledTimes(1);
   expect(artworkWrite).toHaveBeenCalledWith("works/18/description",
-    { description: "苹果QQ 瑶差无双", expected_revision: 2 }, expect.any(String));
+    { description: "新文案 瑶差无双", expected_revision: 3 }, expect.any(String));
   expect(save).toBeDisabled();
-});
-
-it("多人更新不覆盖当前草稿，可载入最新描述", () => {
-  const view = render(<AccountDescription job={job} reload={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText("账号描述"), { target: { value: "草稿" } });
-  view.rerender(<AccountDescription job={{ ...job, revision: 3, result: { description: "新文案" } }} reload={vi.fn()} />);
-  expect(screen.getByLabelText("账号描述")).toHaveValue("草稿");
-  expect(screen.getByRole("button", { name: "保存描述" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "载入最新内容" }));
-  expect(screen.getByLabelText("账号描述")).toHaveValue("新文案");
 });
 
 it("AI描述入口上传账号图后直接进入文案详情，不展示成品图操作", async () => {

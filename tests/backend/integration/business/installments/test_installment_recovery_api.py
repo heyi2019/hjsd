@@ -1,4 +1,4 @@
-"""API-01 分期 HTTP API 契约：TestInstallmentsApi 拆出（12 tests）。"""
+"""API-01 分期逾期回收、估值与重售。"""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.foundation import Pool
-from app.business.installments import recovery as inst_recovery
 from app.business.installments import overdue as inst_overdue
 
 TODAY = date(2026, 10, 12)
@@ -27,7 +26,7 @@ PAST = date(2026, 9, 1)
 
 
 class TestInstallmentsApi:
-    def test_recover_endpoint_records_disposition(self, seeded_client, seeded_db, headers):
+    def test_recover_overdue_without_manual_marking_is_idempotent(self, seeded_client, seeded_db, headers):
         account = _account(seeded_db, "recover-endpoint-account")
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         _buy(seeded_db, order.id, amount="800")
@@ -37,12 +36,6 @@ class TestInstallmentsApi:
             principal="1000", down_payment="100", periods=1,
             per_period="900", first_due_on=PAST,
         )
-        seeded_client.post(
-            "/api/installments/mark-overdue",
-            params={"as_of": TODAY.isoformat()},
-            headers=headers,
-        )
-
         url = f"/api/installments/{contract.id}/recover"
         payload = {"occurred_on": TODAY.isoformat(), "note": "客户逾期回收", "recovery_cost": "0"}
         request_headers = {**headers, "Idempotency-Key": uuid4().hex}
@@ -51,13 +44,27 @@ class TestInstallmentsApi:
 
         assert response.status_code == 200, response.text
         assert response.json()["action"] == "RECOVER"
+        assert response.json()["installment_id"] == contract.id
+        seeded_db.refresh(account)
+        seeded_db.refresh(contract)
+        assert account.status == "SOLD"
+        assert contract.status == InstallmentStatus.CLOSED.value
         replay = seeded_client.post(url, json=payload, headers=request_headers)
         assert replay.status_code == 200, replay.text
         assert replay.json() == response.json()
         assert seeded_db.scalar(select(Order).where(Order.id == response.json()["related_order_id"])) is not None
         assert len(seeded_db.scalars(select(Account).where(Account.game_account == account.game_account)).all()) == 2
         dispositions = seeded_client.get(f"/api/installments/{contract.id}/dispositions", headers=headers)
-        assert len(dispositions.json()) == 1
+        assert dispositions.status_code == 200, dispositions.text
+        disposition, = dispositions.json()
+        assert disposition["related_order_id"] == response.json()["related_order_id"]
+        assert disposition["action"] == "RECOVER"
+        listing = seeded_client.get("/api/installments", params={"order_id": order.id}, headers=headers)
+        assert listing.status_code == 200, listing.text
+        row, = listing.json()["items"]
+        assert row["id"] == contract.id
+        assert {s["installment_id"] for s in row["schedules"]} == {contract.id}
+        assert row["dispositions"] == [disposition]
         conflict = seeded_client.post(url, json={**payload, "recovery_cost": "1"}, headers=request_headers)
         assert conflict.status_code == 409
         from app.business.installments.operation_schema import RecoverIn
@@ -72,28 +79,6 @@ class TestInstallmentsApi:
         with pytest.raises(NotFound):
             recover_installment_account(contract.id, RecoverIn(**payload), seeded_db, revoked,
                                         idempotency_key=request_headers["Idempotency-Key"])
-
-    def test_overdue_account_can_be_recovered_without_manual_marking(self, seeded_db):
-        account = _account(seeded_db, "overdue-recovery-account")
-        order = _order(seeded_db, order_type="HS", account_id=account.id)
-        _buy(seeded_db, order.id, amount="800")
-        contract = _contract(
-            seeded_db, order.id,
-            contract_type=InstallmentContractType.STOCK_SALE.value,
-            principal="1000", down_payment="100", periods=1,
-            per_period="900", first_due_on=PAST,
-        )
-        recovered = inst_recovery.recover_account(
-            seeded_db, contract.id, occurred_on=TODAY,
-            actor="recovery-operator", note="客户逾期回收", recovery_cost=0
-        )
-
-        assert recovered.action == "RECOVER"
-        assert recovered.installment_id == contract.id
-        seeded_db.refresh(account)
-        seeded_db.refresh(contract)
-        assert account.status == "SOLD"
-        assert contract.status == InstallmentStatus.CLOSED.value
 
     def test_recovery_with_manual_cost_creates_separate_non_cash_inventory(self, seeded_client, seeded_db, headers):
         from app.shared.orders.order_amounts import order_cashflow_profit_by_order

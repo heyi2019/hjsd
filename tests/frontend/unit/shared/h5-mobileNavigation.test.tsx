@@ -89,7 +89,7 @@ describe("H5 移动端钻取导航", () => {
             <Route path="/parent" element={<div data-testid="parent-page">父页</div>} />
             <Route
               path="/child"
-              element={<H5PageHeader title="子页" parent="/parent" parentLabel="父页" />}
+              element={<H5PageHeader title="子页" parent="/parent" parentLabel="父页" action={<button type="button">操作</button>} />}
             />
           </Routes>
           <LocationProbe />
@@ -98,6 +98,8 @@ describe("H5 移动端钻取导航", () => {
     );
 
     expect(screen.getByTestId("probe")).toHaveTextContent("/child|/parent");
+    expect(screen.getByText("子页")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "操作" })).toBeInTheDocument();
     await user.click(screen.getByLabelText("返回父页"));
     expect(screen.getByTestId("parent-page")).toBeInTheDocument();
     expect(screen.getByTestId("probe")).toHaveTextContent("/parent|");
@@ -122,23 +124,6 @@ describe("H5 移动端钻取导航", () => {
 
     await user.click(screen.getByLabelText("返回父页"));
     expect(screen.getByTestId("parent-page")).toBeInTheDocument();
-  });
-
-  it("H5PageHeader 渲染标题、返回按钮与自定义 action", () => {
-    render(
-      <MemoryRouter initialEntries={["/child"]}>
-        <H5PageHeader
-          title="子页标题"
-          parent="/parent"
-          parentLabel="父页"
-          action={<button type="button" data-testid="action">操作</button>}
-        />
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByText("子页标题")).toBeInTheDocument();
-    expect(screen.getByLabelText("返回父页")).toBeInTheDocument();
-    expect(screen.getByTestId("action")).toBeInTheDocument();
   });
 
   it("useH5ListNavigation 导航到详情并记录父页路径", async () => {

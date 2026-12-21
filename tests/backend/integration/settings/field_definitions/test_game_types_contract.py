@@ -61,16 +61,6 @@ class TestGameTypeService:
             update_game_type(seeded_db, item.id, expected={"name": item.name, "sort_order": item.sort_order, "channel_regions": item.channel_regions}, actor="pytest", sort_order=-1)
         assert item.sort_order == original_order
 
-    def test_list_excludes_inactive_when_requested(self, seeded_db):
-        created = create_game_type(seeded_db, name="临时停用类型", actor="pytest")
-        seeded_db.commit()
-        set_game_type_active(seeded_db, created.id, False, actor="pytest")
-        seeded_db.commit()
-        all_items = list_game_types(seeded_db)
-        active_only = list_game_types(seeded_db, include_inactive=False)
-        assert created.id in [it.id for it in all_items]
-        assert created.id not in [it.id for it in active_only]
-        assert all(item.is_active for item in active_only)
 
     def test_update_missing_game_type_raises(self, seeded_db):
         with pytest.raises(NotFound):
@@ -91,11 +81,6 @@ class TestGameTypeService:
         with pytest.raises(Validation, match="游戏类型已存在"):
             update_game_type(seeded_db, created.id, expected={"name": created.name, "sort_order": created.sort_order, "channel_regions": created.channel_regions}, actor="pytest", name="王者荣耀")
 
-    def test_set_game_type_active_success(self, seeded_db):
-        created = create_game_type(seeded_db, name="测试类型B", actor="pytest")
-        seeded_db.commit()
-        updated = set_game_type_active(seeded_db, created.id, False, actor="pytest")
-        assert updated.is_active is False
 
     def test_cannot_set_inactive_as_default(self, seeded_db):
         created = create_game_type(seeded_db, name="测试类型C", actor="pytest")
@@ -124,11 +109,12 @@ class TestGameTypeApi:
     def test_game_and_channel_codes_stay_stable_when_labels_change(self, seeded_client, headers):
         created = seeded_client.post(
             "/api/game-types",
-            json={"name": "新游戏", "channel_regions": [{"label": "安卓区"}]},
+            json={"name": "新游戏", "sort_order": 3, "is_default": False, "channel_regions": [{"label": "安卓区"}]},
             headers=headers,
         )
         assert created.status_code == 201, created.text
         body = created.json()
+        assert body["name"] == "新游戏"
         assert body["value"] == f"game_{body['id']:02d}"
         assert body["channel_regions"] == [{"value": "channel_01", "label": "安卓区"}]
 
@@ -161,21 +147,7 @@ class TestGameTypeApi:
         assert resp.status_code == 200, resp.text
         return resp.json()[0]["id"]
 
-    def test_list_game_types_endpoint(self, seeded_client, headers):
-        resp = seeded_client.get(
-            "/api/game-types", params={"include_inactive": "false"}, headers=headers
-        )
-        assert resp.status_code == 200, resp.text
-        assert all(item["is_active"] for item in resp.json())
 
-    def test_create_game_type_endpoint(self, seeded_client, headers):
-        resp = seeded_client.post(
-            "/api/game-types",
-            json={"name": "接口新增类型", "sort_order": 3, "is_default": False},
-            headers=headers,
-        )
-        assert resp.status_code == 201, resp.text
-        assert resp.json()["name"] == "接口新增类型"
 
     def test_update_game_type_endpoint(self, seeded_client, headers):
         current = seeded_client.get("/api/game-types", headers=headers).json()[0]
@@ -197,6 +169,12 @@ class TestGameTypeApi:
         )
         assert resp.status_code == 200, resp.text
         assert resp.json()["is_active"] is False
+        all_items = seeded_client.get("/api/game-types", params={"include_inactive": "true"}, headers=headers)
+        active_only = seeded_client.get("/api/game-types", params={"include_inactive": "false"}, headers=headers)
+        assert all_items.status_code == active_only.status_code == 200
+        assert gid in {item["id"] for item in all_items.json()}
+        assert gid not in {item["id"] for item in active_only.json()}
+        assert all(item["is_active"] for item in active_only.json())
 
     def test_set_game_type_default_endpoint(self, seeded_client, headers):
         gid = self._first_id(seeded_client, headers)

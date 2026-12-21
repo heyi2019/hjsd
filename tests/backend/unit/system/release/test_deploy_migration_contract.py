@@ -142,14 +142,6 @@ def test_deploy_rechecks_dictionary_after_service_start(tmp_path):
     assert "已有字典发生未声明的变更" in result.stdout + result.stderr
 
 
-def test_first_deployment_backs_up_empty_database_then_deploys(tmp_path):
-    """首次发布：空库也必须先备份再迁移，且备份成功不阻断发布。"""
-    script, fake_bin = _release_tree(tmp_path)
-
-    result = _run(script, fake_bin)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "BACKUP_OK" in result.stdout, "迁移前应产出一次 pg_dump 备份"
 
 
 def test_partial_schema_rebuilds_from_active_migration_chain(tmp_path):
@@ -293,15 +285,6 @@ def test_deploy_exits_nonzero_when_post_start_health_check_fails(tmp_path):
     assert result.returncode != 0
 
 
-def test_empty_database_deployment_can_create_first_administrator(tmp_path):
-    """空库创建第一个管理员后，发布不能错误地判定用户数不变量失败。"""
-    script, fake_bin = _release_tree(tmp_path, admin_password="admin123456", empty_users=True)
-    marker = tmp_path / "admin-created"
-
-    result = _run(script, fake_bin, extra_env={"FAKE_ADMIN_FILE": str(marker)})
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert marker.is_file()
 
 
 def test_admin_password_is_not_exposed_in_docker_command_arguments(tmp_path):

@@ -46,7 +46,6 @@ def test_order_detail_shows_cancellation_refund_by_actual_direction(seeded_clien
         assert (row["type"], row["direction"]) == (expected_type, expected_direction)
 
 
-
 def _cashflow_original(flow, *fields):
     from datetime import datetime
     values = {
@@ -87,28 +86,6 @@ def test_edit_event_operator_updates_linked_cashflow_operators(seeded_client, se
     assert any(row["operator_user_ids"] == [1, 2] for row in shown)
 
 
-def test_order_detail_edit_updates_cashflow_operators(seeded_client, seeded_db, headers):
-    account = create_account(seeded_db, game_account="cashflow-operator-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
-    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
-    seeded_db.commit()
-    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id))
-
-    response = seeded_client.patch(
-        f"/api/orders/{order.id}/execution-edit",
-        headers=headers,
-        json={"events": [], "cashflows": [{"flow_no": flow.flow_no, "operator_user_ids": [1, 2], "expected": _cashflow_original(flow, "operator_user_ids")}]},
-    )
-
-    assert response.status_code == 200, response.text
-    seeded_db.expire_all()
-    assert seeded_db.get(Cashflow, flow.id).operator_user_ids == [1, 2]
-    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
-    assert detail.status_code == 200
-    shown = detail.json()["detail_view"]["finance_rows"][0]
-    assert shown["operator_user_ids"] == [1, 2]
-
-
 def test_cashflow_edit_rejects_legacy_operator_and_preserves_creator(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="legacy-flow-operator", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -135,7 +112,7 @@ def test_cashflow_edit_requires_original_values(seeded_client, seeded_db, header
     assert seeded_db.get(Cashflow, flow.id).note is None
 
 
-def test_order_detail_edit_updates_cashflow_amount_and_pool(seeded_client, seeded_db, headers):
+def test_order_detail_edit_updates_cashflow_and_operators(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="cashflow-amount-pool-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
@@ -164,6 +141,20 @@ def test_order_detail_edit_updates_cashflow_amount_and_pool(seeded_client, seede
     shown = detail.json()["detail_view"]["finance_rows"][0]
     assert shown["amount"] == "88.50"
     assert shown["pool_id"] == target_pool.id
+
+    response = seeded_client.patch(
+        f"/api/orders/{order.id}/execution-edit",
+        headers=headers,
+        json={"events": [], "cashflows": [{"flow_no": flow.flow_no, "operator_user_ids": [1, 2], "expected": _cashflow_original(flow, "operator_user_ids")}]},
+    )
+
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Cashflow, flow.id).operator_user_ids == [1, 2]
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert detail.status_code == 200
+    shown = detail.json()["detail_view"]["finance_rows"][0]
+    assert shown["operator_user_ids"] == [1, 2]
 
 
 @pytest.mark.parametrize("zero_refund_first", [False, True])

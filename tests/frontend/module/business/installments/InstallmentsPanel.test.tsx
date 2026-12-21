@@ -73,24 +73,15 @@ describe("InstallmentsPanel：分期合约", () => {
     installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
     function CurrentPath() { return <span data-testid="current-path">{useLocation().pathname}</span>; }
     renderLight(<MemoryRouter initialEntries={["/business/collections"]}><InstallmentsPanel /><CurrentPath /></MemoryRouter>, { user: "admin" });
-    await userEvent.click(await screen.findByRole("link", { name: "还款客户甲" }));
-    expect(screen.getByTestId("current-path")).toHaveTextContent("/customers/profiles/21");
-    expect(screen.queryByRole("button", { name: "返回分期与回款" })).toBeNull();
-  });
-  it("手机分期客户独立进入客户详情，合约行仍可打开合约", async () => {
-    const media = window.matchMedia("");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("max-width: 640px"),
-    }));
-    installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
-    renderLight(<MemoryRouter initialEntries={["/business/collections"]}><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
     const customer = await screen.findByRole("link", { name: "还款客户甲" });
     expect(customer).toHaveAttribute("href", "/customers/profiles/21");
     expect(customer.closest("button")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "HS0001-INS01" }));
-    expect(await screen.findByRole("button", { name: "返回分期与回款" })).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "返回分期与回款" }));
+    await userEvent.click(await screen.findByRole("link", { name: "还款客户甲" }));
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/customers/profiles/21");
+    expect(screen.queryByRole("button", { name: "返回分期与回款" })).toBeNull();
   });
-
   it("手机查看分期合约、刷新详情并返回合约列表", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -506,24 +497,6 @@ describe("InstallmentsPanel：分期合约", () => {
     await waitFor(() => expect(installmentsApi.exportXlsx).toHaveBeenCalledWith({ status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", sort_desc: false }));
   });
 
-  it("只展示分期出售，不展示代分期/提号分期/代挂分期", async () => {
-    renderLight(<InstallmentsPanel />, { user: "admin" });
-    expect(await screen.findByText("HS0001-INS01")).toBeInTheDocument();
-    // 代分期（DFQ）下线后本面板专营库存分期出售（contractType=STOCK_SALE），
-    // 不再有分期类型切换页签，故断言「无任何 tab」而非「选中分期出售 tab」。
-    expect(screen.queryAllByRole("tab")).toHaveLength(0);
-    for (const name of ["代分期", "提号分期", "代挂分期"]) {
-      expect(screen.queryByText(name)).toBeNull();
-    }
-  });
-
-  it("渲染合约号并把 order_id 映射成订单号", async () => {
-    renderLight(<InstallmentsPanel />, { user: "admin" });
-    expect(await screen.findByText("HS0001-INS01")).toBeInTheDocument();
-    expect(screen.getAllByText("HS-2026-0010").length).toBeGreaterThanOrEqual(1);
-  });
-
-
   it("坏账列使用列表配置键参与排序", async () => {
     vi.mocked(listColumnsApi.all).mockResolvedValueOnce([{
       code: "INSTALLMENT",
@@ -542,14 +515,14 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(headers[0]).toBe("坏账");
   });
 
-  it("总应收 = 首付 + 每期 × 期数（前端只做展示，不参与登记）", async () => {
+  it("库存分期首屏核对订单、合约应收、剩余和服务端汇总", async () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });
     await screen.findByText("HS0001-INS01");
     // 100 + 50*4 = 300.00
     expect(screen.getAllByText("300.00").length).toBeGreaterThanOrEqual(1);
     // 剩余 = 300 - 150 = 150.00
     expect(screen.getAllByText("150.00").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("结束日期")).toBeInTheDocument();
     expect(installmentListFixture).toHaveBeenCalledWith(
       expect.objectContaining({ contract_type: "STOCK_SALE" }),
@@ -557,11 +530,13 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(vi.mocked(installmentsApi.totals)).toHaveBeenCalledWith(
       expect.objectContaining({ contract_type: "STOCK_SALE" }),
     );
-  });
-
-
-  it("统计卡：应收与已收取服务端合计（金额口径）", async () => {
-    renderLight(<InstallmentsPanel />, { user: "admin" });
+    // 代分期（DFQ）下线后本面板专营库存分期出售（contractType=STOCK_SALE），
+    // 不再有分期类型切换页签，故断言「无任何 tab」而非「选中分期出售 tab」。
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    for (const name of ["代分期", "提号分期", "代挂分期"]) {
+      expect(screen.queryByText(name)).toBeNull();
+    }
+    expect(screen.getAllByText("HS-2026-0010").length).toBeGreaterThanOrEqual(1);
     await screen.findAllByText("总应收");
     // 「总应收」同时是统计卡 label 与表头 → 只在统计卡容器里找
     const receivable = screen
@@ -575,6 +550,7 @@ describe("InstallmentsPanel：分期合约", () => {
       .find(Boolean);
     expect(paid?.textContent).toContain("350.00");
   });
+
 
   it("合计取服务端，不与当页明细相加（明细只回当前区间）", async () => {
     // 故意让服务端合计与两条明细之和（500 / 350）不同：卡片不得自己 reduce。
@@ -612,22 +588,17 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.getByRole("button", { name: "换绑交付" })).toBeDisabled();
   });
 
-  it("SCHEDULED 合约已结清时「换绑交付」可点", async () => {
+  it("已结清合约允许交付并限制后续操作", async () => {
     installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED" }]));
     renderLight(<InstallmentsPanel />, { user: "admin" });
     await screen.findByText("HS0001-INS01");
     const deliverButtons = screen.getAllByRole("button", { name: /换绑交付/ });
     expect(deliverButtons.some((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
-  });
-
-  it("FE-074：已结清合约禁止登记收款和终止退款", async () => {
-    installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED" }]));
-    renderLight(<InstallmentsPanel />, { user: "admin" });
-    await screen.findByText("HS0001-INS01");
     await userEvent.click(screen.getByRole("button", { name: "更多" }));
     expect(screen.getByRole("button", { name: /登记收款/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /终止分期并退款/ })).toBeDisabled();
   });
+
 });
 
 // —— 原 InstallmentsPanel.actions.test.tsx ——

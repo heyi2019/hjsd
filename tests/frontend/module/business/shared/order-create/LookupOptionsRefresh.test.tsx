@@ -578,20 +578,6 @@ describe("员工变更后的操作人选项", () => {
     expect(await screen.findByText("新员工", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
   });
 
-  it("重新编辑订单时可取得其他设备新增的员工", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderLight(<EmployeeSelectors />, { user: "admin" });
-    await screen.findByText("管理员", { selector: "output" });
-    await user.click(screen.getByRole("button", { name: "编辑订单" }));
-    await waitFor(() => expect(screen.getByTestId("编辑状态")).toHaveTextContent("1"));
-    await user.click(screen.getByRole("button", { name: "关闭编辑" }));
-    employees = [original, added];
-
-    await user.click(screen.getByRole("button", { name: "编辑订单" }));
-    await waitFor(() => expect(screen.getByTestId("详情在职员工")).toHaveTextContent("新员工"));
-    expect(employeesApi.list).toHaveBeenCalledWith({ fresh: true });
-  });
-
   it("已有员工名单时，刷新未完成也能立即进入订单编辑", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<EmployeeSelectors />, { user: "admin" });
@@ -604,7 +590,8 @@ describe("员工变更后的操作人选项", () => {
     await user.click(screen.getByRole("button", { name: "编辑订单" }));
     expect(screen.getByTestId("编辑状态")).toHaveTextContent("1");
     expect(employeesApi.list).toHaveBeenLastCalledWith({ fresh: true });
-    await act(async () => { resolveRefresh([original]); });
+    await act(async () => { resolveRefresh([original, added]); });
+    await waitFor(() => expect(screen.getByTestId("详情在职员工")).toHaveTextContent("新员工"));
   });
 
   it("已打开的建单和订单详情同步新增、改名和停用的员工", async () => {

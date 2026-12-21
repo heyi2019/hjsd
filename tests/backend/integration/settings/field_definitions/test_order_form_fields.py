@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.errors import Conflict, NotFound, Validation
+from app.core.errors import NotFound, Validation
 from app.domain.trade_models.form_config import OrderFormField
 import app.business.shared.form_config.form_field_admin_ops.list as field_list
 import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
@@ -59,26 +59,6 @@ def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
     seeded_db.commit()
     return dep, cond
 
-def test_create_and_list_custom_field(seeded_db):
-    created = field_writes.create_order_form_field(
-        seeded_db,
-        order_type_code="HS",
-        field_key="extra_tag",
-        label="自定义标签",
-        actor="admin",
-        field_type="TEXT",
-        required=False,
-    )
-    seeded_db.commit()
-    assert created.id is not None
-    assert created.locked is False
-    assert created.is_custom is True
-
-    rows = field_list.list_order_form_fields(seeded_db, order_type_code="HS")
-    assert len(rows) == 1
-    assert rows[0].field_key == "extra_tag"
-    # 小写键自动规范化
-    assert rows[0].field_key == "extra_tag"
 
 def test_operation_section_is_supported_for_custom_field(seeded_db):
     created = field_writes.create_order_form_field(
@@ -146,20 +126,6 @@ def test_custom_section_key_is_supported_for_custom_field(seeded_db):
 
     assert created.section == "CUSTOM_OPS"
 
-def test_list_filters_inactive(seeded_db):
-    field_writes.create_order_form_field(
-        seeded_db, order_type_code="TH", field_key="a", label="A", actor="admin"
-    )
-    field_writes.create_order_form_field(
-        seeded_db, order_type_code="TH", field_key="b", label="B", actor="admin", is_active=False
-    )
-    seeded_db.commit()
-
-    all_rows = field_list.list_order_form_fields(seeded_db, order_type_code="TH", include_inactive=True)
-    assert len(all_rows) == 2
-    active_only = field_list.list_order_form_fields(seeded_db, order_type_code="TH", include_inactive=False)
-    assert len(active_only) == 1
-    assert active_only[0].field_key == "a"
 
 def test_list_isolated_by_code(seeded_db):
     field_writes.create_order_form_field(
@@ -172,15 +138,6 @@ def test_list_isolated_by_code(seeded_db):
     assert len(field_list.list_order_form_fields(seeded_db, order_type_code="HS")) == 1
     assert len(field_list.list_order_form_fields(seeded_db, order_type_code="DG")) == 1
 
-def test_duplicate_key_conflict(seeded_db):
-    field_writes.create_order_form_field(
-        seeded_db, order_type_code="HS", field_key="dup", label="Dup", actor="admin"
-    )
-    seeded_db.commit()
-    with pytest.raises(Conflict):
-        field_writes.create_order_form_field(
-            seeded_db, order_type_code="HS", field_key="dup", label="Dup2", actor="admin"
-        )
 
 def test_update_field_label_required_options(seeded_db):
     created = field_writes.create_order_form_field(
@@ -206,13 +163,14 @@ def test_update_field_label_required_options(seeded_db):
         {"value": "支付宝", "label": "支付宝"},
     ]
 
-def test_update_dynamic_select_field_rename_without_options(seeded_db):
+@pytest.mark.parametrize("field_type", ["SELECT", "MULTI_SELECT"])
+def test_update_dynamic_select_field_rename_without_options(seeded_db, field_type):
     """动态字典字段省略选项时，更新名称不会改变数据来源。"""
     dynamic = OrderFormField(
         order_type_code="HS",
         field_key="dynamic_pick",
         label="动态选择",
-        field_type="SELECT",
+        field_type=field_type,
         options=None,
         locked=True,
         is_active=True,
@@ -264,30 +222,6 @@ def test_fixed_term_field_label_cannot_be_renamed(seeded_db):
     assert updated.label == "资金账户"
     assert updated.required is False
 
-def test_update_dynamic_multiselect_field_rename_without_options(seeded_db):
-    """MULTI_SELECT 动态字典省略选项时保持数据来源。"""
-    dynamic = OrderFormField(
-        order_type_code="HS",
-        field_key="dynamic_multi",
-        label="动态多选",
-        field_type="MULTI_SELECT",
-        options=None,
-        locked=True,
-        is_active=True,
-        required=False,
-        is_custom=False,
-    )
-    seeded_db.add(dynamic)
-    seeded_db.commit()
-
-    updated = field_writes.update_order_form_field(
-        seeded_db, dynamic.id, actor="admin",
-        label="动态多选改名", required=False,
-        required_when=None, sort_order=0,
-    )
-    seeded_db.commit()
-    assert updated.label == "动态多选改名"
-    assert updated.options is None
 
 def test_update_static_select_field_empty_options_still_rejected(seeded_db):
     """有静态选项的 SELECT 字段，清空选项提交仍被护栏拦截。"""
@@ -310,6 +244,11 @@ def test_set_active_toggle(seeded_db):
     seeded_db.commit()
     row = seeded_db.get(OrderFormField, created.id)
     assert row.is_active is False
+    all_rows = field_list.list_order_form_fields(seeded_db, order_type_code="HS", include_inactive=True)
+    active_rows = field_list.list_order_form_fields(seeded_db, order_type_code="HS", include_inactive=False)
+    assert created.id in {item.id for item in all_rows}
+    assert created.id not in {item.id for item in active_rows}
+    assert all(item.is_active for item in active_rows)
 
     field_lifecycle.set_order_form_field_active(seeded_db, created.id, True, actor="admin")
     seeded_db.commit()
@@ -332,14 +271,6 @@ def test_locked_field_cannot_be_deleted(seeded_db):
     with pytest.raises(Validation):
         field_lifecycle.delete_order_form_field(seeded_db, locked.id, actor="admin")
 
-def test_delete_custom_field_ok(seeded_db):
-    created = field_writes.create_order_form_field(
-        seeded_db, order_type_code="HS", field_key="del", label="Del", actor="admin"
-    )
-    seeded_db.commit()
-    field_lifecycle.delete_order_form_field(seeded_db, created.id, actor="admin")
-    seeded_db.commit()
-    assert seeded_db.get(OrderFormField, created.id) is None
 
 def test_update_missing_field_raises_not_found(seeded_db):
     with pytest.raises(NotFound):

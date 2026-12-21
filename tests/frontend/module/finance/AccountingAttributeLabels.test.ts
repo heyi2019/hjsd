@@ -18,17 +18,12 @@ describe("资金核算属性展示名称", () => {
       REVERSAL: "冲销",
       REFUND: "退款",
     });
-  });
-
-  it("可选核算属性保留退款并移除冲销", () => {
     expect(ACTIVE_ACCOUNTING_ATTRIBUTE_OPTIONS.map(option => option.value)).toContain("REFUND");
     expect(ACTIVE_ACCOUNTING_ATTRIBUTE_OPTIONS.map(option => option.value)).not.toContain("REVERSAL");
-  });
-
-  it("退款类别使用中文展示，类别筛选不提供已下线的冲销", () => {
     expect(CASHFLOW_CATEGORY_LABEL.REFUND).toBe("退款");
     expect(ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(option => option.value)).toContain("REFUND");
     expect(ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(option => option.value)).not.toContain("REVERSAL");
     expect(ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(option => option.value)).not.toContain("DEPOSIT_CANCEL");
   });
+
 });

@@ -393,14 +393,15 @@ def test_event_platform_follows_unlist_scope():
 
 
 def test_export_writes_list_export_audit(seeded_client, headers, seeded_db):
-    seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"})
-    actions = [
-        row.action
-        for row in seeded_db.scalars(
-            select(AuditLog).where(AuditLog.entity_type == "list_export")
+    for extension in ("csv", "xlsx"):
+        response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full"})
+        assert response.status_code == 200, response.text
+        audits = seeded_db.scalars(
+            select(AuditLog).where(AuditLog.entity_type == "list_export").order_by(AuditLog.id.desc())
         ).all()
-    ]
-    assert AuditAction.LIST_EXPORT.value in actions
+        assert audits[0].action == AuditAction.LIST_EXPORT.value
+        if extension == "xlsx":
+            assert (audits[0].after_json or {}).get("format") == "xlsx"
 
 
 # 主列表导出上限与截断口径
@@ -412,11 +413,6 @@ def test_build_list_csv_does_not_truncate_rows(seeded_db):
     assert meta["truncated"] is False
     assert len([line for line in csv_text.splitlines() if line.strip()]) - 1 == 10001
 
-def test_build_list_csv_under_limit_not_truncated(seeded_db):
-    rows = [{"row_type": "明细", "title": "甲"}, {"row_type": "明细", "title": "乙"}]
-    _csv_text, meta = build_list_csv(seeded_db, "CUSTOMER", rows)
-    assert meta["row_count"] == 2
-    assert meta["truncated"] is False
 
 def test_order_exports_have_no_total_limit(seeded_client, headers, monkeypatch):
     from app.business.orders.querying.queries import list_orders

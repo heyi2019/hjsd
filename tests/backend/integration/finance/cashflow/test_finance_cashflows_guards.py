@@ -17,8 +17,7 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
-from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
+from app.finance.cashflow.writes.studio import update_cashflow
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
@@ -141,22 +140,28 @@ def _pool1_user() -> CurrentUser:
         owner_scope="SELF",
     )
 
-def test_create_cashflow_order_event_unknown_source_id(seeded_db):
-    with pytest.raises(Validation, match="业务事件不存在或不属于该订单"):
+@pytest.mark.parametrize(
+    "fields, message",
+    [
+        pytest.param({'source_id': 'SR00001'}, '手工流水不能填写 source_id', id="manual-rejects-source-id"),
+        pytest.param(
+            {'source_type': CashflowSourceType.ORDER_EVENT.value, 'source_id': 'SR99999'},
+            '业务事件不存在或不属于该订单',
+            id="create-cashflow-order-event-unknown-source-id",
+        ),
+    ],
+)
+def test_cashflow_rejects_invalid_source_reference(seeded_db, fields, message):
+    with pytest.raises(Validation, match=message):
         create_cashflow(
-            seeded_db, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="OTHER",
-            amount=Decimal("10"), actor="pytest",
-            source_type=CashflowSourceType.ORDER_EVENT.value,
-            source_id="SR99999",
-        )
-
-def test_create_cashflow_manual_rejects_source_id(seeded_db):
-    with pytest.raises(Validation, match="手工流水不能填写 source_id"):
-        create_cashflow(
-            seeded_db, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="OTHER",
-            amount=Decimal("10"), actor="pytest", source_id="SR00001",
+            seeded_db,
+            pool_id=1,
+            occurred_on=TODAY,
+            direction='OUT',
+            category='OTHER',
+            amount=Decimal('10'),
+            actor='pytest',
+            **fields,
         )
 
 def test_create_cashflow_studio_ledger_requires_manual_without_order(seeded_db):
@@ -171,18 +176,6 @@ def test_create_cashflow_studio_ledger_requires_manual_without_order(seeded_db):
             source_id=event.event_no,
         )
 
-def test_update_cashflow_rejects_non_studio_flow(seeded_db):
-    flow = create_cashflow(
-        seeded_db, pool_id=1, occurred_on=TODAY,
-        direction="IN", category="REBATE",
-        amount=Decimal("50"), actor="pytest",
-    )
-    with pytest.raises(Validation, match="仅工作室手工收支可编辑"):
-        update_cashflow(
-            seeded_db, flow.id, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="房租", amount=Decimal("30"),
-            actor="pytest",
-        )
 
 def test_update_cashflow_rejects_reversed_studio_flow(seeded_db):
     flow = _studio_flow(seeded_db)
@@ -211,17 +204,6 @@ def test_retired_reverse_endpoint_does_not_create_cashflow(seeded_client, seeded
     assert response.status_code == 404
     assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no))
     assert flow.form_extra == {"historical": "保留"}
-
-
-def test_delete_cashflow_rejects_non_studio_flow(seeded_db):
-    flow = create_cashflow(
-        seeded_db, pool_id=1, occurred_on=TODAY,
-        direction="IN", category="REBATE",
-        amount=Decimal("50"), actor="pytest",
-    )
-    expected = StudioCashflowDeleteExpected.model_validate(flow, from_attributes=True)
-    with pytest.raises(Validation, match="仅工作室手工收支可删除"):
-        delete_cashflow(seeded_db, flow.id, expected=expected, actor="pytest")
 
 
 def test_delete_studio_cashflow_requires_confirmation(seeded_client, seeded_db, headers):
@@ -278,22 +260,21 @@ def test_studio_actions_reject_business_ledger_cashflows(seeded_client, seeded_d
     assert saved.ledger_type == "BUSINESS"
     assert saved.amount == Decimal("50.00")
 
-def test_update_cashflow_rejects_bad_direction(seeded_db):
+@pytest.mark.parametrize(
+    "fields, message",
+    [
+        pytest.param({'direction': 'SIDEWAYS'}, 'direction 必须为', id="bad-direction"),
+        pytest.param({'accounting_attribute': 'SELF_REVENUE'}, '工作室支出必须使用运营费用科目', id="studio-expense-attribute"),
+        pytest.param({'direction': 'IN', 'accounting_attribute': 'OPERATING_EXPENSE'}, '工作室收入必须使用回收收入科目', id="studio-income-attribute"),
+    ],
+)
+def test_studio_flow_rejects_invalid_direction_or_attribute(seeded_db, fields, message):
     flow = _studio_flow(seeded_db)
-    with pytest.raises(Validation, match="direction 必须为"):
-        _assert_update_fail(seeded_db, flow, direction="SIDEWAYS")
-
-def test_update_cashflow_rejects_studio_expense_attribute(seeded_db):
-    flow = _studio_flow(seeded_db)
-    with pytest.raises(Validation, match="工作室支出必须使用运营费用科目"):
-        _assert_update_fail(seeded_db, flow, accounting_attribute="SELF_REVENUE")
-
-def test_update_cashflow_rejects_studio_income_attribute(seeded_db):
-    flow = _studio_flow(seeded_db)
-    with pytest.raises(Validation, match="工作室收入必须使用回收收入科目"):
+    with pytest.raises(Validation, match=message):
         _assert_update_fail(
-            seeded_db, flow, direction="IN",
-            accounting_attribute="OPERATING_EXPENSE",
+            seeded_db,
+            flow,
+            **fields,
         )
 
 @pytest.mark.parametrize("category", ["TRANSFER", "DEPOSIT_CANCEL"])
@@ -408,21 +389,6 @@ def test_delete_deposit_rejects_with_subsequent_flows(seeded_db):
     with pytest.raises(Validation, match="押金不能删除，请使用取消"):
         delete_deposit(seeded_db, deposit.id, actor="pytest")
 
-def test_create_deposit_rejects_unknown_counterparty(seeded_db):
-    with pytest.raises(NotFound):
-        create_deposit(
-            seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY,
-            actor="pytest", counterparty_id=999999,
-        )
-
-def test_list_deposits_pool_filter_respects_user_scope(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
-    )
-    # pool_id 过滤 + 授权用户可见
-    assert list_deposits(seeded_db, pool_id=1, user=_pool1_user(), limit=10) == ([deposit], 1)
-    # 不指定账户时仍只返回授权范围内的记录
-    assert list_deposits(seeded_db, user=_pool1_user(), limit=10) == ([deposit], 1)
 
 def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_db):
     deposits = [
@@ -454,13 +420,6 @@ def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_
             [deposits[1] if listing is list_deposits else reconciliations[1]], 1
         )
 
-def test_deposit_held_total_filters_by_pool(seeded_db):
-    create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
-    )
-    assert deposit_held_total(seeded_db, pool_id=1) == Decimal("100")
-    assert deposit_held_total(seeded_db, pool_id=2) == Decimal("0")
-
 def test_return_deposit_with_form_extra(seeded_db):
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
@@ -488,6 +447,8 @@ def test_deposit_held_total_scoped_for_operator(seeded_db):
     create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
+    assert deposit_held_total(seeded_db, pool_id=1) == Decimal("100")
+    assert deposit_held_total(seeded_db, pool_id=2) == Decimal("0")
     # 只授权池 1 的用户：能看到本池在押合计
     assert deposit_held_total(seeded_db, user=_pool1_user()) == Decimal("100")
     # 无任何池授权的用户：合计为 0

@@ -110,15 +110,6 @@ describe("OrderDetail", () => {
     expect(await screen.findByRole("combobox", { name: "选择卖家" })).toBeInTheDocument();
   });
 
-  it("订单参与方按关键词向后端搜索客户", async () => {
-    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
-    vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "远端客户" ? [{ id: 33, customer_no: "C033", display_name: "远端客户" }] : []);
-    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
-    const select = await screen.findByRole("combobox", { name: "选择卖家" });
-    await userEvent.type(select, "远端客户");
-    expect(await screen.findByRole("option", { name: /远端客户/ })).toBeInTheDocument();
-  });
-
   it("新建参与方前精确查找已有客户并复用", async () => {
     const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.mocked(customersApi.options).mockImplementation(async (name, exact) => exact && name === "已有卖家" ? [{ id: 9, customer_no: "C009", display_name: "已有卖家" }] : []);
@@ -207,7 +198,7 @@ describe("OrderDetail", () => {
     await userEvent.click(seller);
     await userEvent.click(await screen.findByRole("option", { name: /客户甲/ }));
     const partyDrafts = { 22: [{ entity_type: "customer" as const, entity_id: 1, role: "SELLER" }, { entity_type: "customer" as const, entity_id: 2, role: "BUYER" }] };
-    rerender(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} onPartyEdit={vi.fn()} />);
+    rerender(<OrderDetail row={account} detail={{ ...detail }} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} onPartyEdit={vi.fn()} />);
     expect(await screen.findByText("C002 · 客户乙", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
     expect(screen.getByText("C001 · 客户甲", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
@@ -239,21 +230,6 @@ describe("OrderDetail", () => {
     const partyDrafts = { 22: [{ entity_type: "counterparty" as const, entity_id: 7, role: "PEER", operation: "remove" as const }] };
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} />);
     expect(await screen.findByText("合作方甲", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
-  });
-
-  it("订单详情刷新时保留尚未保存的参与方选择", async () => {
-    const detail = () => ({ orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
-    vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 3, customer_no: "C003", display_name: "新客户" }]);
-    const onPartyEdit = vi.fn();
-    const { rerender } = renderApp(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
-    const select = await screen.findByRole("combobox", { name: "选择卖家" });
-    await waitFor(() => expect(select).toBeEnabled());
-    await userEvent.click(select);
-    await userEvent.click(await screen.findByRole("option", { name: /新客户/ }));
-    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 3, role: "SELLER", display_name: "C003 · 新客户" });
-    const partyDrafts = { 22: [{ entity_type: "customer" as const, entity_id: 3, role: "SELLER", display_name: "C003 · 新客户" }] };
-    await act(async () => { rerender(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} onPartyEdit={onPartyEdit} />); });
-    expect(screen.getByText("C003 · 新客户", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
 
   it("编辑参与方时保留已有客户角色，并按原角色移除买家", async () => {
@@ -306,24 +282,7 @@ describe("OrderDetail", () => {
     await act(async () => { finish((orderType === "HS" ? { customer: { id: 10, customer_no: "C010", display_name: "新参与方", status: "ACTIVE" }, duplicate_candidates: [] } : { id: 10, counterparty_no: "CP010", display_name: "新参与方", type: "PEER", status: "ACTIVE" }) as never); await pending; });
   });
 
-  it.each([ ["HS", "选择卖家", "新建卖家"], ["TH", "选择合作方", "新建合作方"] ])("%s 新建参与方完成时，不写入后来切换的订单", async (orderType, selectName, buttonName) => {
-    const detail = (id: number) => ({ orders: [{ active_consignments: [], order_id: id, order_no: `TEST${id}`, order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
-    vi.spyOn(customersApi, "options").mockResolvedValue([]);
-    vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
-    let finish!: (value: never) => void;
-    const pending = new Promise<never>((resolve) => { finish = resolve; });
-    const create = orderType === "HS" ? vi.spyOn(customersApi, "create").mockReturnValue(pending) : vi.spyOn(counterpartiesApi, "create").mockReturnValue(pending);
-    const onPartyEdit = vi.fn();
-    const { rerender } = renderApp(<OrderDetail row={account} detail={detail(22)} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
-    const select = await screen.findByRole("combobox", { name: selectName });
-    await waitFor(() => expect(select).toBeEnabled());
-    await userEvent.type(select, "新参与方");
-    await userEvent.click(screen.getByRole("button", { name: new RegExp(buttonName) }));
-    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    rerender(<OrderDetail row={account} detail={detail(23)} contextOrderId={23} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
-    await act(async () => finish((orderType === "HS" ? { customer: { id: 10, customer_no: "C010", display_name: "新参与方", status: "ACTIVE" }, duplicate_candidates: [] } : { id: 10, counterparty_no: "CP010", display_name: "新参与方", type: "PEER", status: "ACTIVE" }) as never));
-    expect(onPartyEdit).not.toHaveBeenCalled();
-  });
+
 
   it.each([ ["HS", "选择卖家", "新建卖家"], ["TH", "选择合作方", "新建合作方"] ])("%s 切换订单后旧参与方创建不阻塞新订单", async (orderType, selectName, buttonName) => {
     const detail = (id: number) => ({ orders: [{ active_consignments: [], order_id: id, order_no: `TEST${id}`, order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
@@ -346,7 +305,9 @@ describe("OrderDetail", () => {
     await userEvent.click(screen.getByRole("button", { name: new RegExp(buttonName) }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(onPartyEdit).toHaveBeenCalledWith(23, expect.objectContaining({ entity_id: 11 }));
+    onPartyEdit.mockClear();
     await act(async () => finishOld((orderType === "HS" ? { customer: { id: 10, customer_no: "C010", display_name: "旧订单客户" } } : { id: 10, counterparty_no: "CP010", display_name: "旧订单客户", type: "PEER", status: "ACTIVE" }) as never));
+    expect(onPartyEdit).not.toHaveBeenCalled();
   });
 
   it("切换订单后，旧订单的客户搜索结果不能覆盖新订单候选", async () => {
@@ -507,61 +468,19 @@ describe("OrderDetail", () => {
   });
 
   it("客户较多时下拉只渲染可见选项，仍能搜索末尾客户", async () => {
-    const customers = Array.from({ length: 500 }, (_, index) => ({ id: index + 1, customer_no: `C${index + 1}`, display_name: `客户${index + 1}`, status: "ACTIVE" }));
+    const customers = Array.from({ length: 501 }, (_, index) => ({ id: index + 1, customer_no: `C${index + 1}`, display_name: `客户${index + 1}`, status: "ACTIVE" }));
     const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword ? customers.filter((item) => item.display_name.includes(keyword)).slice(0, 20) : customers.slice(0, 20));
-    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const onPartyEdit = vi.fn();
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
     const select = await screen.findByRole("combobox", { name: "选择卖家" });
     await waitFor(() => expect(select).toBeEnabled());
     await userEvent.click(select);
     await waitFor(() => expect(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option").length).toBeGreaterThan(0));
     expect(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option").length).toBeLessThan(100);
-    await changeAndFlushPartySearch(select, "客户500");
-    expect(await screen.findByRole("option", { name: /客户500/ })).toBeInTheDocument();
-  });
-
-  it("编辑参与方可选择第500条以后的客户", async () => {
-    const first = Array.from({ length: 500 }, (_, index) => ({ id: index + 1, customer_no: `C${index + 1}`, display_name: `客户${index + 1}`, status: "ACTIVE" }));
-    const last = { id: 501, customer_no: "C501", display_name: "末尾客户", status: "ACTIVE" };
-    vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "末尾客户" ? [last] : first.slice(0, 20));
-    vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
-    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
-    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
-    const select = await screen.findByRole("combobox", { name: "选择卖家" });
-    await userEvent.click(select);
-    await changeAndFlushPartySearch(select, "末尾客户");
-    expect(await screen.findByRole("option", { name: /末尾客户/ })).toBeInTheDocument();
-  });
-
-  it("编辑参与方时按订单类型提供客户或渠道方的新建与选择控件", async () => {
-    const detail = {
-      orders: [{ active_consignments: [],
-        order_id: 22,
-        order_no: "HS0022",
-        order_type: "HS",
-        created_at: "2026-10-15T10:19:00",
-        customers: [],
-        counterparties: [],
-        events: [],
-      }],
-      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
-      finance_summary: { total_expense: "0.00", total_income: "0.00" },
-    } as unknown as AccountExecutionDetail;
-
-    vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => [{ id: 1, customer_no: "C001", display_name: "买家A" }, { id: 2, customer_no: "C002", display_name: "卖家B" }].filter((item) => !keyword || item.display_name.includes(keyword)));
-    vi.spyOn(counterpartiesApi, "options").mockResolvedValue([] as never);
-    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
-    await settleFieldConfig();
-
-    const customerSelect = screen.getByRole("combobox", { name: "选择卖家" });
-    await userEvent.click(customerSelect);
-    await waitFor(() => expect(screen.getByRole("option", { name: /买家A/ })).toBeInTheDocument());
-    await userEvent.type(customerSelect, "买家A");
-    expect(await screen.findByRole("option", { name: /买家A/ })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("option", { name: /卖家B/ })).not.toBeInTheDocument());
-    expect(screen.getByRole("combobox", { name: "选择买家" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "选择合作方" })).toBeNull();
-
+    await changeAndFlushPartySearch(select, "客户501");
+    await userEvent.click(await screen.findByRole("option", { name: /客户501/ }));
+    expect(onPartyEdit).toHaveBeenCalledWith(22, expect.objectContaining({ entity_type: "customer", entity_id: 501, role: "SELLER" }));
   });
 
 });

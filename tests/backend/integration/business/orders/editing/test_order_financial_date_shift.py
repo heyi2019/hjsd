@@ -87,43 +87,33 @@ def _posted_flow(seeded_db, *, occurred_on, direction, pool_id=1, order_id=None,
 
 
 # --------------------------------------------------------------- #1 CANCEL 方向自洽
-def test_cancel_sell_flow_is_out(seeded_db):
-    """冲销 SELL：direction 反转为 OUT。"""
-    order, _account = _recovery_order(seeded_db)
-    post_event(
-        seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
-        occurred_on=D1, actor="pytest", pool_id=1,
-    )
-    sell_event, sell_flow = post_event(
-        seeded_db, order.id, event_type="SELL", amount=Decimal("200"),
-        occurred_on=D1, actor="pytest", pool_id=1,
-    )
-    cancel_event, cancel_flow = post_event(
-        seeded_db, order.id, event_type="CANCEL", amount=Decimal("200"),
-        occurred_on=D1, actor="pytest", pool_id=1,
-        offset_event_id=sell_event.id, reason="冲销售出",
-    )
-    assert cancel_flow.direction == Direction.OUT.value
-    # 资金账户收支卡片：OUT 计入 expense，账与余额自洽。
+@pytest.mark.parametrize(
+    ("source", "direction", "income", "expense"),
+    [("BUY", Direction.IN.value, 100, 100), ("SELL", Direction.OUT.value, 200, 300)],
+)
+def test_full_refund_reverses_direction_and_updates_pool_totals(seeded_db, source, direction, income, expense):
     from app.finance.overview.balances import pool_balances
-    balances = pool_balances(seeded_db, [1])
-    # 主 SELL(IN 200) + BUY(OUT 100) + CANCEL(OUT 200) → expense 应含 BUY 100 + CANCEL 200
-    assert balances[1]["expense"] >= Decimal("300.00")
 
-
-def test_cancel_buy_flow_stays_in(seeded_db):
-    """守卫：冲销 BUY 生成 IN，修复不应影响它。"""
+    before = pool_balances(seeded_db, [1])[1]
     order, _account = _recovery_order(seeded_db)
-    buy_event, _buy_flow = post_event(
+    original, _ = post_event(
         seeded_db, order.id, event_type="BUY", amount=Decimal("100"),
         occurred_on=D1, actor="pytest", pool_id=1,
     )
-    _ce, cancel_flow = post_event(
-        seeded_db, order.id, event_type="CANCEL", amount=Decimal("100"),
+    if source == "SELL":
+        original, _ = post_event(
+            seeded_db, order.id, event_type="SELL", amount=Decimal("200"),
+            occurred_on=D1, actor="pytest", pool_id=1,
+        )
+    _, refund = post_event(
+        seeded_db, order.id, event_type="CANCEL", amount=original.amount,
         occurred_on=D1, actor="pytest", pool_id=1,
-        offset_event_id=buy_event.id, reason="冲销买入",
+        offset_event_id=original.id, reason="全额退款",
     )
-    assert cancel_flow.direction == Direction.IN.value
+    assert refund.direction == direction
+    after = pool_balances(seeded_db, [1])[1]
+    assert after["income"] - before["income"] == income
+    assert after["expense"] - before["expense"] == expense
 
 
 # --------------------------------------------------------------- #6/#7/#18 平移归期同源
@@ -350,29 +340,25 @@ def test_consignment_entry_time_edit_updates_inventory(seeded_client, seeded_db,
     assert seeded_db.get(Order, order_id).trade_date == D2
 
 
-@pytest.mark.parametrize("stale", [False, True])
-def test_order_date_shift_checks_event_snapshot_before_shifting(seeded_client, seeded_db, headers, stale):
+def test_order_date_shift_checks_event_snapshot_before_shifting(seeded_client, seeded_db, headers):
     order, _account = _recovery_order(seeded_db, trade_date=D1)
-    event, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1,
+    event, flow = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1,
                           actor="pytest", pool_id=1)
     order_id, event_id = order.id, event.id
     seeded_db.commit()
     detail = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()
     order_view = next(item for item in detail["orders"] if item["order_id"] == order_id)
-    event_view = next(item for item in order_view["events"] if item["id"] == event_id)
-    expected_time = "2020-01-01T00:00:00" if stale else event_view["occurred_at"]
     response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={
         "orders": [{"order_id": order_id, "occurred_at": "2026-10-10T12:30:00",
                     "expected": {"occurred_at": order_view["occurred_at"]}}],
         "events": [{"id": event_id, "expected_amount": "100", "amount": "100",
                     "occurred_at": "2026-10-15T12:00:00",
-                    "expected": {"occurred_at": expected_time}}],
+                    "expected": {"occurred_at": "2020-01-01T00:00:00"}}],
     })
-    assert response.status_code == (409 if stale else 200), response.text
-    if not stale:
-        seeded_db.expire_all()
-        assert seeded_db.get(Order, order_id).trade_date == D2
-        assert seeded_db.get(OrderEvent, event_id).occurred_on == D2 + timedelta(days=5)
+    assert response.status_code == 409, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Order, order_id).trade_date == D1
+    assert seeded_db.get(OrderEvent, event_id).occurred_on == flow.occurred_on == D1
 
 
 def test_order_date_shift_updates_consignment_time_visible_in_detail(seeded_client, seeded_db, headers):

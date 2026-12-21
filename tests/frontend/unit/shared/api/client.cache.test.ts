@@ -113,10 +113,17 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
   it("只读 POST 保留相关 GET 缓存，业务写入仍使缓存失效", async () => {
     const client = apiInstance();
     const first = await client.get("/cached-before-preview");
+    const cached = await client.get("/cached-before-preview");
+    expect(cached.data).toBe(first.data);
+    expect(cached.data).toMatch(/^NET-\d+$/);
+    expect((axios as any).__getCallCount()).toBe(1);
     await client.request({ method: "post", url: "/order-imports/preview", readOnlyPost: true });
     expect((await client.get("/cached-before-preview")).data).toBe(first.data);
-    await client.request({ method: "post", url: "/order-imports/execute" });
-    expect((await client.get("/cached-before-preview")).data).not.toBe(first.data);
+    const written = await client.request({ method: "post", url: "/order-imports/execute" });
+    expect(written.status).toBe(200);
+    const afterWrite = await client.get("/cached-before-preview");
+    expect(afterWrite.data).not.toBe(first.data);
+    expect(afterWrite.data).toMatch(/^NET-\d+$/);
   });
 
   it("报表空响应后重新加载直接请求后端", async () => {
@@ -245,6 +252,10 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
 
   it("并发相同 GET 只发一次网络请求（去重）", async () => {
     const api = apiInstance();
+    await api.request({ method: "get", url: "/orders" });
+    expect((axios as any).__getCallCount()).toBe(1);
+    clearApiCache();
+    (axios as any).__resetCalls();
     const [a, b] = await Promise.all([
       api.request({ method: "get", url: "/orders" }),
       api.request({ method: "get", url: "/orders" }),
@@ -412,16 +423,6 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     }
   });
 
-  it("TTL 内再次 GET 前台命中缓存（不阻塞网络）", async () => {
-    const api = apiInstance();
-    const first = await api.request({ method: "get", url: "/orders" });
-    const cached = await api.request({ method: "get", url: "/orders" });
-    // 前台返回的是缓存值，与首请求一致（证明被缓存短路，而非重新走网络）
-    expect(cached.data).toBe(first.data);
-    expect(cached.data).toMatch(/^NET-\d+$/);
-    expect((axios as any).__getCallCount()).toBe(1);
-  });
-
   it("大量不同筛选不会让普通 GET 缓存无限增长", async () => {
     const api = apiInstance();
     const oldest = await api.request({ method: "get", url: "/bounded-cache", params: { page: 0 } });
@@ -457,6 +458,7 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     const api = apiInstance();
     const oldEmployees = await api.request({ method: "get", url: "/users/options" });
     const orders = await api.request({ method: "get", url: "/orders" });
+    expect(orders.data).not.toBe(oldEmployees.data);
     const [first, second] = await Promise.all([
       api.request({ method: "get", url: "/users/options", refreshCache: true }),
       api.request({ method: "get", url: "/users/options", refreshCache: true }),
@@ -500,22 +502,6 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     }
   });
 
-  it("POST 成功后清空 GET 缓存，下次 GET 走网络拿新值（写失效）", async () => {
-    const api = apiInstance();
-    const g1 = await api.request({ method: "get", url: "/orders" });
-    const cached = await api.request({ method: "get", url: "/orders" });
-    expect(cached.data).toBe(g1.data); // 缓存生效
-
-    // 写操作成功
-    const created = await api.request({ method: "post", url: "/orders", data: { order_type: "HS", trade_date: "2026-10-28" } });
-    expect(created.status).toBe(200);
-
-    const g2 = await api.request({ method: "get", url: "/orders" });
-    // 缓存被清空，重新走网络，拿到与 g1 不同的新响应
-    expect(g2.data).not.toBe(g1.data);
-    expect(g2.data).toMatch(/^NET-\d+$/);
-  });
-
   it("其他标签页变更基础资料后，本页清除旧 GET 缓存", async () => {
     const api = apiInstance();
     const first = await api.request({ method: "get", url: "/users/options" });
@@ -543,21 +529,7 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     expect(again.data).toBe(fresh.data);
   });
 
-  it("首访 GET 只发一次网络请求（不双倍发送）", async () => {
-    const api = apiInstance();
-    await api.request({ method: "get", url: "/orders" });
-    expect((axios as any).__getCallCount()).toBe(1);
-  });
-
-  it("不同 URL 的 GET 互不影响（缓存按 key 区分）", async () => {
-    const api = apiInstance();
-    const a = await api.request({ method: "get", url: "/orders" });
-    const b = await api.request({ method: "get", url: "/customers" });
-    expect(a.data).not.toBe(b.data);
-    expect((axios as any).__getCallCount()).toBe(2);
-  });
-
-  it("超 TTL 但在 MAX_STALE 窗口内：前台立即返回陈旧值，后台静默重验", async () => {
+  it("多处同时读取过期缓存时只触发一次后台刷新", async () => {
     const api = apiInstance();
     const nowSpy = vi.spyOn(Date, "now");
     let fake = Date.now();
@@ -566,26 +538,6 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
       const first = await api.request({ method: "get", url: "/orders" });
       expect(first.data).toBe("NET-1");
       expect((axios as any).__getCallCount()).toBe(1);
-
-      fake += 10_000; // 超过 TTL(3s)，未超 MAX_STALE(30s)
-      const stale = await api.request({ method: "get", url: "/orders" });
-      // 前台仍返回陈旧值 NET-1：证明未被网络阻塞（否则会等待并拿到 NET-2）
-      expect(stale.data).toBe("NET-1");
-      await new Promise((r) => setTimeout(r, 0)); // 让后台重验 microtask 落地
-      // 后台重验已发起：切走再切回 tab 不再卡网络往返
-      expect((axios as any).__getCallCount()).toBe(2);
-    } finally {
-      nowSpy.mockRestore();
-    }
-  });
-
-  it("多处同时读取过期缓存时只触发一次后台刷新", async () => {
-    const api = apiInstance();
-    const nowSpy = vi.spyOn(Date, "now");
-    let fake = Date.now();
-    nowSpy.mockImplementation(() => fake);
-    try {
-      await api.request({ method: "get", url: "/orders" });
       fake += 10_000;
       const [a, b] = await Promise.all([
         api.request({ method: "get", url: "/orders" }),

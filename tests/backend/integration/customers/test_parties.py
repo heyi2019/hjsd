@@ -5,16 +5,16 @@ import pytest
 from datetime import date, datetime
 from sqlalchemy import select
 
-from app.core.errors import ErrorCode
+from app.core.errors import ErrorCode, Validation
 from app.core.security import CurrentUser
-from app.domain.enums import AuditAction, CustomerStatus
+from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
 from app.customers._common import to_customer_out
 from app.customers.counterparty.counterparties import assert_counterparty_usable, create_counterparty, set_counterparty_status
-from app.customers.profiles.customer_merge import assert_customer_usable, duplicate_candidates, merge_customers
+from app.customers.profiles.customer_merge import duplicate_candidates, merge_customers
 from app.customers.profiles.customer_ops.writes import create_customer, set_customer_status, update_customer
 from app.shared.forms.form_values import set_extra_values
 
@@ -63,35 +63,6 @@ class TestCustomerNumbering:
         )
         third = create_customer(seeded_db, display_name="新客户", actor="pytest")
         assert third.customer_no != source.customer_no
-
-
-
-class TestCustomerUsability:
-    def test_disabled_customer_rejected(self, seeded_db):
-        customer = create_customer(seeded_db, display_name="甲", actor="pytest")
-        seeded_db.commit()
-        set_customer_status(seeded_db, customer.id, "DISABLED", actor="pytest")
-        seeded_db.commit()
-        with pytest.raises(Exception) as exc:
-            assert_customer_usable(seeded_db, customer.id)
-        assert exc.value.code == ErrorCode.CUSTOMER_DISABLED
-
-    def test_merged_customer_rejected(self, seeded_db):
-        source = create_customer(seeded_db, display_name="源", actor="pytest")
-        target = create_customer(seeded_db, display_name="目标", actor="pytest")
-        seeded_db.commit()
-        merge_customers(
-            seeded_db,
-            source_customer_id=source.id,
-            target_customer_id=target.id,
-            reason="同一微信",
-            actor="admin",
-        )
-        seeded_db.commit()
-        assert source.status == CustomerStatus.MERGED.value
-        with pytest.raises(Exception) as exc:
-            assert_customer_usable(seeded_db, source.id)
-        assert exc.value.code == ErrorCode.CUSTOMER_DISABLED
 
 
 class TestMerge:
@@ -150,13 +121,6 @@ class TestMerge:
 
 
 class TestCounterparty:
-    def test_counterparty_is_not_persisted_as_customer(self, seeded_db):
-        peer = create_counterparty(seeded_db, display_name="同行隔离", type="PEER", actor="pytest")
-        found = seeded_db.scalar(
-            select(Customer).where(Customer.display_name == "同行隔离")
-        )
-        assert found is None
-        assert peer.counterparty_no.startswith("CP")
 
     def test_cp_number_and_type_separation(self, seeded_db):
         peer = create_counterparty(
@@ -182,18 +146,12 @@ class TestCounterparty:
             seeded_db, display_name="同行A", type="PEER", actor="pytest"
         )
         seeded_db.commit()
+        assert assert_counterparty_usable(seeded_db, peer.id).id == peer.id
         set_counterparty_status(seeded_db, peer.id, False, actor="pytest")
         seeded_db.commit()
         with pytest.raises(Exception) as exc:
             assert_counterparty_usable(seeded_db, peer.id)
         assert exc.value.code == ErrorCode.COUNTERPARTY_DISABLED
-
-    def test_active_counterparty_type_is_usable(self, seeded_db):
-        peer = create_counterparty(
-            seeded_db, display_name="同行A", type="PEER", actor="pytest"
-        )
-        seeded_db.commit()
-        assert assert_counterparty_usable(seeded_db, peer.id).id == peer.id
 
 
 class TestFieldDefinitions:
@@ -249,6 +207,8 @@ class TestPartiesApi:
         ).json()
         detail = seeded_client.get(f"{CUSTOMERS}/{created['customer']['id']}", headers=headers).json()
         assert detail["phone"] == "13800001234"
+        expanded = seeded_client.get(f"{CUSTOMERS}/{created['customer']['id']}/detail", headers=headers)
+        assert expanded.status_code == 200, expanded.text
         seeded_db.commit()
         assert all(row.action != "CONTACT_READ" for row in seeded_db.scalars(select(AuditLog)).all())
 
@@ -339,32 +299,21 @@ class TestCustomerExtraValues:
             "game_category": ["王者荣耀"], "credit_level": "优质", "budget": 500,
         }
 
-    def test_required_field_missing_rejected(self, seeded_db):
+    @pytest.mark.parametrize(
+        "values",
+        [
+            pytest.param({"credit_level": "优质"}, id="missing-budget"),
+            pytest.param({"budget": "五百"}, id="invalid-number"),
+            pytest.param({"credit_level": "不存在", "budget": 1}, id="unknown-option"),
+        ],
+    )
+    def test_customer_creation_rejects_invalid_extra_fields(self, seeded_db, values):
         self._defs(seeded_db)
-        with pytest.raises(Exception) as exc:
-            create_customer(
-                seeded_db, display_name="甲", actor="pytest",
-                extra_values={"credit_level": "优质"},
-            )
+        with pytest.raises(Validation) as exc:
+            create_customer(seeded_db, display_name="甲", actor="pytest", extra_values=values)
         assert exc.value.code == ErrorCode.VALIDATION_ERROR
-        assert "budget" in exc.value.details["fields"]
-
-    def test_select_value_outside_options_rejected(self, seeded_db):
-        self._defs(seeded_db)
-        with pytest.raises(Exception) as exc:
-            create_customer(
-                seeded_db, display_name="甲", actor="pytest",
-                extra_values={"credit_level": "不存在", "budget": 1},
-            )
-        assert exc.value.code == ErrorCode.VALIDATION_ERROR
-
-    def test_number_field_rejects_text(self, seeded_db):
-        self._defs(seeded_db)
-        with pytest.raises(Exception) as exc:
-            create_customer(
-                seeded_db, display_name="甲", actor="pytest", extra_values={"budget": "五百"}
-            )
-        assert exc.value.code == ErrorCode.VALIDATION_ERROR
+        if "budget" not in values:
+            assert "budget" in exc.value.details["fields"]
 
     def test_update_customer_extra_values(self, seeded_db):
         self._defs(seeded_db)

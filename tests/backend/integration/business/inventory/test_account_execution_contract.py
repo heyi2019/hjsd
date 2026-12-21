@@ -1,9 +1,4 @@
-"""API-01 accounts 账号台账契约测试（ACC-01）。
-
-与 test_installments_finance_integration.py 的分工：后者覆盖跨业务联动；
-本文件补空标识/重复建档校验、查询 404 与状态过滤、库存成本汇总
-（只统计在库与分期中），以及库存台账服务。
-"""
+"""API-01 库存来源订单执行详情、参与方及资金明细。"""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -51,29 +46,6 @@ def _buy(seeded_db, account, amount="500"):
 
 
 class TestAccountsApi:
-    def test_execution_detail_includes_source_order(self, seeded_client, seeded_db, headers):
-        account = _account(seeded_db, "detail-acc")
-        order = _buy(seeded_db, account, amount="300")
-
-        response = seeded_client.get(
-            f"/api/orders/{order.id}/execution-detail", headers=headers
-        )
-
-        assert response.status_code == 200, response.text
-        assert response.json()["account"]["source_order_no"] == order.order_no
-
-
-    def test_order_execution_detail_uses_event_context(self, seeded_client, seeded_db, headers):
-        """详情路由必须把事件上下文中的汇总输入传给财务汇总器。"""
-        account = _account(seeded_db, "detail-context")
-        order = _buy(seeded_db, account, amount="300")
-
-        order_response = seeded_client.get(
-            f"/api/orders/{order.id}/execution-detail", headers=headers
-        )
-
-        assert order_response.status_code == 200, order_response.text
-        assert order_response.json()["finance_summary"]["total_expense"] == "300.00"
 
 
     def test_execution_detail_includes_order_linked_standalone_cashflows(
@@ -102,32 +74,37 @@ class TestAccountsApi:
         order_payload = next(
             item for item in response.json()["orders"] if item["order_id"] == order.id
         )
-        assert order_payload["cashflows"] == [
-            {
-                "flow_no": flow.flow_no,
-                "pool_id": pool.id,
-                "pool_name": pool.name,
-                "occurred_on": TODAY.isoformat(),
-                "occurred_at": order_payload["cashflows"][0]["occurred_at"],
-                "direction": "OUT",
-                "category": "OTHER",
-                "amount": "12.00",
-                "note": "订单关联的独立支出",
-                "operator": "-",
-                "operator_user_ids": None,
-            }
-        ]
+        actual, = order_payload["cashflows"]
+        timestamp = datetime.fromisoformat(actual["occurred_at"])
+        assert timestamp.date() == TODAY
+        assert timestamp.time() == flow.created_at.time()
+        assert {key: value for key, value in actual.items() if key != "occurred_at"} == {
+            "flow_no": flow.flow_no,
+            "pool_id": pool.id,
+            "pool_name": pool.name,
+            "occurred_on": TODAY.isoformat(),
+            "direction": "OUT",
+            "category": "OTHER",
+            "amount": "12.00",
+            "note": "订单关联的独立支出",
+            "operator": "-",
+            "operator_user_ids": None,
+        }
 
 
-    def test_execution_detail_includes_minute_timestamps(self, seeded_client, seeded_db, headers):
-        account = _account(seeded_db, "detail-time-acc")
+    def test_intake_execution_detail_matches_order_parties_event_and_expense(self, seeded_client, seeded_db, headers):
+        account = _account(seeded_db, "detail-customer-party-acc")
+        customer = create_customer(seeded_db, display_name="买家A", actor="pytest")
+        seller = create_customer(seeded_db, display_name="卖家B", actor="pytest")
         order = create_order(
             seeded_db,
             order_type="HS",
             trade_date=TODAY,
             actor="pytest",
             account_id=account.id,
+            customer_roles=[(customer.id, "BUYER"), (seller.id, "SELLER")],
         )
+
         event, _ = post_event(
             seeded_db,
             order.id,
@@ -146,11 +123,17 @@ class TestAccountsApi:
         assert response.status_code == 200, response.text
         order_payload = response.json()["orders"][0]
         event_payload = order_payload["events"][0]
+        assert response.json()["account"]["source_order_no"] == order.order_no
+        assert response.json()["finance_summary"]["total_expense"] == "300.00"
+        assert response.json()["orders"][0]["customers"] == [
+            {"id": customer.id, "display_name": "买家A", "role": "BUYER"},
+            {"id": seller.id, "display_name": "卖家B", "role": "SELLER"},
+        ]
         assert order_payload["order_no"] == order.order_no
-        assert datetime.fromisoformat(order_payload["created_at"])
-        assert datetime.fromisoformat(event_payload["occurred_at"])
-        assert datetime.fromisoformat(event_payload["created_at"])
-        assert datetime.fromisoformat(event_payload["posted_at"])
+        assert datetime.fromisoformat(order_payload["created_at"]) == order.created_at
+        assert datetime.fromisoformat(event_payload["occurred_at"]).date() == TODAY
+        assert datetime.fromisoformat(event_payload["created_at"]) == event.created_at
+        assert datetime.fromisoformat(event_payload["posted_at"]) == event.posted_at
         assert event_payload["reason"] == "核验回收成本"
         assert event_payload["offset_event_id"] is None
         assert event_payload["id"] == event.id
@@ -183,30 +166,6 @@ class TestAccountsApi:
         assert response.json()["orders"][0]["order_no"] == order.order_no
         assert response.json()["orders"][0]["counterparties"] == [
             {"id": platform.id, "display_name": "寄售平台A", "role": "PLATFORM"}
-        ]
-
-
-    def test_execution_detail_includes_customer_participants(self, seeded_client, seeded_db, headers):
-        account = _account(seeded_db, "detail-customer-party-acc")
-        customer = create_customer(seeded_db, display_name="买家A", actor="pytest")
-        seller = create_customer(seeded_db, display_name="卖家B", actor="pytest")
-        order = create_order(
-            seeded_db,
-            order_type="HS",
-            trade_date=TODAY,
-            actor="pytest",
-            account_id=account.id,
-            customer_roles=[(customer.id, "BUYER"), (seller.id, "SELLER")],
-        )
-
-        response = seeded_client.get(
-            f"/api/orders/{order.id}/execution-detail", headers=headers
-        )
-
-        assert response.status_code == 200, response.text
-        assert response.json()["orders"][0]["customers"] == [
-            {"id": customer.id, "display_name": "买家A", "role": "BUYER"},
-            {"id": seller.id, "display_name": "卖家B", "role": "SELLER"},
         ]
 
 

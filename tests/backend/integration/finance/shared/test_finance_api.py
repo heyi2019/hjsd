@@ -18,10 +18,8 @@ from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
-from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
-from app.finance.deposits.reads import list_deposits
 from app.finance.rebate.rebate_create import create_rebate
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
@@ -195,8 +193,6 @@ def _active_order(seeded_db) -> int:
     return order.id
 
 
-
-
 class TestFinanceApi:
     @pytest.mark.parametrize(("action", "scope", "dependency"), [
         ("deposit", "FUNDDEPOSIT", "pool_id"),
@@ -283,8 +279,6 @@ class TestFinanceApi:
             assert saved.json()["form_extra"]["receipt"] == "凭据A"
 
 
-
-
     @pytest.mark.parametrize(("action", "scope"), [
         ("return", "FUNDRELEASE"), ("resolve", "FUNDCLEAR"),
     ])
@@ -317,7 +311,6 @@ class TestFinanceApi:
         assert saved.json()["form_extra"]["receipt"] == "凭据A"
 
 
-
     def test_manual_cashflow_create_and_reverse_endpoints(
         self, seeded_client, seeded_db, headers
     ):
@@ -344,7 +337,6 @@ class TestFinanceApi:
         )
         assert reversed_flow.status_code == 404, reversed_flow.text
         assert seeded_db.get(Cashflow, flow["id"]) is not None
-
 
 
     def test_pool_scoped_finance_user_cannot_transfer_or_read_other_pool(
@@ -449,6 +441,10 @@ class TestFinanceApi:
         assert {row["pool_id"] for row in deposits.json()["items"]} == {1}
         assert deposits.json()["totals"]["held"] == "10.00"
 
+        cashflows = seeded_client.get("/api/cashflows", headers=scoped_headers)
+        assert cashflows.status_code == 200, cashflows.text
+        assert cashflows.json()["items"]
+        assert {row["pool_id"] for row in cashflows.json()["items"]} == {1}
         rebates = seeded_client.get("/api/rebates", headers=scoped_headers)
         assert rebates.status_code == 200, rebates.text
         assert [row["source_order_id"] for row in rebates.json()] == [own_order.id]
@@ -469,35 +465,6 @@ class TestFinanceApi:
             headers={**scoped_headers, "Idempotency-Key": uuid4().hex},
         )
         assert create_other_pool.status_code == 404
-
-    def test_scoped_finance_services_enforce_pool_visibility_without_router_filters(
-        self, seeded_db
-    ):
-        scoped = CurrentUser.build(
-            id=9,
-            username="scoped-finance",
-            roles=["FINANCE"],
-            owner_scope="SELF",
-            pool_ids=frozenset({1}),
-        )
-        create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-        )
-        create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=2, amount=Decimal("20"), paid_on=TODAY, actor="pytest"
-        )
-
-        deposits, _ = list_deposits(seeded_db, user=scoped, limit=10)
-        cashflows, _ = list_cashflows(seeded_db, user=scoped)
-
-        assert deposits
-        assert {item.pool_id for item in deposits} == {1}
-        assert cashflows
-        assert {item["pool_id"] for item in cashflows} == {1}
-
-
-
-
 
 
     def test_scoped_finance_cannot_attach_deposit_to_foreign_order(
@@ -534,38 +501,20 @@ class TestFinanceApi:
         assert response.status_code == 404, response.text
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-@pytest.mark.parametrize("path", [
-    "/api/cashflows", "/api/cashflows/totals", "/api/cashflows/export.csv",
-    "/api/deposits/page", "/api/reconciliations/page", "/api/balance-snapshots", "/api/orders",
-])
-@pytest.mark.parametrize("pool_id", [0, -1, 2147483648])
-def test_account_filter_rejects_invalid_database_id(seeded_client, headers, path, pool_id):
-    response = seeded_client.get(path, headers=headers, params={"pool_id": pool_id})
-    assert response.status_code == 422
-
-
 @pytest.mark.parametrize("path,field", [
-    ("/api/cashflows", "order_id"), ("/api/cashflows/totals", "order_id"),
-    ("/api/cashflows/export.csv", "order_id"), ("/api/rebates", "source_order_id"),
-    ("/api/orders", "owner_id"),
+    ("/api/cashflows", "pool_id"), ("/api/cashflows/totals", "pool_id"),
+    ("/api/cashflows/export.csv", "pool_id"), ("/api/deposits/page", "pool_id"),
+    ("/api/reconciliations/page", "pool_id"), ("/api/balance-snapshots", "pool_id"),
+    ("/api/orders", "pool_id"), ("/api/cashflows", "order_id"),
+    ("/api/cashflows/totals", "order_id"), ("/api/cashflows/export.csv", "order_id"),
+    ("/api/rebates", "source_order_id"), ("/api/orders", "owner_id"),
 ])
-@pytest.mark.parametrize("value", [0, -1, 2147483648])
-def test_order_and_owner_filters_reject_invalid_database_ids(seeded_client, headers, path, field, value):
-    response = seeded_client.get(path, headers=headers, params={field: value})
-    assert response.status_code == 422
+def test_order_and_owner_filters_reject_invalid_database_ids(seeded_client, headers, path, field):
+    """账户、订单与负责人筛选拒绝零、负数和越界编号，并指出具体字段。"""
+    for value in (0, -1, 2147483648):
+        response = seeded_client.get(path, headers=headers, params={field: value})
+        assert response.status_code == 422, (value, response.text)
+        assert {e["field"] for e in response.json()["details"]["errors"]} == {field}, (value, response.text)
 
 
 @pytest.mark.parametrize("endpoint", ["transfers", "deposits", "returns", "losses"])
@@ -591,7 +540,6 @@ def test_retry_funding_draft_books_once(seeded_client, seeded_db, headers, endpo
     assert confirmed.status_code == 200 and confirmed.json() == first.json()
     changed = seeded_client.post(url + "/confirmation", json={**payload, "amount": "99"}, headers=keyed)
     assert changed.status_code == 200 and changed.json() is None
-    assert first.is_success, first.text
     flows = seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all()
     retry = seeded_client.post(url, headers=keyed, json=payload)
     assert retry.status_code == first.status_code and retry.json() == first.json()

@@ -205,24 +205,14 @@ describe("StudioExpensePanel：工作室支出", () => {
     await waitFor(() => expect(button).toBeEnabled());
   });
 
-  it.each(["income", "expense", "net", "count"] as const)("工作室汇总缺少 %s 时提示错误并可重试", async (field) => {
+  it.each(["income", "expense", "net", "count", "空响应"])("工作室汇总异常（%s）时提示错误并可重试", async (field) => {
     const incomplete = { ...studioExpenseSummary(expenseFlows as never) } as Awaited<ReturnType<typeof studioExpensesApi.summary>>;
-    delete (incomplete as unknown as Record<string, unknown>)[field];
+    if (field !== "空响应") delete (incomplete as Record<string, unknown>)[field];
     vi.mocked(studioExpensesApi.summary)
-      .mockResolvedValueOnce(incomplete)
+      .mockResolvedValueOnce(field === "空响应" ? null as never : incomplete)
       .mockResolvedValueOnce(studioExpenseSummary(expenseFlows as never));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
-    expect(await screen.findByText(/工作室收支汇总数据不完整/)).toBeInTheDocument();
-    expect(screen.queryByText("CF-001")).toBeNull();
-    await ui.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText("CF-001")).toBeInTheDocument();
-  });
-
-  it("工作室汇总返回空值时提示数据异常并可重试", async () => {
-    vi.mocked(studioExpensesApi.summary).mockResolvedValueOnce(null as never)
-      .mockResolvedValueOnce(studioExpenseSummary(expenseFlows as never));
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     expect(await screen.findByText(/工作室收支汇总数据不完整/)).toBeInTheDocument();
     expect(screen.queryByText("CF-001")).toBeNull();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
@@ -235,6 +225,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("收支加载失败")).mockReturnValueOnce(pending);
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     expect(await screen.findByText("收支加载失败")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /记一笔/ })).toBeDisabled();
     const net = screen.getByText("净额").parentElement!;
     expect(within(net).getByText("不可用", { exact: true })).toBeVisible();
     const retry = screen.getByRole("button", { name: "重新加载" });
@@ -341,7 +332,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(within(row).queryByRole("button", { name: "编辑" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
   });
-  it("默认汇总全部资金账户且不显示资金账户筛选", async () => {
+  it("工作室收支默认汇总全部账户并展示流水来源和时间", async () => {
     mockOptionSets();
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
@@ -351,28 +342,20 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(screen.queryByRole("combobox", { name: "资金账户筛选" })).not.toBeInTheDocument();
     expect(document.querySelector(".studio-expense-shell")).toBeTruthy();
     expect(vi.mocked(studioExpensesApi.summary).mock.lastCall?.[0]).not.toHaveProperty("pool_ids");
-  });
-
-  it("记一笔按钮独立于筛选栏", async () => {
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("房租");
-
+    for (const label of ["流水号", "来源", "建立时间"]) {
+      expect(screen.getByRole("columnheader", { name: label })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("columnheader", { name: "状态" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "删除" })).toHaveLength(2);
     expect(screen.getByRole("button", { name: /记一笔/ })).toBeInTheDocument();
     const filters = document.querySelector<HTMLElement>(".studio-expense-filters");
     expect(filters).not.toBeNull();
     expect(within(filters!).queryByRole("button", { name: /记一笔/ })).not.toBeInTheDocument();
-  });
-
-  it("工作室支出筛选区不显示查询按钮", async () => {
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("房租");
-
     expect(screen.queryByRole("button", { name: /查询/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "配置费用科目" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "工作室支出状态" })).not.toBeInTheDocument();
     expect(screen.queryByText("全部状态")).not.toBeInTheDocument();
   });
-
 
   it("金额与笔数都取服务端，不与当页明细条数相加", async () => {
     // 故意让后端汇总与两条明细（3000 + 100）对不上：卡片必须显示后端值，
@@ -398,18 +381,6 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(within(cardOf("笔数")).getByText("42")).toBeInTheDocument();
   });
 
-  it("工作室收支表补齐流水号、来源和建立时间字段", async () => {
-    mockOptionSets();
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-
-    await screen.findByText("房租");
-    for (const label of ["流水号", "来源", "建立时间"]) {
-      expect(screen.getByRole("columnheader", { name: label })).toBeInTheDocument();
-    }
-    expect(screen.queryByRole("columnheader", { name: "状态" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "删除" })).toHaveLength(2);
-  });
-
   it("员工目录缺少历史员工时仍显示流水上的操作人姓名", async () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
@@ -418,15 +389,6 @@ describe("StudioExpensePanel：工作室支出", () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     expect(await within(row).findByText("历史员工")).toBeInTheDocument();
-  });
-
-  it("流水列表拉取失败时禁用记一笔入口并展示错误重试", async () => {
-    mockOptionSets();
-    vi.mocked(studioExpensesApi.summary).mockRejectedValue(new Error("流水读取失败"));
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    const recordBtn = await screen.findByRole("button", { name: /记一笔/ });
-    await waitFor(() => expect(recordBtn).toBeDisabled());
-    expect(await screen.findByText(/流水读取失败/)).toBeInTheDocument();
   });
 
   it("切换科目请求失败时隐藏旧流水，重试后显示当前结果", async () => {

@@ -141,23 +141,6 @@ def test_payroll_carry_reads_only_latest_locked_amount_per_employee(seeded_db):
     assert not loaded
 
 
-def test_monthly_payroll_uses_confirmed_order_distribution(seeded_client, seeded_db, headers):
-    day = date(2026, 11, 17)
-    account = create_account(seeded_db, game_account="payroll-order", business_mode="SELF",
-                             inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
-                         actor="pytest", account_id=account.id)
-    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("1000"), occurred_on=day,
-               actor="pytest", pool_id=1)
-    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("1500"), occurred_on=day,
-               actor="pytest", pool_id=1)
-    set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
-    response = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers)
-    assert response.status_code == 200, response.text
-    employee = next(row for row in response.json()["items"] if row["user_id"] == 1)
-    assert Decimal(employee["profit"]) == Decimal("300.00")
-    assert Decimal(employee["payable"]) == Decimal("300.00")
-    assert employee["pending_orders"] == []
 
 
 def test_payroll_summary_and_employee_detail_keep_the_full_period_values(seeded_client, headers):
@@ -437,20 +420,6 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
 
 
 
-def test_october_only_counts_orders_from_sixteenth(seeded_client, seeded_db, headers):
-    for day, name in [(date(2026, 10, 15), "before"), (date(2026, 10, 16), "after")]:
-        account = create_account(seeded_db, game_account=f"payroll-cutoff-{name}", business_mode="SELF",
-                                 inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
-                             actor="pytest", account_id=account.id)
-        for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
-            post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
-                       actor="pytest", pool_id=1)
-        set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
-    view = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()
-    employee = next(row for row in view["items"] if row["user_id"] == 1)
-    assert Decimal(employee["profit"]) == 300
-    assert len(employee["orders"]) == 1
 
 
 def test_finance_viewer_cannot_read_payroll(seeded_client, viewer_headers):

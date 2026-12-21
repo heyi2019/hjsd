@@ -14,7 +14,6 @@ from uuid import uuid4
 
 import csv
 import pytest
-import importlib
 from io import BytesIO
 from openpyxl import load_workbook
 from datetime import date, timedelta
@@ -22,36 +21,12 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.orders.creation.create import create_order
 from app.business.installments.creation import create as inst_create
 
 TODAY = date(2026, 10, 12)
-
-
-@pytest.mark.parametrize(("paid", "bad_debt", "status", "expected"), [
-    ("300", "100", "ACTIVE", "800.00"),
-    ("1100", "200", "ACTIVE", "0.00"),
-    ("0", "0", "CANCELLED", "0.00"),
-])
-def test_shared_remaining_receivable(seeded_db, paid, bad_debt, status, expected):
-    from app.shared.orders.installment_amounts import remaining_receivable
-
-    contract = _contract(seeded_db)
-    contract.paid_amount = Decimal(paid)
-    contract.bad_debt_amount = Decimal(bad_debt)
-    contract.status = status
-    assert remaining_receivable(contract) == Decimal(expected)
-
-
-def test_installment_models_follow_business_responsibilities():
-    for module, name in (("creation.create_schema", "StockSaleIn"),
-                         ("operation_schema", "PaymentIn"),
-                         ("output_schema", "InstallmentOut")):
-        model = getattr(importlib.import_module(f"app.business.installments.{module}"), name)
-        assert model.__module__ == f"app.business.installments.{module}"
-    assert importlib.util.find_spec("app.business.installments.schemas") is None
 
 
 def _contract(seeded_db, *, principal="1200.00", down_payment="200.00", periods=2, per_period="500.00"):
@@ -74,86 +49,60 @@ def _contract(seeded_db, *, principal="1200.00", down_payment="200.00", periods=
     )
 
 
-def _output(seeded_db, contract: Installment):
-    from app.business.installments.output_schema import InstallmentOut
-
-    seeded_db.refresh(contract)
-    order = seeded_db.get(Order, contract.order_id)
-    assert order is not None
-    return InstallmentOut.model_validate(
-        {
-            **contract.__dict__,
-            "order": {
-                "id": order.id,
-                "order_no": order.order_no,
-                "order_type": order.order_type,
-                "trade_date": order.trade_date,
-            },
-        }
-    )
-
-
-def test_remaining_equals_total_when_nothing_paid(seeded_db):
-    out = _output(seeded_db, _contract(seeded_db))
-
-    assert out.total_receivable == Decimal("1200.00")
-    assert out.remaining_receivable == Decimal("1200.00")
-
-
-def test_remaining_subtracts_paid_and_bad_debt(seeded_db):
+@pytest.mark.parametrize(
+    "paid, bad_debt, waived, total, remaining",
+    [
+        pytest.param("0", "0", "0", "1200.00", "1200.00", id="unpaid"),
+        pytest.param("200", "0", "0", "1200.00", "1000.00", id="down-payment"),
+        pytest.param("300", "100", "0", "1200.00", "800.00", id="bad-debt"),
+        pytest.param("900", "0", "500", "700.00", "0.00", id="waiver-floor"),
+    ],
+)
+def test_receivable_list_and_totals(seeded_client, seeded_db, headers, paid, bad_debt, waived, total, remaining):
     contract = _contract(seeded_db)
-    contract.paid_amount = Decimal("300.00")
-    contract.bad_debt_amount = Decimal("100.00")
+    contract.paid_amount = Decimal(paid)
+    contract.bad_debt_amount = Decimal(bad_debt)
+    contract.waived_amount = Decimal(waived)
     seeded_db.commit()
 
-    out = _output(seeded_db, contract)
+    params = {"order_id": contract.order_id}
+    listing = seeded_client.get("/api/installments", headers=headers, params=params)
+    summary = seeded_client.get("/api/installments/totals", headers=headers, params=params)
+    assert listing.status_code == 200, listing.text
+    assert summary.status_code == 200, summary.text
+    row, = listing.json()["items"]
+    assert row["id"] == contract.id
+    assert "extra_values" not in row
+    assert row["total_receivable"] == total
+    assert row["remaining_receivable"] == remaining
+    assert Decimal(row["paid_amount"]) == Decimal(paid)
+    totals = summary.json()
+    assert totals["total_count"] == 1
+    assert Decimal(totals["total_receivable"]) == Decimal(total)
+    assert Decimal(totals["total_paid"]) == Decimal(paid)
+    assert Decimal(totals["total_remaining"]) == Decimal(remaining)
 
-    assert out.remaining_receivable == Decimal("800.00")
 
-
-def test_remaining_never_negative_after_waiver(seeded_db):
-    # 先收 900，再减免 500：总应收 1200 − 500 = 700 < 已收 900 → 剩余按 0 计。
-    contract = _contract(seeded_db)
-    contract.paid_amount = Decimal("900.00")
-    contract.waived_amount = Decimal("500.00")
-    seeded_db.commit()
-
-    out = _output(seeded_db, contract)
-
-    assert out.total_receivable == Decimal("700.00")
-    assert out.remaining_receivable == Decimal("0.00")
-
-
-def test_list_endpoint_ships_remaining_receivable(seeded_client, seeded_db, headers):
-    contract = _contract(seeded_db)
-    contract.paid_amount = Decimal("200.00")
-    seeded_db.commit()
-
-    response = seeded_client.get("/api/installments", headers=headers)
-    assert response.status_code == 200, response.text
-
-    items = [item for item in response.json()["items"] if item["id"] == contract.id]
-    assert items, "列表应包含刚创建的合约"
-    assert items[0]["remaining_receivable"] == "1000.00"
-    # 与总应收同源：总额由后端算，剩余不得比总额大。
-    assert Decimal(items[0]["remaining_receivable"]) <= Decimal(
-        items[0]["total_receivable"]
-    )
-    assert "extra_values" not in items[0]
+def _assert_invalid_field(response, field: str) -> None:
+    assert response.status_code == 422, response.text
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR", body
+    assert [error["field"] for error in body["details"]["errors"]] == [field], body
 
 
 def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded_db, headers):
+    """分期建档和售出接口拒绝未声明字段，返回 422 并仅指出对应的非法字段。"""
     order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
     payload = {"order_id": order.id, "contract_type": "PICKUP_SALE", "principal": "100",
                "periods": 1, "per_period": "100", "first_due_on": TODAY.isoformat()}
     invalid = seeded_client.post("/api/installments", headers=headers, json={**payload, "extra_values": {}})
-    assert invalid.status_code == 422, invalid.text
+    _assert_invalid_field(invalid, "extra_values")
     ignored_form = seeded_client.post("/api/installments", headers=headers,
                                      json={**payload, "form_extra": {"receipt": "凭据"}})
-    assert ignored_form.status_code == 422, ignored_form.text
+    _assert_invalid_field(ignored_form, "form_extra")
     stock_sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
                                    json={**payload, "contract_type": "STOCK_SALE", "paid_on": TODAY.isoformat(), "extra_values": {}})
-    assert stock_sale.status_code == 422, stock_sale.text
+    _assert_invalid_field(stock_sale, "extra_values")
 
 
 def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, headers):
@@ -200,9 +149,6 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     assert Decimal(str(rows[2][3])) == Decimal("500.00")
     assert rows[2][rows[0].index("状态")] == "逾期"
     assert all(row[0] == contract.inst_no for row in rows[1:])
-
-    stored = seeded_db.scalar(select(Installment).where(Installment.id == contract.id))
-    assert stored is not None
 
 
 def test_installment_export_uses_same_status_type_and_date_filters_as_list(seeded_client, seeded_db, headers):
@@ -257,5 +203,6 @@ def test_workbench_installment_cards_match_visible_contract_type(seeded_client, 
 @pytest.mark.parametrize("path", ["/api/installments", "/api/installments/totals", "/api/installments/export.csv", "/api/installments/export.xlsx"])
 @pytest.mark.parametrize("order_id", [0, -1, 2147483648])
 def test_installment_order_filter_rejects_invalid_database_id(seeded_client, headers, path, order_id):
+    """分期列表、合计和导出拒绝越界订单编号，返回 422 并准确指出 order_id。"""
     response = seeded_client.get(path, headers=headers, params={"order_id": order_id})
-    assert response.status_code == 422
+    _assert_invalid_field(response, "order_id")

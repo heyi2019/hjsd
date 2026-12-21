@@ -158,34 +158,6 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("tab", { name: "客户档案" }));
     expect(await screen.findByRole("button", { name: /张三/ })).toBeVisible();
   });
-  it("客户详情区块标题层级清晰，分期金额右对齐", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderLight(<CustomersPage />, { user: "admin" });
-    await user.click(await screen.findByRole("link", { name: "CUS-0001" }));
-    const drawer = await screen.findByRole("dialog");
-    expect(within(drawer).queryByRole("tablist")).not.toBeInTheDocument();
-    expect(await within(drawer).findByRole("heading", { name: "基本信息", level: 3 })).toBeVisible();
-    const heading = await screen.findByRole("heading", { name: "分期收款", level: 3 });
-    expect(heading).toBeVisible();
-    expect(screen.getByRole("heading", { name: "经营概览", level: 3 })).toBeVisible();
-    const row = (await screen.findByText("HS-2026-0010-INS01")).closest("tr")!;
-    expect(within(row).getByText("¥100.00").closest("td")).toHaveStyle({ textAlign: "right" });
-    expect(within(row).getByText("¥900.00").closest("td")).toHaveStyle({ textAlign: "right" });
-  });
-
-  it("合作方详情区块标题层级清晰，成单利润右对齐", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
-    vi.mocked(counterpartiesApi.get).mockResolvedValue({ ...counterparties[0], orders: [{
-      order_id: 10, order_no: "TH-2026-0010", order_type: "TH", status: "COMPLETED", trade_date: "2026-10-18", roles: ["PEER"], profit: "350.00",
-    }] });
-    renderLight(<CustomersPage />, { user: "admin" });
-    await user.click(await screen.findByRole("tab", { name: /合作方/ }));
-    await user.click(await screen.findByRole("link", { name: "CP-0001" }));
-    expect(await screen.findByRole("heading", { name: "成单明细", level: 3 })).toBeVisible();
-    const row = (await screen.findByText("TH-2026-0010")).closest("tr")!;
-    expect(within(row).getByText("350.00").closest("td")).toHaveStyle({ textAlign: "right" });
-  });
   it("手机点击客户整行进入详情并返回列表", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media) }));
@@ -369,7 +341,7 @@ describe("CustomersPage：客户档案", () => {
     expect(customersApi.detail).toHaveBeenLastCalledWith(1);
   });
 
-  it("客户档案翻页时保留统计且不重复请求汇总", async () => {
+  it("客户翻页保留统计，切换周期只请求第一页", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customersApi.page).mockImplementation(async (params) => pageResponse(
       params?.offset === 10 ? [{ ...customers[1], customer_no: "CUS-PAGE2" }] : [customers[0]],
@@ -387,18 +359,6 @@ describe("CustomersPage：客户档案", () => {
     await act(async () => { finish(pageResponse([{ ...customers[1], customer_no: "CUS-PAGE2" }], { total: 11, limit: 10, offset: 10 })); await pending; });
     expect(await screen.findByText("CUS-PAGE2")).toBeInTheDocument();
     expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
-  });
-
-  it("客户档案在后续页切换周期时只请求新周期第一页", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(customersApi.page).mockImplementation(async (params) => pageResponse(
-      params?.offset === 10 ? [{ ...customers[1], customer_no: "CUS-PAGE2" }] : [customers[0]],
-      { total: 11, limit: params?.limit ?? 10, offset: params?.offset ?? 0 },
-    ));
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByTitle("2"));
-    await screen.findByText("CUS-PAGE2");
     vi.mocked(customersApi.page).mockClear();
     vi.mocked(customersApi.summary).mockClear();
     await user.click(screen.getByRole("button", { name: "上期" }));
@@ -407,6 +367,7 @@ describe("CustomersPage：客户档案", () => {
     expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
     expect(customersApi.summary).not.toHaveBeenCalled();
   });
+
 
   it("切换创建日期时不显示旧周期的客户统计", async () => {
     let finish!: (value: ReturnType<typeof pageResponse>) => void;
@@ -438,15 +399,6 @@ describe("CustomersPage：客户档案", () => {
     await act(async () => finish(pageResponse([]) as never));
   });
 
-  it("离开后再次进入同一客户深链会重新打开详情", async () => {
-    const view = renderLight(<CustomersPage focusCustomerId={1} />);
-    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    view.rerender(<CustomersPage active={false} />);
-    view.rerender(<CustomersPage focusCustomerId={1} />);
-    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
-  });
-
   it("离开客户中心后普通进入不会重新弹出上次详情", async () => {
     const view = renderLight(<CustomersPage focusCustomerId={1} />);
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
@@ -455,6 +407,10 @@ describe("CustomersPage：客户档案", () => {
     await act(async () => { view.rerender(<CustomersPage />); });
     expect(await screen.findByRole("link", { name: "CUS-0001" })).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
+    view.rerender(<CustomersPage focusCustomerId={1} />);
+    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    view.rerender(<CustomersPage active={false} />);
     view.rerender(<CustomersPage focusCustomerId={1} />);
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
   });
@@ -491,12 +447,15 @@ describe("CustomersPage：客户档案", () => {
     expect(counterpartiesApi.get).toHaveBeenCalledWith(11);
   });
 
-  it("加载成功后渲染客户编号与状态标签", async () => {
+  it("客户档案与合作方分栏并展示客户编号及状态", async () => {
     renderLight(<CustomersPage />);
     expect(await screen.findByText("CUS-0001")).toBeInTheDocument();
     expect(screen.getByText("CUS-0002")).toBeInTheDocument();
     expect(screen.getByText("正常")).toBeInTheDocument(); // ACTIVE
     expect(screen.getAllByText("已拉黑").length).toBeGreaterThanOrEqual(1); // DISABLED
+    expect(screen.getByRole("tab", { name: "客户档案" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /合作方/ })).toBeInTheDocument();
+    expect(document.querySelector(".customer-list-filters button button")).toBeNull();
   });
 
   it("客户编号和合作方编号点击后打开详情", async () => {
@@ -529,6 +488,9 @@ describe("CustomersPage：客户档案", () => {
     expect(profitCard.closest(".ui-stat")).toBeInTheDocument();
     expect(screen.getByText("成单明细")).toBeInTheDocument();
     expect(screen.getByText("TH-2026-0010")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "成单明细", level: 3 })).toBeVisible();
+    const orderRow = screen.getByText("TH-2026-0010").closest("tr")!;
+    expect(within(orderRow).getByText("350.00").closest("td")).toHaveStyle({ textAlign: "right" });
   });
 
 
@@ -575,17 +537,12 @@ describe("CustomersPage：客户档案", () => {
     }));
   });
 
-  it("后端不可达时显示错误条而不是空白页", async () => {
-    vi.mocked(customerRows).mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });
-    renderLight(<CustomersPage />);
-    await waitFor(() => expect(document.querySelector(".ant-alert")).toBeTruthy());
-  });
-
   it("FE-242：客户接口失败时统计显示不可用并保护依赖入口", async () => {
     vi.mocked(customerRows).mockRejectedValueOnce({ isAxiosError: true, message: "customers down" });
     renderLight(<CustomersPage />, { user: "admin" });
 
     expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.getByRole("alert")).toBeVisible();
     expect(screen.queryByText("客户数据不可用，请点击重新加载")).not.toBeInTheDocument();
     const stats = document.querySelector(".ui-stat-row") as HTMLElement;
     expect(within(stats).getAllByText("不可用")).toHaveLength(3);
@@ -602,14 +559,6 @@ describe("CustomersPage：客户档案", () => {
     });
     renderLight(<CustomersPage />);
     expect(await screen.findByText(/联系管理员/)).toBeInTheDocument();
-  });
-
-  it("客户与合作方分 Tab，不混用（CUS-01）", async () => {
-    renderLight(<CustomersPage />);
-    await screen.findByText("CUS-0001");
-    expect(screen.getByRole("tab", { name: "客户档案" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /合作方/ })).toBeInTheDocument();
-      expect(document.querySelector(".customer-list-filters button button")).toBeNull();
   });
 
   it.each(["新建", "编辑"])("客户%s时配置加载失败禁止提交并可重试", async (action) => {
@@ -917,6 +866,13 @@ describe("CustomersPage：权限门控与写操作", () => {
     expect(within(drawer).getByText("分期收款")).toBeInTheDocument();
     expect(within(drawer).getByRole("cell", { name: "逾期" })).toBeVisible();
     expect(within(drawer).getByText("逾期 1 期")).toBeInTheDocument();
+    expect(within(drawer).queryByRole("tablist")).not.toBeInTheDocument();
+    expect(within(drawer).getByRole("heading", { name: "基本信息", level: 3 })).toBeVisible();
+    expect(within(drawer).getByRole("heading", { name: "分期收款", level: 3 })).toBeVisible();
+    expect(within(drawer).getByRole("heading", { name: "经营概览", level: 3 })).toBeVisible();
+    const installmentRow = within(drawer).getByText("HS-2026-0010-INS01").closest("tr")!;
+    expect(within(installmentRow).getByText("¥100.00").closest("td")).toHaveStyle({ textAlign: "right" });
+    expect(within(installmentRow).getByText("¥900.00").closest("td")).toHaveStyle({ textAlign: "right" });
   });
 
   it("客户详情加载中不展示列表快照字段", async () => {

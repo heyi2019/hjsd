@@ -272,6 +272,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     await ui.click(await screen.findByRole("button", { name: /^核\s*销$/ }));
     const modal = modalContent();
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
     await ui.type(within(modal).getByLabelText("处理说明"), "完成核对");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "核销凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认核销/ }));
@@ -314,21 +315,6 @@ describe("FinancePage：资金对账深覆盖", () => {
     await ui.click(screen.getByRole("button", { name: /提交对账/ }));
     expect(await within(modal).findByText("该资金账户在此日期已有对账记录")).toBeInTheDocument();
     expect(vi.mocked(reconciliationsApi.create)).not.toHaveBeenCalled();
-  });
-
-  it("对账差异核销提交调用 reconciliationsApi.resolve", async () => {
-    vi.mocked(reconciliationRows).mockResolvedValueOnce([{
-      id: 21, pool_id: 1, reconciled_on: "2026-10-18", account_label: "经营账户", system_balance: "800.00", statement_balance: "900.00", difference: "100.00", status: "OPEN",
-    }]);
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "对账" }));
-    await ui.click(await screen.findByRole("button", { name: /^核\s*销$/ }));
-    const modal = modalContent();
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
-    await ui.type(within(modal).getByLabelText("处理说明"), "已补录漏记流水");
-    await ui.click(screen.getByRole("button", { name: /确认核销/ }));
-    await waitFor(() => expect(vi.mocked(reconciliationsApi.resolve)).toHaveBeenCalledWith(21, "已补录漏记流水", [1], undefined));
   });
 
 });

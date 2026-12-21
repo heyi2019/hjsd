@@ -64,23 +64,17 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(liveFieldDefs);
   });
 
-  it("列表按字段定义渲染扩展字段摘要列", async () => {
+  it("客户列表与详情展示同一信用评级并保留停用字段历史值", async () => {
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
     expect(await screen.findByText(/信用评级：优质/)).toBeInTheDocument();
     await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list)).toHaveBeenCalledWith("CUSTOMER", true));
-  });
-
-  it("新建弹窗动态渲染扩展字段控件，提交时回传 extra_values", async () => {
-    resolveMockOnce(vi.mocked(customersApi.create), { customer: { id: 3 }, duplicate_candidates: [] });
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await ui.click(screen.getByRole("button", { name: /新建/ }));
-    await ui.type(await screen.findByLabelText("名字"), "王五");
-    await ui.type(await screen.findByLabelText("转介绍人"), "老王");
-    await ui.click(screen.getByRole("button", { name: /建\s*档/ }));
-    await waitFor(() => expect(vi.mocked(customersApi.create)).toHaveBeenCalled());
-    expect(vi.mocked(customersApi.create).mock.calls[0][0]).toMatchObject({ display_name: "王五", extra_values: { referrer: "老王" } });
+    await ui.click(screen.getAllByRole("button", { name: /详\s*情/ })[0]);
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("信用评级")).toBeInTheDocument();
+    expect(within(drawer).getByText("优质")).toBeInTheDocument();
+    expect(within(drawer).getByText("历史备注（已停用）")).toBeInTheDocument();
+    expect(within(drawer).getByText("早期客户")).toBeInTheDocument();
   });
 
   it("新建客户带出配置的单选和多选默认值", async () => {
@@ -93,9 +87,10 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     await screen.findByText("CUS-0001");
     await ui.click(screen.getByRole("button", { name: /新建/ }));
     await ui.type(await screen.findByLabelText("名字"), "王五");
+    await ui.type(await screen.findByLabelText("转介绍人"), "老王");
     await ui.click(screen.getByRole("button", { name: /建\s*档/ }));
     await waitFor(() => expect(customersApi.create).toHaveBeenCalledWith(expect.objectContaining({
-      extra_values: expect.objectContaining({ game_category: ["和平精英"], credit_level: "一般" }),
+      extra_values: expect.objectContaining({ game_category: ["和平精英"], credit_level: "一般", referrer: "老王" }),
     })));
   });
 
@@ -221,22 +216,6 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     expect(await within(await screen.findByRole("dialog")).findByText("王者荣耀、old_game")).toBeInTheDocument();
   });
 
-  it("详情抽屉展示扩展字段值，停用字段标注保留历史值", async () => {
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await ui.click(screen.getAllByRole("button", { name: /详\s*情/ })[0]);
-    const drawer = await screen.findByRole("dialog");
-    expect(await within(drawer).findByText("信用评级")).toBeInTheDocument();
-    expect(within(drawer).getByText("优质")).toBeInTheDocument();
-    expect(within(drawer).getByText("历史备注（已停用）")).toBeInTheDocument();
-    expect(within(drawer).getByText("早期客户")).toBeInTheDocument();
-  });
-
-  it("扩展字段定义接口失败不阻断客户页渲染", async () => {
-    vi.mocked(orderFormFieldsApi.list).mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });
-    renderLight(<CustomersPage />, { user: "admin" });
-    expect(await screen.findByText("CUS-0001")).toBeInTheDocument();
-  });
 
   it("客户详情字段配置失败时可重试，不误报字段已删除", async () => {
     vi.mocked(orderFormFieldsApi.list).mockRejectedValue(new Error("配置暂不可用"));

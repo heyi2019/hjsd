@@ -144,11 +144,6 @@ describe("SettingsPage.deep", () => {
     // 原独立业务配置页签已移除
     expect(screen.queryByRole("tab", { name: "业务类型" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "游戏与渠道" })).toBeNull();
-  });
-
-  it("设置页的审计记录页签挂载完整审计流水", async () => {
-    renderLight(<SettingsPage />, { user: "admin" });
-    await screen.findByRole("tab", { name: "业务字典" });
     await ui.click(screen.getByRole("tab", { name: "审计记录" }));
     expect((await screen.findAllByText("审计记录")).length).toBeGreaterThan(1);
     expect(document.querySelector(".audit-config-item-select")).toBeInTheDocument();
@@ -166,28 +161,18 @@ describe("SettingsPage.deep", () => {
     expect(screen.getByRole("tab", { name: "配置中心" })).toBeInTheDocument();
   });
 
-  it("紧凑屏宽下 tabPosition 切换为 top（ant-tabs-top）", async () => {
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === "(max-width: 960px)",
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
+  it.each([
+    ["紧凑"],
+    ["默认"],
+  ])("设置页在%s屏宽下均使用顶部页签", async (width) => {
+    const media = window.matchMedia("(max-width: 960px)");
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({
+      ...media, media: query, matches: width === "紧凑" && query === "(max-width: 960px)",
     }));
     const { container } = renderLight(<SettingsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "业务字典" });
     expect(container.querySelector(".ant-tabs-top")).not.toBeNull();
     expect(container.querySelector(".ant-tabs-left")).toBeNull();
-  });
-
-  it("默认屏宽下 tabPosition 为 top（ant-tabs-top）", async () => {
-    const { container } = renderLight(<SettingsPage />, { user: "admin" });
-    await screen.findByRole("tab", { name: "业务字典" });
-    expect(container.querySelector(".ant-tabs-left")).toBeNull();
-    expect(container.querySelector(".ant-tabs-top")).not.toBeNull();
   });
 
 

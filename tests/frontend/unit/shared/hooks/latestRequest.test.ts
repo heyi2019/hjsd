@@ -9,18 +9,11 @@ describe("异步请求生命周期", () => {
     expect(request.isCurrent(first)).toBe(false);
     expect(request.isCurrent(second)).toBe(true);
     expect(request.current()).toBe(second);
+    const otherRequest = createLatestRequest();
+    const otherToken = otherRequest.start();
     request.invalidate();
     expect(request.isCurrent(second)).toBe(false);
-  });
-
-  it("不同操作互不干扰", () => {
-    const first = createLatestRequest();
-    const second = createLatestRequest();
-    const firstToken = first.start();
-    const secondToken = second.start();
-    first.invalidate();
-    expect(first.isCurrent(firstToken)).toBe(false);
-    expect(second.isCurrent(secondToken)).toBe(true);
+    expect(otherRequest.isCurrent(otherToken)).toBe(true);
   });
 
   it("按订单区分请求，刷新一单不会取消其他订单的结果", () => {
@@ -36,27 +29,18 @@ describe("异步请求生命周期", () => {
     expect(snapshot.get(2)).toBe(other);
     expect(request.isCurrent(2, other)).toBe(false);
     expect(request.isCurrent(1, latest)).toBe(true);
-  });
-
-  it("仅读取过的对象版本在整体失效后不能继续使用", () => {
-    const request = createKeyedLatestRequest<number>();
+    request.forget(1);
+    expect(request.snapshot().has(1)).toBe(false);
+    expect(request.isCurrent(1, latest)).toBe(false);
+    const next = request.current(1);
+    expect(request.isCurrent(1, next)).toBe(true);
+    expect(request.isCurrent(1, latest)).toBe(false);
     const observed = request.current(42);
-    const snapshot = request.snapshot();
+    const oldSnapshot = request.snapshot();
     request.invalidateAll();
     expect(request.isCurrent(42, observed)).toBe(false);
-    expect(snapshot.get(42)).toBe(observed);
-    const next = request.start(42);
-    expect(request.isCurrent(42, next)).toBe(true);
+    expect(oldSnapshot.get(42)).toBe(observed);
+    expect(request.isCurrent(42, request.start(42))).toBe(true);
   });
 
-  it("回收订单版本后重新读同一订单，旧令牌仍然失效", () => {
-    const request = createKeyedLatestRequest<number>();
-    const old = request.start(7);
-    request.forget(7);
-    expect(request.snapshot().has(7)).toBe(false);
-    expect(request.isCurrent(7, old)).toBe(false);
-    const latest = request.current(7);
-    expect(request.isCurrent(7, latest)).toBe(true);
-    expect(request.isCurrent(7, old)).toBe(false);
-  });
 });

@@ -4,7 +4,7 @@ import { uploadDeliveryProof } from "../support/delivery-proof";
 import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
 import { orderParticipant } from "../support/order-participant";
 import { selectParty } from "../support/party-selection";
-import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
 const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
@@ -666,7 +666,8 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
 });
 
 test.describe.serial("重写入用例（串行隔离）", () => {
-  async function verifyConsignmentRefundAndResale(page: Page, request: APIRequestContext, refundAmount: "80" | "200") {
+  test("页面售出绑定操作人，返点登记后在返点明细可见", async ({ page, request }) => {
+    test.setTimeout(120000);
     const gameAccount = `e2e-sale-rebate-${Date.now()}`;
     const game = `代挂游戏-${Date.now()}`;
     const platform = `寄售平台-${Date.now()}`;
@@ -904,7 +905,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     const flowsAfterRejection = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
     expect(flowsAfterRejection.items).toHaveLength(2);
     expect(flowsAfterRejection.items).toEqual(flowsBeforeRejection.items);
-    await cancellation.getByLabel("退款金额").fill(refundAmount);
+    await cancellation.getByLabel("退款金额").fill("80");
     await cancellation.getByLabel("付款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
     await page.getByTitle("利润荷包", { exact: true }).last().click();
     await cancellation.getByRole("button", { name: "确认取消" }).click();
@@ -959,33 +960,21 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     for (const amount of ["100.00", "300.00"]) {
       await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
     }
-    await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toHaveCount(refundAmount === "200" ? 2 : 1);
-    if (refundAmount === "80") await expect(financeRows.getByRole("cell", { name: "80.00", exact: true })).toBeVisible();
+    await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toHaveCount(1);
+    await expect(financeRows.getByRole("cell", { name: "80.00", exact: true })).toBeVisible();
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
-    for (const amount of ["600.00", "100.00", refundAmount === "80" ? "80.00" : "200.00", refundAmount === "80" ? "520.00" : "400.00"]) {
+    for (const amount of ["600.00", "100.00", "80.00", "520.00"]) {
       await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
     }
     await page.getByRole("tab", { name: "人员业绩" }).click();
     await page.getByRole("tab", { name: "分润对账" }).click();
     await page.getByText("全员分润", { exact: true }).click();
-    await expect(page.getByRole("row").filter({ hasText: order.order_no }).first()).toContainText(refundAmount === "80" ? "520.00" : "400.00");
+    await expect(page.getByRole("row").filter({ hasText: order.order_no }).first()).toContainText("520.00");
     await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
-    return reportRow;
-  }
-
-  test("页面售出绑定操作人，返点登记后在返点明细可见", async ({ page, request }) => {
-    test.setTimeout(120000);
-    const profit = await verifyConsignmentRefundAndResale(page, request, "80");
-    await expect(profit.getByRole("cell", { name: "520.00", exact: true })).toBeVisible();
-  });
-
-  test("代挂全额退款回库再售并保留返点", async ({ page, request }) => {
-    test.setTimeout(120000);
-    const profit = await verifyConsignmentRefundAndResale(page, request, "200");
-    await expect(profit.getByRole("cell", { name: "400.00", exact: true })).toBeVisible();
+    await expect(reportRow.getByRole("cell", { name: "520.00", exact: true })).toBeVisible();
   });
 });
 

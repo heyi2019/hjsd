@@ -370,39 +370,7 @@ it("FE-023：未售出的相同游戏账号由后端拒绝并保留表单", asyn
     expect(screen.queryByText(/请先售出后再建单/)).not.toBeInTheDocument();
   });
 
-it("FE-023：已售出的相同游戏账号按复购确认后允许回流建单", async () => {
-    vi.mocked(ordersApi.create)
-      .mockRejectedValueOnce({
-        isAxiosError: true,
-        response: {
-          data: {
-            code: "REPURCHASE_CONFIRM_REQUIRED",
-            message: "历史库存账号「pickup-account」已售出，请确认是否为复购回流订单",
-          },
-        },
-        message: "Request failed",
-      })
-      .mockResolvedValueOnce({ id: 1 } as never);
-    await openTypedModal("TH");
-    await chooseSupplier();
-    await pickGame();
-    await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
-    await ui.type(screen.getByLabelText("账号密码"), "secret");
-    await pickChannel();
-    const amounts = screen.getAllByPlaceholderText("请输入金额");
-    await ui.type(amounts[0], "1000");
-    await pickMainPool();
-    await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-    // 后端要求确认复购：复购确认框出现，未确认前不再次提交。
-    expect(await screen.findByText("检测到重复游戏账号")).toBeInTheDocument();
-    expect(ordersApi.create).toHaveBeenCalledTimes(1);
-    // 复购确认用 ConfirmDialog（Modal 级）：按可访问名精确点击，兼作 loading 图标污染的回归护栏。
-    await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
-    await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
-    expect(ordersApi.create).toHaveBeenLastCalledWith(
-      expect.objectContaining({ confirm_repurchase: true }), expect.any(String),
-    );
-  });
+
 
 it("父组件关闭后重开建单不复用旧复购确认", async () => {
   vi.mocked(ordersApi.create).mockRejectedValueOnce({
@@ -489,6 +457,7 @@ it("复购确认时字段配置重载不会静默关闭确认框", async () => {
   await waitFor(() => expect(screen.queryByText("字段配置正在加载，请稍后确认。")).not.toBeInTheDocument());
   await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
   await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
+  expect(ordersApi.create).toHaveBeenLastCalledWith(expect.objectContaining({ confirm_repurchase: true }), expect.any(String));
 });
 
 it("复购确认前配置新增必填项时返回草稿补填", async () => {

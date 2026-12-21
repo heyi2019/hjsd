@@ -476,35 +476,20 @@ def test_export_uses_one_snapshot_when_rows_change_between_batches(committed_fin
     assert "导出期间修改" not in response.text
 
 
-def test_manual_cashflow_same_idempotency_key_replays_without_second_write(seeded_client, seeded_db, headers):
-    payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN",
-               "category": "OPERATING", "amount": "17.25", "note": "幂等重试"}
-    request_headers = {**headers, "Idempotency-Key": "cashflow-retry-1"}
-    first = seeded_client.post("/api/cashflows", json=payload, headers=request_headers)
-    assert first.is_success, first.text
-    seeded_db.flush()
-    confirmed = seeded_client.post("/api/cashflows" + "/confirmation", json=payload, headers=request_headers)
-    assert confirmed.status_code == 200 and confirmed.json() == first.json()
-    changed = seeded_client.post("/api/cashflows" + "/confirmation", json={**payload, "amount": "99"}, headers=request_headers)
-    assert changed.status_code == 200 and changed.json() is None
-    second = seeded_client.post("/api/cashflows", json=payload, headers=request_headers)
-    assert first.status_code == second.status_code == 201
-    assert first.json() == second.json()
-    rows = seeded_db.scalars(select(Cashflow).where(Cashflow.note == "幂等重试")).all()
-    assert len(rows) == 1
-    balance = seeded_client.get("/api/pools/1/balance", headers=headers)
-    assert balance.status_code == 200, balance.text
-    assert balance.json()["cash_balance"] == "17.25"
-
-
 def test_cashflow_idempotency_conflict_distinct_keys_and_missing_key(committed_finance_client, headers):
     client, engine = committed_finance_client
     payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN",
                "category": "OPERATING", "amount": "17.25", "note": "独立提交"}
     one = {**headers, "Idempotency-Key": "submission-one"}
     first = client.post("/api/cashflows", json=payload, headers=one)
+    replay = client.post("/api/cashflows", json=payload, headers=one)
+    assert replay.status_code == 201 and replay.json() == first.json()
+    balance = client.get("/api/pools/1/balance", headers=headers)
+    assert balance.status_code == 200 and balance.json()["cash_balance"] == "17.25"
     confirmed = client.post("/api/cashflows/confirmation", json=payload, headers=one)
     assert confirmed.status_code == 200 and confirmed.json() == first.json()
+    unmatched = client.post("/api/cashflows/confirmation", json={**payload, "amount": "99"}, headers=one)
+    assert unmatched.status_code == 200 and unmatched.json() is None
     conflict = client.post("/api/cashflows", json={**payload, "amount": "18"}, headers=one)
     two = {**headers, "Idempotency-Key": "submission-two"}
     equivalent = {**payload, "direction": " in ", "amount": "17.250"}
@@ -635,45 +620,6 @@ def test_cashflow_post_write_failure_rolls_back_key_and_business_write(committed
 
 
 class TestCashflowListScope:
-    def test_scoped_cashflow_pagination_is_global_across_allowed_pools(
-        self, seeded_client, seeded_db
-    ):
-        scoped = CurrentUser.build(
-            id=9,
-            username="scoped-finance",
-            roles=["FINANCE"],
-            owner_scope="SELF",
-            pool_ids=frozenset({1, 2}),
-        )
-        scoped_headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
-        seeded_db.add_all(
-            [
-                Cashflow(
-                    flow_no="CF-PAGE-1", pool_id=1, occurred_on=date(2026, 10, 1),
-                    category="OTHER", direction="IN", amount=Decimal("1"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-                Cashflow(
-                    flow_no="CF-PAGE-2", pool_id=2, occurred_on=date(2026, 10, 2),
-                    category="OTHER", direction="IN", amount=Decimal("2"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-                Cashflow(
-                    flow_no="CF-PAGE-3", pool_id=1, occurred_on=date(2026, 10, 3),
-                    category="OTHER", direction="IN", amount=Decimal("3"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-            ]
-        )
-        seeded_db.flush()
-
-        response = seeded_client.get(
-            "/api/cashflows",
-            params={"limit": 2, "offset": 2},
-            headers=scoped_headers,
-        )
-        assert response.status_code == 200, response.text
-        assert [row["flow_no"] for row in response.json()["items"]] == ["CF-PAGE-1"]
 
     def test_cashflow_list_total_counts_all_matching_rows(
         self, seeded_client, seeded_db
@@ -731,6 +677,13 @@ class TestCashflowListScope:
         assert page_total is not None and page_total >= 3
         for expected in ("CF-TOTAL-1", "CF-TOTAL-2", "CF-TOTAL-3"):
             assert expected in collected
+
+        last_page = seeded_client.get(
+            "/api/cashflows", params={"keyword": "CF-TOTAL-", "limit": 2, "offset": 2},
+            headers=scoped_headers,
+        )
+        assert last_page.status_code == 200, last_page.text
+        assert [row["flow_no"] for row in last_page.json()["items"]] == ["CF-TOTAL-1"]
 
     def test_scoped_cashflow_order_filter_respects_order_owner(
         self, seeded_client, seeded_db

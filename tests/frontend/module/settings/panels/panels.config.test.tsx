@@ -96,26 +96,17 @@ describe("BusinessReminderSettingsPanel", () => {
     const edit = await screen.findByRole("button", { name: "编辑" });
     await waitFor(() => expect(edit).toBeEnabled());
     fireEvent.click(edit);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "绿色上限天数" }), { target: { value: "30" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "黄色上限天数" }), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    expect(await screen.findByText("黄色上限须大于绿色上限")).toBeVisible();
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("spinbutton", { name: "绿色上限天数" }), { target: { value: "10" } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "黄色上限天数" }), { target: { value: "20" } });
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
       options: expect.arrayContaining([{ value: "inventory_age_green_max", label: "10" }, { value: "inventory_age_yellow_max", label: "20" }]),
     })));
-  });
-
-  it("库存预警黄色上限不大于绿色上限时禁止保存", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
-    const edit = await screen.findByRole("button", { name: "编辑" });
-    await waitFor(() => expect(edit).toBeEnabled());
-    fireEvent.click(edit);
-    fireEvent.change(screen.getByRole("spinbutton", { name: "绿色上限天数" }), { target: { value: "30" } });
-    fireEvent.change(screen.getByRole("spinbutton", { name: "黄色上限天数" }), { target: { value: "10" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
-    expect(await screen.findByText("黄色上限须大于绿色上限")).toBeVisible();
-    expect(optionSetsApi.update).not.toHaveBeenCalled();
   });
 
   it("库存提醒天数设为选填时可以清空并保存", async () => {
@@ -164,30 +155,6 @@ describe("BusinessReminderSettingsPanel", () => {
     })));
   });
 
-  it("业务提醒编辑取消后恢复原配置", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "inventory_aging_days", label: "7" }] } as never);
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ field_key: "inventoryAgingDays", label: "提醒天数", is_active: true, required: true, field_type: "NUMBER" }] as never);
-    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
-    const edit = await screen.findByRole("button", { name: "编辑" });
-    await waitFor(() => expect(edit).toBeEnabled());
-    const input = await screen.findByRole("spinbutton", { name: "库存提醒天数" });
-    expect(input).toBeDisabled();
-    fireEvent.click(edit);
-    fireEvent.change(input, { target: { value: "12" } });
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
-    expect(input).toHaveValue("7");
-    expect(input).toBeDisabled();
-    expect(optionSetsApi.update).not.toHaveBeenCalled();
-  });
-
-  it("业务提醒不再显示分润起算日期", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
-    await screen.findByRole("button", { name: "编辑" });
-    expect(screen.queryByLabelText("分润起算日期")).not.toBeInTheDocument();
-  });
-
   it("保存业务提醒时保留分润规则中的起算日期", async () => {
     const options = [{ value: "profit_start_date", label: "2026-10-16" }, { value: "inventory_aging_days", label: "7" }];
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
@@ -195,6 +162,7 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
     const edit = await screen.findByRole("button", { name: "编辑" });
+    expect(screen.queryByLabelText("分润起算日期")).not.toBeInTheDocument();
     await waitFor(() => expect(edit).toBeEnabled());
     fireEvent.click(edit);
     const button = await screen.findByRole("button", { name: "保存配置" });
@@ -205,9 +173,10 @@ describe("BusinessReminderSettingsPanel", () => {
     })));
   });
 
-  it("分润起算日期的说明通过问号展示", async () => {
+  it("保存分润起算日期时保留已有提醒配置", async () => {
     vi.mocked(profitAllocationApi.rules).mockResolvedValue([]);
     vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
+    vi.mocked(profitAllocationApi.updateStartDate).mockResolvedValue({ start_date: "2026-10-16" });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
     const help = await screen.findByRole("button", { name: "分润起算日期说明" });
     expect(screen.getByText("留空时，历史订单也会检查分润配置。")).toBeVisible();
@@ -216,13 +185,6 @@ describe("BusinessReminderSettingsPanel", () => {
     fireEvent.click(help);
     expect(await screen.findByText(explanation)).toBeVisible();
     expect(profitAllocationApi.updateStartDate).not.toHaveBeenCalled();
-  });
-
-  it("保存分润起算日期时保留已有提醒配置", async () => {
-    vi.mocked(profitAllocationApi.rules).mockResolvedValue([]);
-    vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
-    vi.mocked(profitAllocationApi.updateStartDate).mockResolvedValue({ start_date: "2026-10-16" });
-    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
     const input = await screen.findByLabelText("分润起算日期");
     await waitFor(() => expect(input).toBeEnabled());
     fireEvent.change(input, { target: { value: "2026-10-16" } });
@@ -257,6 +219,12 @@ describe("BusinessReminderSettingsPanel", () => {
     await waitFor(() => expect(edit).toBeEnabled());
     fireEvent.click(edit);
     const input = await screen.findByRole("spinbutton", { name: "库存提醒天数" });
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(input).toHaveValue("7");
+    expect(input).toBeDisabled();
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     const save = screen.getByRole("button", { name: "保存配置" });
     fireEvent.change(input, { target: { value: "12" } });
     fireEvent.click(save);

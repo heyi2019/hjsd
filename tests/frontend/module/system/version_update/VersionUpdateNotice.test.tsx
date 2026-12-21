@@ -22,18 +22,16 @@ describe("系统版本更新提示", () => {
     vi.mocked(acknowledgeRelease).mockResolvedValue(undefined);
   });
 
-  it("当前版本没有发布凭据不弹窗或查询已读状态", async () => {
-    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
-    await waitFor(() => expect(getBackendVersion).toHaveBeenCalled());
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(hasAcknowledgedRelease).not.toHaveBeenCalled();
-  });
-
   it("仅在新版本发布确认后提示，且由用户选择刷新", async () => {
-    vi.mocked(getBackendVersion).mockResolvedValue("1.4.3");
-    vi.mocked(getReleaseReceipt).mockResolvedValueOnce(null).mockResolvedValue({ version: "1.4.3", published_at: "2026-12-10T18:00:00+08:00" });
+    vi.mocked(getBackendVersion).mockResolvedValueOnce("1.4.2").mockResolvedValue("1.4.3");
+    vi.mocked(getReleaseReceipt).mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+      .mockResolvedValue({ version: "1.4.3", published_at: "2026-12-10T18:00:00+08:00" });
     render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
     await waitFor(() => expect(getReleaseReceipt).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(hasAcknowledgedRelease).not.toHaveBeenCalled();
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(getReleaseReceipt).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent(window, new Event("focus"));
     const notice = await screen.findByRole("dialog");

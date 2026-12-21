@@ -129,6 +129,11 @@ async function renderShell(options: { user?: string; initialPath?: string } = {}
 describe("AppShell：主题切换", () => {
   it("点系统/浅色/深色分别写入 localStorage 且对应按钮激活", async () => {
     await renderShell({ user: "admin" });
+    expect(screen.getByRole("radiogroup", { name: "主题切换" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "系统" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: "浅色" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "深色" })).toHaveAttribute("aria-checked", "false");
+    expect(document.documentElement.dataset.theme).toBe("light");
     const sys = () => screen.getByRole("radio", { name: /系统/ });
     const light = () => screen.getByRole("radio", { name: /浅色/ });
     const dark = () => screen.getByRole("radio", { name: /深色/ });
@@ -149,16 +154,6 @@ describe("AppShell：主题切换", () => {
     await ui.click(sys());
     expect(localStorage.getItem("heijin-theme-mode")).toBe("system");
     expect(sys().className).toContain("is-active");
-  });
-
-  it("主题三态以互斥单选语义暴露给辅助技术且默认浅色", async () => {
-    await renderShell({ user: "admin" });
-
-    expect(screen.getByRole("radiogroup", { name: "主题切换" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "系统" })).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByRole("radio", { name: "浅色" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: "深色" })).toHaveAttribute("aria-checked", "false");
-    expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("顶栏科技黑与深色互斥，切回深色时清除科技黑色板", async () => {
@@ -360,6 +355,8 @@ describe("AppShell：业务中心首页落点", () => {
     await ui.click(screen.getByRole("button", { name: /业务中心/ }));
     const inventoryTab = await screen.findByRole("tab", { name: "库存中心" });
     expect(inventoryTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "业务总览" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "订单台账" })).toHaveAttribute("aria-selected", "false");
   });
 });
 
@@ -390,11 +387,6 @@ describe("AppShell：审计处理列二次深链", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("流水搜索", { selector: "input" })).toHaveValue("TH0090"),
     );
-  });
-
-  it("资金页已访问过：二次深链切到押金页签", async () => {
-    await renderShellAt("#/funds");
-    expect(await screen.findByRole("tab", { name: "资金明细" })).toBeTruthy();
     goHash("#/funds?tab=deposits");
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "押金" })).toHaveAttribute("aria-selected", "true"),

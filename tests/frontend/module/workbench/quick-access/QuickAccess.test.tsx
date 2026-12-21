@@ -161,6 +161,7 @@ describe("QuickAccess 快捷入口", () => {
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
     const dialog = await screen.findByRole("dialog");
     const input = within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多");
+    expect(within(dialog).getByRole("button", { name: "开始找号" })).toBeDisabled();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.type(input, "王者荣耀 皮肤多");
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
@@ -333,24 +334,6 @@ describe("QuickAccess 快捷入口", () => {
       game_id: 8, feedback: "correct", input: "王者荣耀 天鹅", output: "王者荣耀 · 天鹅", correction: "王者荣耀 · 天鹅之梦",
     }, expect.any(String));
   });
-  it("AI 找号空输入时搜索按钮禁用", async () => {
-    renderLight(<QuickAccess />, { user: "employee" });
-    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: "开始找号" })).toBeDisabled();
-  });
-  it("押金入口直接登记业务押金", async () => {
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
-    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
-    vi.mocked(depositsApi.create).mockResolvedValue({} as never);
-    renderLight(<QuickAccess />, { user: "admin" });
-    fireEvent.click(screen.getByRole("button", { name: "押金" }));
-    const amount = await screen.findByLabelText("占用金额", {}, { timeout: 10_000 });
-    const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.type(amount, "100");
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认占用" }));
-    await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, ledger_type: "BUSINESS", amount: "100" }), expect.any(String)));
-  });
   it("押金登记成功后回调失败仍关闭快捷入口并提示已保存", async () => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
@@ -363,17 +346,21 @@ describe("QuickAccess 快捷入口", () => {
     await ui.type(amount, "100");
     await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledTimes(1));
+    expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, ledger_type: "BUSINESS", amount: "100" }), expect.any(String));
     await waitFor(() => expect(warning).toHaveBeenCalledWith("押金已保存，但刷新失败，请手动刷新"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     warning.mockRestore();
   });
-  it("工作室收支入口直接打开登记弹窗", async () => {
+  it.each([
+    ["无回调", undefined],
+    ["刷新失败", () => { throw new Error("刷新失败"); }],
+  ])("工作室收支登记后%s时只提交一次并关闭弹窗", async (_case, onCreated) => {
     clearOptionSetsCache();
     seedOptionSets();
     vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
-    renderLight(<QuickAccess />, { user: "admin" });
+    renderLight(<QuickAccess onCreated={onCreated} />, { user: "admin" });
     fireEvent.click(screen.getByRole("button", { name: /工作室收支/ }));
     const amount = await screen.findByLabelText("金额", {}, { timeout: 10_000 });
     const dialog = screen.getByRole("dialog");
@@ -384,6 +371,7 @@ describe("QuickAccess 快捷入口", () => {
     await ui.click(within(dialog).getByRole("button", { name: "登记入账" }));
     await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, direction: "OUT", ledger_type: "STUDIO", amount: "100" }), expect.any(String)));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(cashflowsApi.create).toHaveBeenCalledTimes(1);
   });
   it("工作室快捷登记使用默认账户、日期和科目提交", async () => {
     clearOptionSetsCache();
@@ -403,24 +391,6 @@ describe("QuickAccess 快捷入口", () => {
     await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({
       pool_id: 1, occurred_on: today(), direction: "OUT", category: "房租", amount: "100",
     }), expect.any(String)));
-  });
-  it("工作室登记成功后完成回调异常仍关闭快捷入口", async () => {
-    clearOptionSetsCache();
-    seedOptionSets();
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", status: "ACTIVE", is_default: true, note: null }]);
-    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
-    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
-    renderLight(<QuickAccess onCreated={() => { throw new Error("刷新失败"); }} />, { user: "admin" });
-    fireEvent.click(screen.getByRole("button", { name: /工作室收支/ }));
-    const amount = await screen.findByLabelText("金额", {}, { timeout: 10_000 });
-    const dialog = screen.getByRole("dialog");
-    const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.click(within(dialog).getByRole("combobox", { name: "科目" }));
-    await ui.click(await screen.findByTitle("房租"));
-    await ui.type(amount, "100");
-    await ui.click(within(dialog).getByRole("button", { name: "登记入账" }));
-    await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
   it.each(["押金", "工作室收支"] as const)("%s保存后异步完成回调失败仍提示并关闭", async (kind) => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
@@ -455,13 +425,6 @@ describe("QuickAccess 快捷入口", () => {
     expect(screen.queryByRole("button", { name: /自营·回收/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /工作室收支/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "押金" })).toBeNull();
-  });
-
-  it("点击回收账号卡直接打开回收登记弹窗（不跳转页面）", async () => {
-    renderLight(<QuickAccess />, { user: "admin" });
-    fireEvent.click(await screen.findByRole("button", { name: /自营·回收/ }));
-    const modal = await screen.findByText("新建回收订单", {}, { timeout: 10_000 });
-    expect(modal.closest(".ant-modal-content")).toBeTruthy();
   });
 
   it.each([

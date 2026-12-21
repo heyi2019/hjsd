@@ -25,6 +25,8 @@ class TestSeed:
         second = seed_foundation(db, actor="pytest", include_example_data=True)
         db.commit()
 
+        from app.settings.field_definitions import seeds
+        assert seeds.seed_is_applied(db) is True
         assert first["pools_created"] == 2
         assert first["order_types_created"] == 3
         assert first["default_pool_marked"] == 1
@@ -32,6 +34,7 @@ class TestSeed:
         assert second["pools_skipped"] == 2
         assert second["order_types_created"] == 0
         assert second["order_types_skipped"] == 3
+        assert db.query(AuditLog).filter(AuditLog.entity_type == "Seed", AuditLog.entity_id == "M0").count() >= 1
 
     def test_seeded_pools_and_order_types(self, seeded_db):
         invest = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
@@ -44,21 +47,9 @@ class TestSeed:
         for code in ("HS", "TH", "DG"):
             assert codes[code].is_active is True
 
-    def test_seed_writes_audit(self, seeded_db):
-        count = (
-            seeded_db.query(AuditLog)
-            .filter(AuditLog.entity_type == "Seed", AuditLog.entity_id == "M0")
-            .count()
-        )
-        assert count >= 1
 
 
 class TestPools:
-    def test_create_pool_allocates_code(self, db):
-        pool = create_pool(db, name="代客保管池", actor="pytest")
-        db.commit()
-        assert pool.code == "pool_01"
-        assert pool.status == PoolStatus.ACTIVE.value
 
     def test_pool_code_is_immutable(self, db):
         pool = create_pool(db, name="临时池", actor="pytest")
@@ -130,6 +121,7 @@ class TestPools:
         db.commit()
         result = assert_pool_usable(db, pool.id)
         assert result.id == pool.id
+        assert pool.code == "pool_01"
         assert result.status == PoolStatus.ACTIVE.value
 
     @pytest.mark.parametrize("pool_id", [True, False, 0, -1, "1", 2147483648])

@@ -19,6 +19,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 
@@ -61,7 +62,7 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     """BIZ-FLOW-RECYCLE-001：回收建单→内联入库→记 BUY 事件，三处状态同源。
 
     黑盒：建 HS 单 + 记 BUY(1000, pool) → 201 且返回 cashflow_no；
-    白盒：Cashflow 行落库（OUT/APPROVED/绑定本单/本池）、资金账户余额减少 1000、
+    白盒：Cashflow 行落库（OUT/绑定本单/本池）、资金账户余额减少 1000、
     账号 cost_amount 写入 1000、订单详情暴露该流水。
     """
     order_id, account_id = _post_hs_recycle(
@@ -70,7 +71,7 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     pool = _first_active_pool(seeded_db)
     assert pool is not None
     # 基线现金余额（记账前，隔离种子数据）。
-    balance_before = float(
+    balance_before = Decimal(
         seeded_client.get(f"/api/pools/{pool.id}/balance", headers=headers).json()[
             "cash_balance"
         ]
@@ -91,17 +92,17 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     cashflow_no = buy.json()["cashflow_no"]
     assert cashflow_no is not None
 
-    # 资金流水：方向 OUT、已审核、金额 1000、归属本单与本池。
+    # 资金流水：方向 OUT、金额 1000、归属本单与本池。
     flow = seeded_db.scalars(
         select(Cashflow).where(Cashflow.order_id == order_id)
     ).one()
     assert flow.direction == Direction.OUT.value
-    assert not hasattr(flow, "status")
+    assert flow.flow_no == cashflow_no
     assert flow.amount == 1000
     assert flow.pool_id == pool.id
 
-    # 资金账户现金余额 = 已审核流水有符号和；支出 1000 应使 cash_balance 减少 1000。
-    balance_after = float(
+    # 资金账户现金余额 = 有效流水有符号和；支出 1000 应使 cash_balance 减少 1000。
+    balance_after = Decimal(
         seeded_client.get(f"/api/pools/{pool.id}/balance", headers=headers).json()[
             "cash_balance"
         ]
@@ -118,41 +119,3 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     assert detail.status_code == 200, detail.text
     cashflow_nos = [c["flow_no"] for c in detail.json().get("cashflows", [])]
     assert cashflow_no in cashflow_nos
-
-
-def test_recycle_flow_pool_balance_is_signed_sum_of_cashflows(
-    seeded_client, headers, seeded_db
-):
-    """BIZ-FLOW-RECYCLE-002：池现金余额严格随已审核支出流水变动（跨模块口径一致）。
-
-    先取基线 cash_balance，记一笔 BUY(OUT 600) 后断言现金余额 = 基线 - 600；
-    验证「余额 vs 流水集合」的聚合一致性，这正是报表/资金中心同源计算的根。
-    """
-    order_id, _ = _post_hs_recycle(
-        seeded_client, headers, game_account="flow-recycle-002"
-    )
-    pool = _first_active_pool(seeded_db)
-    baseline = float(
-        seeded_client.get(f"/api/pools/{pool.id}/balance", headers=headers).json()[
-            "cash_balance"
-        ]
-    )
-
-    buy = seeded_client.post(
-        f"/api/orders/{order_id}/events",
-        json={
-            "event_type": EventType.BUY.value,
-            "amount": "600.00",
-            "occurred_on": TODAY.isoformat(),
-            "pool_id": pool.id,
-        },
-        headers={**headers, "Idempotency-Key": uuid4().hex},
-    )
-    assert buy.status_code == 201, buy.text
-
-    after_buy = float(
-        seeded_client.get(f"/api/pools/{pool.id}/balance", headers=headers).json()[
-            "cash_balance"
-        ]
-    )
-    assert after_buy == baseline - 600

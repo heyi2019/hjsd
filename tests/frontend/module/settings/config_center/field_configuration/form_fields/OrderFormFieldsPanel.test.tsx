@@ -294,7 +294,9 @@ describe("OrderFormFieldsPanel", () => {
     const toggle = await screen.findByLabelText("必填_flag");
     act(() => { fireEvent.click(toggle); fireEvent.click(toggle); });
     expect(orderFormFieldsApi.update).toHaveBeenCalledTimes(1);
+    expect(orderFormFieldsApi.update).toHaveBeenCalledWith(300, { required: true }, "field-revision");
     await act(async () => finish());
+    await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "HS")).toHaveLength(2));
   });
 
   it("旧作用域开关失败不会把错误写到新作用域", async () => {
@@ -406,6 +408,7 @@ describe("OrderFormFieldsPanel", () => {
     await screen.findByText("需求目标");
     expect(screen.getByLabelText("必填_target")).toBeDisabled();
     expect(screen.getByRole("button", { name: "停用" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "删除" })).toBeDisabled();
     await ui.click(screen.getByRole("button", { name: "编辑需求目标" }));
     expect(screen.getByLabelText("必填")).toBeDisabled();
     expect(screen.getByLabelText("条件必填·依赖字段")).toBeDisabled();
@@ -443,19 +446,6 @@ describe("OrderFormFieldsPanel", () => {
 
 
 
-  it("挂载时按当前业务类型拉取字段列表", async () => {
-    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
-      makeField({ id: 10, field_key: "tag", label: "自定义标签A", locked: false, is_custom: true }),
-    ]);
-    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    expect(await screen.findByText("自定义标签A")).toBeInTheDocument();
-    expect(vi.mocked(orderFormFieldsApi).list).toHaveBeenCalledWith("HS", true);
-    expect(screen.queryByRole("columnheader", { name: "字段键" })).not.toBeInTheDocument();
-    await ui.click(screen.getByRole("checkbox", { name: "查看字段键" }));
-    expect(screen.getByRole("columnheader", { name: "字段键" })).toBeInTheDocument();
-    expect(screen.getByText("tag", { exact: true })).toBeInTheDocument();
-  });
-
   it("新增自定义字段调用 create 并刷新列表", async () => {
     vi.mocked(orderFormFieldsApi).list.mockResolvedValue([]);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
@@ -488,15 +478,6 @@ describe("OrderFormFieldsPanel", () => {
     await waitFor(() =>
       expect(vi.mocked(orderFormFieldsApi).setActive).toHaveBeenCalledWith(20, false, "field-revision"),
     );
-  });
-
-  it("预置字段（非自定义）删除按钮禁用", async () => {
-    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
-      makeField({ id: 30, field_key: "core", label: "预置字段X", locked: true, is_custom: false }),
-    ]);
-    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("预置字段X");
-    expect(screen.getByRole("button", { name: /删除/ })).toBeDisabled();
   });
 
   it("游戏类型字段显示数据源并可进入游戏类型配置", async () => {
@@ -587,18 +568,6 @@ describe("OrderFormFieldsPanel", () => {
     expect(await screen.findByText("经手平台主数据 · 新平台等 1 项")).toBeInTheDocument();
   });
 
-  it("编辑字段时将编辑区展开在该字段行的下方", async () => {
-    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
-      makeField({ id: 61, field_key: "tag", label: "行内编辑字段", is_custom: true }),
-    ]);
-    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("行内编辑字段");
-
-    await ui.click(screen.getByRole("button", { name: "编辑行内编辑字段" }));
-
-    expect(screen.getByLabelText("标签").closest(".ant-table-expanded-row")).not.toBeNull();
-  });
-
   it("资金账户是系统统一术语：配置中心标签只读，不可改名", async () => {
     vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
       makeField({
@@ -619,27 +588,22 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.getByText("系统统一术语，全站统一显示，不可改名")).toBeInTheDocument();
   });
 
-  it("普通字段的标签仍可编辑", async () => {
-    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
-      makeField({ id: 64, field_key: "vip_tag", label: "会员标签", is_custom: true }),
-    ]);
-    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("会员标签");
-
-    await ui.click(screen.getByRole("button", { name: "编辑会员标签" }));
-
-    expect(screen.getByLabelText("标签")).toBeEnabled();
-  });
-
   it("编辑区修改标签、归属板块、必填和排序后可成功保存", async () => {
     vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
       makeField({ id: 62, field_key: "tag", label: "编辑前标签", is_custom: true }),
     ]);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     await screen.findByText("编辑前标签");
+    expect(orderFormFieldsApi.list).toHaveBeenCalledWith("HS", true);
+    expect(screen.queryByRole("columnheader", { name: "字段键" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("checkbox", { name: "查看字段键" }));
+    expect(screen.getByRole("columnheader", { name: "字段键" })).toBeInTheDocument();
+    expect(screen.getByText("tag", { exact: true })).toBeInTheDocument();
 
     await ui.click(screen.getByRole("button", { name: "编辑编辑前标签" }));
     const labelInput = screen.getByLabelText("标签");
+    expect(labelInput).toBeEnabled();
+    expect(labelInput.closest(".ant-table-expanded-row")).not.toBeNull();
     await ui.clear(labelInput);
     await ui.type(labelInput, "编辑后标签");
     await ui.click(screen.getByRole("combobox", { name: "归属板块" }));
@@ -733,23 +697,6 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(screen.getByRole("button", { name: "编辑游戏类型" }));
     await ui.click(screen.getByRole("button", { name: /保存字段/ }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(131, expect.objectContaining({ options: undefined }), "field-revision"));
-  });
-
-  it("行内必填开关切换调用 update 并刷新", async () => {
-    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
-      makeField({ id: 50, field_key: "vip", label: "VIP字段", required: false, is_custom: true }),
-    ]);
-    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("VIP字段");
-
-    const toggle = screen.getByLabelText("必填_vip");
-    expect(toggle).not.toBeChecked();
-    await ui.click(toggle);
-
-    await waitFor(() =>
-      expect(vi.mocked(orderFormFieldsApi).update).toHaveBeenCalledWith(50, { required: true }, "field-revision"),
-    );
-    expect(vi.mocked(orderFormFieldsApi).list.mock.calls.filter(([scope]) => scope === "HS")).toHaveLength(2);
   });
 
   it("已必填字段再次点击行内开关改为选填", async () => {

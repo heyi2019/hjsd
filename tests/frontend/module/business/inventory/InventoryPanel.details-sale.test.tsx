@@ -529,6 +529,7 @@ it("售出时把新买家关联到来源单而非新建订单", async () => {
 
   expect(await screen.findByText("买家信息")).toBeInTheDocument();
   expect(screen.getByText("资金明细")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /增加支出/ })).not.toBeInTheDocument();
   await createBuyer(saleUi, "新买家");
   await saleUi.type(screen.getByLabelText("售出金额"), "350");
   await saleUi.click(screen.getByLabelText("资金账户"));
@@ -852,46 +853,18 @@ describe("库存售出三表单分支", () => {
     expect(vi.mocked(installmentsApi.pay)).not.toHaveBeenCalled();
   });
 
-  it("库存中心不为售出单提供取消入口", async () => {
-    vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce(inventoryLedgerResponse([]) as never);
-    renderLight(<InventoryPanel />, { user: "admin" });
-    await waitFor(() => expect(screen.queryByText("acc-2")).toBeNull());
-    expect(screen.getByText("暂无账号")).toBeInTheDocument();
-    expect(vi.mocked(ordersApi.postEvent)).not.toHaveBeenCalled();
-  });
-
-  it("售出表单统一使用资金明细且不增加支出", async () => {
-    renderLight(<RecoverySaleModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    expect(await screen.findByText("资金明细")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /增加支出/ })).not.toBeInTheDocument();
-    expect(screen.queryByText("售出金额2")).not.toBeInTheDocument();
-    expect(screen.queryByText("资金账户2")).not.toBeInTheDocument();
-  });
-
-  it("回收、提号、代挂三种售出表单都展示统一的交付信息", async () => {
-    const deliveryLabels = ["换绑手机号", "手机号绑定人", "交易平台", "中介类型", "包赔类型", "交付操作人", "售出操作人"];
-    const cases = [
-      [RecoverySaleModal, accounts[0]],
-      [PickupSaleModal, { ...accounts[0], inventory_type: "PICKUP" }],
-      [ConsignmentSaleModal, { ...accounts[0], inventory_type: "CONSIGNMENT" }],
-    ] as const;
-    for (const [Modal, account] of cases) {
-      const { unmount } = renderLight(<Modal account={account} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-      expect(await screen.findByText("交付信息")).toBeInTheDocument();
-      for (const label of deliveryLabels) expect(screen.getByText(label)).toBeInTheDocument();
-      unmount();
-    }
-  });
-
   it("分期出售只对回收与提号开放，代挂仅全款", async () => {
     const cases = [
       [RecoverySaleModal, accounts[0], "买家信息", true],
       [PickupSaleModal, { ...accounts[0], inventory_type: "PICKUP" }, "买家信息", true],
       [ConsignmentSaleModal, { ...accounts[0], inventory_type: "CONSIGNMENT" }, "委托方信息", false],
     ] as const;
+    const deliveryLabels = ["换绑手机号", "手机号绑定人", "交易平台", "中介类型", "包赔类型", "交付操作人", "售出操作人"];
     for (const [Modal, account, buyerSection, supportsInstallment] of cases) {
       const { unmount } = renderLight(<Modal account={account} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
       await screen.findByText(buyerSection);
+      expect(await screen.findByText("交付信息")).toBeInTheDocument();
+      for (const label of deliveryLabels) expect(screen.getByText(label)).toBeInTheDocument();
       if (supportsInstallment) expect(screen.getByText("付款方式")).toBeInTheDocument();
       else expect(screen.queryByText("付款方式")).toBeNull();
       unmount();

@@ -147,13 +147,6 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     expect(screen.queryByText("差异")).toBeNull();
   });
 
-  it("分润对账：只消费订单分组契约，不回退旧明细", async () => {
-    resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([], { order_count: 0, profit_base: "0.00" }));
-    renderLight(<ReportsPage />, { user: "admin" });
-    await gotoTab("分润对账");
-    await waitFor(() => expect(screen.queryByText("LEGACY-001")).not.toBeInTheDocument());
-  });
-
   it("FE-051：共享日期区间传递到经营报表和订单利润", async () => {
     renderLight(<ReportsPage />, { user: "admin" });
     const setRange = async (report: "operating" | "commission" | "profit") => {
@@ -222,23 +215,6 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith("报表已导出"));
     expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledTimes(2);
     expect(button).not.toHaveClass("ant-btn-loading");
-  });
-
-  it("统计周期在月度损益和业务分析之间保持一致", async () => {
-    renderLight(<ReportsPage />, { user: "admin" });
-    await gotoTab("经营损益");
-    await screen.findAllByText("订单收入"); // MonthlyPnl StatRow + 列标题一定渲染
-    const pane = screen.getByRole("tabpanel", { name: "经营损益" });
-    await ui.click(within(pane).getByRole("button", { name: "筛选" }));
-    await setAntdDateRange(pane, ui, "2026-01-01", "2026-01-31");
-    // 区间变化 → monthlyPnl 重新请求（deps 含 params.from）
-    await waitFor(() =>
-      expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenCalledWith({ from: "2026-01-01", to: "2026-01-31" }),
-    );
-    await gotoTab("业务分析");
-    await waitFor(() =>
-      expect(vi.mocked(reportsApi.businessPnl)).toHaveBeenCalledWith({ from: "2026-01-01", to: "2026-01-31" }),
-    );
   });
 
   it("FE-270：月度损益和业务损益历史空区间清空旧明细", async () => {

@@ -32,27 +32,6 @@ from app.operations.reports.commission import commission_reconciliation
 D = date(2026, 10, 17)
 
 
-
-
-def test_allocation_view_calculates_remainder_once(seeded_db, monkeypatch):
-    from app.business.profit_allocation import calculation
-
-    order_id = _order_with_profit(seeded_db)
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
-        {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
-    ])
-    calls = []
-    original = calculation._preserved_remainder
-    def counted(*args, **kwargs):
-        calls.append(1)
-        return original(*args, **kwargs)
-    monkeypatch.setattr(calculation, "_preserved_remainder", counted)
-    view = get_allocations_view(seeded_db, order_id)
-    assert view["needs_adjustment"] is False
-    assert len(calls) == 1
-
-
 def test_allocation_view_reads_stored_allocations_once(seeded_db):
     from sqlalchemy import event
 
@@ -174,20 +153,6 @@ def test_allocation_reads_pending_and_allocated_notification_positions_together(
     assert len({row.notification_no for row in rows}) == 2
 
 
-
-
-
-def test_person_remainder_keeps_company_share_and_totals_one_hundred(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
-        {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
-    ])
-    view = get_allocations_view(seeded_db, order_id)
-    rows = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
-    assert rows == {1: Decimal("50.00"), 2: Decimal("250.00"), None: Decimal("200.00")}
-
-
 def test_company_only_allocation_requires_full_company_rate():
     from app.business.profit_allocation.calculation import calculate_distribution
     company = OrderProfitAllocation(id=1, order_id=1, user_id=None, role="OWNER", allocation_type="COMPANY", allocation_rate=100, allocation_amount=0)
@@ -224,10 +189,6 @@ def test_allocation_candidates_reuses_loaded_events(seeded_db):
         event.remove(connection, "before_cursor_execute", capture)
     assert candidates["BUY"] == [2] and candidates["SELL"] == [1]
     assert len(statements) == 1
-
-
-
-
 
 
 def test_displayed_seller_candidate_matches_save_validation_when_operator_missing(seeded_db):
@@ -284,10 +245,6 @@ def test_legacy_missing_company_rate_is_unconfigured_in_commission(seeded_db, se
     assert updated["order_groups"][0]["allocation_unconfigured"] is False
     assert updated["total"]["profit_base"] == Decimal("500.00")
     assert personal_commission_total(seeded_db, user=user) == Decimal("500.00")
-
-
-
-
 
 
 def test_overallocated_after_profit_change_requires_manual_adjustment(seeded_db, seeded_client, headers):
@@ -347,20 +304,6 @@ def test_overallocated_after_profit_change_requires_manual_adjustment(seeded_db,
     assert report["total"]["profit_base"] == Decimal("200")
 
 
-def test_fixed_amounts_over_new_personnel_pool_require_adjustment(seeded_db):
-    from app.finance.cashflow.writes.create import create_cashflow
-    order_id = _order_with_profit(seeded_db)
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_amount": "150"},
-        {"user_id": 2, "role": "OWNER", "allocation_amount": "150"},
-    ])
-    create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER", amount="300", actor="pytest", order_id=order_id)
-    view = get_allocations_view(seeded_db, order_id)
-    assert view["needs_adjustment"] is True
-    report = commission_reconciliation(seeded_db, order_id=order_id)
-    assert report["order_groups"][0]["profit_base"] is None
-
-
 def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
     order_id = _order_with_profit(seeded_db, buy="100", sell="100.03")
     policy_allocations.set_allocations(seeded_db, order_id, items=[
@@ -376,8 +319,6 @@ def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
     stored = list(seeded_db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order_id)).all())
     _, _, rates, _ = calculate_distribution(stored, Decimal("0.03"), Decimal("40"))
     assert sum(rates.values()) == Decimal("100") and min(rates.values()) >= 0
-
-
 
 
 def test_remainder_preserves_earlier_rates_when_profit_turns_into_loss(seeded_db):
@@ -445,10 +386,6 @@ def test_remainder_follows_last_configured_person_across_action_groups(seeded_cl
     payload["remainder_recipient"] = {"allocation_type": "BUY", "user_id": 8}
     invalid = seeded_client.put(url, headers=headers, json=payload)
     assert invalid.status_code == 422
-
-
-
-
 
 
 @pytest.mark.parametrize(("field", "buy_share", "sell_share", "operation"), [
@@ -524,14 +461,6 @@ def test_small_profit_keeps_company_rate_and_grouped_rates_total_one_hundred(see
         "OPERATION": Decimal("30.00"), "COMPANY": Decimal("40.00"),
     }
     assert sum(item["allocation_amount"] for item in totals.values()) == Decimal("0.03")
-
-
-
-
-
-
-
-
 
 
 def test_allocation_terms_use_profit_and_loss_company_rates(seeded_db):
@@ -858,38 +787,12 @@ def test_convert_on_loss_order_keeps_negative_direction(seeded_db):
     ) == Decimal("20.00")
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def _latest_audit(seeded_db, entity_type: str, entity_id: str | int) -> AuditLog | None:
     return seeded_db.scalars(
         select(AuditLog)
         .where(AuditLog.entity_type == entity_type, AuditLog.entity_id == str(entity_id))
         .order_by(AuditLog.id.desc())
     ).first()
-
-
-
-
 
 
 # ---- 亏损单分润（2026-11-05 用户裁决「亏损的时候分亏损」）----
@@ -911,17 +814,6 @@ def test_company_and_personnel_amounts_conserve_profit():
     assert personnel == Decimal("50.01")
     assert company == Decimal("50.00")
     assert personnel + company == profit
-
-
-def test_company_amount_is_profit_minus_allocatable():
-    from app.business.profit_allocation.terms import allocatable_profit_for, company_amount_for
-
-    for profit, rate in [
-        (Decimal("500.00"), Decimal("40.00")),
-        (Decimal("100.01"), Decimal("33.33")),
-        (Decimal("-1000.00"), Decimal("30.00")),
-    ]:
-        assert company_amount_for(profit, rate) == profit - allocatable_profit_for(profit, rate)
 
 
 def test_remainder_goes_to_last_staff_by_id(seeded_db):

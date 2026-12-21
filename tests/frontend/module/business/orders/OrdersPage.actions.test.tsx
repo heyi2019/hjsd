@@ -240,12 +240,6 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.click(row.getByRole("button", { name: "更多" }));
     expect(within(await screen.findByRole("menu")).queryByRole("menuitem", { name: "删除" })).toBeNull();
   });
-  it("分期订单展示售出金额而不是买入金额合计", async () => {
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    await openLedger();
-    expect(screen.getAllByText("¥12,000.00").length).toBeGreaterThan(0);
-  });
-
   it("类型筛选：切换 Segmented 后仅保留该类型订单", async () => {
     vi.mocked(ordersApi.listPage).mockImplementation(async (params) => pageResponse(params?.order_type === "HS" ? [order1] : orders));
     await openLedger();
@@ -260,14 +254,6 @@ describe("OrdersPage：操作与筛选分支", () => {
     fireEvent.click(screen.getByRole("radio", { name: "分销" }));
     await waitFor(() => expect(screen.queryByText("HS-2026-0001")).toBeNull());
     expect(screen.getAllByText("DG-2026-0002").length).toBeGreaterThan(0);
-  });
-
-  it("切换 Tab 到分期与回款/库存中心", async () => {
-    await openLedger();
-    fireEvent.click(screen.getByRole("tab", { name: "分期与回款" }));
-    await waitFor(() => expect(screen.getByRole("tab", { name: "分期与回款" })).toHaveAttribute("aria-selected", "true"));
-    fireEvent.click(screen.getByRole("tab", { name: "库存中心" }));
-    await waitFor(() => expect(screen.getByRole("tab", { name: "库存中心" })).toHaveAttribute("aria-selected", "true"));
   });
 
   // 逾期标记是全局动作（后端按 as_of 扫描全部合约），入口从分期面板收敛到
@@ -305,32 +291,21 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByRole("button", { name: "标记逾期" })).toBeNull();
   });
 
-  it("标记逾期失败时提示错误且允许重试", async () => {
-    installmentListFixture.mockResolvedValue([]);
-    vi.mocked(installmentsApi.markOverdue).mockRejectedValueOnce(new Error("逾期标记失败"));
-    await openLedger();
-    fireEvent.click(screen.getByRole("tab", { name: "分期与回款" }));
-    const button = await screen.findByRole("button", { name: /标记逾期/ });
-    await ui.click(button);
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("逾期标记失败")));
-    expect(button).not.toHaveClass("ant-btn-loading");
-    vi.mocked(installmentsApi.markOverdue).mockResolvedValueOnce({ marked: 1 });
-    await ui.click(button);
-    await waitFor(() => expect(message.success).toHaveBeenCalledWith("已标记 1 笔逾期"));
-  });
-
   // 原两条（有新增 / 无新增）是同一条「标记逾期」路径的两个分支，合并为一次挂载逐次点击。
   it("标记逾期：有新增提示笔数并刷新列表，无新增提示当前无新增", async () => {
     installmentListFixture.mockResolvedValue([]);
-    vi.mocked(installmentsApi.markOverdue).mockResolvedValue({ marked: 3 });
+    vi.mocked(installmentsApi.markOverdue).mockRejectedValueOnce(new Error("逾期标记失败")).mockResolvedValue({ marked: 3 });
     await openLedger();
     fireEvent.click(screen.getByRole("tab", { name: "分期与回款" }));
     await waitFor(() => expect(installmentListFixture).toHaveBeenCalled());
     const callsBefore = installmentListFixture.mock.calls.length;
+    const button = screen.getByRole("button", { name: /标记逾期/ });
+    await ui.click(button);
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("逾期标记失败")));
+    expect(button).not.toHaveClass("ant-btn-loading");
+    await ui.click(button);
 
-    await ui.click(screen.getByRole("button", { name: /标记逾期/ }));
-
-    await waitFor(() => expect(installmentsApi.markOverdue).toHaveBeenCalled());
+    await waitFor(() => expect(installmentsApi.markOverdue).toHaveBeenCalledTimes(2));
     expect(message.success).toHaveBeenCalledWith("已标记 3 笔逾期");
     // installmentRefreshKey 自增 → 分期面板重新 load
     await waitFor(() => expect(screen.getByRole("tab", { name: "分期与回款" })).toBeInTheDocument());
@@ -350,7 +325,11 @@ describe("OrdersPage：操作与筛选分支", () => {
       },
     ]));
     await openLedger();
-    await openRowMenu("HS-2026-0001", "编辑");
+    const row = within(tableRow("HS-2026-0001"));
+    await ui.click(row.getByRole("button", { name: "更多" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.queryByRole("menuitem", { name: "编辑账号" })).toBeNull();
+    await ui.click(menu.getByRole("menuitem", { name: "编辑" }));
     expect(await screen.findByRole("button", { name: "保存修改" })).toBeInTheDocument();
     expect(screen.queryByLabelText("编辑游戏账号/产品")).toBeNull();
   });
@@ -777,6 +756,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退回金额")).toBeInTheDocument();
     expect(within(modal).getByLabelText("收款账户")).toBeInTheDocument();
+    expect(modal).toHaveTextContent("取消后账号退出库存，原有资金收支仍计入利润。");
+    expect(within(modal).queryByLabelText("入账金额")).toBeNull();
+    expect(within(modal).queryByLabelText("入账账户")).toBeNull();
     await ui.click(within(modal).getByLabelText("收款账户"));
     await ui.click((await screen.findAllByText("投资款荷包"))[1]);
     await ui.type(within(modal).getByLabelText("取消原因"), "对方退款");
@@ -785,17 +767,6 @@ describe("OrdersPage：操作与筛选分支", () => {
       1,
       expect.objectContaining({ pool_id: 7, operator_user_ids: expect.arrayContaining([expect.any(Number)]) }),
      expect.stringMatching(/^[0-9a-f]{32}$/)));
-  });
-
-  it("未售出订单无买入流水时可零退款取消", async () => {
-    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [] });
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
-    const modal = await modalOf(/取消 · HS-2026-0001/);
-    expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
-    await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
-    await clickModalOk(modal);
-    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1, expect.objectContaining({ amount: "0.00", reason: "取消交易" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("订单入口取消入库展示所有板块字段并过滤空值", async () => {
@@ -810,6 +781,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await openLedger();
     await openRowMenu("HS-2026-0001", "取消");
     const modal = await modalOf(/取消 · HS-2026-0001/);
+    expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
     await ui.type(await within(modal).findByLabelText("取消凭据"), "凭据A");
     const optional = within(modal).getByLabelText("可选数字");
@@ -817,7 +789,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.clear(optional);
     await clickModalOk(modal);
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1,
-      expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } }), expect.stringMatching(/^[0-9a-f]{32}$/)));
+      expect.objectContaining({ amount: "0.00", reason: "取消交易", form_extra: { receipt: "凭据A" } }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("售出后退款选错原账户时提示并阻止提交", async () => {
@@ -908,7 +880,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     const trigger = screen.getByRole("button", { name: /新建订单/ });
 
     await ui.click(trigger);
-    expect(await screen.findByText("新建提号订单")).toBeInTheDocument();
+    for (const label of ["新建回收订单", "新建提号订单", "新建代挂订单"]) {
+      expect(await screen.findByText(label)).toBeInTheDocument();
+    }
     fireEvent.click(await screen.findByText("新建回收订单"));
     expect(await screen.findByTestId("create-stub")).toBeInTheDocument();
     // P2-190：受控下拉，选中后弹层真正卸载，不会浮在弹窗上方

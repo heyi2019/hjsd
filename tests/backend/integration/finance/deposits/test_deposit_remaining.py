@@ -17,6 +17,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app.domain.trade_models.deposit_rebate import Deposit
+from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit
 
 TODAY = date(2026, 10, 4)
@@ -33,22 +34,6 @@ def _remaining(seeded_client, headers, deposit_id: int) -> Decimal:
     assert response.status_code == 200, response.text
     row = next(item for item in response.json()["items"] if item["id"] == deposit_id)
     return Decimal(row["remaining_amount"])
-
-
-def test_remaining_equals_paid_when_untouched(seeded_client, seeded_db, headers):
-    deposit = _deposit(seeded_db)
-    seeded_db.commit()
-
-    assert _remaining(seeded_client, headers, deposit.id) == Decimal("500.00")
-
-
-def test_remaining_subtracts_returned_and_lost(seeded_client, seeded_db, headers):
-    deposit = _deposit(seeded_db)
-    deposit.returned_amount = Decimal("200.00")
-    deposit.lost_amount = Decimal("50.00")
-    seeded_db.commit()
-
-    assert _remaining(seeded_client, headers, deposit.id) == Decimal("250.00")
 
 
 def test_deposit_totals_cover_all_pages(seeded_client, seeded_db, headers):
@@ -92,10 +77,18 @@ def test_remaining_never_negative():
     assert row.remaining_amount == Decimal("0.00")
 
 
-def test_deposit_row_keeps_remaining_in_sync_with_orm(seeded_client, seeded_db, headers):
+def test_deposit_page_tracks_remaining_before_and_after_release_and_loss(seeded_client, seeded_db, headers):
     deposit = _deposit(seeded_db, "800.00")
-    deposit.returned_amount = Decimal("300.00")
-    deposit.lost_amount = Decimal("100.00")
+    seeded_db.commit()
+    assert _remaining(seeded_client, headers, deposit.id) == Decimal("800.00")
+
+    return_deposit(seeded_db, deposit.id, amount=Decimal("300"), released_on=TODAY, actor="pytest")
+    seeded_db.commit()
+    assert _remaining(seeded_client, headers, deposit.id) == Decimal("500.00")
+    lose_deposit(
+        seeded_db, deposit.id, amount=Decimal("100"), lost_on=TODAY,
+        category="OFFICE", reason="部分扣除", actor="pytest",
+    )
     seeded_db.commit()
 
     stored = seeded_db.scalar(select(Deposit).where(Deposit.id == deposit.id))

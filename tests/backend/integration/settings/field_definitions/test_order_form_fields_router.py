@@ -117,13 +117,14 @@ def test_router_update_flow_direction_accepts_literal_string(seeded_client, head
     assert upd.status_code == 200
     assert upd.json()["flow_direction"] == "OUT"
 
-def test_router_dynamic_field_rename_omits_options(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("field_type", ["SELECT", "MULTI_SELECT"])
+def test_router_dynamic_field_rename_omits_options(seeded_client, seeded_db, headers, field_type):
     """动态字典更新不传选项；显式空选项应拒绝。"""
     dynamic = OrderFormField(
         order_type_code="HS",
         field_key="rt_dynamic",
         label="路由动态字段",
-        field_type="SELECT",
+        field_type=field_type,
         options=None,
         locked=True,
         is_active=True,
@@ -146,32 +147,6 @@ def test_router_dynamic_field_rename_omits_options(seeded_client, seeded_db, hea
     assert body["label"] == "路由动态字段改名"
     assert body["options"] in (None, [])
 
-def test_router_dynamic_multiselect_rename_omits_options(seeded_client, seeded_db, headers):
-    """多选动态字典更新采用相同选项契约。"""
-    dynamic = OrderFormField(
-        order_type_code="HS",
-        field_key="rt_dynamic_multi",
-        label="路由动态多选",
-        field_type="MULTI_SELECT",
-        options=None,
-        locked=True,
-        is_active=True,
-        required=False,
-        is_custom=False,
-    )
-    seeded_db.add(dynamic)
-    seeded_db.commit()
-
-    rejected = seeded_client.patch(f"/api/order-form-fields/{dynamic.id}", headers=headers, json={"options": []})
-    assert rejected.status_code == 422
-    resp = seeded_client.patch(
-        f"/api/order-form-fields/{dynamic.id}",
-        headers=headers,
-        json={"label": "路由动态多选改名", "required": False,
-              "required_when": None, "sort_order": 0},
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["label"] == "路由动态多选改名"
 
 def test_router_locked_delete_rejected_400(seeded_client, seeded_db, headers):
     locked = OrderFormField(
@@ -266,16 +241,18 @@ def test_router_delete_custom_ok(seeded_client, headers):
         f"/api/order-form-fields/{created['id']}", headers=headers
     )
     assert resp.status_code == 204
+    listing = seeded_client.get("/api/order-form-fields", headers=headers, params={"order_type_code": "HS", "include_inactive": True})
+    assert listing.status_code == 200, listing.text
+    assert created["id"] not in {item["id"] for item in listing.json()}
 
 def test_router_permission_denied_for_viewer(seeded_client, viewer_headers):
-    resp = seeded_client.post(
-        "/api/order-form-fields",
-        headers=viewer_headers,
-        json=OrderFormFieldCreate(
-            order_type_code="HS", field_key="v_k", label="V", field_type="TEXT"
-        ).model_dump(mode="json"),
-    )
-    assert resp.status_code == 403
+    """同一建字段请求未登录返回 401，查看者返回 403。"""
+    payload = OrderFormFieldCreate(
+        order_type_code="HS", field_key="v_k", label="V", field_type="TEXT"
+    ).model_dump(mode="json")
+    for auth, expected in (({}, 401), (viewer_headers, 403)):
+        resp = seeded_client.post("/api/order-form-fields", headers=auth, json=payload)
+        assert resp.status_code == expected, resp.text
 
 def test_router_form_config_readable_by_operator(seeded_client, headers, operator_headers):
     """读端点只要求登录：非管理员角色必须拿到完整表单配置（2026-11-05 修正）。
@@ -376,15 +353,6 @@ def test_rename_persists_to_db_and_backfills_via_list_endpoint(seeded_client, he
     second_labels = [f["label"] for f in second.json()]
     assert "回填探针新名" in second_labels
     assert "回填探针原名" not in second_labels
-
-def test_router_requires_auth(seeded_client):
-    resp = seeded_client.post(
-        "/api/order-form-fields",
-        json=OrderFormFieldCreate(
-            order_type_code="HS", field_key="noauth", label="N", field_type="TEXT"
-        ).model_dump(mode="json"),
-    )
-    assert resp.status_code in (401, 403)
 
 def test_create_with_required_when(seeded_db):
     _seed_dependency(seeded_db)
@@ -613,23 +581,7 @@ def test_router_required_when_roundtrip(seeded_client, headers):
     assert kept.status_code == 200
     assert kept.json()["required_when"] is None
 
-def test_deactivate_rejected_when_dependent(seeded_db):
-    dep, _cond = _seed_conditional_pair(seeded_db)
-    with pytest.raises(Validation) as exc:
-        field_lifecycle.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
-    assert "其他来源X" in str(exc.value)
-    assert exc.value.details["dependents"] == ["其他来源X"]
-    seeded_db.rollback()
-    # 状态未被改动
-    seeded_db.expire_all()
-    assert seeded_db.get(OrderFormField, dep.id).is_active is True
 
-def test_deactivate_allowed_when_not_dependent(seeded_db):
-    _dep, cond = _seed_conditional_pair(seeded_db)
-    # 条件字段自身不被任何字段依赖 → 允许停用
-    updated = field_lifecycle.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
-    seeded_db.commit()
-    assert updated.is_active is False
 
 def test_deactivate_is_idempotent_when_already_inactive(seeded_db):
     """已停用的字段再次停用直接通过（幂等），不因依赖而报错。"""

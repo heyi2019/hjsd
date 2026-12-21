@@ -1,4 +1,4 @@
-"""API-01 分期 HTTP API 契约：TestInstallmentsApi 拆出（12 tests）。"""
+"""API-01 分期收款、操作人、减免及展期。"""
 
 from __future__ import annotations
 
@@ -84,6 +84,14 @@ class TestInstallmentsApi:
         contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
         inst_pay(seeded_db, contract.id, pool_id=1, amount="100", paid_on=PAST, period_no=1, actor="pytest")
         base = f"/api/installments/{contract.id}"
+        listing = seeded_client.get("/api/installments", params={"order_id": order.id}, headers=headers)
+        assert listing.status_code == 200, listing.text
+        item, = listing.json()["items"]
+        assert item["id"] == contract.id
+        payment, = [op for op in item["operation_operators"] if op["operation_key"].startswith("PAY:")]
+        receipt = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == payment["flow_no"]))
+        assert payment["operator_user_ids"] and receipt.operator_user_ids == payment["operator_user_ids"]
+
         response = seeded_client.post(base + "/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "cancelled_on": TODAY.isoformat(), "reason": "终止分期", "refund_amount": "50", "refund_pool_id": 2,
         })
@@ -152,17 +160,6 @@ class TestInstallmentsApi:
                                                       Cashflow.source_id == contract.inst_no))
         assert flow.operator_user_ids == [1]
 
-    def test_default_payment_operator_matches_cashflow(self, seeded_client, seeded_db, headers):
-        order = _order(seeded_db)
-        contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
-        inst_pay(seeded_db, contract.id, pool_id=1, amount="50", paid_on=TODAY, period_no=1, actor="pytest")
-        response = seeded_client.get("/api/installments", headers=headers)
-        item = next(row for row in response.json()["items"] if row["id"] == contract.id)
-        payment = next(row for row in item["operation_operators"] if row["operation_key"].startswith("PAY:"))
-        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == payment["flow_no"]))
-        assert payment["operator_user_ids"]
-        assert flow.operator_user_ids == payment["operator_user_ids"]
-
     def test_settle_early_and_default_endpoints(
         self, seeded_client, seeded_db, headers
     ):
@@ -226,12 +223,12 @@ class TestInstallmentsApi:
         assert defaulted.status_code == 200, defaulted.text
         assert defaulted.json()["status"] == InstallmentStatus.DEFAULTED.value
 
-    def test_waive_and_extend_schedule_endpoints(
+    def test_extend_then_waive_full_balance_and_deliver(
         self, seeded_client, seeded_db, headers
     ):
         order = _order(seeded_db)
         contract = _contract(
-            seeded_db, order.id, periods=1, per_period="300", first_due_on=TODAY
+            seeded_db, order.id, down_payment="0", periods=1, per_period="300", first_due_on=TODAY
         )
         extended = seeded_client.post(
             f"/api/installments/{contract.id}/schedules/1/extend",
@@ -253,6 +250,16 @@ class TestInstallmentsApi:
         assert waived.status_code == 200, waived.text
         assert waived.json()["status"] == ScheduleStatus.WAIVED.value
         assert waived.json()["waived_amount"] == "300.00"
+
+        seeded_db.refresh(contract)
+        assert contract.status == InstallmentStatus.SETTLED.value
+        delivered = seeded_client.post(
+            f"/api/installments/{contract.id}/deliver",
+            json={"delivered_on": TODAY.isoformat(), "note": "全额减免后交付凭证"},
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+        )
+        assert delivered.status_code == 200, delivered.text
+        assert delivered.json()["status"] == InstallmentStatus.DELIVERED.value
 
 
 def test_partial_waiver_retry_does_not_reduce_receivable_twice(seeded_client, seeded_db, headers):
@@ -311,6 +318,8 @@ def test_extension_retry_returns_original_without_duplicate_audit(seeded_client,
     assert first.json()["due_on"] == "2027-01-01"
     audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == contract.inst_no, AuditLog.action == "INSTALLMENT_EXTEND")).all()
     assert len(audit) == 1
+    assert audit[0].before_json["due_on"] == TODAY.isoformat()
+    assert audit[0].after_json["due_on"] == payload["new_due_on"]
     assert seeded_client.post(url, json={**payload, "new_due_on": "2027-02-01"}, headers=request_headers).status_code == 409
     assert seeded_client.post(url, json=payload, headers=headers).status_code == 422
     from app.business.installments.operation_schema import ScheduleExtendIn

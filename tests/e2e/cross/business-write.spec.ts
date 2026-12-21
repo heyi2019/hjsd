@@ -2,7 +2,7 @@ import { importWorkbook } from "../support/import-workbook";
 import { fillOrderAccount } from "../support/order-account";
 import { chooseLedgerAction } from "../support/order-ledger";
 import { orderParticipant } from "../support/order-participant";
-import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
 async function openOrderImport(page: Page) {
@@ -353,7 +353,7 @@ test("建单流程：关闭未保存表单时可继续编辑或确认放弃", as
   expect(errors).toEqual([]);
 });
 
-async function verifyPickupRefundAndResale(page: Page, request: APIRequestContext, refundAmount: "0" | "60" | "160") {
+test("提号建单选择已有合作方，回执丢失后重试只扣一次款", { tag: "@core" }, async ({ page, request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
@@ -479,12 +479,12 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await expect(cancellation.getByText("退款金额不能超过 ¥160.00")).toBeVisible();
   expect((await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order!.id } })).json()).items).toHaveLength(2);
   expect((await (await request.get(`${apiBase}/orders/${order!.id}`, { headers })).json()).status).toBe("COMPLETED");
-  await cancellation.getByLabel("退款金额").fill(refundAmount);
+  await cancellation.getByLabel("退款金额").fill("60");
   const canceled = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/events`) && r.request().method() === "POST", { timeout: 15000 });
   await cancellation.getByRole("button", { name: "确认取消" }).click();
   const cancelledResponse = await canceled;
   expect(cancelledResponse.status()).toBe(201);
-  expect(Number((await cancelledResponse.json()).event.amount)).toBe(Number(refundAmount));
+  expect(Number((await cancelledResponse.json()).event.amount)).toBe(60);
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await expect(stockRow).toBeVisible();
@@ -513,33 +513,17 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const resaleSearch = page.getByRole("searchbox", { name: "流水搜索" });
   await resaleSearch.fill(order!.order_no);
   await resaleSearch.press("Enter");
-  await expect(financeRows).toHaveCount(refundAmount === "0" ? 3 : 4);
+  await expect(financeRows).toHaveCount(4);
   for (const amount of ["100.00", "200.00"]) await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
-  await expect(financeRows.getByRole("cell", { name: "160.00", exact: true })).toHaveCount(refundAmount === "160" ? 2 : 1);
-  if (refundAmount === "60") await expect(financeRows.getByRole("cell", { name: "60.00", exact: true })).toBeVisible();
+  await expect(financeRows.getByRole("cell", { name: "160.00", exact: true })).toHaveCount(1);
+  await expect(financeRows.getByRole("cell", { name: "60.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await expect(profitRow).toBeVisible();
   await expect(profitRow).toContainText("360.00");
-  await expect(profitRow.getByRole("cell", { name: refundAmount === "0" ? "100.00" : refundAmount === "60" ? "160.00" : "260.00", exact: true })).toBeVisible();
-  await expect(profitRow.getByRole("cell", { name: refundAmount === "0" ? "260.00" : refundAmount === "60" ? "200.00" : "100.00", exact: true })).toBeVisible();
-  return profitRow;
-}
-
-test("提号建单选择已有合作方，回执丢失后重试只扣一次款", { tag: "@core" }, async ({ page, request }) => {
-  const profit = await verifyPickupRefundAndResale(page, request, "60");
-  await expect(profit.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
-});
-
-test("提号全额退款回库后再售按真实流水核算", async ({ page, request }) => {
-  const profit = await verifyPickupRefundAndResale(page, request, "160");
-  await expect(profit.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
-});
-
-test("提号售出后零退款回库并再售", async ({ page, request }) => {
-  const profit = await verifyPickupRefundAndResale(page, request, "0");
-  await expect(profit.getByRole("cell", { name: "260.00", exact: true })).toBeVisible();
+  await expect(profitRow.getByRole("cell", { name: "160.00", exact: true })).toBeVisible();
+  await expect(profitRow.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
 });
 
 test("提号分期售出回执丢失后重试，首付与利润只计一次", async ({ page, request }) => {

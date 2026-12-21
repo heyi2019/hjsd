@@ -25,13 +25,6 @@ def test_import_mapping_rejects_collisions_and_unsafe_defaults():
             read_edited_tables("订单.csv", "业务类型,外部类型\n回收,提号".encode(), "", mapping)
 
 
-def test_import_template_uses_inventory_entry_date():
-    workbook = load_workbook(BytesIO(build_order_import_template(set())))
-    headers = [cell.value for cell in workbook["主订单信息"][_main_header_row(workbook["主订单信息"])]]
-    assert "业务日期" not in headers
-    assert "入库时间" in headers
-
-
 def test_parse_csv_uses_visible_export_columns_and_restores_escaped_text():
     content = "\ufeff订单号,入库时间,业务类型,游戏账号/产品,成本\r\nHS0001,2026-10-17,回收,'=example,100.00\r\n".encode()
     result = parse_order_import("订单.csv", content)
@@ -94,19 +87,6 @@ def test_parse_keeps_custom_column_named_like_internal_options():
     assert table.rows[0].values == ("HS0001", "00123456")
 
 
-def test_template_reads_game_account_as_text():
-    workbook = load_workbook(BytesIO(build_order_import_template(set(), operators=["admin"])))
-    sheet = workbook["主订单信息"]
-    headers = [cell.value for cell in sheet[_main_header_row(sheet)]]
-    sheet.cell(_main_header_row(sheet) + 1, headers.index("业务类型") + 1, "回收")
-    sheet.cell(_main_header_row(sheet) + 1, headers.index("游戏账号/产品") + 1, "00123456")
-    output = BytesIO()
-    workbook.save(output)
-
-    table = parse_order_import("模板.xlsx", output.getvalue())["main"]
-    assert dict(zip(table.headers, table.rows[0].values))["游戏账号/产品"] == "00123456"
-
-
 def test_parse_rejects_unsupported_or_excessively_large_files():
     with pytest.raises(Validation, match="格式"):
         parse_order_import("订单.txt", b"no")
@@ -150,7 +130,8 @@ def test_template_includes_key_fields_and_selected_details():
     headers = [cell.value for cell in workbook["主订单信息"][_main_header_row(workbook["主订单信息"])]
                if not str(cell.value).startswith("__import_options_")]
     assert headers == ["参考示例（只读）", "业务类型", "游戏类型", "游戏账号/产品", "回收价", "提号价", "入库时间", "入库操作人", "售出金额", "代挂利润", "售卖时间", "售卖操作人", "收入", "收入时间", "收入操作人", "支出", "支出时间", "支出操作人", "买号返点", "买号返点时间", "买号返点操作人", "卖号返点", "卖号返点时间", "卖号返点操作人"]
-    assert parse_order_import("模板.xlsx", content)["main"].rows == ()
+    main = parse_order_import("模板.xlsx", content)["main"]
+    assert main.rows == ()
     secondary_col = next(cell.column for cell in workbook["详情信息"][3] if cell.value == "有无二次")
     assert any(workbook["详情信息"].cell(4, secondary_col).coordinate in rule.sqref for rule in workbook["详情信息"].data_validations.dataValidation)
     assert any(workbook["主订单信息"].cell(3, headers.index("入库操作人") + 1).coordinate in rule.sqref for rule in workbook["主订单信息"].data_validations.dataValidation)
@@ -172,25 +153,19 @@ def test_template_includes_key_fields_and_selected_details():
         option_sheet, address = reference.rsplit("!", 1)
         choices = [cell.value for row in workbook[option_sheet.strip("'")][address.replace("$", "")] for cell in row]
         assert retired not in choices
-    assert parse_order_import("模板.xlsx", content)["main"].headers == tuple(headers[1:])
+    assert main.headers == tuple(headers[1:])
 
 
-def test_template_includes_purchase_and_sale_fields():
-    content = build_order_import_template(set())
-    workbook = load_workbook(BytesIO(content))
-    headers = {cell.value for cell in workbook["主订单信息"][_main_header_row(workbook["主订单信息"])]}
-    assert {"入库时间", "回收价", "提号价"} <= headers
-    assert {"售卖时间", "售卖操作人", "售出金额", "代挂利润"} <= headers
-    assert "利润" not in headers
-
-
-def test_default_template_is_one_sheet_and_long_operator_dropdown_does_not_create_orders():
+def test_default_template_roundtrip_preserves_account_and_ignores_hidden_options():
     operators = [f"operator_{index:03d}" for index in range(80)]
     content = build_order_import_template(set(), operators=operators)
     workbook = load_workbook(BytesIO(content))
     assert workbook.sheetnames == ["主订单信息"]
     sheet = workbook.active
     header = [cell.value for cell in sheet[_main_header_row(sheet)]]
+    assert header[1:3] == ["业务类型", "游戏类型"]
+    assert {"入库时间", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"} <= set(header)
+    assert not {"业务日期", "业务模式", "库存编号", "订单号", "库存状态", "利润"}.intersection(header)
     operator_cell = sheet.cell(_main_header_row(sheet) + 1, header.index("入库操作人") + 1)
     validation = next(rule for rule in sheet.data_validations.dataValidation if operator_cell.coordinate in rule.sqref)
     reference = workbook.defined_names[validation.formula1].attr_text
@@ -203,20 +178,13 @@ def test_default_template_is_one_sheet_and_long_operator_dropdown_does_not_creat
     assert table.rows == ()
     assert all(not label.startswith("__import_options_") for label in table.headers)
     sheet.cell(_main_header_row(sheet) + 1, header.index("业务类型") + 1, "回收")
+    sheet.cell(_main_header_row(sheet) + 1, header.index("游戏账号/产品") + 1, "00123456")
     output = BytesIO()
     workbook.save(output)
     filled = parse_order_import("模板.xlsx", output.getvalue())["main"]
     assert len(filled.rows) == 1
-    assert dict(zip(filled.headers, filled.rows[0].values))["业务类型"] == "回收"
-
-
-def test_template_places_inventory_and_business_columns():
-    workbook = load_workbook(BytesIO(build_order_import_template(set())))
-    headers = [cell.value for cell in workbook["主订单信息"][_main_header_row(workbook["主订单信息"])]]
-    assert headers[1:3] == ["业务类型", "游戏类型"]
-    assert "业务模式" not in headers
-    assert not {"库存编号", "订单号"}.intersection(headers)
-    assert "库存状态" not in headers
+    values = dict(zip(filled.headers, filled.rows[0].values))
+    assert (values["业务类型"], values["游戏账号/产品"]) == ("回收", "00123456")
 
 
 def test_parse_legacy_workbook_reads_all_order_numbers_and_costs():

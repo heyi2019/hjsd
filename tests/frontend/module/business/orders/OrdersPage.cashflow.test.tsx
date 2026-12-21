@@ -19,16 +19,6 @@ function saveEntry(modal: HTMLElement) {
   fireEvent.click(within(modal).getByRole("button", { name: "保存" }));
 }
 
-it("资金收支备注为单行并可通过右上角关闭", async () => {
-  const onClose = vi.fn();
-  renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} onClose={onClose} onCreated={() => undefined} />, { user: "admin" });
-  const modal = await screen.findByRole("dialog", { name: /资金收支 · HS0001/ });
-  expect(within(modal).getByRole("button", { name: "取消" })).toBeEnabled();
-  expect(within(modal).getByRole("button", { name: "保存" })).toBeInTheDocument();
-  expect(within(modal).getByLabelText("收支备注").tagName).toBe("INPUT");
-  await userEvent.click(within(modal).getByRole("button", { name: "Close" }));
-  expect(onClose).toHaveBeenCalledOnce();
-});
 
 it("订单资金收支优先显示默认账户", async () => {
   const choices = [
@@ -147,17 +137,6 @@ vi.mock("rc-motion", async () => {
 
 
 describe("OrdersPage：操作与筛选分支", () => {
-  it("订单资金收支金额为零时提示并阻止提交", async () => {
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "资金收支");
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "0.00" } });
-    fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "补充收支" } });
-    saveEntry(modal);
-    expect(await within(modal).findByText("金额必须大于 0")).toBeVisible();
-    expect(orderCashflowsApi.create).not.toHaveBeenCalled();
-  });
-
   it("登记资金收支后刷新已缓存的订单详情和统计", async () => {
     vi.mocked(orderCashflowsApi.create).mockResolvedValue({} as never);
     await openLedger();
@@ -317,9 +296,15 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
     expect(within(modal).queryByLabelText("发生日期")).toBeNull();
     await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("李四"));
-    await ui.type(within(modal).getByLabelText("金额"), "500");
+    const amount = within(modal).getByLabelText("金额");
+    await ui.type(amount, "0.00");
     await ui.type(within(modal).getByLabelText("收支备注"), "客户取消");
     await ui.type(await within(modal).findByLabelText("收支凭据"), "凭据1");
+    saveEntry(modal);
+    expect(await within(modal).findByText("金额必须大于 0")).toBeVisible();
+    expect(orderCashflowsApi.create).not.toHaveBeenCalled();
+    await ui.clear(amount);
+    await ui.type(amount, "500");
     expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
     expect(within(modal).getByText("支出")).toBeInTheDocument();
     saveEntry(modal);

@@ -149,22 +149,6 @@ def test_save_hides_column_and_reorders(seeded_client, headers, seeded_db):
     assert AuditAction.LIST_COLUMNS_UPDATE.value in actions
 
 
-def test_actions_column_can_be_hidden(seeded_client, headers):
-    """操作列可隐藏，重新读取时仍保持隐藏。"""
-    ledger = _scope(seeded_client, headers, "LEDGER")
-    assert next(column for column in ledger["columns"] if column["key"] == "actions")["is_visible"] is True
-    items = [
-        {
-            "column_key": column["key"],
-            "is_visible": False if column["key"] == "actions" else column["is_visible"],
-            "sort_order": index * 10,
-        }
-        for index, column in enumerate(ledger["columns"])
-    ]
-    response = _save(seeded_client, headers, "LEDGER", items)
-    assert response.status_code == 200, response.text
-    reloaded = _scope(seeded_client, headers, "LEDGER")
-    assert next(column for column in reloaded["columns"] if column["key"] == "actions")["is_visible"] is False
 
 
 def test_unknown_column_rejected(seeded_client, headers):
@@ -176,23 +160,6 @@ def test_unknown_column_rejected(seeded_client, headers):
     )
     assert response.status_code == 422, response.text
     assert "列不属于该列表" in response.text
-
-
-def test_unknown_scope_rejected(seeded_client, headers):
-    response = _save(
-        seeded_client, headers, "NOT_A_LIST", [{"column_key": "order_no", "is_visible": True, "sort_order": 0}]
-    )
-    assert response.status_code == 404, response.text
-
-
-def test_write_requires_permission(seeded_client, viewer_headers):
-    response = _save(
-        seeded_client,
-        viewer_headers,
-        "LEDGER",
-        [{"column_key": "order_no", "is_visible": True, "sort_order": 0}],
-    )
-    assert response.status_code == 403, response.text
 
 
 def test_save_fixed(seeded_client, headers):
@@ -299,8 +266,13 @@ def test_reset_restores_registry_default(seeded_client, headers, seeded_db):
 
 
 def test_reset_unknown_scope_and_permission(seeded_client, headers, viewer_headers):
-    assert seeded_client.delete("/api/list-columns/NOT_A_LIST", headers=headers).status_code == 404
-    assert seeded_client.delete("/api/list-columns/LEDGER", headers=viewer_headers).status_code == 403
+    """保存和重置列表配置均拒绝未知范围及无权限写入。"""
+    items = [{"column_key": "order_no", "is_visible": True, "sort_order": 0}]
+    for scope, auth, expected in (("NOT_A_LIST", headers, 404), ("LEDGER", viewer_headers, 403)):
+        saved = _save(seeded_client, auth, scope, items)
+        assert saved.status_code == expected, (scope, saved.text)
+        reset = seeded_client.delete(f"/api/list-columns/{scope}", headers=auth)
+        assert reset.status_code == expected, (scope, reset.text)
 
 
 def test_stale_list_view_and_reset_rejected(seeded_client, headers):

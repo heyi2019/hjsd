@@ -55,23 +55,14 @@ describe("ResponsibleEmployeeSelect：按人匹配用 username，不用角色", 
     await waitFor(() => expect(submit).toHaveBeenCalledWith({}));
   });
 
-  it("默认勾选与当前用户名一致的员工，而不是同名的角色", async () => {
-    renderLight(<Harness />);
-    const select = screen.getByLabelText("交付操作人");
-    await waitFor(() => {
-      // 命中 users.username === "xiaoxuan" 的小轩
-      expect(select.closest(".ant-select")?.textContent).toContain("小轩");
-    });
-    // 不能因为 role === "operator" 就钩上 username 恰好同名的「业务员」
-    expect(select.closest(".ant-select")?.textContent).not.toContain("业务员");
-  });
-
   it("可以按员工姓名模糊检索操作人", async () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<Harness />);
 
     const select = screen.getByLabelText("交付操作人");
     await waitFor(() => expect(select.closest(".ant-select")?.textContent).toContain("小轩"));
+    expect(select.closest(".ant-select")?.textContent).not.toContain("业务员");
+    expect(screen.getByText("交付操作人").closest("label")).toHaveClass("ant-form-item-required");
     await ui.click(select);
 
     const searchInput = document.querySelector<HTMLInputElement>(".ant-select-selection-search-input");
@@ -80,11 +71,6 @@ describe("ResponsibleEmployeeSelect：按人匹配用 username，不用角色", 
 
     expect(screen.getByRole("option", { name: "业务员" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "小轩" })).not.toBeInTheDocument();
-  });
-
-  it("默认将操作人设为必填，避免清空后提交", () => {
-    renderLight(<Harness />);
-    expect(screen.getByText("交付操作人").closest("label")).toHaveClass("ant-form-item-required");
   });
 
 });

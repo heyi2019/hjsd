@@ -14,7 +14,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.shared.operation_operators import list_operation_operators
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.business.orders.creation.create import create_order
@@ -111,47 +111,6 @@ class TestReconciliation:
         assert response.status_code == 422, response.text
         assert response.json()["code"] == "VALIDATION_ERROR"
 
-    def test_reconciliation_snapshots_difference_and_unmatched_flows(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
-        flow = Cashflow(
-            flow_no="CF-RECON-1",
-            pool_id=invest.id,
-            occurred_on=TODAY,
-            category="OTHER",
-            direction="IN",
-            amount=Decimal("100.00"),
-            created_by="pytest",
-            updated_by="pytest",
-        )
-        seeded_db.add(flow)
-        seeded_db.flush()
-
-        item = create_reconciliation(
-            seeded_db,
-            pool_id=invest.id,
-            reconciled_on=TODAY,
-            statement_balance=Decimal("90.00"),
-            unmatched_flow_ids=[flow.id],
-            reason="银行手续费尚未入账",
-            actor="finance",
-            operator_user_ids=[1],
-        )
-
-        assert item.system_balance == Decimal("100.00")
-        assert item.difference == Decimal("-10.00")
-        assert item.unmatched_flow_ids == [flow.id]
-        assert item.status == "OPEN"
-
-        resolved = resolve_reconciliation(
-            seeded_db, item.id, actor="finance", reason="已完成银行核对", operator_user_ids=[1]
-        )
-        assert resolved.status == "RESOLVED"
-        assert resolved.resolved_by == "finance"
-
-        with pytest.raises(Validation, match="已核销"):
-            resolve_reconciliation(
-                seeded_db, item.id, actor="finance", reason="重复核销"
-            )
 
     def test_matching_pool_balance_is_closed_on_creation(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
@@ -274,6 +233,7 @@ class TestReconciliationApi:
         item = created.json()
         assert item["system_balance"] == "100.00"
         assert item["difference"] == "-10.00"
+        assert item["status"] == "OPEN"
         assert item["unmatched_flow_ids"] == [flow.id]
         assert item["operator"] == "admin"
         assert item["created_at"]
@@ -293,6 +253,10 @@ class TestReconciliationApi:
         )
         assert resolved.status_code == 200, resolved.text
         assert resolved.json()["status"] == "RESOLVED"
+        repeated = seeded_client.post(
+            f"/api/reconciliations/{item['id']}/resolve", json={"reason": "重复核销"}, headers=headers
+        )
+        assert repeated.status_code == 422, repeated.text
 
     def test_balance_snapshot_endpoint(self, seeded_client, seeded_db, headers):
         """FIN-01-05：对账后可从只读端点查到当日固化余额。"""
@@ -331,6 +295,8 @@ class TestReconciliationApi:
         assert len(rows) == 1
         assert rows[0]["balance"] == "500.00"
         assert rows[0]["reconciliation_id"] == created.json()["id"]
+        snapshot = seeded_db.scalar(select(BalanceSnapshot).where(BalanceSnapshot.reconciliation_id == created.json()["id"]))
+        assert snapshot.created_by == "admin"
 
 
 def test_account_adjustment_rebases_balance_without_cashflow(seeded_client, seeded_db, headers):

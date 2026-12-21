@@ -75,64 +75,32 @@ def _totals(seeded_client, headers, **params):
     )
 
 
-def test_totals_match_list_rows(seeded_client, seeded_db, headers):
-    _contract(seeded_db, trade_date=D1)
-    _contract(seeded_db, trade_date=D2, paid="300.00")
+def test_list_and_totals_follow_trade_date_and_status(seeded_client, seeded_db, headers):
+    early = _contract(seeded_db, trade_date=D1, paid="100.00")
+    late = _contract(seeded_db, trade_date=D2, paid="300.00")
 
-    listed = seeded_client.get("/api/installments", headers=headers)
-    assert listed.status_code == 200, listed.text
-    rows = listed.json()["items"]
-    assert rows
+    def check(params, ids, amounts):
+        listing = seeded_client.get("/api/installments", params=params, headers=headers)
+        totals = seeded_client.get("/api/installments/totals", params=params, headers=headers)
+        assert listing.status_code == 200, listing.text
+        assert totals.status_code == 200, totals.text
+        rows = listing.json()["items"]
+        summary = totals.json()
+        assert {row["id"] for row in rows} == ids, params
+        assert summary["total_count"] == listing.json()["total"] == len(rows) == len(ids), params
+        assert summary["overdue_count"] == sum(row["is_overdue"] for row in rows), params
+        for field, key, expected in zip(
+            ("total_receivable", "paid_amount", "remaining_receivable"),
+            ("total_receivable", "total_paid", "total_remaining"),
+            amounts, strict=True,
+        ):
+            assert sum(Decimal(row[field]) for row in rows) == Decimal(summary[key]) == expected, (params, key)
 
-    summary = seeded_client.get("/api/installments/totals", headers=headers).json()
-    assert summary["total_count"] == len(rows)
-    assert summary["overdue_count"] == sum(row["is_overdue"] for row in rows)
-
-    expected_receivable = sum(Decimal(row["total_receivable"]) for row in rows)
-    expected_paid = sum(Decimal(row["paid_amount"]) for row in rows)
-    expected_remaining = sum(Decimal(row["remaining_receivable"]) for row in rows)
-
-    assert _totals(seeded_client, headers) == (
-        expected_receivable,
-        expected_paid,
-        expected_remaining,
-    )
-
-
-def test_trade_date_range_filters_both_list_and_totals(seeded_client, seeded_db, headers):
-    _contract(seeded_db, trade_date=D1)
-    late = _contract(seeded_db, trade_date=D2)
-
-    listed = seeded_client.get(
-        "/api/installments",
-        params={"trade_date_from": D2.isoformat(), "trade_date_to": D2.isoformat()},
-        headers=headers,
-    )
-    assert listed.status_code == 200, listed.text
-    assert [row["id"] for row in listed.json()["items"]] == [late.id]
-
-    receivable, paid, remaining = _totals(
-        seeded_client,
-        headers,
-        trade_date_from=D2.isoformat(),
-        trade_date_to=D2.isoformat(),
-    )
-    assert receivable == Decimal(listed.json()["items"][0]["total_receivable"])
-    assert paid == Decimal(listed.json()["items"][0]["paid_amount"])
-    assert remaining == Decimal(listed.json()["items"][0]["remaining_receivable"])
-
-
-def test_totals_remaining_never_negative(seeded_client, seeded_db, headers):
-    contract = _contract(seeded_db, trade_date=D1, paid="900.00")
-    contract.waived_amount = Decimal("500.00")
-    seeded_db.commit()
-
-    listed = seeded_client.get("/api/installments", headers=headers).json()["items"]
-    row = next(item for item in listed if item["id"] == contract.id)
-    assert Decimal(row["remaining_receivable"]) == Decimal("0.00")
-
-    _, _, remaining = _totals(seeded_client, headers)
-    assert remaining >= Decimal("0")
+    check({}, {early.id, late.id}, (2400, 400, 2000))
+    check({"trade_date_from": D2.isoformat(), "trade_date_to": D2.isoformat()}, {late.id}, (1200, 300, 900))
+    check({"status": "PENDING"}, {early.id, late.id}, (2400, 400, 2000))
+    check({"order_id": early.order_id}, {early.id}, (1200, 100, 1100))
+    check({"status": "SETTLED"}, set(), (0, 0, 0))
 
 
 def test_totals_match_list_for_bad_debt_waiver_and_cancelled(seeded_client, seeded_db, headers):
@@ -150,16 +118,16 @@ def test_totals_match_list_for_bad_debt_waiver_and_cancelled(seeded_client, seed
     assert Decimal(rows[cancelled.id]["remaining_receivable"]) == Decimal("0.00")
     assert _totals(seeded_client, headers) == (Decimal("1150.00"), Decimal("300.00"), Decimal("750.00"))
 
+    # 旁路数据可能已收和坏账之和超出应收，不向数据库写入异常值。
+    from app.shared.orders.installment_amounts import remaining_receivable
 
-def test_totals_follow_status_filter(seeded_client, seeded_db, headers):
-    _contract(seeded_db, trade_date=D1, paid="100.00")
-
-    # 新建合约初始状态是 PENDING：按 PENDING 计数、按 SETTLED 归零，两边同口径。
-    pending = _totals(seeded_client, headers, status="PENDING")
-    settled = _totals(seeded_client, headers, status="SETTLED")
-
-    assert pending[0] >= Decimal("1200.00")
-    assert settled == (Decimal("0"), Decimal("0"), Decimal("0"))
+    seeded_db.expunge(active)
+    active.status = "ACTIVE"
+    active.waived_amount = Decimal("0")
+    active.paid_amount = Decimal("1100")
+    active.bad_debt_amount = Decimal("200")
+    assert remaining_receivable(active) == Decimal("0.00")
+    assert remaining_receivable(cancelled) == Decimal("0.00")
 
 
 def test_contract_type_filters_both_list_and_totals(seeded_client, seeded_db, headers):

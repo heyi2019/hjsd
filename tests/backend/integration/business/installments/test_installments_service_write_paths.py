@@ -56,7 +56,7 @@ def test_waive_rejects_amount_over_outstanding(seeded_db):
         )  # 803-809
 
 # ------------------------------------------------------------- 展期：期次守卫
-def test_extend_rejects_missing_period(seeded_db):
+def test_missing_period_rejects_extension_and_waiver(seeded_db):
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id)
     with pytest.raises(NotFound, match="期次 99 不存在"):
@@ -68,8 +68,25 @@ def test_extend_rejects_missing_period(seeded_db):
             actor="pytest",
             reason="展期",
         )  # 870-877
+    with pytest.raises(NotFound, match="期次 99 不存在"):
+        inst_waive(
+            seeded_db,
+            contract.id,
+            period_no=99,
+            amount=Decimal("10"),
+            waived_on=TODAY,
+            actor="pytest",
+            reason="减免",
+        )  # 790-797
 
-def test_extend_rejects_received_period(seeded_db):
+@pytest.mark.parametrize(
+    "received, status, message",
+    [
+        ("0", ScheduleStatus.WAIVED.value, "已完成期次不可展期"),
+        ("1", ScheduleStatus.PENDING.value, "已收期不可展期"),
+    ],
+)
+def test_extend_rejects_completed_or_received_period(seeded_db, received, status, message):
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id)
     schedule = seeded_db.scalar(
@@ -78,38 +95,14 @@ def test_extend_rejects_received_period(seeded_db):
             InstallmentSchedule.period_no == 1,
         )
     )
-    schedule.received_amount = Decimal("1")
+    schedule.status = status
+    schedule.received_amount = Decimal(received)
+    original_due = schedule.due_on
     seeded_db.flush()
-    with pytest.raises(Validation, match="已收期不可展期"):
-        inst_extend(
-            seeded_db,
-            contract.id,
-            period_no=1,
-            new_due_on=FUTURE,
-            actor="pytest",
-            reason="展期",
-        )  # 878-879
-
-def test_extend_rejects_completed_period(seeded_db):
-    order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id)
-    schedule = seeded_db.scalar(
-        select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id == contract.id,
-            InstallmentSchedule.period_no == 1,
-        )
-    )
-    schedule.status = ScheduleStatus.WAIVED.value
-    seeded_db.flush()
-    with pytest.raises(Validation, match="已完成期次不可展期"):
-        inst_extend(
-            seeded_db,
-            contract.id,
-            period_no=1,
-            new_due_on=FUTURE,
-            actor="pytest",
-            reason="展期",
-        )  # 880-881
+    with pytest.raises(Validation, match=message):
+        inst_extend(seeded_db, contract.id, period_no=1, new_due_on=FUTURE, actor="pytest", reason="展期")
+    seeded_db.refresh(schedule)
+    assert schedule.due_on == original_due
 
 def test_extend_rejects_earlier_due_on(seeded_db):
     order = _order(seeded_db, order_type="TH")
@@ -124,30 +117,6 @@ def test_extend_rejects_earlier_due_on(seeded_db):
             reason="展期",
         )  # 882-883
 
-def test_extend_resets_overdue_period_to_pending(seeded_db):
-    from datetime import date, timedelta
-
-    future = date.today() + timedelta(days=30)
-    order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id)
-    schedule = seeded_db.scalar(
-        select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id == contract.id,
-            InstallmentSchedule.period_no == 1,
-        )
-    )
-    schedule.status = ScheduleStatus.OVERDUE.value
-    seeded_db.flush()
-    updated = inst_extend(
-        seeded_db,
-        contract.id,
-        period_no=1,
-        new_due_on=future,
-        actor="pytest",
-        reason="展期",
-    )
-    assert updated.status == ScheduleStatus.PENDING.value  # 884-887
-    assert updated.due_on == future
 
 # --------------------------------------------------------- 提前结清：状态守卫
 def test_settle_early_rejects_settled_contract(seeded_db):

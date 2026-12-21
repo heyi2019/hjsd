@@ -7,13 +7,6 @@ from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.core.errors import Validation
 
-def test_preview_validates_entry_time_even_without_inventory_or_price_columns(seeded_client, headers):
-    content = "订单号,业务类型,入库时间\nDG0953,代挂,2026-07-30oops\n".encode()
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
-                                 files={"file": ("订单.csv", content, "text/csv")})
-    assert preview.status_code == 200, preview.text
-    assert "入库时间格式无效" in preview.json()["rows"][0]["errors"]
-
 
 @pytest.mark.parametrize(("kind", "raw", "expected"), [
     ("TEXT", "  保留空格  ", "  保留空格  "),
@@ -45,8 +38,6 @@ def test_custom_column_rejects_ambiguous_options_and_lossy_numbers():
     definition.field_type = "NUMBER"
     with pytest.raises(Validation, match="无法无损"):
         read_custom_order_values({"字段": "0.1"}, "DG", {("DG", "字段"): (column, definition)})
-    with pytest.raises(Validation, match="重名"):
-        read_custom_order_values({"业务类型": "代挂"}, "DG", {("DG", "业务类型"): None})
 
 
 def test_readonly_detail_json_compares_values_and_types():
@@ -165,6 +156,7 @@ def test_preview_reuses_parsed_workbook_without_upload_and_rejects_mismatched_ma
                                files={"file": ("订单.csv", content, "text/csv")})
     assert first.status_code == 200, first.text
     payload = first.json()
+    assert "入库时间格式无效" in payload["rows"][0]["errors"]
     reference = payload["workbook_ref"]
 
     def unexpected_parse(*_args):
@@ -192,17 +184,17 @@ def test_template_and_preview_api_are_read_only_and_follow_duplicate_choice(seed
     assert load_workbook(BytesIO(template.content)).sheetnames == ["主订单信息", "操作明细", "返点明细"]
     content = f"订单号,入库时间,业务类型,成本\n{order.order_no},2026-10-17,回收,100\nHS9998,2026-10-18,回收,200\n".encode()
     count = seeded_db.scalar(select(func.count()).select_from(Order))
-    for choice, expected in (("skip", "skip"), ("update", "update")):
+    for choice, expected in (("skip", "skip"), ("update", "error")):
         preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": choice}, files={"file": ("订单.csv", content, "text/csv")})
         assert preview.status_code == 200, preview.text
         body = preview.json()
-        assert [(row["order_no"], row["action"]) for row in body["rows"]] == [(order.order_no, expected if choice == "skip" else "error"), ("HS9998", "error")]
+        assert [(row["order_no"], row["action"]) for row in body["rows"]] == [(order.order_no, expected), ("HS9998", "error")]
         assert any("成本" in warning for warning in body["rows"][1]["warnings"])
         assert any("成本" in error for error in body["rows"][1]["errors"])
         assert seeded_db.scalar(select(func.count()).select_from(Order)) == count
 
 
-def test_preview_accepts_inventory_date_and_denies_read_only_user(seeded_client, headers):
+def test_main_only_preview_checks_access_and_missing_rebate_sheet(seeded_client, headers):
     content = "订单号,入库时间,业务类型\nHS9998,2026-10-17,回收\n".encode()
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files={"file": ("订单.csv", content, "text/csv")})
     assert preview.status_code == 200, preview.text
@@ -210,6 +202,15 @@ def test_preview_accepts_inventory_date_and_denies_read_only_user(seeded_client,
     assert row["action"] == "create" and not row["errors"]
     denied = seeded_client.post("/api/order-imports/preview", headers={"X-Dev-User": "viewer"}, data={"existing": "skip"}, files={"file": ("订单.csv", content, "text/csv")})
     assert denied.status_code == 403
+
+    result = seeded_client.post(
+        "/api/order-imports/preview", headers=headers,
+        data={"existing": "skip", "sections": "rebates"},
+        files={"file": ("订单.csv", content, "text/csv")},
+    )
+    assert result.status_code == 200, result.text
+    assert "返点" in result.json()["detail_errors"][0]["message"]
+    assert any("返点会同步登记关联业务事件与资金流水" in warning for warning in result.json()["rows"][0]["warnings"])
 
 
 def test_preview_finds_duplicate_orders_invalid_dates_and_orphan_detail_rows(seeded_client, headers):
@@ -238,18 +239,6 @@ def test_preview_finds_duplicate_orders_invalid_dates_and_orphan_detail_rows(see
     assert any("业务类型" in error for error in body["rows"][2]["errors"])
     assert body["detail_errors"][0]["sheet"] == "操作明细"
     assert "主订单" in body["detail_errors"][0]["message"]
-
-
-def test_preview_rejects_selected_detail_without_corresponding_data(seeded_client, headers):
-    content = "订单号,入库时间,业务类型\nHS9998,2026-10-17,回收\n".encode()
-    result = seeded_client.post(
-        "/api/order-imports/preview", headers=headers,
-        data={"existing": "skip", "sections": "rebates"},
-        files={"file": ("订单.csv", content, "text/csv")},
-    )
-    assert result.status_code == 200, result.text
-    assert "返点" in result.json()["detail_errors"][0]["message"]
-    assert any("返点会同步登记关联业务事件与资金流水" in warning for warning in result.json()["rows"][0]["warnings"])
 
 
 def test_preview_reports_unsupported_detail_and_event_before_any_write(seeded_client, seeded_db, headers):
@@ -340,31 +329,7 @@ def test_historical_preview_reports_missing_price_and_missing_default_pool(seede
     assert second["action"] == "error" and any("请选择资金账户" in e for e in second["errors"])
 
 
-def test_import_operator_with_separator_matches_full_name_once(seeded_db):
-    from sqlalchemy import event
-    from app.business.orders.importing.references.operator_reference import resolve_operators
-    from app.domain.users import User
-
-    employee = User(username="import-employee", display_name="甲、乙", password_hash="test", role="OPERATOR")
-    seeded_db.add(employee)
-    seeded_db.flush()
-    queries = []
-
-    def capture(_conn, _cursor, statement, _params, _context, _many):
-        if statement.lstrip().lower().startswith("select"):
-            queries.append(statement)
-
-    event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
-    try:
-        result = resolve_operators(seeded_db, "甲、乙", {"sheet": "主订单信息", "row": 2})
-    finally:
-        event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
-
-    assert result == [employee.id]
-    assert len(queries) <= 2
-
-
-def test_import_multiple_operators_resolves_former_names_in_bounded_queries(seeded_db):
+def test_operator_lookup_prefers_full_names_and_resolves_former_names_in_batches(seeded_db):
     from sqlalchemy import event
     from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.domain.foundation import AuditLog
@@ -376,17 +341,30 @@ def test_import_multiple_operators_resolves_former_names_in_bounded_queries(seed
     seeded_db.add(AuditLog(entity_type="user", entity_id=str(people[1].id), action="USER_UPDATE", actor="old-name",
                            before_json={"username": "old-name"}, after_json={"username": "current-1"}))
     seeded_db.flush()
+    combined = User(username="combined", display_name="甲、乙", password_hash="test", role="OPERATOR")
+    seeded_db.add_all([
+        combined,
+        User(username="single-a", display_name="甲", password_hash="test", role="OPERATOR"),
+        User(username="single-b", display_name="乙", password_hash="test", role="OPERATOR"),
+    ])
+    seeded_db.flush()
     queries = []
+
     def capture(_conn, _cursor, statement, _params, _context, _many):
         if statement.lstrip().lower().startswith("select"):
             queries.append(statement)
-    event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
-    try:
-        result = resolve_operators(seeded_db, "员工0、old-name、员工2", {"row": 2})
-    finally:
-        event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
-    assert result == [person.id for person in people]
-    assert len(queries) <= 2
+    for text, expected in [
+        ("员工0、old-name、员工2", [person.id for person in people]),
+        ("甲、乙", [combined.id]),
+    ]:
+        queries.clear()
+        event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
+        try:
+            result = resolve_operators(seeded_db, text, {"sheet": "主订单信息", "row": 2})
+        finally:
+            event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
+        assert result == expected, text
+        assert len(queries) <= 2, text
 
 
 def test_import_operator_rejects_ambiguous_former_name(seeded_db):
@@ -405,15 +383,8 @@ def test_import_operator_rejects_ambiguous_former_name(seeded_db):
         resolve_operators(seeded_db, "shared-old", {"row": 2})
 
 
-def test_import_operator_rejects_separator_only(seeded_db):
-    from app.business.orders.importing.references.operator_reference import resolve_operators
-    from app.core.errors import Validation
-
-    with pytest.raises(Validation, match="无法唯一匹配"):
-        resolve_operators(seeded_db, "、，,", {"row": 2})
-
-
-def test_import_operator_rejects_ambiguous_full_name_before_splitting(seeded_db):
+@pytest.mark.parametrize("value", ["甲、乙", "、，,"])
+def test_import_rejects_ambiguous_or_empty_operator_names(seeded_db, value):
     from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.core.errors import Validation
     from app.domain.users import User
@@ -426,7 +397,7 @@ def test_import_operator_rejects_ambiguous_full_name_before_splitting(seeded_db)
     ])
     seeded_db.flush()
     with pytest.raises(Validation, match="无法唯一匹配"):
-        resolve_operators(seeded_db, "甲、乙", {"row": 2})
+        resolve_operators(seeded_db, value, {"row": 2})
 
 
 def test_operator_lookup_does_not_load_unrelated_employees(seeded_db):

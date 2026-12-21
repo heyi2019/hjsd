@@ -20,7 +20,6 @@
 """
 from __future__ import annotations
 
-import csv
 import fcntl
 import json
 import os
@@ -29,6 +28,11 @@ import shutil
 import tempfile
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+
+if __package__:
+    from . import _case_logic as logic
+else:
+    import _case_logic as logic
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CASE_CSV = os.path.join(REPO, "docs", "testing", "测试用例库.csv")
@@ -92,15 +96,7 @@ LAYERS = ["UT", "IT", "E2E"]
 
 
 def load_cases() -> dict[str, dict]:
-    cases: dict[str, dict] = {}
-    if not os.path.exists(CASE_CSV):
-        return cases
-    with open(CASE_CSV, encoding="utf-8-sig") as f:
-        for row in csv.DictReader(f):
-            no = row.get("测试编号", "").strip()
-            if no:
-                cases[no] = row
-    return cases
+    return logic.read_scenarios(CASE_CSV) if os.path.exists(CASE_CSV) else {}
 
 
 def load_node_index() -> dict[str, str]:
@@ -119,66 +115,104 @@ def load_node_index() -> dict[str, str]:
         return {}
 
 
-def load_results() -> list[dict]:
+def load_results():
     if not os.path.exists(RESULTS):
-        return []
-    out = []
+        return
     with open(RESULTS, encoding="utf-8") as f:
         for line in f:
-            line = line.strip()
-            if not line:
-                continue
             try:
-                out.append(json.loads(line))
+                yield json.loads(line)
             except json.JSONDecodeError:
                 continue
-    return out
+
+
+def aggregate_results(scenarios, members, results, node_index):
+    """按场景保留最近一批的最差结果，历史执行次数按原记录累加，跨用例关联不重复计数。"""
+    latest = {}
+    runs = {}
+    attempts = Counter()
+    legacy = Counter()
+    checks = Counter()
+    failed_checks = Counter()
+    retired = set()
+    rank = {"PASS": 0, "—": 1, "SKIP": 2, "FAIL": 3, "ERROR": 4}
+    for record in results:
+        batch = record.get("run_id")
+        if batch:
+            runs[batch] = None
+        node = record.get("nodeid", "")
+        no = record.get("case_no") or node_index.get(node) or node_index.get(node.partition("[")[0])
+        if not no:
+            continue
+        if no not in scenarios:
+            retired.add(no)
+            continue
+        status = record.get("status", "—")
+        if status not in rank:
+            status = "—"
+        if "executions" in record:
+            attempts[no] += record["executions"]
+        elif status in ("PASS", "FAIL", "ERROR"):
+            current_path = (scenarios[no] or {}).get("自动化测试文件及函数", "")
+            if current_path.startswith("tests/backend/") and not (batch or "").endswith(("-fe", "-e2e")):
+                attempts[no] += 1
+            else:
+                # 旧浏览器和前端记录已合并变体、项目和重试，不能反推出次数。
+                legacy[no] += 1
+        checks[no] += record.get("select_checks", 0)
+        failed_checks[no] += record.get("select_failures", 0)
+        prior = latest.get(no)
+        if prior is None or batch != prior["run_id"] or rank[status] > rank[prior["status"]]:
+            latest[no] = {"run_id": batch, "status": status, "reason": record.get("reason", "")}
+
+    by_case = {}
+    shared = {}
+    for number, ids in members.items():
+        # 一端通过不能覆盖另一端的失败、跳过或缺测。
+        worst = max(ids, key=lambda i: rank[latest.get(i, {}).get("status", "—")])
+        if worst in latest and latest[worst]["status"] != "—":
+            by_case[number] = {**latest[worst], "scenario": worst}
+        if len(ids) > 1:
+            shared[number] = {
+                "scenarios": len(ids),
+                "executions": sum(attempts[i] for i in ids),
+                "legacy_records": sum(legacy[i] for i in ids),
+                "select_checks": sum(checks[i] for i in ids),
+                "status": by_case.get(number, {}).get("status", "—"),
+                "scenario_status": {i: latest.get(i, {}).get("status", "—") for i in ids},
+            }
+    layers = defaultdict(Counter)
+    runners = defaultdict(Counter)
+    for no, row in scenarios.items():
+        path = (row or {}).get("自动化测试文件及函数", "")
+        runner = runners[path.split("/")[1] if path.startswith("tests/") else "other"]
+        runner["cases"] += int(no in members)
+        runner["scenarios"] += 1
+        runner["executions"] += attempts[no]
+        runner["legacy_records"] += legacy[no]
+        layer = layers[(row or {}).get("测试层级", "")]
+        layer["scenarios"] += 1
+        layer["executions"] += attempts[no]
+        layer["legacy_records"] += legacy[no]
+    counts = {
+        "runner_activity": dict(runners),
+        "layer_activity": dict(layers),
+        "scenarios_total": len(scenarios),
+        "executions": sum(attempts.values()),
+        "legacy_records": sum(legacy.values()),
+        "select_checks": sum(checks.values()),
+        "select_failures": sum(failed_checks.values()),
+        "scenarios_without_results": len(scenarios) - len(latest),
+        "shared_cases": shared,
+    }
+    return by_case, sorted(retired), list(runs), counts
 
 
 def main() -> None:
-    cases = load_cases()
-    results = load_results()
-    node_index = load_node_index()
-
-    # case_no -> 最近一次执行（按 run 聚合）+ 历史
-    # 重要：参数化变体（test_x[param]）在 conftest 里按 base nodeid 归并到同一 case_no，
-    # 故同一 run 内可能出现多条不同 status 的记录。latest 口径必须是「最近一次 run」内取最差，
-    # 不能逐条比 time（秒级精度会碰撞，且末条可能是 PASS 而掩盖同 run 内的 FAIL）。
-    history: dict[str, list[dict]] = defaultdict(list)
-    run_ids = []
-    records_by_case: dict[str, list[dict]] = defaultdict(list)
-    for r in results:
-        run_id = r.get("run_id")
-        if run_id and run_id not in run_ids:
-            run_ids.append(run_id)  # 文件顺序=追加顺序=时间顺序，末尾即最近 run
-        no = r.get("case_no") or node_index.get(r.get("nodeid", ""), "")
-        if no:
-            history[no].append(r)
-            records_by_case[no].append(r)
-
-    def worst(statuses: list[str]) -> str:
-        if any(s in ("FAIL", "ERROR") for s in statuses):
-            return "FAIL"
-        if any(s == "SKIP" for s in statuses):
-            return "SKIP"
-        if statuses and all(s == "PASS" for s in statuses):
-            return "PASS"
-        return "—"
-
-    latest: dict[str, dict] = {}
-    for no, recs in records_by_case.items():
-        last_run_for_no = recs[-1].get("run_id")  # 文件末尾=最近一次运行
-        in_last = [x for x in recs if x.get("run_id") == last_run_for_no]
-        if not in_last:
-            in_last = recs
-        st = worst([x.get("status", "—") for x in in_last])
-        # 代表记录与聚合状态一致，避免通过的变体遮住失败或跳过原因。
-        representative = ("FAIL", "ERROR") if st == "FAIL" else (st,)
-        rep = next((x for x in in_last if x.get("status") in representative), in_last[-1])
-        rep = dict(rep)
-        rep["status"] = st
-        latest[no] = rep
-
+    scenarios = load_cases()
+    mappings = logic.read_mapping(REPORT_DIR)
+    cases, members = logic.definitions(scenarios, mappings)
+    latest, retired, run_ids, counts = aggregate_results(scenarios, members, load_results(), load_node_index())
     last_run = run_ids[-1] if run_ids else None
 
     # 模块 × 层级：用例定义数 与 最近执行结果分布
@@ -195,10 +229,8 @@ def main() -> None:
 
     # 层级定义数 / 最近结果
     layer_def = Counter()
-    layer_last = Counter()
     for no, c in cases.items():
         layer_def[c.get("测试层级", "")] += 1
-        layer_last[latest.get(no, {}).get("status", "—")] += 1
 
     # 跨模块覆盖（FLOW-*）
     flow_cases = [c for c in cases.values() if c.get("流程编号", "").strip()]
@@ -214,6 +246,29 @@ def main() -> None:
     out_md, out_json = report_paths(stamp)
     L = ["# 宜游轩 ERP 测试报告", "", f"> 生成：{now} ｜ 最近执行 run_id：`{last_run or '无'}` ｜ "
          f"历史执行批次：{len(run_ids)} 次", ""]
+    L.append(f"**{len(cases)} 个用例 · {len(scenarios)} 个登记场景 · "
+             f"{counts['executions']} 次可核实执行**（当前结果库保留范围）")
+    L.append(f"另有 {counts['legacy_records']} 条旧汇总记录无法还原次数，仅用于状态判断。"
+             f"未取得执行结果的场景有 {counts['scenarios_without_results']} 个。")
+    L.append("")
+    L.extend(["| 执行端 | 独立用例 | 登记场景 | 可核实执行次数 | 旧汇总记录 |", "|---|---:|---:|---:|---:|"])
+    for key, label in (("frontend", "前端 Vitest"), ("backend", "后端 pytest"), ("e2e", "浏览器 Playwright")):
+        activity = counts["runner_activity"].get(key, Counter())
+        executed = activity["executions"] or ("未知" if activity["legacy_records"] else 0)
+        L.append(f"| {label} | {activity['cases']} | {activity['scenarios']} | {executed} | {activity['legacy_records']} |")
+    L.append("")
+    if counts["shared_cases"]:
+        L.extend(["## 共用验证逻辑", "",
+                  "| 用例编号 | 验证逻辑 | 登记场景 | 可核实执行次数 | 旧汇总记录 | 最近状态 | 未通过或缺测的场景 |",
+                  "|---|---|---:|---:|---:|---|---|"])
+        for number, detail in counts["shared_cases"].items():
+            issues = "、".join(f"{i} {status}" for i, status in detail["scenario_status"].items() if status != "PASS")
+            executed = detail["executions"] or ("未知" if detail["legacy_records"] else 0)
+            L.append(f"| {number} | {cases[number]['测试名称']} | {detail['scenarios']} | {executed} | "
+                     f"{detail['legacy_records']} | {detail['status']} | {issues} |")
+        L.extend(["", "跨流程关联场景可以出现在多行，总数按原始执行记录统计。未记录的历史检查不推算。", ""])
+        if counts["select_checks"]:
+            L.extend([f"H5 下拉定位检查 {counts['select_checks']} 次，其中失败 {counts['select_failures']} 次。", ""])
     L.append("## 一、模块 × 层级 用例分布与最近结果")
     L.append("")
     L.append("| 模块 | 定义用例 | UT最近 | IT最近 | E2E最近 | PASS | FAIL | SKIP | ERROR |")
@@ -229,15 +284,18 @@ def main() -> None:
 
     L.append("## 二、测试层级分布（定义 / 最近结果）")
     L.append("")
-    L.append("| 层级 | 定义用例 | PASS | FAIL | SKIP | ERROR |")
-    L.append("|---|---|---|---|---|---|")
+    L.append("| 层级 | 定义用例 | 登记场景 | 可核实执行次数 | 旧汇总记录 | PASS | FAIL | SKIP | ERROR | 缺测 |")
+    L.append("|---|---|---|---|---|---|---|---|---|---|")
     for ly in LAYERS:
         st = Counter()
         for no, c in cases.items():
             if c.get("测试层级") == ly:
                 st[latest.get(no, {}).get("status", "—")] += 1
-        L.append(f"| {ly} | {layer_def.get(ly,0)} | {st.get('PASS',0)} | {st.get('FAIL',0)} | "
-                 f"{st.get('SKIP',0)} | {st.get('ERROR',0)} |")
+        activity = counts["layer_activity"].get(ly, Counter())
+        executions = activity["executions"] or ("未知" if activity["legacy_records"] else 0)
+        L.append(f"| {ly} | {layer_def[ly]} | {activity['scenarios']} | {executions} | "
+                 f"{activity['legacy_records']} | {st['PASS']} | {st['FAIL']} | "
+                 f"{st['SKIP']} | {st['ERROR']} | {st['—']} |")
     L.append("")
 
     L.append("## 三、跨模块测试覆盖（FLOW-*）")
@@ -266,7 +324,7 @@ def main() -> None:
     L.append("")
     no_exec = [no for no in cases if no not in latest]
     if no_exec:
-        L.append(f"- 已定义但未执行（无执行记录）：**{len(no_exec)}** 条，例如 "
+        L.append(f"- 用例覆盖不完整（至少一个场景缺少结果）：**{len(no_exec)}** 条，例如 "
                  + "、".join(no_exec[:10]) + " …")
     fails = [
         no for no, r in latest.items()
@@ -288,7 +346,6 @@ def main() -> None:
                 L.append(f"  - {no}：{reason}")
     # 已退役编号（用例被删/改号，结果库里仍有历史记录）不计入任何状态统计，
     # 否则会出现「矩阵全绿但汇总说 SKIP=1」的自相矛盾。
-    retired = sorted(no for no in latest if no not in cases)
     if retired:
         L.append(f"- 已退役编号（仅存历史记录、不计入统计）：**{len(retired)}** 条，例如 "
                  + "、".join(retired[:10]) + " …")
@@ -329,10 +386,8 @@ def main() -> None:
     L.append("---")
     L.append("> 用例定义见《测试用例库.csv》；每次执行明细见《测试结果库/results.jsonl》（按 run_id 可查历史，不覆盖）。")
     L.append("> 关联规则见《测试规范》。")
-    L.append("> **计数口径**：本报告的「定义用例」是用例库条目数（源码里的 test 定义）。")
-    L.append("> 循环/参数化标题（前端 `it.each` 的 `%s`、E2E 标题里的 `${x}` 模板）在库里记**一条**，")
-    L.append("> 运行时展开的多个变体按模板归并回同一条，故实跑例数多于定义条数"
-             "（E2E 层最明显：模板标题在库里只记一条，实跑按展开后的条数计）。")
+    L.append("> 按验证逻辑统计用例，按原编号统计登记场景。执行次数包含重试和参数展开，跳过不计。")
+    L.append("> 各场景分别取最近批次的最差结果。全部场景通过才计 PASS，缺少结果用 — 表示。")
 
     # 机器可读汇总
     summary = {
@@ -340,6 +395,7 @@ def main() -> None:
         "last_run_id": last_run,
         "run_batches": len(run_ids),
         "cases_total": len(cases),
+        **counts,
         "module_def": dict(def_mod_total),
         "layer_def": dict(layer_def),
         "cross_flow_cases": len(flow_cases),
@@ -366,8 +422,8 @@ def main() -> None:
     finally:
         os.close(report_dir_fd)
 
-    print(f"[report] 用例定义={len(cases)} 历史批次={len(run_ids)} 最近 run={last_run}")
-    print(f"[report] 未执行={len(no_exec)} FAIL/ERROR={len(fails)} SKIP={len(skips)} "
+    print(f"[report] 用例定义={len(cases)} 场景={len(scenarios)} 执行次数={counts['executions']} 历史批次={len(run_ids)} 最近 run={last_run}")
+    print(f"[report] 覆盖不完整={len(no_exec)} FAIL/ERROR={len(fails)} SKIP={len(skips)} "
           f"待确认合格标准={len(pending)} 弱断言={len(weak)}")
     print(f"[report] 输出：{out_md}")
     if archived:

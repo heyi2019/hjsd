@@ -69,6 +69,7 @@ def valid_inspector():
 
 class ExistingSchemaTests(unittest.TestCase):
     def test_complete_expected_schema_is_accepted(self):
+        """微信跟进表结构完整时允许继续，避免补建检查无条件拒绝已有表。"""
         repair.validate_existing_table(valid_inspector())
 
     def test_missing_column_wrong_type_constraint_and_missing_index_are_rejected(self):

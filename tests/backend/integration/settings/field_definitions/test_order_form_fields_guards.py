@@ -64,17 +64,18 @@ def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
     return dep, cond
 
 def test_delete_rejected_when_dependent(seeded_db):
-    dep, _cond = _seed_conditional_pair(seeded_db)
+    dep, cond = _seed_conditional_pair(seeded_db)
     with pytest.raises(Validation) as exc:
         field_lifecycle.delete_order_form_field(seeded_db, dep.id, actor="admin")
     assert "无法删除" in str(exc.value)
     assert exc.value.details["field_key"] == "dep_src"
-
-def test_delete_allowed_when_not_dependent(seeded_db):
-    _dep, cond = _seed_conditional_pair(seeded_db)
     field_lifecycle.delete_order_form_field(seeded_db, cond.id, actor="admin")
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, cond.id) is None
+    field_lifecycle.delete_order_form_field(seeded_db, dep.id, actor="admin")
+    seeded_db.commit()
+    assert seeded_db.get(OrderFormField, dep.id) is None
+
 
 def test_dependent_check_is_scoped_by_order_type(seeded_db):
     """别的业务类型下同名 key 的条件不应干扰本作用域的停用。"""
@@ -114,6 +115,9 @@ def test_router_rejects_deactivate_dependent(seeded_client, headers):
     # 422 必须来自依赖防护（而非 schema 拒收字段）
     assert "路由子字段" in body["message"]
     assert body["details"]["dependents"] == ["路由子字段"]
+
+    listing = seeded_client.get("/api/order-form-fields", headers=headers, params={"order_type_code": "HS"})
+    assert next(item for item in listing.json() if item["id"] == dep["id"])["is_active"] is True
 
     # 启用方向不受限
     enabled = seeded_client.patch(
@@ -232,24 +236,7 @@ def test_set_active_rejects_locked_field(seeded_db):
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, locked.id).is_active is True
 
-def test_save_and_get_section_labels_roundtrip(seeded_db, monkeypatch):
-    """设置面板改板块名 → 落库 → 其他会话从同一业务类型读到新名（共享单一事实源）。"""
-    before = sections.get_section_labels(seeded_db, order_type_code="TH")
-    assert before == {}
-
-    saved = sections.save_section_labels(
-        seeded_db,
-        order_type_code="TH",
-        labels={"FINANCE": "资金明细改", "PARTICIPANT": "供货方信息改"},
-        actor="admin",
-    )
-    seeded_db.commit()
-    assert saved == {"FINANCE": "资金明细改", "PARTICIPANT": "供货方信息改"}
-
-    # 同一业务类型重新读取，得到覆盖后映射（模拟另一个标签页/用户打开建单）
-    reread = sections.get_section_labels(seeded_db, order_type_code="TH")
-    assert reread == {"FINANCE": "资金明细改", "PARTICIPANT": "供货方信息改"}
-
+def test_section_rename_rolls_back_field_updates(seeded_db, monkeypatch):
     field = field_writes.create_order_form_field(
         seeded_db, order_type_code="TH", field_key="rollback_section", label="回滚字段",
         section="CUSTOM_OLD", note="保留备注", actor="admin",
@@ -272,10 +259,14 @@ def test_save_and_get_section_labels_roundtrip(seeded_db, monkeypatch):
     assert field.section == "CUSTOM_OLD" and field.note == "保留备注"
     assert sections.get_section_labels(seeded_db, order_type_code="TH")["CUSTOM_OLD"] == "原板块"
 
-def test_section_labels_empty_label_resets_to_default(seeded_db):
-    """空标题 = 恢复默认：覆盖行被删除，读取映射中不再含该板块。"""
+def test_reset_section_label_preserves_other_order_types(seeded_db):
+    """板块标题按业务类型隔离：TH 的改名不影响 DG。"""
     sections.save_section_labels(seeded_db, order_type_code="HS", labels={"FINANCE": "资金明细改"}, actor="admin")
+    sections.save_section_labels(seeded_db, order_type_code="TH", labels={"FINANCE": "T"}, actor="admin")
+    sections.save_section_labels(seeded_db, order_type_code="DG", labels={"FINANCE": "D"}, actor="admin")
     seeded_db.commit()
+    assert sections.get_section_labels(seeded_db, order_type_code="TH") == {"FINANCE": "T"}
+    assert sections.get_section_labels(seeded_db, order_type_code="DG") == {"FINANCE": "D"}
     assert sections.get_section_labels(seeded_db, order_type_code="HS") == {"FINANCE": "资金明细改"}
 
     # 传空串 → 恢复默认
@@ -287,27 +278,26 @@ def test_section_labels_empty_label_resets_to_default(seeded_db):
         select(OrderFormSectionLabel).where(OrderFormSectionLabel.order_type_code == "HS")
     ).all()
     assert len(rows) == 0
-
-def test_section_labels_isolated_by_order_type(seeded_db):
-    """板块标题按业务类型隔离：TH 的改名不影响 DG。"""
-    sections.save_section_labels(seeded_db, order_type_code="TH", labels={"FINANCE": "T"}, actor="admin")
-    sections.save_section_labels(seeded_db, order_type_code="DG", labels={"FINANCE": "D"}, actor="admin")
-    seeded_db.commit()
     assert sections.get_section_labels(seeded_db, order_type_code="TH") == {"FINANCE": "T"}
     assert sections.get_section_labels(seeded_db, order_type_code="DG") == {"FINANCE": "D"}
 
-def test_section_labels_rejects_bad_code(seeded_db):
-    with pytest.raises(Validation):
-        sections.save_section_labels(seeded_db, order_type_code="HS@", labels={"FINANCE": "x"}, actor="admin")
-
-def test_section_labels_rejects_bad_section_key(seeded_db):
-    with pytest.raises(Validation):
-        sections.save_section_labels(seeded_db, order_type_code="HS", labels={"bad key!": "x"}, actor="admin")
-    with pytest.raises(Validation):
-        sections.save_section_labels(seeded_db, order_type_code="HS", labels={"finance": "x"}, actor="admin")
+@pytest.mark.parametrize(
+    "fields, message",
+    [
+        pytest.param({'order_type_code': 'HS@', 'labels': {'FINANCE': 'x'}}, None, id="bad-code"),
+        pytest.param({'order_type_code': 'ZZ', 'labels': {'FINANCE': '资金'}}, '未按注册表登记', id="unregistered-scope"),
+    ],
+)
+def test_section_labels_require_registered_order_type(seeded_db, fields, message):
+    with pytest.raises(Validation, match=message):
+        sections.save_section_labels(
+            seeded_db,
+            actor='admin',
+            **fields,
+        )
 
 def test_router_section_labels_roundtrip(seeded_client, seeded_db, headers):
-    """路由层闭环：GET 初始为空 → PUT 覆盖 → GET 返回新名 → PUT 空串恢复默认。"""
+    """保存多个标题后回读，重命名只更新当前作用域，冲突时保留原值。"""
     base = seeded_client.get(
         "/api/order-form-fields/section-labels", headers=headers,
         params={"order_type_code": "TH"},
@@ -315,20 +305,21 @@ def test_router_section_labels_roundtrip(seeded_client, seeded_db, headers):
     assert base.status_code == 200, base.text
     assert base.json() == {}
 
+    labels = {"FINANCE": "资金明细改名", "PARTICIPANT": "供货方信息改"}
     saved = seeded_client.put(
         "/api/order-form-fields/section-labels", headers=headers,
         json=SectionLabelsSaveIn(
-            order_type_code="TH", labels={"FINANCE": "资金明细改名"}
+            order_type_code="TH", labels=labels
         ).model_dump(mode="json"),
     )
     assert saved.status_code == 200, saved.text
-    assert saved.json() == {"FINANCE": "资金明细改名"}
+    assert saved.json() == labels
 
     reread = seeded_client.get(
         "/api/order-form-fields/section-labels", headers=headers,
         params={"order_type_code": "TH"},
     )
-    assert reread.json() == {"FINANCE": "资金明细改名"}
+    assert reread.json() == labels
 
     first = field_writes.create_order_form_field(
         seeded_db, order_type_code="TH", field_key="section_first", label="第一项",
@@ -349,7 +340,7 @@ def test_router_section_labels_roundtrip(seeded_client, seeded_db, headers):
         json={"order_type_code": "TH", "from_key": "CUSTOM_OLD", "to_key": long_section_key, "label": "新板块"},
     )
     assert renamed.status_code == 200, renamed.text
-    assert renamed.json() == {"FINANCE": "资金明细改名", long_section_key: "新板块"}
+    assert renamed.json() == {**labels, long_section_key: "新板块"}
     seeded_db.refresh(first)
     seeded_db.refresh(second)
     seeded_db.refresh(other_scope)
@@ -372,12 +363,16 @@ def test_router_section_labels_requires_auth(seeded_client):
     )
     assert resp.status_code in (401, 403)
 
-def test_router_section_labels_rejects_bad_section_key(seeded_client, headers):
+@pytest.mark.parametrize("scope, key", [("TH", "bad key"), ("HS", "bad key!"), ("HS", "finance")])
+def test_router_section_labels_rejects_bad_section_key(seeded_client, seeded_db, headers, scope, key):
+    before = sections.get_section_labels(seeded_db, order_type_code=scope)
     resp = seeded_client.put(
         "/api/order-form-fields/section-labels", headers=headers,
-        json={"order_type_code": "TH", "labels": {"bad key": "x"}},
+        json={"order_type_code": scope, "labels": {"FINANCE": "暂存", key: "x"}},
     )
     assert resp.status_code == 422, resp.text
+    assert "字段归属板块键不合法" in resp.json()["message"]
+    assert sections.get_section_labels(seeded_db, order_type_code=scope) == before
 
 def test_required_when_rejects_inactive_dependency(seeded_db):
     """条件必填不得依赖已停用字段（写入时即拒绝，避免静默失效）。"""
@@ -404,20 +399,6 @@ def test_required_when_rejects_inactive_dependency(seeded_db):
             required_when={"field": "dep_inactive", "op": "eq", "values": ["其他"]},
         )
 
-def test_deactivate_allowed_when_dependent_inactive(seeded_db):
-    """已停用的依赖者不再拦截被依赖字段的停用（避免过度拦截）。
-
-    复现：A 依赖 B 条件必填 → 停用 A（其条件已失效）→ 再停用 B，不应被
-    「B 被 A 条件必填引用」拦截，否则需先去已停用视图清依赖才能停 B。
-    """
-    dep, cond = _seed_conditional_pair(seeded_db)
-    # 先停用依赖者 cond（其 required_when 指向 dep），此时 cond 仍有效，停用 cond 不受拦
-    field_lifecycle.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
-    seeded_db.commit()
-    # 再停用被依赖字段 dep：cond 已失效，不应再拦截
-    updated = field_lifecycle.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
-    seeded_db.commit()
-    assert updated.is_active is False
 
 
 def test_delete_allowed_when_dependent_inactive(seeded_db):
@@ -436,20 +417,14 @@ def test_reenable_rejected_when_dependency_inactive(seeded_db):
     # 先停用条件字段，再停用其依赖（此时依赖已不被拦，因 cond 已失效）
     field_lifecycle.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
     seeded_db.commit()
+    assert cond.is_active is False
     field_lifecycle.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
     seeded_db.commit()
+    assert dep.is_active is False
     # 重新启用 cond：其依赖 dep 已停用，应拒绝
     with pytest.raises(Validation, match="不存在或已停用"):
         field_lifecycle.set_order_form_field_active(seeded_db, cond.id, True, actor="admin")
 
-
-def test_section_labels_rejects_unregistered_scope(seeded_db):
-    """板块标题作用域必须先在注册表登记，否则写入前端永远读不到的僵尸配置。"""
-    # "ZZ" 合法格式（2-10 位大写字母）但未在任何表单作用域注册。
-    with pytest.raises(Validation, match="未按注册表登记"):
-        sections.save_section_labels(
-            seeded_db, order_type_code="ZZ", labels={"FINANCE": "资金"}, actor="admin",
-        )
 
 def test_section_labels_accepts_registered_scope(seeded_db):
     """已注册作用域（含非建单的订单操作作用域）仍可正常保存板块标题。"""

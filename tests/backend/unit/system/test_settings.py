@@ -515,18 +515,10 @@ def test_confirmed_publication_workflow_updates_release_history_in_git(tmp_path)
     assert git("--git-dir", str(remote), "rev-list", "--count", "main", cwd=tmp_path) == "2"
 
 
-def test_env_file_is_project_root_dotenv():
-    """本地开发与联调指南 §1：必须读根目录 .env，而不是 backend/.env。"""
-    path = locate_env_file()
-    assert path is not None, "根目录缺少 .env，请从 .env.example 复制后替换 JWT 密钥"
-    assert path.parent == PROJECT_ROOT
-    assert path.name == ".env"
-
 
 def test_settings_loads_from_root_env():
     settings = get_settings()
-    assert settings.env_file_path is not None
-    assert settings.env_file_path.parent == PROJECT_ROOT
+    assert settings.env_file_path == locate_env_file() == PROJECT_ROOT / ".env"
     assert settings.api_prefix == "/api"
     assert settings.access_token_expire_minutes >= 1
 
@@ -546,25 +538,8 @@ def test_default_database_is_postgres(monkeypatch):
     assert settings.database_url.endswith("/heijin_erp_dev")
 
 
-def test_alembic_url_equals_database_url():
-    """PG 下不需要再拼绝对路径，engine 与 alembic 共用同一串。"""
-    settings = Settings(database_url="postgresql+psycopg://u:p@127.0.0.1:5432/x")
-    assert settings.alembic_url == settings.database_url
 
 
-def test_sqlite_is_no_longer_supported():
-    """残留的 SQLite 配置不再有专属处理路径：没有 sqlite_file / sqlalchemy_url。"""
-    settings = Settings(database_url="sqlite:///./data/probe.db", _env_file=None)
-    assert not hasattr(settings, "sqlite_file")
-    assert not hasattr(settings, "sqlalchemy_url")
-
-
-def test_describe_does_not_leak_secret():
-    payload = get_settings().describe()
-    assert isinstance(payload, dict)
-    for key, value in payload.items():
-        assert "secret" not in key.lower()
-        assert isinstance(value, str)
 
 
 def test_database_init_check_does_not_print_credentials(monkeypatch, capsys):
@@ -590,6 +565,10 @@ def test_describe_redacts_database_password():
     payload = settings.describe()
     assert payload["database"] == "postgresql://db.internal:5432/heijin_erp"
     assert "s3cr3t" not in str(payload)
+    assert isinstance(payload, dict)
+    for key, value in payload.items():
+        assert "secret" not in key.lower()
+        assert isinstance(value, str)
 
 
 # --- CORS：dev 端口通配 ---------------------------------------------------
@@ -598,28 +577,23 @@ def test_describe_redacts_database_password():
 # 「资金账户数量 0 / 尚未配置资金账户」，与「真的没有数据」无法区分。
 
 
-def test_dev_allows_any_local_port():
-    """development 下必须放行本机任意端口，避免换端口即静默失败。"""
-    settings = Settings(app_env="development")
-    assert settings.cors_origin_regex is not None
-    assert "localhost" in settings.cors_origin_regex
-    assert "127" in settings.cors_origin_regex
-
 
 def test_dev_cors_middleware_accepts_frontend_port():
     settings = Settings(
         app_env="development",
         database_url="postgresql+psycopg://erp_app@127.0.0.1:5432/heijin_erp_test",
     )
-    response = TestClient(create_app(settings)).options(
-        "/api/orders",
-        headers={
-            "Origin": "http://127.0.0.1:5188",
-            "Access-Control-Request-Method": "GET",
-        },
-    )
-    assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:5188"
+    client = TestClient(create_app(settings))
+    for origin in ("http://127.0.0.1:5188", "http://localhost:5199"):
+        response = client.options(
+            "/api/orders",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
 
 
 def test_production_never_widens_cors():
@@ -666,10 +640,9 @@ class TestLoginRateLimitKnob:
 
     def test_default_is_positive(self):
         assert Settings().login_rate_limit_per_minute >= 1
-
-    def test_negative_is_rejected(self):
         with pytest.raises(ValidationError):
             Settings(login_rate_limit_per_minute=-1)
+
 
 
 
@@ -684,13 +657,6 @@ class TestTestDatabaseSeparation:
         monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
         assert Settings(_env_file=None).test_database_url == ""
 
-    def test_test_database_url_is_independent_of_database_url(self):
-        settings = Settings(
-            database_url="postgresql+psycopg://u:p@127.0.0.1:5432/heijin_erp_dev",
-            test_database_url="postgresql+psycopg://u:p@127.0.0.1:5432/heijin_erp_test",
-        )
-        assert settings.test_database_url.endswith("/heijin_erp_test")
-        assert settings.database_url.endswith("/heijin_erp_dev")
 
     def test_env_file_value_is_loaded(self, monkeypatch, tmp_path):
         """`.env` 里的 TEST_DATABASE_URL 必须真的被读进来，而不是只认环境变量。"""

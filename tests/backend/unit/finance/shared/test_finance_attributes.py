@@ -61,16 +61,6 @@ def test_text_required_empty_raises_validation() -> None:
         _text("", field="x", message="不能为空")
 
 
-def test_non_negative_wraps_money_error_as_validation() -> None:
-    """`require_non_negative` 抛 ValueError，边界处必须转成带 field 的 Validation。"""
-    from app.core.errors import Validation
-    from app.core.input_validation import non_negative_amount
-
-    with pytest.raises(Validation) as exc:
-        non_negative_amount("-0.01", field="amount")
-
-    assert exc.value.details["field"] == "amount"
-    assert exc.value.details["value"] == "-0.01"
 
 
 def test_non_negative_returns_decimal_for_valid_input() -> None:
@@ -80,3 +70,9 @@ def test_non_negative_returns_decimal_for_valid_input() -> None:
 
     assert non_negative_amount("12.30", field="amount") == Decimal("12.30")
     assert non_negative_amount(0, field="amount") == Decimal("0.00")
+    from app.core.errors import Validation
+
+    with pytest.raises(Validation) as exc:
+        non_negative_amount("-0.01", field="amount")
+    assert exc.value.details["field"] == "amount"
+    assert exc.value.details["value"] == "-0.01"

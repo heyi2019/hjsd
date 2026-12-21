@@ -88,13 +88,16 @@ def test_import_history_is_paged_after_user_filtering(seeded_client, headers):
         return result.json()["batch_id"]
 
     operator = {"X-Dev-User": "operator"}
+    hidden = upload(9510, headers)
+    url = "/api/order-imports/history"
+    assert seeded_client.get(url, headers=operator).json() == []
+    assert seeded_client.post(f"{url}/{hidden}/revert", headers=operator).status_code == 403
     first = upload(9511, operator)
     second = upload(9512, operator)
     third = upload(9513, headers)
-    url = "/api/order-imports/history"
     assert seeded_client.post(f"{url}/{first}/revert", headers=headers).status_code == 200
     for actor, offset, expected_id, total, status in (
-        (headers, 0, third, 3, "imported"), (operator, 0, second, 2, "imported"),
+        (headers, 0, third, 4, "imported"), (operator, 0, second, 2, "imported"),
         (operator, 1, first, 2, "reverted"),
     ):
         page = seeded_client.get(url, headers=actor, params={"limit": 1, "offset": offset}).json()
@@ -108,19 +111,28 @@ def test_import_history_is_paged_after_user_filtering(seeded_client, headers):
         assert seeded_client.get(url, headers=headers, params=params).status_code == 422
 
 
-def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, seeded_db, headers):
+def test_sale_import_rechecks_access_before_reverting_stock_and_cashflows(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
     from app.domain.trade_models.account import Account
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
-    from app.settings.field_definitions.pools import create_pool
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
 
-    create_pool(seeded_db, name="导入撤回账户", actor="pytest", is_default=True)
-    seeded_db.commit()
     content = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售出金额\n"
                "KU_00956,HS0956,回收,admin,2026-07-30,100,,2026-08-03,150\n").encode()
-    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
-                                   files={"file": ("历史订单.csv", content, "text/csv")})
+    request = {"data": {"pool_id": 1, "existing": "skip"}, "files": {"file": ("历史订单.csv", content, "text/csv")}}
+    limited = CurrentUser(id=1, username="admin", roles=(), owner_scope="ALL", pool_ids=frozenset({1}),
+                          permissions=frozenset({"order.create", "order.event.post", "order.update",
+                                                 "order.import", "order.import.revert"}))
+    overrides = seeded_client.app.dependency_overrides
+    overrides[get_current_user] = lambda: limited
+    try:
+        preview = seeded_client.post("/api/order-imports/preview", **request)
+        assert preview.status_code == 200 and "无权登记售出" in preview.text
+    finally:
+        overrides.pop(get_current_user)
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, **request)
     assert response.status_code == 200, response.text
     batch_id = response.json()["batch_id"]
     history = seeded_client.get("/api/order-imports/history", headers=headers)
@@ -132,7 +144,16 @@ def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, 
     audit_actions = seeded_client.get("/api/audit-logs/actions", headers=headers)
     assert audit_actions.status_code == 200
     assert {"ORDER_IMPORT", "ORDER_IMPORT_REVERT"} <= set(audit_actions.json()["items"])
-    reverted = seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=headers)
+    path = f"/api/order-imports/history/{batch_id}/revert"
+    overrides[get_current_user] = lambda: limited
+    try:
+        assert seeded_client.post(path).status_code == 403
+    finally:
+        overrides.pop(get_current_user)
+    assert sorted(seeded_db.execute(select(Cashflow.direction, Cashflow.amount)).all()) == [
+        ("IN", 150), ("OUT", 100),
+    ]
+    reverted = seeded_client.post(path, headers=headers)
     assert reverted.status_code == 200, reverted.text
     assert reverted.json()["status"] == "reverted"
     assert reverted.json()["actor_display_name"] == batch["actor_display_name"]
@@ -141,7 +162,8 @@ def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, 
     assert seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=headers).status_code == 422
 
 
-def test_import_revert_rejects_later_business_changes_without_partial_deletion(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("change", ["note", "deposit", "notification"])
+def test_import_revert_rejects_later_business_changes_without_partial_deletion(seeded_client, seeded_db, headers, change):
     from sqlalchemy import select
     from app.domain.trade_models.order import Order
 
@@ -152,11 +174,38 @@ def test_import_revert_rejects_later_business_changes_without_partial_deletion(s
     assert response.status_code == 200, response.text
     batch_id = response.json()["batch_id"]
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0957"))
-    order.note = "后续人工修改"
+    if change == "note":
+        order.note = "后续人工修改"
+    elif change == "deposit":
+        from datetime import date
+        from app.domain.foundation import Pool
+        from app.domain.trade_models.deposit_rebate import Deposit
+
+        pool_id = seeded_db.scalar(select(Pool.id).where(Pool.is_default.is_(True)))
+        linked = Deposit(pool_id=pool_id, source_order_id=order.id, paid_amount=100, paid_on=date(2026, 8, 1))
+        seeded_db.add(linked)
+    else:
+        from app.domain.notifications import Notification
+
+        linked = Notification(
+            notification_no="NTF9000", recipient_user_id=1, notification_type="PROFIT_PENDING",
+            title="订单跟进", message="请核对", entity_type="order", entity_id=order.order_no,
+        )
+        seeded_db.add(linked)
     seeded_db.commit()
     reverted = seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=headers)
     assert reverted.status_code == 422
     assert set(seeded_db.scalars(select(Order.order_no).where(Order.order_no.in_(["DG0957", "DG0958"])))) == {"DG0957", "DG0958"}
+    seeded_db.refresh(order)
+    if change == "note":
+        assert order.note == "后续人工修改"
+    else:
+        seeded_db.refresh(linked)
+        if change == "deposit":
+            assert linked.source_order_id == order.id
+        else:
+            assert linked.entity_id == order.order_no
+            assert "订单通知" in reverted.text
 
 
 def test_import_revert_resolves_team_scope_once_for_batch(seeded_client, seeded_db, headers):
@@ -349,29 +398,6 @@ def test_import_revert_restores_updated_order_without_changing_prior_cashflows(s
     assert (order.note, order.trade_date, flow.amount, flow.occurred_on) == ("原备注", date(2026, 7, 30), 100, date(2026, 7, 30))
 
 
-def test_import_revert_preserves_later_linked_deposit(seeded_client, seeded_db, headers):
-    from datetime import date
-    from sqlalchemy import select
-    from app.domain.foundation import Pool
-    from app.domain.trade_models.deposit_rebate import Deposit
-    from app.domain.trade_models.order import Order
-
-    content = "订单号,业务类型,入库时间\nDG0956,代挂,2026-07-30\n".encode()
-    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
-                                   files={"file": ("订单.csv", content, "text/csv")})
-    assert response.status_code == 200, response.text
-    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0956"))
-    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
-    deposit = Deposit(pool_id=pool.id, source_order_id=order.id, paid_amount=100, paid_on=date(2026, 8, 1))
-    seeded_db.add(deposit)
-    seeded_db.commit()
-    response = seeded_client.post(f"/api/order-imports/history/{response.json()['batch_id']}/revert", headers=headers)
-    assert response.status_code == 422
-    seeded_db.refresh(deposit)
-    assert deposit.source_order_id == order.id
-    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0956")) == order.id
-
-
 def test_import_history_never_deletes_recorded_rebates(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import Pool
@@ -448,38 +474,6 @@ def test_reverting_inventory_addition_allows_prior_import_to_be_reverted(seeded_
     assert reverted_first.status_code == 200, reverted_first.text
 
 
-def test_revert_does_not_leave_later_order_notification_orphaned(seeded_client, seeded_db, headers):
-    from sqlalchemy import select
-    from app.domain.notifications import Notification
-    from app.domain.trade_models.order import Order
-
-    content = "订单号,业务类型,入库时间\nDG0958,代挂,2026-07-30\n".encode()
-    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
-                                   files={"file": ("订单.csv", content, "text/csv")})
-    assert response.status_code == 200, response.text
-    notification = Notification(notification_no="NTF9000", recipient_user_id=1, notification_type="PROFIT_PENDING",
-                                title="订单跟进", message="请核对", entity_type="order", entity_id="DG0958")
-    seeded_db.add(notification)
-    seeded_db.commit()
-    reverted = seeded_client.post(f"/api/order-imports/history/{response.json()['batch_id']}/revert", headers=headers)
-    assert reverted.status_code == 422
-    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0958")) is not None
-    assert seeded_db.get(Notification, notification.id) is not None
-
-
-def test_non_admin_cannot_view_or_revert_another_users_import(seeded_client, headers):
-    content = "订单号,业务类型,入库时间\nDG0960,代挂,2026-07-30\n".encode()
-    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
-                                  files={"file": ("订单.csv", content, "text/csv")})
-    assert imported.status_code == 200, imported.text
-    batch_id = imported.json()["batch_id"]
-    operator = {"X-Dev-User": "operator"}
-    history = seeded_client.get("/api/order-imports/history", headers=operator)
-    assert history.status_code == 200, history.text
-    assert history.json() == []
-    assert seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=operator).status_code == 403
-
-
 def test_sold_order_reimport_after_revert_assigns_fresh_numbers_and_posts_once(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.trade_models.account import Account
@@ -528,34 +522,6 @@ def test_sold_order_reimport_after_revert_assigns_fresh_numbers_and_posts_once(s
     batches = {batch["id"]: batch for batch in history.json()}
     assert batches[first]["status"] == "reverted" and not batches[first]["reversible"]
     assert batches[second]["status"] == "imported" and batches[second]["reversible"]
-
-
-def test_sale_import_rechecks_grants_on_preview_and_revert(seeded_client, seeded_db, headers):
-    from app.core.security import CurrentUser
-    from app.settings.auth.session import get_current_user
-
-    content = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售出金额\n"
-               "KU_00956,HS0956,回收,admin,2026-07-30,100,,2026-08-03,150\n").encode()
-    request = {"data": {"pool_id": 1, "existing": "skip"}, "files": {"file": ("历史订单.csv", content, "text/csv")}}
-    limited = CurrentUser(id=1, username="admin", roles=(), owner_scope="ALL", pool_ids=frozenset({1}),
-                          permissions=frozenset({"order.create", "order.event.post", "order.update",
-                                                 "order.import", "order.import.revert"}))
-    overrides = seeded_client.app.dependency_overrides
-    overrides[get_current_user] = lambda: limited
-    try:
-        preview = seeded_client.post("/api/order-imports/preview", **request)
-        assert preview.status_code == 200 and "无权登记售出" in preview.text
-    finally:
-        overrides.pop(get_current_user)
-    created = seeded_client.post("/api/order-imports/execute", headers=headers, **request)
-    assert created.status_code == 200, created.text
-    path = f"/api/order-imports/history/{created.json()['batch_id']}/revert"
-    overrides[get_current_user] = lambda: limited
-    try:
-        assert seeded_client.post(path).status_code == 403
-    finally:
-        overrides.pop(get_current_user)
-    assert seeded_client.post(path, headers=headers).status_code == 200
 
 
 def test_import_preview_stale_note_and_batch_receipt(seeded_client, seeded_db, headers):

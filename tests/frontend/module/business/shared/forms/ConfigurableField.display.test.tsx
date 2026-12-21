@@ -38,52 +38,22 @@ describe("buildFormExtraDisplay：历史扩展字段值统一展开（含删除/
   ];
 
   it("有定义：label 取配置名，status 按 is_active 区分 active / inactive", () => {
-    const items = buildFormExtraDisplay({ active_f: "甲", inactive_f: "乙" }, defs);
+    const items = buildFormExtraDisplay({ active_f: "甲", inactive_f: "乙", deleted_f: "丙", empty1: null, empty2: "", empty3: [] }, defs);
     expect(items).toEqual([
       { key: "active_f", label: "活跃字段", value: "甲", status: "active" },
       { key: "inactive_f", label: "停用字段", value: "乙", status: "inactive" },
-    ]);
-  });
-
-  it("无定义（字段已删除）：label 回退裸 key，status = deleted", () => {
-    const items = buildFormExtraDisplay({ deleted_f: "丙" }, defs);
-    expect(items).toEqual([
       { key: "deleted_f", label: "deleted_f", value: "丙", status: "deleted" },
-    ]);
-  });
-
-  it("过滤空值（null / 空串 / 空数组）；extra 为 null / undefined 返回 []", () => {
-    const items = buildFormExtraDisplay(
-      { empty1: null, empty2: "", empty3: [], keep: "x" },
-      defs,
-    );
-    expect(items).toEqual([
-      { key: "keep", label: "keep", value: "x", status: "deleted" },
     ]);
     expect(buildFormExtraDisplay(undefined, defs)).toEqual([]);
     expect(buildFormExtraDisplay(null, defs)).toEqual([]);
   });
+
 });
 
 describe("sectionLabel / SectionLabelsContext：板块标题跟随后端配置", () => {
   function TitleProbe(props: { sectionKey: string; fallback: string }) {
     return <span data-testid="title">{sectionLabel(props.sectionKey, props.fallback)}</span>;
   }
-
-  it("无覆盖时回退硬编码 fallback", () => {
-    renderLight(<TitleProbe sectionKey="FINANCE" fallback="资金明细" />);
-    expect(screen.getByTestId("title")).toHaveTextContent("资金明细");
-  });
-
-  it("设置面板改板块名后，建单通过 SectionLabelsContext 同步显示新名", () => {
-    // 复刻 CreateBusinessModal：把后端返回的覆盖映射注入 SectionLabelsContext
-    renderLight(
-      <SectionLabelsContext.Provider value={{ FINANCE: "资金明细改名" }}>
-        <TitleProbe sectionKey="FINANCE" fallback="资金明细" />
-      </SectionLabelsContext.Provider>,
-    );
-    expect(screen.getByTestId("title")).toHaveTextContent("资金明细改名");
-  });
 
   it("未覆盖的板块仍显示 fallback，已覆盖的显示新名（混合场景）", () => {
     renderLight(

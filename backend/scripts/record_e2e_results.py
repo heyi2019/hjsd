@@ -37,6 +37,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from _case_logic import read_mapping, read_scenarios
 from _git import git_commit
 from _result_rank import RESULT_RANK as _RANK
 
@@ -128,21 +129,38 @@ def _load_case_index() -> dict:
     所以 CI 上这份文件根本不存在——旧实现直接 read_text() 会抛
     FileNotFoundError，令「记录 E2E 结果」整步失败、门禁红。
 
-    故优先读生成器产物；缺失时退回到**入库的**《测试用例库.csv》自举同一份
+    故优先读生成器产物；缺失时从用例主表和场景映射恢复同一份
     映射——生成器写 csv 的 nodeid 口径正是 f"{文件}::{函数标识}"。
     """
     if CASE_INDEX.exists():
         return json.loads(CASE_INDEX.read_text(encoding="utf-8"))
-    import csv
     out: dict[str, str] = {}
-    with CASE_LIBRARY_CSV.open(encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            rel = row.get("自动化测试文件及函数") or ""
-            name = row.get("测试函数标识") or ""
-            no = row.get("测试编号") or ""
-            if rel and name and no:
-                out[f"{rel}::{name}"] = no
+    for no, row in read_scenarios(CASE_LIBRARY_CSV).items():
+        rel = row.get("自动化测试文件及函数")
+        name = row.get("测试函数标识")
+        if rel and name and no:
+            out[f"{rel}::{name}"] = no
     return out
+
+
+def _select_checks(steps):
+    for step in steps or []:
+        if step.get("title") == "H5 下拉定位检查":
+            yield step
+        yield from _select_checks(step.get("steps"))
+
+
+def _merge(rows, key, result):
+    # 每次尝试的耗时和次数只加一次，最终状态按项目和参数取最差。
+    if key not in rows:
+        rows[key] = dict(result)
+        return
+    current = rows[key]
+    for field in ("duration", "executions", "select_checks", "select_failures"):
+        current[field] += result[field]
+    if _RANK[result["status"]] > _RANK[current["status"]]:
+        current.update(status=result["status"], reason=result["reason"])
+    current["flaky"] |= result["flaky"]
 
 
 def main() -> int:
@@ -174,16 +192,13 @@ def main() -> int:
             continue
         key = f"tests/e2e/{file}::{title}"
 
-        duration = 0.0
-        flaky = False
         for t in sp.get("tests") or []:
             st = _STATUS.get(t.get("status") or "", "FAIL")
-            reason = ""
-            if st == "PASS" and t.get("status") == "flaky":
-                flaky = True
+            flaky = t.get("status") == "flaky"
+            reason = "重试后通过（flaky）" if flaky else ""
             results = t.get("results") or []
-            for r in results:
-                duration += float(r.get("duration") or 0) / 1000.0
+            attempts = [r for r in results if r.get("status", t.get("status")) != "skipped"]
+            checks = [step for r in attempts for step in _select_checks(r.get("steps"))]
             if st == "FAIL":
                 # 取最后一次尝试的错误摘要，便于直接看出红在哪
                 errs = (results[-1].get("errors") or []) if results else []
@@ -196,16 +211,12 @@ def main() -> int:
                 reason = next((re.sub(r"\s+", " ", str(a["description"]))[:400]
                                for a in annotations if a.get("type") in ("skip", "fixme")
                                and a.get("description")), "")
-            cur = raw.get(key)
-            if cur is None or _RANK[st] > _RANK[cur["status"]]:
-                raw[key] = {"status": st, "duration": duration,
-                            "reason": reason, "flaky": flaky}
-            else:
-                cur["duration"] += duration
-                if flaky:
-                    cur["flaky"] = True
-        if key in raw and flaky and raw[key]["status"] == "PASS":
-            raw[key]["flaky"] = True
+            _merge(raw, key, {
+                "status": st, "reason": reason, "flaky": flaky,
+                "duration": sum(float(r.get("duration") or 0) for r in results) / 1000,
+                "executions": len(attempts), "select_checks": len(checks),
+                "select_failures": sum(bool(step.get("error")) for step in checks),
+            })
 
     # 归并到用例库编号
     templates = _build_templates(index)
@@ -219,19 +230,13 @@ def main() -> int:
             continue
         if target != key:
             variants += 1
-        cur = matched.get(target)
-        if cur is None:
-            matched[target] = dict(v)
-            if v["flaky"]:
-                matched[target]["reason"] = "重试后通过（flaky）"
-        else:
-            cur["duration"] += v["duration"]
-            if _RANK[v["status"]] > _RANK[cur["status"]]:
-                cur["status"] = v["status"]
-                cur["reason"] = v["reason"]
-            if v["flaky"]:
-                cur["flaky"] = True
+        _merge(matched, target, v)
 
+    mapping = read_mapping(CASE_LIBRARY_CSV.parent)
+    primary = {m["场景编号"]: m["用例编号"] for m in mapping if m["关系"] == "主用例"}
+    select = {m["场景编号"] for m in mapping if m["流程函数"] == "checkSelectPosition"}
+    scenarios = {index[key] for key in matched}
+    case_numbers = {primary.get(no, no) for no in scenarios}
     now = datetime.now()
     commit = git_commit(REPO)
     run_id = f"{now.strftime('%Y%m%d-%H%M%S')}-{commit}-e2e"
@@ -250,7 +255,11 @@ def main() -> int:
                     "db": "heijin_erp_e2e",
                     "time": now.isoformat(timespec="seconds"),
                     "nodeid": key,
-                    "case_no": index[key],
+                    "case_no": index[key],  # 保留历史场景编号
+                    "logic_no": primary.get(index[key], index[key]),
+                    "executions": v["executions"],
+                    "select_checks": v["select_checks"],
+                    "select_failures": v["select_failures"],
                     "status": v["status"],
                     "duration": round(v["duration"], 4),
                     "reason": (v["reason"] or "").replace("\n", " "),
@@ -262,9 +271,17 @@ def main() -> int:
         dist[v["status"]] = dist.get(v["status"], 0) + 1
     flaky_n = sum(1 for v in matched.values() if v.get("flaky"))
 
-    print(f"[e2e] spec={len(specs)} 唯一用例={len(raw)} 命中用例库={len(matched)} "
+    scope = "H5 下拉专项 用例=1" if scenarios and scenarios <= select else f"主用例={len(case_numbers)}"
+    print(f"[e2e] {scope} 登记场景={len(scenarios)} "
+          f"执行次数={sum(v['executions'] for v in matched.values())} "
           f"（模板展开归并 {variants} 条） 未命中={len(unmatched)} flaky={flaky_n}")
-    print(f"[e2e] 状态分布={dist}")
+    if scenarios & select:
+        covered = [v for key, v in matched.items() if index[key] in select]
+        recorded = sum(v["select_checks"] for v in covered)
+        label = "H5 下拉专项 用例=1 " if not scenarios <= select else ""
+        print(f"[e2e] {label}下拉场景={len(covered)} 执行次数={sum(v['executions'] for v in covered)} "
+              f"定位检查次数={recorded or '无步骤记录'}")
+    print(f"[e2e] 场景状态分布={dist}")
     if unmatched:
         print("[e2e] 未命中示例（用例库标题与规格漂移、或新规格未登记）：")
         for k in unmatched[:8]:

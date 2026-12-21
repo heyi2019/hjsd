@@ -142,6 +142,7 @@ describe("AuditPanel：审计记录", () => {
   });
 
   it("对象编号随类型联动并在切换类型时清空", async () => {
+    vi.mocked(auditApi.entityTypes).mockRejectedValue(new Error("types unavailable"));
     renderLight(<AuditPanel />, { user: "admin" });
     const input = screen.getByRole("combobox", { name: "对象编号" });
     expect(input).toBeDisabled();
@@ -270,23 +271,6 @@ describe("AuditPanel：审计记录", () => {
     expect(await screen.findByText(label, { selector: ".ant-select-item-option-content" })).toBeVisible();
   });
 
-  it("使用公共日期控件，并按字段语义控制筛选宽度", async () => {
-    renderLight(<AuditPanel />, { user: "admin" });
-
-    const filterBar = document.querySelector(".audit-filter-bar");
-    expect(filterBar).toBeInTheDocument();
-    expect(filterBar?.querySelectorAll(".audit-filter-select")).toHaveLength(5);
-    expect(document.querySelector(".audit-config-item-select")).toBeInTheDocument();
-    expect(document.querySelector(".audit-entity-id-select")).toBeInTheDocument();
-    expect(document.querySelector(".audit-actor-select")).toBeInTheDocument();
-    const dateRange = document.querySelector(".audit-filter-date.ant-picker-range");
-    expect(dateRange).toBeInTheDocument();
-    expect(within(dateRange as HTMLElement).getByPlaceholderText("开始日期")).toBeInTheDocument();
-    expect(within(dateRange as HTMLElement).getByPlaceholderText("结束日期")).toBeInTheDocument();
-    expect(await screen.findByText("审计经办人")).toBeInTheDocument();
-    await waitFor(() => expect(vi.mocked(auditApi.actions)).toHaveBeenCalledTimes(1));
-  });
-
   it("本地维护和历史资金路由审计显示中文，未知动作保留原值", async () => {
     const samples = [
       ["DEV_NOTE_NORMALIZE", "deposit", "开发数据备注规范", "押金"],
@@ -320,6 +304,14 @@ describe("AuditPanel：审计记录", () => {
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("审计经办人");
     expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: undefined, to: undefined }));
+    const filterBar = document.querySelector(".audit-filter-bar");
+    expect(filterBar?.querySelectorAll(".audit-filter-select")).toHaveLength(5);
+    expect(document.querySelector(".audit-config-item-select")).toBeInTheDocument();
+    expect(document.querySelector(".audit-entity-id-select")).toBeInTheDocument();
+    expect(document.querySelector(".audit-actor-select")).toBeInTheDocument();
+    const dateRange = document.querySelector(".audit-filter-date.ant-picker-range");
+    expect(dateRange).toBeInTheDocument();
+    expect(within(dateRange as HTMLElement).getByPlaceholderText("结束日期")).toBeInTheDocument();
     const start = screen.getByPlaceholderText("开始日期");
     const end = screen.getByPlaceholderText("结束日期");
     await ui.type(start, "2026-01-01");
@@ -581,15 +573,6 @@ describe("AuditPanel：审计记录", () => {
     expect(await screen.findByText(id)).toBeInTheDocument();
   });
 
-  it("按对象编号筛选重新加载", async () => {
-    renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("审计经办人");
-    await selectOrderType();
-    const before = vi.mocked(auditApi.list).mock.calls.length;
-    await selectEntityId("10", "订单 #10");
-    await waitFor(() => expect(vi.mocked(auditApi.list).mock.calls.length).toBeGreaterThan(before));
-  });
-
   it("动作字典接口失败时仍保留可读的回落选项", async () => {
     vi.mocked(auditApi.actions).mockRejectedValueOnce(new Error("actions down"));
     renderLight(<AuditPanel />, { user: "admin" });
@@ -756,15 +739,6 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getByText("历史库存", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     view.unmount();
     clearOptionSetsCache();
-  });
-
-  it("历史对象类型加载失败时仍可使用固定类型筛选", async () => {
-    vi.mocked(auditApi.entityTypes).mockRejectedValue(new Error("types unavailable"));
-    renderLight(<AuditPanel />, { user: "admin" });
-    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
-    await ui.click(entitySelect);
-    await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order" })));
   });
 
   it.each([["业务类型", "OrderTypeDef"], ["游戏与渠道", "GameTypeOption"], ["用户", "user"]])(

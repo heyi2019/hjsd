@@ -198,12 +198,12 @@ def test_sample_suggest_requires_permission_and_does_not_save(client, headers, v
     assert response.json()["filters"]["keywords"] == ["孙悟空"]
     assert parse.call_args.kwargs["include_training_examples"] is False
     assert client.get("/api/ai-finder/samples", headers=headers).json()["items"] == []
+    with patch.object(requirements, "parse_with_ai", return_value=None):
+        failed = client.post(url, headers=headers, json={"requirement": "王者要猴子"})
+    assert failed.status_code == 422
+    assert client.get("/api/ai-finder/samples", headers=headers).json()["items"] == []
 
 
-def test_sample_suggest_rejects_model_failure(client, headers):
-    with patch("app.workbench.ai_finder.requirements.parse_with_ai", return_value=None):
-        response = client.post("/api/ai-finder/samples/suggest", headers=headers, json={"requirement": "王者要猴子"})
-    assert response.status_code == 422
 
 
 def test_pending_training_sample_is_not_used_until_approved():
@@ -266,13 +266,6 @@ def test_sample_duplicate_key_preserves_decimal_and_sign():
     assert _duplicate_key("王者，要天鹅") == _duplicate_key("王者 要天鹅")
 
 
-def test_training_examples_do_not_apply_to_different_game_or_opposite_requirement():
-    from app.workbench.ai_finder.samples import prompt_examples
-
-    entries = [{"requirement": "王者荣耀安卓QQ三千以内要天鹅", "expected": {"game": "王者荣耀"}, "purpose": "train"}]
-    assert prompt_examples(entries, "王者荣耀安卓QQ三千以内不要天鹅") == ""
-    assert prompt_examples(entries, "和平精英安卓QQ三千以内要天鹅") == ""
-    assert prompt_examples(entries, "王者荣耀 安卓QQ 三千以内 要天鹅")
 
 
 def test_requirement_samples_protect_access_and_keep_individual_versions(client, headers, viewer_headers, db):
@@ -322,6 +315,9 @@ def test_requirement_sample_examples_exclude_eval_and_unrelated():
     text = prompt_examples(entries, "王者荣耀安卓QQ三千以内要天鹅和猴子")
     assert text == ""
     assert "王者荣耀安卓QQ三千以内要天鹅" in prompt_examples(entries, "王者荣耀安卓QQ三千以内要天鹅")
+    assert prompt_examples(entries[:1], "王者荣耀安卓QQ三千以内不要天鹅") == ""
+    assert prompt_examples(entries[:1], "和平精英安卓QQ三千以内要天鹅") == ""
+    assert prompt_examples(entries[:1], "王者荣耀 安卓QQ 三千以内 要天鹅")
 
 
 def test_search_parser_uses_only_training_examples():
@@ -683,29 +679,8 @@ def test_search_distinguishes_explicitly_absent_items_from_owned_items():
     assert not missed
 
 
-def test_fallback_extracts_game_budget_platform_and_exclusion():
-    from app.workbench.ai_finder.requirements import parse_fallback
-
-    filters = parse_fallback("王者荣耀 安卓QQ 1万以内 要猴子和天鹅 不要实名不可改")
-    assert filters.game == "王者荣耀"
-    assert filters.platform == "安卓QQ"
-    assert filters.price_max == 10000
-    assert filters.keywords == ["猴子", "天鹅"]
-    assert filters.exclude_keywords == ["实名不可改"]
 
 
-def test_fallback_recognizes_budget_units_and_preserves_positive_words():
-    from app.workbench.ai_finder.requirements import parse_fallback
-
-    filters = parse_fallback("和平精英 预算3000元，皮肤多，不要封号")
-    assert filters.game == "和平精英"
-    assert filters.price_max == 3000
-    assert filters.keywords == ["皮肤多"]
-    assert filters.exclude_keywords == ["封号"]
-
-    ten_thousand = parse_fallback("王者荣耀 预算1.5万元 要天鹅")
-    assert ten_thousand.price_max == 15000
-    assert ten_thousand.keywords == ["天鹅"]
 
 
 def test_fallback_recognizes_budget_ranges_without_changing_other_conditions():
@@ -729,6 +704,13 @@ def test_fallback_recognizes_budget_ranges_without_changing_other_conditions():
     assert (no_label.price_min, no_label.price_max, no_label.keywords) == (1000, 3000, ["天鹅"])
     skins = parse_fallback("王者荣耀 100到200皮肤")
     assert (skins.price_min, skins.price_max) == (None, None)
+    full = parse_fallback("王者荣耀 安卓QQ 1万以内 要猴子和天鹅 不要实名不可改")
+    assert (full.game, full.platform, full.price_max) == ("王者荣耀", "安卓QQ", 10000)
+    assert full.keywords == ["猴子", "天鹅"] and full.exclude_keywords == ["实名不可改"]
+    other = parse_fallback("和平精英 预算3000元，皮肤多，不要封号")
+    assert (other.game, other.price_max, other.keywords, other.exclude_keywords) == ("和平精英", 3000, ["皮肤多"], ["封号"])
+    decimal_budget = parse_fallback("王者荣耀 预算1.5万元 要天鹅")
+    assert (decimal_budget.price_max, decimal_budget.keywords) == (15000, ["天鹅"])
 
 
 def test_fallback_recognizes_minimum_price_without_turning_it_into_maximum():

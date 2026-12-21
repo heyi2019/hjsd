@@ -37,14 +37,20 @@ describe("FinancePage：资金写路径深覆盖", () => {
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /押金池/);
-    await ui.type(within(modal).getByLabelText("划转金额"), "100.00");
+    const amount = within(modal).getByLabelText("划转金额");
+    await ui.type(amount, "-100");
+    await ui.click(within(modal).getByRole("button", { name: /确认划转/ }));
+    expect(await screen.findByText("划转金额不能为负数")).toBeInTheDocument();
+    expect(vi.mocked(transfersApi.create)).not.toHaveBeenCalled();
+    await ui.clear(amount);
+    await ui.type(amount, "100.00");
     const receipt = await within(modal).findByLabelText("自定义凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认划转/ }));
     expect(vi.mocked(transfersApi.create)).not.toHaveBeenCalled();
     await ui.type(receipt, "划转凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认划转/ }));
     await waitFor(() => expect(vi.mocked(transfersApi.create)).toHaveBeenCalledWith(
-      expect.objectContaining({ form_extra: { receipt: "划转凭据" } }), expect.any(String),
+      expect.objectContaining({ source_pool_id: 1, target_pool_id: 2, amount: "100.00", form_extra: { receipt: "划转凭据" } }), expect.any(String),
     ));
   });
 
@@ -94,6 +100,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: /取\s*消/ })).not.toBeInTheDocument();
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     const receipt = await screen.findByLabelText("自定义凭据");
     expect(receipt).toHaveValue("原始凭据");
@@ -159,12 +166,12 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     await ui.click(await screen.findByRole("button", { name: /释\s*放/ }));
     const modal = modalContent();
-    await ui.type(within(modal).getByLabelText("释放金额"), "100");
+    await ui.type(within(modal).getByLabelText("释放金额"), "100.00");
     await ui.type(within(modal).getByLabelText("释放日期"), "2026-10-19");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "释放凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认释放/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.release)).toHaveBeenCalledWith(11,
-      expect.objectContaining({ form_extra: { receipt: "释放凭据" } }), expect.any(String),
+      expect.objectContaining({ amount: "100.00", form_extra: { receipt: "释放凭据" } }), expect.any(String),
     ));
   });
 
@@ -186,61 +193,4 @@ describe("FinancePage：资金写路径深覆盖", () => {
     ));
   });
 
-  it("历史押金不再显示取消入口", async () => {
-    vi.mocked(depositRows).mockResolvedValueOnce([{
-      ...deposits[0], status: "PAID", paid_on: "2026-10-17", returned_amount: "0.00", available_actions: ["EDIT", "CANCEL", "RETURN", "LOSS"],
-    }] as never);
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(screen.queryByRole("button", { name: /取\s*消/ })).not.toBeInTheDocument();
-  });
-
-  it("资金账户划转提交调用 transfersApi.create", async () => {
-    resolveMockOnce(vi.mocked(transfersApi.create), { id: 200, transfer_id: "TRF-200" });
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
-    const modal = modalContent();
-    await pickSelect(modal, 0, /经营主池/);
-    await pickSelect(modal, 1, /押金池/);
-    await ui.type(within(modal).getByLabelText("划转金额"), "100.00");
-    await ui.type(within(modal).getByLabelText("说明"), "调拨测试");
-    await ui.click(screen.getByRole("button", { name: /确认划转/ }));
-    await waitFor(() => expect(vi.mocked(transfersApi.create)).toHaveBeenCalled());
-    const payload = vi.mocked(transfersApi.create).mock.calls[0][0] as Record<string, unknown>;
-    expect(payload.source_pool_id).toBe(1);
-    expect(payload.target_pool_id).toBe(2);
-    expect(payload.amount).toBe("100.00");
-  });
-
-  it("资金账户划转金额不接受负数", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
-    const modal = modalContent();
-    await pickSelect(modal, 0, /经营主池/);
-    await pickSelect(modal, 1, /押金池/);
-    await ui.type(within(modal).getByLabelText("划转金额"), "-100");
-    await ui.click(screen.getByRole("button", { name: /确认划转/ }));
-
-    expect(await screen.findByText("划转金额不能为负数")).toBeInTheDocument();
-    expect(vi.mocked(transfersApi.create)).not.toHaveBeenCalled();
-  });
-
-  it("押金释放提交调用 depositsApi.release", async () => {
-    resolveMockOnce(vi.mocked(depositsApi.release), { id: 11 });
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(await screen.findByRole("button", { name: /释\s*放/ }));
-    const modal = modalContent();
-    await ui.type(within(modal).getByLabelText("释放金额"), "100.00");
-    await ui.type(within(modal).getByLabelText("释放日期"), "2026-10-19");
-    await ui.click(screen.getByRole("button", { name: /确认释放/ }));
-    await waitFor(() => expect(vi.mocked(depositsApi.release)).toHaveBeenCalled());
-    const [id, payload] = vi.mocked(depositsApi.release).mock.calls[0];
-    expect(id).toBe(11);
-    expect(payload.amount).toBe("100.00");
-  });
 });

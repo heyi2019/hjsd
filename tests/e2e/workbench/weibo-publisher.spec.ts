@@ -233,22 +233,6 @@ test("微博铺货定时发布支持跨面板取消，取消后恢复立即发�
   expect(posts).toHaveLength(0);
 });
 
-test("微博铺货定时发布拒绝过期时间，取消确认不保留预约",async()=>{
-  mode="public";
-  await draft(topic);
-  await panel.getByText("定时发布",{exact:true}).click();
-  const time=panel.getByLabel("开始时间");
-  await time.fill(localTime(-60000));
-  await panel.getByRole("button",{name:"确认预约"}).click();
-  await expect(panel.locator("#notice")).toContainText("未来");
-  await time.fill(localTime(60000));
-  panel.once("dialog",d=>d.dismiss());
-  await panel.getByRole("button",{name:"确认预约"}).click();
-  await expect(panel.locator("#notice")).toContainText("取消");
-  await expect(panel.locator("#publish")).toBeEnabled();
-  expect(await panel.evaluate(async ()=>(await (globalThis as any).chrome.alarms.getAll()).length)).toBe(0);
-  expect(posts).toHaveLength(0);
-});
 
 test("微博铺货定时发布在换号时停止，不上传图片或发送",async()=>{
   mode="public";
@@ -488,15 +472,6 @@ test("微博铺货点击前暂停不发送，恢复后允许继续且预填草�
   expect(posts).toHaveLength(0);
 });
 
-test("王者荣耀交易快捷填入指定超话，预填只打开超话内的发帖窗口", async () => {
-  await expect(panel.locator("#goods")).toHaveValue("98765");
-  await panel.getByRole("button", { name: "添加王者荣耀交易" }).click();
-  await expect(panel.locator("#topics")).toHaveValue(wangzhe);
-  await draft(wangzhe);
-  await panel.locator("#preview").click();
-  await expect(panel.locator("[data-status=preview]")).toHaveCount(1);
-  expect(posts).toHaveLength(0);
-});
 
 test("微博要求关注时暂停任务并保持关注状态不变", async () => {
   mode = "follow";
@@ -508,6 +483,8 @@ test("微博要求关注时暂停任务并保持关注状态不变", async () =>
 });
 
 test("超话默认不向个人微博同步，发送时保留站点预置标签", async () => {
+  await panel.getByRole("button", { name: "添加王者荣耀交易" }).click();
+  await expect(panel.locator("#topics")).toHaveValue(wangzhe);
   await draft(wangzhe);
   await publish();
   await expect(panel.locator("[data-status=sent]")).toHaveCount(1);
@@ -1232,6 +1209,10 @@ test("微博铺货内嵌定时发布显示登录账号和范围，取消不创�
   await frame.getByRole("tab",{name:"发布队列"}).click();
   await frame.locator("#timing summary").click();
   // datetime-local 会去掉零秒，按分钟填写，避免整分时 Playwright 比对原值失败。
+  await frame.getByLabel("开始时间").fill(localTime(-120000).slice(0,16));
+  await frame.locator("#book").click();
+  await expect(frame.locator("#notice")).toContainText("未来");
+  expect(await panel.evaluate(async ()=>(await (globalThis as any).chrome.alarms.getAll()).length)).toBe(0);
   await frame.getByLabel("开始时间").fill(localTime(120000).slice(0,16));
   await frame.locator("#book").click();
   await expect(dialog).toContainText("1234567890");

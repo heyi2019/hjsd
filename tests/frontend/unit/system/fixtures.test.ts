@@ -29,9 +29,6 @@ describe("测试夹具隔离", () => {
 
     expect(second).toEqual(first);
     expect(new Set(first.map((field) => field.id)).size).toBe(first.length);
-  });
-
-  it("选项词典种子编码唯一且每个选项值唯一", () => {
     expect(new Set(OPTION_SET_SEED.map((set) => set.code)).size).toBe(OPTION_SET_SEED.length);
     OPTION_SET_SEED.forEach((set) => {
       expect(new Set(set.options.map((option) => option.value)).size).toBe(set.options.length);

@@ -91,15 +91,7 @@ it("建单提交期间客户来源不可编辑", async () => {
   errors.mockRestore();
 });
 
-it("中介类型字典缺失时提示错误并禁止选择", async () => {
-  resolveMock(vi.mocked(optionSetsApi.list), { items: [
-    { code: "INTERMEDIARY_PLATFORM", options: [] },
-    { code: "COMPENSATION_TYPE", options: [] },
-  ] });
-  renderLight(<Form><DeliveryInfoSection showIntermediary /></Form>, { user: "admin" });
-  expect(await screen.findByText("选项词典不存在，请重新加载")).toBeInTheDocument();
-  expect(screen.getByLabelText("中介类型")).toBeDisabled();
-});
+
 
 it("中介类型字典缺失时不能提交已有中介类型的草稿", async () => {
   const submit = vi.fn();
@@ -109,6 +101,7 @@ it("中介类型字典缺失时不能提交已有中介类型的草稿", async (
   ] });
   renderLight(<Form initialValues={{ intermediary_type: "type_1" }} onFinish={submit}><DeliveryInfoSection showIntermediary /><button type="submit">提交</button></Form>, { user: "admin" });
   await screen.findByText("选项词典不存在，请重新加载");
+  expect(screen.getByLabelText("中介类型")).toBeDisabled();
   await userEvent.click(screen.getByRole("button", { name: "提交" }));
   await screen.findByText("中介类型字典不可用，请重新加载");
   expect(submit).not.toHaveBeenCalled();
@@ -404,12 +397,7 @@ it("回收订单渲染已启用的其他补充字段", async () => {
   expect(screen.getByTestId("custom-fields-extra")).toBeInTheDocument();
 });
 
-it("必填校验失败时显示表单级提示，避免误认为点击无效", async () => {
-    await openModal();
-    await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("请补齐必填项后再创建订单");
-    expect(vi.mocked(ordersApi.create)).not.toHaveBeenCalled();
-  });
+
 
 it("代挂必填客户昵称不能仅由空格组成", async () => {
   await openTypedModal("DG");
@@ -454,7 +442,8 @@ it("关闭并重新打开建单时不保留上一单的校验错误", async () =
   );
   await screen.findByLabelText("游戏账号");
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("请补齐必填项");
+  expect(await screen.findByRole("alert")).toHaveTextContent("请补齐必填项后再创建订单");
+  expect(ordersApi.create).not.toHaveBeenCalled();
   await ui.click(screen.getByRole("button", { name: "Close" }));
   expect(onClose).toHaveBeenCalledOnce();
   rerender(<CreateBusinessModal open={false} onClose={onClose} onCreated={onCreated} initialOrderType="HS" />);

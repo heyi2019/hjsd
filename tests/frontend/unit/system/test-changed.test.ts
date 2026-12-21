@@ -92,6 +92,8 @@ describe.concurrent("前端变更选测", () => {
       expect(output).not.toMatch(/tests\/frontend\/(?:unit|module)\/(?:operations|workbench)(?:\s|$)/m);
       expect(output).not.toContain("npm run test:quick");
     }
+    expect(await selected("tests/frontend/module/finance/removed.test.tsx"))
+      .toContain("tests/frontend/module/finance");
   });
 
   it("源码按区域选测时，其他区域的测试变更只增加对应文件", async () => {
@@ -100,11 +102,6 @@ describe.concurrent("前端变更选测", () => {
     expect(output).toContain("tests/frontend/module/operations");
     expect(output).toContain(workbench);
     expect(output).not.toMatch(/tests\/frontend\/(?:unit|module)\/workbench(?:\s|$)/m);
-  });
-
-  it("被删除的测试文件仍选其所属区域", async () => {
-    expect(await selected("tests/frontend/module/finance/removed.test.tsx"))
-      .toContain("tests/frontend/module/finance");
   });
 
   it("资金收支变更同时覆盖使用它的业务和资金测试", async () => {

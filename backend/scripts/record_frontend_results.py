@@ -19,7 +19,6 @@ vitest 的 `title` 即 `it()/test()` 第一个字符串参数，两者逐字对�
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import os
 import re
@@ -27,6 +26,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from _case_logic import read_mapping, read_scenarios
 from _git import git_commit
 from _result_rank import RESULT_RANK as _RANK
 
@@ -102,15 +102,10 @@ def _load_case_index() -> dict:
     """忽略的本地索引不存在时，从入库用例库还原用例映射。"""
     if CASE_INDEX.exists():
         return json.loads(CASE_INDEX.read_text(encoding="utf-8"))
-    out: dict[str, str] = {}
-    with CASE_LIBRARY_CSV.open(encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            rel = row.get("自动化测试文件及函数") or ""
-            name = row.get("测试函数标识") or ""
-            number = row.get("测试编号") or ""
-            if rel and name and number:
-                out[f"{rel}::{name}"] = number
-    return out
+    return {
+        f"{r['自动化测试文件及函数']}::{r['测试函数标识']}": number
+        for number, r in read_scenarios(CASE_LIBRARY_CSV).items()
+    }
 
 
 def main() -> int:
@@ -134,22 +129,22 @@ def main() -> int:
     # nodeid -> (最差状态, 累计耗时)
     agg: dict[str, dict] = {}
     unmatched: list[str] = []
-    total_assert = 0
     for suite in tests:
         fname = suite.get("name") or ""
         for a in suite.get("assertionResults") or []:
-            total_assert += 1
             key = _rel_key(fname, a.get("title") or "")
             if key is None:
                 continue
             st = _status(a.get("status") or "")
             dur = float(a.get("duration") or 0) / 1000.0
+            executions = 0 if st == "SKIP" else 1 + int(a.get("retryCount") or 0)
             cur = agg.get(key)
             if cur is None:
-                agg[key] = {"status": st, "duration": dur,
+                agg[key] = {"executions": executions, "status": st, "duration": dur,
                             "reason": "" if st == "PASS" else (a.get("failureMessages") or [""])[0][:400]}
             else:
                 cur["duration"] += dur
+                cur["executions"] += executions
                 if _RANK[st] > _RANK[cur["status"]]:
                     cur["status"] = st
                     if st != "PASS":
@@ -171,10 +166,14 @@ def main() -> int:
             matched[target] = dict(v)
         else:
             cur["duration"] += v["duration"]
+            cur["executions"] += v["executions"]
             if _RANK[v["status"]] > _RANK[cur["status"]]:
                 cur["status"] = v["status"]
                 cur["reason"] = v["reason"]
 
+    primary = {r["场景编号"]: r["用例编号"] for r in read_mapping(CASE_LIBRARY_CSV.parent)
+               if r["关系"] == "主用例"}
+    numbers = {primary.get(index[key], index[key]) for key in matched}
     now = datetime.now()
     commit = git_commit(REPO)
     run_id = f"{now.strftime('%Y%m%d-%H%M%S')}-{commit}-fe"
@@ -193,6 +192,8 @@ def main() -> int:
                     "time": now.isoformat(timespec="seconds"),
                     "nodeid": key,
                     "case_no": index[key],
+                    "logic_no": primary.get(index[key], index[key]),
+                    "executions": v["executions"],
                     "status": v["status"],
                     "duration": round(v["duration"], 4),
                     "reason": (v["reason"] or "").replace("\n", " "),
@@ -203,9 +204,9 @@ def main() -> int:
     for v in matched.values():
         dist[v["status"]] = dist.get(v["status"], 0) + 1
 
-    print(f"[fe] vitest 断言={total_assert} 唯一用例={len(agg)} 命中用例库={len(matched)} "
+    print(f"[fe] 登记用例={len(numbers)} 登记场景={len(matched)} 展开场景={len(agg)} 执行次数={sum(v['executions'] for v in matched.values())} "
           f"（其中 it.each 变体归并 {variants} 条） 未命中={len(unmatched)}")
-    print(f"[fe] 状态分布={dist}")
+    print(f"[fe] 场景状态分布={dist}")
     if unmatched:
         print("[fe] 未命中示例（用例库标题与源码漂移或未收录）：")
         for k in unmatched[:8]:

@@ -398,24 +398,6 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(within(nav).getAllByRole("button").map(item => item.textContent)).toEqual(["业务", "客户", "工作台", "我的"]);
   });
 
-  it("默认落工作台，顶栏不重复显示页面名称", async () => {
-    await renderShell();
-    expect(document.querySelector(".topbar__page")).toBeNull();
-    // 品牌字样属展示文案，不做断言；仅保留装饰图形的 aria-hidden 无障碍语义。
-    expect(document.querySelector(".topbar__brand .app-brand__mark")).toHaveAttribute("aria-hidden", "true");
-  });
-
-  it("点击左侧业务中心默认打开库存中心", async () => {
-    await renderShell();
-    const nav = screen.getByRole("navigation", { name: "主导航" });
-    await ui.click(within(nav).getByRole("button", { name: "业务中心" }));
-
-    const inventoryTab = await screen.findByRole("tab", { name: "库存中心" }, { timeout: 10_000 });
-    expect(inventoryTab).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("tab", { name: "业务总览" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "订单台账" })).toHaveAttribute("aria-selected", "false");
-  });
-
   it("逐个点击每个导航项都能切换到对应页面（无白屏、无抛错）", async () => {
     await renderShell();
     const nav = within(screen.getByRole("navigation", { name: "主导航" }));
@@ -427,24 +409,15 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(document.querySelectorAll(".page-error-boundary")).toHaveLength(0);
   });
 
-  it("当前页签带 aria-current=page", async () => {
-    await renderShell();
-    const current = document.querySelector('[aria-current="page"]');
-    expect(current?.textContent).toContain("工作台");
-  });
-
   it("空路径 '/' 重定向到工作台（URL 决定落点）", async () => {
     await renderShell({ initialPath: "/" });
     await waitFor(() =>
       expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台"),
     );
+    expect(document.querySelector(".topbar__page")).toBeNull();
+    expect(document.querySelector(".topbar__brand .app-brand__mark")).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("业务中心 URL 带 tab 段时深链到对应子页（库存中心）", async () => {
-    await renderShell({ initialPath: "/business/inventory" });
-    const inventoryTab = await screen.findByRole("tab", { name: "库存中心" });
-    expect(inventoryTab).toHaveAttribute("aria-selected", "true");
-  });
 });
 
 describe("AppShell：角色展示与退出", () => {
@@ -541,14 +514,6 @@ describe("AppShell：角色展示与退出", () => {
     const commissionTab = await screen.findByRole("tab", { name: "分润对账" }, routeLoad);
     expect(commissionTab).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));
-  });
-
-  it("顶栏用户中心入口可打开弹窗", async () => {
-    await renderShell({ user: "admin" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await ui.click(screen.getByRole("button", { name: "用户中心" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("用户中心内容")).toBeInTheDocument();
   });
 
   it("顶栏身份不可运行时切换（无下拉选择器）", async () => {

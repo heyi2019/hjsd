@@ -214,7 +214,7 @@ async function restricted(page: Page, request: APIRequestContext, info: TestInfo
   await btn(/^编\s*辑$/, row);
   const editor = page.getByRole("region", { name: "编辑角色" });
   await expect(editor.getByRole("checkbox")).toHaveCount(104);
-  for (const label of ["新建合作方", "使用 AI 找号", "使用微博铺货助手"]) {
+  for (const label of ["新建合作方", "使用 AI 找号", "使用微博铺货"]) {
     await click(editor.getByText(label, { exact: true }));
     await expect(editor.getByRole("checkbox", { name: label, exact: true })).toBeChecked();
   }
@@ -443,7 +443,7 @@ async function permissionMatrix(page: Page, request: APIRequestContext, info: Te
   await expect(checked).toHaveCount(all.length);
   const workbench = editor.getByRole("group", { name: "工作台" });
   await workbench.scrollIntoViewIfNeeded();
-  await expect(workbench.getByRole("checkbox", { name: "使用微博铺货助手" })).toBeChecked();
+  await expect(workbench.getByRole("checkbox", { name: "使用微博铺货" })).toBeChecked();
   await shot("工作台授权回读", workbench);
   await click(editor.getByRole("checkbox", { name: "查看订单台账", exact: true }));
   await expect(editor.getByRole("button", { name: /^保\s*存$/ })).toBeDisabled();

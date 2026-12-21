@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -13,19 +13,34 @@ it("快速层的纯脚本测试运行在 Node 环境", () => {
 });
 
 describe("开发服务器 API 转发", () => {
-  it("将同源 /api 请求转给本机后端", () => {
-    // 直接读配置源文件，避免 jsdom 的 TextEncoder shim 干扰 Vite/esbuild 的加载。
-    // 路径从本文件位置推算，不依赖 process.cwd()：vitest root 是仓库根，而 npm 脚本
-    // 的 cwd 是 frontend/，两者不一致时用 cwd 拼路径会读错文件。
-    const config = readFileSync(path.join(REPO, "frontend", "vite.config.ts"), "utf8");
-
-    expect(config).toContain('"/api"');
-    expect(config).toContain('loadEnv(mode, process.cwd(), "")');
-    expect(config).toContain("process.env.VITE_BACKEND_PORT");
-    expect(config).toContain("process.env.ERP_E2E_BACKEND_PORT");
-    expect(config).toContain("env.VITE_BACKEND_PORT");
-    expect(config).toContain('target: `http://127.0.0.1:${backendPort}`');
-    expect(config).toContain("changeOrigin: true");
+  it("将同源 /api 请求转给本机后端", async () => {
+    const { default: config } = await import("../../../../frontend/vite.config");
+    if (typeof config !== "function") throw new Error("缺少 Vite 配置工厂");
+    const root = mkdtempSync(path.join(tmpdir(), "proxy-env-"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
+    try {
+      const check = async (port: string) => {
+        const resolved = await config({ command: "serve", mode: "development" });
+        for (const proxy of [resolved.server?.proxy, resolved.preview?.proxy]) {
+          expect(proxy?.["/api"]).toMatchObject({ target: "http://127.0.0.1:" + port, changeOrigin: true });
+        }
+      };
+      vi.stubEnv("VITE_BACKEND_PORT", undefined);
+      vi.stubEnv("ERP_E2E_BACKEND_PORT", undefined);
+      await check("8123");
+      writeFileSync(path.join(root, ".env"), "ERP_E2E_BACKEND_PORT=9123\n");
+      await check("9123");
+      appendFileSync(path.join(root, ".env"), "VITE_BACKEND_PORT=9124\n");
+      await check("9124");
+      vi.stubEnv("ERP_E2E_BACKEND_PORT", "9125");
+      await check("9125");
+      vi.stubEnv("VITE_BACKEND_PORT", "9126");
+      await check("9126");
+    } finally {
+      cwd.mockRestore();
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -87,34 +102,16 @@ describe("只读按钮守卫", () => {
       }
       const singleLine = runGuard();
       for (const file of files) expect(singleLine).toContain(`[no-raw-button] ${file}`);
+      const tagFile = "src/business/orders/ledger/OrdersLedgerCard.tsx";
+      expect(before).not.toContain(`[no-antd-tag] ${tagFile}`);
+      appendFileSync(path.join(frontend, tagFile), "\n<Tag>状态</Tag>\n");
+      expect(runGuard()).toContain(`[no-antd-tag] ${tagFile}`);
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }
   });
 });
 
-it("允许订单状态筛选标签，但仍提示新增的状态标签", () => {
-  const temp = mkdtempSync(path.join(tmpdir(), "ui-tag-guard-test-"));
-  try {
-    const frontend = path.join(temp, "frontend");
-    cpSync(path.join(REPO, "frontend/src"), path.join(frontend, "src"), { recursive: true });
-    cpSync(path.join(REPO, "frontend/H5"), path.join(frontend, "H5"), { recursive: true });
-    const domain = path.join(temp, "backend/app/domain");
-    mkdirSync(domain, { recursive: true });
-    cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
-    const file = "src/business/orders/ledger/OrdersLedgerCard.tsx";
-    const run = () => {
-      const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });
-      expect(result.status, result.stderr).toBe(0);
-      return result.stdout + result.stderr;
-    };
-    expect(run()).not.toContain(`[no-antd-tag] ${file}`);
-    appendFileSync(path.join(frontend, file), "\n<Tag>状态</Tag>\n");
-    expect(run()).toContain(`[no-antd-tag] ${file}`);
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
-});
 
 function withStyleGuard(check: (frontend: string, run: () => { status: number | null; stderr: string }) => void) {
   const temp = mkdtempSync(path.join(tmpdir(), "ui-style-guard-"));

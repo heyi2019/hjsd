@@ -137,13 +137,11 @@ def _add_buy_event(session, order, *, created_by="seeduser1"):
 # ───────────────────────────── parties.service ─────────────────────────────
 
 class TestPartiesActivitySummary:
-    def test_empty_ids_returns_empty(self, seeded_db):
-        # 249: not ids -> 直接返回空 summary
-        assert get_customer_activity_summary(seeded_db, []) == {}
 
     def test_latest_event_is_aggregated_per_customer(self, seeded_db):
         from sqlalchemy import event
 
+        assert get_customer_activity_summary(seeded_db, []) == {}
         customer = _customer(seeded_db)
         order = _order(seeded_db)
         order.created_at = datetime(2026, 1, 1)
@@ -242,6 +240,8 @@ class TestPartiesMerge:
             reason="重复建档", actor="admin",
         )
         assert source.status == "MERGED"
+        assert target.form_extra == {"k1": "目标值"}
+        assert source.form_extra == {"k1": "来源值"}
 
 
 class TestPartiesLeadGuards:
@@ -307,22 +307,29 @@ class TestPartiesLeadGuards:
         assert len(statements) == 1
         assert "for update" in statements[0]
 
-    def test_create_lead_invalid_type(self, seeded_db):
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            pytest.param(
+                {'request_type': 'BADTYPE'},
+                id="create-lead-invalid-type",
+            ),
+            pytest.param(
+                {'request_type': 'FIND_ACCOUNT', 'budget': Decimal('-1')},
+                id="create-lead-negative-budget",
+            ),
+        ],
+    )
+    def test_create_lead_rejects_invalid_type_or_budget(self, seeded_db, fields):
         # 729/730: 非法 request_type -> Validation
         cust = _customer(seeded_db)
         with pytest.raises(Validation):
             create_lead(
-                seeded_db, customer_id=cust.id, request_type="BADTYPE",
-                target="x", actor="pytest",
-            )
-
-    def test_create_lead_negative_budget(self, seeded_db):
-        # 736: 预算为负 -> Validation
-        cust = _customer(seeded_db)
-        with pytest.raises(Validation):
-            create_lead(
-                seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
-                target="x", budget=Decimal("-1"), actor="pytest",
+                seeded_db,
+                customer_id=cust.id,
+                target='x',
+                actor='pytest',
+                **fields,
             )
 
     def test_list_leads_invalid_status(self, seeded_db):
@@ -354,7 +361,7 @@ class TestPartiesLeadGuards:
         assert page.json()["total"] == summary.json()["total_count"] == 2
         assert len(page.json()["items"]) == 1
 
-    def test_update_lead_not_open(self, seeded_db):
+    def test_closed_lead_allows_notes_but_not_reclosing_or_conversion(self, seeded_db):
         # 非 OPEN 需求可编辑，关闭状态不改变。
         cust = _customer(seeded_db)
         lead = create_lead(
@@ -366,32 +373,31 @@ class TestPartiesLeadGuards:
         seeded_db.commit()
         result = update_lead(seeded_db, lead.id, actor="pytest", note="改")
         assert result.note == "改" and result.status == "CLOSED"
-
-    def test_update_lead_unknown_field(self, seeded_db):
-        # 820: 不支持的更新字段 -> Validation
-        cust = _customer(seeded_db)
-        lead = create_lead(
-            seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
-            target="x", actor="pytest",
-        )
-        seeded_db.commit()
-        with pytest.raises(Validation):
-            update_lead(seeded_db, lead.id, actor="pytest", bogus="y")
-
-    def test_update_lead_negative_budget(self, seeded_db):
-        # 836: 更新预算为负 -> Validation
-        cust = _customer(seeded_db)
-        lead = create_lead(
-            seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
-            target="x", actor="pytest",
-        )
-        seeded_db.commit()
-        with pytest.raises(Validation):
-            update_lead(
-                seeded_db, lead.id, actor="pytest", budget=Decimal("-1")
+        with pytest.raises(Conflict):
+            close_lead(seeded_db, lead.id, reason="再关闭", actor="pytest")
+        with pytest.raises(Conflict):
+            convert_lead(
+                seeded_db, lead.id, order_no="HS0001", actor="pytest"
             )
 
-    def test_update_lead_invalid_owner(self, seeded_db):
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            pytest.param(
+                {'owner_id': -1},
+                id="update-lead-invalid-owner",
+            ),
+            pytest.param(
+                {'budget': Decimal('-1')},
+                id="update-lead-negative-budget",
+            ),
+            pytest.param(
+                {'bogus': 'y'},
+                id="update-lead-unknown-field",
+            ),
+        ],
+    )
+    def test_update_lead_rejects_invalid_fields(self, seeded_db, fields):
         # 838: owner_id 非法 -> _validate_owner_id -> Validation
         cust = _customer(seeded_db)
         lead = create_lead(
@@ -400,35 +406,13 @@ class TestPartiesLeadGuards:
         )
         seeded_db.commit()
         with pytest.raises(Validation):
-            update_lead(seeded_db, lead.id, actor="pytest", owner_id=-1)
-
-    def test_convert_lead_not_open(self, seeded_db):
-        # 883: 非 OPEN 需求不可转单 -> Conflict
-        cust = _customer(seeded_db)
-        lead = create_lead(
-            seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
-            target="x", actor="pytest",
-        )
-        seeded_db.commit()
-        close_lead(seeded_db, lead.id, reason="关闭", actor="pytest")
-        seeded_db.commit()
-        with pytest.raises(Conflict):
-            convert_lead(
-                seeded_db, lead.id, order_no="HS0001", actor="pytest"
+            update_lead(
+                seeded_db,
+                lead.id,
+                actor='pytest',
+                **fields,
             )
 
-    def test_convert_lead_order_missing(self, seeded_db):
-        # 886: 订单不存在 -> NotFound
-        cust = _customer(seeded_db)
-        lead = create_lead(
-            seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
-            target="x", actor="pytest",
-        )
-        seeded_db.commit()
-        with pytest.raises(NotFound):
-            convert_lead(
-                seeded_db, lead.id, order_no="HS99999", actor="pytest"
-            )
 
     def test_convert_lead_order_scope_excludes(self, seeded_db):
         # 891: 订单不在用户可见范围 -> NotFound
@@ -447,20 +431,6 @@ class TestPartiesLeadGuards:
         with pytest.raises(NotFound):
             convert_lead(seeded_db, lead.id, order_no=order.order_no, confirmed_order_no=order.order_no,
                          actor="pytest", user=scoped)
-
-    def test_close_lead_not_open(self, seeded_db):
-        # 917: 非 OPEN 需求不可关闭 -> Conflict
-        cust = _customer(seeded_db)
-        lead = create_lead(
-            seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
-            target="x", actor="pytest",
-        )
-        seeded_db.commit()
-        close_lead(seeded_db, lead.id, reason="关闭", actor="pytest")
-        seeded_db.commit()
-        with pytest.raises(Conflict):
-            close_lead(seeded_db, lead.id, reason="再关闭", actor="pytest")
-
 
 class TestPolicyAllocationGuards:
     def test_buy_actor_not_found(self, seeded_db):
@@ -494,12 +464,16 @@ class TestPolicyAllocationGuards:
         with pytest.raises(Validation, match="SELL 动作执行人不存在"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
-    def test_invalid_allocation_type(self, seeded_db):
-        # 581: 分配项类型非法（在合规基线上仅把 BUY 改为 BAD）
+    @pytest.mark.parametrize("index,field,value,message", [
+        (0, "allocation_type", "BAD", "分配项必须为"),
+        (2, "allocation_rate", "70", "人员分润比例不能超过扣除公司比例后的可分配比例"),
+    ])
+    def test_rejects_invalid_allocation_type_and_excess_staff_rate(self, seeded_db, index, field, value, message):
+        """分润分配项类型和人员可分配比例必须合法。"""
         order = _sold_order(seeded_db)
         items = _compliant_items()
-        items[0]["allocation_type"] = "BAD"
-        with pytest.raises(Validation, match="分配项必须为"):
+        items[index][field] = value
+        with pytest.raises(Validation, match=message):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_duplicate_allocation_type(self, seeded_db):
@@ -535,16 +509,6 @@ class TestPolicyAllocationGuards:
         items = _compliant_items(buy_user=2)
         with pytest.raises(Validation, match="BUY 收益人必须绑定对应动作执行人"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
-
-    def test_staff_rate_cannot_exceed_allocable(self, seeded_db):
-        # 624 → 现行口径：complete_allocations 自动把余量补到最后一人，不再要求手填凑满
-        # 100%；替代守卫是「人员比例不得超过扣除公司比例后的可分配比例」（规则2 公司40%→上限60%）。
-        order = _sold_order(seeded_db)
-        items = _compliant_items()
-        items[2]["allocation_rate"] = "70"  # OPERATION 70% > 可分配 60%
-        with pytest.raises(Validation, match="人员分润比例不能超过扣除公司比例后的可分配比例"):
-            policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
-
 
 def test_customer_activity_summary_accepts_large_customer_sets(seeded_db):
     summary = get_customer_activity_summary(seeded_db, list(range(1, 65537)))

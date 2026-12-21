@@ -28,17 +28,6 @@ def test_product_contract_uses_canonical_account_fields_only():
     profile = AccountProfileUpdate.model_validate({"game_account": "acc-003", "game_type": "PUBG"})
     assert profile.game_account == "acc-003"
     assert profile.game_type == "PUBG"
-
-
-@pytest.mark.parametrize("payload", [
-    {"product": "acc-001"},
-    {"product_type": "王者荣耀"},
-])
-def test_product_aliases_are_rejected(payload):
-    with pytest.raises(ValidationError):
-        OrderAccountSnapshot.model_validate(payload)
-
-
-def test_product_aliases_are_rejected_even_with_canonical_value():
-    with pytest.raises(ValidationError):
-        OrderAccountSnapshot.model_validate({"game_account": "acc-a", "product": "acc-b"})
+    for invalid in ({"product": "acc-001"}, {"product_type": "王者荣耀"}, {"game_account": "acc-a", "product": "acc-b"}):
+        with pytest.raises(ValidationError):
+            OrderAccountSnapshot.model_validate(invalid)

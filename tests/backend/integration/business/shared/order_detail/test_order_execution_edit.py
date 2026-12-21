@@ -74,25 +74,6 @@ def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
     assert len(reads) == 1
 
 
-def test_event_edit_rejects_event_from_another_order(seeded_db):
-    from app.business.orders.editing.events import validate_event_edits
-    from app.business.orders.editing.schemas import ExecutionEditRequest
-    from app.core.errors import NotFound
-    from app.core.security import CurrentUser
-
-    account = create_account(seeded_db, game_account="event-other-order", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
-    other = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest")
-    event = OrderEvent(event_no="other-order-event", order_id=other.id, event_type="OPERATE", amount=0,
-                       occurred_on=date(2026, 10, 1), is_posted=True, created_by="pytest", updated_by="pytest")
-    seeded_db.add(event)
-    seeded_db.flush()
-    payload = ExecutionEditRequest(events=[{"id": event.id, "amount": "0", "expected_amount": "0"}])
-    admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
-    with pytest.raises(NotFound, match="执行记录不存在"):
-        validate_event_edits(seeded_db, account, order.id, payload, admin)
-
-
 def test_profile_edit_requires_original_values(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="profile-requires-original", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -407,44 +388,17 @@ def test_profile_and_operation_share_one_transaction(seeded_client, seeded_db, h
     assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "OPERATE"))
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def test_order_edit_updates_event_flow_and_cost_without_changing_time(seeded_client, seeded_db, headers):
+def test_order_edit_updates_profile_event_flow_and_cost(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="edit-inventory", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
     original_time = event.occurred_on
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100.00", "amount": "150.00", "note": "修改", "expected": event_original(seeded_db, event.id, 'note')}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "after-edit"}, "expected_profile": {"game_account": "edit-inventory"}, "events": [{"id": event.id, "expected_amount": "100.00", "amount": "150.00", "note": "修改", "expected": event_original(seeded_db, event.id, 'note')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
+    assert seeded_db.get(Account, account.id).game_account == "after-edit"
     assert seeded_db.get(Account, account.id).cost_amount == Decimal("150")
     edited = seeded_db.get(OrderEvent, event.id)
     assert edited.amount == Decimal("150") and edited.note == "修改" and edited.occurred_on == original_time
@@ -747,19 +701,6 @@ def test_concurrent_profile_edits_check_after_obtaining_locks(v1_engine, same_fi
         admin.dispose()
 
 
-def test_order_edit_saves_profile_and_amount_together(seeded_client, seeded_db, headers):
-    account = create_account(seeded_db, game_account="before-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
-    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
-    seeded_db.commit()
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "after-edit"}, "expected_profile": {"game_account": "before-edit"}, "events": [{"id": event.id, "expected_amount": "100", "amount": "150", "note": "ok", "expected": event_original(seeded_db, event.id, 'note')}]})
-    assert response.status_code == 200, response.text
-    seeded_db.expire_all()
-    assert seeded_db.get(Account, account.id).game_account == "after-edit"
-    assert seeded_db.get(OrderEvent, event.id).amount == Decimal("150")
-
-
 def test_stale_amount_rejects_whole_edit(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="stale-before", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -799,7 +740,7 @@ def test_execution_detail_includes_snapshot_codes_with_labels(seeded_client, see
     assert (item["channel_region_snapshot"], item["channel_region_label"]) == ("OLD_REGION", "旧渠道")
 
 
-def test_edit_execution_operator_preserves_time_and_records_actual_editor(seeded_client, seeded_db, headers):
+def test_edit_execution_operator_set_and_clear_with_audit(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="operator-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
@@ -820,23 +761,15 @@ def test_edit_execution_operator_preserves_time_and_records_actual_editor(seeded
     assert shown["operator"] == "种子用户1、种子用户2"
     assert "operator_names" not in shown
 
+    response = seeded_client.patch(
+        f"/api/orders/{order.id}/execution-edit",
+        headers=headers,
+        json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]},
+    )
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(OrderEvent, event.id).operator_user_ids == []
 
 
 def test_order_detail_cannot_move_deposit_flow_to_another_pool(seeded_client, seeded_db, headers):
@@ -858,8 +791,6 @@ def test_order_detail_cannot_move_deposit_flow_to_another_pool(seeded_client, se
     seeded_db.expire_all()
     assert seeded_db.get(Deposit, deposit_id).pool_id == pool_id
     assert seeded_db.get(Cashflow, flow_id).pool_id == pool_id
-
-
 
 
 @pytest.mark.parametrize("action", ["DELIVER", "CANCEL"])
@@ -953,42 +884,6 @@ def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(se
     assert seeded_db.get(Reconciliation, recon_id).system_balance == snapshot.balance == original_balance
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def test_edit_execution_operator_can_clear_all_selected_users(seeded_client, seeded_db, headers):
-    account = create_account(seeded_db, game_account="clear-event-operators", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
-    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
-    seeded_db.commit()
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
-    event.operator_user_ids = [1, 2]
-    seeded_db.commit()
-
-    response = seeded_client.patch(
-        f"/api/orders/{order.id}/execution-edit",
-        headers=headers,
-        json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]},
-    )
-
-    assert response.status_code == 200, response.text
-    seeded_db.expire_all()
-    assert seeded_db.get(OrderEvent, event.id).operator_user_ids == []
-
-
 def test_operator_selection_rejects_unknown_users(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="unknown-operator", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -999,10 +894,6 @@ def test_operator_selection_rejects_unknown_users(seeded_client, seeded_db, head
     assert response.status_code == 422
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, event.id).operator_user_ids is None
-
-
-
-
 
 
 def test_order_detail_edit_can_clear_order_note_and_business_operators(seeded_client, seeded_db, headers):

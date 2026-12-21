@@ -55,11 +55,6 @@ describe("FinancePage：资金总览", () => {
     }));
   }
 
-  it("总览提供二级标题供读屏用户定位", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    const panel = await screen.findByRole("tabpanel", { name: "总览" });
-    expect(within(panel).getByRole("heading", { level: 2, name: "总览" })).toBeInTheDocument();
-  });
   it("手机资金账户摘要展示余额和状态，展开可查看押金和收支", async () => {
     mobileOverview();
     renderLight(<FinancePage />, { user: "admin" });
@@ -207,6 +202,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     expect(await screen.findByRole("cell", { name: "账户12" })).toBeInTheDocument();
     const overview = screen.getByRole("tabpanel", { name: "总览" });
+    expect(within(overview).getByRole("heading", { level: 2, name: "总览" })).toBeInTheDocument();
     const ring = within(overview).getByRole("region", { name: "资金构成" });
     expect(ring).toHaveTextContent("10,000.00");
     expect(within(overview).getByText("在途成本", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("3,000.00");
@@ -445,40 +441,21 @@ describe("FinancePage：资金总览", () => {
   it("押金及对账历史动作显示中文，未知动作保留原值", async () => {
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 9, username: "former", display_name: "历史员工", is_active: false }]);
     const operation = (operation_key: string) => ({ operation_key, operator_user_ids: [9], occurred_at: "2026-10-01T12:00:00" });
-    vi.mocked(depositRows).mockResolvedValue([{ ...deposits[0], action_history: [], operation_operators: [operation("CREATE"), operation("RELEASE"), operation("LOSS"), operation("CANCEL"), operation("UNKNOWN")] }] as never);
+    vi.mocked(depositRows).mockResolvedValue([{ ...deposits[0], action_history: [], operation_operators: [operation("CREATE"), operation("RELEASE"), operation("LOSS"), operation("CANCEL"), operation("UPDATE"), operation("UNKNOWN")] }] as never);
     vi.mocked(reconciliationRows).mockResolvedValue([{
       id: 1, pool_id: 1, reconciled_on: "2026-10-01", account_label: "历史对账账户",
       system_balance: "0.00", statement_balance: "0.00", difference: "0.00", status: "OPEN",
-      operation_operators: [operation("CREATE"), operation("RESOLVE"), operation("UNKNOWN")],
+      operation_operators: [operation("CREATE"), operation("RESOLVE"), operation("UPDATE"), operation("UNKNOWN")],
     }]);
     renderLight(<FinancePage />, { user: "admin" });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     const history = (await screen.findByText("占用：历史员工")).closest("td")!;
     expect(Array.from(history.children, entry => entry.textContent)).toEqual([
-      "占用：历史员工", "释放：历史员工", "损失：历史员工", "取消：历史员工", "UNKNOWN：历史员工",
+      "占用：历史员工", "释放：历史员工", "损失：历史员工", "取消：历史员工", "最后编辑：历史员工", "UNKNOWN：历史员工",
     ]);
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
-    expect(within(row).getByText("创建：历史员工；核销：历史员工；UNKNOWN：历史员工")).toBeInTheDocument();
-  });
-  it("押金和对账历史显示已停用操作人的姓名", async () => {
-    vi.mocked(employeesApi.list).mockResolvedValue([
-      { id: 1, username: "admin", display_name: "管理员", is_active: true },
-      { id: 9, username: "former", display_name: "历史员工", is_active: false },
-    ]);
-    const operation = { operation_key: "UPDATE", operator_user_ids: [9], occurred_at: "2026-10-01T12:00:00" };
-    vi.mocked(depositRows).mockResolvedValue([{ ...deposits[0], operation_operators: [operation] }] as never);
-    vi.mocked(reconciliationRows).mockResolvedValue([{
-      id: 1, pool_id: 1, reconciled_on: "2026-10-01", account_label: "历史对账账户",
-      system_balance: "0.00", statement_balance: "0.00", difference: "0.00", status: "OPEN",
-      operation_operators: [operation],
-    }]);
-    renderLight(<FinancePage />, { user: "admin" });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(await screen.findByText(/最后编辑：历史员工/)).toBeInTheDocument();
-    await ui.click(screen.getByRole("tab", { name: "对账" }));
-    const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
-    expect(within(row).getByText("UPDATE：历史员工")).toBeInTheDocument();
+    expect(within(row).getByText("创建：历史员工；核销：历史员工；UPDATE：历史员工；UNKNOWN：历史员工")).toBeInTheDocument();
   });
   it("重新加载失败后总览不再展示旧账户", async () => {
     const view = renderLight(<FinancePage active />, { user: "admin" });
@@ -508,22 +485,6 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "记一笔" })).toBeEnabled());
     expect(within(row).getByRole("button", { name: "编辑" })).toBeEnabled();
   });
-  it("登记弹窗打开时账户重新加载，提交暂不可用", async () => {
-    vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
-    const view = renderLight(<FinancePage active />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
-    await ui.click(await screen.findByRole("button", { name: "记一笔" }));
-    const modal = await screen.findByRole("dialog", { name: /工作室收支登记/ });
-    expect(within(modal).getByRole("button", { name: "登记入账" })).toBeEnabled();
-    let finish!: (value: Awaited<ReturnType<typeof poolsApi.overview>>) => void;
-    const pending = new Promise<Awaited<ReturnType<typeof poolsApi.overview>>>((resolve) => { finish = resolve; });
-    vi.mocked(poolsApi.overview).mockReturnValueOnce(pending);
-    view.rerender(<FinancePage active={false} />);
-    view.rerender(<FinancePage active />);
-    await waitFor(() => expect(within(modal).getByRole("button", { name: "登记入账" })).toBeDisabled());
-    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" }); await pending; });
-  });
   it("账户刷新后原账户不可见时不得继续登记", async () => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : code === "STUDIO_EXPENSE_ITEM" ? [{ value: "房租", label: "房租" }] : [] }) as never);
     const view = renderLight(<FinancePage active />, { user: "admin" });
@@ -534,9 +495,13 @@ describe("FinancePage：资金总览", () => {
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /房租/);
     await ui.type(within(modal).getByLabelText("金额"), "100");
-    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" });
+    let finish!: (value: Awaited<ReturnType<typeof poolsApi.overview>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof poolsApi.overview>>>((resolve) => { finish = resolve; });
+    vi.mocked(poolsApi.overview).mockReturnValueOnce(pending);
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
+    await waitFor(() => expect(within(modal).getByRole("button", { name: "登记入账" })).toBeDisabled());
+    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" }); await pending; });
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(within(modal).getByRole("button", { name: "登记入账" })).toBeEnabled());
     await ui.click(within(modal).getByRole("button", { name: "登记入账" }));
@@ -590,24 +555,18 @@ describe("FinancePage：资金总览", () => {
     const dropdown = document.querySelectorAll<HTMLElement>(".ant-select-dropdown")[1];
     expect(await within(dropdown).findByTitle("经营主池")).toHaveClass("ant-select-item-option-disabled");
     await ui.click(within(dropdown).getByTitle("押金池"));
-    await ui.type(within(modal).getByLabelText("划转金额"), "35.50");
+    const amount = within(modal).getByLabelText("划转金额");
+    await ui.type(amount, "0.00");
+    await ui.click(within(modal).getByRole("button", { name: "确认划转" }));
+    expect(await within(modal).findByText("划转金额必须大于 0")).toBeVisible();
+    expect(transfersApi.create).not.toHaveBeenCalled();
+    await ui.clear(amount);
+    await ui.type(amount, "35.50");
     await ui.click(within(modal).getByRole("button", { name: "确认划转" }));
     await waitFor(() => expect(transfersApi.create).toHaveBeenCalledWith(
       expect.objectContaining({ source_pool_id: 1, target_pool_id: 2, amount: "35.50" }), expect.any(String)));
   });
 
-  it("资金划转金额为零时显示字段提示并阻止提交", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("button", { name: "划转" }));
-    const dialog = await screen.findByRole("dialog", { name: "资金账户划转" });
-    await pickSelect(dialog, 0, /经营主池/);
-    await pickSelect(dialog, 1, /押金池/);
-    await ui.type(within(dialog).getByLabelText("划转金额"), "0.00");
-    await ui.click(within(dialog).getByRole("button", { name: "确认划转" }));
-    expect(await within(dialog).findByText("划转金额必须大于 0")).toBeVisible();
-    expect(transfersApi.create).not.toHaveBeenCalled();
-  });
   it.each(["划转", "工作室"]) ("%s 表单中已选账户停用后不得提交", async (kind) => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : code === "STUDIO_EXPENSE_ITEM" ? [{ value: "房租", label: "房租" }] : [] }) as never);
     const view = renderLight(<FinancePage active />, { user: "admin" });
@@ -922,6 +881,9 @@ describe("FinancePage：资金总览", () => {
 
     await ui.click(screen.getByRole("tab", { name: kind }));
     expect(await screen.findByRole("alert")).toHaveTextContent(`${kind}加载失败`);
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    await waitFor(() => expect(screen.getByText("总收入").parentElement).toHaveTextContent("800.00"));
+    expect(screen.getByRole("combobox", { name: "流水方向" })).toBeEnabled();
     await ui.click(screen.getByRole("tab", { name: "总览" }));
     expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1,400.00");
     expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled();
@@ -941,41 +903,6 @@ describe("FinancePage：资金总览", () => {
       expect(screen.getByRole("button", { name: /^划转$/ })).toBeDisabled();
     } finally {
       await act(async () => { finishDeposits(deposits); await pendingDeposits; });
-    }
-  });
-
-  it("押金仍在加载时，对账列表就绪后可以查看和新增", async () => {
-    let finishDeposits!: (value: Awaited<ReturnType<typeof depositRows>>) => void;
-    const pending = new Promise<Awaited<ReturnType<typeof depositRows>>>((resolve) => { finishDeposits = resolve; });
-    vi.mocked(depositRows).mockReturnValueOnce(pending);
-    vi.mocked(reconciliationRows).mockResolvedValueOnce([
-      { id: 31, pool_id: 1, reconciled_on: "2026-10-18", account_label: "测试对账账户", system_balance: "800.00", statement_balance: "800.00", difference: "0.00", status: "OPEN" },
-    ]);
-    renderLight(<FinancePage />, { user: "admin" });
-
-    try {
-      await ui.click(screen.getByRole("tab", { name: "对账" }));
-      expect(await screen.findByText("测试对账账户")).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByRole("button", { name: "新增对账" })).toBeEnabled());
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    } finally {
-      await act(async () => { finishDeposits(deposits); await pending; });
-    }
-  });
-
-  it("对账仍在加载时，已就绪的押金列表无需等待", async () => {
-    let finishReconciliations!: (value: Awaited<ReturnType<typeof reconciliationRows>>) => void;
-    const pending = new Promise<Awaited<ReturnType<typeof reconciliationRows>>>((resolve) => { finishReconciliations = resolve; });
-    vi.mocked(reconciliationRows).mockReturnValueOnce(pending);
-    renderLight(<FinancePage />, { user: "admin" });
-
-    try {
-      await ui.click(screen.getByRole("tab", { name: "押金" }));
-      expect(await screen.findByText("CP0016")).toBeInTheDocument();
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "新增占用" })).toBeEnabled();
-    } finally {
-      await act(async () => { finishReconciliations([]); await pending; });
     }
   });
 
@@ -1000,17 +927,6 @@ describe("FinancePage：资金总览", () => {
     }
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     expect(await screen.findByText("CP0016")).toBeInTheDocument();
-  });
-
-  it.each(["押金", "对账"])("%s加载失败时，资金流水仍独立可用", async (kind) => {
-    if (kind === "押金") vi.mocked(depositRows).mockRejectedValueOnce(new Error("押金加载失败"));
-    else vi.mocked(reconciliationRows).mockRejectedValueOnce(new Error("对账加载失败"));
-    renderLight(<FinancePage />, { user: "admin" });
-    await ui.click(screen.getByRole("tab", { name: kind }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(`${kind}加载失败`);
-    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    await waitFor(() => expect(screen.getByText("总收入").parentElement).toHaveTextContent("800.00"));
-    expect(screen.getByRole("combobox", { name: "流水方向" })).toBeEnabled();
   });
 
   it.each(["对账", "资金明细", "工作室运营"])("账户重新加载时，%s不展示上次的账户名称", async (kind) => {

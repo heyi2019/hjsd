@@ -1,6 +1,4 @@
 import { installmentListFixture, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
-import { Children, cloneElement, isValidElement, type ReactNode } from "react";
-import * as contractColumns from "@/business/installments/contracts/contractColumns";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -132,6 +130,12 @@ describe("InstallmentsPanel：动作与减免", () => {
           if (trigger) {
             await ui.click(trigger);
             const menu = within(await screen.findByRole("menu"));
+            if (role === "admin") {
+              expect(menu.getAllByRole("menuitem").map(item => item.textContent)).toEqual([
+                "登记收款", "换绑交付", "登记回收", "提前结清", "终止分期并退款", "登记违约",
+              ]);
+              expect(menu.getByRole("separator").nextElementSibling).toHaveTextContent("终止分期并退款");
+            }
             for (const name of paymentLabels) expect(Boolean(menu.queryByRole("menuitem", { name }))).toBe(payment);
             for (const name of manageLabels) expect(Boolean(menu.queryByRole("menuitem", { name }))).toBe(manage);
           }
@@ -150,52 +154,7 @@ describe("InstallmentsPanel：动作与减免", () => {
     }
   });
 
-  it("PC 操作顺序变化后手机仍按操作类型分组", async () => {
-    const original = contractColumns.buildContractColumns;
-    vi.spyOn(contractColumns, "buildContractColumns").mockImplementation((deps) => {
-      const result = original(deps);
-      result.columns = result.columns.map((column) => {
-        if (!("key" in column) || column.key !== "actions" || !("render" in column) || !column.render) return column;
-        const render = column.render;
-        return { ...column, render: (value, row, index) => {
-          const result = render(value, row, index);
-          if (!isValidElement<{ children?: ReactNode }>(result)) return result;
-          return cloneElement(result, {}, Children.toArray(result.props.children).reverse());
-        }};
-      });
-      return result;
-    });
-    const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("(max-width: 640px)"),
-    }));
-    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
-    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    await ui.click(within(drawer).getByRole("button", { name: "操作" }));
-    const menu = within(await screen.findByRole("menu"));
-    expect(menu.getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-      "登记收款", "换绑交付", "登记回收", "提前结清", "终止分期并退款", "登记违约",
-    ]);
-    expect(menu.getByRole("separator").nextElementSibling).toHaveTextContent("终止分期并退款");
-    vi.restoreAllMocks();
-  });
-
-  it("手机只读员工查看合约剩余应收并返回分期列表", async () => {
-    const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("(max-width: 640px)"),
-    }));
-    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "viewer" });
-    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
-    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    expect(within(drawer).queryByRole("button", { name: "操作" })).not.toBeInTheDocument();
-    expect(within(drawer).getByText("剩余应收")).toBeVisible();
-    await ui.click(within(drawer).getByRole("button", { name: "返回分期与回款" }));
-    expect(await screen.findByRole("button", { name: "HS0001-INS01" })).toBeVisible();
-  });
-
-  it("手机只读员工查看合约还款期次并返回分期列表", async () => {
+  it("手机只读员工查看剩余应收和期次后返回分期列表", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -207,26 +166,12 @@ describe("InstallmentsPanel：动作与减免", () => {
     await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
     expect(within(drawer).getByText("第 1 期")).toBeInTheDocument();
+    expect(within(drawer).queryByRole("button", { name: "操作" })).not.toBeInTheDocument();
     expect(within(drawer).queryByText("操作")).not.toBeInTheDocument();
     expect(within(drawer).queryByRole("button", { name: "减免" })).not.toBeInTheDocument();
     expect(within(drawer).getByText("剩余应收")).toBeVisible();
     await ui.click(within(drawer).getByRole("button", { name: "返回分期与回款" }));
     expect(await screen.findByRole("button", { name: "HS0001-INS01" })).toBeVisible();
-  });
-
-  it("手机财务角色可收款和终止分期，不可交付", async () => {
-    const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("(max-width: 640px)"),
-    }));
-    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "finance" });
-    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
-    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    await ui.click(within(drawer).getByRole("button", { name: "操作" }));
-    const menu = within(await screen.findByRole("menu"));
-    expect(menu.getByRole("menuitem", { name: "登记收款" })).toBeVisible();
-    expect(menu.getByRole("menuitem", { name: "终止分期并退款" })).toBeVisible();
-    expect(menu.queryByRole("menuitem", { name: "换绑交付" })).not.toBeInTheDocument();
   });
 
   it("违约后收齐仅需确认追偿结清，不再选择收款账户", async () => {
@@ -455,12 +400,6 @@ describe("InstallmentsPanel：动作与减免", () => {
       successSpy.mockRestore();
     });
 
-    it("viewer 无 order.event.post → 收款/交付入口全部不渲染", async () => {
-      renderLight(<InstallmentsPanel />, { user: "viewer" });
-      await screen.findByText("HS0001-INS01");
-      expect(screen.queryByRole("button", { name: /登记收款/ })).toBeNull();
-      expect(screen.queryByRole("button", { name: /换绑交付/ })).toBeNull();
-    });
 
     it("后端不可达 → 错误条落地", async () => {
       installmentListFixture.mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });

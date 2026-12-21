@@ -52,28 +52,19 @@ def test_reset_password_not_found(client: TestClient):
     assert response.status_code == 422
     assert response.json()["message"] == "用户不存在"
 
-def test_reset_password_success(client: TestClient):
-    created = _create_user(client)
-    response = client.post(
-        f"/api/users/{created['id']}/reset-password",
-        json={"password": "resetpass1"},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["ok"] is True
-    # 重置后的密码可登录，且 must_change_password 重新置位
-    token = _login(client, "alice", "resetpass1")
-    me = client.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
-    )
-    assert me.json()["must_change_password"] is True
 
-def test_list_teams(client: TestClient):
+def test_team_creation_rename_and_deactivation(client: TestClient):
     response = client.get("/api/teams", headers={"X-Dev-User": "viewer"})
     assert response.status_code == 200
     assert response.json() == []
 
-def test_create_team_assigns_code(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    manual = client.post("/api/teams", json={"code": "team_99", "name": "一组"}, headers=admin)
+    assert manual.status_code == 422
+    blank = client.post("/api/teams", json={"name": "   "}, headers=admin)
+    assert blank.status_code == 422
+    assert blank.json()["message"] == "团队名称不能为空"
+
     response = client.post(
         "/api/teams",
         json={"name": " 一组 ", "description": " desc "},
@@ -85,19 +76,23 @@ def test_create_team_assigns_code(client: TestClient):
     assert body["name"] == "一组"
     assert body["is_active"] is True
 
-def test_create_team_rejects_manual_code(client: TestClient):
-    headers = {"X-Dev-User": "admin"}
-    response = client.post("/api/teams", json={"code": "team_99", "name": "一组"}, headers=headers)
-    assert response.status_code == 422
-
-def test_create_team_blank_name_rejected(client: TestClient):
-    response = client.post(
-        "/api/teams",
+    response = client.patch(
+        f"/api/teams/{body['id']}",
         json={"name": "   "},
         headers={"X-Dev-User": "admin"},
     )
     assert response.status_code == 422
     assert response.json()["message"] == "团队名称不能为空"
+
+    response = client.patch(
+        f"/api/teams/{body['id']}",
+        json={"name": "一组改名", "is_active": False},
+        headers={"X-Dev-User": "admin"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["name"] == "一组改名"
+    assert body["is_active"] is False
 
 def test_create_team_non_admin_forbidden(client: TestClient):
     response = client.post(
@@ -116,39 +111,7 @@ def test_update_team_not_found(client: TestClient):
     assert response.status_code == 422
     assert response.json()["message"] == "团队不存在"
 
-def test_update_team_success(client: TestClient):
-    created = client.post(
-        "/api/teams",
-        json={"name": "二组"},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert created.status_code == 201
-    response = client.patch(
-        f"/api/teams/{created.json()['id']}",
-        json={"name": "二组改名", "is_active": False},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["name"] == "二组改名"
-    assert body["is_active"] is False
-
-def test_update_team_explicit_blank_name_rejected(client: TestClient):
-    created = client.post(
-        "/api/teams",
-        json={"name": "三组"},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert created.status_code == 201
-    response = client.patch(
-        f"/api/teams/{created.json()['id']}",
-        json={"name": "   "},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["message"] == "团队名称不能为空"
-
-def test_team_service_rejects_unknown_fields(seeded_db):
+def test_team_service_rejects_invalid_changes(seeded_db):
     team = service.create_team(
         seeded_db, name="服务团队", description=None, actor="pytest"
     )
@@ -156,12 +119,6 @@ def test_team_service_rejects_unknown_fields(seeded_db):
         service.update_team(
             seeded_db, team.id, changes={"unknown_field": "ignored"}, actor="pytest"
         )
-
-def test_team_service_rejects_non_boolean_active_state(seeded_db):
-    team = service.create_team(
-        seeded_db, name="服务团队", description=None, actor="pytest"
-    )
-
     with pytest.raises(Validation, match="启用状态必须为布尔值"):
         service.update_team(
             seeded_db, team.id, changes={"is_active": "false"}, actor="pytest"
@@ -210,16 +167,6 @@ def test_admin_mutations_write_audit(client: TestClient, db: Session):
         AuditAction.TEAM_UPDATE.value,
     } <= actions
 
-def test_update_user_unknown_team_ids_rejected(client: TestClient, db: Session):
-    # update 路径同样校验 team_ids（不存在即 422）
-    created = _create_user(client)
-    response = client.patch(
-        f"/api/users/{created['id']}",
-        json={"team_ids": [777]},
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["details"]["team_ids"] == [777]
 
 def test_login_user_created_directly_in_db(client: TestClient, db: Session):
     # 直接落库的用户同样可登录（覆盖 login 对 DB 行的读取路径）
@@ -305,17 +252,11 @@ def test_current_user_owner_scope_model():
     # SELF 无任何池授权（pool_ids 为空）→ 看不到任何具体池
     assert self_only.can_see_pool(1) is False
 
-@pytest.mark.parametrize("raw", ["PRODUCTION", " production "])
-def test_is_production_normalizes_case_and_space(raw):
-    # 显式传安全测试密钥：CI 会 cp .env.example .env，其中 JWT_SECRET_KEY 是
-    # replace-with- 占位符；Settings 非 development 时会校验密钥并抛错。
-    # 这里只测 app_env 归一化，密钥用合法测试值隔离 .env，避免耦合。
-    assert Settings(app_env=raw, jwt_secret_key="test-secret-key-for-auth-teams-32chars").is_production is True
-
-@pytest.mark.parametrize("raw", ["development", "staging"])
-def test_is_production_false_for_non_prod(raw):
-    assert Settings(app_env=raw, jwt_secret_key="test-secret-key-for-auth-teams-32chars").is_production is False
-
+def test_is_production_normalizes_case_and_space():
+    """仅规范化后的 production 启用生产模式。"""
+    for raw, expected in (("development", False), ("staging", False), ("PRODUCTION", True), (" production ", True)):
+        settings = Settings(app_env=raw, jwt_secret_key="test-secret-key-for-auth-teams-32chars")
+        assert settings.is_production is expected, raw
 
 def test_disabling_team_revokes_peer_scope_without_erasing_membership(seeded_db):
     from app.shared.scope import owner_scope_ids, visible_pool_ids

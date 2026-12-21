@@ -37,24 +37,17 @@ function renderTh(cfg: FieldConfigMap) {
 
 describe("ThFeeSection：费用卡片标题", () => {
   it("TH 费用卡片：提号金额标题跟随配置改名且移除预计收买家", () => {
-    renderTh({
+    const view = renderTh({
       th_purchase_amount: makeField({ field_key: "th_purchase_amount", label: "提号成本", field_type: "NUMBER", required: true }),
+      payment_pool_id: makeField({ field_key: "payment_pool_id", label: "资金出处", required: true }),
     });
     expect(screen.getByText("提号成本")).toBeInTheDocument();
+    expect(screen.getByText("资金账户")).toBeInTheDocument();
     expect(screen.queryByText("预计收买家")).toBeNull();
-  });
-
-  it("TH 费用卡片：无配置时降级显示原硬编码标题", () => {
+    view.unmount();
     renderTh({});
     expect(screen.getByText("提号金额")).toBeInTheDocument();
     expect(screen.queryByText("预计收买家")).toBeNull();
-  });
-
-  it("TH 费用卡片：资金账户标题使用系统统一术语，不受配置旧文案影响", () => {
-    renderTh({
-      payment_pool_id: makeField({ field_key: "payment_pool_id", label: "资金出处", required: true }),
-    });
-    expect(screen.getByText("资金账户")).toBeInTheDocument();
   });
 
 });

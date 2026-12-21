@@ -128,22 +128,13 @@ describe("OrderDetail", () => {
     expect(reads).toBeLessThanOrEqual(200);
   });
 
-  it("新增下架行选择具体上架事件并保存关联编号", async () => {
-    const onOperationEdit = vi.fn();
-    const listing = { id: 7, event_type: "OPERATE", operation_type: "CONSIGNMENT", amount: "0", occurred_at: "2026-10-01T10:00:00", form_extra: { consignment_platforms: ["平台甲"], listed_at: "2026-10-01T10:00" } } as never;
-    renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="HS" operationEvents={{ consignment: [listing] }} activeListings={[{ id: "1:7:平台甲", orderId: 1, orderNo: "HS0001", eventId: 7, platform: "平台甲", price: null, listedAt: "2026-10-01 10:00" }]} onOperationEdit={onOperationEdit} />);
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "编辑下架平台" }).closest(".ant-select-selector")!);
-    fireEvent.click(await screen.findByText(/平台甲.*2026-10-01/, { selector: ".ant-select-item-option-content" }));
-    expect(onOperationEdit).toHaveBeenCalledWith("unlist", expect.objectContaining({ form_extra: expect.objectContaining({ consignment_event_id: 7, consignment_platforms: ["平台甲"], platform_unlist_scope: "PLATFORM" }) }));
-  });
-
   it("同平台多次上架时按上架时间和事件编号区分下架目标", async () => {
     const onOperationEdit = vi.fn();
     const makeListing = (id: number, time: string) => ({ id, event_type: "OPERATE", operation_type: "CONSIGNMENT", amount: "0", occurred_at: time, form_extra: { consignment_platforms: ["平台甲"], listed_at: time } }) as never;
     renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="HS" operationEvents={{ consignment: [makeListing(7, "2026-10-01T10:00:00"), makeListing(8, "2026-10-02T10:00:00")] }} activeListings={[{ id: "1:7:平台甲", orderId: 1, orderNo: "HS0001", eventId: 7, platform: "平台甲", price: null, listedAt: "2026-10-01 10:00" }, { id: "1:8:平台甲", orderId: 1, orderNo: "HS0001", eventId: 8, platform: "平台甲", price: null, listedAt: "2026-10-02 10:00" }]} onOperationEdit={onOperationEdit} />);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "编辑下架平台" }).closest(".ant-select-selector")!);
     fireEvent.click(await screen.findByText(/平台甲.*2026-10-02.*事件 8/, { selector: ".ant-select-item-option-content" }));
-    expect(onOperationEdit).toHaveBeenCalledWith("unlist", expect.objectContaining({ form_extra: expect.objectContaining({ consignment_event_id: 8, consignment_platforms: ["平台甲"] }) }));
+    expect(onOperationEdit).toHaveBeenCalledWith("unlist", expect.objectContaining({ form_extra: expect.objectContaining({ consignment_event_id: 8, consignment_platforms: ["平台甲"], platform_unlist_scope: "PLATFORM" }) }));
   });
   it("关联上架事件的历史下架记录锁定平台但仍可编辑时间", () => {
     const unlist = { id: 9, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-02T11:00:00", form_extra: { operation_type: "UNLIST", consignment_event_id: 7, consignment_platforms: ["平台甲"], platform_unlist_scope: "PLATFORM" } } as never;
@@ -164,7 +155,7 @@ describe("OrderDetail", () => {
     expect(screen.getByLabelText("编辑本系统下架时间")).not.toBeDisabled();
   });
   it("运营记录区分寄售平台下架和本系统下架", async () => {
-    const platform = { id: 8, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-02T10:00:00", form_extra: { operation_type: "UNLIST", platform_unlist_scope: "PLATFORM", consignment_platforms: ["平台甲"] } } as never;
+    const platform = { id: 8, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-02T10:00:00", reason: "平台停售", form_extra: { operation_type: "UNLIST", platform_unlist_scope: "PLATFORM", consignment_platforms: ["平台甲"] } } as never;
     const system = { id: 9, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-03T10:00:00", form_extra: { operation_type: "UNLIST", platform_unlist_scope: "SYSTEM" } } as never;
     renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} operationEvents={{ unlist: [platform, system] }} />);
     await settleFieldConfig();
@@ -173,6 +164,7 @@ describe("OrderDetail", () => {
     expect(platformRow).toBeDefined();
     expect(systemRow).toBeDefined();
     expect(within(platformRow!).getByText("下架平台")).toBeInTheDocument();
+    expect(within(platformRow!).getByText(/平台停售/)).toBeInTheDocument();
     expect(within(systemRow!).getByText("本系统下架")).toBeInTheDocument();
   });
   it("多条运营记录按各自事件展示平台和寄售价", () => {
@@ -186,20 +178,10 @@ describe("OrderDetail", () => {
       operation_type: "UNLIST",
       form_extra: { consignment_platforms: ["盼之"], platform_unlist_scope: "PLATFORM" },
     })).toBe("盼之");
-  });
-
-  it("运营明细中的大额寄售价保留分位", () => {
     expect(resolveOperationEventContent("consignment", "-", {
-      event_type: "OPERATE",
-      operation_type: "CONSIGNMENT",
+      event_type: "OPERATE", operation_type: "CONSIGNMENT",
       form_extra: { consignment_platforms: ["千寻"], consignment_price: "9999999999999999.99" },
     })).toBe("千寻 / 寄售价 ¥9,999,999,999,999,999.99");
-  });
-
-  it("运营明细展示平台下架原因", () => {
-    const unlist = { id: 9, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-02T11:00:00", reason: "平台停售", form_extra: { consignment_platforms: ["平台甲"], platform_unlist_scope: "PLATFORM" } } as never;
-    renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} operationEvents={{ unlist: [unlist] }} />);
-    expect(screen.getByText(/平台甲.*平台停售/)).toBeInTheDocument();
   });
 
 });

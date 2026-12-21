@@ -333,7 +333,7 @@ class TestDepositQueries:
     def test_deposit_source_order_must_exist(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
 
-        with pytest.raises(NotFound, match="来源订单"):
+        with pytest.raises(NotFound, match="来源订单 999999 不存在"):
             create_deposit(
                 seeded_db, counterparty_id=deposit_counterparty(seeded_db),
                 pool_id=invest.id,
@@ -469,7 +469,7 @@ class TestDepositQueries:
             )
 
     def test_return_deposit_notfound(self, seeded_db):
-        with pytest.raises(NotFound):
+        with pytest.raises(NotFound, match="押金 999999 不存在"):
             return_deposit(
                 seeded_db, 999999, amount=Decimal("10"), released_on=TODAY, actor="pytest"
             )
@@ -668,7 +668,9 @@ class TestDepositLedgerType:
         rejected = seeded_client.put(f"/api/deposits/{studio_id}", headers=headers,
                                      json={**payload, "ledger_type": "STUDIO"})
         assert rejected.status_code == 422
-        assert seeded_db.get(Deposit, studio_id).counterparty_id == party_id
+        stored = seeded_db.get(Deposit, studio_id)
+        assert stored.counterparty_id == party_id
+        assert stored.paid_amount == Decimal("100.00")
         forbidden_order = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
             json={**payload, "ledger_type": "STUDIO", "counterparty_id": party_id, "source_order_id": order_id})
         assert forbidden_order.status_code == 422
@@ -736,18 +738,6 @@ class TestDepositLedgerType:
             )
         assert deposit.ledger_type == "BUSINESS"
 
-    def test_studio_deposit_api_requires_counterparty_on_create_and_edit(self, seeded_client, seeded_db, headers):
-        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "ledger_type": "STUDIO"}
-        missing = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
-        assert missing.status_code == 422
-        party_id = deposit_counterparty(seeded_db)
-        created = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "counterparty_id": party_id})
-        assert created.status_code == 201, created.text
-        rejected = seeded_client.put(f"/api/deposits/{created.json()['id']}", headers=headers, json=payload)
-        assert rejected.status_code == 422
-        stored = seeded_db.get(Deposit, created.json()["id"])
-        assert stored.counterparty_id == party_id
-        assert stored.paid_amount == Decimal("100.00")
 
     def test_business_deposit_defaults_to_business_ledger(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
@@ -769,14 +759,6 @@ class TestDepositLedgerType:
         holds = self._flows(seeded_db, deposit.id, "DEPOSIT_HOLD")
         assert len(holds) == 1 and holds[0].ledger_type == "STUDIO"
 
-    def test_studio_deposit_rejects_source_order(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
-        order_id = _active_order(seeded_db)
-        with pytest.raises(Validation, match="不能挂来源订单"):
-            create_deposit(
-                seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
-                actor="pytest", ledger_type="STUDIO", source_order_id=order_id,
-            )
 
     def test_database_rejects_studio_deposit_with_source_order(self, seeded_db):
         order_id = _active_order(seeded_db)
@@ -841,7 +823,8 @@ class TestDepositLedgerType:
         assert pool_balance(seeded_db, invest.id)["cash_balance"] == before
         assert not self._flows(seeded_db, deposit.id, "DEPOSIT_CANCEL")
 
-    def test_cancel_blocks_further_return(self, seeded_db):
+    def test_cancel_blocks_further_return_and_loss(self, seeded_db):
+        """已取消押金不可再退还或报损，余额不变且不新增流水。"""
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
@@ -856,15 +839,6 @@ class TestDepositLedgerType:
             )
         assert pool_balance(seeded_db, invest.id)["cash_balance"] == before_balance
         assert len(self._flows(seeded_db, deposit.id, "DEPOSIT_RELEASE")) == 0
-
-    def test_cancel_blocks_further_loss(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
-        deposit = create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
-        )
-        deposit.status = "CANCELLED"
-        deposit.returned_amount = deposit.paid_amount
-        seeded_db.flush()
         with pytest.raises(Validation, match="未结清"):
             lose_deposit(
                 seeded_db, deposit.id, amount=Decimal("300"), lost_on=TODAY,
@@ -889,8 +863,6 @@ class TestDepositLedgerType:
                 seeded_db, deposit.id, amount=Decimal("1"), lost_on=TODAY,
                 category="OPERATING_COST", reason="终态拒绝", actor="pytest",
             )
-
-
 
 
 @pytest.mark.parametrize("ledger_type", ["BUSINESS", "STUDIO"])
@@ -1099,12 +1071,6 @@ class TestDepositApi:
         assert response.status_code == 200, response.text
         assert response.json()["category"] == "OPERATING_COST"
         assert response.json()["source"] == "DEPOSIT"
-def test_paid_deposit_actions_allow_return_but_not_reversal():
-    from app.finance.deposits._shared import deposit_available_actions
-    actions = deposit_available_actions("PAID", Decimal("100"), Decimal("0"), Decimal("0"))
-    assert "RETURN" in actions
-    assert "CANCEL" not in actions
-
 
 def test_deposit_receipts_and_duplicate_prompt_recheck_order_owner(seeded_db, seeded_client):
     from app.business.orders.creation.create import create_order

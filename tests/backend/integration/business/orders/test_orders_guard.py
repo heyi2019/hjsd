@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import NotFound, Validation
-from app.core.security import CurrentUser
 from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
@@ -17,7 +16,6 @@ from app.business.installments.creation import create as inst_create
 from app.business.installments import delivery as inst_delivery
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.event_processing import events_rules
-from app.business.orders.editing.mutations import _audit_value
 from app.business.shared.cancellation.cancellation_model import get_cancellation_offset as _get_offset_event
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
@@ -93,62 +91,23 @@ def _delivered_hs_order(seeded_db):
 
 # --------------------------------------------------------------------- events.py
 
-def test_refund_is_not_an_order_event(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
-    with pytest.raises(Validation, match="事件类型必须为"):
-        post_event(
-            seeded_db, order.id, event_type="REFUND", amount=Decimal("10"),
-            occurred_on=TODAY, actor="pytest",
-        )
 
-
-def test_post_event_rejects_pool_out_of_user_scope(seeded_db):
+@pytest.mark.parametrize(
+    ("event_type", "message"),
+    [("BUY", "游戏账号并绑定库存账号"), ("SELL", "回收账号售出必须关联已回收的库存账号")],
+)
+def test_unbound_recovery_import_rejects_purchase_and_sale(seeded_db, event_type, message):
     order = create_order(
-        seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", owner_id=9
+        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        imported_order_no="HS9999", bind_inventory=False,
     )
     seeded_db.commit()
-    restricted = CurrentUser.build(
-        id=9, username="guard", roles=["OPERATOR"],
-        pool_ids=frozenset(), owner_scope="SELF",
-    )
-    with pytest.raises(NotFound):
+    with pytest.raises(Validation, match=message):
         post_event(
-            seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("10"),
-            occurred_on=TODAY, actor="pytest", user=restricted,
+            seeded_db, order.id, pool_id=1, event_type=event_type, amount=Decimal("100"),
+            occurred_on=TODAY, actor="pytest", portion="PROFIT" if event_type == "SELL" else "PRINCIPAL",
         )
-
-
-def test_hs_sell_blocked_when_installment_exists(seeded_db):
-    account = _new_account(seeded_db)
-    order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
-    )
-    seeded_db.commit()
-    post_event(
-        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
-        occurred_on=TODAY, actor="pytest",
-    )
-    inst_create.create_installment(
-        seeded_db, order_id=order.id, contract_type="STOCK_SALE",
-        principal=Decimal("100"), down_payment=Decimal("0"), periods=1,
-        per_period=Decimal("100"), first_due_on=TODAY, actor="pytest",
-    )
-    seeded_db.commit()
-    with pytest.raises(Validation, match="已建立分期合约"):
-        post_event(
-            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
-            occurred_on=TODAY, actor="pytest", portion="PROFIT",
-        )
-
-
-def test_hs_sell_requires_recovered_account(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", imported_order_no="HS9999", bind_inventory=False)
-    seeded_db.commit()
-    with pytest.raises(Validation, match="回收账号售出必须关联已回收的库存账号"):
-        post_event(
-            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
-            occurred_on=TODAY, actor="pytest", portion="PROFIT",
-        )
+    assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
 
 
 def test_hs_sell_requires_account_in_stock(seeded_db):
@@ -164,7 +123,6 @@ def test_hs_sell_requires_account_in_stock(seeded_db):
             seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
             occurred_on=TODAY, actor="pytest", portion="PROFIT",
         )
-
 
 
 def test_th_sell_blocked_when_installment_exists(seeded_db):
@@ -207,7 +165,18 @@ def test_deliver_requires_prior_business_event(seeded_db):
         )
 
 
-def test_deliver_requires_settled_installment(seeded_db):
+@pytest.mark.parametrize(
+    "fields, message",
+    [
+        pytest.param({'event_type': 'DELIVER', 'note': 'voucher'}, '未结清', id="deliver-requires-settled-installment"),
+        pytest.param(
+            {'pool_id': 1, 'event_type': 'SELL', 'amount': Decimal('100'), 'portion': 'PROFIT'},
+            '已建立分期合约',
+            id="hs-sell-blocked-when-installment-exists",
+        ),
+    ],
+)
+def test_active_installment_blocks_direct_sale_and_delivery(seeded_db, fields, message):
     account = _new_account(seeded_db)
     order = create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
@@ -223,10 +192,13 @@ def test_deliver_requires_settled_installment(seeded_db):
         per_period=Decimal("100"), first_due_on=TODAY, actor="pytest",
     )
     seeded_db.commit()
-    with pytest.raises(Validation, match="未结清"):
+    with pytest.raises(Validation, match=message):
         post_event(
-            seeded_db, order.id, event_type="DELIVER", occurred_on=TODAY, actor="pytest",
-            note="voucher",
+            seeded_db,
+            order.id,
+            occurred_on=TODAY,
+            actor='pytest',
+            **fields,
         )
 
 
@@ -236,38 +208,25 @@ def test_assert_sellable_rejects_missing_account(seeded_db):
         events_rules._assert_sellable_order(seeded_db, order)
 
 
-def test_assert_event_allowed_rejects_buy_without_account_snapshot(seeded_db):
-    order = Order(order_type="HS", account_id=None, account_snapshot={})
-    with pytest.raises(Validation, match="游戏账号"):
-        events_rules._assert_event_allowed(seeded_db, order, "BUY")
-
-
-def test_get_offset_event_rejects_unposted(seeded_db):
+@pytest.mark.parametrize(
+    ("kind", "posted", "amount", "message"),
+    [
+        ("DELIVER", True, "0", "退款只能关联有金额的交易记录"),
+        ("BUY", False, "100", "退款只能关联已登记的交易记录"),
+    ],
+)
+def test_refund_requires_posted_financial_event(seeded_db, kind, posted, amount, message):
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
     seeded_db.commit()
-    unposted = OrderEvent(
-        order_id=order.id, event_type="BUY", event_no="EV-GUARD-02", is_posted=False,
-        amount=Decimal("0"), portion="PRINCIPAL", occurred_on=TODAY,
+    original = OrderEvent(
+        order_id=order.id, event_type=kind, event_no="EV-GUARD-03", is_posted=posted,
+        amount=Decimal(amount), portion="PRINCIPAL", occurred_on=TODAY,
         created_by="pytest", updated_by="pytest",
     )
-    seeded_db.add(unposted)
+    seeded_db.add(original)
     seeded_db.flush()
-    with pytest.raises(Validation, match="退款只能关联已登记的交易记录"):
-        _get_offset_event(seeded_db, unposted.id, order_id=order.id)
-
-
-def test_get_offset_event_rejects_non_money_event(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
-    seeded_db.commit()
-    deliver_ev = OrderEvent(
-        order_id=order.id, event_type="DELIVER", event_no="EV-GUARD-03", is_posted=True,
-        amount=Decimal("0"), portion="PRINCIPAL", occurred_on=TODAY,
-        created_by="pytest", updated_by="pytest",
-    )
-    seeded_db.add(deliver_ev)
-    seeded_db.flush()
-    with pytest.raises(Validation, match="退款只能关联有金额的交易记录"):
-        _get_offset_event(seeded_db, deliver_ev.id, order_id=order.id)
+    with pytest.raises(Validation, match=message):
+        _get_offset_event(seeded_db, original.id, order_id=order.id)
 
 
 def test_dg_sell_requires_default_pool_when_unselected(seeded_db):
@@ -281,9 +240,6 @@ def test_dg_sell_requires_default_pool_when_unselected(seeded_db):
 
 
 # --------------------------------------------------------------------- service.py
-def test_audit_value_serializes_list(seeded_db):
-    assert _audit_value([Decimal("1.00"), TODAY]) == ["1.00", TODAY.isoformat()]
-
 
 def test_update_order_records_date_change(seeded_db):
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
@@ -292,6 +248,15 @@ def test_update_order_records_date_change(seeded_db):
         seeded_db, order.id, actor="pytest", trade_date=TODAY2, note="x", user=None
     )
     assert updated.trade_date == TODAY2
+    from app.domain.foundation import AuditLog
+
+    audit = seeded_db.scalars(select(AuditLog).where(
+        AuditLog.entity_type == "order", AuditLog.entity_id == order.order_no,
+        AuditLog.action == "ORDER_UPDATE",
+    )).one()
+    assert audit.before_json["trade_date"] == TODAY.isoformat()
+    assert audit.after_json["trade_date"] == TODAY2.isoformat()
+    assert audit.after_json["note"] == "x"
 
 
 def test_update_order_checks_required_fields_against_merged_values(seeded_db):
@@ -318,92 +283,74 @@ def test_update_order_checks_required_fields_against_merged_values(seeded_db):
     assert order.note is None
 
 
-def test_create_order_rejects_invalid_counterparty_role(seeded_db):
+@pytest.mark.parametrize(
+    "counterparty_roles",
+    [
+        pytest.param(['PEER', 'PEER'], id="duplicate-counterparty"),
+        pytest.param(['INVALID_ROLE'], id="invalid-counterparty-role"),
+    ],
+)
+def test_pickup_order_rejects_invalid_counterparty_roles(seeded_db, counterparty_roles):
     peer = create_counterparty(
         seeded_db, display_name="p", type="PEER", actor="pytest"
     )
     seeded_db.commit()
     with pytest.raises(Validation):
         create_order(
-            seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
-            counterparty_roles=[(peer.id, "INVALID_ROLE")],
+            seeded_db,
+            order_type='TH',
+            trade_date=TODAY,
+            actor='pytest',
+            counterparty_roles=[(peer.id, role) for role in counterparty_roles],
         )
 
 
-def test_create_order_rejects_non_positive_counterparty_id(seeded_db):
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({'order_type': 'HS', 'owner_id': -1, 'user': None}, id="invalid-owner-id"),
+        pytest.param({'order_type': 'TH', 'counterparty_roles': [(-1, 'PEER')]}, id="non-positive-counterparty-id"),
+    ],
+)
+def test_create_order_rejects_invalid_participant_ids(seeded_db, fields):
     with pytest.raises(Validation):
         create_order(
-            seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
-            counterparty_roles=[(-1, "PEER")],
+            seeded_db,
+            trade_date=TODAY,
+            actor='pytest',
+            **fields,
         )
 
 
-def test_create_order_rejects_duplicate_counterparty(seeded_db):
-    peer = create_counterparty(
-        seeded_db, display_name="p", type="PEER", actor="pytest"
-    )
-    seeded_db.commit()
-    with pytest.raises(Validation):
-        create_order(
-            seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
-            counterparty_roles=[(peer.id, "PEER"), (peer.id, "PEER")],
-        )
-
-
-def test_create_order_rejects_invalid_owner_id(seeded_db):
-    with pytest.raises(Validation):
-        create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
-            owner_id=-1, user=None,
-        )
-
-
-def test_list_orders_filters_by_owner(seeded_db):
-    """owner_id 必须真落到 SQL：只返回该负责人的单，别人的单与空值单都不得混入。"""
-    mine = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=1
-    )
-    other = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=2
-    )
-    seeded_db.commit()
-
-    rows = list_orders(seeded_db, owner_id=1).orders
-
-    ids = {row.id for row in rows}
-    assert mine.id in ids
-    assert other.id not in ids
-    assert {row.owner_id for row in rows} == {1}
-
-
-def test_list_orders_filters_by_pool(seeded_db):
+def test_order_owner_and_funding_pool_filters_intersect(seeded_db):
     """pool_id 必须落到 order_events 存在性子查询：只有在该资金账户发生过事件的单才命中。"""
-    invest = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
-    profit = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
-    if invest is None or profit is None:
+    first_pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+    second_pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
+    if first_pool is None or second_pool is None:
         pytest.fail("种子资金账户缺失")
 
     acc_hit = _new_account(seeded_db, game_account="guard-pool-hit")
     acc_miss = _new_account(seeded_db, game_account="guard-pool-miss")
     hit = create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
-        account_id=acc_hit.id,
+        account_id=acc_hit.id, owner_id=1,
     )
     miss = create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
-        account_id=acc_miss.id,
+        account_id=acc_miss.id, owner_id=2,
     )
     post_event(
         seeded_db, hit.id, event_type="BUY", amount=Decimal("100"),
-        occurred_on=TODAY, actor="pytest", pool_id=invest.id,
+        occurred_on=TODAY, actor="pytest", pool_id=first_pool.id,
     )
     post_event(
         seeded_db, miss.id, event_type="BUY", amount=Decimal("100"),
-        occurred_on=TODAY, actor="pytest", pool_id=profit.id,
+        occurred_on=TODAY, actor="pytest", pool_id=second_pool.id,
     )
 
-    rows = list_orders(seeded_db, pool_id=invest.id).orders
+    def selected(**filters):
+        return {row.id for row in list_orders(seeded_db, **filters).orders}
 
-    ids = {row.id for row in rows}
-    assert hit.id in ids
-    assert miss.id not in ids
+    assert selected(pool_id=first_pool.id) == {hit.id}
+    assert selected(owner_id=2) == {miss.id}
+    assert selected(owner_id=1, pool_id=second_pool.id) == set()

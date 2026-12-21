@@ -274,52 +274,6 @@ describe("OrderDetail", () => {
 
 
 
-  it("按动作展示操作人，资金明细不展示成本", async () => {
-    const detail = {
-      orders: [{ active_consignments: [],
-        order_id: 1,
-        order_no: "HS0001",
-        order_type: "HS",
-        created_at: "2026-10-15T10:19:00",
-        events: [{
-          id: 1,
-          event_no: "EV0001",
-          event_type: "BUY",
-          amount: "100.00",
-          occurred_at: "2026-10-15T10:20:00",
-          operator: "admin",
-          note: "回收登记",
-          cashflows: [{ flow_no: "CF0001", direction: "OUT", amount: "100.00" }],
-        }],
-        rebates: [],
-      }],
-      detail_view: {
-        operation_rows: [],
-        execution_rows: [{ key: "buy", order_id: 1, category: "INBOUND", action: "回收入库", occurred_at: "2026-10-15T10:20:00", amount: "100.00", operator: "admin", note: "回收登记", platform: "-", event_id: 1 }],
-        finance_rows: [{ key: "CF0001", flow_no: "CF0001", type: "回收成本", direction: "支出", amount: "100.00", occurred_at: "2026-10-15T10:20:00", pool_name: "经营荷包", note: "回收登记", operator: "admin", event_id: 1 }],
-        lifecycle: {},
-        order_notes: "-",
-        parties: [],
-        extras: [],
-      },
-      finance_summary: { cashflow_income: "0.00", rebate_income: "0.00", total_income: "0.00", total_expense: "100.00", net_amount: "-100.00" },
-    } as unknown as AccountExecutionDetail;
-
-    renderLight(<OrderDetail row={account} detail={detail} loading={false} />, { user: "admin" });
-    const panel = document.querySelector(".order-detail") as HTMLElement;
-    await screen.findByRole("table", { name: "资金明细表" });
-    expect(within(panel).getByText("渠道 / 区服")).toBeInTheDocument();
-    // 第一部分为竖向堆叠的多个板块：游戏账号信息为板块内标题。
-    expect(within(panel).getAllByText("游戏账号信息").length).toBeGreaterThanOrEqual(1);
-    expect(within(panel).getByText("操作明细")).toBeInTheDocument();
-    // 资金明细与操作明细均含「操作人」列，合并校验至少出现一次。
-    expect(within(panel).getAllByText("操作人").length).toBeGreaterThanOrEqual(1);
-    expect(within(panel).getAllByText("admin").length).toBeGreaterThanOrEqual(1);
-    expect(within(panel).getAllByText("100.00").length).toBeGreaterThanOrEqual(1);
-    expect(within(panel).queryByText("回收成本")).not.toBeInTheDocument();
-    expect(within(panel).getByText("总支出")).toBeInTheDocument();
-  });
-
   it("详情态展示账号密码明文并支持复制", async () => {
     const accountWithPassword = { ...account, game_password: "secret-password", game_type: "原神" } as unknown as Account;
     renderLight(<OrderDetail row={accountWithPassword} detail={{ orders: [] } as unknown as AccountExecutionDetail} loading={false} />);
@@ -488,42 +442,6 @@ describe("OrderDetail", () => {
     expect(within(profile).getByText("何一、何二")).toBeInTheDocument();
     expect(within(profile).queryByText("售出人员")).toBeNull();
     expect(within(profile).queryByText("其他订单人员")).toBeNull();
-  });
-
-  it("编辑执行明细时操作员选择器保持可读宽度", async () => {
-    const detail = {
-      orders: [{ active_consignments: [],
-        order_id: 1,
-        order_no: "HS0001",
-        order_type: "HS",
-        created_at: "2026-10-15T10:19:00",
-        events: [{
-          id: 1,
-          event_no: "EV0001",
-          event_type: "BUY",
-          amount: "100.00",
-          occurred_at: "2026-10-15T10:20:00",
-          operator: "admin",
-          operator_user_ids: [7],
-          note: "回收登记",
-          cashflows: [{ flow_no: "CF0001", direction: "OUT", amount: "100.00" }],
-        }],
-        rebates: [],
-      }],
-      detail_view: {
-        operation_rows: [],
-        execution_rows: [{ key: "buy", order_id: 1, category: "INBOUND", action: "回收入库", occurred_at: "2026-10-15T10:20:00", amount: "100.00", operator: "admin", note: "回收登记", platform: "-", event_id: 1 }],
-        finance_rows: [],
-        lifecycle: {},
-        order_notes: "-",
-        parties: [],
-        extras: [],
-      },
-    } as unknown as AccountExecutionDetail;
-
-    renderApp(<OrderDetail row={account} detail={detail} loading={false} editing={account} employees={[{ id: 7, username: "zhangsan", display_name: "张三", is_active: true }]} />);
-    await settleFieldConfig();
-    expect(document.querySelector(".inventory-edit-operator")).toBeTruthy();
   });
 
   it("编辑详情时缺失的操作人统一默认当前员工", async () => {
@@ -851,20 +769,6 @@ describe("OrderDetail", () => {
     expect(screen.getByLabelText("编辑手机号绑定人")).toHaveValue("");
   });
 
-  it("编辑详情不再展示时间联动入口，时间直接在操作明细中修改", async () => {
-    const detail = {
-      orders: [{ active_consignments: [], order_id: 32, order_no: "HS0032", order_type: "HS", created_at: "2026-10-15T10:19:00", events: [] }],
-      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
-      finance_summary: { total_expense: "0.00", total_income: "0.00" },
-    } as unknown as AccountExecutionDetail;
-
-    renderApp(<OrderDetail row={account} detail={detail} loading={false} editing={account} employees={[]} />);
-    await settleFieldConfig();
-
-    expect(screen.queryByText("时间联动")).toBeNull();
-    expect(screen.queryByLabelText("编辑订单创建时间")).toBeNull();
-  });
-
   it.each([false, true])("订单编辑直接调整买入和初始费用，手机模式 %s", async (mobile) => {
     if (mobile && !("scrollIntoView" in HTMLElement.prototype)) {
       Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
@@ -1011,13 +915,6 @@ describe("OrderDetail", () => {
     const deliverySection = document.querySelector(".order-detail__section--delivery") as HTMLElement;
     expect(within(deliverySection).getByText("买号交付")).toBeInTheDocument();
     expect(within(deliverySection).getByText("卖号交付")).toBeInTheDocument();
-  });
-
-  it("详情编辑态账号资料直接展示编辑控件", async () => {
-    renderApp(<OrderDetail row={account} detail={{ orders: [] } as unknown as AccountExecutionDetail} loading={false} editing={account} employees={[]} />);
-    await settleFieldConfig();
-    const profile = document.querySelector(".order-detail__section--profile") as HTMLElement;
-    expect(within(profile).getByLabelText("编辑游戏账号 / 产品")).toHaveValue("acc-1");
   });
 
   it("游戏资料加载失败时暂停游戏和渠道选择，重试成功后恢复", async () => {

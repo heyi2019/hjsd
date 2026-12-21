@@ -61,11 +61,7 @@ describe("InventoryPanel：写入与长路径", () => {
     renderLight(<MemoryRouter><InventoryPanel /></MemoryRouter>, { user: "admin" });
     expect(await screen.findByRole("link", { name: "库存客户" })).toHaveAttribute("href", "/customers?customer_id=17");
   });
-  it.each(["admin", "operator"])("%s 的库存台账不提供物理删除入口", async (user) => {
-    renderLight(<InventoryPanel />, { user });
-    const row = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;
-    expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
-  });
+
   it("导出进行时连续触发只发出一次请求", () => {
     vi.mocked(stocksApi.inventoryLedgerExport).mockReturnValue(new Promise(() => {}));
     function Probe() {
@@ -90,6 +86,7 @@ describe("InventoryPanel：写入与长路径", () => {
   it.each([["admin", true], ["operator", true], ["employee", false], ["finance", false], ["auditor", false], ["viewer", false]] as const)("%s 库存动作入口与事件及导出权限一致", async (role, allowed) => {
     renderLight(<InventoryPanel />, { user: role });
     const row = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
     expect(Boolean(within(row).queryByRole("button", { name: "售出" }))).toBe(allowed);
     expect(Boolean(within(row).queryByRole("button", { name: "运营" }))).toBe(allowed);
     expect(Boolean(screen.queryByRole("button", { name: "导出" }))).toBe(["admin", "operator", "finance", "auditor"].includes(role));

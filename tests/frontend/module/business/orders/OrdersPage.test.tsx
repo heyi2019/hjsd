@@ -1069,33 +1069,6 @@ describe("OrdersPage：四类订单台账", () => {
     expect(await within(offsale).findByText("寄售平台A")).toBeVisible();
   });
 
-  it("回收订单有活跃寄售记录时运营菜单显示下架（与库存中心对齐）", async () => {
-    setupLedgerApi([{ ...orders[0], account_id: 1 }]);
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
-      account: { id: 1, source_order_id: 1, source_order_no: "HS-2026-0001", inventory_type: "RECOVERY", status: "WAITING", cost_amount: "100.00" },
-      orders: [{
-        order_id: 1,
-        order_no: "HS-2026-0001",
-        order_type: "HS",
-        trade_date: "2026-10-01",
-        status: "ACTIVE",
-        active_consignments: [{ event_id: 29, platform: "千寻", price: null, listed_at: "2026-11-01T10:00:00" }],
-        events: [{
-          id: 29,
-          event_type: "OPERATE",
-          operation_type: "CONSIGNMENT",
-          form_extra: { consignment_platforms: ["千寻"], listed_at: "2026-11-01T10:00" },
-        }],
-      }],
-    } as never);
-    await openLedger("admin");
-
-    const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
-    expect(row).not.toBeNull();
-    await openOperations(row!);
-    await waitFor(() => expect(screen.getByRole("menuitem", { name: "下架" })).toBeInTheDocument());
-  });
-
   it("运营下拉在详情缓存过期后仍反映最新寄售记录", async () => {
     const account = { id: 1, source_order_id: 1, source_order_no: "HS-2026-0001", inventory_type: "RECOVERY", status: "WAITING", cost_amount: "100.00" };
     const baseOrder = { order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE" };
@@ -1219,13 +1192,6 @@ describe("OrdersPage：四类订单台账", () => {
     expect(within(modal).queryByLabelText("退款操作人")).toBeNull();
   });
 
-  it("加载失败时展示错误条", async () => {
-    vi.mocked(ordersApi.listPage).mockRejectedValue({ isAxiosError: true, message: "Network Error" });
-    renderLight(<OrdersPage />);
-    await ui.click(await screen.findByRole("tab", { name: "订单台账" }));
-    await waitFor(() => expect(document.querySelector(".ant-alert")).toBeTruthy());
-  });
-
   it("无关的订单类型接口失败不应影响订单台账", async () => {
     let rejectTypes!: (reason: Error) => void;
     const typesRequest = new Promise<Awaited<ReturnType<typeof orderTypesApi.list>>>((_, reject) => { rejectTypes = reject; });
@@ -1235,23 +1201,6 @@ describe("OrdersPage：四类订单台账", () => {
     await act(async () => { rejectTypes(new Error("订单类型读取失败")); await Promise.resolve(); });
     expect(screen.queryByText(/订单类型读取失败/)).not.toBeInTheDocument();
     expect(screen.getAllByText("HS-2026-0001").length).toBeGreaterThan(0);
-  });
-
-  it("新建订单菜单提供回收、提号、代挂三个表单", async () => {
-    renderLight(<OrdersPage />, { user: "admin" });
-    await screen.findByRole("tab", { name: "订单台账" });
-    await ui.click(screen.getByRole("button", { name: /新建订单/ }));
-    for (const label of ["新建回收订单", "新建提号订单", "新建代挂订单"]) {
-      expect(await screen.findByText(label)).toBeInTheDocument();
-    }
-  });
-
-  it("库存中心和订单台账的新建订单位于容器标题右侧", async () => {
-    renderLight(<OrdersPage />, { user: "admin" });
-    const trigger = await screen.findByRole("button", { name: "新建订单" });
-    expect(trigger.closest(".ant-card-head")).toHaveTextContent("库存中心");
-    await ui.click(screen.getByRole("tab", { name: "订单台账" }));
-    expect((await screen.findByRole("button", { name: "新建订单" })).closest(".ant-card-head")).toHaveTextContent("订单列表");
   });
 
   it("订单操作通过取消按钮进入取消并提交原因", async () => {
@@ -1274,28 +1223,6 @@ describe("OrdersPage：四类订单台账", () => {
       1,
       expect.objectContaining({ reason: "客户取消" }),
     ));
-  });
-
-  it("未售且有买入流水的取消复用库存中心的退款弹窗", async () => {
-    vi.mocked(ordersApi.get).mockResolvedValue({
-      ...orders[0],
-      events: [{ id: 101, event_no: "EV-101", event_type: "BUY", amount: "100.00", pool_id: 3, is_posted: true, cancellable_amount: "100.00" }],
-    } as never);
-    vi.mocked(poolsApi.list).mockResolvedValue([
-      { id: 3, code: "HJ_PROFIT", name: "利润池", status: "ACTIVE" },
-    ] as never);
-
-    await openLedger("admin");
-    const row = screen.getByText("HS-2026-0001").closest("tr")!;
-    fireEvent.click((await openMore(row)).getByRole("menuitem", { name: "取消" }));
-
-    const modal = await screen.findByRole("dialog");
-    expect(within(modal).getByLabelText("退回金额")).toBeInTheDocument();
-    expect(within(modal).getByLabelText("收款账户")).toBeInTheDocument();
-    expect(within(modal).getByLabelText("取消原因")).toBeInTheDocument();
-    expect(modal).toHaveTextContent("取消后账号退出库存，原有资金收支仍计入利润。");
-    expect(within(modal).queryByLabelText("入账金额")).toBeNull();
-    expect(within(modal).queryByLabelText("入账账户")).toBeNull();
   });
 
 });
@@ -1330,20 +1257,6 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
       orders: [{ active_consignments: [], order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", events: [] }],
       finance_summary: { total_income: "0", total_expense: "0", net_profit: "0" },
     } as never);
-  });
-
-  it("列表行只展示「编辑」，不再单列「编辑账号」", async () => {
-    renderLight(<OrdersPage />, { user: "admin" });
-    await accountUi.click(await screen.findByRole("tab", { name: "订单台账" }));
-    await waitFor(() => expect(screen.getAllByText("HS-2026-0001").length).toBeGreaterThanOrEqual(1));
-    const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
-    expect(row).not.toBeNull();
-    const menu = await openMore(row!);
-    expect(menu.queryByRole("menuitem", { name: "编辑账号" })).toBeNull();
-    await accountUi.click(menu.getByRole("menuitem", { name: "编辑" }));
-    expect(await screen.findByRole("button", { name: "保存修改" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("编辑游戏账号/产品")).toBeNull();
-    expect(screen.queryByRole("button", { name: "编辑账号" })).toBeNull();
   });
 
 

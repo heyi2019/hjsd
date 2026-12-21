@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +50,9 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     expect(within(row).getByText("主池")).toBeInTheDocument();
   });
   it("新增用户成功：提交表单调用 api.post 并提示已创建", async () => {
+    let finish!: (value: { data: object }) => void;
+    const pending = new Promise<{ data: object }>((resolve) => { finish = resolve; });
+    vi.mocked(client.api).post.mockReturnValueOnce(pending as never);
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
@@ -67,7 +70,10 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
         expect.objectContaining({ username: "newuser", display_name: "新同事", password: "password123" }),
       ),
     );
-    expect(message.success).toHaveBeenCalledWith("用户已创建");
+    expect(screen.getByPlaceholderText("用户名")).toBeDisabled();
+    expect(screen.getByPlaceholderText("姓名")).toBeDisabled();
+    await act(async () => { finish({ data: {} }); await pending; });
+    await waitFor(() => expect(message.success).toHaveBeenCalledWith("用户已创建"));
   });
 
   it("新增用户失败：api.post reject 后 message.error", async () => {
@@ -126,17 +132,11 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     expect(await resetDialog.findByText("reset fail")).toBeInTheDocument();
   });
 
-  it("加载失败：api.get reject 后 message.error", async () => {
-    vi.mocked(client.api).get.mockRejectedValue(new Error("load fail"));
-    userEvent.setup({ pointerEventsCheck: 0 });
-    renderLight(<UsersPanel />, { user: "admin" });
-    await waitFor(() => expect(message.error).toHaveBeenCalled());
-  });
-
   it("FE-255：人员主数据失败时显示错误态并锁定新增用户", async () => {
     vi.mocked(client.api).get.mockRejectedValue(new Error("users unavailable"));
     renderLight(<UsersPanel />, { user: "admin" });
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() => expect(message.error).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: /新增/ })).toBeDisabled();
     expect(screen.queryByText("用户数据不可用，请点击重新加载")).not.toBeInTheDocument();
   });

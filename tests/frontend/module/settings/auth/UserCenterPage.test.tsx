@@ -39,20 +39,6 @@ afterEach(async () => {
 });
 
 describe("UserCenterPage：账号信息与修改密码", () => {
-  it("填写新密码前显示允许的长度范围", () => {
-    renderLight(<UserCenterPage section="password" />, { user: "admin" });
-    expect(screen.getByText("密码长度为 8 至 128 位")).toBeVisible();
-  });
-  it("密码可见性按钮可通过键盘切换并说明当前动作", async () => {
-    renderLight(<UserCenterPage section="password" />, { user: "admin" });
-    const input = screen.getByLabelText("新密码");
-    const toggle = within(input.closest(".ant-input-affix-wrapper") as HTMLElement).getByRole("button", { name: "显示密码" });
-    expect(input).toHaveAttribute("type", "password");
-    toggle.focus();
-    await userEvent.keyboard("{Enter}");
-    expect(input).toHaveAttribute("type", "text");
-    expect(within(input.closest(".ant-input-affix-wrapper") as HTMLElement).getByRole("button", { name: "隐藏密码" })).toBeInTheDocument();
-  });
   it("旧账号改密完成不会解除新账号的首次改密要求", async () => {
     let finish!: () => void;
     vi.mocked(client.changePassword).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
@@ -143,20 +129,22 @@ describe("UserCenterPage：账号信息与修改密码", () => {
     expect(screen.queryByRole("button", { name: /退出登录/ })).not.toBeInTheDocument();
   });
 
-  it("两次新密码不一致时不发请求，错误落入横幅", async () => {
+  it("改密成功调用 API 并提示（不清空需后端确认的场景由后端把关）", async () => {
     renderLight(<UserCenterPage />, { user: "admin" });
-    fireEvent.change(within(screen.getByLabelText("新密码").closest("form")!).getByLabelText("当前密码"), { target: { value: "old-pass-123" } });
-    fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "new-pass-12345" } });
+    expect(screen.getByText("密码长度为 8 至 128 位")).toBeVisible();
+    const password = screen.getByLabelText("新密码");
+    const toggle = within(password.closest(".ant-input-affix-wrapper") as HTMLElement).getByRole("button", { name: "显示密码" });
+    expect(password).toHaveAttribute("type", "password");
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(password).toHaveAttribute("type", "text");
+    expect(within(password.closest(".ant-input-affix-wrapper") as HTMLElement).getByRole("button", { name: "隐藏密码" })).toBeInTheDocument();
+    fireEvent.change(within(password.closest("form")!).getByLabelText("当前密码"), { target: { value: "old-pass-123" } });
+    fireEvent.change(password, { target: { value: "new-pass-12345" } });
     fireEvent.change(screen.getByLabelText("确认新密码"), { target: { value: "different-999" } });
     fireEvent.click(screen.getByRole("button", { name: /修改密码/ }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(changePasswordApi).not.toHaveBeenCalled();
-  });
-
-  it("改密成功调用 API 并提示（不清空需后端确认的场景由后端把关）", async () => {
-    renderLight(<UserCenterPage />, { user: "admin" });
-    fireEvent.change(within(screen.getByLabelText("新密码").closest("form")!).getByLabelText("当前密码"), { target: { value: "old-pass-123" } });
-    fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "new-pass-12345" } });
     fireEvent.change(screen.getByLabelText("确认新密码"), { target: { value: "new-pass-12345" } });
     fireEvent.click(screen.getByRole("button", { name: /修改密码/ }));
     await waitFor(() => expect(changePasswordApi).toHaveBeenCalledWith("old-pass-123", "new-pass-12345"));

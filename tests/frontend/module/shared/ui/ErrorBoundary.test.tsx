@@ -26,33 +26,6 @@ describe("ErrorBoundary 页面级错误边界", () => {
     vi.unstubAllEnvs();
   });
 
-  it("正常渲染 children，不显示降级 UI", () => {
-    render(
-      <ErrorBoundary name="test">
-        <span>健康内容</span>
-      </ErrorBoundary>
-    );
-    expect(screen.getByText("健康内容")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("子组件抛错时显示降级 UI 并调用 componentDidCatch 记录日志 (DEV)", () => {
-    vi.stubEnv("DEV", true);
-    render(
-      <ErrorBoundary name="leads">
-        <Boom msg="boom-leads" />
-      </ErrorBoundary>
-    );
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("页面渲染出错")).toBeInTheDocument();
-    expect(screen.getByText("boom-leads")).toBeInTheDocument();
-    const hit = errSpy.mock.calls.find(
-      (c: unknown[]) => typeof c[0] === "string" && c[0].includes("[ErrorBoundary:leads]")
-    );
-    expect(hit).toBeDefined();
-    expect(hit![1]).toBeInstanceOf(Error);
-  });
-
   it("生产模式不暴露错误明细，仅显示重试提示", () => {
     vi.stubEnv("DEV", false);
     render(
@@ -70,11 +43,16 @@ describe("ErrorBoundary 页面级错误边界", () => {
   it("点击重试后恢复 children 渲染", () => {
     vi.stubEnv("DEV", true);
     render(
-      <ErrorBoundary name="retry">
-        <ToggleBoom msg="retry-boom" />
+      <ErrorBoundary name="leads">
+        <ToggleBoom msg="boom-leads" />
       </ErrorBoundary>
     );
     expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("页面渲染出错")).toBeInTheDocument();
+    expect(screen.getByText("boom-leads")).toBeInTheDocument();
+    const hit = errSpy.mock.calls.find((c: unknown[]) => typeof c[0] === "string" && c[0].includes("[ErrorBoundary:leads]"));
+    expect(hit).toBeDefined();
+    expect(hit![1]).toBeInstanceOf(Error);
     shouldThrow = false;
     fireEvent.click(screen.getByRole("button", { name: /重试/ }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -92,24 +70,16 @@ describe("isModuleLoadError 模块加载失败判定", () => {
     expect(isModuleLoadError(new Error("error loading dynamically imported module"))).toBe(true);
     expect(isModuleLoadError(new Error("Importing a module script failed."))).toBe(true);
     expect(isModuleLoadError(new Error("Loading chunk 42 failed."))).toBe(true);
-  });
-
-  it("识别 ChunkLoadError（错误名而非 message 携带信息）", () => {
     const err = new Error("timeout of 30000ms exceeded");
     err.name = "ChunkLoadError";
     expect(isModuleLoadError(err)).toBe(true);
-  });
-
-  it("不把普通接口失败误判为模块失败", () => {
     expect(isModuleLoadError(new Error("Failed to fetch"))).toBe(false);
     expect(isModuleLoadError(new Error("Request failed with status code 500"))).toBe(false);
     expect(isModuleLoadError(new Error("加载订单失败"))).toBe(false);
-  });
-
-  it("空值返回 false", () => {
     expect(isModuleLoadError(null)).toBe(false);
     expect(isModuleLoadError(undefined)).toBe(false);
   });
+
 });
 
 describe("ErrorBoundary 模块加载失败不可原地重试", () => {

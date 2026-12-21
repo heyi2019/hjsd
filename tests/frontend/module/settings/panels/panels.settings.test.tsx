@@ -131,7 +131,8 @@ describe("设置面板：资金账户", () => {
   it.each(poolEditCases)("编辑%s列表的资金账户时更新名称并重新加载", async (_scenario, fixture, editedName) => {
     const success = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
     vi.mocked(poolsApi.list).mockResolvedValue([...fixture]);
-    vi.mocked(poolsApi.update).mockResolvedValue({ ...fixture[0], name: editedName });
+    let finish!: (value: Awaited<ReturnType<typeof poolsApi.update>>) => void;
+    vi.mocked(poolsApi.update).mockReturnValue(new Promise(resolve => { finish = resolve; }));
     try {
       renderLight(<PoolsPanel />, { user: "admin" });
       const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;
@@ -143,6 +144,11 @@ describe("设置面板：资金账户", () => {
       await ui.click(within(dialog).getByRole("button", { name: /保存/ }));
       await waitFor(() => expect(poolsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ name: editedName })));
       expect(vi.mocked(poolsApi.update).mock.calls[0][1]).not.toHaveProperty("pool_type");
+      expect(name).toBeDisabled();
+      await ui.keyboard("{Escape}");
+      expect(within(dialog).getByDisplayValue(editedName)).toBeInTheDocument();
+      await act(async () => finish({ ...fixture[0], name: editedName }));
+      await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(success).toHaveBeenCalledWith("资金账户已更新"));
     } finally {
       success.mockRestore();
@@ -170,29 +176,6 @@ describe("PoolsPanel：失败态与空态", () => {
     expect(await screen.findByText("最新账户")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     expect(await screen.findByDisplayValue("最新账户")).toBeInTheDocument();
-  });
-
-  it("保存期间不能关闭资金账户编辑弹窗", async () => {
-    let finish!: (value: typeof pools[0]) => void;
-    vi.mocked(poolsApi.update).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("托管池");
-    await ui.click(screen.getByRole("button", { name: "编辑" }));
-    const dialog = await screen.findByRole("dialog", { name: /编辑资金账户/ });
-    await ui.click(within(dialog).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(poolsApi.update).toHaveBeenCalled());
-    expect(within(dialog).getByDisplayValue("托管池")).toBeDisabled();
-    await ui.keyboard("{Escape}");
-    expect(within(dialog).getByDisplayValue("托管池")).toBeInTheDocument();
-    finish(pools[0]);
-    await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(2));
-  });
-
-  it("shows pool configuration without the removed pool account feature", async () => {
-    renderLight(<PoolsPanel />, { user: "admin" });
-
-    expect(await screen.findByText("托管池")).toBeInTheDocument();
-    expect(screen.queryByText("资金账户账户")).not.toBeInTheDocument();
   });
 
   it.each(poolEditCases)("编辑%s列表的资金账户失败时错误留在弹窗且保留草稿", async (_scenario, fixture, _editedName, failure) => {
@@ -383,14 +366,6 @@ describe("设置面板：游戏类型", () => {
       vi.unstubAllGlobals();
     }
   });
-  it("新增游戏类型时隐藏入口并使用保存和取消", async () => {
-    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "新增游戏类型" }));
-    expect(screen.queryByRole("button", { name: "新增游戏类型" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "保存" })).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "取消" }));
-    expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeInTheDocument();
-  });
   it("游戏类型加载失败时显示不可用并暂停写入，重试后恢复", async () => {
     vi.mocked(gameTypesApi.list).mockRejectedValueOnce(new Error("游戏类型读取失败"));
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
@@ -430,15 +405,6 @@ describe("设置面板：游戏类型", () => {
     }));
   });
 
-  it("展示游戏类型并可勾选默认游戏类型", async () => {
-    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
-
-    expect(await screen.findByText("王者荣耀")).toBeInTheDocument();
-    await ui.click(screen.getByRole("checkbox", { name: "原神设为默认" }));
-
-    await waitFor(() => expect(vi.mocked(gameTypesApi).setDefault).toHaveBeenCalledWith(2, true));
-  });
-
   it("手机只读员工展开和收起游戏类型详情", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -470,6 +436,7 @@ describe("设置面板：游戏类型", () => {
     let finish!: (value: never) => void;
     vi.mocked(gameTypesApi.setDefault).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    expect(await screen.findByText("王者荣耀")).toBeInTheDocument();
     await ui.click(await screen.findByRole("checkbox", { name: "原神设为默认" }));
     await waitFor(() => expect(gameTypesApi.setDefault).toHaveBeenCalled());
     expect(screen.getByRole("checkbox", { name: "原神设为默认" })).toBeDisabled();
@@ -582,29 +549,20 @@ describe("GameTypeSettingsPanel：表单细节", () => {
     vi.mocked(gameTypesApi).list.mockResolvedValue([]);
   });
 
-  it("新增入口展开游戏类型表单并可取消", async () => {
-    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
-    expect(screen.queryByPlaceholderText("如：王者荣耀")).not.toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "新增游戏类型" }));
-    expect(await screen.findByPlaceholderText("如：王者荣耀")).toBeVisible();
-    await ui.click(screen.getByRole("button", { name: "取消" }));
-    expect(screen.queryByPlaceholderText("如：王者荣耀")).not.toBeInTheDocument();
-  });
-
-  it("does not let browser form-history values appear as game type suggestions", async () => {
-    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
-
-    await ui.click(await screen.findByRole("button", { name: "新增游戏类型" }));
-    const input = await screen.findByPlaceholderText("如：王者荣耀");
-    expect(input).toHaveAttribute("name", "game_type_name");
-    expect(input).toHaveAttribute("autocomplete", "off");
-  });
-
   it("新建时勾选默认类型 → payload 带 is_default（后端 create 支持，edit 不传）", async () => {
     vi.mocked(gameTypesApi).create.mockResolvedValue({ id: 3, value: "game_03", name: "蛋仔派对", sort_order: 0, is_active: true, is_default: true });
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
 
+    expect(screen.queryByPlaceholderText("如：王者荣耀")).not.toBeInTheDocument();
     await ui.click(await screen.findByRole("button", { name: "新增游戏类型" }));
+    const input = await screen.findByPlaceholderText("如：王者荣耀");
+    expect(input).toHaveAttribute("name", "game_type_name");
+    expect(input).toHaveAttribute("autocomplete", "off");
+    expect(screen.queryByRole("button", { name: "新增游戏类型" })).toBeNull();
+    expect(screen.getByRole("button", { name: "保存" })).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByPlaceholderText("如：王者荣耀")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "新增游戏类型" }));
     await ui.type(await screen.findByPlaceholderText("如：王者荣耀"), "蛋仔派对");
     await ui.click(screen.getByRole("switch", { name: "默认" }));
     await ui.click(within(screen.getByPlaceholderText("如：王者荣耀").closest("form")!).getByRole("button", { name: "保存" }));

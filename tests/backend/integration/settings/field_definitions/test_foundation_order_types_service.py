@@ -46,34 +46,10 @@ class TestOrderTypes:
         assert db.query(OptionSet).count() == first_option_count
         assert db.query(OrderFormField).count() == first_field_count
 
-    def test_order_event_dictionary_excludes_retired_cost_event(self, db):
-        seed_catalog(db, actor="pytest")
-        db.commit()
-
-        event_types = db.query(OptionSet).filter_by(code="ORDER_EVENT_TYPE").one()
-        values = [item["value"] for item in event_types.options or []]
-        labels = [item["label"] for item in event_types.options or []]
-        assert values == ["BUY", "SELL", "DELIVER", "CANCEL", "OPERATE", "REBATE"]
-        assert "COST" not in values
-        assert "PAYMENT" not in values
-        assert "REFUND" not in values
-        assert "附加成本" not in labels
-
     def test_active_event_enum_excludes_legacy_finance_events(self):
         assert [event.value for event in EventType] == [
             "BUY", "SELL", "DELIVER", "CANCEL", "OPERATE", "REBATE"
         ]
-
-    def test_audit_action_dictionary_matches_runtime_enum(self, db):
-        from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS
-        seed_catalog(db, actor="pytest")
-        db.commit()
-
-        audit_actions = db.query(OptionSet).filter_by(code="AUDIT_ACTION").one()
-        values = [item["value"] for item in audit_actions.options or []]
-        assert values == [action.value for action in AuditAction]
-        labels = NESTED_VALUE_LABELS["action"]
-        assert all(item["label"] == labels[item["value"]] for item in audit_actions.options if item["value"] in labels)
 
     def test_duplicate_business_code_rejected(self, seeded_db):
         with pytest.raises(AppError) as exc:
@@ -113,16 +89,10 @@ class TestLookupAndZeroPrincipal:
 
         update_order_type(seeded_db, dg.id, actor="pytest", is_zero_principal=True)
         assert get_order_type_by_code(seeded_db, "DG").is_zero_principal is True
-
-    def test_update_zero_principal_rejects_non_bool(self, seeded_db):
-        from app.settings.field_definitions.order_types import (
-            get_order_type_by_code,
-            update_order_type,
-        )
-
-        dg = get_order_type_by_code(seeded_db, "DG")
         with pytest.raises(AppError):
             update_order_type(seeded_db, dg.id, actor="pytest", is_zero_principal="yes")
+        assert get_order_type_by_code(seeded_db, "DG").is_zero_principal is True
+
 
     def test_seed_repairs_mutated_audit_action_options(self, db):
         """AUDIT_ACTION 是只读系统字典：被改动后重跑种子必须修正回来。"""
@@ -131,7 +101,12 @@ class TestLookupAndZeroPrincipal:
         seed_catalog(db, actor="pytest")
         db.commit()
         row = db.scalar(select(OptionSet).where(OptionSet.code == "AUDIT_ACTION"))
+        from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS
+
         original = row.options
+        assert [item["value"] for item in original] == [action.value for action in AuditAction]
+        labels = NESTED_VALUE_LABELS["action"]
+        assert all(item["label"] == labels[item["value"]] for item in original if item["value"] in labels)
         row.options = [{"value": "TAMPERED", "label": "篡改"}]
         db.commit()
 

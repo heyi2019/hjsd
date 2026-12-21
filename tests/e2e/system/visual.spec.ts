@@ -174,6 +174,42 @@ async function dragMouseSteps(
  * 界面功能用例覆盖拖动、缩放、横竖屏布局和页面导航。
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
+async function expectOrderRecovery(page: Page, missing: boolean) {
+  let staleResource = true;
+  await page.route(/\/assets\/CreateBusinessModal-[^/]+\.js(?:\?.*)?$/, async (route) => {
+    if (!staleResource) return route.continue();
+    await route.fulfill({
+      status: missing ? 404 : 200,
+      contentType: missing ? "text/plain" : "text/html",
+      headers: { "cache-control": "no-store" },
+      body: missing ? "Not found" : "<!doctype html><title>过期资源</title>",
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /自营·回收/ }).tap();
+  const error = page.getByRole("alert").filter({ hasText: "表单加载失败" });
+  await expect(error).toBeVisible();
+  await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
+  staleResource = false;
+  await error.getByRole("button", { name: "重试加载" }).tap();
+  const recovered = page.getByRole("dialog", { name: "新建回收订单" });
+  await expect(recovered).toBeVisible();
+  await recovered.locator(".ant-modal-close").tap();
+  await expect(recovered).toBeHidden();
+  for (const [entry, title] of [
+    ["自营·回收", "新建回收订单"],
+    ["提号", "新建提号订单"],
+    ["代挂", "新建代挂订单"],
+  ]) {
+    await page.getByRole("button", { name: new RegExp(entry) }).tap();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    await dialog.locator(".ant-modal-close").tap();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
+}
+
 test.describe("UI visual baseline", () => {
   test.describe("PC 表格明细", () => {
     test.use({ serviceWorkers: "block" });
@@ -1879,52 +1915,15 @@ test.describe("UI visual baseline", () => {
     // 该组依赖 page.route 注入数据，避免 Service Worker 绕过浏览器请求拦截。
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
-    async function expectOrderRecovery(page: Page, missing: boolean) {
-      let staleResource = true;
-      await page.route(/\/assets\/CreateBusinessModal-[^/]+\.js(?:\?.*)?$/, async (route) => {
-        if (!staleResource) return route.continue();
-        await route.fulfill({
-          status: missing ? 404 : 200,
-          contentType: missing ? "text/plain" : "text/html",
-          headers: { "cache-control": "no-store" },
-          body: missing ? "Not found" : "<!doctype html><title>过期资源</title>",
-        });
-      });
-      await page.goto("/");
-      await page.getByRole("button", { name: /自营·回收/ }).tap();
-      const error = page.getByRole("alert").filter({ hasText: "表单加载失败" });
-      await expect(error).toBeVisible();
-      await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
-      staleResource = false;
-      await error.getByRole("button", { name: "重试加载" }).tap();
-      const recovered = page.getByRole("dialog", { name: "新建回收订单" });
-      await expect(recovered).toBeVisible();
-      await recovered.locator(".ant-modal-close").tap();
-      await expect(recovered).toBeHidden();
-      for (const [entry, title] of [
-        ["自营·回收", "新建回收订单"],
-        ["提号", "新建提号订单"],
-        ["代挂", "新建代挂订单"],
-      ]) {
-        await page.getByRole("button", { name: new RegExp(entry) }).tap();
-        const dialog = page.getByRole("dialog", { name: title });
-        await expect(dialog).toBeVisible();
-        await dialog.locator(".ant-modal-close").tap();
-        await expect(dialog).toBeHidden();
-      }
-    }
-
     test.describe("资源失效恢复", () => {
     // 拦截网络资源时禁用 service worker，避免缓存绕过 route 模拟。
     test.use({ serviceWorkers: "block" });
     test("手机重新加载建单页面后依次进入回收、提号和代挂表单", async ({ page }) => {
       await expectOrderRecovery(page, false);
-      await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
     });
 
     test("手机更新缺失的建单资源后逐项打开和关闭三个建单入口", async ({ page }) => {
       await expectOrderRecovery(page, true);
-      await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
     });
 
     test("手机重新加载并浏览库存、客户和资金中心的默认页签", async ({ page }) => {

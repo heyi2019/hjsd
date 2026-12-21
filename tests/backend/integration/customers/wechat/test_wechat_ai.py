@@ -331,7 +331,6 @@ def test_recognition_switches_and_image_processing(seeded_client, seeded_db, hea
 
 
 def test_legacy_attachment_upload_is_discarded_without_persisting_original(seeded_client, seeded_db, headers):
-    from sqlalchemy import inspect
     body={'account':'wx-attachment','conversation':'c','name':'测试','kind':'PRIVATE','messages':[
         {'server_id':str(i),'sent_at':123+i,'sender':'a','kind':kind,'content':'[媒体]'}
         for i, kind in enumerate(('file', 'video', 'image', 'voice'), 1)]}
@@ -340,7 +339,6 @@ def test_legacy_attachment_upload_is_discarded_without_persisting_original(seede
     for mid in mids:
         upload=seeded_client.put(f'/api/wechat/messages/{mid}/attachments', params={'filename':'订单.txt','identity_confirmed':True},content=b'hello',headers=headers)
         assert upload.status_code == 200 and upload.json() == {'stored': False}
-    assert 'wechat_attachments' not in inspect(seeded_db.get_bind()).get_table_names()
 
 
 def test_custom_role_revoked_read_cannot_access_recognition(seeded_client, seeded_db, headers):

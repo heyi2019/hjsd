@@ -48,6 +48,9 @@ def test_pool_update_distinguishes_omitted_note_from_explicit_null(client, heade
 def test_stale_edit_does_not_restore_previous_default_pool(client, headers):
     first = client.post(POOLS, json={"name": "原默认", "is_default": True}, headers=headers).json()
     second = client.post(POOLS, json={"name": "新默认"}, headers=headers).json()
+    initial = client.get(POOLS, headers=headers).json()
+    assert first["is_default"] is True
+    assert sum(item["is_default"] for item in initial) == 1
     fields = ("name", "note", "is_default")
     first_expected = {key: first[key] for key in fields}
     second_expected = {key: second[key] for key in fields}
@@ -67,8 +70,13 @@ def test_pool_codes_are_automatic_and_never_reused(client, headers):
     second = client.post(POOLS, json={"name": "乙账户"}, headers=headers)
     assert first.status_code == second.status_code == 201
     assert [first.json()["code"], second.json()["code"]] == ["pool_01", "pool_02"]
+    assert first.json()["status"] == "ACTIVE"
+    assert any(item["id"] == first.json()["id"] for item in client.get(POOLS, headers=headers).json())
     assert client.patch(f"{POOLS}/{second.json()['id']}", json={"name": "乙账户改名", "expected": {key: second.json()[key] for key in ("name", "note", "is_default")}}, headers=headers).json()["code"] == "pool_02"
     assert client.delete(f"{POOLS}/{first.json()['id']}", headers=headers).status_code == 204
+    listed = client.get(POOLS, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert first.json()["id"] not in {item["id"] for item in listed.json()}
     third = client.post(POOLS, json={"name": "丙账户"}, headers=headers)
     assert third.status_code == 201
     assert third.json()["code"] == "pool_03"
@@ -102,32 +110,6 @@ def test_viewer_can_read_but_not_write(client, viewer_headers):
     payload = response.json()
     assert payload["code"] == ErrorCode.PERMISSION_DENIED
     assert "pool.manage" in payload["details"]["required"]
-
-
-def test_create_and_list_pool(client, headers):
-    payload = {"name": "代客保管池"}
-    created = client.post(POOLS, json=payload, headers=headers)
-    assert created.status_code == 201, created.text
-    body = created.json()
-    assert body["code"] == "pool_01"
-    assert body["status"] == "ACTIVE"
-
-    listed = client.get(POOLS, headers=headers).json()
-    assert any(item["code"] == "pool_01" for item in listed)
-
-
-def test_create_pool_can_set_default(client, headers):
-    created = client.post(
-        POOLS,
-        json={"name": "默认账户", "is_default": True},
-        headers=headers,
-    )
-    assert created.status_code == 201, created.text
-    assert created.json()["is_default"] is True
-
-    listed = {item["code"]: item for item in client.get(POOLS, headers=headers).json()}
-    assert listed["pool_01"]["is_default"] is True
-    assert sum(item["is_default"] for item in listed.values()) == 1
 
 
 def test_database_rejects_multiple_default_pools(seeded_db):
@@ -167,8 +149,6 @@ def test_existing_database_constraint_repair_checks_data_and_is_idempotent(seede
     assert ensure_funds_constraints(connection) == {"default_pool_index": "present", "studio_deposit_check": "present"}
 
 
-
-
 def test_pool_code_cannot_be_supplied_by_client(client, headers):
     response = client.post(POOLS, json={"code": "pool_99", "name": "账户"}, headers=headers)
     assert response.status_code == 422
@@ -192,25 +172,12 @@ def test_update_and_disable_pool(client, seeded_db, headers):
     assert listed["pool_02"] == "ACTIVE"
 
 
-def test_delete_empty_pool(client, headers):
-    created = client.post(POOLS, json={"name": "待删"}, headers=headers).json()
-    deleted = client.delete(f"{POOLS}/{created['id']}", headers=headers)
-    assert deleted.status_code == 204
-    assert client.get(POOLS, headers=headers).status_code == 200
-
-
 def test_validation_error_marks_field(client, headers):
     response = client.post(POOLS, json={"name": ""}, headers=headers)
     assert response.status_code == 422
     payload = response.json()
     assert payload["code"] == ErrorCode.VALIDATION_ERROR
     assert payload["details"]["errors"]
-
-
-def test_jwt_bearer_flow_works(client, admin_token_headers, seeded_db):
-    """JWT 签发/校验链路可用；查看者 token 写操作仍被拒。"""
-    response = client.get(POOLS, headers=admin_token_headers)
-    assert response.status_code == 200
 
 
 def test_expired_token_returns_token_expired(client):

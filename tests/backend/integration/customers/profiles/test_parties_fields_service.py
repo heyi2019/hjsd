@@ -241,10 +241,6 @@ def _field(seeded_db, field_type: str, options=None):
     return _add_field(seeded_db, f"probe_{field_type.lower()}", field_type=field_type, options=options)
 
 
-def test_validate_value_none_passthrough(seeded_db):
-    assert validate_strict(_field(seeded_db, "TEXT"), None) is None
-
-
 def test_validate_number_rejects_bool_and_text(seeded_db):
     field = _field(seeded_db, "NUMBER")
     with pytest.raises(Validation, match="必须为数字"):
@@ -320,6 +316,7 @@ def test_validate_text_and_rejects_unknown_type(seeded_db):
     with pytest.raises(Validation, match="必须为字符串"):
         validate_strict(field, 1)
     assert validate_strict(field, "说明") == "说明"
+    assert validate_strict(field, None) is None
 
     # 未知类型受 DB CHECK 约束无法入库，服务层也不再保留兜底转换。
     unknown = OrderFormField(
@@ -366,6 +363,10 @@ def test_set_values_merges_without_dropping_history(seeded_db):
     seeded_db.refresh(customer)
     assert customer.form_extra == {"k1": "v1", "k2": "v2"}
 
+    assert _set(seeded_db, customer.id, []) == {}
+    seeded_db.refresh(customer)
+    assert customer.form_extra == {"k1": "v1", "k2": "v2"}
+
 
 def test_set_values_clears_explicit_empty_values(seeded_db):
     _add_field(seeded_db, "clearable")
@@ -383,11 +384,6 @@ def test_set_values_require_all_enforces_required_fields(seeded_db):
         _set(seeded_db, customer.id, [], require_all=True)
     with pytest.raises(Validation, match="必填扩展字段未填写"):
         _set(seeded_db, customer.id, [("must", "")], require_all=True)
-
-
-def test_set_values_empty_input_is_noop(seeded_db):
-    customer = _customer(seeded_db)
-    assert _set(seeded_db, customer.id, []) == {}
 
 
 @pytest.mark.parametrize("values", [[], [("k", "v")]])

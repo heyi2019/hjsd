@@ -264,24 +264,6 @@ def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, s
     assert any(row["类型"] == "返点收入" and Decimal(str(row["金额"])) == Decimal("30.00") for row in finance_rows)
 
 
-def test_inventory_csv_limits_detail_memory_to_each_batch(seeded_db, monkeypatch):
-    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
-                              camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
-                              inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
-                              has_secondary=None, account_description="", account_images=[], note="")
-    pairs = [(None, SimpleNamespace(id=i, account_snapshot=None)) for i in range(1001)]
-    calls = []
-    def load_batch(_db, order_ids, _user, **_kwargs):
-        calls.append(len(order_ids))
-        return [None] * len(order_ids)
-    monkeypatch.setattr(inventory_export, "load_order_execution_batch", load_batch)
-    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
-    csv_text, failed = inventory_export.build_inventory_ledger_csv(pairs, [account] * len(pairs), db=seeded_db, user=user)
-    assert calls == [500, 500, 1]
-    assert failed == 1001
-    assert len(list(csv.reader(io.StringIO(csv_text)))) == 1002
-
-
 def test_inventory_csv_escapes_formula_like_account_text(monkeypatch):
     account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
                               camp_account="", stock_no="KU", cost_amount=Decimal("-12.50"), inventory_status="IN_STOCK",
@@ -303,10 +285,15 @@ def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
                               camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="", account_images=[], note="")
-    pairs = [(None, SimpleNamespace(id=i, account_snapshot=None)) for i in range(501)]
+    pairs = [(None, SimpleNamespace(id=i, account_snapshot=None)) for i in range(1001)]
     detail = SimpleNamespace(orders=[], detail_view=None,
                              finance_summary=SimpleNamespace(total_expense=Decimal("7"), total_income=Decimal("8")))
+    batches = []
+
     def load_batch(_db, ids, _user, **_kwargs):
+        batches.append(len(ids))
+        if ids[0] == 500:
+            return [None] * len(ids)
         if ids[0] == 0:
             raise RuntimeError("批量读取失败")
         return [detail] * len(ids)
@@ -321,8 +308,10 @@ def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     csv_text, failed = inventory_export.build_inventory_ledger_csv(pairs, [account] * len(pairs), db=db, user=user)
     rows = list(csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff"))))
-    assert len(rows) == 501
-    assert failed == 1
+    assert batches == [500, 500, 1]
+    assert len(rows) == 1001
+    assert failed == 501
+    assert all(row["总收入"] == "不可用" for row in rows[500:1000])
     assert rows[0]["总收入"] == "8"
     assert rows[1]["总收入"] == "不可用"
     assert rows[-1]["总收入"] == "8"
@@ -491,7 +480,7 @@ def test_restricted_inventory_batch_does_not_query_account_scope_per_row(seeded_
     assert len(statements) <= 1
 
 
-def test_batch_detail_matches_single_order_and_keeps_bad_debt_and_permissions(seeded_db):
+def test_batch_detail_matches_single_order_and_keeps_bad_debt_and_permissions(seeded_db, monkeypatch):
     orders, accounts = [], []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-parity-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -517,9 +506,18 @@ def test_batch_detail_matches_single_order_and_keeps_bad_debt_and_permissions(se
     assert actual[0].finance_summary.total_expense == Decimal("100")
     assert actual[1].finance_summary.total_expense == Decimal("150")
     restricted = CurrentUser.build(id=1, username="restricted", roles=["EMPLOYEE"], owner_scope="SELF")
+    visible = execution.load_order_execution_detail(seeded_db, orders[0].id, restricted).model_dump(mode="json")
+    fallback = []
+
+    def reject_fallback(*args, **kwargs):
+        fallback.append(True)
+        raise AssertionError("不可见订单不得绕过批量权限检查")
+
+    monkeypatch.setattr(execution_export, "load_order_execution_detail", reject_fallback)
     restricted_results = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], restricted)
     assert restricted_results[0] is not None
-    assert restricted_results[0].model_dump(mode="json") == execution.load_order_execution_detail(seeded_db, orders[0].id, restricted).model_dump(mode="json")
+    assert restricted_results[0].model_dump(mode="json") == visible
+    assert not fallback
     assert restricted_results[1] is None
 
 
@@ -614,7 +612,8 @@ def test_inventory_export_falls_back_per_row_when_batch_prefetch_fails(seeded_cl
     assert order.order_no in response.text
 
 
-def test_inventory_export_preserves_single_row_failure(seeded_client, headers, seeded_db, monkeypatch):
+@pytest.mark.parametrize("persistent", [False, True], ids=["batch-only", "single-also-fails"])
+def test_inventory_export_isolates_failed_order_and_recovers_batch_errors(seeded_client, headers, seeded_db, monkeypatch, persistent):
     orders = []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-export-row-failure-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -623,8 +622,11 @@ def test_inventory_export_preserves_single_row_failure(seeded_client, headers, s
         orders.append(order)
     original = execution.assemble_order_execution_detail
 
+    failures = []
+
     def fail_one(db, order, account, user, **kwargs):
-        if order.id == orders[0].id:
+        if order.id == orders[0].id and (persistent or kwargs.get("preloaded") is not None):
+            failures.append(order.id)
             db.execute(text("SELECT 1/0"))
         return original(db, order, account, user, **kwargs)
 
@@ -632,42 +634,12 @@ def test_inventory_export_preserves_single_row_failure(seeded_client, headers, s
     monkeypatch.setattr(execution_export, "assemble_order_execution_detail", fail_one)
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
-    assert response.headers["X-Inventory-Detail-Failures"] == "1"
-    assert all(order.order_no in response.text for order in orders)
-    rows = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
-    assert next(row for row in rows if row["订单号"] == orders[1].order_no)["支出笔数"] == "1"
-
-
-def test_batch_only_assembly_failure_retries_original_single_order(seeded_db, monkeypatch):
-    orders = []
-    for i in range(2):
-        account = create_account(seeded_db, game_account=f"inventory-batch-retry-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        orders.append(create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
-    original = execution.assemble_order_execution_detail
-
-    def fail_batch_only(db, order, account, user, **kwargs):
-        if order.id == orders[0].id and kwargs.get("preloaded") is not None:
-            db.execute(text("SELECT 1/0"))
-        return original(db, order, account, user, **kwargs)
-
-    monkeypatch.setattr(execution_export, "assemble_order_execution_detail", fail_batch_only)
-    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
-    results = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
-    assert all(result is not None for result in results)
+    assert failures
+    assert response.headers["X-Inventory-Detail-Failures"] == ("1" if persistent else "0")
+    rows = {row["订单号"]: row for row in csv.DictReader(io.StringIO(response.text.lstrip("\ufeff")))}
+    assert rows[orders[0].order_no]["支出笔数"] == ("不可用" if persistent else "1")
+    assert rows[orders[1].order_no]["支出笔数"] == "1"
     assert seeded_db.execute(text("SELECT 1")).scalar_one() == 1
-
-
-def test_batch_does_not_retry_invisible_order(seeded_db, monkeypatch):
-    account = create_account(seeded_db, game_account="inventory-permission-fail-once", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, owner_id=2)
-    restricted = CurrentUser.build(id=1, username="restricted", roles=["EMPLOYEE"], owner_scope="SELF")
-    calls = []
-    def reject_fallback(*_args):
-        calls.append(True)
-        raise AssertionError("不可见订单不得走逐条回退")
-    monkeypatch.setattr(execution, "get_order", reject_fallback)
-    assert execution_export.load_order_execution_details_for_export(seeded_db, [order.id], restricted) == [None]
-    assert calls == []
 
 
 def test_batch_permission_sql_failure_does_not_lose_other_rows(seeded_db, monkeypatch):
@@ -694,39 +666,6 @@ def test_batch_permission_sql_failure_does_not_lose_other_rows(seeded_db, monkey
     assert seeded_db.execute(text("SELECT 1")).scalar_one() == 1
 
 
-def test_inventory_ledger_export_is_server_owned(seeded_client, headers):
-    response = seeded_client.get(
-        "/api/stocks/inventory/ledger/export.csv",
-        params={"mode": "full", **{
-            "business_mode": "SELF",
-            "inventory_type": "RECOVERY",
-            "game_type": "王者荣耀",
-            "keyword": "账号-1",
-            "date_from": "2026-01-01",
-            "date_to": "2026-12-31",
-            "sort_desc": "false",
-        }},
-        headers=headers,
-    )
-
-    assert response.status_code == 200, response.text
-    assert response.headers["content-type"].startswith("text/csv")
-    assert response.headers["content-disposition"].startswith("attachment;")
-    assert response.text.startswith("\ufeff订单号,业务,类型")
-
-
-def test_inventory_ledger_export_has_no_total_limit(seeded_client, headers, monkeypatch):
-    from app.business.inventory.inventory import inventory_ledger
-    seen = []
-    def spy(db, **kwargs):
-        seen.append(kwargs.get("limit"))
-        return inventory_ledger(db, **kwargs)
-    monkeypatch.setattr("app.business.inventory_ledger.inventory_ledger_router.query_inventory_ledger", spy)
-    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
-    assert response.status_code == 200, response.text
-    assert seen == [None]
-
-
 def test_inventory_list_and_exports_forward_the_same_filters(seeded_client, headers, monkeypatch):
     from app.business.inventory.inventory import inventory_ledger
 
@@ -743,6 +682,10 @@ def test_inventory_list_and_exports_forward_the_same_filters(seeded_client, head
     for path in ("/api/stocks/inventory/ledger", "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx"):
         response = seeded_client.get(path, headers=headers, params={"mode": "full", **params})
         assert response.status_code == 200, response.text
+        if path.endswith(".csv"):
+            assert response.headers["content-type"].startswith("text/csv")
+            assert response.headers["content-disposition"].startswith("attachment;")
+            assert response.text.startswith("\ufeff订单号,业务,类型")
     assert [item["limit"] for item in seen] == [10, None, None]
     comparable = [{key: value for key, value in item.items() if key not in {"limit", "offset", "user", "include_images"}} for item in seen]
     assert comparable[0] == comparable[1] == comparable[2]
@@ -754,12 +697,11 @@ def test_inventory_list_and_exports_forward_the_same_filters(seeded_client, head
     "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx",
 ])
 def test_ledger_export_requires_mode(seeded_client, headers, path):
-    response = seeded_client.get(path, headers=headers)
-    assert response.status_code == 422
-
-
-def test_inventory_workbook_rejects_visible_mode(seeded_client, headers):
-    response = seeded_client.get(
-        "/api/stocks/inventory/ledger/export.xlsx", headers=headers, params={"mode": "visible"},
-    )
-    assert response.status_code == 422
+    """四个导出入口要求 mode，库存工作簿还拒绝 visible。"""
+    cases = [{}]
+    if path == "/api/stocks/inventory/ledger/export.xlsx":
+        cases.append({"mode": "visible"})
+    for params in cases:
+        response = seeded_client.get(path, headers=headers, params=params)
+        assert response.status_code == 422, response.text
+        assert {e["field"] for e in response.json()["details"]["errors"]} == {"mode"}

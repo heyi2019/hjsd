@@ -126,9 +126,10 @@ def test_automatic_snapshot_detects_recognition_changes_and_active_task(seeded_c
     assert start('snapshot-unchanged').json()['status'] == 'UP_TO_DATE'
 
 
-def test_automatic_snapshot_rechecks_earlier_segments_before_summary(seeded_client, seeded_db, headers, monkeypatch):
+@pytest.mark.parametrize("automatic", [False, True])
+def test_batch_snapshot_rechecks_earlier_segments(seeded_client, seeded_db, headers, monkeypatch, automatic):
     import app.customers.wechat.batch.batch_router as ai
-    from app.domain.wechat_ai import WechatVoice
+    from app.domain.wechat_ai import WechatVoice, WechatAnalysis
 
     calls = []
     monkeypatch.setattr(ai, '_settings', lambda _db: ('secret', 'test'))
@@ -143,8 +144,9 @@ def test_automatic_snapshot_rechecks_earlier_segments_before_summary(seeded_clie
     mid = seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id == cid).order_by(WechatMessage.id).limit(1))
     voice = WechatVoice(message_id=mid, audio_wav=b'audio', status='PENDING', created_by='test', updated_by='test')
     seeded_db.add(voice); seeded_db.commit()
-    assert seeded_client.put('/api/wechat/analysis-settings', json={'auto_enabled': True, 'expected_auto_enabled': False}, headers=headers).status_code == 200
-    auto_headers = {**headers, 'X-Wechat-Automatic': 'true'}
+    if automatic:
+        assert seeded_client.put('/api/wechat/analysis-settings', json={'auto_enabled': True, 'expected_auto_enabled': False}, headers=headers).status_code == 200
+    auto_headers = {**headers, **({'X-Wechat-Automatic': 'true'} if automatic else {})}
     task = seeded_client.post('/api/wechat/batch-analyses', json={'conversation_ids': [cid]},
         headers={**auto_headers, 'Idempotency-Key': 'recheck-earlier'}).json()['id']
     def process():
@@ -154,6 +156,7 @@ def test_automatic_snapshot_rechecks_earlier_segments_before_summary(seeded_clie
     assert process().json()['items'][0]['status'] == 'SYNTHESIZING'
     assert process().json()['items'][0]['status'] == 'STALE'
     assert calls == ['part', 'part']
+    assert seeded_db.scalar(select(WechatAnalysis.id).where(WechatAnalysis.conversation_id == cid, WechatAnalysis.kind == 'BATCH_SUMMARY')) is None
 
 
 def test_automatic_batch_skips_only_unchanged_latest_complete_input(seeded_client, seeded_db, headers, monkeypatch):
@@ -725,27 +728,3 @@ def test_manual_confirmation_remains_visible_after_new_analysis(seeded_client, s
     assert confirmed['manual_confirmed_by'] == response.json()['manual_confirmed_by']
     assert confirmed['manual_confirmed_at'] == response.json()['manual_confirmed_at']
     assert next(item for item in analyses if item['id'] == old_id)['manual_summary'] == '人工历史判断'
-
-
-def test_manual_batch_detects_changed_recognition_in_earlier_segment(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch.batch_router as ai
-    from app.domain.wechat_ai import WechatVoice, WechatAnalysis
-
-    calls = []
-    monkeypatch.setattr(ai, '_settings', lambda _db: ('secret', 'test'))
-    monkeypatch.setattr(ai, 'analyze_messages', lambda _key, _model, rows, **_kwargs: calls.append('segment') or {'summary': '片段', 'evidence_ids': [rows[0]['id']]})
-    monkeypatch.setattr(ai, 'synthesize_analyses', lambda *_args, **_kwargs: calls.append('summary') or {'summary': '综合', 'evidence_ids': []})
-    messages = [{'server_id': str(i + 1), 'sent_at': 100 + i, 'sender': '客户', 'kind': 'voice' if i == 0 else 'text', 'content': '[语音]' if i == 0 else '咨询'} for i in range(201)]
-    cid = post_wechat_import(seeded_client, json={'account': 'manual-snapshot', 'conversation': 'chat', 'name': '客户', 'kind': 'PRIVATE', 'messages': messages}, headers=headers).json()['id']
-    mid = seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id == cid).order_by(WechatMessage.id).limit(1))
-    voice = WechatVoice(message_id=mid, audio_wav=b'audio', status='PENDING', created_by='test', updated_by='test')
-    seeded_db.add(voice); seeded_db.commit()
-    task = seeded_client.post('/api/wechat/batch-analyses', json={'conversation_ids': [cid]}, headers={**headers, 'Idempotency-Key': 'manual-snapshot'}).json()['id']
-    def process():
-        return seeded_client.post(f'/api/wechat/batch-analyses/{task}/process', json={}, headers=headers)
-    assert process().json()['items'][0]['status'] == 'RUNNING'
-    seeded_db.refresh(voice); voice.status, voice.transcript = 'COMPLETE', '新的预算'; seeded_db.commit()
-    assert process().json()['items'][0]['status'] == 'SYNTHESIZING'
-    assert process().json()['items'][0]['status'] == 'STALE'
-    assert calls == ['segment', 'segment']
-    assert seeded_db.scalar(select(WechatAnalysis.id).where(WechatAnalysis.conversation_id == cid, WechatAnalysis.kind == 'BATCH_SUMMARY')) is None

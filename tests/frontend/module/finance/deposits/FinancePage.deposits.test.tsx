@@ -154,29 +154,13 @@ describe("FinancePage：押金占用", () => {
     await ui.click(input);
     await changeAndFlushPartySearch(input, "HS1042");
     await ui.click(await screen.findByRole("button", { name: "重新加载" }));
-    expect(await screen.findByRole("option", { name: "HS1042" })).toBeVisible();
+    const option = await screen.findByRole("option", { name: "HS1042" });
+    expect(option).toBeVisible();
+    expect(option.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
     expect(input).toHaveValue("HS1042");
     await ui.click(screen.getByRole("option", { name: "HS1042" }));
     expect(input.closest(".ant-select")).toHaveTextContent("HS1042");
     expect(input).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("手机搜索来源订单时向上显示结果并能选择", async () => {
-    const originalMatchMedia = vi.mocked(window.matchMedia).getMockImplementation()!;
-    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...originalMatchMedia(query), matches: query.includes("max-width: 640px") }));
-    vi.mocked(ordersApi.listPage).mockResolvedValue({ items: [{ id: 782, order_no: "HS1042" }], total: 1, limit: 20, offset: 0 } as never);
-    try {
-      renderLight(<Form><DepositSourceOrderField /></Form>, { user: "admin" });
-      const select = screen.getByRole("combobox", { name: "来源订单编号" });
-      await ui.click(select);
-      await changeAndFlushPartySearch(select, "HS1042");
-      const option = await screen.findByRole("option", { name: "HS1042" });
-      expect(option.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
-      await ui.click(option);
-      expect(select.closest(".ant-select")).toHaveTextContent("HS1042");
-    } finally {
-      media.mockRestore();
-    }
   });
 
   it("已结清工作室押金可补关联合作方", async () => {
@@ -224,18 +208,6 @@ describe("FinancePage：押金占用", () => {
     await waitFor(() => expect(result.current.rows).toEqual([{ id: 1 }]));
     expect(result.current.error).toBeNull();
   });
-  it("新增押金金额为零时显示字段提示并阻止提交", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(await screen.findByRole("button", { name: "新增占用" }));
-    const dialog = await screen.findByRole("dialog", { name: "新增押金占用" });
-    await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(within(dialog).getByLabelText("占用金额"), "0.00");
-    await ui.click(within(dialog).getByRole("button", { name: "确认占用" }));
-    expect(await within(dialog).findByText("占用金额必须大于 0")).toBeVisible();
-    expect(depositsApi.create).not.toHaveBeenCalled();
-  });
   it.each(["释放", "损失"])("押金%s提交后离开资金中心，旧操作完成时不再刷新页面", async (action) => {
     const load = vi.fn().mockResolvedValue(undefined);
     if (action === "释放") vi.mocked(depositsApi.release).mockResolvedValueOnce({} as never);
@@ -274,13 +246,21 @@ describe("FinancePage：押金占用", () => {
   });
   it("业务押金可选择客户并在没有合作方时提交", async () => {
     vi.mocked(customersApi.options).mockResolvedValue([{ id: 42, customer_no: "CUS0042", display_name: "测试客户" }]);
+    vi.mocked(poolsApi.list).mockResolvedValue(pools.map((pool) => ({ ...pool, is_default: pool.id === 2 })));
     resolveMockOnce(vi.mocked(depositsApi.create), { id: 12 });
     renderLight(<FinancePage />, { user: "finance" });
     await ui.click(await screen.findByRole("tab", { name: "押金" }));
     await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
     const dialog = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("押金池"));
     await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(within(dialog).getByLabelText("占用金额"), "100");
+    const amount = within(dialog).getByLabelText("占用金额");
+    await ui.type(amount, "0.00");
+    await ui.click(within(dialog).getByRole("button", { name: "确认占用" }));
+    expect(await within(dialog).findByText("占用金额必须大于 0")).toBeVisible();
+    expect(depositsApi.create).not.toHaveBeenCalled();
+    await ui.clear(amount);
+    await ui.type(amount, "100");
     const customer = within(dialog).getByRole("combobox", { name: "客户" });
     await ui.click(customer);
     await changeAndFlushPartySearch(customer, "测试");
@@ -290,15 +270,6 @@ describe("FinancePage：押金占用", () => {
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({
       ledger_type: "BUSINESS", customer_id: 42, counterparty_id: undefined,
     }), expect.any(String)));
-  });
-  it("新增押金显示配置的默认资金账户", async () => {
-    vi.mocked(poolsApi.list).mockResolvedValue(pools.map((pool) => ({ ...pool, is_default: pool.id === 2 })));
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
-    const modal = await screen.findByRole("dialog", { name: "新增押金占用" });
-    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("押金池"));
   });
   it("押金中新建合作方带出配置的默认类型", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [optionSet({ code: "COUNTERPARTY_TYPE", editable: false,
@@ -372,11 +343,16 @@ describe("FinancePage：押金占用", () => {
     expect(dialog).toHaveTextContent(/已损失\s*-/);
   });
 
-  it("押金板块作为独立入口保留业务资金口径", async () => {
+  it("押金入口展示占用、剩余、合作方和登记操作", async () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
-
     await ui.click(screen.getByRole("tab", { name: "押金" }));
+    expect(screen.queryByText("押金编号")).not.toBeInTheDocument();
+    expect(screen.getAllByText("300.00").length).toBeGreaterThanOrEqual(1); // 500-200
+    expect(screen.getByRole("columnheader", { name: "合作方" })).toBeInTheDocument();
+    expect(screen.getByText("CP0016")).toBeInTheDocument();
+    expect(screen.getByText("#7")).toBeInTheDocument();
+    expect(screen.getByText("2026-11-01")).toBeInTheDocument();
     // 断言「押金占用」这一整块（卡片标题 + 新增入口）落在资金中心独立入口内，而不是靠
     // 别处（如已卸载的总览 StatRow）凑出现次数。Tabs 开了 destroyOnHidden，未激活面板
     // 不会留在 DOM，故此处必须是面板内的唯一一份。
@@ -385,50 +361,9 @@ describe("FinancePage：押金占用", () => {
     expect(within(depositPanel).getByRole("button", { name: /新增占用/ })).toBeInTheDocument();
   });
 
-  it("押金列表渲染金额与剩余（占用-已释放）", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(screen.queryByText("押金编号")).not.toBeInTheDocument();
-    expect(screen.getAllByText("300.00").length).toBeGreaterThanOrEqual(1); // 500-200
-      expect(screen.getByRole("columnheader", { name: "合作方" })).toBeInTheDocument();
-    expect(screen.getByText("CP0016")).toBeInTheDocument();
-    expect(screen.getByText("#7")).toBeInTheDocument();
-    expect(screen.getByText("2026-11-01")).toBeInTheDocument();
-  });
-
 });
 
 describe("FinancePage：押金操作", () => {
-  it("新建合作方必须选择配置的来源，来源随押金提交", async () => {
-    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
-      optionSet({ code: "COUNTERPARTY_TYPE", options: [{ value: "PLATFORM", label: "平台" }] }),
-      optionSet({ code: "SUPPLIER_SOURCE", options: [{ value: "source_01", label: "同行推荐" }] }),
-    ] });
-    clearOptionSetsCache();
-    resolveMockOnce(vi.mocked(depositsApi.create), { id: 12 });
-    renderLight(<FinancePage />, { user: "finance" });
-    await ui.click(await screen.findByRole("tab", { name: "押金" }));
-    await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
-    const dialog = await screen.findByRole("dialog");
-    const modal = within(dialog);
-    await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(modal.getByLabelText("占用金额"), "100");
-    await ui.type(modal.getByRole("combobox", { name: "合作方" }), "新平台");
-    await ui.click(await screen.findByRole("button", { name: "新建合作方：新平台" }));
-    await ui.click(modal.getByRole("combobox", { name: "合作方分类" }));
-    await ui.click(await screen.findByRole("option", { name: "平台" }));
-    await ui.click(modal.getByRole("button", { name: "确认占用" }));
-    expect(await modal.findByText("请选择合作方来源")).toBeVisible();
-    expect(depositsApi.create).not.toHaveBeenCalled();
-    await ui.click(modal.getByRole("combobox", { name: "合作方来源" }));
-    await ui.click(await screen.findByRole("option", { name: "同行推荐" }));
-    await ui.click(modal.getByRole("button", { name: "确认占用" }));
-    await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({
-      counterparty_input: { display_name: "新平台", type: "PLATFORM", source: "source_01" },
-    }), expect.any(String)));
-  });
-
   it("修改新合作方名称会重新搜索已有档案", async () => {
     vi.mocked(counterpartiesApi.options).mockImplementation(async (_type, keyword) => keyword === "老平台"
       ? [{ id: 99, counterparty_no: "CP0016", display_name: "老平台" }] : []);
@@ -612,6 +547,9 @@ describe("FinancePage：押金操作", () => {
     expect(modal.getByLabelText("合作方名称")).toHaveValue("新租赁平台");
     await ui.click(modal.getByRole("combobox", { name: "合作方分类" }));
     await ui.click(await screen.findByRole("option", { name: "平台" }));
+    await ui.click(modal.getByRole("button", { name: "确认占用" }));
+    expect(await modal.findByText("请选择合作方来源")).toBeVisible();
+    expect(depositsApi.create).not.toHaveBeenCalled();
     await ui.click(modal.getByRole("combobox", { name: "合作方来源" }));
     await ui.click(await screen.findByRole("option", { name: "同行推荐" }));
     await ui.click(modal.getByRole("button", { name: "确认占用" }));
@@ -722,22 +660,6 @@ describe("FinancePage：押金操作", () => {
     expect(depositsApi.release).not.toHaveBeenCalled();
   });
 
-  it("押金损失超过大额剩余一分时在弹窗提示并阻止提交", async () => {
-    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], paid_amount: "9999999999999999.98", returned_amount: "0.00", remaining_amount: "9999999999999999.98", available_actions: ["LOSS"] }] as never);
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(await screen.findByRole("button", { name: "登记损失" }));
-    const modal = within(screen.getByRole("dialog", { name: "登记押金损失" }));
-    fireEvent.change(modal.getByLabelText("损失金额"), { target: { value: "9999999999999999.99" } });
-    await ui.type(modal.getByLabelText("费用分类"), "违约损失");
-    await ui.type(modal.getByLabelText("损失原因"), "对手方未返还");
-    await ui.click(modal.getByRole("button", { name: "确认损失" }));
-    expect(await modal.findByText("损失金额不得超过剩余可处理额 ¥9999999999999999.98")).toBeVisible();
-    expect(modal.getByText("9,999,999,999,999,999.98")).toBeVisible();
-    expect(depositsApi.loss).not.toHaveBeenCalled();
-  });
-
   it.each(["释放", "损失"] as const)("押金%s金额为零时在弹窗提示并阻止提交", async (action) => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
@@ -764,6 +686,8 @@ describe("FinancePage：押金操作", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /取\s*消/ })).not.toBeInTheDocument();
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     expect(await screen.findByText("编辑押金占用")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("原操作人"));
@@ -846,16 +770,6 @@ describe("FinancePage：押金操作", () => {
     expect(calls[2]).toEqual(calls[1]);
   });
 
-  it("押金保留凭证且不提供误登记取消", async () => {
-    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PAID", paid_on: "2026-10-17", returned_amount: "0.00", paid_amount: "500.00", remaining_amount: "500.00", available_actions: ["EDIT", "CANCEL", "RETURN", "LOSS"] }] as never);
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
-    expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
-    expect(within(row).queryByRole("button", { name: /取\s*消/ })).not.toBeInTheDocument();
-  });
-
   it("部分损失后的押金不能编辑或取消，仍可释放和登记损失", async () => {
     vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PARTIALLY_LOST", returned_amount: "0.00", lost_amount: "50.00", remaining_amount: "450.00", available_actions: ["RETURN", "LOSS"] }] as never);
     renderLight(<FinancePage />, { user: "admin" });
@@ -910,15 +824,23 @@ describe("FinancePage：押金操作", () => {
   });
 
   it("押金损失登记提交原金额、日期、分类和原因", async () => {
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], paid_amount: "9999999999999999.98", returned_amount: "0.00", remaining_amount: "9999999999999999.98", available_actions: ["LOSS"] }] as never);
     resolveMockOnce(vi.mocked(depositsApi.loss), { id: 91 });
     renderLight(<FinancePage />, { user: "finance" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     await ui.click(await screen.findByRole("button", { name: /登记损失/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;
-    await ui.type(within(modal).getByLabelText("损失金额"), "100.00");
+    const amount = within(modal).getByLabelText("损失金额");
+    fireEvent.change(amount, { target: { value: "9999999999999999.99" } });
     await ui.type(within(modal).getByLabelText("费用分类"), "违约损失");
     await ui.type(within(modal).getByLabelText("损失原因"), "对手方未按约返还");
+    await ui.click(within(modal).getByRole("button", { name: "确认损失" }));
+    expect(await within(modal).findByText("损失金额不得超过剩余可处理额 ¥9999999999999999.98")).toBeVisible();
+    expect(within(modal).getByText("9,999,999,999,999,999.98")).toBeVisible();
+    expect(depositsApi.loss).not.toHaveBeenCalled();
+    await ui.clear(amount);
+    await ui.type(amount, "100.00");
     await ui.click(screen.getByRole("button", { name: /确认损失/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.loss)).toHaveBeenCalled());
     expect(vi.mocked(depositsApi.loss).mock.calls[0]).toEqual([11, {

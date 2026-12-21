@@ -193,30 +193,6 @@ describe("ConfigCenterPanel", () => {
     await ui.click(screen.getByTestId("center-nav-form-fields"));
     expect(await screen.findByRole("combobox", { name: "选择表单" })).toBeInTheDocument();
   });
-  it("列表字段的范围选择器有可访问名称", async () => {
-    const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    renderLight(<ConfigCenterPanel />, { user: "admin" });
-    await ui.click(screen.getByTestId("center-nav-list-columns"));
-    expect(await screen.findByRole("combobox", { name: "选择列表" })).toBeInTheDocument();
-  });
-  it("交易角色直接维护字段选项", async () => {
-    const field = { field_id: 37, order_type_code: "CUSTOMER", field_key: "trade_role",
-      field_label: "交易角色", scope_label: "客户建档", field_type: "MULTI_SELECT", is_active: true };
-    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "CUSTOMER" ? [{
-      id: 37, order_type_code: scope, field_key: field.field_key, field_type: field.field_type,
-      label: field.field_label, is_active: true, is_custom: true, locked: false, required: false,
-      sort_order: 1, options: [{ value: "seller", label: "卖家" }],
-    }] : []);
-    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
-    renderLight(<ConfigCenterPanel />, { user: "admin" });
-    await userEvent.click(screen.getByRole("button", { name: "客户建档" }));
-    await userEvent.click(await screen.findByRole("tab", { name: "交易角色" }));
-    expect(await screen.findByText("卖家")).toBeVisible();
-    expect(screen.queryByTestId("center-nav-custom-37")).toBeNull();
-    expect(screen.queryByRole("button", { name: "新增字典" })).toBeNull();
-    expect(screen.getByRole("button", { name: "新增" })).toBeVisible();
-  });
-
   it("客户建档字段选项可停用", async () => {
     const options = [{ value: "seller", label: "卖家" }];
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "CUSTOMER" ? [{
@@ -230,6 +206,9 @@ describe("ConfigCenterPanel", () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "客户建档" }));
     await ui.click(await screen.findByRole("tab", { name: "交易角色" }));
+    expect(screen.queryByTestId("center-nav-custom-37")).toBeNull();
+    expect(screen.queryByRole("button", { name: "新增字典" })).toBeNull();
+    expect(screen.getByRole("button", { name: "新增" })).toBeVisible();
     const row = (await screen.findByText("卖家")).closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "停用" }));
     await ui.click(await screen.findByRole("button", { name: "确认停用" }));
@@ -299,7 +278,7 @@ describe("ConfigCenterPanel", () => {
   it.each([
     { tab: "供货方来源", code: "SUPPLIER_SOURCE", value: "source_01", label: "渠道甲" },
     { tab: "合作方类型", code: "COUNTERPARTY_TYPE", value: "PEER", label: "同行" },
-  ])("$tab 可以停用和启用", async ({ tab, code, value, label }) => {
+  ])("$tab 可以停用", async ({ tab, code, value, label }) => {
     const options = [{ value, label }];
     vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code, options }));
     vi.mocked(optionSetsApi.update).mockResolvedValue(optionSet({ code, options: [{ ...options[0], disabled: true }] }));
@@ -414,6 +393,10 @@ describe("ConfigCenterPanel", () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByTestId("center-nav-business-reminders"));
 
+    const content = screen.getByTestId("center-content");
+    expect(content.querySelectorAll(".ant-card")).toHaveLength(1);
+    expect(within(content).getByRole("heading", { name: "已配置业务提醒" })).toBeInTheDocument();
+    expect(within(content).queryByRole("heading", { name: "业务提醒" })).not.toBeInTheDocument();
     for (const label of ["分润提醒", "库存提醒", "逾期提醒"]) {
       expect(await screen.findByText(label)).toBeInTheDocument();
     }
@@ -422,22 +405,12 @@ describe("ConfigCenterPanel", () => {
     }
   });
 
-  it("业务提醒面板复用配置中心容器，不嵌套重复卡片标题", async () => {
-    const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    renderLight(<ConfigCenterPanel />, { user: "admin" });
-    await ui.click(screen.getByTestId("center-nav-business-reminders"));
-
-    const content = screen.getByTestId("center-content");
-    expect(content.querySelectorAll(".ant-card")).toHaveLength(1);
-    expect(within(content).getByRole("heading", { name: "已配置业务提醒" })).toBeInTheDocument();
-    expect(within(content).queryByRole("heading", { name: "业务提醒" })).not.toBeInTheDocument();
-  });
-
   it("点击顶部页签切换到对应现有页面（业务类型 → 列表字段）", async () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await screen.findByText("回收");
     await ui.click(screen.getByTestId("center-nav-list-columns"));
+    expect(await screen.findByRole("combobox", { name: "选择列表" })).toBeInTheDocument();
     // 业务类型页面已卸载
     expect(screen.queryByText("回收")).toBeNull();
     // 选中态高亮切到列表字段

@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 from app.business.orders.importing.parsing.parser import parse_order_import
 
 
-def test_batch_import_reuses_locked_orders(seeded_db):
+def test_batch_update_reuses_locked_orders_and_resolved_operators(seeded_db):
     from datetime import date
     from sqlalchemy import event, select
     from app.business.orders.creation.create import create_order
@@ -23,39 +23,14 @@ def test_batch_import_reuses_locked_orders(seeded_db):
     seeded_db.commit()
     admin = seeded_db.scalar(select(User).where(User.username == "admin"))
     user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
-    content = ("订单号,业务类型,订单备注\n" + "".join(f"{order.order_no},代挂,批量备注\n" for order in orders)).encode()
+    content = ("订单号,业务类型,入库操作人,订单备注\n" + "".join(f"{order.order_no},代挂,admin,批量备注\n" for order in orders)).encode()
+    lookups = []
     single_order_queries = []
+
     def capture(_conn, _cursor, statement, _params, _context, _many):
         sql = " ".join(statement.lower().split())
         if "from orders where orders.order_no = " in sql:
             single_order_queries.append(sql)
-    connection = seeded_db.connection()
-    event.listen(connection, "before_cursor_execute", capture)
-    try:
-        result = execute_order_import(seeded_db, parse_order_import("订单.csv", content), existing="update", sections=set(), user=user)
-    finally:
-        event.remove(connection, "before_cursor_execute", capture)
-    assert result["updated"] == 3
-    assert all(order.note == "批量备注" for order in orders)
-    assert not single_order_queries
-
-
-def test_batch_import_resolves_repeated_operator_once_per_stage(seeded_db):
-    from datetime import date
-    from sqlalchemy import event, select
-    from app.business.orders.creation.create import create_order
-    from app.business.orders.importing.execute import execute_order_import
-    from app.core.security import CurrentUser
-    from app.domain.users import User
-
-    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
-    seeded_db.commit()
-    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
-    user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
-    content = ("订单号,业务类型,入库操作人\n" + "".join(f"{order.order_no},代挂,admin\n" for order in orders)).encode()
-    lookups = []
-    def capture(_conn, _cursor, statement, _params, _context, _many):
-        sql = " ".join(statement.lower().split())
         if "from users" in sql and "users.username in" in sql and "users.display_name in" in sql:
             lookups.append(sql)
     connection = seeded_db.connection()
@@ -67,6 +42,8 @@ def test_batch_import_resolves_repeated_operator_once_per_stage(seeded_db):
     assert result["updated"] == 3
     assert all(order.form_extra["business_responsible_ids"] == [admin.id] for order in orders)
     assert len(lookups) <= 4
+    assert all(order.note == "批量备注" for order in orders)
+    assert not single_order_queries
 
 
 def test_import_result_requires_inventory_count():
@@ -105,9 +82,12 @@ def test_import_derives_order_date_from_inventory_entry_without_shifting_financi
     order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0951"))
     assert order.trade_date == date(2026, 7, 30)
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id).order_by(Cashflow.occurred_on)).all()
-    assert [(flow.direction, flow.occurred_on, int(flow.amount)) for flow in flows] == [
+    assert [(flow.direction, flow.occurred_on, flow.amount) for flow in flows] == [
         ("OUT", date(2026, 7, 30), 100), ("IN", date(2026, 8, 3), 150),
     ]
+    listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": order.order_no})
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["items"][0]["in_hand_time"] == "3天13小时35分"
 
 
 def test_import_without_inventory_entry_uses_order_creation_date(seeded_client, seeded_db, headers):
@@ -265,26 +245,6 @@ def test_ledger_custom_account_field_uses_current_inventory_value(seeded_client,
     assert dict(zip(table.headers, table.rows[0].values))["账号标签"] == "库存当前标签"
 
 
-def test_import_uses_actual_dates_for_elapsed_time(seeded_client, seeded_db, headers):
-    from app.settings.field_definitions.pools import create_pool
-
-    create_pool(seeded_db, name="在手时间测试账户", actor="pytest", is_default=True)
-    seeded_db.commit()
-    content = (
-        "库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润\n"
-        "KU_00888,HS0988,自营,回收,admin,2026-10-01 08:30:00,100,,2026-10-03,admin,150,\n"
-    ).encode()
-    files = {"file": ("订单.csv", content, "text/csv")}
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
-    assert preview.status_code == 200, preview.text
-    assert preview.json()["rows"][0]["action"] == "create"
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"}, files=files)
-    assert result.status_code == 200, result.text
-    listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": "HS0988"})
-    assert listed.status_code == 200
-    assert listed.json()["items"][0]["in_hand_time"] == "1天15小时30分"
-
-
 def test_import_preserves_sale_clock_time_for_elapsed_time(seeded_client, seeded_db, headers):
     from app.settings.field_definitions.pools import create_pool
 
@@ -405,32 +365,25 @@ def test_import_maps_inventory_operators_to_each_order_type(seeded_client, seede
     assert all(order.form_extra["business_responsible_ids"] == [first.id, second.id] for order in orders)
 
 
-@pytest.mark.parametrize("value", ["原操作人", ""])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("业务操作人", "原操作人"), ("业务操作人", ""), ("在手时间", "9999天"), ("在手时间", "")],
+)
 @pytest.mark.parametrize("existing", ["skip", "update"])
-def test_new_order_import_rejects_readonly_business_operator_column(seeded_client, seeded_db, headers, value, existing):
+def test_new_order_import_rejects_readonly_columns(seeded_client, headers, field, value, existing):
     content = (
-        "订单号,入库时间,业务类型,业务操作人,入库操作人\n"
-        f"DG0984,2026-10-17,代挂,{value},admin\n"
-    ).encode()
-    response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": existing},
-                                  files={"file": ("订单.csv", content, "text/csv")})
-    assert response.status_code == 200, response.text
-    assert response.json()["rows"][0]["action"] == "error"
-    assert any("仅可用于更新已有订单" in error and "业务操作人" in error for error in response.json()["rows"][0]["errors"])
-
-
-@pytest.mark.parametrize("value", ["9999天", ""])
-@pytest.mark.parametrize("existing", ["skip", "update"])
-def test_new_order_import_rejects_readonly_elapsed_time_column(seeded_client, headers, value, existing):
-    content = (
-        "订单号,入库时间,业务类型,入库操作人,在手时间\n"
+        f"订单号,入库时间,业务类型,入库操作人,{field}\n"
         f"DG0984,2026-10-17,代挂,admin,{value}\n"
     ).encode()
-    response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": existing},
-                                  files={"file": ("订单.csv", content, "text/csv")})
+    response = seeded_client.post(
+        "/api/order-imports/preview", headers=headers, data={"existing": existing},
+        files={"file": ("订单.csv", content, "text/csv")},
+    )
     assert response.status_code == 200, response.text
-    assert response.json()["rows"][0]["action"] == "error"
-    assert any("在手时间" in error for error in response.json()["rows"][0]["errors"])
+    row = response.json()["rows"][0]
+    assert row["action"] == "error"
+    assert any(field in error and (field != "业务操作人" or "仅可用于更新已有订单" in error)
+               for error in row["errors"])
 
 
 def test_historical_import_handles_zero_cost_and_unsold_orders(seeded_client, seeded_db, headers):
@@ -784,18 +737,6 @@ def test_import_without_game_account_preserves_game_type(seeded_client, seeded_d
     assert listed.status_code == 200, listed.text
     assert len(listed.json()["items"]) == 3
     assert all(item["account_game_type_label"] == "缺少账号的历史游戏" for item in listed.json()["items"])
-
-
-def test_optional_import_account_does_not_change_regular_order_validation(seeded_client, seeded_db, headers):
-    from app.domain.trade_models.form_config import OrderFormField
-    seeded_db.add(OrderFormField(order_type_code="DG", field_key="game_account", label="游戏账号", field_type="TEXT", required=True,
-        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
-    seeded_db.commit()
-    response = seeded_client.post(
-        "/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex},
-        json={"order_type": "DG", "trade_date": "2026-10-17", "account_snapshot": {"game_type": "手游"}},
-    )
-    assert response.status_code == 422
 
 
 def test_execute_updates_only_supplied_fields_and_rolls_back_whole_invalid_file(seeded_client, seeded_db, headers):

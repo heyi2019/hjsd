@@ -1,4 +1,4 @@
-"""API-01 分期 HTTP API 契约：TestInstallmentsApi 拆出（12 tests）。"""
+"""API-01 分期接口表单、权限、列表和幂等契约。"""
 
 from __future__ import annotations
 
@@ -15,15 +15,12 @@ from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
 from app.domain.enums import (
     EventType,
-    InstallmentContractType,
     InstallmentStatus,
     ScheduleStatus)
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.foundation import Pool
-from app.business.installments import recovery as inst_recovery
-from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 
@@ -31,33 +28,23 @@ TODAY = date(2026, 10, 12)
 PAST = date(2026, 9, 1)
 
 
-def test_sale_installment_plan_preview(seeded_client, headers):
-    response = seeded_client.post("/api/installments/plan", headers=headers, json={
-        "sale_amount": "1000.00", "down_payment": "100.00", "service_fee": "10.00", "periods": 3,
-    })
+@pytest.mark.parametrize(
+    "supplied, regular, last",
+    [(None, "303.34", "303.32"), ("300.00", "300.00", "310.00")],
+)
+def test_sale_installment_plan_preview(seeded_client, headers, supplied, regular, last):
+    payload = {"sale_amount": "1000.00", "down_payment": "100.00", "service_fee": "10.00", "periods": 3}
+    if supplied is not None:
+        payload["per_period"] = supplied
+    response = seeded_client.post("/api/installments/plan", headers=headers, json=payload)
     assert response.status_code == 200, response.text
     result = response.json()
-    assert Decimal(result["base_amount"]) == Decimal("900.00")
-    assert Decimal(result["total_schedule_amount"]) == Decimal("910.00")
-    assert Decimal(result["per_period"]) == Decimal("303.34")
-    assert Decimal(result["last_period"]) == Decimal("303.32")
-
-
-def test_sale_installment_plan_reflects_supplied_per_period(seeded_client, headers):
-    """显式传入每期金额时，per_period 回显传入值（而非建议值），last_period 基于传入值计算。"""
-    response = seeded_client.post("/api/installments/plan", headers=headers, json={
-        "sale_amount": "1000.00", "down_payment": "100.00", "service_fee": "10.00", "periods": 3,
-        "per_period": "300.00",
-    })
-    assert response.status_code == 200, response.text
-    result = response.json()
-    assert Decimal(result["per_period"]) == Decimal("300.00")
-    assert Decimal(result["last_period"]) == Decimal("310.00")
-    assert result["per_period_matches"] is True
-
-
-
-
+    assert Decimal(result["base_amount"]) == 900
+    assert Decimal(result["total_schedule_amount"]) == 910
+    assert Decimal(result["per_period"]) == Decimal(regular)
+    assert Decimal(result["last_period"]) == Decimal(last)
+    if supplied is not None:
+        assert result["per_period_matches"] is True
 
 
 class TestInstallmentsApi:
@@ -182,10 +169,6 @@ class TestInstallmentsApi:
         assert installment["form_extra"]["receipt"] == "凭据A"
 
 
-
-
-
-
     def test_buy_does_not_require_unrelated_cashflow_fields(self, seeded_db):
         account = _account(seeded_db, "buy-with-cashflow-custom-field")
         order = _order(seeded_db, order_type="HS", account_id=account.id)
@@ -193,15 +176,6 @@ class TestInstallmentsApi:
                                 label="收支凭据", required=True, actor="pytest")
         _buy(seeded_db, order.id, "100")
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "BUY"))
-
-
-
-
-
-
-
-
-
 
 
     def test_scoped_user_cannot_read_or_pay_other_order_contract(
@@ -218,6 +192,10 @@ class TestInstallmentsApi:
 
         listing = seeded_client.get("/api/installments", headers=scoped_headers)
         assert listing.status_code == 200
+        assert listing.json()["total"] == 1
+        ascending = seeded_client.get("/api/installments", params={"sort_desc": "false"}, headers=scoped_headers)
+        assert ascending.status_code == 200, ascending.text
+        assert [row["id"] for row in ascending.json()["items"]] == [own_contract.id]
         assert [row["id"] for row in listing.json()["items"]] == [own_contract.id]
 
         schedules = seeded_client.get(
@@ -233,49 +211,27 @@ class TestInstallmentsApi:
         )
         assert payment.status_code == 404
 
-    def test_list_endpoint(self, seeded_client, seeded_db, headers):
-        order = _order(seeded_db)
-        contract = _contract(seeded_db, order.id, first_due_on=PAST, note="分期备注")
+    def test_pending_list_preserves_order_and_updated_creation_operators(self, seeded_client, seeded_db, headers):
+        order = _order(seeded_db, order_type="TH", trade_date=PAST)
+        contract = _contract(seeded_db, order.id, first_due_on=TODAY, note="分期备注")
+        updated = seeded_client.put(
+            f"/api/installments/{contract.id}/operation-operators/CREATE",
+            json={"operator_user_ids": [1, 2]}, headers=headers,
+        )
+        assert updated.status_code == 200, updated.text
+        stale = seeded_client.put(
+            f"/api/installments/{contract.id}/operation-operators/CREATE", headers=headers,
+            json={"operator_user_ids": [2], "expected_operator_user_ids": [1]},
+        )
+        assert stale.status_code == 409, stale.text
         response = seeded_client.get(
             "/api/installments", params={"status": "PENDING"}, headers=headers
         )
         assert response.status_code == 200, response.text
         assert [item["inst_no"] for item in response.json()["items"]] == [contract.inst_no]
         row = response.json()["items"][0]
-        assert row["first_due_on"] == PAST.isoformat()
+        assert row["first_due_on"] == TODAY.isoformat()
         assert row["note"] == "分期备注"
-
-    def test_detail_can_update_action_operators(self, seeded_client, seeded_db, headers):
-        order = _order(seeded_db)
-        contract = _contract(seeded_db, order.id)
-
-        response = seeded_client.put(
-            f"/api/installments/{contract.id}/operation-operators/CREATE",
-            json={"operator_user_ids": [1, 2]},
-            headers=headers,
-        )
-
-        assert response.status_code == 200, response.text
-        create_operator_row = next(
-            row for row in response.json()["operation_operators"]
-            if row["operation_key"] == "CREATE"
-        )
-        assert create_operator_row["operator_user_ids"] == [1, 2]
-
-
-
-
-
-    def test_list_endpoint_returns_order_context_from_database(
-        self, seeded_client, seeded_db, headers
-    ):
-        order = _order(seeded_db, order_type="TH", trade_date=PAST)
-        contract = _contract(seeded_db, order.id)
-
-        response = seeded_client.get("/api/installments", headers=headers)
-
-        assert response.status_code == 200, response.text
-        row = next(item for item in response.json()["items"] if item["id"] == contract.id)
         assert {
             key: row["order"][key]
             for key in ("id", "order_no", "order_type", "trade_date")
@@ -285,38 +241,10 @@ class TestInstallmentsApi:
             "order_type": "TH",
             "trade_date": PAST.isoformat(),
         }
+        for item in (updated.json(), row):
+            creator, = [op for op in item["operation_operators"] if op["operation_key"] == "CREATE"]
+            assert creator["operator_user_ids"] == [1, 2]
 
-    def test_list_endpoint_returns_schedule_and_disposition_details(
-        self, seeded_client, seeded_db, headers
-    ):
-        account = _account(seeded_db, "installment-list-details")
-        order = _order(seeded_db, order_type="HS", account_id=account.id)
-        _buy(seeded_db, order.id, amount="800")
-        contract = _contract(
-            seeded_db,
-            order.id,
-            contract_type=InstallmentContractType.STOCK_SALE.value,
-            principal="1000",
-            down_payment="100",
-            periods=1,
-            per_period="900",
-            first_due_on=PAST,
-        )
-        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
-        inst_recovery.recover_account(
-            seeded_db,
-            contract.id,
-            occurred_on=TODAY,
-            note="逾期回收",
-            actor="pytest", recovery_cost=0
-        )
-
-        response = seeded_client.get("/api/installments", headers=headers)
-
-        assert response.status_code == 200, response.text
-        row = next(item for item in response.json()["items"] if item["id"] == contract.id)
-        assert row["schedules"][0]["installment_id"] == contract.id
-        assert row["dispositions"][0]["action"] == "RECOVER"
 
     def test_deliver_endpoint(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
@@ -385,22 +313,6 @@ class TestInstallmentsApi:
         }
 
 
-    def test_mark_overdue_endpoint(self, seeded_client, seeded_db, headers):
-        order = _order(seeded_db)
-        _contract(
-            seeded_db, order.id, down_payment="0", periods=2, per_period="300",
-            first_due_on=PAST,
-        )
-        response = seeded_client.post(
-            "/api/installments/mark-overdue",
-            params={"as_of": TODAY.isoformat()},
-            headers=headers,
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["marked"] == 2
-
-
-
     def test_scoped_user_mark_overdue_only_updates_visible_orders(
         self, seeded_client, seeded_db
     ):
@@ -444,30 +356,6 @@ class TestInstallmentsApi:
         assert foreign_schedule.status == ScheduleStatus.PENDING.value
 
 
-
-
-
-
-
-def test_stock_installment_retry_returns_same_contract(seeded_client, seeded_db, headers):
-    account = _account(seeded_db, "installment-retry")
-    order = _order(seeded_db, order_type="HS", account_id=account.id)
-    _buy(seeded_db, order.id, "100")
-    pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-    seeded_db.commit()
-    payload = {"order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
-               "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
-               "pool_id": pool.id, "operator_user_ids": [1]}
-    request_headers = {**headers, "Idempotency-Key": "installment-sale-retry"}
-    missing = seeded_client.post("/api/installments/stock-sale", headers=headers, json=payload)
-    assert missing.status_code == 422
-    first = seeded_client.post("/api/installments/stock-sale", headers=request_headers, json=payload)
-    second = seeded_client.post("/api/installments/stock-sale", headers=request_headers, json=payload)
-    assert first.status_code == second.status_code == 201, (first.text, second.text)
-    assert first.json()["id"] == second.json()["id"]
-    assert len(seeded_db.scalars(select(Installment).where(Installment.order_id == order.id)).all()) == 1
-
-
 @pytest.mark.parametrize("explicit_pool", [False, True])
 def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, headers, explicit_pool):
     from app.business.installments.creation.create_schema import StockSaleIn
@@ -486,12 +374,20 @@ def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, 
                "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(), "operator_user_ids": [1]}
     if explicit_pool:
         payload["pool_id"] = pool.id
+    if explicit_pool:
+        missing = seeded_client.post("/api/installments/stock-sale", headers=headers, json=payload)
+        assert missing.status_code == 422, missing.text
     key = "installment-replay-access"
     response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": key}, json=payload)
     if not explicit_pool:
         assert response.status_code == 422, response.text
         return
     assert response.status_code == 201, response.text
+    replay = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": key}, json=payload)
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["id"] == response.json()["id"]
+    ids = seeded_db.scalars(select(Installment.id).where(Installment.order_id == order.id)).all()
+    assert ids == [response.json()["id"]]
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
         create_stock_sale(StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)

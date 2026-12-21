@@ -22,7 +22,6 @@ CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"
 
 
-
 def _scoped_user() -> CurrentUser:
     """非 admin、SELF 作用域用户（可见集只有自己）。"""
     return CurrentUser.build(
@@ -141,14 +140,6 @@ def test_customer_list_summary_and_export_use_same_filters(seeded_client, header
     assert filters[0] == filters[1] == filters[2]
     assert filters[0]["created_by"] == ["admin", "other"]
 
-def test_customer_detail_does_not_record_contact_read_audit(seeded_client, seeded_db, headers):
-    customer = _customer(seeded_db, "联系方式客户", phone="13800001234")
-    response = seeded_client.get(
-        f"/api/customers/{customer.id}/detail",
-        headers=headers,
-    )
-    assert response.status_code == 200, response.text
-    assert not any(row.action == "CONTACT_READ" for row in seeded_db.scalars(select(AuditLog)).all())
 
 def test_validate_owner_id_rejects_non_positive_and_inactive(seeded_db):
     from app.customers._common import _validate_owner_id
@@ -166,7 +157,7 @@ def test_validate_owner_id_rejects_non_positive_and_inactive(seeded_db):
         _validate_owner_id(seeded_db, inactive.id)
 
 
-def test_customer_options_only_return_matching_active_customer_identifiers(seeded_client, seeded_db, headers):
+def test_customer_options_filter_active_exact_name_and_contact_hint(seeded_client, seeded_db, headers):
     customer = create_customer(seeded_db, display_name="搜索目标", phone="13800001234", actor="pytest")
     create_customer(seeded_db, display_name="其他客户", actor="pytest")
     disabled = create_customer(seeded_db, display_name="搜索目标停用", actor="pytest")
@@ -181,30 +172,23 @@ def test_customer_options_only_return_matching_active_customer_identifiers(seede
     assert hints.status_code == 200, hints.text
     assert hints.json() == [{**response.json()[0], "contact_hint": "手机 ····1234"}]
 
+    create_customer(seeded_db, display_name="搜索目标扩展", actor="pytest")
+    exact = seeded_client.get("/api/customers/options", params={"keyword": "搜索目标", "exact": "true"}, headers=headers)
+    assert exact.status_code == 200, exact.text
+    assert [item["id"] for item in exact.json()] == [customer.id]
+
 
 def test_customer_export_requires_export_permission(seeded_client):
     response = seeded_client.get("/api/customers/export.csv", headers={"X-Dev-User": "employee"})
     assert response.status_code == 403
 
 
-def test_customer_options_can_find_exact_name(seeded_client, seeded_db, headers):
-    customer = create_customer(seeded_db, display_name="精确名", actor="pytest")
-    create_customer(seeded_db, display_name="精确名字", actor="pytest")
-    response = seeded_client.get("/api/customers/options", params={"keyword": "精确名", "exact": "true"}, headers=headers)
-    assert response.status_code == 200
-    assert [item["id"] for item in response.json()] == [customer.id]
-
-
 def test_customer_export_applies_rate_limit(seeded_client, headers):
+    """客户列表和导出触发访问限流时均返回 429。"""
     with mock.patch("app.customers.profiles.customers_router.customer_access_limiter.is_allowed", return_value=False):
-        response = seeded_client.get("/api/customers/export.csv", headers=headers)
-    assert response.status_code == 429
-
-
-def test_customer_list_applies_rate_limit(seeded_client, headers):
-    with mock.patch("app.customers.profiles.customers_router.customer_access_limiter.is_allowed", return_value=False):
-        response = seeded_client.get("/api/customers", headers=headers)
-    assert response.status_code == 429
+        for path in ("/api/customers", "/api/customers/export.csv"):
+            response = seeded_client.get(path, headers=headers)
+            assert response.status_code == 429, (path, response.text)
 
 
 def test_customer_list_fails_closed_when_shared_limiter_is_unavailable(seeded_client, headers, monkeypatch):

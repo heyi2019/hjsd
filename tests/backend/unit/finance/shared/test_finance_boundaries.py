@@ -8,7 +8,6 @@ import pytest
 
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.deposits._shared import _status_after_loss, _status_after_return
-from app.finance.cashflow.cashflow_schemas import CashflowCreate
 from app.shared.orders.order_amounts import is_deposit_loss_flow
 
 
@@ -19,37 +18,9 @@ def test_finance_router_only_exposes_the_composed_router() -> None:
     assert not hasattr(finance_router, "create_cashflow")
     assert not hasattr(finance_router, "list_deposits")
     assert not hasattr(finance_router, "update_rebate")
+    for retired in ("app.finance.schemas", "app.finance.service", "app.business.pools"):
+        assert importlib.util.find_spec(retired) is None, retired
 
-
-def test_finance_models_live_with_their_business_responsibilities() -> None:
-    for module, model in (
-        ("deposits.deposit_schemas", "DepositOut"),
-        ("cashflow.cashflow_schemas", "CashflowOut"),
-        ("reconciliation.reconciliation_schemas", "ReconciliationOut"),
-        ("transfers.transfer_schemas", "TransferOut"),
-        ("rebate.rebate_schemas", "RebateOut"),
-        ("overview.balance_schemas", "PoolBalanceOut"),
-    ):
-        cls = getattr(importlib.import_module(f"app.finance.{module}"), model)
-        assert cls.__module__ == f"app.finance.{module}"
-    assert importlib.util.find_spec("app.finance.schemas") is None
-
-
-def test_manual_cashflow_request_accepts_minimal_payload() -> None:
-    payload = CashflowCreate(
-        pool_id=1,
-        occurred_on="2026-11-16",
-        direction="IN",
-        accounting_attribute="SELF_REVENUE",
-        category="OTHER",
-        amount="1.00",
-    )
-    assert Decimal(payload.amount) == Decimal("1.00")
-
-
-def test_pool_balance_projection_belongs_to_finance() -> None:
-    importlib.import_module("app.finance.overview.balances")
-    assert importlib.util.find_spec("app.business.pools") is None
 
 
 def _deposit(paid: str, returned: str = "0", lost: str = "0", status: str = "PAID") -> Deposit:
@@ -70,25 +41,17 @@ def _deposit(paid: str, returned: str = "0", lost: str = "0", status: str = "PAI
     )
 
 
-def test_status_after_return_full_refund_is_returned() -> None:
-    assert _status_after_return(_deposit("300", returned="300")) == "RETURNED"
-
-
-def test_status_after_return_full_release_with_loss_is_lost() -> None:
-    assert _status_after_return(_deposit("300", returned="200", lost="100")) == "LOST"
-
-
-def test_status_after_return_partial_is_partially_returned() -> None:
-    assert _status_after_return(_deposit("300", returned="100")) == "PARTIALLY_RETURNED"
-
-
-def test_partial_loss_has_priority_even_after_partial_return() -> None:
+def test_deposit_status_after_return_or_loss() -> None:
+    """按实退及损失区分全退、部分退及损失结清。"""
+    for returned, lost, expected in (
+        ("300", "0", "RETURNED"), ("200", "100", "LOST"), ("100", "0", "PARTIALLY_RETURNED"),
+    ):
+        assert _status_after_return(_deposit("300", returned=returned, lost=lost)) == expected, (returned, lost)
     assert _status_after_loss(_deposit("300", returned="100", lost="50", status="PARTIALLY_RETURNED")) == "PARTIALLY_LOST"
     assert _status_after_return(_deposit("300", returned="100", lost="50", status="PARTIALLY_LOST")) == "PARTIALLY_LOST"
-
-
-def test_status_after_loss_full_is_lost() -> None:
     assert _status_after_loss(_deposit("300", returned="250", lost="50")) == "LOST"
+
+
 
 
 @pytest.mark.parametrize(

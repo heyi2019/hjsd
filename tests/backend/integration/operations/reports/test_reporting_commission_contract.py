@@ -371,7 +371,11 @@ class TestCommission:
         )
 
         data = commission_reconciliation(seeded_db)
-        assert data["total"]["order_count"] == 1
+        assert set(data["total"]) == {"order_count", "profit_base"}
+        assert data["total"]["order_count"] == len(data["order_groups"]) == 1
+        for group in data["order_groups"]:
+            assert group["orders"]
+            assert sum(item["profit_base"] for item in group["orders"]) == group["profit_base"]
         assert len(data["order_groups"]) == 1
         assert data["order_groups"][0]["order_no"] == order.order_no
         assert len(data["order_groups"][0]["orders"]) == 4
@@ -474,12 +478,3 @@ class TestCommission:
         rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
         name_index = rows[0].index("分润人员")
         assert [row[name_index] for row in rows[1:] if row[0] == "明细"] == ["离职同事"]
-
-class TestReports:
-    def test_commission_drills_down_to_orders(self, seeded_db):
-        data = commission_reconciliation(seeded_db)
-        assert set(data["total"]) == {"order_count", "profit_base"}
-        for order in data["order_groups"]:
-            assert order["orders"]
-            assert sum(o["profit_base"] for o in order["orders"]) == order["profit_base"]
-        assert data["total"]["order_count"] == len(data["order_groups"])

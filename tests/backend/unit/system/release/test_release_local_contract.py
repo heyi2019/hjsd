@@ -709,6 +709,8 @@ def test_release_extracts_safe_failure_locations_without_values():
     assert 'tests/backend/unit/example.py:42' in result
     assert 'private' not in result and 'secret' not in result
     assert module.safe_test_failures(' FAIL tests/frontend/unit/example.test.tsx > secret') == 'tests/frontend/unit/example.test.tsx'
+    diagnostics = 'PASS tests/frontend/unit/other.test.ts:9\nwarning tests/backend/unit/test_other.py:12\ntests/backend/unit/test_real.py:45: AssertionError\n'
+    assert module.safe_test_failures(diagnostics) == 'tests/backend/unit/test_real.py:45'
 
 
 def test_release_captures_failure_from_real_gate_without_storing_values(tmp_path):
@@ -798,14 +800,6 @@ def test_release_auto_keeps_tun_or_fails_when_no_route(monkeypatch, tun_works):
             module.select_production_route('auto', 'en0')
 
 
-def test_release_failure_locations_ignore_unrelated_diagnostics():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('release_failure_filter', PROJECT_ROOT / 'scripts/ops/local_release.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    output = 'PASS tests/frontend/unit/other.test.ts:9\nwarning tests/backend/unit/test_other.py:12\ntests/backend/unit/test_real.py:45: AssertionError\n'
-    result = module.safe_test_failures(output)
-    assert result == 'tests/backend/unit/test_real.py:45'
 
 
 def test_release_audit_labels_allow_only_declared_system_updates():
@@ -1455,6 +1449,26 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
     plan.pop('fresh_checks')
     module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
     assert calls['后端静态检查'] == 4  # 新一次失败不能被更早的通过记录覆盖。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 @pytest.mark.parametrize('changed_side', ['frontend', 'backend'])

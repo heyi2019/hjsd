@@ -19,7 +19,6 @@ from app.finance.cashflow.writes.studio import update_cashflow
 from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
-from app.finance.deposits.reads import list_deposits
 from app.finance.transfers import transfer_create
 
 
@@ -142,20 +141,18 @@ def test_lose_deposit_rejects_system_category(seeded_db):
             category="DEPOSIT_HOLD", reason="x", actor="pytest",
         )
 
-def test_list_deposits_user_filter(seeded_db):
-    create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-    assert list_deposits(seeded_db, pool_id=1, user=_restricted_user(), limit=10) == ([], 0)
 
 def test_list_cashflows_user_filter(seeded_db):
-    _make_flow(seeded_db, direction="OUT")
-    # 无权资金账户一律返回空：明细为空、总数也为 0（返回值恒为 (rows, total) 二元组，
-    # 原先这里返回裸 [] 会让调用方解包时报错，只是路由层提前拦住了才没暴露）。
-    rows, total = list_cashflows(
-        seeded_db, pool_id=1, user=_restricted_user()
-    )
-    assert rows == [] and total == 0
+    """有流水时校验账户过滤，无授权时指定或不指定账户都返回空页。"""
+    flow = _make_flow(seeded_db, direction="OUT")
+    rows, total = list_cashflows(seeded_db, pool_id=1)
+    assert total >= 1 and all(row["pool_id"] == 1 for row in rows)
+    assert any(row["id"] == flow.id for row in rows)
+    assert list_cashflows(seeded_db, pool_id=1, user=_all_scope_user()) == ([], 0)
+    authorized, count = list_cashflows(seeded_db, pool_id=1, user=_pool1_user())
+    assert count >= 1 and all(row["pool_id"] == 1 for row in authorized)
+    for filters in ({"pool_id": 1}, {}):
+        assert list_cashflows(seeded_db, user=_restricted_user(), **filters) == ([], 0), filters
 
 def test_cashflow_keyword_matches_exact_amount_and_totals(seeded_db):
     from app.finance.cashflow.reads.totals import cashflow_totals
@@ -203,38 +200,6 @@ def test_list_cashflows_transfer_source(seeded_db):
     assert all(r["source"] == "TRANSFER" for r in transfer_rows)
 
 
-def test_list_cashflows_pool_id_filter(seeded_db):
-    _make_flow(seeded_db, direction="OUT")
-    rows, total = list_cashflows(seeded_db, pool_id=1)
-    assert total >= 1 and all(r["pool_id"] == 1 for r in rows)
-
-def test_list_cashflows_user_only_filter(seeded_db):
-    _make_flow(seeded_db, direction="OUT")
-    rows, total = list_cashflows(seeded_db, user=_restricted_user())
-    assert rows == [] and total == 0
-
-def test_list_cashflows_deposit_source(seeded_db):
-    create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest")
-    rows, _ = list_cashflows(seeded_db)
-    deposit_rows = [r for r in rows if r["source_type"] == CashflowSourceType.DEPOSIT.value]
-    assert deposit_rows
-    assert all(r["source"] == "DEPOSIT" for r in deposit_rows)
-
-def test_return_deposit_rejects_unknown(seeded_db):
-    with pytest.raises(NotFound, match="押金 999999 不存在"):
-        return_deposit(
-            seeded_db, 999999, amount=Decimal("5"), released_on=TODAY, actor="pytest"
-        )
-
-def test_return_deposit_rejects_exceeds(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-    with pytest.raises(Validation, match="退还金额超过未释放余额"):
-        return_deposit(
-            seeded_db, deposit.id, amount=Decimal("20"), released_on=TODAY, actor="pytest"
-        )
-
 def test_cancel_paid_deposit_writes_one_reversal(seeded_db):
     from integration.shared.historical_reversal import historical_deposit_cancel
 
@@ -257,33 +222,34 @@ def test_cancel_unknown_deposit_not_found(seeded_db):
             seeded_db, 999999, cancelled_on=TODAY, reason="x", actor="pytest"
         )
 
-def test_cancel_returned_deposit_rejected(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("300"), paid_on=TODAY, actor="pytest"
-    )
-    return_deposit(
-        seeded_db, deposit.id, amount=Decimal("100"), released_on=TODAY, actor="pytest"
-    )
-    with pytest.raises(Validation):
-        cancel_deposit(
-            seeded_db, deposit.id, cancelled_on=TODAY,
-            reason="已有退还不可取消", actor="pytest",
-        )
-
 def test_create_deposit_rejects_negative_amount(seeded_db):
     with pytest.raises(Validation):
         create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("-100"), paid_on=TODAY, actor="pytest"
         )
 
-def test_return_deposit_partial(seeded_db):
+def test_deposit_hold_and_partial_return_preserve_remaining_balance(seeded_db):
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
+    rows, _ = list_cashflows(seeded_db)
+    deposit_rows = [r for r in rows if r["source_type"] == CashflowSourceType.DEPOSIT.value]
+    assert deposit_rows
+    assert all(r["source"] == "DEPOSIT" for r in deposit_rows)
+    with pytest.raises(Validation, match="退还金额超过未释放余额"):
+        return_deposit(
+            seeded_db, deposit.id, amount=Decimal("20"), released_on=TODAY, actor="pytest"
+        )
     returned = return_deposit(
         seeded_db, deposit.id, amount=Decimal("4"), released_on=TODAY, actor="pytest"
     )
     assert returned.status == "PARTIALLY_RETURNED"
+    with pytest.raises(Validation):
+        cancel_deposit(
+            seeded_db, deposit.id, cancelled_on=TODAY,
+            reason="已有退还不可取消", actor="pytest",
+        )
+    assert returned.returned_amount == Decimal("4.00")
 
 
 def test_lose_deposit_marks_lost(seeded_db):
@@ -310,87 +276,39 @@ def test_partial_loss_remains_actionable_until_fully_resolved(seeded_db):
     return_deposit(seeded_db, deposit.id, amount="50", released_on=TODAY, actor="pytest")
     assert deposit.status == "LOST"
 
-def test_create_deposit_rejects_unknown_source_order(seeded_db):
-    with pytest.raises(NotFound, match="来源订单 999999 不存在"):
-        create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest",
-            source_order_id=999999,
-        )
 
-def test_list_deposits_user_only_filter(seeded_db):
-    create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-    assert list_deposits(seeded_db, user=_restricted_user(), limit=10) == ([], 0)
-
-def test_list_cashflows_by_pool_id_visible(seeded_db):
-    create_cashflow(
-        seeded_db, pool_id=1, occurred_on=TODAY,
-        direction="IN", category="客户收款",
-        amount=Decimal("50"), actor="pytest", note="列表可见性测试",
-    )
-    assert list_cashflows(seeded_db, pool_id=1, user=_all_scope_user()) == ([], 0)
-    items, total = list_cashflows(seeded_db, pool_id=1, user=_pool1_user())
-    assert total >= 1
-    assert all(item["pool_id"] == 1 for item in items)
-
-def test_cashflow_out_marks_order_event_source(seeded_db):
-    """挂了订单事件就必须标 ORDER_EVENT —— 前端据此决定能否跳订单详情。"""
-    from app.finance.cashflow.output import _cashflow_outputs
-
-    assert _cashflow_outputs(seeded_db, [_cashflow_row(source_type="ORDER_EVENT", source_id="HS0001-EV-BUY-01")])[0].source == (
-        "ORDER_EVENT"
-    )
-
-def test_cashflow_out_marks_order_event_rebate_source(seeded_db):
+@pytest.mark.parametrize(("category", "source_id"), [
+    ("REBATE", "HS0001-EV-REBATE-01"), ("BUY", "HS0001-EV-BUY-01"),
+])
+def test_cashflow_out_marks_order_event_source(seeded_db, category, source_id):
     """返点收入流水通过返点订单事件回指来源。"""
     from app.finance.cashflow.output import _cashflow_outputs
 
     out = _cashflow_outputs(
         seeded_db,
-        [_cashflow_row(category="REBATE", source_type="ORDER_EVENT", source_id="HS0001-EV-REBATE-01")],
+        [_cashflow_row(category=category, source_type="ORDER_EVENT", source_id=source_id)],
     )[0]
     assert out.source == "ORDER_EVENT"
 
-def test_create_cashflow_rejects_duplicate_operators(seeded_db):
-    with pytest.raises(Validation, match="操作人不能重复选择"):
+@pytest.mark.parametrize(
+    "fields, message",
+    [
+        pytest.param({'source_type': CashflowSourceType.ORDER_EVENT.value}, '订单事件流水必须填写 source_id', id="order-event-requires-source-id"),
+        pytest.param({'ledger_type': 'NOPE'}, 'ledger_type 必须为', id="bad-ledger-type"),
+        pytest.param({'source_type': 'NOPE'}, 'source_type 必须为', id="bad-source-type"),
+        pytest.param({'operator_user_ids': [1, 1]}, '操作人不能重复选择', id="duplicate-operators"),
+        pytest.param({'operator_user_ids': [99999]}, '所选操作人不存在或已停用', id="missing-operator"),
+    ],
+)
+def test_cashflow_rejects_invalid_source_ledger_or_operators(seeded_db, fields, message):
+    with pytest.raises(Validation, match=message):
         create_cashflow(
-            seeded_db, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="OTHER",
-            amount=Decimal("10"), actor="pytest",
-            operator_user_ids=[1, 1],
-        )
-
-def test_create_cashflow_rejects_missing_operator(seeded_db):
-    with pytest.raises(Validation, match="所选操作人不存在或已停用"):
-        create_cashflow(
-            seeded_db, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="OTHER",
-            amount=Decimal("10"), actor="pytest",
-            operator_user_ids=[99999],
-        )
-
-def test_create_cashflow_rejects_bad_ledger_type(seeded_db):
-    with pytest.raises(Validation, match="ledger_type 必须为"):
-        create_cashflow(
-            seeded_db, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="OTHER",
-            amount=Decimal("10"), actor="pytest", ledger_type="NOPE",
-        )
-
-def test_create_cashflow_rejects_bad_source_type(seeded_db):
-    with pytest.raises(Validation, match="source_type 必须为"):
-        create_cashflow(
-            seeded_db, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="OTHER",
-            amount=Decimal("10"), actor="pytest", source_type="NOPE",
-        )
-
-def test_create_cashflow_order_event_requires_source_id(seeded_db):
-    with pytest.raises(Validation, match="订单事件流水必须填写 source_id"):
-        create_cashflow(
-            seeded_db, pool_id=1, occurred_on=TODAY,
-            direction="OUT", category="OTHER",
-            amount=Decimal("10"), actor="pytest",
-            source_type=CashflowSourceType.ORDER_EVENT.value,
+            seeded_db,
+            pool_id=1,
+            occurred_on=TODAY,
+            direction='OUT',
+            category='OTHER',
+            amount=Decimal('10'),
+            actor='pytest',
+            **fields,
         )

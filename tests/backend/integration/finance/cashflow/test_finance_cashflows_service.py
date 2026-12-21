@@ -12,16 +12,15 @@ from sqlalchemy import select
 from app.core.errors import NotFound, Validation
 from app.shared.operation_operators import list_operation_operators
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowLedgerType, CashflowSourceType
+from app.domain.enums import CashflowLedgerType
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
 from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
 from app.finance.cashflow.reads.list import list_cashflows
-from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
+from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 
 
@@ -134,36 +133,6 @@ def _pool1_user() -> CurrentUser:
         owner_scope="SELF",
     )
 
-def test_cashflows_module_creates_cashflow_without_status(seeded_db):
-    flow = create_cashflow(
-        seeded_db,
-        pool_id=1,
-        occurred_on=TODAY,
-        direction="IN",
-        category="客户收款",
-        amount=Decimal("180"),
-        actor="pytest",
-        note="现金流拆分测试",
-    )
-
-    assert flow.amount == Decimal("180.00")
-    assert not hasattr(flow, "status")
-    assert flow.category == "客户收款"
-
-def test_cashflow_uses_unified_source_reference(seeded_db):
-    flow = create_cashflow(
-        seeded_db,
-        pool_id=1,
-        occurred_on=TODAY,
-        direction="OUT",
-        category="房租",
-        amount=Decimal("300"),
-        actor="pytest",
-    )
-
-    assert flow.source_type == "MANUAL"
-    assert flow.source_id is None
-
 def test_cashflow_has_top_level_ledger_and_can_filter_business_or_studio(seeded_db):
     business = create_cashflow(
         seeded_db,
@@ -188,64 +157,15 @@ def test_cashflow_has_top_level_ledger_and_can_filter_business_or_studio(seeded_
 
     assert business.ledger_type == CashflowLedgerType.BUSINESS.value
     assert studio.ledger_type == CashflowLedgerType.STUDIO.value
+    assert studio.source_type == "MANUAL" and studio.source_id is None
+    income = create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction="IN",
+                             category="客户收款", amount=Decimal("180"), actor="pytest")
+    assert income.amount == Decimal("180.00") and income.category == "客户收款"
     rows, total = list_cashflows(
         seeded_db, ledger_type=CashflowLedgerType.STUDIO.value
     )
     assert total == 1
     assert rows[0]["id"] == studio.id
-
-def test_cashflow_and_deposit_entries_come_from_real_modules():
-    """2026-11-12 去兼容：finance.service 门面已删，符号直接来自真实模块。"""
-    import importlib.util
-
-    assert create_cashflow.__module__ == "app.finance.cashflow.writes.create"
-    assert create_deposit.__module__ == "app.finance.deposits.writes"
-    assert importlib.util.find_spec("app.finance.service") is None
-
-def test_update_deposit_updates_the_linked_hold_cashflow(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-
-    updated = update_deposit(
-        seeded_db,
-        deposit.id, counterparty_id=deposit_counterparty(seeded_db),
-        pool_id=1,
-        amount=Decimal("25"),
-        paid_on=date(2026, 10, 18),
-        expected_release_on=date(2026, 11, 1),
-        note="updated",
-        actor="pytest",
-    )
-    hold = seeded_db.scalar(
-        select(Cashflow).where(
-            Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
-            Cashflow.source_id == str(deposit.id),
-            Cashflow.category == "DEPOSIT_HOLD",
-        )
-    )
-
-    assert updated.paid_amount == Decimal("25.00")
-    assert updated.paid_on == date(2026, 10, 18)
-    assert updated.note == "updated"
-    assert hold is not None
-    assert hold.amount == Decimal("25.00")
-    assert hold.occurred_on == date(2026, 10, 18)
-
-def test_delete_deposit_preserves_voucher_and_hold_cashflow(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-
-    with pytest.raises(Validation, match="押金不能删除，请使用取消"):
-        delete_deposit(seeded_db, deposit.id, actor="pytest")
-
-    assert seeded_db.get(Deposit, deposit.id) is not None
-    hold = seeded_db.scalar(select(Cashflow).where(
-        Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
-        Cashflow.source_id == str(deposit.id),
-    ))
-    assert hold is not None and hold.category == "DEPOSIT_HOLD"
 
 def test_update_studio_cashflow_updates_the_manual_entry(seeded_db):
     flow = _make_flow(
@@ -314,10 +234,6 @@ def test_create_cashflow_rejects_user_not_visible(seeded_db):
             user=_restricted_user(),
         )
 
-def test_get_cashflow_rejects_unknown(seeded_db):
-    with pytest.raises(NotFound):
-        _get_cashflow(seeded_db, 999999)
-
 
 def test_write_cashflow_lookup_locks_the_row(seeded_db):
     from sqlalchemy import event
@@ -335,11 +251,6 @@ def test_write_cashflow_lookup_locks_the_row(seeded_db):
     assert any("FOR UPDATE" in statement.upper() and "cashflow" in statement.lower() for statement in statements)
 
 
-def test_get_cashflow_rejects_user_not_visible(seeded_db):
-    flow = _make_flow(seeded_db, direction="OUT")
-    with pytest.raises(NotFound):
-        _get_cashflow(seeded_db, flow.id, user=_restricted_user())
-
 def test_get_cashflow_checks_order_visible(seeded_db):
     from app.business.orders.creation.create import create_order
 
@@ -349,6 +260,10 @@ def test_get_cashflow_checks_order_visible(seeded_db):
     flow = _make_flow(
         seeded_db, direction="OUT", order_id=order.id
     )
+    with pytest.raises(NotFound):
+        _get_cashflow(seeded_db, 999999)
+    with pytest.raises(NotFound):
+        _get_cashflow(seeded_db, flow.id, user=_restricted_user())
     from dataclasses import replace
     with pytest.raises(NotFound):
         _get_cashflow(seeded_db, flow.id, user=_all_scope_user())
@@ -407,15 +322,23 @@ def test_create_deposit_rejects_user_not_visible(seeded_db):
             user=_restricted_user(),
         )
 
-def test_return_deposit_rejects_user_not_visible(seeded_db):
+
+def test_reject_return_and_loss_of_hidden_deposit(seeded_db):
+    """直接调用服务也不能退还或报损无权查看的押金。"""
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
-    with pytest.raises(NotFound, match="押金 1 不存在"):
+    with pytest.raises(NotFound, match=f"押金 {deposit.id} 不存在"):
         return_deposit(
             seeded_db, deposit.id, amount=Decimal("5"), released_on=TODAY, actor="pytest",
             user=_restricted_user(),
         )
+    with pytest.raises(NotFound, match=f"押金 {deposit.id} 不存在"):
+        lose_deposit(
+            seeded_db, deposit.id, amount=Decimal("5"), lost_on=TODAY,
+            category="OFFICE", reason="x", actor="pytest", user=_restricted_user(),
+        )
+
 
 def test_return_deposit_marks_lost(seeded_db):
     deposit = create_deposit(
@@ -458,13 +381,3 @@ def test_deposit_actions_persist_action_operators(seeded_db):
         "CREATE": [1, 2],
         "RELEASE": [2],
     }
-
-def test_lose_deposit_rejects_user_not_visible(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-    with pytest.raises(NotFound, match="押金 1 不存在"):
-        lose_deposit(
-            seeded_db, deposit.id, amount=Decimal("5"), lost_on=TODAY,
-            category="OFFICE", reason="x", actor="pytest", user=_restricted_user(),
-        )

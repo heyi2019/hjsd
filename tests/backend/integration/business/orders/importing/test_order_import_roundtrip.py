@@ -70,34 +70,6 @@ def test_existing_system_offsale_event_matches_full_export_without_duplicate(see
         assert seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all() == event_ids
 
 
-def test_large_cashflow_survives_order_export_and_roundtrip(seeded_client, seeded_db, headers):
-    from datetime import date
-    from app.business.orders.creation.create import create_order
-
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    seeded_db.commit()
-    response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "pool_id": 1, "occurred_on": "2026-10-17", "direction": "IN",
-        "category": "OTHER", "amount": "9999999999999999.98", "note": "大额精度核对",
-    })
-    assert response.status_code == 201, response.text
-    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": order.order_no})
-    assert exported.status_code == 200, exported.text
-    table = parse_order_import("订单.xlsx", exported.content)["cashflows"]
-    row = dict(zip(table.headers, table.rows[0].values))
-    assert row["金额"] == "9999999999999999.98"
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers,
-                                 data={"existing": "update", "sections": "cashflows"},
-                                 files={"file": ("订单.xlsx", exported.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-    assert preview.status_code == 200, preview.text
-    assert preview.json()["detail_errors"] == []
-    assert not preview.json()["rows"][0]["errors"]
-    imported = seeded_client.post("/api/order-imports/execute", headers=headers,
-                                  data={"existing": "update", "sections": "cashflows"},
-                                  files={"file": ("订单.xlsx", exported.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-    assert imported.status_code == 200, imported.text
-    assert imported.json()["cashflows_matched"] == 1
-
 def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, headers):
     import csv
     import json
@@ -376,6 +348,8 @@ def test_order_export_uses_current_linked_account_details(seeded_client, seeded_
     from app.business.inventory.profile import update_account_profile
     from app.business.orders.creation.create import create_order
 
+    from app.settings.lists.services.configs import save_config
+
     order = create_order(
         seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
         account_snapshot={"game_account": "导出账号", "channel_region": "旧区", "bound_phone": "旧手机号", "has_secondary": True},
@@ -385,11 +359,20 @@ def test_order_export_uses_current_linked_account_details(seeded_client, seeded_
         has_secondary=False, account_description="最新账号描述",
         account_images=["data:image/png;base64,one", "data:image/png;base64,two"],
     )
+    save_config(seeded_db, "LEDGER", [
+        {"column_key": "order_no", "is_visible": False, "sort_order": 1},
+        {"column_key": "inventory_type", "is_visible": False, "sort_order": 2},
+    ], actor="pytest")
     seeded_db.commit()
 
     response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
     assert response.status_code == 200, response.text
     tables = parse_order_import(f"订单.{extension}", response.content)
+    table = tables["main"]
+    record = dict(zip(table.headers, table.rows[0].values))
+    assert record["订单号"] == order.order_no
+    assert record["业务日期"].startswith("2026-10-17")
+    assert record["业务类型"] in {"代挂", "CONSIGNMENT", "DG"}
     table = tables["details"] if extension == "xlsx" else tables["main"]
     row = dict(zip(table.headers, table.rows[0].values))
     assert row["渠道 / 区服"] == "新区"
@@ -554,26 +537,6 @@ def test_detail_import_rechecks_readonly_values_after_preview(seeded_client, see
     assert rejected.status_code == 422, rejected.text
     seeded_db.refresh(order)
     assert order.form_extra["business_responsible_ids"] == [2]
-
-
-@pytest.mark.parametrize("extension", ["csv", "xlsx"])
-def test_order_export_includes_identity_needed_for_import_even_when_hidden(seeded_client, seeded_db, headers, extension):
-    from datetime import date
-    from app.business.orders.creation.create import create_order
-    from app.settings.lists.services.configs import save_config
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
-    save_config(seeded_db, "LEDGER", [
-        {"column_key": "order_no", "is_visible": False, "sort_order": 1},
-        {"column_key": "inventory_type", "is_visible": False, "sort_order": 2},
-    ], actor="pytest")
-    seeded_db.commit()
-    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
-    assert response.status_code == 200, response.text
-    table = parse_order_import(f"订单.{extension}", response.content)["main"]
-    record = dict(zip(table.headers, table.rows[0].values))
-    assert record["订单号"] == order.order_no
-    assert record["业务日期"].startswith("2026-10-17")
-    assert record["业务类型"] in {"代挂", "CONSIGNMENT", "DG"}
 
 
 def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded_client, seeded_db, headers):
@@ -1133,7 +1096,7 @@ def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_
     assert flow_json["创建时间"].startswith("2026-10-18T14:32")
 
 
-def test_extended_sequence_numbers_survive_export_and_import(seeded_client, seeded_db, headers):
+def test_extended_numbers_and_large_cashflow_survive_order_roundtrip(seeded_client, seeded_db, headers):
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.creation.create import create_order
@@ -1146,12 +1109,16 @@ def test_extended_sequence_numbers_survive_export_and_import(seeded_client, seed
     seeded_db.commit()
     assert order.order_no == "DG10000"
     response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "pool_id": 1, "occurred_on": "2026-10-17", "direction": "IN", "category": "OTHER", "amount": "1",
+        "pool_id": 1, "occurred_on": "2026-10-17", "direction": "IN", "category": "OTHER", "amount": "9999999999999999.98",
     })
     assert response.status_code == 201, response.text
     assert response.json()["flow_no"] == "SR100000"
     exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": order.order_no})
     assert exported.status_code == 200, exported.text
+    table = parse_order_import("订单.xlsx", exported.content)["cashflows"]
+    row = dict(zip(table.headers, table.rows[0].values))
+    assert row["流水号"] == "SR100000"
+    assert row["金额"] == "9999999999999999.98"
     file = {"file": ("订单.xlsx", exported.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update", "sections": "cashflows"}, files=file)
     assert preview.status_code == 200, preview.text
@@ -1162,29 +1129,6 @@ def test_extended_sequence_numbers_survive_export_and_import(seeded_client, seed
     assert imported.json()["cashflows_matched"] == 1
 
 
-def test_extended_inventory_number_accepted_on_import():
-    from app.business.orders.importing.inventory import stock_number
-    assert stock_number({"库存编号": "KU_100000"}) == "KU_100000"
-
-
-def test_extended_order_number_can_create_unbound_imported_order(seeded_db):
-    from datetime import date
-    from app.business.orders.creation.create import create_order
-
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", imported_order_no="DG10000", bind_inventory=False)
-    assert order.order_no == "DG10000"
-
-
-@pytest.mark.parametrize(("pattern_name", "number"), [
-    ("ORDER_NUMBER_PATTERN", "DG0000"), ("ORDER_NUMBER_PATTERN", "DG00001"),
-    ("STOCK_NUMBER_PATTERN", "KU_00000"), ("STOCK_NUMBER_PATTERN", "KU_000001"),
-    ("CASHFLOW_NUMBER_PATTERN", "SR00000"), ("CASHFLOW_NUMBER_PATTERN", "SR000001"),
-])
-def test_import_numbers_reject_zero_and_noncanonical_padding(pattern_name, number):
-    from app.shared import numbering
-    assert getattr(numbering, pattern_name).fullmatch(number) is None
-
-
 @pytest.mark.parametrize(("pattern_name", "number"), [
     ("ORDER_NUMBER_PATTERN", "DG9223372036854775807"),
     ("STOCK_NUMBER_PATTERN", "KU_9223372036854775807"),
@@ -1193,6 +1137,10 @@ def test_import_numbers_reject_zero_and_noncanonical_padding(pattern_name, numbe
 def test_import_sequence_limit_matches_database_bigint(pattern_name, number):
     from app.shared import numbering
     pattern = getattr(numbering, pattern_name)
+    prefix = number[:-19]
+    zero = prefix + ("0000" if prefix == "DG" else "00000")
+    assert pattern.fullmatch(zero) is None
+    assert pattern.fullmatch(zero + "1") is None
     assert numbering.match_sequence_number(pattern, number) is not None
     assert numbering.match_sequence_number(pattern, number[:-1] + "8") is None
     assert numbering.match_sequence_number(pattern, number + "0" * 5000) is None

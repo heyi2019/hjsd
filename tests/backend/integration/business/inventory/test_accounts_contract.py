@@ -53,12 +53,6 @@ def _buy(seeded_db, account, amount="500"):
     return order
 
 
-
-
-
-
-
-
 class TestCreateAccountGuards:
     def test_execution_detail_can_return_compressed_previews_without_changing_originals(self, seeded_client, seeded_db, headers):
         import base64
@@ -133,53 +127,17 @@ class TestCreateAccountGuards:
         assert next(item["account"] for item in normal.json()["items"] if item["account"]["id"] == account_id)["account_images"] == ["data:image/png;base64,profile"]
 
 
-
-
-
-
-    def test_account_records_inventory_entry_time_to_second(self, seeded_db):
-        account = _account(seeded_db, "inventory-entry-time")
-
-        assert account.inventory_entry_at is not None
-        assert account.inventory_entry_at.microsecond == 0
-
-
-
-
-    def test_pickup_inventory_type_can_be_created_for_th(self, seeded_db):
-        account = create_account(
-            seeded_db,
-            game_account="pickup-inventory-entity",
-            business_mode="DISTRIBUTION",
-            inventory_type="PICKUP",
-            actor="pytest",
-        )
-        assert account.inventory_type == "PICKUP"
-
-    def test_unknown_business_mode_is_rejected(self, seeded_db):
-        with pytest.raises(Validation, match="业务模式无效"):
-            _account(
-                seeded_db,
-                "invalid-business-mode",
-                business_mode="UNKNOWN",
-            )
-
-    def test_unknown_inventory_type_is_rejected(self, seeded_db):
-        with pytest.raises(Validation, match="业务类型无效"):
-            _account(
-                seeded_db,
-                "invalid-inventory-type",
-                inventory_type="UNKNOWN",
-            )
-
-    def test_business_mode_and_inventory_type_must_match(self, seeded_db):
-        with pytest.raises(Validation, match="业务模式与业务类型不匹配"):
-            _account(
-                seeded_db,
-                "invalid-inventory-context",
-                business_mode="SELF",
-                inventory_type="CONSIGNMENT",
-            )
+    @pytest.mark.parametrize(
+        ("context", "message"),
+        [
+            ({"business_mode": "UNKNOWN"}, "业务模式无效"),
+            ({"inventory_type": "UNKNOWN"}, "业务类型无效"),
+            ({"business_mode": "SELF", "inventory_type": "CONSIGNMENT"}, "业务模式与业务类型不匹配"),
+        ],
+    )
+    def test_invalid_inventory_context_is_rejected(self, seeded_db, context, message):
+        with pytest.raises(Validation, match=message):
+            _account(seeded_db, "invalid-context", **context)
 
     def test_description_and_images_only_belong_to_recovery_or_consignment(
         self, seeded_db
@@ -193,6 +151,10 @@ class TestCreateAccountGuards:
             account_images=["image-1"],
         )
         assert consignment.account_description == "代挂账号描述"
+        assert consignment.account_images == ["image-1"]
+        assert consignment.status == AccountStatus.WAITING.value
+        assert consignment in list_accounts(seeded_db, inventory_status="IN_STOCK")
+        assert in_transit_cost_by_entry_date(seeded_db) == 0
 
     def test_database_rejects_invalid_inventory_context(self, seeded_db):
         account = Account(
@@ -206,37 +168,28 @@ class TestCreateAccountGuards:
             seeded_db.flush()
         seeded_db.rollback()
 
-    def test_account_creation_rejects_more_than_nine_images(self, seeded_db):
-        with pytest.raises(Validation, match="最多 9 张"):
-            _account(
-                seeded_db,
-                "too-many-images",
-                account_images=[f"image-{index}" for index in range(10)],
-            )
-
-    def test_account_update_rejects_more_than_nine_images(self, seeded_db):
-        account = _account(seeded_db, "too-many-update-images")
-        with pytest.raises(Validation, match="最多 9 张"):
-            update_account_profile(
-                seeded_db,
-                account.id,
-                actor="pytest",
-                account_images=[f"image-{index}" for index in range(10)],
-            )
+    @pytest.mark.parametrize(
+        "invalid, message",
+        [
+            ("image-url", "必须为数组"),
+            (["image", " "], "必须为非空文本"),
+            ([f"image-{i}" for i in range(10)], "最多 9 张"),
+        ],
+    )
+    def test_account_image_limit_on_create_and_update(self, seeded_db, invalid, message):
+        with pytest.raises(Validation, match=message):
+            _account(seeded_db, "invalid-images", account_images=invalid)
+        original = [f"original-{i}" for i in range(9)]
+        account = _account(seeded_db, "update-images", account_images=original)
+        with pytest.raises(Validation, match=message):
+            update_account_profile(seeded_db, account.id, actor="pytest", account_images=invalid)
+        seeded_db.flush()
+        seeded_db.refresh(account)
+        assert account.account_images == original
 
     def test_account_update_validates_profile_scope_before_mutating_identifier(self, seeded_db):
-        account = Account(
-            game_account="pickup-original",
-            business_mode="DISTRIBUTION",
-            inventory_type="PICKUP",
-            status=AccountStatus.WAITING.value,
-            cost_amount=Decimal("0"),
-            created_by="pytest",
-            updated_by="pytest",
-        )
-        seeded_db.add(account)
-        seeded_db.flush()
-
+        account = _account(seeded_db, "pickup-original", inventory_type="PICKUP")
+        assert account.inventory_type == "PICKUP"
         with pytest.raises(Validation, match="仅适用于回收或代挂"):
             update_account_profile(
                 seeded_db,
@@ -251,9 +204,6 @@ class TestCreateAccountGuards:
         assert account.game_account == "pickup-original"
         assert account.updated_by == "pytest"
 
-    def test_account_images_must_be_an_array(self, seeded_db):
-        with pytest.raises(Validation, match="必须为数组"):
-            _account(seeded_db, "invalid-image-shape", account_images="image-url")
 
     def test_has_secondary_must_be_boolean_in_service(self, seeded_db):
         with pytest.raises(Validation, match="has_secondary 必须为布尔值"):
@@ -276,12 +226,9 @@ class TestCreateAccountGuards:
         with pytest.raises(Validation, match="钱包实名取值无效"):
             update_account_profile(seeded_db, account.id, actor="pytest", wallet_realname="已注销")
 
-    def test_risk_level_is_not_part_of_account_domain(self, seeded_db):
-        account = _account(seeded_db, "no-risk-field")
-        assert not hasattr(account, "risk_level")
-
     def test_sold_account_profile_remains_editable(self, seeded_db):
         account = _account(seeded_db, "sold-editable")
+        waiting = _account(seeded_db, "waiting-for-sale")
         order = _buy(seeded_db, account, amount="500")
         post_event(
             seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("800"),
@@ -293,6 +240,10 @@ class TestCreateAccountGuards:
         )
 
         assert updated.note == "售出后补充说明"
+        assert [item.id for item in list_accounts(seeded_db)] == [account.id, waiting.id]
+        assert [item.id for item in list_accounts(seeded_db, status="WAITING")] == [waiting.id]
+        assert [item.id for item in list_accounts(seeded_db, status="SOLD")] == [account.id]
+        assert list_accounts(seeded_db, status="VOID") == []
 
     def test_explicit_null_clears_optional_profile_fields(self, seeded_db):
         account = _account(
@@ -316,8 +267,24 @@ class TestCreateAccountGuards:
         assert updated.account_images == []
         assert updated.note is None
 
-    def test_account_profile_update_is_recorded_as_account_audit(self, seeded_db):
-        account = _account(seeded_db, "audited-account")
+    def test_account_entry_and_profile_update_audit(self, seeded_db):
+        account = _account(seeded_db, "created-audited-account", game_type="王者荣耀")
+
+        audit = seeded_db.scalar(
+            select(AuditLog)
+            .where(
+                AuditLog.entity_type == "account",
+                AuditLog.entity_id == account.stock_no,
+                AuditLog.action == AuditAction.ACCOUNT_CREATE.value,
+            )
+        )
+
+        assert audit is not None
+        assert audit.actor == "pytest"
+        assert audit.after_json["game_type"] == "王者荣耀"
+        assert account.inventory_entry_at is not None
+        assert account.inventory_entry_at.microsecond == 0
+
         update_account_profile(
             seeded_db,
             account.id,
@@ -341,31 +308,10 @@ class TestCreateAccountGuards:
         assert audit.after_json["account_description"] == "已补充账号说明"
         assert audit.before_json.keys() == audit.after_json.keys()
 
-    def test_account_creation_is_recorded_as_account_audit(self, seeded_db):
-        account = _account(seeded_db, "created-audited-account", game_type="王者荣耀")
-
-        audit = seeded_db.scalar(
-            select(AuditLog)
-            .where(
-                AuditLog.entity_type == "account",
-                AuditLog.entity_id == account.stock_no,
-                AuditLog.action == AuditAction.ACCOUNT_CREATE.value,
-            )
-        )
-
-        assert audit is not None
-        assert audit.actor == "pytest"
-        assert audit.after_json["game_type"] == "王者荣耀"
-
-    def test_empty_identifier_rejected(self, seeded_db):
-        with pytest.raises(Validation) as exc:
-            create_account(seeded_db, game_account="  ", actor="pytest")
-        assert "库存编号必填" in str(exc.value)
-
-    def test_identifier_must_be_text_in_service(self, seeded_db):
-        with pytest.raises(Validation, match="库存编号必填"):
-            create_account(seeded_db, game_account=123, actor="pytest")
-
+    def test_account_identifier_requires_nonblank_text(self, seeded_db):
+        for invalid in ("  ", 123):
+            with pytest.raises(Validation, match="库存编号必填"):
+                create_account(seeded_db, game_account=invalid, actor="pytest")
         account = _account(seeded_db, "update-identifier-type")
         with pytest.raises(Validation, match="库存编号必填"):
             update_account_profile(
@@ -380,29 +326,12 @@ class TestCreateAccountGuards:
         assert second.stock_no != first.stock_no
         assert second.game_account == first.game_account == "dup-acc"
 
-    def test_consignments_enter_inventory_without_purchase_payment(self, seeded_db):
-        account = _account(seeded_db, "consignment-acc", inventory_type="CONSIGNMENT")
-        assert account.status == AccountStatus.WAITING.value
 
 class TestAccountQueries:
     def test_get_account_notfound(self, seeded_db):
         with pytest.raises(NotFound):
             get_account(seeded_db, 999999)
 
-    def test_list_accounts_filters_by_status(self, seeded_db):
-        first = _account(seeded_db, "first-acc")
-        second = _account(seeded_db, "second-acc")
-
-        assert [
-            item.id for item in list_accounts(seeded_db)
-        ] == [first.id, second.id]
-        assert [
-            item.id
-            for item in list_accounts(
-                seeded_db, status=AccountStatus.WAITING.value
-            )
-        ] == [first.id, second.id]
-        assert list_accounts(seeded_db, status="VOID") == []
 
     def test_inventory_and_total_cost_count_only_occupied(self, seeded_db):
         stocked = _account(seeded_db, "stock-acc")
@@ -411,7 +340,17 @@ class TestAccountQueries:
         inv_rows = list_accounts(seeded_db, inventory_status="IN_STOCK")
         assert [row.id for row in inv_rows] == [stocked.id]
         assert inv_rows[0].cost_amount == Decimal("500.00")
-        assert in_transit_cost_by_entry_date(seeded_db) == Decimal("500.00")
+        statements = []
+        def track(_conn, _cursor, statement, _params, _context, _many):
+            if "from stocks" in statement.lower():
+                statements.append(statement.lower())
+        connection = seeded_db.connection()
+        event.listen(connection, "before_cursor_execute", track)
+        try:
+            assert in_transit_cost_by_entry_date(seeded_db) == Decimal("500.00")
+        finally:
+            event.remove(connection, "before_cursor_execute", track)
+        assert len(statements) == 1 and "sum(" in statements[0]
 
     def test_inventory_rejects_removed_for_sale_status(self, seeded_db):
         account = _account(seeded_db, "removed-for-sale-acc")
@@ -438,19 +377,3 @@ class TestAccountQueries:
         assert pickup.id in {row.id for row in list_accounts(seeded_db, inventory_status="IN_STOCK")}
         assert pickup.cost_amount == Decimal("300.00")
         assert in_transit_cost_by_entry_date(seeded_db) == 0
-
-    def test_inventory_cost_does_not_load_every_account(self, seeded_db):
-        account = _account(seeded_db, "aggregate-only")
-        _buy(seeded_db, account, amount="42.00")
-        seeded_db.flush()
-        statements = []
-        def track(_conn, _cursor, statement, _params, _context, _many):
-            if "from stocks" in statement.lower():
-                statements.append(statement.lower())
-        connection = seeded_db.connection()
-        event.listen(connection, "before_cursor_execute", track)
-        try:
-            assert in_transit_cost_by_entry_date(seeded_db) == Decimal("42.00")
-        finally:
-            event.remove(connection, "before_cursor_execute", track)
-        assert len(statements) == 1 and "sum(" in statements[0]

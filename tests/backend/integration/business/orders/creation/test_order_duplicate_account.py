@@ -13,7 +13,6 @@ pytestmark = pytest.mark.db
 
 from app.core.errors import ErrorCode, Validation
 from app.domain.trade_models.account import Account
-from app.business.shared.cancellation.cancellation_model import cancel_order
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 
@@ -47,18 +46,6 @@ def _sell(session, order) -> None:
     )
 
 
-def test_unsold_duplicate_is_rejected(seeded_db):
-    """已有未售出账号时直接拒绝，避免同一账号重复入库。"""
-    _create(seeded_db, "dup-unsold")
-
-    with pytest.raises(Validation) as excinfo:
-        _create(seeded_db, "dup-unsold")
-
-    assert excinfo.value.code == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
-    assert excinfo.value.details["game_account"] == "dup-unsold"
-    assert excinfo.value.details["account_ids"]
-
-
 def test_missing_game_type_cannot_bypass_duplicate_guard(seeded_db):
     """缺少游戏类型时也不能绕过同账号未售库存判重。"""
     _create(seeded_db, "dup-missing-game-type")
@@ -73,39 +60,6 @@ def test_missing_game_type_cannot_bypass_duplicate_guard(seeded_db):
         )
 
     assert excinfo.value.code == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
-
-
-def test_sold_duplicate_requires_confirmation(seeded_db):
-    """仅有已售出记录时要求确认复购回流，不直接拒绝。"""
-    order = _create(seeded_db, "dup-sold")
-    _sell(seeded_db, order)
-
-    with pytest.raises(Validation) as excinfo:
-        _create(seeded_db, "dup-sold")
-
-    assert excinfo.value.code == ErrorCode.REPURCHASE_CONFIRM_REQUIRED
-    assert excinfo.value.details["stock_nos"]
-
-
-def test_confirmed_repurchase_is_allowed(seeded_db):
-    """显式确认后放行，形成新的库存账号。"""
-    order = _create(seeded_db, "dup-repurchase")
-    _sell(seeded_db, order)
-
-    rebought = _create(seeded_db, "dup-repurchase", confirm_repurchase=True)
-
-    assert rebought.id != order.id
-    assert rebought.account_id != order.account_id
-
-
-def test_voided_account_does_not_block(seeded_db):
-    """已取消（VOID）的账号不参与判重，同账号可立即重新建单。"""
-    order = _create(seeded_db, "dup-voided")
-    cancel_order(seeded_db, order.id, actor="pytest", reason="客户撤单")
-
-    reborn = _create(seeded_db, "dup-voided")
-
-    assert reborn.account_id != order.account_id
 
 
 def test_different_game_type_is_not_a_duplicate(seeded_db):

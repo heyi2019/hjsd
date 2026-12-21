@@ -1,7 +1,6 @@
 """MASTER-01 T02 / BAS-02 API：业务类型主数据与零本金规则。"""
 from __future__ import annotations
 
-from app.settings.field_definitions.classification import classification_for_order_type
 
 ORDER_TYPES = "/api/order-types"
 
@@ -53,14 +52,6 @@ def test_update_description_can_be_cleared_without_changing_omitted_fields(clien
     assert cleared.json()["name"] == "改名"
 
 
-def test_business_classification_is_fixed_per_order_type():
-    assert classification_for_order_type("HS") == {
-        "business_mode": "SELF",
-        "business_type": "RECOVERY",
-        "value_added_service": None,
-    }
-    assert classification_for_order_type("TH")["business_mode"] == "DISTRIBUTION"
-    assert classification_for_order_type("DG")["business_type"] == "CONSIGNMENT"
 
 
 def test_seeded_business_visible(client, seeded_db, headers):
@@ -68,7 +59,9 @@ def test_seeded_business_visible(client, seeded_db, headers):
     codes = {item["code"] for item in body}
     assert {"HS", "TH", "DG"} <= codes
     by_code = {item["code"]: item for item in body}
-    assert by_code["HS"]["business_mode"] == "SELF"
+    assert {key: by_code["HS"][key] for key in ("business_mode", "business_type", "value_added_service")} == {
+        "business_mode": "SELF", "business_type": "RECOVERY", "value_added_service": None,
+    }
     assert by_code["TH"]["business_mode"] == "DISTRIBUTION"
     assert by_code["DG"]["business_type"] == "CONSIGNMENT"
 

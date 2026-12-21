@@ -42,24 +42,10 @@ beforeEach(() => {
 });
 
 describe("TeamsPanel：团队管理", () => {
-  it("加载并渲染团队列表", async () => {
-    renderLight(<TeamsPanel />, { user: "admin" });
-    expect(await screen.findByText("T01")).toBeInTheDocument();
-    expect(screen.getByText("核心团队")).toBeInTheDocument();
-    expect(vi.mocked(client.api).get).toHaveBeenCalledWith("/teams");
-  });
-
   it("空列表显示暂无团队", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [] });
     renderLight(<TeamsPanel />, { user: "admin" });
     expect(await screen.findByText("暂无团队")).toBeInTheDocument();
-  });
-
-  it("加载失败提示错误", async () => {
-    vi.mocked(client.api).get.mockRejectedValue(new Error("teams down"));
-    renderLight(<TeamsPanel />, { user: "admin" });
-    await waitFor(() => expect(message.error).toHaveBeenCalled());
-    expect(String(vi.mocked(message.error).mock.calls[0][0])).toMatch(/teams down/);
   });
 
   it("手机新增团队聚焦编辑区并显示名称和说明标签", async () => {
@@ -75,8 +61,13 @@ describe("TeamsPanel：团队管理", () => {
   });
 
   it("新增团队提交表单并写回", async () => {
+    let finish!: (value: { data: object }) => void;
+    const pending = new Promise<{ data: object }>((resolve) => { finish = resolve; });
+    vi.mocked(client.api).post.mockReturnValueOnce(pending as never);
     renderLight(<TeamsPanel />, { user: "admin" });
     await screen.findByText("T01");
+    expect(screen.getByText("核心团队")).toBeInTheDocument();
+    expect(vi.mocked(client.api).get).toHaveBeenCalledWith("/teams");
     expect(screen.queryByPlaceholderText("团队编码")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "新增" }));
     expect(screen.getByPlaceholderText("团队名称")).toHaveFocus();
@@ -91,22 +82,13 @@ describe("TeamsPanel：团队管理", () => {
         { name: "新团队", description: "测试" },
       ),
     );
+    expect(screen.getByPlaceholderText("团队名称")).toBeDisabled();
+    expect(screen.getByPlaceholderText("说明（可选）")).toBeDisabled();
+    await act(async () => { finish({ data: {} }); await pending; });
     await waitFor(() => expect(screen.getByRole("button", { name: "新增" })).toHaveFocus());
     // 成功后重新加载（api.get 至少被调两次：初次 + 写回）。
     expect(vi.mocked(client.api).get).toHaveBeenCalledTimes(2);
     expect(vi.mocked(message.success)).toHaveBeenCalledWith("团队已创建");
-  });
-
-  it("新增团队提交期间锁定输入", async () => {
-    vi.mocked(client.api).post.mockReturnValueOnce(new Promise(() => {}));
-    renderLight(<TeamsPanel />, { user: "admin" });
-    await screen.findByText("T01");
-    await ui.click(screen.getByRole("button", { name: "新增" }));
-    await ui.type(screen.getByPlaceholderText("团队名称"), "新团队");
-    await ui.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledTimes(1));
-    expect(screen.getByPlaceholderText("团队名称")).toBeDisabled();
-    expect(screen.getByPlaceholderText("说明（可选）")).toBeDisabled();
   });
 
   it("新增失败提示错误", async () => {
@@ -120,7 +102,8 @@ describe("TeamsPanel：团队管理", () => {
     expect(String(vi.mocked(message.error).mock.calls[0][0])).toMatch(/create fail/);
   });
 
-  it("停用团队需二次确认", async () => {
+  it("停用和启用团队均需二次确认", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [activeTeam, inactiveTeam] });
     renderLight(<TeamsPanel />, { user: "admin" });
     await screen.findByText("T01");
     await ui.click(screen.getByRole("button", { name: /停用/ }));
@@ -129,17 +112,11 @@ describe("TeamsPanel：团队管理", () => {
       expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/1", { is_active: false }),
     );
     expect(vi.mocked(message.success)).toHaveBeenCalledWith("团队已停用");
-  });
-
-  it("启用团队需二次确认", async () => {
-    vi.mocked(client.api).get.mockResolvedValue({ data: [inactiveTeam] });
-    renderLight(<TeamsPanel />, { user: "admin" });
-    await screen.findByText("T02");
-    await ui.click(screen.getByRole("button", { name: /启用/ }));
+    const enable = await screen.findByRole("button", { name: /启用/ });
+    await waitFor(() => expect(enable).toBeEnabled());
+    await ui.click(enable);
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
-    await waitFor(() =>
-      expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/2", { is_active: true }),
-    );
+    await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/2", { is_active: true }));
     expect(vi.mocked(message.success)).toHaveBeenCalledWith("团队已启用");
   });
 
@@ -157,9 +134,14 @@ describe("TeamsPanel：团队管理", () => {
     vi.mocked(client.api).get.mockRejectedValueOnce(new Error("teams down"));
     renderLight(<TeamsPanel />, { user: "admin" });
 
+    await waitFor(() => expect(message.error).toHaveBeenCalled());
+    expect(String(vi.mocked(message.error).mock.calls[0][0])).toMatch(/teams down/);
     expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
     expect(screen.queryByText("团队数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /新增/ })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("核心团队")).toBeVisible();
+    expect(screen.getByRole("button", { name: /新增/ })).toBeEnabled();
   });
   it("已有团队刷新失败时禁止基于旧数据切换状态", async () => {
     renderLight(<TeamsPanel />, { user: "admin" });

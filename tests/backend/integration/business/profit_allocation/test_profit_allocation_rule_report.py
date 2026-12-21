@@ -71,14 +71,6 @@ def _latest_audit(seeded_db, entity_type: str, entity_id: str | int) -> AuditLog
     ).first()
 
 
-def test_rule_types_use_dictionary_codes(seeded_client, headers):
-    response = seeded_client.get("/api/profit-allocation/rules", headers=headers)
-    assert response.status_code == 200, response.text
-    assert [row["rule_type"] for row in response.json()] == [
-        "profit_allocation_rule_01", "profit_allocation_rule_02",
-    ]
-
-
 @pytest.mark.parametrize(("buy", "sell", "first", "last", "company"), [
     ("1000", "1500", "50.00", "250.00", "200.00"),
     ("1500", "1000", "-50.00", "-250.00", "-200.00"),
@@ -135,6 +127,7 @@ def test_rule_effective_periods_cannot_overlap_and_preserve_sale_time_rates(seed
     initial = seeded_client.get(url, headers=headers)
     assert initial.status_code == 200, initial.text
     rules = initial.json()
+    assert [row["rule_type"] for row in rules] == ["profit_allocation_rule_01", "profit_allocation_rule_02"]
     rule2 = next(rule for rule in rules if rule["rule_type"] == "profit_allocation_rule_02")
     assert rule2["starts_on"] == "2026-10-01"
     assert rule2["profit_rate"] == "40.00"

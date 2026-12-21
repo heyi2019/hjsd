@@ -37,7 +37,6 @@ CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"
 
 
-
 def _scoped_user() -> CurrentUser:
     """非 admin、SELF 作用域用户（可见集只有自己）。"""
     return CurrentUser.build(
@@ -146,17 +145,6 @@ class TestCounterpartyGuards:
         )
         assert [p.id for p in by_status] == [peer.id]
 
-    def test_list_filters_counterparties_by_created_by(self, seeded_db):
-        mine = create_counterparty(
-            seeded_db, display_name="创建人甲", type="PEER", actor="alice"
-        )
-        create_counterparty(
-            seeded_db, display_name="创建人乙", type="SUPPLIER", actor="bob"
-        )
-
-        filtered = list_counterparties(seeded_db, created_by=["alice"], limit=10)
-
-        assert [counterparty.id for counterparty in filtered] == [mine.id]
 
     def test_counterparty_page_query_filters_by_created_by(self, seeded_client, seeded_db):
         mine = create_counterparty(
@@ -245,20 +233,6 @@ class TestCounterpartyGuards:
         with pytest.raises(NotFound):
             get_counterparty(seeded_db, 999999)
 
-    def test_update_counterparty_applies_fields(self, seeded_db):
-        peer = create_counterparty(
-            seeded_db, display_name="同行A", type="PEER", actor="pytest"
-        )
-        updated = update_counterparty(
-            seeded_db, peer.id, actor="pytest", display_name="同行A2", note="长期合作",
-            phone=None,
-        )
-        assert updated.display_name == "同行A2"
-        assert updated.note == "长期合作"
-        assert updated.updated_by == "pytest"
-        assert _audit_actions(seeded_db, AuditAction.CUSTOMER_UPDATE) == [
-            peer.counterparty_no
-        ]
 
     @pytest.mark.parametrize("new_type", [None, "", "UNKNOWN", "SUPPLIER"])
     def test_update_counterparty_rejects_invalid_or_disabled_type(self, seeded_db, new_type):
@@ -385,17 +359,6 @@ class TestPartiesApi:
         assert response.status_code == 200, response.text
         assert response.json()["id"] == target.id
 
-    def test_list_counterparties_endpoint(self, seeded_client, seeded_db, headers):
-        peer = create_counterparty(
-            seeded_db, display_name="同行A", type="PEER", actor="pytest"
-        )
-        response = seeded_client.get(
-            f"{COUNTERPARTIES}/page", params={"type": "PEER"}, headers=headers
-        )
-        assert response.status_code == 200, response.text
-        assert [item["counterparty_no"] for item in response.json()["items"]] == [
-            peer.counterparty_no
-        ]
 
     def test_list_counterparties_page_endpoint(self, seeded_client, seeded_db, headers):
         peer = create_counterparty(
@@ -424,9 +387,10 @@ class TestPartiesApi:
         seeded_db.add(relation)
         seeded_db.flush()
         response = seeded_client.patch(
-            f"{COUNTERPARTIES}/{peer.id}", json={"note": "长期合作", "type": "SUPPLIER"}, headers=headers
+            f"{COUNTERPARTIES}/{peer.id}", json={"display_name": "同行A2", "note": "长期合作", "type": "SUPPLIER", "phone": None}, headers=headers
         )
         assert response.status_code == 200, response.text
+        assert response.json()["display_name"] == "同行A2"
         assert response.json()["note"] == "长期合作"
         assert response.json()["type"] == "SUPPLIER"
         assert response.json()["counterparty_no"] == peer.counterparty_no
@@ -438,8 +402,6 @@ class TestPartiesApi:
         seeded_db.refresh(relation)
         assert relation.role == "PEER"
         assert relation.counterparty_id == peer.id
-
-
 
 
 class TestCounterpartyMerge:

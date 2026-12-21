@@ -30,14 +30,6 @@ beforeEach(() => {
 });
 
 describe("DataCenterPanel：经营指标", () => {
-  it("不重复展示资金中心的余额、资金账户数量和资金账户明细", async () => {
-    renderLight(<DataCenterPanel />, { user: "admin" });
-    await screen.findByText("订单总数");
-    expect(screen.queryByText("可用余额合计")).not.toBeInTheDocument();
-    expect(screen.queryByText("资金账户数量")).not.toBeInTheDocument();
-    expect(screen.queryByText("资金账户概览")).not.toBeInTheDocument();
-  });
-
   it("展示三类成本、利润构成和利润合计", async () => {
     let resolveDataCenter: (value: typeof summary) => void = () => undefined;
     vi.mocked(reportsApi.dataCenter).mockReturnValue(new Promise((resolve) => { resolveDataCenter = resolve; }));
@@ -53,6 +45,9 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("工作室其他收入").closest(".ui-stat")?.textContent).toContain("20.00");
     expect(screen.getByText("经营利润").closest(".ui-stat")?.textContent).toContain("50.00");
     expect(screen.getByText("净利润").closest(".ui-stat")?.textContent).toContain("80.00");
+    expect(screen.queryByText("可用余额合计")).not.toBeInTheDocument();
+    expect(screen.queryByText("资金账户数量")).not.toBeInTheDocument();
+    expect(screen.queryByText("资金账户概览")).not.toBeInTheDocument();
     const waterfall = screen.getByRole("region", { name: "利润构成" });
     expect(waterfall).toHaveTextContent("工作室其他收入 +20.00 元");
     expect(waterfall).toHaveTextContent("工作室成本 −30.00 元");
@@ -107,13 +102,6 @@ describe("DataCenterPanel：经营指标", () => {
     expect(within(period).queryByRole("button", { name: /订单利润|经营损益|分润对账/ })).not.toBeInTheDocument();
   });
 
-  it("日期范围只传给经营指标接口", async () => {
-    const range = { params: { from: "2026-11-01", to: "2026-11-15" }, picker: null };
-    renderLight(<DataCenterPanel range={range} />, { user: "admin" });
-    await screen.findByText("订单总数");
-    expect(vi.mocked(reportsApi.dataCenter)).toHaveBeenLastCalledWith({ from: "2026-11-01", to: "2026-11-15" });
-  });
-
   it("隐藏期间不请求，重新激活后重新读取经营指标", async () => {
     const { rerender } = renderLight(
       <ReportsActiveContext.Provider value={false}>
@@ -166,6 +154,7 @@ describe("DataCenterPanel：订单入口", () => {
     const range = { params: { from: "2026-11-01", to: "2026-11-15" }, picker: null };
     const view = renderLight(<DataCenterPanel onNavigate={onNavigate} range={range} />, { user: "admin" });
     const total = await screen.findByRole("button", { name: /订单总数/ });
+    expect(vi.mocked(reportsApi.dataCenter)).toHaveBeenLastCalledWith({ from: "2026-11-01", to: "2026-11-15" });
     expect(total).toHaveTextContent("2");
     const activeCard = screen.getByText("进行中").closest(".ui-entry-card") as HTMLElement;
     expect(activeCard).toHaveTextContent("1");

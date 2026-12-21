@@ -9,17 +9,12 @@ describe("AppearancePanel：玻璃材质透明度滑桿", () => {
     localStorage.clear();
   });
 
-  it("默认渲染滑桿，范围正确", () => {
+  it("拖动滑桿调用 setAlpha 并写回 localStorage", () => {
     renderApp(<AppearancePanel />);
     const slider = screen.getByRole("slider", { name: "玻璃材质透明度" });
     expect(slider).toHaveAttribute("aria-valuemin", String(GLASS_MIN));
     expect(slider).toHaveAttribute("aria-valuemax", String(GLASS_MAX));
     expect(slider).toHaveAttribute("aria-valuenow", String(GLASS_DEFAULT));
-  });
-
-  it("拖动滑桿调用 setAlpha 并写回 localStorage", () => {
-    renderApp(<AppearancePanel />);
-    const slider = screen.getByRole("slider");
     // rc-slider 的 onKeyDown 走 e.which/keyCode（Home=36），jsdom 的 fireEvent 默认不填，需显式补。
     fireEvent.keyDown(slider, { key: "Home", keyCode: 36, which: 36 });
     expect(localStorage.getItem("heijin-glass-alpha")).toBe(String(GLASS_MIN));
@@ -46,15 +41,10 @@ describe("AppearancePanel：默认浅色主题", () => {
     localStorage.clear();
   });
 
-  it("未保存主题偏好时默认选中浅色", () => {
-    renderApp(<AppearancePanel />);
-
-    expect(screen.getByRole("radiogroup", { name: "界面主题" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "浅色" })).toBeChecked();
-  });
-
   it("在外观设置中切换主题并持久化选择", () => {
     renderApp(<AppearancePanel />);
+    expect(screen.getByRole("radiogroup", { name: "界面主题" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "浅色" })).toBeChecked();
 
     fireEvent.click(screen.getByRole("radio", { name: "深色" }));
     expect(localStorage.getItem("heijin-theme-mode")).toBe("dark");

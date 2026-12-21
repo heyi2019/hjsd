@@ -64,43 +64,10 @@ describe("PoolsPanel.deep", () => {
     expect(screen.queryByText("利润", { exact: true })).toBeNull();
   });
 
-  it("新建资金账户成功：提交 create + 重新加载", async () => {
+  it("新建失败后在表单显示错误并允许修改重试", async () => {
     let finish!: (value: Awaited<ReturnType<typeof poolsApi.create>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof poolsApi.create>>>((resolve) => { finish = resolve; });
-    vi.mocked(poolsApi.create).mockReturnValueOnce(pending);
-    renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("托管池");
-    expect(screen.queryByPlaceholderText("请输入资金账户编码")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /新增资金账户/ })).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: /新增资金账户/ }));
-    const input = await screen.findByPlaceholderText("显示名");
-    await ui.type(input, "新池");
-    await ui.click(screen.getByRole("button", { name: "保存" }));
-    try {
-      await waitFor(() => expect(poolsApi.create).toHaveBeenCalledWith({
-        name: "新池", is_default: false,
-      }));
-      expect(poolsApi.create).toHaveBeenCalledTimes(1);
-      expect(input).toBeDisabled();
-    } finally {
-      await act(async () => { finish(pools[0]); await pending; });
-    }
-    expect(message.success).toHaveBeenCalledWith("资金账户已创建");
-    await waitFor(() => expect(vi.mocked(poolsApi.list)).toHaveBeenCalledTimes(2));
-  });
-
-  it("新建资金账户失败：错误横幅", async () => {
-    vi.mocked(poolsApi).create.mockRejectedValue(new Error("create fail"));
-    renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("托管池");
-    await ui.click(screen.getByRole("button", { name: /新增资金账户/ }));
-    await ui.type(await screen.findByPlaceholderText("显示名"), "坏池");
-    await ui.click(screen.getByRole("button", { name: "保存" }));
-    expect(await screen.findByText(/create fail/)).toBeInTheDocument();
-  });
-
-  it("新建失败后在表单显示错误并允许修改重试", async () => {
-    vi.mocked(poolsApi.create).mockRejectedValueOnce(new Error("账户名称重复")).mockResolvedValueOnce(pools[0]);
+    vi.mocked(poolsApi.create).mockRejectedValueOnce(new Error("账户名称重复")).mockReturnValueOnce(pending);
     renderLight(<PoolsPanel />, { user: "admin" });
     await screen.findByText("托管池");
     await ui.click(screen.getByRole("button", { name: /新增资金账户/ }));
@@ -113,8 +80,15 @@ describe("PoolsPanel.deep", () => {
     await ui.clear(input);
     await ui.type(input, "新名称");
     await ui.click(within(form).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(poolsApi.create).toHaveBeenCalledTimes(2));
-    expect(poolsApi.create).toHaveBeenLastCalledWith(expect.objectContaining({ name: "新名称" }));
+    try {
+      await waitFor(() => expect(poolsApi.create).toHaveBeenCalledTimes(2));
+      expect(poolsApi.create).toHaveBeenLastCalledWith({ name: "新名称", is_default: false });
+      expect(input).toBeDisabled();
+    } finally {
+      await act(async () => { finish(pools[0]); await pending; });
+    }
+    expect(message.success).toHaveBeenCalledWith("资金账户已创建");
+    await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByPlaceholderText("显示名")).not.toBeInTheDocument());
   });
 
@@ -130,22 +104,16 @@ describe("PoolsPanel.deep", () => {
 
 
 
-  it("停用（ConfirmButton）：setStatus(id, DISABLED)", async () => {
+  it.each([
+    ["停用", "托管池", 1, "DISABLED"],
+    ["启用", "利润池", 2, "ACTIVE"],
+  ] as const)("确认%s资金账户后提交目标状态并提示成功", async (action, pool, id, status) => {
     renderLight(<PoolsPanel />, { user: "admin" });
-    const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;
-    await ui.click(within(row).getByRole("button", { name: /停用/ }));
+    const row = (await screen.findByText(pool)).closest("tr") as HTMLElement;
+    await ui.click(within(row).getByRole("button", { name: new RegExp(action) }));
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
-    await waitFor(() => expect(vi.mocked(poolsApi.setStatus)).toHaveBeenCalledWith(1, "DISABLED"));
-    expect(message.success).toHaveBeenCalledWith("资金账户已停用");
-  });
-
-  it("启用（ConfirmButton）：setStatus(id, ACTIVE)", async () => {
-    renderLight(<PoolsPanel />, { user: "admin" });
-    const row = (await screen.findByText("利润池")).closest("tr") as HTMLElement;
-    await ui.click(within(row).getByRole("button", { name: /启用/ }));
-    await ui.click(await screen.findByRole("button", { name: /确认/ }));
-    await waitFor(() => expect(vi.mocked(poolsApi.setStatus)).toHaveBeenCalledWith(2, "ACTIVE"));
-    expect(message.success).toHaveBeenCalledWith("资金账户已启用");
+    await waitFor(() => expect(vi.mocked(poolsApi.setStatus)).toHaveBeenCalledWith(id, status));
+    expect(message.success).toHaveBeenCalledWith("资金账户已" + action);
   });
 
   it("无 pool.manage 权限时隐藏操作并展示 fallback", async () => {

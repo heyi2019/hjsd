@@ -212,18 +212,6 @@ describe("OrderProfileModal：描述与图片读取", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("images 模式：已有图片 URL 直接沿用，不经 FileReader", async () => {
-    const withImages = { ...account, account_images: ["https://cdn/1.png"] } as unknown as Account;
-    renderModal({ account: withImages, mode: "images" });
-    expect(await screen.findByRole("dialog", { name: /^作图/ })).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "编辑" }));
-    await ui.click(screen.getByRole("button", { name: /保存/ }));
-    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalled());
-    expect(vi.mocked(ordersApi.updateExecution).mock.calls[0][1]).toEqual({
-      profile: { account_images: ["https://cdn/1.png"] }, expected_profile: { account_images: ["https://cdn/1.png"] }, events: [], new_events: [expect.objectContaining({ operation_type: "IMAGE", occurred_at: expect.any(String), operator_user_ids: [1] })],
-    });
-  });
-
   it("图片保存期间禁止继续上传", async () => {
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.updateExecution>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof ordersApi.updateExecution>>>((resolve) => { finish = resolve; });
@@ -251,22 +239,17 @@ describe("OrderProfileModal：描述与图片读取", () => {
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalled());
     expect(ordersApi.updateExecution).toHaveBeenCalledWith(71, expect.objectContaining({
       profile: { account_images: ["https://cdn/old.png"] }, expected_profile: { account_images: ["https://cdn/old.png"] },
+      events: [], new_events: [expect.objectContaining({ operation_type: "IMAGE", occurred_at: expect.any(String), operator_user_ids: [1] })],
     }));
-  });
-
-  it("FE-274：图片模式为空时阻止保存并提示至少添加一张图片", async () => {
-    renderModal({ account, mode: "images" });
-    await screen.findByRole("dialog", { name: /^作图/ });
-    await ui.click(screen.getByRole("button", { name: /保存/ }));
-
-    expect(ordersApi.updateExecution).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(await screen.findByRole("alert")).toHaveTextContent("请至少添加一张图片");
   });
 
   it("images 模式：上传新图后保存走 FileReader 生成 data URL", async () => {
     renderModal({ account, mode: "images" });
     await screen.findByRole("dialog", { name: /^作图/ });
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
+    expect(ordersApi.updateExecution).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("请至少添加一张图片");
     await attachImage("image-bytes", "shot.png");
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalled());

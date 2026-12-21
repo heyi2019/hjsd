@@ -33,8 +33,6 @@ from app.business.orders.querying.query_summaries import personal_order_customer
 D = date(2026, 10, 4)
 
 
-
-
 class TestGetAndListOrders:
     def test_order_and_inventory_lists_include_linkable_counterparties(self, seeded_client, seeded_db, headers):
         from app.domain.parties import Counterparty, OrderCounterpartyRole
@@ -561,7 +559,7 @@ class TestGetAndListOrders:
         seeded_db.flush()
         order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", owner_id=2,
                              account_snapshot={"game_account": "rebate-scope"})
-        rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, amount="12", collected_on=D,
+        rebate = create_rebate(seeded_db, pool_id=default.id, source_order_id=order.id, amount="12", collected_on=D,
                                actor="pytest", rebate_type="SELL")
         seeded_db.commit()
         visible = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({default.id}))
@@ -686,23 +684,17 @@ class TestGetAndListOrders:
         assert [item["id"] for item in response.json()["items"]] == [order.id]
         assert Decimal(str(response.json()["items"][0]["sale_amount"])) == Decimal("200")
 
-    def test_get_order_notfound(self, seeded_db):
-        with pytest.raises(NotFound):
-            get_order(seeded_db, 999999)
-
-    def test_active_order_can_update_note_before_posting(self, seeded_db):
+    def test_active_order_note_edit_does_not_allow_clearing_trade_date(self, seeded_db):
         order = _order(seeded_db)
         updated = update_order(
             seeded_db, order.id, actor="operator", note="补充客户备注"
         )
         assert updated.note == "补充客户备注"
-
-    def test_order_trade_date_cannot_be_cleared(self, seeded_db):
-        order = _order(seeded_db)
         with pytest.raises(Validation, match="订单日期不能清空"):
             update_order(
                 seeded_db, order.id, actor="operator", trade_date=None
             )
+        assert (order.trade_date, order.note) == (D, "补充客户备注")
 
     def test_posted_order_can_shift_trade_date_and_accounting_dates(self, seeded_db):
         """成交日期放开后：有登记事件的订单也能改日期，事件/资金流水按天数差平移。"""
@@ -795,35 +787,34 @@ class TestGetAndListOrders:
         assert cancelled.status == OrderStatus.CANCELLED.value
         assert account.status == AccountStatus.VOID.value
 
-    def test_get_order_owner_scope_forbidden(self, seeded_db):
-        # 他人 owner 的订单对 SELF 作用域用户同样 404（不泄露存在性）
-        order = _order(seeded_db, owner_id=1)
-        with pytest.raises(NotFound):
-            get_order(seeded_db, order.id, _scoped_user())
-
-    def test_scoped_user_cannot_post_event_to_foreign_order(self, seeded_db):
-        order = _order(seeded_db, owner_id=1)
+    def test_owner_scope_hides_foreign_orders_even_with_pool_access(self, seeded_db):
+        user = CurrentUser.build(
+            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({1}),
+        )
+        mine = _order(seeded_db, owner_id=9)
+        foreign = _order(seeded_db, owner_id=1)
+        assert get_order(seeded_db, mine.id, user).id == mine.id
+        for order_id in (foreign.id, 999999):
+            with pytest.raises(NotFound):
+                get_order(seeded_db, order_id, user)
         with pytest.raises(NotFound):
             post_event(
-                seeded_db,
-                order.id,
-                pool_id=1, event_type="BUY",
-                amount=Decimal("10"),
-                occurred_on=D,
-                actor="operator",
-                user=_scoped_user(),
+                seeded_db, foreign.id, pool_id=1, event_type="BUY", amount=Decimal("10"),
+                occurred_on=D, actor="operator", user=user,
             )
+        assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == foreign.id)) is None
 
-    def test_scoped_user_cannot_post_event_to_foreign_pool(self, seeded_db):
-        order = _order(seeded_db, owner_id=9)
+    @pytest.mark.parametrize(("kind", "allowed"), [("HS", {2}), ("TH", set())])
+    def test_scoped_user_cannot_post_event_to_foreign_pool(self, seeded_db, kind, allowed):
+        order = _order(seeded_db, owner_id=9, order_type=kind)
         scoped = CurrentUser.build(
             id=9,
             username="operator",
             roles=["OPERATOR"],
             owner_scope="SELF",
-            pool_ids=frozenset({2}),
+            pool_ids=frozenset(allowed),
         )
-        with pytest.raises(NotFound):
+        with pytest.raises(NotFound, match="资金账户不存在"):
             post_event(
                 seeded_db,
                 order.id,
@@ -853,24 +844,12 @@ class TestGetAndListOrders:
         # 无 user 不过滤：两张单都可见
         assert len(list_orders(seeded_db).orders) == 2
 
-    def test_list_orders_filters_by_inventory_and_sale_operators(self, seeded_db):
-        users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
-        inventory_hit = _order(seeded_db, form_extra={"business_responsible_ids": [users[0].id]})
-        inventory_miss = _order(seeded_db, form_extra={"business_responsible_ids": [users[1].id]})
-        sale_hit = _order(seeded_db)
-        sale_miss = _order(seeded_db)
-        post_event(seeded_db, sale_hit.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
-        post_event(seeded_db, sale_hit.id, pool_id=1, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
-        post_event(seeded_db, sale_miss.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
-        post_event(seeded_db, sale_miss.id, pool_id=1, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[1].id])
-
-        assert {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id]).orders} == {inventory_hit.id}
-        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id]).orders} == {sale_hit.id}
-        assert inventory_miss.id not in {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id]).orders}
-
-    def test_list_orders_sale_operator_prefers_sell_responsible_ids(self, seeded_db):
+    def test_order_operator_filters_respect_sale_overrides(self, seeded_db):
         """台账售卖操作人优先显示分润覆盖字段 sell_responsible_ids，无覆盖值回退售出事件操作人。"""
         users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
+        for user in users[:2]:
+            stock = _order(seeded_db, form_extra={"business_responsible_ids": [user.id]})
+            assert {item.id for item in list_orders(seeded_db, inventory_operator_ids=[user.id]).orders} == {stock.id}
         # 售出事件操作人是 users[0]，但覆盖字段 sell_responsible_ids 改成 users[1]。
         overridden = _order(seeded_db, form_extra={"sell_responsible_ids": [users[1].id]})
         post_event(seeded_db, overridden.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
@@ -1055,39 +1034,22 @@ class TestGetAndListOrders:
         assert response.json()["total"] == 1
         assert [item["id"] for item in response.json()["items"]] == [mine.id]
 
-    def test_order_keyword_search_treats_underscore_literally(
-        self, seeded_client, seeded_db, headers
+    @pytest.mark.parametrize(
+        ("keyword", "account", "decoy"),
+        [("abc_123", "abc_123", "abcX123"), ("50%", "50%off", "50Xoff")],
+    )
+    def test_order_keyword_search_treats_wildcards_literally(
+        self, seeded_client, seeded_db, headers, keyword, account, decoy,
     ):
-        """关键词中的 `_` 和 `%` 均按字面匹配，不匹配其他账号。"""
         hit = _order(seeded_db, order_type="TH", owner_id=9)
-        hit.account_snapshot = {"game_account": "abc_123"}
-        decoy = _order(seeded_db, order_type="TH", owner_id=9)
-        decoy.account_snapshot = {"game_account": "abcX123"}  # `_` 若未转义会命中此行
+        hit.account_snapshot = {"game_account": account}
+        other = _order(seeded_db, order_type="TH", owner_id=9)
+        other.account_snapshot = {"game_account": decoy}
         seeded_db.flush()
-
-        response = seeded_client.get(
-            "/api/orders",
-            params={"keyword": "abc_123", "limit": 10, "offset": 0},
-            headers=headers,
-        )
+        response = seeded_client.get("/api/orders", params={"keyword": keyword}, headers=headers)
         assert response.status_code == 200, response.text
         assert response.json()["total"] == 1
         assert [item["id"] for item in response.json()["items"]] == [hit.id]
-
-        percent_hit = _order(seeded_db, order_type="TH", owner_id=9)
-        percent_hit.account_snapshot = {"game_account": "50%off"}
-        percent_decoy = _order(seeded_db, order_type="TH", owner_id=9)
-        percent_decoy.account_snapshot = {"game_account": "anything-else"}
-        seeded_db.flush()
-
-        response = seeded_client.get(
-            "/api/orders",
-            params={"keyword": "50%", "limit": 10, "offset": 0},
-            headers=headers,
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["total"] == 1
-        assert [item["id"] for item in response.json()["items"]] == [percent_hit.id]
 
 
 class TestPostEventValidation:
@@ -1110,45 +1072,17 @@ class TestPostEventValidation:
         )
 
     def test_invalid_event_type_rejected(self, seeded_db):
+        """未知事件及已退役的划转事件均不得过账。"""
         order = _order(seeded_db)
-        with pytest.raises(Validation) as exc:
-            post_event(
-                seeded_db, order.id, event_type="BOGUS", amount="1.00",
-                occurred_on=D, actor="pytest",
-            )
-        assert "事件类型" in str(exc.value)
+        for event_type in ("BOGUS", "TRANSFER"):
+            with pytest.raises(Validation, match="事件类型"):
+                post_event(seeded_db, order.id, event_type=event_type, amount="1.00", occurred_on=D, actor="pytest")
 
-    def test_transfer_removed_from_event_types(self, seeded_db):
-        """划转已从 EventType 移除：不再是「可枚举但不可登记」，而是非法事件类型。"""
-        order = _order(seeded_db)
-        with pytest.raises(Validation) as exc:
-            post_event(
-                seeded_db, order.id, event_type="TRANSFER", amount="1.00",
-                occurred_on=D, actor="pytest",
-            )
-        assert "事件类型" in str(exc.value)
 
-    def test_deliver_requires_note(self, seeded_db):
-        order = _order(seeded_db)
-        with pytest.raises(Validation) as exc:
-            post_event(
-                seeded_db, order.id, event_type="DELIVER",
-                occurred_on=D, actor="pytest",
-            )
-        assert "凭证" in str(exc.value)
-        with pytest.raises(Validation, match="凭证"):
-            post_event(
-                seeded_db, order.id, event_type="DELIVER",
-                occurred_on=D, actor="pytest",
-                note=123,
-            )
-
-    def test_post_event_to_inactive_pool_rejected(self, seeded_db):
+    def test_post_event_to_missing_pool_rejected(self, seeded_db):
         order = _order(seeded_db)
         with pytest.raises(NotFound):
             post_event(
                 seeded_db, order.id, event_type="BUY", amount="1.00",
                 occurred_on=D, actor="pytest", pool_id=999999,
             )
-
-

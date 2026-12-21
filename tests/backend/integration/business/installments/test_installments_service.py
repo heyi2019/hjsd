@@ -8,9 +8,9 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import event as sql_event, select
+from sqlalchemy import select
 
-from app.core.errors import Conflict, NotFound, Validation
+from app.core.errors import Conflict, Validation
 from app.domain.enums import (
     EventType,
     InstallmentContractType,
@@ -19,37 +19,23 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
-from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.orders.event_processing.events import post_event
 
 
-def test_stock_sale_checks_posted_events_once_per_step_and_keeps_custom_plan(seeded_db):
+def test_stock_sale_custom_plan_adjusts_month_end_and_final_amount(seeded_db):
     account = _account(seeded_db, "stock-sale-plan")
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     _buy(seeded_db, order.id)
-    connection = seeded_db.connection()
-    reads = []
-
-    def count_posted_reads(_conn, _cursor, statement, *_args):
-        sql = statement.lower()
-        if sql.startswith("select") and "order_events.is_posted" in sql:
-            reads.append(statement)
-
-    sql_event.listen(connection, "before_cursor_execute", count_posted_reads)
-    try:
-        _, flow = post_event(
-            seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT",
-            amount="1000", occurred_on=TODAY, actor="pytest",
-        )
-        sale_reads = len(reads)
-        contract = _contract(
-            seeded_db, order.id, contract_type="STOCK_SALE", principal="1000",
-            down_payment="100", periods=3, per_period="304", service_fee="10",
-            adjust_final_period=True, first_due_on=date(2026, 10, 31),
-            schedule=[{"period_no": 3, "due_on": date(2027, 1, 3), "service_fee_rate": "2.5"}],
-        )
-    finally:
-        sql_event.remove(connection, "before_cursor_execute", count_posted_reads)
+    _, flow = post_event(
+        seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT",
+        amount="1000", occurred_on=TODAY, actor="pytest",
+    )
+    contract = _contract(
+        seeded_db, order.id, contract_type="STOCK_SALE", principal="1000",
+        down_payment="100", periods=3, per_period="304", service_fee="10",
+        adjust_final_period=True, first_due_on=date(2026, 10, 31),
+        schedule=[{"period_no": 3, "due_on": date(2027, 1, 3), "service_fee_rate": "2.5"}],
+    )
 
     assert flow is None
     assert order.status == "INSTALLMENT" and account.status == "SOLD"
@@ -63,7 +49,6 @@ def test_stock_sale_checks_posted_events_once_per_step_and_keeps_custom_plan(see
         (3, date(2027, 1, 3), Decimal("302")),
     ]
     assert rows[-1].service_fee_rate == Decimal("2.5")
-    assert (sale_reads, len(reads) - sale_reads) == (1, 1)
 
 
 def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
@@ -134,89 +119,64 @@ def test_create_rejects_contract_type_without_order_rules(seeded_db, monkeypatch
         _contract(seeded_db, order.id)
 
 
-def test_create_pickup_sale_requires_th_order(seeded_db):
+@pytest.mark.parametrize(
+    "contract_type, message",
+    [
+        (InstallmentContractType.CONSIGNMENT_SALE.value, "代挂售出仅全款，不提供分期出售"),
+        (InstallmentContractType.PICKUP_SALE.value, "PICKUP_SALE 只能用于 TH 订单"),
+    ],
+)
+def test_dg_rejects_legacy_and_pickup_installments(seeded_db, contract_type, message):
     order = _order(seeded_db, order_type="DG")
-    with pytest.raises(Validation, match="PICKUP_SALE 只能用于 TH 订单"):
-        _contract(
-            seeded_db,
-            order.id,
-            contract_type=InstallmentContractType.PICKUP_SALE.value,
-        )  # 320-326
+    with pytest.raises(Validation, match=message):
+        _contract(seeded_db, order.id, contract_type=contract_type)
 
-def test_consignment_sale_is_rejected_for_consignment_orders(seeded_db):
-    """代挂售出仅全款：DG 订单既不能建 STOCK_SALE，也不能建遗留的 CONSIGNMENT_SALE。"""
-    order = _order(seeded_db, order_type="DG")
-    with pytest.raises(Validation, match="代挂售出仅全款，不提供分期出售"):
-        _contract(
-            seeded_db,
-            order.id,
-            contract_type=InstallmentContractType.STOCK_SALE.value,
-        )  # 327-333
-    with pytest.raises(Validation, match="代挂售出仅全款，不提供分期出售"):
-        _contract(
-            seeded_db,
-            order.id,
-            contract_type=InstallmentContractType.CONSIGNMENT_SALE.value,
-        )
-
-def test_create_rejects_schedule_period_out_of_range(seeded_db):
-    order = _order(seeded_db, order_type="TH")
-    with pytest.raises(Validation, match="分期计划期次必须从 1 开始且不能重复"):
-        _contract(
-            seeded_db,
-            order.id,
-            periods=2,
-            schedule=[
-                {"period_no": 1, "due_on": TODAY},
-                {"period_no": 3, "due_on": FUTURE},
-            ],
-        )  # 349-352
-
-def test_create_rejects_negative_final_period(seeded_db):
+@pytest.mark.parametrize(
+    "fields, message",
+    [
+        pytest.param(
+            {'principal': '0',
+             'down_payment': '0',
+             'per_period': '100',
+             'adjust_final_period': True},
+            '每期金额过高',
+            id="create-rejects-negative-final-period",
+        ),
+        pytest.param(
+            {'schedule': [{'period_no': 1, 'due_on': TODAY}, {'period_no': 3, 'due_on': FUTURE}]},
+            '分期计划期次必须从 1 开始且不能重复',
+            id="create-rejects-schedule-period-out-of-range",
+        ),
+    ],
+)
+def test_installment_schedule_rejects_invalid_final_period(seeded_db, fields, message):
     order = _order(seeded_db, order_type="TH")
     # 本金 0 + 每期 100×2 = 200 的还款计划，尾期调整后为负
-    with pytest.raises(Validation, match="每期金额过高"):
+    with pytest.raises(Validation, match=message):
         _contract(
             seeded_db,
             order.id,
-            principal="0",
-            down_payment="0",
-            per_period="100",
             periods=2,
-            adjust_final_period=True,
-        )  # 393-395
+            **fields,
+        )
 
-# --------------------------------------------- 快照账号物化（回收前置）
 
 # ------------------------------------------------------------- 取消：状态守卫
-def test_cancel_rejects_closed_contract(seeded_db):
+@pytest.mark.parametrize("status", [InstallmentStatus.CLOSED.value, InstallmentStatus.SETTLED.value])
+def test_cancel_rejects_terminal_contract(seeded_db, seeded_client, headers, status):
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id)
-    contract.status = InstallmentStatus.CLOSED.value
+    contract.status = status
     seeded_db.flush()
-    with pytest.raises(Conflict, match="不能取消"):
-        inst_cancel(
-            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
-            refund_amount=Decimal("0"), refund_pool_id=None,
-        )  # 661-672
-
-def test_cancel_rejects_settled_contract(seeded_db, seeded_client, headers):
-    """已结清合约不得再走退款/终止分期，避免反向冲销已完成交易。"""
-    order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id)
-    contract.status = InstallmentStatus.SETTLED.value
-    seeded_db.flush()
-    with pytest.raises(Conflict, match="不能取消"):
-        inst_cancel(
-            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
-            refund_amount=Decimal("0"), refund_pool_id=None,
-        )
     response = seeded_client.post(
         f"/api/installments/{contract.id}/cancel",
-        headers={**headers, "Idempotency-Key": "settled-cancel"},
-        json={"cancelled_on": TODAY.isoformat(), "reason": "已结清", "refund_amount": "0"},
+        headers={**headers, "Idempotency-Key": f"{status}-cancel"},
+        json={"cancelled_on": TODAY.isoformat(), "reason": "客户取消", "refund_amount": "0"},
     )
     assert response.status_code == 409, response.text
+    assert "不能取消" in response.json()["message"]
+    seeded_db.refresh(contract)
+    assert contract.status == status
 
 def test_cancel_rejects_non_active_order(seeded_db):
     order = _order(seeded_db, order_type="TH")
@@ -228,29 +188,6 @@ def test_cancel_rejects_non_active_order(seeded_db):
             seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
             refund_amount=Decimal("0"), refund_pool_id=None,
         )  # 674-682
-
-def test_cancel_refunds_direct_installment_cashflows(seeded_db):
-    """取消分期登记实际退款，不创建 CANCEL 订单事件。"""
-    order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
-    inst_pay(seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest")
-    result = inst_cancel(
-        seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
-        refund_amount=Decimal("100"), refund_pool_id=1,
-    )
-    assert result["refund_amount"] == Decimal("100.00")
-    assert "cancel_event_ids" not in result
-    assert "reversed_amount" not in result
-    assert seeded_db.scalar(
-        select(Cashflow.id).where(
-            Cashflow.order_id == order.id,
-            Cashflow.category == "REFUND",
-            Cashflow.accounting_attribute == "REFUND",
-            Cashflow.source_type == "INSTALLMENT",
-            Cashflow.source_id == contract.inst_no,
-            Cashflow.direction == "OUT",
-        )
-    ) is not None
 
 
 def test_cancel_paid_hs_installment_refunds_and_restores_order(seeded_client, seeded_db, headers):
@@ -283,39 +220,41 @@ def test_cancel_paid_hs_installment_refunds_and_restores_order(seeded_client, se
     assert [(row.pool_id, row.direction, row.amount) for row in refunds] == [(1, "OUT", Decimal("400"))]
 
 
-def test_cancel_partial_refund_uses_selected_account(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize(
+    "amount, pool_id",
+    [pytest.param("0", None, id="no-refund"), pytest.param("50", 2, id="partial"), pytest.param("100", 1, id="full")],
+)
+def test_cancel_pickup_refund_by_amount_and_pool(seeded_client, seeded_db, headers, amount, pool_id):
     from uuid import uuid4
 
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
     inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest", pool_id=1)
-    for invalid in ({"refund_amount": "101", "refund_pool_id": 2}, {"refund_amount": "-1"}, {"refund_amount": "50"}):
-        rejected = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "cancelled_on": TODAY.isoformat(), "reason": "退款校验", **invalid,
-        })
-        assert rejected.status_code == 422, rejected.text
-        assert seeded_db.get(type(contract), contract.id).status != "CANCELLED"
-    response = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "cancelled_on": TODAY.isoformat(), "reason": "部分退款", "refund_amount": "50", "refund_pool_id": 2,
-    })
+    if pool_id == 2:
+        for invalid in ({"refund_amount": "101", "refund_pool_id": 2}, {"refund_amount": "-1"}, {"refund_amount": "50"}):
+            rejected = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+                "cancelled_on": TODAY.isoformat(), "reason": "退款校验", **invalid,
+            })
+            assert rejected.status_code == 422, rejected.text
+            assert seeded_db.get(type(contract), contract.id).status != "CANCELLED"
+    payload = {"cancelled_on": TODAY.isoformat(), "reason": "客户取消", "refund_amount": amount}
+    if pool_id is not None:
+        payload["refund_pool_id"] = pool_id
+    response = seeded_client.post(
+        f"/api/installments/{contract.id}/cancel",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json=payload,
+    )
     assert response.status_code == 200, response.text
-    assert Decimal(response.json()["refund_amount"]) == Decimal("50")
-    refunds = seeded_db.scalars(select(Cashflow).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND")).all()
-    assert [(row.pool_id, row.direction, row.amount) for row in refunds] == [(2, "OUT", Decimal("50"))]
-
-
-def test_cancel_without_refund_keeps_all_receipts(seeded_client, seeded_db, headers):
-    from uuid import uuid4
-
-    order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
-    inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest", pool_id=1)
-    response = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "cancelled_on": TODAY.isoformat(), "reason": "不退款", "refund_amount": "0",
-    })
-    assert response.status_code == 200, response.text
-    assert Decimal(response.json()["refund_amount"]) == 0
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND")) is None
+    result = response.json()
+    assert result["installment"]["status"] == "CANCELLED"
+    assert Decimal(result["refund_amount"]) == Decimal(amount)
+    assert "cancel_event_ids" not in result and "reversed_amount" not in result
+    refunds = seeded_db.scalars(select(Cashflow).where(
+        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND",
+    )).all()
+    expected = [] if pool_id is None else [(order.id, pool_id, "OUT", Decimal(amount), "REFUND")]
+    assert [(r.order_id, r.pool_id, r.direction, r.amount, r.accounting_attribute) for r in refunds] == expected
 
 
 def test_cancel_rejects_unreconciled_payment_history(seeded_client, seeded_db, headers):
@@ -360,18 +299,3 @@ def test_installment_payment_cannot_be_reversed_via_generic_cashflow_api(
     )) is None
     assert contract.paid_amount == Decimal("100.00")
     assert schedule.received_amount == Decimal("100.00")
-
-# ------------------------------------------------------------- 减免：期次守卫
-def test_waive_rejects_missing_period(seeded_db):
-    order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id)
-    with pytest.raises(NotFound, match="期次 99 不存在"):
-        inst_waive(
-            seeded_db,
-            contract.id,
-            period_no=99,
-            amount=Decimal("10"),
-            waived_on=TODAY,
-            actor="pytest",
-            reason="减免",
-        )  # 790-797

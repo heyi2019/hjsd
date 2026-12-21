@@ -17,48 +17,27 @@ from app.core.state_machine import (
 )
 
 
-def test_order_installment_to_completed_via_complete():
-    assert transition(ORDER_TRANSITIONS, "INSTALLMENT", "COMPLETE", entity="订单") == "COMPLETED"
 
 
-def test_order_completed_buy_reopens_to_active():
-    # 已完成的 HS/TH 订单在「无分期」前提下允许再次买入，重开业务周期。
-    assert transition(ORDER_TRANSITIONS, "COMPLETED", "BUY", entity="订单") == "ACTIVE"
-
-
-def test_order_completed_cancel_to_cancelled():
-    assert transition(ORDER_TRANSITIONS, "COMPLETED", "CANCEL", entity="订单") == "CANCELLED"
-
-
-def test_order_cancelled_is_terminal():
-    # CANCELLED 无任何后续动作，是个终态。
-    with pytest.raises(Validation) as exc:
-        transition(ORDER_TRANSITIONS, "CANCELLED", "COMPLETE", entity="订单")
-    assert exc.value.code == "ORDER_STATUS_CONFLICT"
-
-
-def test_order_active_cannot_buy_directly():
-    # ACTIVE 状态下不能走 BUY 动作（BUY 仅允许从 COMPLETED 重开业务周期），
-    # 非法动作一律 ORDER_STATUS_CONFLICT（与 post_event 的状态校验同源）。
-    with pytest.raises(Validation) as exc:
-        transition(ORDER_TRANSITIONS, "ACTIVE", "BUY", entity="订单")
-    assert exc.value.code == "ORDER_STATUS_CONFLICT"
-
-
-def test_account_transition_illegal_rejected():
-    with pytest.raises(Validation) as exc:
-        transition(ACCOUNT_TRANSITIONS, "VOID", "SELL", entity="账号")
-    assert exc.value.code == "ORDER_STATUS_CONFLICT"
-
-
-def test_installment_transition_illegal_rejected():
-    # SETTLED 之后只能 DELIVER / CANCEL，PAYMENT 非法。
-    with pytest.raises(Validation) as exc:
-        transition(INSTALLMENT_TRANSITIONS, "SETTLED", "PAYMENT", entity="分期")
-    assert exc.value.code == "ORDER_STATUS_CONFLICT"
-
-
-def test_transition_unknown_current_status_rejected():
-    with pytest.raises(Validation) as exc:
-        transition(ORDER_TRANSITIONS, "NONEXISTENT", "COMPLETE", entity="订单")
-    assert exc.value.code == "ORDER_STATUS_CONFLICT"
+def test_illegal_transitions_report_status_conflict():
+    """订单、账号及分期的非法状态迁移返回冲突码。"""
+    for transitions, entity, state, action in (
+        (ORDER_TRANSITIONS, "订单", "ACTIVE", "BUY"),
+        (ORDER_TRANSITIONS, "订单", "COMPLETED", "PAYMENT"),
+        (ORDER_TRANSITIONS, "订单", "CANCELLED", "COMPLETE"),
+        (ORDER_TRANSITIONS, "订单", "NONEXISTENT", "COMPLETE"),
+        (ACCOUNT_TRANSITIONS, "账号", "VOID", "SELL"),
+        (INSTALLMENT_TRANSITIONS, "分期", "SETTLED", "PAYMENT"),
+    ):
+        with pytest.raises(Validation) as exc:
+            transition(transitions, state, action, entity=entity)
+        assert exc.value.code == "ORDER_STATUS_CONFLICT", (entity, state, action)
+    for state, action, expected in (
+        ("ACTIVE", "COMPLETE", "COMPLETED"),
+        ("ACTIVE", "INSTALLMENT", "INSTALLMENT"),
+        ("ACTIVE", "CANCEL", "CANCELLED"),
+        ("COMPLETED", "BUY", "ACTIVE"),
+        ("COMPLETED", "CANCEL", "CANCELLED"),
+        ("INSTALLMENT", "COMPLETE", "COMPLETED"),
+    ):
+        assert transition(ORDER_TRANSITIONS, state, action, entity="订单") == expected, (state, action)

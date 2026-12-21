@@ -29,30 +29,11 @@ from app.business.inventory.profile import update_account_profile
 D = "2026-10-27"
 
 
-def test_form_field_audit_records_section_and_flow_direction_changes(seeded_db):
-    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field, update_order_form_field
-    from app.domain.foundation import AuditLog
-
-    field = create_order_form_field(seeded_db, order_type_code="HS", field_key="audit_section_test",
-                                    label="审计字段", section="EXTRA", actor="pytest")
-    created = seeded_db.scalar(select(AuditLog).where(
-        AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_section_test",
-    ).order_by(AuditLog.id.desc()))
-    assert created.after_json["section"] == "EXTRA"
-    assert created.after_json["flow_direction"] is None
-    update_order_form_field(seeded_db, field.id, section="BUSINESS", flow_direction="OUT", actor="pytest")
-    audit = seeded_db.scalar(select(AuditLog).where(
-        AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_section_test",
-    ).order_by(AuditLog.id.desc()))
-    assert audit.before_json["section"] == "EXTRA"
-    assert audit.after_json["section"] == "BUSINESS"
-    assert audit.before_json["flow_direction"] is None
-    assert audit.after_json["flow_direction"] == "OUT"
 
 
 def test_form_field_create_and_delete_audit_preserve_configuration(seeded_db):
     from app.business.shared.form_config.form_field_admin_ops.lifecycle import delete_order_form_field
-    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field, update_order_form_field
     from app.domain.foundation import AuditLog
 
     field = create_order_form_field(seeded_db, order_type_code="HS", field_key="audit_full_test",
@@ -65,6 +46,15 @@ def test_form_field_create_and_delete_audit_preserve_configuration(seeded_db):
     expected = {"field_type": "TEXT", "required": True, "sort_order": 42,
                 "section": "EXTRA", "flow_direction": "IN", "note": "备注"}
     assert {key: created.after_json[key] for key in expected} == expected
+    update_order_form_field(seeded_db, field_id, section="BUSINESS", flow_direction="OUT", actor="pytest")
+    updated = seeded_db.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_full_test",
+    ).order_by(AuditLog.id.desc()))
+    assert updated.before_json["section"] == "EXTRA"
+    assert updated.before_json["flow_direction"] == "IN"
+    assert updated.after_json["section"] == "BUSINESS"
+    assert updated.after_json["flow_direction"] == "OUT"
+    expected.update(section="BUSINESS", flow_direction="OUT")
     delete_order_form_field(seeded_db, field_id, actor="pytest")
     deleted = seeded_db.scalar(select(AuditLog).where(
         AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_full_test",

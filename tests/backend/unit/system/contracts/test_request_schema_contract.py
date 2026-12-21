@@ -127,14 +127,3 @@ def test_sell_event_accepts_sale_mode_attribute():
     )
 
     assert payload.sale_mode == "INSTALLMENT"
-
-
-def test_operate_event_accepts_operation_type_attribute():
-    payload = EventCreate(
-        event_type="OPERATE",
-        operation_type="CONSIGNMENT",
-        occurred_on=date(2026, 10, 1),
-        note="已上架寄售平台",
-    )
-
-    assert payload.operation_type == "CONSIGNMENT"

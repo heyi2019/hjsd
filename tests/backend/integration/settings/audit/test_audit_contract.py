@@ -33,6 +33,8 @@ def test_audit_routes_publish_typed_response_models(app):
     params = {param["name"] for param in paths["/api/audit-logs"]["get"]["parameters"]}
     assert {"entity_types", "option_set_codes", "option_field_scopes"} <= params
     assert "include_option_sets" not in params
+    stats = paths["/api/audit-logs/stats"]["get"]["responses"]["200"]["content"]["application/json"]
+    assert stats["schema"]["$ref"].endswith("/AuditEntityStatsOut")
 
 
 def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
@@ -56,6 +58,9 @@ class TestAuditLogApi:
         assert result.json()["items"] == ["HS0001", "HS0002"]
         pools = seeded_client.get("/api/audit-logs/entity-ids", params={"entity_type": "pool", "q": "9876"}, headers=headers)
         assert pools.json()["items"] == ["98765", "98766"]
+        selected = seeded_client.get("/api/audit-logs", params={"entity_id": "HS0001", "actor": "option-auditor"}, headers=headers)
+        assert selected.status_code == 200, selected.text
+        assert [row["entity_id"] for row in selected.json()["items"]] == ["HS0001", "HS0001"]
 
     def test_actor_options_include_historical_accounts_without_duplicates(self, seeded_client, seeded_db, headers):
         _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="historical-operator", entity_id="1")
@@ -285,12 +290,6 @@ class TestAuditLogApi:
         )
         assert second_page.json()["items"] == []
 
-    def test_actions_endpoint_lists_enum(self, seeded_client, headers):
-        response = seeded_client.get("/api/audit-logs/actions", headers=headers)
-        assert response.status_code == 200, response.text
-        assert AuditAction.ORDER_CREATE.value in response.json()["items"]
-        # 分润单独成动作（不再混进 EXCEPTION_APPROVE），前端下拉由此清单驱动。
-        assert AuditAction.PROFIT_ALLOCATION_SET.value in response.json()["items"]
 
     def test_actions_include_historical_records_and_can_filter_original_case(self, seeded_client, seeded_db, headers):
         _audit(seeded_db, action="ROUTE_UPDATE", actor="historical-auditor", entity_id="old-route")
@@ -299,6 +298,7 @@ class TestAuditLogApi:
         _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="historical-auditor", entity_id="known")
         actions = seeded_client.get("/api/audit-logs/actions", headers=headers)
         assert actions.status_code == 200, actions.text
+        assert AuditAction.PROFIT_ALLOCATION_SET.value in actions.json()["items"]
         assert "ROUTE_UPDATE" not in actions.json()["items"]
         assert "CASHFLOW_REVERSE" not in actions.json()["items"]
         old = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "ROUTE_UPDATE"})
@@ -311,18 +311,6 @@ class TestAuditLogApi:
         upper = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "LEGACY_CUSTOM_ACTION", "actor": "historical-auditor"})
         assert [row["entity_id"] for row in upper.json()["items"]] == ["upper-custom"]
 
-    def test_entity_id_accepts_business_numbers(self, seeded_client, seeded_db, headers):
-        _audit(
-            seeded_db,
-            action=AuditAction.ORDER_CREATE,
-            actor="numbered-order",
-            entity_id="HS0094",
-        )
-        response = seeded_client.get(
-            "/api/audit-logs", params={"entity_id": "HS0094"}, headers=headers
-        )
-        assert response.status_code == 200, response.text
-        assert [row["actor"] for row in response.json()["items"]] == ["numbered-order"]
 
 
 class TestAuditStatsApi:
@@ -330,14 +318,6 @@ class TestAuditStatsApi:
 
     与审计列表一致，统计结果不受分页大小影响。
     """
-
-    def test_stats_routes_publish_typed_response_model(self, app):
-        paths = app.openapi()["paths"]
-        schema = paths["/api/audit-logs/stats"]["get"]["responses"]["200"]["content"][
-            "application/json"
-        ]["schema"]
-
-        assert schema["$ref"].endswith("/AuditEntityStatsOut")
 
     def test_count_is_real_total_not_page_size(self, seeded_client, seeded_db, headers):
         for index in range(3):
@@ -371,17 +351,6 @@ class TestAuditStatsApi:
         assert row["last_actor"] == "stats-actor"
         assert row["last_at"] is not None
 
-    def test_unknown_type_returns_zero_with_null_last(self, seeded_client, headers):
-        response = seeded_client.get(
-            "/api/audit-logs/stats",
-            params={"entity_types": "cfg_probe_missing"},
-            headers=headers,
-        )
-        assert response.status_code == 200, response.text
-        row = response.json()["items"][0]
-        assert row["count"] == 0
-        assert row["last_actor"] is None
-        assert row["last_at"] is None
 
     def test_stats_batch_query_preserves_order_duplicates_and_last_by_id(self, seeded_client, seeded_db, headers):
         _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="first", entity_id=1, entity_type="batch_a")
@@ -406,6 +375,7 @@ class TestAuditStatsApi:
         assert [item["count"] for item in rows] == [1, 2, 0, 2]
         assert rows[1]["last_actor"] == "second" and rows[1]["last_at"].startswith("2000-")
         assert rows[1] == rows[3]
+        assert rows[2]["last_actor"] is None and rows[2]["last_at"] is None
         assert len(statements) == 1
 
     def test_whitespace_and_empty_input_are_tolerated(self, seeded_client, seeded_db, headers):

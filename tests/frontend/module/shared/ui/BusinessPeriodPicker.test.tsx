@@ -14,27 +14,13 @@ function state(ready = true): PeriodState {
 }
 
 describe("日期快捷筛选", () => {
-  it("支持使用 Enter 和空格切换日期", async () => {
-    const period = state();
-    const user = userEvent.setup();
-    render(<BusinessPeriodPicker state={period} />);
-    screen.getByRole("button", { name: "本期" }).focus();
-    await user.keyboard("{Enter}");
-    screen.getByRole("button", { name: "上期" }).focus();
-    await user.keyboard(" ");
-    screen.getByRole("button", { name: "全部" }).focus();
-    await user.keyboard("{Enter}");
-    expect(period.useCurrentPeriod).toHaveBeenCalledOnce();
-    expect(period.usePreviousPeriod).toHaveBeenCalledOnce();
-    expect(period.useAllPeriods).toHaveBeenCalledOnce();
-  });
   it("日期配置未就绪时禁用快捷操作", () => {
     render(<BusinessPeriodPicker state={state(false)} />);
     expect(screen.getByRole("button", { name: "本期" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "上期" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "全部" })).toBeDisabled();
   });
-  it("按后台起始日高亮本期与上期，自定义日期不误选快捷项", () => {
+  it("按后台起始日高亮本期与上期，自定义日期不误选快捷项", async () => {
     const config = { ...state(), startDay: 28 };
     const view = (period: PeriodState["period"]) => <BusinessPeriodPicker state={{ ...config, period }} />;
     const { rerender } = render(view(currentReportPeriod(undefined, 28)));
@@ -45,6 +31,16 @@ describe("日期快捷筛选", () => {
     expect(screen.queryByRole("button", { pressed: true })).toBeNull();
     rerender(view(null));
     expect(screen.getByRole("button", { name: "全部", pressed: true })).toBeVisible();
+    const user = userEvent.setup();
+    screen.getByRole("button", { name: "本期" }).focus();
+    await user.keyboard("{Enter}");
+    screen.getByRole("button", { name: "上期" }).focus();
+    await user.keyboard(" ");
+    screen.getByRole("button", { name: "全部" }).focus();
+    await user.keyboard("{Enter}");
+    expect(config.useCurrentPeriod).toHaveBeenCalledOnce();
+    expect(config.usePreviousPeriod).toHaveBeenCalledOnce();
+    expect(config.useAllPeriods).toHaveBeenCalledOnce();
   });
 
   it("独立列表按配置切换日期并可清空，不修改其他列表的日期", async () => {

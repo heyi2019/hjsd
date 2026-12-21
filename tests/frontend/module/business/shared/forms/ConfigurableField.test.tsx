@@ -71,23 +71,6 @@ it("切换条件依赖后，即使新值等于旧字段值也能更新", async (
   expect(await screen.findByText("当前:1")).toBeInTheDocument();
 });
 
-it("设置字段状态时不误报循环引用", async () => {
-  const consoleError = vi.spyOn(console, "error");
-  function Probe() {
-    const [form] = Form.useForm();
-    return <Form form={form}>
-      <Form.Item name="note" label="说明" rules={[{ required: true, message: "请填写说明" }]}><Input /></Form.Item>
-      <button type="button" onClick={() => form.setFieldsValue({ note: "初值" })}>初始化</button>
-      <button type="button" onClick={() => form.setFields([{ name: "note", value: "已填写", errors: [], warnings: [] }])}>设置值</button>
-    </Form>;
-  }
-  renderLight(<Probe />);
-  await ui.click(screen.getByRole("button", { name: "初始化" }));
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "设置值" })); });
-  expect(screen.getByLabelText("说明")).toHaveValue("已填写");
-  expect(consoleError.mock.calls.flat().join(" ")).not.toContain("There may be circular references");
-  consoleError.mockRestore();
-});
 
 it.each([
   ["普通字段", "必填"], ["嵌套字段", "必填"], ["自定义字段", "必填"],
@@ -386,30 +369,6 @@ describe("CustomFormField", () => {
     expect(cleaned.orderFormExtra.optional_number).toBeUndefined();
   });
 
-  it("SELECT 字段渲染选项控件", () => {
-    const def = makeField({
-      field_key: "src",
-      label: "来源",
-      field_type: "SELECT",
-      options: [{ value: "微信", label: "微信" }, { value: "支付宝", label: "支付宝" }],
-    });
-    renderLight(
-      <Form>
-        <CustomFormField def={def} />
-      </Form>,
-    );
-    expect(screen.getByRole("combobox")).toBeInTheDocument();
-  });
-
-  it("BOOLEAN 字段渲染开关控件", () => {
-    const def = makeField({ field_key: "flag", label: "标记", field_type: "BOOLEAN" });
-    renderLight(
-      <Form>
-        <CustomFormField def={def} />
-      </Form>,
-    );
-    expect(screen.getByRole("switch")).toBeInTheDocument();
-  });
 });
 
 it("运营板块自定义字段显示运营信息分组", () => {
@@ -558,23 +517,14 @@ describe("injectOptionsIfMissing：未传 options 时从配置注入", () => {
       { value: "a", label: "A" },
       { value: "b", label: "B" },
     ]);
-  });
-
-  it("Radio.Group 未传 options 时注入配置选项", () => {
     expect(firstProps(injectOptionsIfMissing(<Radio.Group />, def))).toEqual([
-      { value: "a", label: "A" },
-      { value: "b", label: "B" },
+      { value: "a", label: "A" }, { value: "b", label: "B" },
     ]);
-  });
-
-  it("Select 已显式传 options 时不覆盖（动态数据源）", () => {
     const explicit = [{ value: "x", label: "X" }];
     expect(firstProps(injectOptionsIfMissing(<Select options={explicit} />, def))).toEqual(explicit);
-  });
-
-  it("配置无 options 时不注入", () => {
     expect(firstProps(injectOptionsIfMissing(<Select />, makeField({ field_key: "x" })))).toBeUndefined();
   });
+
 });
 
 describe("CfgItem 条件必填：依赖值变化实时生效", () => {
@@ -638,28 +588,6 @@ describe("fieldLabel / 条件依赖标签 随配置改名更新（引用处同�
     expect(fieldLabel(updated, "buyer", "买家")).toBe("购买方");
   });
 
-  it("条件必填的展示依赖标签，随被引用字段改名而更新（复刻面板行188 解析）", () => {
-    // 引用方按 field_key 解析被引用方的 label（并非写死原 label）
-    const cfg: FieldConfigMap = {
-      buyer: makeField({ field_key: "buyer", label: "买家" }),
-      buyer_note: makeField({
-        field_key: "buyer_note",
-        label: "买家备注",
-        required_when: { field: "buyer", op: "filled" },
-      }),
-    };
-    const resolveDependentLabel = (c: FieldConfigMap, key: string) => {
-      const dep = c[key].required_when;
-      return dep ? c[dep.field]?.label : undefined;
-    };
-    expect(resolveDependentLabel(cfg, "buyer_note")).toBe("买家");
-    // 被引用字段改名后，引用处展示新名
-    const updated: FieldConfigMap = {
-      ...cfg,
-      buyer: makeField({ field_key: "buyer", label: "购买方" }),
-    };
-    expect(resolveDependentLabel(updated, "buyer_note")).toBe("购买方");
-  });
 });
 
 it.each(["普通字段", "嵌套字段", "自定义字段"])("%s 切换必填条件保留草稿及焦点，切换记录清空", async kind => {

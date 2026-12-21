@@ -56,22 +56,19 @@ def test_inventory_reminder_uses_default_for_noncanonical_or_out_of_range_days(s
         assert read_reminder_config(seeded_db)["inventory_aging_days"] == expected, value
 
 
-def test_create_notification_rejects_blank_title_or_message(seeded_db):
-    with pytest.raises(Validation, match="通知标题和内容不能为空"):
-        create_notifications(seeded_db, notification_type="X", title="   ", entity_type="e",
-                             deliveries=[(2, "1", "m")])
-    with pytest.raises(Validation, match="通知标题和内容不能为空"):
-        create_notifications(seeded_db, notification_type="X", title="t", entity_type="e",
-                             deliveries=[(2, "1", "m"), (2, "2", "\n")])
-
-
-def test_create_notification_rejects_blank_entity(seeded_db):
-    with pytest.raises(Validation, match="通知来源对象不能为空"):
-        create_notifications(seeded_db, notification_type="X", title="t", entity_type="  ",
-                             deliveries=[(2, "1", "m")])
-    with pytest.raises(Validation, match="通知来源对象不能为空"):
-        create_notifications(seeded_db, notification_type="X", title="t", entity_type="e",
-                             deliveries=[(2, "1", "m"), (2, "  ", "m")])
+def test_create_notification_rejects_blank_message_title_and_entity(seeded_db):
+    """通知标题、消息及来源字段不能为空。"""
+    valid = (2, "1", "m")
+    for title, entity, deliveries, message in (
+        ("   ", "e", [valid], "通知标题和内容不能为空"),
+        ("t", "e", [valid, (2, "2", "\n")], "通知标题和内容不能为空"),
+        ("t", "  ", [valid], "通知来源对象不能为空"),
+        ("t", "e", [valid, (2, "  ", "m")], "通知来源对象不能为空"),
+    ):
+        with pytest.raises(Validation, match=message):
+            create_notifications(
+                seeded_db, notification_type="X", title=title, entity_type=entity, deliveries=deliveries,
+            )
 
 
 def test_list_notifications_unread_only_filters(seeded_db, seeded_client):
@@ -498,26 +495,19 @@ def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):
             connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
 
 
-def test_mark_read_not_found(seeded_db):
-    assert notification_service.mark_read_batch(seeded_db, [999999], recipient_user_id=2, actor="pytest") == []
-
-
-def test_mark_read_sets_read_at_and_idempotent(seeded_db):
-    n = _make_unread(seeded_db)
-    assert n.read_at is None
-    assert notification_service.mark_read_batch(seeded_db, [n.id], recipient_user_id=2, actor="pytest") == [n.id]
-    seeded_db.refresh(n)
-    read_at = n.read_at
-    assert read_at is not None
-    assert notification_service.mark_read_batch(seeded_db, [n.id], recipient_user_id=2, actor="pytest") == [n.id]
-    seeded_db.refresh(n)
-    assert n.read_at == read_at
-
-
 def test_batch_read_marks_only_owned_notifications_and_is_idempotent(seeded_client, seeded_db):
     first = _make_unread(seeded_db, recipient_user_id=1, entity_id="first")
     second = _make_unread(seeded_db, recipient_user_id=1, entity_id="second")
     other = _make_unread(seeded_db, recipient_user_id=2, entity_id="other")
+    assert first.read_at is None and second.read_at is None
+    # 接口先过滤不可见编号，服务直接收到未知编号时也应忽略。
+    assert notification_service.mark_read_batch(seeded_db, [999999], recipient_user_id=2, actor="pytest") == []
+    missing = seeded_client.post(
+        "/api/notifications/read", json={"ids": [999999], "category": "latest"},
+        headers={"X-Dev-User": "admin"},
+    )
+    assert missing.status_code == 200, missing.text
+    assert missing.json()["read_ids"] == []
     payload = {"ids": [first.id, second.id, other.id, 999999], "category": "latest"}
     response = seeded_client.post("/api/notifications/read", json=payload, headers={"X-Dev-User": "admin"})
     assert response.status_code == 200, response.text
@@ -529,6 +519,7 @@ def test_batch_read_marks_only_owned_notifications_and_is_idempotent(seeded_clie
     assert other.read_at is None
     initial_read_at = first.read_at
     repeat = seeded_client.post("/api/notifications/read", json=payload, headers={"X-Dev-User": "admin"})
+    assert repeat.status_code == 200, repeat.text
     assert set(repeat.json()["read_ids"]) == {first.id, second.id}
     seeded_db.refresh(first)
     assert first.read_at == initial_read_at

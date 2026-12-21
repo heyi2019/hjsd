@@ -27,11 +27,8 @@ describe("业务提醒配置", () => {
     expect(parseInventoryAgeLevels([{ value: "inventory_age_green_max", label: "30" }, { value: "inventory_age_yellow_max", label: "7" }])).toEqual({ greenMax: 7, yellowMax: 30 });
     expect(inventoryAgeLevel(11, { greenMax: 10, yellowMax: 20 })).toBe("yellow");
   });
-  it("未配置时使用默认规则", () => {
-    expect(parseBusinessReminderConfig()).toEqual(DEFAULT_BUSINESS_REMINDER_CONFIG);
-  });
-
   it("读取已保存的提醒天数和开关", () => {
+    expect(parseBusinessReminderConfig()).toEqual(DEFAULT_BUSINESS_REMINDER_CONFIG);
     expect(parseBusinessReminderConfig([
       { value: "inventory_aging_days", label: "14" },
       { value: "profit_notifications_enabled", label: "0" },
@@ -58,18 +55,14 @@ describe("业务提醒配置", () => {
     expect(buildBusinessReminderOptions(DEFAULT_BUSINESS_REMINDER_CONFIG).some((row) => row.value === "installment_due_days")).toBe(false);
   });
 
-  it("保存和清空分润起算日期", () => {
-    const config = { ...DEFAULT_BUSINESS_REMINDER_CONFIG, profitStartDate: "2026-10-16" };
-    expect(parseBusinessReminderConfig(buildBusinessReminderOptions(config)).profitStartDate).toBe("2026-10-16");
-    expect(buildBusinessReminderOptions({ ...config, profitStartDate: "" }).some(item => item.value === "profit_start_date")).toBe(false);
-  });
-
   it("库存预警自定义上限可保存回读，且保留分润起算日期", () => {
     const config = { ...DEFAULT_BUSINESS_REMINDER_CONFIG, profitStartDate: "2026-11-16", inventoryAgeGreenMax: 10, inventoryAgeYellowMax: 20 };
     const options = buildBusinessReminderOptions(config);
     expect(parseBusinessReminderConfig(options)).toEqual(config);
     expect(options).toContainEqual({ value: "inventory_age_green_max", label: "10" });
     expect(options).toContainEqual({ value: "inventory_age_yellow_max", label: "20" });
+    expect(parseBusinessReminderConfig(options).profitStartDate).toBe("2026-11-16");
+    expect(buildBusinessReminderOptions({ ...config, profitStartDate: "" }).some(item => item.value === "profit_start_date")).toBe(false);
   });
 
   it("只接受 1 至 365 的 ASCII 整数天数，非法值回退默认天数", () => {

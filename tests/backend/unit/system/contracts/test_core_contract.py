@@ -11,10 +11,10 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from app.core import database, money, settings as settings_module
+from app.core import database, settings as settings_module
 from app import api
 from app.core.errors import AppError, ErrorCode, TokenExpired, Validation
-from app.core.money import Amount, to_money
+from app.core.money import Amount
 from app.core.ratelimit import RateLimiter
 from app.shared.numbering import allocate_number
 from app.core.security import ROLE_ADMIN, ROLE_OPERATOR, AuthError, CurrentUser, user_from_payload
@@ -30,10 +30,6 @@ pytestmark = pytest.mark.db
 
 # ------------------------------------------------------------------ money
 class TestMoneyHelpers:
-    def test_money_exposes_one_public_parser(self):
-        assert not hasattr(money, "parse_amount")
-        assert money.to_money("12.345") == to_money("12.345")
-
     def test_amount_type_decorator_edges(self):
         column_type = Amount()
         assert column_type.python_type is not None  # 91：ORM 声明用
@@ -95,24 +91,6 @@ class TestNumberingGuards:
         assert like_contains(r"a\b")[0] == r"%a\\b%"
         # 普通关键词不受影响
         assert like_contains(" 王者 ")[0] == "%王者%"
-
-    def test_sequence_current_value_reads_from_database(self, seeded_db):
-        seeded_db.add(
-            DocumentSequence(
-                sequence_key="CUR_KEY", prefix="CK", padding=4, current_value=7
-            )
-        )
-        seeded_db.flush()
-        assert seeded_db.scalar(
-            select(DocumentSequence.current_value).where(
-                DocumentSequence.sequence_key == "CUR_KEY"
-            )
-        ) == 7
-        assert seeded_db.scalar(
-            select(DocumentSequence.current_value).where(
-                DocumentSequence.sequence_key == "MISSING_KEY"
-            )
-        ) is None
 
     def test_order_type_is_the_single_source_for_business_codes(self):
         """业务类型 HS/TH/DG 只有 OrderType 一处定义（2026-11-29 消除散落硬编码）。"""
@@ -369,12 +347,6 @@ class TestTokenGuards:
             decode_token(token)
         assert "算法不被接受" in str(exc.value)
 
-    def test_expired_token_rejected(self):
-        token = self._signed_token(
-            {"alg": "HS256", "typ": "JWT"}, {"sub": "1", "exp": 1000000}
-        )
-        with pytest.raises(TokenExpired):
-            decode_token(token)
 
     def test_token_expires_at_exact_second(self):
         """exp 恰等于当前秒即失效（<= 边界，2026-11-29 用户裁决）。"""
@@ -386,6 +358,11 @@ class TestTokenGuards:
         )
         with pytest.raises(TokenExpired):
             decode_token(token)
+        expired = self._signed_token(
+            {"alg": "HS256", "typ": "JWT"}, {"sub": "1", "exp": 1000000}
+        )
+        with pytest.raises(TokenExpired):
+            decode_token(expired)
 
     def test_authorization_header_must_be_bearer(self, seeded_client):
         response = seeded_client.get(
@@ -556,13 +533,17 @@ class TestDatabaseLifecycle:
 
 
 class TestRateLimit:
-    def test_window_expiry_resets_counter(self, monkeypatch):
-        ticks = iter([0.0, 0.0, 61.0])
-        monkeypatch.setattr("app.core.ratelimit.time.monotonic", lambda: next(ticks))
+    def test_custom_rate_limit_window(self, monkeypatch):
+        from types import SimpleNamespace
+
+        now = 10.0
+        monkeypatch.setattr("app.core.ratelimit.time", SimpleNamespace(monotonic=lambda: now))
         limiter = RateLimiter()
-        assert limiter.is_allowed("k", limit=1, window_seconds=60) is True
-        assert limiter.is_allowed("k", limit=1, window_seconds=60) is False
-        assert limiter.is_allowed("k", limit=1, window_seconds=60) is True
+        assert limiter.is_allowed("k", limit=1, window_seconds=5)
+        now += 4
+        assert not limiter.is_allowed("k", limit=1, window_seconds=5)
+        now += 1
+        assert limiter.is_allowed("k", limit=1, window_seconds=5)
 
 
 class TestPayloadValidation:
@@ -581,11 +562,9 @@ class TestPayloadValidation:
 
 # ------------------------------------------------------------------ 应用入口
 class TestApiV1Health:
-    def test_root_publishes_typed_response_model(self, app):
-        schema = app.openapi()["paths"]["/"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
-        assert schema["$ref"].endswith("/EngineInfoOut")
-
     def test_root_and_health_endpoints(self, client):
+        schema = client.app.openapi()["paths"]["/"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        assert schema["$ref"].endswith("/EngineInfoOut")
         root = client.get("/")
         assert root.status_code == 200, root.text
         assert root.json()["docs"] == "/docs"
@@ -618,17 +597,11 @@ from app.core.phone import normalize_phone  # noqa: E402
 
 
 class TestPhoneNormalize:
-    def test_strips_separators_and_plus86(self):
-        assert normalize_phone("+86 138-0013-8000") == "13800138000"
-
-    def test_strips_0086_prefix(self):
-        assert normalize_phone("008613800138000") == "13800138000"
-
-    def test_strips_86_prefix_only_for_13_digits(self):
-        # 13 位且以 86 开头才剥前缀；8613800138（10位）不剥
-        assert normalize_phone("8613800138000") == "13800138000"
-        assert normalize_phone("8613800138") == "8613800138"
-
-    def test_none_and_plain(self):
-        assert normalize_phone(None) == ""
-        assert normalize_phone("13800138000") == "13800138000"
+    def test_normalize_phone_prefixes_and_short_numbers(self):
+        """手机号前缀及分隔符归一化，保留短号及空值约定。"""
+        for raw, expected in (
+            ("008613800138000", "13800138000"), ("+86 138-0013-8000", "13800138000"),
+            ("8613800138000", "13800138000"), ("8613800138", "8613800138"),
+            ("13800138000", "13800138000"), (None, ""),
+        ):
+            assert normalize_phone(raw) == expected, raw

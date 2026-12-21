@@ -207,7 +207,7 @@ def test_frontend_result_recorder_uses_published_index_on_clean_checkout(tmp_pat
     repo = tmp_path / "repo"
     scripts = repo / "backend/scripts"
     scripts.mkdir(parents=True)
-    for name in ("record_frontend_results.py", "_git.py", "_result_rank.py"):
+    for name in ("record_frontend_results.py", "_git.py", "_result_rank.py", "_case_logic.py"):
         shutil.copy2(BACKEND / "scripts" / name, scripts / name)
     library = repo / "docs/testing/测试用例库.csv"
     library.parent.mkdir(parents=True)
@@ -230,6 +230,7 @@ def test_frontend_result_recorder_uses_published_index_on_clean_checkout(tmp_pat
     row = json.loads(output.read_text(encoding="utf-8"))
     assert row["case_no"] == "IT-D01-001" and row["status"] == "PASS"
     assert row["evidence"] == ""
+    assert row["executions"] == 1
 
 
 def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
@@ -239,7 +240,7 @@ def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
     repo = tmp_path / "repo"
     scripts = repo / "backend/scripts"
     scripts.mkdir(parents=True)
-    for name in ("record_e2e_results.py", "_git.py", "_result_rank.py"):
+    for name in ("record_e2e_results.py", "_git.py", "_result_rank.py", "_case_logic.py"):
         shutil.copy2(BACKEND / "scripts" / name, scripts / name)
     library = repo / "docs/testing/测试用例库.csv"
     library.parent.mkdir(parents=True)
@@ -252,7 +253,11 @@ def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
     report.parent.mkdir(parents=True)
     report.write_text(json.dumps({"suites": [{"specs": [{
         "file": "customers/wechat.spec.ts", "title": "图形会话", "tests": [
-            {"status": "expected", "results": [{"status": "passed", "duration": 5}]},
+            {"status": "flaky", "results": [
+                {"status": "failed", "duration": 4},
+                {"status": "passed", "duration": 5, "steps": [
+                    {"title": "字段", "steps": [{"title": "H5 下拉定位检查"}]}]},
+            ]},
             {"status": "skipped", "results": [{"status": "skipped", "duration": 0,
                 "annotations": [{"type": "skip", "description": "需要显式启用本机 Mac 图形会话"}]}]},
         ],
@@ -264,21 +269,14 @@ def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
     row = json.loads((repo / "docs/testing/测试结果库/results.jsonl").read_text(encoding="utf-8"))
     assert row["status"] == "SKIP"
     assert row["reason"] == "需要显式启用本机 Mac 图形会话"
+    assert row["executions"] == 2
+    assert row["select_checks"] == 1
+    assert row["duration"] == 0.009
 
 
-def test_e2e_list_shows_real_browser_specs_without_launch(monkeypatch, tmp_path, capsys):
-    repo = tmp_path / "repo"
-    spec = repo / "tests/e2e/finance/finance.spec.ts"
-    spec.parent.mkdir(parents=True)
-    spec.touch()
-    monkeypatch.setattr(rr, "REPO", repo)
-    monkeypatch.setattr(rr.sys, "argv", ["run_regression.py", "e2e", "--list"])
-
-    assert rr.main() == 0
-    assert "tests/e2e/finance/finance.spec.ts" in capsys.readouterr().out
 
 
-def test_e2e_runs_isolated_launcher_and_propagates_exit_code(monkeypatch, tmp_path):
+def test_e2e_runs_isolated_launcher_and_propagates_exit_code(monkeypatch, tmp_path, capsys):
     repo = tmp_path / "repo"
     spec = repo / "tests/e2e/finance/finance.spec.ts"
     spec.parent.mkdir(parents=True)
@@ -289,6 +287,10 @@ def test_e2e_runs_isolated_launcher_and_propagates_exit_code(monkeypatch, tmp_pa
     marker = tmp_path / "launcher-called"
     monkeypatch.setenv("E2E_PROBE_LOG", str(marker))
     monkeypatch.setattr(rr, "REPO", repo)
+    monkeypatch.setattr(rr.sys, "argv", ["run_regression.py", "e2e", "--list"])
+    assert rr.main() == 0
+    assert "tests/e2e/finance/finance.spec.ts" in capsys.readouterr().out
+    assert not marker.exists()
     monkeypatch.setattr(rr.sys, "argv", ["run_regression.py", "e2e"])
 
     assert rr.main() == 23
@@ -335,7 +337,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     (
         "frontend/H5/business/H5Business.css", "false", "selected",
         "tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,"
-        "tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts",
+        "tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx", "false", "selected",
@@ -355,9 +357,10 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
         "frontend/H5/settings/config_center/MobileConfigCenterPanel.tsx",
     )),
-    ("frontend/src/customers/profiles/CustomerCreateModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/cross/modal-workflows.spec.ts"),
+    ("frontend/src/customers/profiles/CustomerCreateModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/workbench/quick-access/ai_finder/AiFinderModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/workbench/modal-messages.spec.ts"),
-    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts") for path in (
+    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts"
+       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('contractColumns.tsx',)) else "")) for path in (
         "frontend/src/business/installments/InstallmentsPanel.tsx",
         "frontend/src/business/installments/InstallmentsPanel.css",
         "frontend/src/business/installments/contracts/contractColumns.tsx",
@@ -398,7 +401,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ),
     (
         "frontend/H5/business/shared/order-create/MobileCreateBusinessModal.css", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/shared/order_detail/OrderDetail.css", "false", "selected",
@@ -409,7 +412,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/business/shared/order-create/CreateBusinessModal.tsx,backend/app/finance/cashflow/writes/create.py",
         "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts,"
-        "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,"
+        "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/finance/fund-actions.spec.ts",
     ),
     (
@@ -445,7 +448,8 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     )),
     *((path, "false", "selected",
        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"
-       "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/finance/fund-actions.spec.ts") for path in (
+       "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/finance/fund-actions.spec.ts"
+       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('TransferModal.tsx', 'PayrollPanel.tsx')) else "")) for path in (
         "frontend/src/finance/FinancePage.css",
         "frontend/src/finance/overview/OverviewTab.tsx",
         "frontend/src/finance/overview/DesktopFundsOverview.tsx",
@@ -472,11 +476,11 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     )),
     (
         "frontend/src/business/shared/operations/offsale-modal.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/business/modal-footer.spec.ts",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/shared/rebate/RebateDetails.tsx,frontend/src/business/installments/panel-modals/payment-modals.tsx",
-        "false", "selected", "tests/e2e/cross/inventory-rebate-nest.spec.ts,tests/e2e/business/modal-footer.spec.ts",
+        "false", "selected", "tests/e2e/cross/inventory-rebate-nest.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "backend/app/business/orders/event_processing/consignment.py", "false", "selected",
@@ -484,7 +488,8 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ),
     *((path, "false", "selected",
        "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts") for path in (
+       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts"
+       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('PartyExtraFields.tsx', 'CustomerLeadPanel.tsx', 'H5CustomerForms.css')) else "")) for path in (
         "frontend/src/customers/CustomersPage.tsx",
         "frontend/src/customers/profiles/CustomerPanel.tsx",
         "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
@@ -503,11 +508,11 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     )),
     (
         "frontend/src/business/installments/contracts/useContractActions.ts", "false", "selected",
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/system/visual.spec.ts",
+        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "frontend/src/business/shared/cancellation/InstallmentRefundFields.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
         "backend/app/customers/wechat_contact_identity.py", "false", "selected",
@@ -527,13 +532,17 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ("frontend/src/workbench/quick-access/QuickAccess.tsx", "false", "selected",
      "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/finance/fund-actions.spec.ts"),
     ("frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts", "false", "selected",
-     "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts"),
+     "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/business/profit_allocation/useProfitAllocation.ts", "false", "selected",
-     "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts"),
+     "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/settings/users/RolesPanel.tsx", "false", "selected",
-     "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
+     "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
+    ("tests/e2e/support/h5-modal-select.ts", "false", "selected",
+     "tests/e2e/cross/h5-modal-select.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/finance/fund-actions.spec.ts,"
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,"
+     "tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/support/modal-workflows.ts", "false", "selected",
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("tests/e2e/support/import-workbook.ts", "false", "selected",
      "tests/e2e/cross/business-write.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/settings/auth/role-actions.ts,tests/e2e/settings/auth/role-pages.ts,tests/e2e/settings/auth/role-fixtures.ts",
@@ -610,8 +619,16 @@ def test_ci_scope_requires_full_suite_when_change_range_is_unknown(tmp_path, eve
         assert scope["groups"] == "ci"
 
 
-@pytest.mark.parametrize("path", [".github/workflows/main-ci-cd.yml", "scripts/ops/auto_release.sh", "tests/manifest.json", "tests/backend/conftest.py"])
-def test_ci_configuration_changes_require_full_backend_regression(path):
+@pytest.mark.parametrize("path", [
+    ".github/workflows/main-ci-cd.yml",
+    "scripts/ops/auto_release.sh",
+    "tests/manifest.json",
+    "tests/backend/conftest.py",
+    "backend/app/shared/orders/order_amounts.py",
+    "backend/app/shared/orders/order_profit_recognition.py",
+])
+def test_ci_and_shared_accounting_changes_require_full_regression(path):
+    """持续集成及共享金额口径变更必须全量回归。"""
     assert rr.is_structural_change([path])
 
 
@@ -660,10 +677,14 @@ def _list_changed_tests(monkeypatch, capsys, paths):
     return capsys.readouterr().out.splitlines()
 
 
-def test_changed_backend_test_runs_only_its_file_locally(monkeypatch, capsys):
+@pytest.mark.parametrize("target", [
+    "tests/backend/integration/finance/shared/test_finance_api.py",
+    "tests/backend/unit/system/testing/test_db_channel.py",
+])
+def test_changed_backend_test_runs_only_its_file_locally(monkeypatch, capsys, target):
+    """本地单文件变更只选择对应业务测试或共享守卫。"""
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    target = "tests/backend/integration/finance/shared/test_finance_api.py"
     selected = _list_changed_tests(monkeypatch, capsys, [target])
     assert [path for path in selected if path.startswith("tests/backend/")] == [target]
 
@@ -714,14 +735,6 @@ def test_shared_fixture_changes_use_structural_selection():
     assert rr.is_structural_change(["tests/backend/integration/shared/deposit_test_data.py"])
     assert rr.is_structural_change(["tests/backend/integration/business/orders/order_flow_test_data.py"])
     assert not rr.is_structural_change(["tests/backend/integration/shared/test_openai_network_transport.py"])
-
-
-def test_changed_shared_guard_can_run_as_a_single_file(monkeypatch, capsys):
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    target = "tests/backend/unit/system/testing/test_db_channel.py"
-    selected = _list_changed_tests(monkeypatch, capsys, [target])
-    assert [path for path in selected if path.startswith("tests/backend/")] == [target]
 
 
 def test_changed_backend_test_keeps_shared_guards_in_ci(monkeypatch, capsys):
@@ -781,20 +794,19 @@ def test_order_financial_changes_select_order_and_funds_regressions(path):
     "backend/app/business/orders/editing/system_offsale_time.py",
     "backend/app/business/orders/editing/editor.py",
     "backend/app/business/orders/editing/event_writes.py",
-])
-def test_system_offsale_time_changes_select_order_funds_and_reporting_regressions(path):
-    assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
-
-
-@pytest.mark.parametrize("path", [
     "backend/app/business/orders/actions/inventory_offsale.py",
     "backend/app/business/orders/editing/mutations.py",
     "backend/app/business/shared/cancellation/consignment_return_validation.py",
     "backend/app/business/orders/editing/events.py",
     "backend/app/business/orders/editing/orders.py",
     "backend/app/business/orders/editing/system_offsale_metadata.py",
+    "backend/app/finance/order_details/order_cashflow_edit.py",
+    "backend/app/finance/deposits/writes.py",
+    "backend/app/finance/rebate/rebates.py",
+    "backend/app/finance/rebate/rebate_access.py",
 ])
-def test_system_offsale_changes_select_order_funds_and_reporting_regressions(path):
+def test_offsale_and_funds_changes_select_orders_finance_and_reporting(path):
+    """下架及资金写入变更均联动订单、资金和报表。"""
     assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
 
 
@@ -803,16 +815,6 @@ def test_funds_regressions_include_cross_domain_import_and_installment_flows():
         "tests/backend/integration/business/orders/importing/test_order_import.py",
         "tests/backend/integration/business/installments/test_installments_finance_integration.py",
     }.issubset(rr.GROUPS["finance"])
-
-
-@pytest.mark.parametrize("path", [
-    "backend/app/finance/order_details/order_cashflow_edit.py",
-    "backend/app/finance/deposits/writes.py",
-    "backend/app/finance/rebate/rebates.py",
-    "backend/app/finance/rebate/rebate_access.py",
-])
-def test_funds_writes_select_order_and_reporting_regressions(path):
-    assert {"finance", "orders", "reporting"}.issubset(rr.groups_for_changes([path]))
 
 
 def test_studio_summary_changes_select_finance_and_reporting_regressions():
@@ -842,14 +844,6 @@ def test_inventory_export_changes_select_export_regressions(path):
 def test_recovered_sale_selects_both_order_and_installment_tests():
     groups = rr.groups_for_changes(["backend/app/business/shared/recovered_sale.py"])
     assert {"orders", "installments"}.issubset(groups)
-
-
-@pytest.mark.parametrize("path", [
-    "backend/app/shared/orders/order_amounts.py",
-    "backend/app/shared/orders/order_profit_recognition.py",
-])
-def test_shared_order_amounts_are_structural_for_test_selection(path):
-    assert rr.is_structural_change([path])
 
 
 def test_runtime_check_detects_missing_and_stale_locked_dependencies(tmp_path):

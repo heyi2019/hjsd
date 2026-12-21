@@ -53,11 +53,11 @@ def _base_payload(order_type: str) -> dict:
         return {**base, "account_snapshot": {"game_account": "r9-dg-account"}}
 
 # ------------------------------------------------------------------ 客户来源：可输入选填
+@pytest.mark.parametrize("free_value", ["抖音直播间引流", ""])
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
-def test_customer_source_accepts_free_typed_value(seeded_client, seeded_db, headers, order_type):
+def test_customer_source_accepts_free_typed_value(seeded_client, seeded_db, headers, order_type, free_value):
     """可输入：不在预设选项里的自由文本也应被接受并落库。"""
     key = CUSTOMER_SOURCE_KEY[order_type]
-    free_value = "抖音直播间引流"  # 非预设 option，专门测「可输入」
     payload = _base_payload(order_type)
     payload["form_extra"] = {key: free_value}
 
@@ -66,17 +66,10 @@ def test_customer_source_accepts_free_typed_value(seeded_client, seeded_db, head
 
     order = seeded_db.get(Order, resp.json()["id"])
     assert order is not None
-    assert order.form_extra is not None
-    assert order.form_extra.get(key) == free_value
+    if free_value:
+        assert order.form_extra is not None
+        assert order.form_extra.get(key) == free_value
 
-@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
-def test_customer_source_explicit_empty_string_accepted(seeded_client, headers, order_type):
-    """选填边界：显式传空字符串也算「未填」，不应被拒。"""
-    key = CUSTOMER_SOURCE_KEY[order_type]
-    payload = _base_payload(order_type)
-    payload["form_extra"] = {key: ""}
-    resp = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
-    assert resp.status_code == 201, resp.text
 
 def test_disabled_customer_source_cannot_be_used_for_new_customer(seeded_client, seeded_db, headers):
     from app.domain.options import OptionSet
@@ -191,7 +184,6 @@ def test_pickup_accepts_custom_peer_type(seeded_client, seeded_db, headers, exis
     link = seeded_db.scalar(select(OrderCounterpartyRole).where(OrderCounterpartyRole.order_id == response.json()["id"]))
     assert link is not None and link.role == "PEER"
     assert seeded_db.get(Counterparty, link.counterparty_id).type == type_code
-
 
 
 # ------------------------------------------------------------------ 三类建单：落库级断言

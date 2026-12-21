@@ -105,10 +105,6 @@ def test_report_for_export_unsupported_raises(seeded_db):
 
 
 # ----------------------------------------------------------- report_csv 空数据
-def test_report_csv_empty_items_uses_registered_columns():
-    csv_text = report_csv({"items": [], "total": None}, columns=[("name", "名称", True)])
-    assert csv_text.startswith("\ufeff")
-    assert csv_text.lstrip("\ufeff").strip() == "row_type,名称"
 
 
 def test_report_csv_normalizes_none_and_compound_values():
@@ -122,6 +118,9 @@ def test_report_csv_normalizes_none_and_compound_values():
     assert item_row[header.index("note")] == ""
     assert item_row[header.index("meta")] == '{"k": 1}'
     assert item_row[header.index("tags")] == "[1, 2]"
+    empty = report_csv({"items": [], "total": None}, columns=[("name", "名称", True)])
+    assert empty.startswith("\ufeff")
+    assert empty.lstrip("\ufeff").strip() == "row_type,名称"
 
 
 # ----------------------------------------------------------- finance_dimension 受限用户
@@ -138,15 +137,10 @@ class _FakeEvent:
 
 def test_event_contribution_cancel_offset_buy():
     ev = _FakeEvent(EventType.CANCEL.value, 1, Decimal("10"))
-    assert event_contribution(ev, {1: EventType.BUY.value}) == (
-        ZERO,
-        -to_money("10"),
-    )
-
-
-def test_event_contribution_cancel_offset_unknown():
-    ev = _FakeEvent(EventType.CANCEL.value, 1, Decimal("10"))
+    assert event_contribution(ev, {1: EventType.BUY.value}) == (ZERO, -to_money("10"))
     assert event_contribution(ev, {}) == (ZERO, ZERO)
+
+
 
 
 # ----------------------------------------------------------- event_totals 未过账

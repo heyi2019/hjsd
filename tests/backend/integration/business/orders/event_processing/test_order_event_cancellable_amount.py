@@ -76,62 +76,27 @@ def _by_id(rows: list[dict], event_id: int) -> dict:
     raise AssertionError(f"事件 {event_id} 不在订单详情里")
 
 
-def test_fresh_order_event_is_fully_cancellable(seeded_client, seeded_db, headers):
+def test_cancellable_amount_accumulates_across_partial_cancels(seeded_client, seeded_db, headers):
     order, buy = _order_with_buy(seeded_db, amount="500")
+    refunds = []
 
-    row = _by_id(_detail_events(seeded_client, headers, order.id), buy.id)
+    def check_balance(expected):
+        rows = _detail_events(seeded_client, headers, order.id)
+        original = _by_id(rows, buy.id)
+        assert Decimal(original["amount"]) == Decimal("500.00")
+        assert Decimal(original["cancellable_amount"]) == Decimal(expected)
+        for refund in refunds:
+            row = _by_id(rows, refund.id)
+            assert row["event_type"] == "CANCEL"
+            assert Decimal(row["cancellable_amount"]) == 0
 
-    assert Decimal(row["amount"]) == Decimal("500.00")
-    assert Decimal(row["cancellable_amount"]) == Decimal("500.00")
-
-
-def test_cancellable_amount_accumulates_across_partial_cancels(
-    seeded_client, seeded_db, headers
-):
-    order, buy = _order_with_buy(seeded_db, amount="500")
-    _cancel(seeded_db, order, offset_event_id=buy.id, amount="200")
-    _cancel(seeded_db, order, offset_event_id=buy.id, amount="150")
-
-    row = _by_id(_detail_events(seeded_client, headers, order.id), buy.id)
-
-    # 500 − 200 − 150 = 150：分次冲销必须累加，不能只看最后一笔。
-    assert Decimal(row["cancellable_amount"]) == Decimal("150.00")
-    assert Decimal(row["amount"]) == Decimal("500.00"), "原始金额不被冲销改写"
+    check_balance("500")
+    for amount, remaining in [("200", "300"), ("150", "150")]:
+        refunds.append(_cancel(seeded_db, order, offset_event_id=buy.id, amount=amount))
+        check_balance(remaining)
 
 
-def test_fully_cancelled_event_reports_zero(seeded_client, seeded_db, headers):
-    order, buy = _order_with_buy(seeded_db, amount="500")
-    _cancel(seeded_db, order, offset_event_id=buy.id, amount="500")
-
-    row = _by_id(_detail_events(seeded_client, headers, order.id), buy.id)
-
-    assert Decimal(row["cancellable_amount"]) == Decimal("0.00")
-
-
-def test_cancel_event_itself_is_not_cancellable(seeded_client, seeded_db, headers):
-    order, buy = _order_with_buy(seeded_db, amount="500")
-    cancel = _cancel(seeded_db, order, offset_event_id=buy.id, amount="120")
-
-    row = _by_id(_detail_events(seeded_client, headers, order.id), cancel.id)
-
-    assert row["event_type"] == "CANCEL"
-    assert Decimal(row["cancellable_amount"]) == Decimal("0.00")
-
-
-def test_every_event_row_carries_the_field(seeded_client, seeded_db, headers):
-    """字段恒下发（缺省 0.00）：前端按数值判断，null/缺字段会变 NaN 而静默失效。"""
-    order, buy = _order_with_buy(seeded_db, amount="100")
-    _cancel(seeded_db, order, offset_event_id=buy.id, amount="40")
-
-    rows = _detail_events(seeded_client, headers, order.id)
-
-    assert rows, "详情里应至少有一条事件"
-    for row in rows:
-        assert "cancellable_amount" in row, row
-        assert Decimal(row["cancellable_amount"]) >= Decimal("0.00"), row
-
-
-def test_posted_event_response_carries_the_same_value(seeded_client, seeded_db, headers):
+def test_full_refund_exhausts_balance_in_response_and_detail(seeded_client, seeded_db, headers):
     """提交事件的响应体也带该字段：前端弹窗要用它回填「默认冲销金额」。"""
     order, buy = _order_with_buy(seeded_db, amount="300")
 
@@ -151,3 +116,6 @@ def test_posted_event_response_carries_the_same_value(seeded_client, seeded_db, 
     assert Decimal(response.json()["event"]["cancellable_amount"]) == Decimal("0.00"), (
         "CANCEL 自身不可再冲销"
     )
+    rows = _detail_events(seeded_client, headers, order.id)
+    for event_id in (buy.id, response.json()["event"]["id"]):
+        assert Decimal(_by_id(rows, event_id)["cancellable_amount"]) == 0

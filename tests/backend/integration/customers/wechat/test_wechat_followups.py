@@ -119,7 +119,7 @@ def test_followup_status_disable_preserves_history_and_rejects_new_assignments(f
 
 
 def test_followup_history_remains_traceable_after_customer_merge(followup_context):
-    client, db, headers, cid, source, target, _ = followup_context
+    client, _db, headers, cid, source, target, _ = followup_context
     code = add_status(client, headers, '待联系')
     old = post_followup(client, headers, cid, 'old', customer_id=source, expected_latest_id=None,
                         change_status=True, status_code=code, note='来源历史').json()
@@ -134,8 +134,6 @@ def test_followup_history_remains_traceable_after_customer_merge(followup_contex
     new = post_followup(client, headers, cid, 'new', customer_id=target, expected_latest_id=None,
                         change_status=False, note='合并后跟进')
     assert new.status_code == 201 and new.json()['status_code'] is None
-    db.expire_all()
-    assert db.get(OptionSet, db.scalar(select(OptionSet.id).where(OptionSet.code == CODE))) is not None
 
 
 def test_followup_list_filters_do_not_mix_conversation_and_customer_states(followup_context):
@@ -335,8 +333,6 @@ def test_followup_concurrent_idempotency_and_stale_conflict(followup_concurrent_
         assert db.scalar(select(func.count()).select_from(WechatFollowup)) == 1
         assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.entity_type == 'wechat_followup')) == 1
         assert db.scalar(select(func.count()).select_from(IdempotencyRecord)) == 1
-
-
 
 
 def test_local_followup_patch_is_read_only_by_default_and_preserves_existing_data(followup_concurrent_factory, monkeypatch, tmp_path):

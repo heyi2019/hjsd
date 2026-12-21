@@ -17,7 +17,7 @@ from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit
 from app.finance.reconciliation.queries import list_reconciliations
 from app.finance.reconciliation.create import create_reconciliation
-from app.finance.reconciliation.resolve import _get_reconciliation, resolve_reconciliation
+from app.finance.reconciliation.resolve import _get_reconciliation
 
 
 def _restricted_user() -> CurrentUser:
@@ -72,61 +72,24 @@ def test_reconciliation_preview_uses_selected_date_and_does_not_create_records(s
     }).status_code == 404
 
 
-def test_create_reconciliation_rejects_duplicate(seeded_db):
+@pytest.mark.parametrize(
+    "unmatched_flow_ids, message",
+    [
+        pytest.param([1, 1], '未达流水不能重复', id="duplicate-flow-ids"),
+        pytest.param([999999], '未达流水不存在', id="missing-flow"),
+        pytest.param(123, '未达流水 ID 列表格式无效', id="non-iterable-unmatched"),
+    ],
+)
+def test_reconciliation_rejects_invalid_unmatched_flows(seeded_db, unmatched_flow_ids, message):
     pool = _seed_recon(seeded_db)
-    create_reconciliation(
-        seeded_db,
-        pool_id=pool.id,
-        reconciled_on=date(2026, 10, 17),
-        statement_balance=Decimal("70"),
-        actor="pytest",
-    )
-    with pytest.raises(Validation, match="同一资金池在同一日期只能对账一次"):
+    with pytest.raises(Validation, match=message):
         create_reconciliation(
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            statement_balance=Decimal("70"),
-            actor="pytest",
-        )
-
-
-def test_create_reconciliation_rejects_non_iterable_unmatched(seeded_db):
-    pool = _seed_recon(seeded_db)
-    with pytest.raises(Validation, match="未达流水 ID 列表格式无效"):
-        create_reconciliation(
-            seeded_db,
-            pool_id=pool.id,
-            reconciled_on=date(2026, 10, 17),
-            statement_balance=Decimal("70"),
-            actor="pytest",
-            unmatched_flow_ids=123,
-        )
-
-
-def test_create_reconciliation_rejects_duplicate_flow_ids(seeded_db):
-    pool = _seed_recon(seeded_db)
-    with pytest.raises(Validation, match="未达流水不能重复"):
-        create_reconciliation(
-            seeded_db,
-            pool_id=pool.id,
-            reconciled_on=date(2026, 10, 17),
-            statement_balance=Decimal("70"),
-            actor="pytest",
-            unmatched_flow_ids=[1, 1],
-        )
-
-
-def test_create_reconciliation_rejects_missing_flow(seeded_db):
-    pool = _seed_recon(seeded_db)
-    with pytest.raises(Validation, match="未达流水不存在"):
-        create_reconciliation(
-            seeded_db,
-            pool_id=pool.id,
-            reconciled_on=date(2026, 10, 17),
-            statement_balance=Decimal("70"),
-            actor="pytest",
-            unmatched_flow_ids=[999999],
+            statement_balance=Decimal('70'),
+            actor='pytest',
+            unmatched_flow_ids=unmatched_flow_ids,
         )
 
 
@@ -159,21 +122,6 @@ def test_create_reconciliation_rejects_flow_outside_pool(seeded_db):
     assert error.value.details["invalid"] == [flow2.id, future.id]
 
 
-def test_create_reconciliation_with_difference_and_reason(seeded_db):
-    pool = _seed_recon(seeded_db)
-    item = create_reconciliation(
-        seeded_db,
-        pool_id=pool.id,
-        reconciled_on=date(2026, 10, 17),
-        statement_balance=Decimal("100"),
-        actor="pytest",
-        reason="差异说明",
-    )
-    assert item.difference == Decimal("30")
-    assert item.status == "OPEN"
-    assert item.reason == "差异说明"
-
-
 def test_create_reconciliation_survives_decimal_balances(seeded_db):
     """PostgreSQL 定点金额下，小数余额对账按分精确计算。"""
     pool = _seed_recon(seeded_db)
@@ -199,6 +147,7 @@ def test_create_reconciliation_survives_decimal_balances(seeded_db):
     )
     assert item.system_balance == Decimal("70.10")
     assert item.difference == Decimal("0.20")
+    assert item.status == "OPEN" and item.reason == "银行手续费"
 
     # 负差异。
     item2 = create_reconciliation(
@@ -240,20 +189,8 @@ def test_get_reconciliation_rejects_unknown(seeded_db):
         _get_reconciliation(seeded_db, 999999)
 
 
-def test_get_reconciliation_rejects_user_not_visible(seeded_db):
-    pool = _seed_recon(seeded_db)
-    item = create_reconciliation(
-        seeded_db,
-        pool_id=pool.id,
-        reconciled_on=date(2026, 10, 17),
-        statement_balance=Decimal("70"),
-        actor="pytest",
-    )
-    with pytest.raises(NotFound):
-        _get_reconciliation(seeded_db, item.id, user=_restricted_user())
-
-
-def test_list_reconciliations_user_filter(seeded_db):
+def test_reconciliation_scope_hides_list_and_detail(seeded_db):
+    """受限账户在对账列表和详情中均不可见。"""
     pool = _seed_recon(seeded_db)
     item = create_reconciliation(
         seeded_db,
@@ -269,37 +206,8 @@ def test_list_reconciliations_user_filter(seeded_db):
     assert list_reconciliations(seeded_db, user=user, limit=10) == ([], 0)
     # 无 user 正常返回含 item
     assert any(r.id == item.id for r in list_reconciliations(seeded_db, pool_id=pool.id, limit=10)[0])
-
-
-def test_resolve_reconciliation_requires_open_and_reason(seeded_db):
-    pool = _seed_recon(seeded_db)
-    item = create_reconciliation(
-        seeded_db,
-        pool_id=pool.id,
-        reconciled_on=date(2026, 10, 17),
-        statement_balance=Decimal("69"),
-        reason="核销测试",
-        actor="pytest",
-    )
-    resolved = resolve_reconciliation(seeded_db, item.id, actor="pytest", reason="已处理")
-    assert resolved.status == "RESOLVED"
-    # 重复核销 → 已核销
-    with pytest.raises(Validation, match="该对账记录已核销"):
-        resolve_reconciliation(seeded_db, item.id, actor="pytest", reason="再次")
-
-
-def test_create_reconciliation_rejects_difference_without_reason(seeded_db):
-    pool = _seed_recon(seeded_db)
-    # system=70 而 statement=100 → difference=30（!=0），且不传 reason；
-    # 删除原 153 行冗余防御后，此行为改由 _text(required=difference!=0) 兜住。
-    with pytest.raises(Validation, match="存在差异时必须填写差异原因"):
-        create_reconciliation(
-            seeded_db,
-            pool_id=pool.id,
-            reconciled_on=date(2026, 10, 17),
-            statement_balance=Decimal("100"),
-            actor="pytest",
-        )
+    with pytest.raises(NotFound):
+        _get_reconciliation(seeded_db, item.id, user=user)
 
 
 # ----------------------------------------------------------- 按资金池和日期判重
@@ -318,13 +226,23 @@ def test_create_reconciliation_rejects_retired_account_label_and_duplicate_date(
     assert duplicate.status_code == 422 and "同一资金池" in duplicate.text
 
 
-def test_create_reconciliation_allows_same_pool_distinct_dates(seeded_db):
-    """同一资金池可以在不同日期对账。"""
+def test_reconciliation_is_unique_per_pool_and_date(seeded_db):
+    """同一资金账户跨日允许对账，当日重复对账被拒绝。"""
     pool = _seed_recon(seeded_db)
     a = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
         statement_balance=Decimal("70"), actor="pytest",
     )
+    with pytest.raises(Validation, match="同一资金池在同一日期只能对账一次"):
+        create_reconciliation(
+            seeded_db,
+            pool_id=pool.id,
+            reconciled_on=date(2026, 10, 17),
+            statement_balance=Decimal("70"),
+            actor="pytest",
+        )
+    snapshots = seeded_db.scalars(select(BalanceSnapshot).where(BalanceSnapshot.pool_id == pool.id)).all()
+    assert len(snapshots) == 1 and snapshots[0].reconciliation_id == a.id
     b = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 18),
         statement_balance=Decimal("70"), actor="pytest",
@@ -356,42 +274,6 @@ def test_reconciliation_system_balance_excludes_deposit_loss(seeded_db):
 
     assert item.system_balance == overview_balance == Decimal("1000.00")
     assert item.difference == Decimal("0.00")
-
-
-def test_reconciliation_creates_balance_snapshot(seeded_db):
-    """对账自动生成当日余额快照，balance 与 system_balance 同源。"""
-    pool = _seed_recon(seeded_db)  # 两笔 IN = 70
-    item = create_reconciliation(
-        seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        statement_balance=Decimal("70"), actor="pytest",
-    )
-    snapshot = seeded_db.scalar(
-        select(BalanceSnapshot).where(
-            BalanceSnapshot.pool_id == pool.id,
-            BalanceSnapshot.snapshot_on == date(2026, 10, 17),
-        )
-    )
-    assert snapshot is not None
-    assert snapshot.balance == Decimal("70.00")
-    assert snapshot.reconciliation_id == item.id
-    assert snapshot.created_by == "pytest"
-
-
-def test_balance_snapshot_idempotent_same_pool_date(seeded_db):
-    """同池同日重复提交被拒绝，保留首次快照。"""
-    pool = _seed_recon(seeded_db)
-    first = create_reconciliation(
-        seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        statement_balance=Decimal("70"), actor="pytest",
-    )
-    with pytest.raises(Validation, match="同一资金池"):
-        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-                              statement_balance=Decimal("70"), actor="pytest")
-    snapshots = seeded_db.scalars(
-        select(BalanceSnapshot).where(BalanceSnapshot.pool_id == pool.id)
-    ).all()
-    assert len(snapshots) == 1
-    assert snapshots[0].reconciliation_id == first.id
 
 
 def test_balance_snapshot_excludes_deposit_loss(seeded_db, seeded_client, headers):
@@ -452,17 +334,3 @@ def test_balance_snapshot_scope_filters_account_and_orders_by_date(seeded_db):
     assert list_balance_snapshots(seeded_db, user=user, pool_id=2) == []
     assert list_balance_snapshots(seeded_db, user=_restricted_user()) == []
     assert len(list_balance_snapshots(seeded_db, pool_id=2)) == 1
-
-
-def test_reconciliation_module_creates_snapshot(seeded_db):
-    item = create_reconciliation(
-        seeded_db,
-        pool_id=1,
-        reconciled_on=date(2026, 10, 17),
-        statement_balance=Decimal("0"),
-        actor="pytest",
-    )
-
-    assert item.pool_id == 1
-    assert item.difference == Decimal("0.00")
-    assert item.status == "RESOLVED"

@@ -28,6 +28,9 @@ it("读取后端版本时绕过缓存", async () => {
     expect(get).toHaveBeenCalledWith("/health", expect.objectContaining({ bypassCache: true }));
     get.mockResolvedValueOnce({ data: {} } as never);
     await expect(getBackendVersion()).rejects.toThrow("无法确认系统版本");
+    get.mockResolvedValueOnce({ data: { status: "ok" } } as never);
+    await checkBackendHealth();
+    expect(get).toHaveBeenCalledWith("/health", expect.objectContaining({ timeout: 3_000 }));
   } finally {
     get.mockRestore();
   }
@@ -157,58 +160,54 @@ describe("normalizeError：只认 v1 统一错误结构", () => {
   it("统一结构 { code, message }", () => {
     const err = axiosError({ responseData: { code: "VALIDATION_ERROR", message: "金额不能为负" } });
     expect(normalizeError(err)).toEqual({ message: "金额不能为负", code: "VALIDATION_ERROR" });
+    for (const [status, code, message, expectedCode, expectedMessage] of [
+      [500, "INTERNAL", "boom", "BACKEND_ERROR", "后端接口返回异常，请查看后端日志。"],
+      [422, "BUSINESS_ERROR", "业务校验未通过", "BUSINESS_ERROR", "业务校验未通过"],
+    ] as const) {
+      expect(normalizeError(axiosError({ status, responseData: { code, message } }))).toEqual({ message: expectedMessage, code: expectedCode });
+    }
+    {
+      const err = axiosError({
+        responseData: { code: "X", message: "业务体", detail: { message: "框架体", code: "Y" } },
+      });
+      expect(normalizeError(err)).toEqual({ message: "业务体", code: "X" });
+    }
+    {
+      const err = axiosError({ status: 503, responseData: { status: "error", database_status: "unavailable" } });
+      expect(normalizeError(err).message).toContain("后端");
+    }
+    {
+      const err = axiosError({ status: 500, responseData: "Internal Server Error" });
+      expect(normalizeError(err)).toEqual({
+        message: "后端接口返回异常，请查看后端日志。",
+        code: "BACKEND_ERROR",
+      });
+    }
+    {
+      const err = axiosError({ status: 503, responseData: { code: "RATE_LIMIT_STORE_UNAVAILABLE", message: "客户访问保护暂不可用，请稍后重试" } });
+      expect(normalizeError(err)).toEqual({ code: "RATE_LIMIT_STORE_UNAVAILABLE", message: "客户访问保护暂不可用，请稍后重试" });
+    }
+    {
+      const err = axiosError({ hasResponse: false, message: "Network Error" });
+      const out = normalizeError(err);
+      expect(typeof out.message).toBe("string");
+      expect(out.message.length).toBeGreaterThan(0);
+    }
+    {
+      expect(normalizeError("boom")).toEqual({ message: "boom" });
+      expect(normalizeError(new Error("炸了")).message).toBe("炸了");
+      expect(errorMessage(new Error("炸了"))).toBe("炸了");
+    }
+    {
+      const err = axiosError({ responseData: { code: "VALIDATION_ERROR", message: "请选择资金账户" } });
+      expect(errorMessage(err)).toBe("请选择资金账户");
+    }
+    {
+      const err = axiosError({ responseData: { message: "校验失败" } });
+      expect(errorMessage(err)).toBe("校验失败");
+    }
   });
 
-  it("不再兼容旧 detail 结构，统一结构优先", () => {
-    const err = axiosError({
-      responseData: { code: "X", message: "业务体", detail: { message: "框架体", code: "Y" } },
-    });
-    expect(normalizeError(err)).toEqual({ message: "业务体", code: "X" });
-  });
-
-  it("无响应体（后端不可达/CORS/超时）不抛错，给出可读文案", () => {
-    const err = axiosError({ hasResponse: false, message: "Network Error" });
-    const out = normalizeError(err);
-    expect(typeof out.message).toBe("string");
-    expect(out.message.length).toBeGreaterThan(0);
-  });
-
-  it("后端返回未结构化 500 时提示接口异常而不是误报连接失败", () => {
-    const err = axiosError({ status: 500, responseData: "Internal Server Error" });
-    expect(normalizeError(err)).toEqual({
-      message: "后端接口返回异常，请查看后端日志。",
-      code: "BACKEND_ERROR",
-    });
-  });
-
-  it("健康检查返回 503 时提示后端或数据库未就绪", () => {
-    const err = axiosError({ status: 503, responseData: { status: "error", database_status: "unavailable" } });
-    expect(normalizeError(err).message).toContain("后端");
-  });
-
-  it("客户访问保护不可用时保留后端可执行的 503 提示", () => {
-    const err = axiosError({ status: 503, responseData: { code: "RATE_LIMIT_STORE_UNAVAILABLE", message: "客户访问保护暂不可用，请稍后重试" } });
-    expect(normalizeError(err)).toEqual({ code: "RATE_LIMIT_STORE_UNAVAILABLE", message: "客户访问保护暂不可用，请稍后重试" });
-  });
-
-  it("结构化 5xx 的英文原文不上屏，统一降级为中文兜底", () => {
-    const err = axiosError({ status: 500, responseData: { code: "INTERNAL", message: "boom" } });
-    expect(normalizeError(err)).toEqual({
-      message: "后端接口返回异常，请查看后端日志。",
-      code: "BACKEND_ERROR",
-    });
-  });
-
-  it("4xx 业务中文文案原样透出，不被 5xx 兜底误伤", () => {
-    const err = axiosError({ status: 422, responseData: { code: "BUSINESS_ERROR", message: "业务校验未通过" } });
-    expect(normalizeError(err)).toEqual({ message: "业务校验未通过", code: "BUSINESS_ERROR" });
-  });
-
-  it("非 axios 错误也能安全转文案（不抛错即为达标）", () => {
-    expect(normalizeError("boom")).toEqual({ message: "boom" });
-    expect(normalizeError(new Error("炸了")).message).toBe("炸了");
-    expect(errorMessage(new Error("炸了"))).toBe("炸了");
-  });
 });
 
 it("旧退出请求完成后不会清除新登录令牌", async () => {
@@ -263,24 +262,9 @@ it("凭证失效时结束对应会话，旧请求和错误密码不会退出新�
 });
 
 describe("errorMessage：展示层统一文案", () => {
-  it("带 code 时只展示用户可执行的中文 message", () => {
-    const err = axiosError({ responseData: { code: "VALIDATION_ERROR", message: "请选择资金账户" } });
-    expect(errorMessage(err)).toBe("请选择资金账户");
-  });
-
-  it("无 code 时只给 message", () => {
-    const err = axiosError({ responseData: { message: "校验失败" } });
-    expect(errorMessage(err)).toBe("校验失败");
-  });
 });
 
 describe("checkBackendHealth：启动前置检查", () => {
-  it("请求统一健康接口", async () => {
-    const request = vi.spyOn(api, "get").mockResolvedValue({ data: { status: "ok" } } as never);
-    await checkBackendHealth();
-    expect(request).toHaveBeenCalledWith("/health", expect.objectContaining({ timeout: 3_000 }));
-    request.mockRestore();
-  });
 });
 
 describe("changePassword：会话操作超时边界", () => {
@@ -288,6 +272,7 @@ describe("changePassword：会话操作超时边界", () => {
     localStorage.setItem(ACCESS_TOKEN_KEY, "old-token");
     const request = vi.spyOn(api, "post").mockResolvedValueOnce({ data: { access_token: "updated-token" } } as never);
     await changePassword("old-pass", "new-pass-123");
+    expect(request).toHaveBeenCalledWith("/auth/change-password", { old_password: "old-pass", new_password: "new-pass-123" }, { timeout: 5_000 });
     expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe("updated-token");
     let finish!: () => void;
     request.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ data: { access_token: "stale-token" } } as never); }));
@@ -308,16 +293,6 @@ describe("changePassword：会话操作超时边界", () => {
     request.mockRestore();
   });
 
-  it("改密请求使用 5 秒超时，避免错误旧密码长时间卡在 loading", async () => {
-    const request = vi.spyOn(api, "post").mockResolvedValue({ data: undefined } as never);
-    await changePassword("old-pass", "new-pass-123");
-    expect(request).toHaveBeenCalledWith(
-      "/auth/change-password",
-      { old_password: "old-pass", new_password: "new-pass-123" },
-      { timeout: 5_000 },
-    );
-    request.mockRestore();
-  });
 });
 
 describe("dev user：X-Dev-User 角色切换", () => {
@@ -325,11 +300,8 @@ describe("dev user：X-Dev-User 角色切换", () => {
     localStorage.removeItem(DEV_USER_KEY);
   });
 
-  it("未设置时默认 admin", () => {
-    expect(currentDevUser()).toBe("admin");
-  });
-
   it("setDevUser 写入 localStorage 且可读回", () => {
+    expect(currentDevUser()).toBe("admin");
     setDevUser("finance");
     expect(localStorage.getItem(DEV_USER_KEY)).toBe("finance");
     expect(currentDevUser()).toBe("finance");

@@ -148,14 +148,6 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(within(menu).queryByText("下架")).toBeNull();
   });
 
-  it("代挂下架平台选项包含本系统并显示入库时间", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue(consignmentDetail);
-    await openPanel([consignmentRow]);
-    await clickOperation(rowOf(1), "下架");
-
-    expect(await screen.findByText("本系统")).toBeInTheDocument();
-  });
-
   it("代挂选择本系统下架时直接取消代挂订单并退出库存中心", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(consignmentDetail);
     vi.mocked(ordersApi.cancel).mockResolvedValue({ status: "CANCELLED" } as never);
@@ -189,6 +181,11 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const modal = await screen.findByRole("dialog");
     await ui.click(modal.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText(/千寻（上架于/, { selector: ".ant-select-item-option-content" }));
+    await ui.type(screen.getByLabelText("下架原因"), "   ");
+    await ui.click(screen.getByRole("button", { name: "确认下架" }));
+    expect(await screen.findByText("请填写下架原因")).toBeInTheDocument();
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+    await ui.clear(screen.getByLabelText("下架原因"));
     await ui.type(screen.getByLabelText("下架原因"), "平台停售");
     const unlistedAt = await selectDifferentDay("下架时间");
     await ui.click(screen.getByRole("button", { name: "确认下架" }));
@@ -231,19 +228,6 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
       expect(section).toBeTruthy();
       expect(within(section!).getByText("千寻 / 下架原因：平台停售")).toBeInTheDocument();
     });
-  });
-
-  it("平台下架原因不能只填写空格", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue(consignmentDetail);
-    await openPanel([consignmentRow]);
-    await clickOperation(rowOf(1), "下架");
-    const modal = await screen.findByRole("dialog");
-    await ui.click(modal.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText(/千寻（上架于/, { selector: ".ant-select-item-option-content" }));
-    await ui.type(screen.getByLabelText("下架原因"), "   ");
-    await ui.click(screen.getByRole("button", { name: "确认下架" }));
-    expect(await screen.findByText("请填写下架原因")).toBeInTheDocument();
-    expect(ordersApi.postEvent).not.toHaveBeenCalled();
   });
 
   it("代挂没有外部上架记录时仍可出库来源订单", async () => {

@@ -45,21 +45,16 @@ beforeEach(() => {
 });
 
 describe("OrderTypesPanel 业务类型主数据", () => {
-  it("上移业务类型并提交原顺序", async () => {
-    vi.mocked(orderTypesApi.reorder).mockResolvedValue(rows);
-    renderLight(<OrderTypesPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "上移代挂" }));
-    await waitFor(() => expect(orderTypesApi.reorder).toHaveBeenCalledWith([2, 1], [1, 2]));
-  });
-
   it("排序失败后重新加载清除错误提示", async () => {
-    vi.mocked(orderTypesApi.reorder).mockRejectedValueOnce(new Error("排序失败"));
+    vi.mocked(orderTypesApi.reorder).mockRejectedValueOnce(new Error("排序失败")).mockResolvedValueOnce(rows);
     renderLight(<OrderTypesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "上移代挂" }));
     expect(await screen.findByText("排序失败")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.queryByText("排序失败")).not.toBeInTheDocument());
     expect(orderTypesApi.list).toHaveBeenCalledTimes(2);
+    await ui.click(screen.getByRole("button", { name: "上移代挂" }));
+    await waitFor(() => expect(orderTypesApi.reorder).toHaveBeenLastCalledWith([2, 1], [1, 2]));
   });
 
   it("排序请求期间禁止打开编辑", async () => {
@@ -98,22 +93,18 @@ describe("OrderTypesPanel 业务类型主数据", () => {
   });
 
   it("停用：二次确认后调用 setActive(false) 并刷新列表", async () => {
+    vi.mocked(orderTypesApi.setActive).mockRejectedValueOnce(new Error("停用失败")).mockResolvedValueOnce(rows[0]);
     renderLight(<OrderTypesPanel />, { user: "admin" });
     const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: /停用/ }));
     expect(await screen.findByText(/停用后无法新建该类型订单/)).toBeInTheDocument();
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
-    await waitFor(() => expect(orderTypesApi.setActive).toHaveBeenCalledWith(1, false));
-    await waitFor(() => expect(orderTypesApi.list).toHaveBeenCalledTimes(2));
-  });
-
-  it("停用失败显示错误横幅", async () => {
-    vi.mocked(orderTypesApi.setActive).mockRejectedValue(new Error("stop fail"));
-    renderLight(<OrderTypesPanel />, { user: "admin" });
-    const row = await rowOf("回收");
+    expect(await screen.findByText("停用失败")).toBeVisible();
     await ui.click(within(row).getByRole("button", { name: /停用/ }));
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
-    expect(await screen.findByText(/stop fail/)).toBeInTheDocument();
+    await waitFor(() => expect(orderTypesApi.setActive).toHaveBeenLastCalledWith(1, false));
+    expect(orderTypesApi.setActive).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(orderTypesApi.list).toHaveBeenCalledTimes(2));
   });
 
   it("启用：未启用行显示启用按钮且描述不同", async () => {
@@ -128,7 +119,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
   it("编辑：打开弹窗改名称后保存调用 update", async () => {
     let finish!: (value: OrderType) => void;
     const pending = new Promise<OrderType>((resolve) => { finish = resolve; });
-    vi.mocked(orderTypesApi.update).mockReturnValueOnce(pending);
+    vi.mocked(orderTypesApi.update).mockRejectedValueOnce(new Error("保存失败")).mockReturnValueOnce(pending);
     renderLight(<OrderTypesPanel />, { user: "admin" });
     const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
@@ -137,26 +128,19 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     await ui.clear(nameInput);
     await ui.type(nameInput, "回收2");
     await ui.click(within(modal).getByRole("button", { name: /保存/ }));
+    expect(await within(modal).findByText("保存失败")).toBeVisible();
+    expect(nameInput).toHaveValue("回收2");
+    await ui.click(within(modal).getByRole("button", { name: /保存/ }));
     try {
       await waitFor(() =>
         expect(orderTypesApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "回收2" }))
       );
-      expect(orderTypesApi.update).toHaveBeenCalledTimes(1);
+      expect(orderTypesApi.update).toHaveBeenCalledTimes(2);
       expect(nameInput).toBeDisabled();
     } finally {
       await act(async () => { finish({ ...rows[0], name: "回收2" }); await pending; });
     }
     await waitFor(() => expect(message.success).toHaveBeenCalled());
-  });
-
-  it("编辑保存失败显示错误横幅", async () => {
-    vi.mocked(orderTypesApi.update).mockRejectedValue(new Error("update fail"));
-    renderLight(<OrderTypesPanel />, { user: "admin" });
-    const row = await rowOf("回收");
-    await ui.click(within(row).getByRole("button", { name: /编辑/ }));
-    const modal = (await screen.findByText(/编辑业务类型 · 回收/)).closest(".ant-modal-content") as HTMLElement;
-    await ui.click(within(modal).getByRole("button", { name: /保存/ }));
-    expect(await within(modal).findByText(/update fail/)).toBeInTheDocument();
   });
 
   it("手机只读员工展开和收起业务类型详情", async () => {

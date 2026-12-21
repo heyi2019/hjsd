@@ -46,6 +46,14 @@ def test_ledger_stats_cover_all_filtered_rows_not_only_page(seeded_db):
     assert result["stats"]["account_count"] == 3
     assert result["stats"]["in_transit_cost"] == Decimal("-0.15")
 
+    stats = inventory_ledger(seeded_db, keyword="no-such-inventory")["stats"]
+    assert stats == {
+        "account_count": 0,
+        "in_transit_cost": Decimal("0.00"),
+        "over_7d_count": 0,
+        "over_30d_count": 0,
+    }
+
 
 def test_filter_nonzero_transit_cost_preserves_keyword_and_age(seeded_db):
     positive = _account(seeded_db, "filter-cost-positive", cost="100", entry_days_ago=10)
@@ -87,12 +95,14 @@ def test_in_transit_cost_and_nonzero_filter_exclude_linked_deposits(seeded_db):
 def test_in_transit_cost_excludes_reversed_deposit_but_offsets_regular_income(seeded_db):
     """旧手工流水的冲销按原流水属性判断，普通订单收入仍能冲平。"""
     order = _account(seeded_db, "stock-reversal", cost="3000")
-    for attribute, amount in (("DEPOSIT", "500"), ("OTHER_INCOME", "10")):
+    for attribute, amount, cost in (("DEPOSIT", "500", "3000"), ("OTHER_INCOME", "10", "2990")):
         original = create_cashflow(seeded_db, pool_id=1, order_id=order.id, occurred_on=date.today(),
                                    direction="IN", accounting_attribute=attribute, category="OTHER",
                                    amount=amount, actor="pytest")
+        seeded_db.flush()
+        assert inventory_ledger(seeded_db)["stats"]["in_transit_cost"] == Decimal(cost)
         historical_reversal(seeded_db, original.id, reversed_on=date.today(), actor="pytest", reason="历史冲销")
-    assert inventory_ledger(seeded_db)["stats"]["in_transit_cost"] == Decimal("3000")
+        assert inventory_ledger(seeded_db)["stats"]["in_transit_cost"] == Decimal("3000")
 
 
 def test_nonzero_transit_cost_only_matches_visible_pool_payments(seeded_db):
@@ -110,20 +120,10 @@ def test_nonzero_transit_cost_only_matches_visible_pool_payments(seeded_db):
 def test_ledger_stats_age_buckets_are_strictly_greater_than_7_and_30_days(seeded_db):
     _account(seeded_db, "stats-age-7", entry_days_ago=7)
     _account(seeded_db, "stats-age-8", entry_days_ago=8)
+    _account(seeded_db, "stats-age-30", entry_days_ago=30)
     _account(seeded_db, "stats-age-31", entry_days_ago=31)
 
     stats = inventory_ledger(seeded_db, keyword="stats-age")["stats"]
 
-    assert stats["over_7d_count"] == 2
+    assert stats["over_7d_count"] == 3
     assert stats["over_30d_count"] == 1
-
-
-def test_ledger_stats_are_zero_for_no_matching_rows(seeded_db):
-    _account(seeded_db, "stats-visible", cost="20.00")
-    stats = inventory_ledger(seeded_db, keyword="no-such-inventory")["stats"]
-    assert stats == {
-        "account_count": 0,
-        "in_transit_cost": Decimal("0.00"),
-        "over_7d_count": 0,
-        "over_30d_count": 0,
-    }

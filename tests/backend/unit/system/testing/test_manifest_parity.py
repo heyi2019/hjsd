@@ -56,6 +56,10 @@ GUARD_AREA = {
 
 
 def test_file_name_guard_rejects_vague_source_names(tmp_path):
+    script = BACKEND / "scripts" / "checks" / "check_file_names.py"
+    missing = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
+    assert missing.returncode != 0
+    assert "backend/app" in missing.stdout
     for directory in ("backend/app", "frontend/src", "frontend/H5", "tests/backend", "tests/frontend", "tests/e2e"):
         (tmp_path / directory).mkdir(parents=True, exist_ok=True)
     source = tmp_path / "frontend" / "src" / "finance"
@@ -101,11 +105,6 @@ def test_guard_checks_test_file_placement(tmp_path):
     assert not misplaced_tests(tmp_path)
 
 
-def test_file_name_guard_rejects_missing_scan_roots(tmp_path):
-    script = BACKEND / "scripts" / "checks" / "check_file_names.py"
-    result = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
-    assert result.returncode != 0
-    assert "backend/app" in result.stdout
 
 
 def test_import_contracts_cover_all_application_packages():
@@ -295,6 +294,57 @@ def test_report_shows_reason_when_skipped_variant_precedes_pass(tmp_path, monkey
     assert "E2E-001：需要 Mac 图形会话" in report.read_text(encoding="utf-8")
 
 
+def test_shared_workflow_preserves_scenarios_and_public_assertions(tmp_path):
+    """复用流程仅定义一次，场景保留编号、最高等级和公共断言。"""
+    from scripts import _case_logic as logic
+    from scripts import gen_test_case_library as generator
+
+    source = 'async function verifyRole(page, role) { expect(role).toBeTruthy(); }'
+    scenarios = {}
+    for n, role, priority in [(2, "ADMIN", "P1"), (1, "VIEWER", "P0")]:
+        callback = f', async (page) => verifyRole(page, "{role}")'
+        helper, body = logic.workflow_body(source, callback, generator._skip_balanced)
+        no = f"E2E-SYS01-{n:03d}"
+        row = {field: "" for field in logic.SCENARIO_FIELDS}
+        row.update(测试编号=no, 测试名称=role, 优先级=priority, 测试函数标识=role,
+                   自动化测试文件及函数="tests/e2e/settings/auth/role-permissions.spec.ts")
+        logic.assign_workflow(row, callback, helper, body, generator._criteria_from_expect)
+        scenarios[no] = row
+    mapping = logic.build_mapping(scenarios.values())
+    logic.write_mapping(tmp_path, mapping)
+    cases, members = logic.definitions(scenarios, logic.read_mapping(tmp_path))
+    assert list(cases) == ["E2E-SYS01-001"]
+    assert cases["E2E-SYS01-001"]["优先级"] == "P0"
+    assert "expect(role).toBeTruthy()" in cases["E2E-SYS01-001"]["合格标准"]
+    assert set(members["E2E-SYS01-001"]) == set(scenarios)
+    callback = ', async (page) => { await verifyRole(page, "ADMIN"); expect(page).toBeTruthy(); }'
+    assert logic.workflow_body(source, callback, generator._skip_balanced) == ("", "")
+
+
+def test_shared_report_counts_attempts_once_and_preserves_missing_scenarios():
+    """跨流程关联不重复累计重试，未覆盖、跳过和失败场景不能被通过结果覆盖。"""
+    from scripts.make_test_report import aggregate_results
+
+    scenarios = dict.fromkeys(["a", "b", "c", "d"])
+    members = {"a": ["a", "b"], "b": ["b", "c"], "d": ["b", "d"]}
+    results = [
+        {"run_id": "first", "case_no": "a", "status": "FAIL"},
+        {"run_id": "last", "case_no": "a", "status": "PASS", "executions": 2, "select_checks": 4},
+        {"run_id": "last", "case_no": "b", "status": "PASS", "executions": 1},
+        {"run_id": "last", "case_no": "c", "status": "SKIP", "executions": 0},
+    ]
+    latest, _, _, counts = aggregate_results(scenarios, members, results, {})
+    assert latest["a"]["status"] == "PASS"
+    assert latest["b"]["status"] == "SKIP"
+    assert "d" not in latest
+    assert (counts["executions"], counts["legacy_records"], counts["select_checks"]) == (3, 1, 4)
+    assert counts["scenarios_total"] == 4
+    results.append({"run_id": "last", "case_no": "b", "status": "FAIL", "executions": 1})
+    latest, _, _, counts = aggregate_results(scenarios, members, results, {})
+    assert all(latest[i]["status"] == "FAIL" for i in members)
+    assert counts["executions"] == 4
+
+
 def test_failed_report_generation_leaves_previous_report(tmp_path, monkeypatch):
     """新报告 JSON 写入失败时，上一次报告仍可从现行路径读取。"""
     from scripts import make_test_report as generator
@@ -396,6 +446,9 @@ def test_case_priority_follows_failure_impact_across_layers():
         ("列表关键词搜索时账户余额显示", "P0"),
     ):
         assert case_priority("IT-X-007", "C01", title, "scenario") == expected, title
+    for assertion in ("expect(posts).toHaveLength(1)", "expect(posts).toEqual([])"):
+        assert checks_critical_result(assertion, javascript=True, source="tests/e2e/workbench/weibo-publisher.spec.ts")
+        assert not checks_critical_result(assertion, javascript=True, source="tests/frontend/unit/news.test.ts")
     assert checks_critical_result("assert total_out == 10", javascript=False)
     assert checks_critical_result("assert in_transit_cost_by_entry_date(db) == 42", javascript=False)
     assert checks_critical_result("assert ready\nassert row.amount == 100", javascript=False)
@@ -425,11 +478,22 @@ def test_case_priority_follows_failure_impact_across_layers():
     assert case_priority("IT-E01-999", "E01", "月报", "TestMonthlyPnl::test_reversal_filters") == "P0"
     assert case_priority("IT-E01-998", "E01", "分润对账翻页", "next_page") == "P2"
     assert case_priority("IT-B01-998", "B01", "取消分期订单遇到分页缺失", "stop") == "P0"
-    assert case_priority("E2E-SYS12-010", "SYS12", "分润消息已读", "read") == "P2"
+    assert case_priority("E2E-SYS12-2006", "SYS12", "分润消息已读", "read") == "P2"
 
 
 def test_case_library_grades_new_cases_without_annotations(tmp_path, monkeypatch):
     from scripts import gen_test_case_library as generator
+
+    # 首条样式断言中的转义括号不能让下一条权限断言串入本条分级。
+    sample = tmp_path / "boundaries.spec.ts"
+    sample.write_text(
+        r'test("渐变颜色", () => { expect(css).toMatch(/gradient\(/) });'
+        'test("越权", () => { expect(response.status()).toBe(403) });',
+        encoding="utf-8",
+    )
+    visual, denied = generator.scan_ts(str(sample))
+    assert not generator.checks_access_denial(visual[2], javascript=True)
+    assert generator.checks_access_denial(denied[2], javascript=True)
 
     frontend = "tests/frontend/module/customers/CustomersPage.test.tsx"
     sources = {
@@ -530,19 +594,12 @@ def test_case_library_regenerates_only_automated_section(tmp_path, monkeypatch):
     assert "旧自动化用例" not in updated
     assert "用例定义数" in updated
     assert "实际运行数量以测试运行器收集结果为准" in updated
-
-
-def test_case_library_refuses_to_overwrite_markdown_without_markers(tmp_path, monkeypatch):
-    from scripts import gen_test_case_library as generator
-
-    path = tmp_path / "cases.md"
-    manual = "## 手工用例\n\nFE-001 检查登录。\n"
     path.write_text(manual, encoding="utf-8")
-    monkeypatch.setattr(generator, "OUT_MD", str(path))
-
     with pytest.raises(ValueError, match="自动化区块标记"):
         generator._write_md([], {})
     assert path.read_text(encoding="utf-8") == manual
+
+
 
 
 @pytest.mark.parametrize("body,expected", [

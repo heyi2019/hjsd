@@ -39,7 +39,9 @@ NON_JSON_ROUTES = frozenset(
 
 def test_api_routes_use_unversioned_prefix(app):
     from fastapi.testclient import TestClient
+    from app.main import app as entrypoint
 
+    assert any(getattr(route, "path", "") == "/api/health" for route in entrypoint.routes)
     paths = {getattr(route, "path", "") for route in app.routes}
     assert "/api/pools" in paths
     assert "/api/health" in paths
@@ -91,21 +93,18 @@ def test_every_json_api_route_declares_response_model(app):
 
 
 def test_ledger_export_requires_explicit_mode(app):
-    schema = app.openapi()
+    """订单与库存台账导出必须声明模式，库存可用模式随文件格式变化。"""
+    paths = app.openapi()["paths"]
     for path in (
         "/api/orders/export.csv", "/api/orders/export.xlsx",
         "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx",
     ):
-        mode = next(param for param in schema["paths"][path]["get"]["parameters"] if param["name"] == "mode")
+        parameters = paths[path]["get"]["parameters"]
+        mode = next(param for param in parameters if param["name"] == "mode")
         assert mode["required"], path
-
-
-def test_inventory_export_modes_match_formats(app):
-    paths = app.openapi()["paths"]
-    for extension, expected in (("csv", {"full", "visible"}), ("xlsx", {"full"})):
-        params = paths[f"/api/stocks/inventory/ledger/export.{extension}"]["get"]["parameters"]
-        mode = next(param for param in params if param["name"] == "mode")
-        assert set(mode["schema"]["enum"]) == expected
+        if "/inventory/" in path:
+            expected = {"full", "visible"} if path.endswith(".csv") else {"full"}
+            assert set(mode["schema"]["enum"]) == expected, path
 
 
 def test_resource_lists_only_expose_paged_get(app):

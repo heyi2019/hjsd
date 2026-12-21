@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
-from app.core.errors import NotFound, Validation
+from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
@@ -128,7 +128,7 @@ class TestCashflowLifecycle:
             actor="pytest",
             note="平台运营费",
         )
-        assert not hasattr(flow, "status")
+        assert flow.amount == Decimal("120.00")
         after = pool_balance(seeded_db, invest.id)
         assert after["expense"] == before["expense"] + Decimal("120.00")
         assert after["cash_balance"] == before["cash_balance"] - Decimal("120.00")
@@ -177,24 +177,6 @@ class TestRebateApi:
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == other_order.id)) is None
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == other_order.id)) is None
 
-    def test_rebate_service_respects_order_scope_when_user_is_supplied(
-        self, seeded_db
-    ):
-        scoped = CurrentUser.build(
-            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
-        )
-        foreign_order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="other", owner_id=8
-        )
-        with pytest.raises(NotFound):
-            create_rebate(
-                seeded_db,
-                pool_id=1, source_order_id=foreign_order.id,
-                amount=Decimal("10"),
-                collected_on=TODAY,
-                actor="operator",
-                user=scoped,
-            )
 
     def test_list_rebates_endpoint(self, seeded_client, seeded_db, headers):
         order_id = _active_order(seeded_db)

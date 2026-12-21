@@ -27,28 +27,22 @@ from app.domain.users import User
 
 
 class TestRateLimiter:
-    def test_allows_up_to_limit_then_denies(self):
-        rl = RateLimiter()
+    def test_default_window_isolated_by_key_and_reset(self, monkeypatch):
+        now = 100.0
+        monkeypatch.setattr("app.core.ratelimit.time", SimpleNamespace(monotonic=lambda: now))
+        limiter = RateLimiter()
         for _ in range(3):
-            assert rl.is_allowed("k", 3, 60) is True
-        assert rl.is_allowed("k", 3, 60) is False
-
-    def test_separate_keys_independent(self):
-        rl = RateLimiter()
-        assert rl.is_allowed("a", 1, 60) is True
-        assert rl.is_allowed("a", 1, 60) is False
-        assert rl.is_allowed("b", 1, 60) is True
-
-    def test_window_resets_on_clear(self):
-        rl = RateLimiter()
-        assert rl.is_allowed("k", 1, 60) is True
-        assert rl.is_allowed("k", 1, 60) is False
-        rl.reset()
-        assert rl.is_allowed("k", 1, 60) is True
-
-    def test_default_window_is_60s(self):
-        rl = RateLimiter()
-        assert rl.is_allowed("k", 1) is True  # 默认 window_seconds=60
+            assert limiter.is_allowed("a", 3)
+        assert not limiter.is_allowed("a", 3)
+        assert limiter.is_allowed("b", 1)
+        now += 59
+        assert not limiter.is_allowed("a", 3)
+        now += 1
+        assert limiter.is_allowed("a", 3)
+        assert limiter.is_allowed("b", 1)
+        assert not limiter.is_allowed("b", 1)
+        limiter.reset()
+        assert limiter.is_allowed("b", 1)
 
     def test_shared_redis_limit_across_instances(self):
         from app.core.ratelimit import RedisRateLimiter
@@ -160,18 +154,6 @@ class TestLoginRateLimit:
         prefix = uuid.uuid4().hex
         monkeypatch.setattr(auth, "_client_ip", lambda request: f"{prefix}:{original(request)}")
 
-    def test_production_blocks_after_limit(self, client, rate_user, monkeypatch):
-        login_limiter.reset()
-        settings = get_settings()
-        monkeypatch.setattr(settings, "app_env", "production")
-        monkeypatch.setattr(settings, "login_rate_limit_enabled", True)
-        monkeypatch.setattr(settings, "login_rate_limit_per_minute", 3)
-        for _ in range(3):
-            r = _login(client, "rluser", "rlpass123")
-            assert r.status_code == 200, r.text
-        r = _login(client, "rluser", "rlpass123")
-        assert r.status_code == 429
-        assert r.json()["code"] == "RATE_LIMITED"
 
     def test_production_counts_failed_attempts(self, client, rate_user, monkeypatch):
         # 限流在 PBKDF2 之前：错误密码也消耗预算，证明防暴破。
@@ -182,26 +164,22 @@ class TestLoginRateLimit:
         monkeypatch.setattr(settings, "login_rate_limit_per_minute", 2)
         for _ in range(2):
             r = _login(client, "rluser", "wrong")
-            assert r.status_code in (401, 429), r.text
-        assert _login(client, "rluser", "wrong").status_code == 429
+            assert r.status_code == 401, r.text
+        blocked = _login(client, "rluser", "wrong")
+        assert blocked.status_code == 429, blocked.text
+        assert blocked.json()["code"] == "RATE_LIMITED"
 
-    def test_development_bypasses(self, client, rate_user, monkeypatch):
+    @pytest.mark.parametrize("environment,enabled,attempts", [
+        ("development", True, 5), ("production", False, 3),
+    ])
+    def test_development_bypasses(self, client, rate_user, monkeypatch, environment, enabled, attempts):
+        """开发环境及主动关闭限流的生产环境均允许超过单次登录额度。"""
         login_limiter.reset()
         settings = get_settings()
-        monkeypatch.setattr(settings, "app_env", "development")
-        monkeypatch.setattr(settings, "login_rate_limit_enabled", True)
+        monkeypatch.setattr(settings, "app_env", environment)
+        monkeypatch.setattr(settings, "login_rate_limit_enabled", enabled)
         monkeypatch.setattr(settings, "login_rate_limit_per_minute", 1)
-        for _ in range(5):
-            r = _login(client, "rluser", "rlpass123")
-            assert r.status_code == 200, r.text
-
-    def test_disabled_bypasses_in_production(self, client, rate_user, monkeypatch):
-        login_limiter.reset()
-        settings = get_settings()
-        monkeypatch.setattr(settings, "app_env", "production")
-        monkeypatch.setattr(settings, "login_rate_limit_enabled", False)
-        monkeypatch.setattr(settings, "login_rate_limit_per_minute", 1)
-        for _ in range(3):
+        for _ in range(attempts):
             r = _login(client, "rluser", "rlpass123")
             assert r.status_code == 200, r.text
 
@@ -215,3 +193,10 @@ class TestLoginRateLimit:
         assert _login(client, "rluser", "rlpass123", ip="1.1.1.1").status_code == 429
         # 不同 IP 独立计数，仍放行
         assert _login(client, "rluser", "rlpass123", ip="2.2.2.2").status_code == 200
+        monkeypatch.setattr(settings, "login_rate_limit_per_minute", 3)
+        for _ in range(3):
+            result = _login(client, "rluser", "rlpass123", ip="3.3.3.3")
+            assert result.status_code == 200, result.text
+        blocked = _login(client, "rluser", "rlpass123", ip="3.3.3.3")
+        assert blocked.status_code == 429
+        assert blocked.json()["code"] == "RATE_LIMITED"

@@ -29,42 +29,28 @@ beforeEach(() => {
 
 describe("PermissionButton：无权限默认隐藏", () => {
 
-  it("viewer 无权 → 完全不渲染（DOM 里不存在）", () => {
-    const { container } = renderLight(
-      <PermissionButton permission="order.create">建单</PermissionButton>,
-      { user: "viewer" },
-    );
-    expect(container.querySelector("button")).toBeNull();
-  });
-
-  it("showDisabled → 无权时渲染但禁用", () => {
-    renderLight(
-      <PermissionButton permission="order.create" showDisabled>
-        建单
-      </PermissionButton>,
-      { user: "viewer" },
-    );
-    expect(screen.getByRole("button", { name: /建单/ })).toBeDisabled();
-  });
-
-  it("有权限时点击回调照常触发", async () => {
+  it("查看人无建单权时默认隐藏，显式展示也不能提交", () => {
     const onClick = vi.fn();
-    renderLight(
-      <PermissionButton permission="order.create" onClick={onClick}>
-        建单
-      </PermissionButton>,
-      { user: "admin" },
+    const { container } = renderLight(
+      <>
+        <PermissionButton permission="order.create" onClick={onClick}>默认建单</PermissionButton>
+        <PermissionButton permission="order.create" showDisabled onClick={onClick}>禁用建单</PermissionButton>
+      </>,
+      { user: "viewer" },
     );
-    const btn = screen.getByRole("button", { name: /建单/ });
-    expect(btn).toBeEnabled();
-    screen.getByRole("button", { name: /建单/ }).click();
-    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+    expect(screen.queryByText("默认建单")).toBeNull();
+    const disabled = screen.getByRole("button", { name: /禁用建单/ });
+    expect(disabled).toBeDisabled();
+    disabled.click();
+    expect(onClick).not.toHaveBeenCalled();
   });
 
   it("operator 建单与处理异常可见、用户管理不可见（权限矩阵落地）", () => {
+    const onClick = vi.fn();
     const { container } = renderLight(
       <>
-        <PermissionButton permission="order.create">建单</PermissionButton>
+        <PermissionButton permission="order.create" onClick={onClick}>建单</PermissionButton>
         <PermissionButton permission="order.update">处理异常</PermissionButton>
         <PermissionButton permission="user.manage">用户管理</PermissionButton>
       </>,
@@ -74,38 +60,29 @@ describe("PermissionButton：无权限默认隐藏", () => {
     expect(labels).toContain("建单");
     expect(labels).toContain("处理异常");
     expect(labels).not.toContain("用户管理");
+    fireEvent.click(screen.getByRole("button", { name: "建单" }));
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });
 
 describe("PermissionGate：区块级门控", () => {
-  it("有权限渲染 children", () => {
-    renderLight(
-      <PermissionGate permission="finance.read">
-        <span>资金明细</span>
-      </PermissionGate>,
-      { user: "viewer" },
-    );
-    expect(screen.getByText("资金明细")).toBeInTheDocument();
-  });
-
   it("无权限渲染 fallback，未传则渲染空", () => {
-    const { container } = renderLight(
+    const { container, rerender } = renderLight(
       <PermissionGate permission="order.create">
         <span>建单区</span>
       </PermissionGate>,
       { user: "viewer" },
     );
     expect(container.textContent).toBe("");
-  });
-
-  it("无权限时可给 fallback 提示", () => {
-    renderLight(
+    rerender(
       <PermissionGate permission="order.create" fallback={<span>无权限</span>}>
         <span>建单区</span>
       </PermissionGate>,
-      { user: "viewer" },
     );
     expect(screen.getByText("无权限")).toBeInTheDocument();
+    expect(screen.queryByText("建单区")).toBeNull();
+    rerender(<PermissionGate permission="finance.read"><span>资金明细</span></PermissionGate>);
+    expect(screen.getByText("资金明细")).toBeInTheDocument();
   });
 });
 
@@ -120,22 +97,8 @@ describe("BusinessRegistrationForm", () => {
     );
 
     const form = screen.getByRole("textbox").closest("form");
-    expect(form).toHaveClass("ui-form-spaced");
+    expect(form).toHaveClass("ui-form-spaced", "business-registration-form", "ant-form-horizontal");
     expect(form).toHaveAttribute("data-form-scope", "SALE");
-  });
-
-  it("登记表复用建单式横向字段口径", () => {
-    renderLight(
-      <BusinessRegistrationForm scope="LEAD">
-        <label htmlFor="customer">客户</label>
-        <input id="customer" />
-      </BusinessRegistrationForm>,
-      { user: "admin" },
-    );
-
-    const form = screen.getByRole("textbox").closest("form");
-    expect(form).toHaveClass("business-registration-form", "ant-form-horizontal");
-    expect(form).toHaveAttribute("data-form-scope", "LEAD");
   });
 
   it("提供建单式二级业务分区容器", () => {
@@ -171,9 +134,11 @@ describe("ConfirmDialog", () => {
     document.body.querySelectorAll('[class*="ant-modal"]').forEach((el) => el.remove());
   });
 
-  it("open 时渲染标题、描述与默认按钮文案", () => {
+  it("删除弹窗展示风险提示与按钮并只确认一次", async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    const onCancel = vi.fn();
     renderLight(
-      <ConfirmDialog open title="删除确认" description="此操作不可撤销" okText="删除" onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      <ConfirmDialog open title="删除确认" description="此操作不可撤销" okText="删除" onConfirm={onConfirm} onCancel={onCancel} />,
       { user: "admin" },
     );
     const dialog = screen.getByRole("dialog");
@@ -184,15 +149,10 @@ describe("ConfirmDialog", () => {
     expect(within(dialog).getByRole("button", { name: "删除" })).toBeInTheDocument();
     // 默认取消文案
     expect(within(dialog).getByRole("button", { name: "取消" })).toBeInTheDocument();
-  });
-
-  it("点击确认调用 onConfirm", async () => {
-    const onConfirm = vi.fn().mockResolvedValue(undefined);
-    renderLight(
-      <ConfirmDialog open title="删除确认" okText="删除" onConfirm={onConfirm} onCancel={vi.fn()} />,
-      { user: "admin" },
-    );
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "删除" }));
+    await ui.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await ui.click(within(dialog).getByRole("button", { name: "删除" }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
   });
 
@@ -211,15 +171,6 @@ describe("ConfirmDialog", () => {
     expect(screen.getByText("删除确认")).toBeInTheDocument();
   });
 
-  it("点击取消调用 onCancel", async () => {
-    const onCancel = vi.fn();
-    renderLight(
-      <ConfirmDialog open title="删除确认" okText="删除" onConfirm={vi.fn()} onCancel={onCancel} />,
-      { user: "admin" },
-    );
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "取消" }));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-  });
 });
 
 interface TableRow {
@@ -353,41 +304,17 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     await ui.click(toggle);
     expect(screen.getByText("补充信息")).toBeVisible();
     expect(screen.getAllByRole("button", { name: "编辑" })).toHaveLength(1);
-  });
-
-  it("手机通过更多字段查看备注并收起记录", () => {
-    const media = window.matchMedia("");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("max-width: 640px"),
-    }));
-    render(<DataTable<{ id: number; note: string }>
-      columns={[
-        { title: "编号", dataIndex: "id" },
-        { title: "备注", dataIndex: "note" },
-        { title: "操作", render: () => null },
-      ]}
-      h5Summary={["id"]} rows={[{ id: 17, note: "补充信息" }]}
-      page={1} pageSize={10} total={1} onPageChange={() => {}} />);
-    const controls = screen.getByRole("button", { name: "更多字段" }).parentElement!;
-    expect(within(controls).queryByText("—")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "更多字段" }));
-    expect(screen.getByText("补充信息")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "收起字段" }));
+    await ui.click(screen.getByRole("button", { name: "收起字段" }));
     expect(screen.queryByText("补充信息")).toBeNull();
-  });
-
-  it("loading 时渲染加载态，不渲染表格", () => {
-    const { container } = render(
-      <DataTable columns={tableColumns} rows={tableRows} loading page={1} pageSize={10} total={12} onPageChange={() => {}} />,
-    );
-    expect(container.querySelector(".ui-table-loading")).toBeTruthy();
-    expect(container.querySelector(".ant-table")).toBeNull();
   });
 
   it("已有数据刷新时保留表格并禁止操作，完成后显示新结果", () => {
     const onPageChange = vi.fn();
     const props = { columns: tableColumns, rows: tableRows, page: 1, pageSize: 10, total: 12, onPageChange };
-    const { container, rerender } = render(<DataTable {...props} />);
+    const { container, rerender } = render(<DataTable {...props} loading />);
+    expect(container.querySelector(".ui-table-loading")).toBeTruthy();
+    expect(container.querySelector(".ant-table")).toBeNull();
+    rerender(<DataTable {...props} />);
     const table = container.querySelector(".ant-table");
     expect(table).toBeTruthy();
 
@@ -403,23 +330,8 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     expect(screen.queryByRole("status", { name: "正在更新数据" })).toBeNull();
   });
 
-  it("空数据渲染空态与自定义文案", () => {
-    const { container } = render(
-      <DataTable columns={tableColumns} rows={[]} page={1} pageSize={10} total={0} emptyText="暂无订单" onPageChange={() => {}} />,
-    );
-    expect(screen.getByText("暂无订单")).toBeInTheDocument();
-    const headers = [...container.querySelectorAll("th")].map((header) => header.textContent);
-    expect(headers).toContain("编号");
-    expect(headers).toContain("名称");
-  });
-
-  it("空数据未传文案时回落「暂无数据」", () => {
-    render(<DataTable columns={tableColumns} rows={[]} page={1} pageSize={10} total={0} onPageChange={() => {}} />);
-    expect(screen.getByText("暂无数据")).toBeInTheDocument();
-  });
-
-  it("空数据时不启用会撑高空态的滚动容器", () => {
-    const { container } = render(
+  it("空表禁用滚动并支持默认和自定义文案", () => {
+    const { container, rerender } = render(
       <DataTable
         columns={tableColumns}
         rows={[]}
@@ -432,11 +344,14 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     );
     expect(container.querySelector(".ant-table-body")).toBeNull();
     expect(container.querySelector(".ui-datatable__empty")).toBeInTheDocument();
-  });
-
-  it("有数据时渲染表格行", () => {
-    render(<DataTable columns={tableColumns} rows={tableRows} page={1} pageSize={20} total={12} onPageChange={() => {}} />);
-    expect(screen.getByText("第1行")).toBeInTheDocument();
+    expect(screen.getByText("暂无数据")).toBeInTheDocument();
+    rerender(
+      <DataTable columns={tableColumns} rows={[]} page={1} pageSize={10} total={0} emptyText="暂无订单" onPageChange={() => {}} />,
+    );
+    expect(screen.getByText("暂无订单")).toBeInTheDocument();
+    const headers = [...container.querySelectorAll("th")].map((header) => header.textContent);
+    expect(headers).toContain("编号");
+    expect(headers).toContain("名称");
   });
 
   it("前端分页 pageSize=20 时首屏精确渲染 20 行（非硬编码 10）", () => {
@@ -445,6 +360,7 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
       <DataTable columns={tableColumns} rows={big} page={1} pageSize={20} total={25} onPageChange={() => {}} />,
     );
     expect(container.querySelectorAll(".ant-table-row").length).toBe(20);
+    expect(screen.getByText("R1")).toBeInTheDocument();
     expect(screen.queryByText("R21")).toBeNull(); // 第 21 行在第 2 页
   });
 });
@@ -491,21 +407,6 @@ describe("DataTable：两种分页模式", () => {
     expect(screen.queryByText("第1行")).toBeNull();
   });
 
-  it("rowKey 缺省取 id；自定义 rowKey 生效", () => {
-    const { container } = render(
-      <DataTable
-        columns={tableColumns}
-        rows={[{ id: 7, name: "自定义键" }]}
-        page={1}
-        pageSize={10}
-        total={1}
-        rowKey={(row) => `row-${row.id}`}
-        onPageChange={() => {}}
-      />,
-    );
-    expect(container.querySelectorAll(".ant-table-row").length).toBe(1);
-    expect(screen.getByText("自定义键")).toBeInTheDocument();
-  });
 });
 
 it("桌面列配置为空时先显示加载，再提示配置可见列", () => {

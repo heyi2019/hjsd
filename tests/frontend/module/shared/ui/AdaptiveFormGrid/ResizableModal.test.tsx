@@ -46,16 +46,6 @@ function renderInModal(node: ReactNode) {
 const layout = (w: number) => (w >= 640 ? "double" : "single");
 
 describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
-  it("渲染 8 个方向缩放手柄", () => {
-    renderInModal(
-      <ResizableModal>
-        <span>内容</span>
-      </ResizableModal>
-    );
-    expect(screen.getByText("内容")).toBeInTheDocument();
-    expect(document.querySelectorAll(".resizable-modal__resize-handle")).toHaveLength(8);
-  });
-
   it("无 .ant-modal 祖先时不做任何布局同步（安全早退）", () => {
     const spy = vi.fn(layout);
     render(
@@ -65,16 +55,6 @@ describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
     );
     expect(screen.getByText("孤儿")).toBeInTheDocument();
     expect(spy).not.toHaveBeenCalled();
-  });
-
-  it("挂载时按当前宽度同步默认布局属性 data-modal-layout", () => {
-    const { modal } = renderInModal(
-      <ResizableModal getLayout={layout}>
-        <span>同步</span>
-      </ResizableModal>
-    );
-    // jsdom 初始矩形宽为 0 → getLayout(0) → single
-    expect(modal.getAttribute("data-modal-layout")).toBe("single");
   });
 
   it("支持自定义 layoutAttribute 属性名", () => {
@@ -87,69 +67,32 @@ describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
     expect(modal.getAttribute("data-modal-layout")).toBeNull();
   });
 
-  it("未提供 getLayout 时不写入布局属性", () => {
-    const { modal } = renderInModal(
-      <ResizableModal>
-        <span>无布局</span>
-      </ResizableModal>
-    );
-    expect(modal.getAttribute("data-modal-layout")).toBeNull();
-  });
-
   it("拖动：超过 6px 阈值后改为 fixed 定位并更新 left/top", () => {
     const { modal } = renderInModal(
       <ResizableModal>
-        <span>拖我</span>
+        <span>拖我</span><button type="button">内有按钮</button>
       </ResizableModal>
     );
     stubRect(modal);
     const shell = document.querySelector(".resizable-modal__drag-shell") as HTMLElement;
+    expect(modal.getAttribute("data-modal-layout")).toBeNull();
+    fireEvent(screen.getByRole("button", { name: "内有按钮" }), makePointer("pointerdown", 50, 50));
+    window.dispatchEvent(makePointer("pointermove", 90, 90));
+    expect(modal.style.position).toBe("");
+    window.dispatchEvent(makePointer("pointerup", 90, 90));
+    fireEvent(shell, makePointer("pointerdown", 50, 50, { pointerType: "touch" }));
+    window.dispatchEvent(makePointer("pointermove", 90, 90));
+    expect(modal.style.position).toBe("");
+    window.dispatchEvent(makePointer("pointerup", 90, 90));
     fireEvent(shell, makePointer("pointerdown", 50, 50));
+    window.dispatchEvent(makePointer("pointermove", 52, 52));
+    expect(modal.style.position).toBe("");
     window.dispatchEvent(makePointer("pointermove", 70, 75));
     expect(modal.style.position).toBe("fixed");
     expect(modal.style.left).toBe("120px");
     expect(modal.style.top).toBe("125px");
     expect(modal.style.margin).toBe("0px");
     window.dispatchEvent(makePointer("pointerup", 70, 75));
-  });
-
-  it("拖动：未达 6px 阈值不产生位移", () => {
-    const { modal } = renderInModal(
-      <ResizableModal>
-        <span>微移</span>
-      </ResizableModal>
-    );
-    stubRect(modal);
-    const shell = document.querySelector(".resizable-modal__drag-shell") as HTMLElement;
-    fireEvent(shell, makePointer("pointerdown", 50, 50));
-    window.dispatchEvent(makePointer("pointermove", 52, 52));
-    expect(modal.style.position).toBe("");
-    window.dispatchEvent(makePointer("pointerup", 52, 52));
-  });
-
-  it("拖动：在 button/input 上按下不触发拖动", () => {
-    const { modal } = renderInModal(
-      <ResizableModal>
-        <button type="button">内有按钮</button>
-      </ResizableModal>
-    );
-    stubRect(modal);
-    fireEvent(screen.getByRole("button", { name: /内有按钮/ }), makePointer("pointerdown", 50, 50));
-    window.dispatchEvent(makePointer("pointermove", 90, 90));
-    expect(modal.style.position).toBe("");
-  });
-
-  it("拖动：非鼠标指针类型（touch）不触发", () => {
-    const { modal } = renderInModal(
-      <ResizableModal>
-        <span>触屏</span>
-      </ResizableModal>
-    );
-    stubRect(modal);
-    const shell = document.querySelector(".resizable-modal__drag-shell") as HTMLElement;
-    fireEvent(shell, makePointer("pointerdown", 50, 50, { pointerType: "touch" }));
-    window.dispatchEvent(makePointer("pointermove", 90, 90));
-    expect(modal.style.position).toBe("");
   });
 
   it("移动端在窄屏弹窗内操作内容并保持弹窗位置", () => {
@@ -185,6 +128,8 @@ describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
         <span>放大</span>
       </ResizableModal>
     );
+    expect(modal.getAttribute("data-modal-layout")).toBe("single");
+    expect(document.querySelectorAll(".resizable-modal__resize-handle")).toHaveLength(8);
     stubRect(modal);
     const east = document.querySelector(".resizable-modal__resize-handle--e") as HTMLElement;
     fireEvent(east, makePointer("pointerdown", 50, 50));

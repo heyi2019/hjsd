@@ -68,6 +68,8 @@ def test_edited_operation_time_matches_execution_rows(seeded_client, seeded_db, 
     if kind == "CONSIGNMENT":
         assert detail["orders"][0]["active_consignments"][0]["listed_at"] == selected
     if kind == "UNLIST":
+        seeded_db.refresh(event)
+        assert event.occurred_on == date(2026, 12, 6)
         assert view["lifecycle"]["removed_at"] == selected
 
 
@@ -88,7 +90,6 @@ def test_new_unlisting_requires_valid_active_listing_and_stores_event_id(seeded_
     assert sum((e.form_extra or {}).get("operation_type") == "UNLIST" for e in events) == 1
 
 
-
 def test_detail_unlisting_normalizes_platform_before_saving(seeded_client, seeded_db, headers):
     from app.business.shared.listing_state import active_listings
     account = create_account(seeded_db, game_account="whitespace-platform-unlisting", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
@@ -104,7 +105,6 @@ def test_detail_unlisting_normalizes_platform_before_saving(seeded_client, seede
     assert submit("平台甲").status_code == 422
 
 
-
 def test_cannot_relist_platform_before_it_is_unlisted(seeded_db):
     from app.core.errors import Validation
     account = create_account(seeded_db, game_account="duplicate-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
@@ -114,7 +114,6 @@ def test_cannot_relist_platform_before_it_is_unlisted(seeded_db):
         post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
     post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"platform_unlist_scope": "PLATFORM", "consignment_event_id": listing.id, "consignment_platforms": ["平台甲"]})
     post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 3), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
-
 
 
 def test_duplicate_platforms_in_single_listing_rejected_on_create_and_edit(seeded_client, seeded_db, headers):
@@ -128,7 +127,6 @@ def test_duplicate_platforms_in_single_listing_rejected_on_create_and_edit(seede
     assert edit.status_code == 422, edit.text
 
 
-
 def test_edit_listing_cannot_change_to_another_active_platform(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="edit-duplicate-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -136,7 +134,6 @@ def test_edit_listing_cannot_change_to_another_active_platform(seeded_client, se
     post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台乙"]})
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": first.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}, "expected": event_original(seeded_db, first.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
-
 
 
 @pytest.mark.parametrize("new_type", ["DESCRIPTION", "UNLIST", None])
@@ -151,7 +148,6 @@ def test_existing_listing_operation_type_cannot_be_changed(seeded_client, seeded
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": extra, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
     assert active_listings(seeded_db, order.id) == {(listing.id, "平台甲")}
-
 
 
 @pytest.mark.parametrize("change", [
@@ -170,7 +166,6 @@ def test_linked_unlisting_target_cannot_be_changed(seeded_client, seeded_db, hea
     assert response.status_code == 422, response.text
 
 
-
 def test_unlinked_unlisting_cannot_gain_listing_association(seeded_client, seeded_db, headers):
     from app.business.shared.listing_state import active_listings
     account = create_account(seeded_db, game_account="edit-unlinked-unlisting", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
@@ -180,18 +175,6 @@ def test_unlinked_unlisting_cannot_gain_listing_association(seeded_client, seede
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"], "consignment_event_id": listing.id}, "expected": event_original(seeded_db, unlisting.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
     assert active_listings(seeded_db, order.id) == {(listing.id, "平台甲")}
-
-
-
-def test_linked_unlisting_time_remains_editable(seeded_client, seeded_db, headers):
-    account = create_account(seeded_db, game_account="edit-unlisting-time", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
-    listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
-    unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["平台甲"], "platform_unlist_scope": "PLATFORM"})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "occurred_at": "2026-10-03T11:00:00", "expected": event_original(seeded_db, unlisting.id, 'occurred_at')}]})
-    assert response.status_code == 200, response.text
-    seeded_db.refresh(unlisting)
-    assert unlisting.occurred_on == date(2026, 10, 3)
 
 
 @pytest.mark.parametrize("new_time", ["2026-11-30T09:15:00", "2026-12-05T09:15:00"])
@@ -521,7 +504,6 @@ def test_edit_platform_unlisting_keeps_system_offsale_time(seeded_client, seeded
     assert order_profit_detail(seeded_db, from_date=date(2026, 12, 5), to_date=date(2026, 12, 5))["items"] == []
 
 
-
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_detail_edit_cannot_create_system_unlisting(seeded_client, seeded_db, headers, order_type):
     inventory_type = {"HS": "RECOVERY", "TH": "PICKUP", "DG": "CONSIGNMENT"}[order_type]
@@ -531,13 +513,11 @@ def test_detail_edit_cannot_create_system_unlisting(seeded_client, seeded_db, he
     assert response.status_code == 422, response.text
 
 
-
 def test_single_event_endpoint_cannot_fake_system_unlisting(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="direct-system-unlist", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"event_type": "OPERATE", "operation_type": "UNLIST", "occurred_on": "2026-10-02", "form_extra": {"platform_unlist_scope": "SYSTEM"}})
     assert response.status_code == 422, response.text
-
 
 
 def test_platform_unlisting_endpoint_requires_active_listing_on_same_order(seeded_client, seeded_db, headers):
@@ -560,7 +540,6 @@ def test_platform_unlisting_endpoint_requires_active_listing_on_same_order(seede
     assert submit(valid).status_code == 422
 
 
-
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_edit_platform_unlisting_cannot_be_changed_to_system(seeded_client, seeded_db, headers, order_type):
     account = create_account(seeded_db, game_account=f"edit-system-unlist-{order_type}", business_mode="SELF" if order_type == "HS" else "DISTRIBUTION", inventory_type={"HS": "RECOVERY", "TH": "PICKUP", "DG": "CONSIGNMENT"}[order_type], actor="pytest")
@@ -568,7 +547,6 @@ def test_edit_platform_unlisting_cannot_be_changed_to_system(seeded_client, seed
     event, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"]})
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "SYSTEM"}, "expected": event_original(seeded_db, event.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
-
 
 
 def test_existing_system_unlisting_target_locked_but_time_editable(seeded_client, seeded_db, headers):
@@ -580,7 +558,6 @@ def test_existing_system_unlisting_target_locked_but_time_editable(seeded_client
     assert response.status_code == 422, response.text
     response = seeded_client.patch(url, headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "occurred_at": "2026-10-03T11:00:00", "expected": event_original(seeded_db, event.id, 'occurred_at')}]})
     assert response.status_code == 200, response.text
-
 
 
 def test_order_detail_edit_can_add_platform_operation_row_with_its_own_time_and_price(seeded_client, seeded_db, headers):
@@ -609,7 +586,6 @@ def test_order_detail_edit_can_add_platform_operation_row_with_its_own_time_and_
     assert event.posted_at.isoformat() == "2026-10-03T12:34:00"
 
 
-
 def test_order_detail_edit_keeps_new_time_when_platform_and_time_change_together(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="edit-platform-row", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -635,27 +611,6 @@ def test_order_detail_edit_keeps_new_time_when_platform_and_time_change_together
     assert edited.form_extra["consignment_platforms"] == ["新平台"]
     assert edited.form_extra["listed_at"] == "2026-10-02T11:20:00"
     assert edited.posted_at.isoformat() == "2026-10-02T11:20:00"
-
-
-
-def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded_db, headers, monkeypatch):
-    from app.business.orders.editing import events as editing_events
-    calls = []
-    original = editing_events._linked_unlistings
-    def counted(db, order_id):
-        calls.append(order_id)
-        return original(db, order_id)
-    monkeypatch.setattr(editing_events, "_linked_unlistings", counted)
-    account = create_account(seeded_db, game_account="edit-linked-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
-    listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["旧平台"]})
-    unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["旧平台"], "platform_unlist_scope": "PLATFORM"})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [" 新平台 "]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
-    assert response.status_code == 200, response.text
-    assert calls == [order.id]
-    seeded_db.expire_all()
-    assert seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] == ["新平台"]
-
 
 
 def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, headers, monkeypatch):
@@ -689,19 +644,26 @@ def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, 
     assert [seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] for _, unlisting in pairs] == [["新甲"], ["新乙"]]
 
 
-def test_edit_listing_with_whitespace_updates_linked_unlisting(seeded_client, seeded_db, headers):
+def test_edit_listing_with_whitespace_updates_linked_unlisting(seeded_client, seeded_db, headers, monkeypatch):
     from app.business.orders.event_processing.consignment import platform_unlist_consignment
     from app.business.shared.listing_state import active_listings
+    from app.business.orders.editing import events as editing_events
+    calls = []
+    original = editing_events._linked_unlistings
+    def counted(db, order_id):
+        calls.append(order_id)
+        return original(db, order_id)
+    monkeypatch.setattr(editing_events, "_linked_unlistings", counted)
     account = create_account(seeded_db, game_account="edit-whitespace-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": [" 旧平台 "]})
     unlisting, _ = platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["旧平台"]})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [" 新平台 "]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 200, response.text
+    assert calls == [order.id]
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] == ["新平台"]
     assert active_listings(seeded_db, order.id) == set()
-
 
 
 def test_listing_draft_conflict_checks_do_not_rescan_all_drafts(seeded_client, seeded_db, headers, monkeypatch):
@@ -727,7 +689,6 @@ def test_listing_draft_conflict_checks_do_not_rescan_all_drafts(seeded_client, s
     assert reads < 1000, reads
 
 
-
 def test_listing_drafts_reject_conflicting_new_platforms(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="listing-draft-collision", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -736,7 +697,6 @@ def test_listing_drafts_reject_conflicting_new_platforms(seeded_client, seeded_d
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
     assert response.status_code == 422, response.text
     assert "该平台已上架" in response.text
-
 
 
 def test_inactive_listing_draft_does_not_mask_later_conflict(seeded_client, seeded_db, headers):
@@ -753,7 +713,6 @@ def test_inactive_listing_draft_does_not_mask_later_conflict(seeded_client, seed
     assert "执行记录已被修改" in response.text
 
 
-
 def test_repeated_listing_draft_is_rejected_before_platform_conflict(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="listing-duplicate-draft", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -762,7 +721,6 @@ def test_repeated_listing_draft_is_rejected_before_platform_conflict(seeded_clie
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
     assert response.status_code == 422, response.text
     assert "同一执行记录不能重复修改" in response.text
-
 
 
 def test_duplicate_drafts_for_same_listing_are_rejected_without_mutation(seeded_client, seeded_db, headers):
@@ -775,7 +733,6 @@ def test_duplicate_drafts_for_same_listing_are_rejected_without_mutation(seeded_
     assert "同一执行记录不能重复修改" in response.text
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, listing.id).form_extra["consignment_platforms"] == ["原平台"]
-
 
 
 def test_batch_linked_unlisting_conflict_matches_in_linear_time(seeded_client, seeded_db, headers, monkeypatch):
@@ -805,7 +762,6 @@ def test_batch_linked_unlisting_conflict_matches_in_linear_time(seeded_client, s
     assert response.status_code == 422, response.text
     assert "不能同时编辑关联下架记录" in response.text
     assert LinkedEvent.reads <= 400
-
 
 
 def test_cannot_reduce_partially_unlisted_multi_platform_record(seeded_client, seeded_db, headers):

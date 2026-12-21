@@ -1,9 +1,4 @@
-"""API-01 accounts 账号台账契约测试（ACC-01）。
-
-与 test_installments_finance_integration.py 的分工：后者覆盖跨业务联动；
-本文件补空标识/重复建档校验、查询 404 与状态过滤、库存成本汇总
-（只统计在库与分期中），以及库存台账服务。
-"""
+"""API-01 库存台账筛选、分类、权限及导出一致性。"""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -241,7 +236,7 @@ class TestCreateAccountGuards:
             restricted,
             CurrentUser.build(id=999999, username="other-team", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({other_team.id})),
         ]
-        for scoped_user in scoped_users:
+        for scoped_user, visible in zip(scoped_users, [True, True, False, False], strict=True):
             expected = _account_outputs(seeded_db, [account], scoped_user)[0]
             source_queries.clear()
             event.listen(engine, "after_cursor_execute", record_sql)
@@ -249,6 +244,8 @@ class TestCreateAccountGuards:
                 actual = _account_outputs(seeded_db, [account], scoped_user, loaded_orders=[order])[0]
             finally:
                 event.remove(engine, "after_cursor_execute", record_sql)
+            assert actual.source_order_id == (order.id if visible else None)
+            assert actual.source_order_no == (order.order_no if visible else None)
             assert actual.model_dump() == expected.model_dump()
             assert source_queries == []
 
@@ -350,20 +347,6 @@ class TestCreateAccountGuards:
         assert [order.id for _account_row, order in result["items"]] == [hit_order.id]
 
 
-    def test_inventory_ledger_filters_by_age(self, seeded_db):
-        old_account = _account(seeded_db, "inventory-age-old")
-        fresh_account = _account(seeded_db, "inventory-age-fresh")
-        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=old_account.id)
-        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=fresh_account.id)
-        old_account.inventory_entry_at = datetime.combine(date.today() - timedelta(days=45), datetime.min.time())
-        fresh_account.inventory_entry_at = datetime.combine(date.today() - timedelta(days=10), datetime.min.time())
-        seeded_db.flush()
-
-        result = inventory_ledger(seeded_db, age_gt_days=30)
-
-        assert [account.id for account, _order in result["items"]] == [old_account.id]
-
-
     def test_dashboard_inventory_cards_match_ledger_and_age_filter(self, seeded_client, seeded_db, headers):
         old = _account(seeded_db, "dashboard-inventory-old")
         recent = _account(seeded_db, "dashboard-inventory-recent")
@@ -384,3 +367,5 @@ class TestCreateAccountGuards:
         assert dashboard["account_count"] == ledger["total"] == 3
         assert dashboard["overdue_count"] == overdue["total"] == 1
         assert dashboard["aging_count"] == aging["total"] == 3
+        assert [item["account"]["id"] for item in overdue["items"]] == [old.id]
+        assert {item["account"]["id"] for item in aging["items"]} == {old.id, recent.id, boundary.id}

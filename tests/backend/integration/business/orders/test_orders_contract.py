@@ -15,11 +15,9 @@ from io import BytesIO
 from PIL import Image
 from datetime import date, datetime
 from decimal import Decimal
-import importlib
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.core.errors import Validation
@@ -30,7 +28,6 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
-from app.business.orders.creation.create_schema import OrderCreate
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.router_outputs.list_payload import order_list_payload
@@ -223,9 +220,15 @@ def test_order_customer_configuration_allows_later_link(seeded_client, seeded_db
     assert any(item["role"] == role and item["name"] == "补关联客户" for item in listed.json()["customers"])
 
 
-@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
-def test_order_responsible_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type):
-    field = OrderFormField(order_type_code=order_type, field_key="business_responsible_ids", label="业务操作人", field_type="MULTI_SELECT", required=True,
+@pytest.mark.parametrize(
+    ("order_type", "key", "label", "kind", "value"),
+    [
+        ("HS", "bound_phone_owner", "手机号绑定人", "TEXT", "张三"),
+        *[(code, "business_responsible_ids", "业务操作人", "MULTI_SELECT", [1]) for code in ("HS", "TH", "DG")],
+    ],
+)
+def test_order_extra_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type, key, label, kind, value):
+    field = OrderFormField(order_type_code=order_type, field_key=key, label=label, field_type=kind, required=True,
         is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
     seeded_db.add(field)
     seeded_db.commit()
@@ -237,10 +240,10 @@ def test_order_responsible_follows_config_and_can_be_filled_later(seeded_client,
     created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert created.status_code == 201, created.text
     order_id = created.json()["id"]
-    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {"business_responsible_ids": None}}, "form_extra": {"business_responsible_ids": [1]}}]})
+    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {key: None}}, "form_extra": {key: value}}]})
     assert saved.status_code == 200, saved.text
     seeded_db.expire_all()
-    assert seeded_db.get(Order, order_id).form_extra["business_responsible_ids"] == [1]
+    assert seeded_db.get(Order, order_id).form_extra[key] == value
 
 
 def test_order_responsible_condition_uses_account_data(seeded_client, seeded_db, headers):
@@ -260,65 +263,34 @@ def test_order_responsible_condition_uses_account_data(seeded_client, seeded_db,
     assert cleared_with_game.status_code == 200, cleared_with_game.text
 
 
-def test_order_phone_owner_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers):
-    field = OrderFormField(order_type_code="HS", field_key="bound_phone_owner", label="手机号绑定人", field_type="TEXT", required=True,
-        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
-    seeded_db.add(field)
-    seeded_db.commit()
-    payload = {"order_type": "HS", "trade_date": D.isoformat()}
-    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
-    assert missing.status_code == 422, missing.text
-    field.is_active = False
-    seeded_db.commit()
-    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
-    assert created.status_code == 201, created.text
-    order_id = created.json()["id"]
-    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {"bound_phone_owner": None}}, "form_extra": {"bound_phone_owner": "张三"}}]})
-    assert saved.status_code == 200, saved.text
-    seeded_db.expire_all()
-    assert seeded_db.get(Order, order_id).form_extra["bound_phone_owner"] == "张三"
-
-
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
-@pytest.mark.parametrize("field_key", ["game_type", "channel_region"])
-def test_order_game_reference_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type, field_key):
+@pytest.mark.parametrize("field_key", ["game_type", "channel_region", "game_password"])
+def test_order_inventory_profile_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type, field_key):
     from app.settings.field_definitions.game_types import create_game_type
-    game = create_game_type(seeded_db, name="测试游戏类型", channel_regions=[{"label": "测试区服"}], actor="pytest")
-    field = OrderFormField(order_type_code=order_type, field_key=field_key, label="游戏资料", field_type="SELECT", required=True,
-        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
-    seeded_db.add(field)
-    seeded_db.commit()
-    snapshot = {"game_type": game.value} if field_key == "channel_region" else {}
-    payload = {"order_type": order_type, "trade_date": D.isoformat(), "account_snapshot": snapshot}
-    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
-    assert missing.status_code == 422, missing.text
-    field.is_active = False
-    seeded_db.commit()
-    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
-    assert created.status_code == 201, created.text
-    value = game.value if field_key == "game_type" else game.channel_regions[0]["value"]
-    saved = seeded_client.patch(f"/api/orders/{created.json()['id']}/execution-edit", headers=headers, json={"events": [], "profile": {field_key: value}, "expected_profile": {field_key: None}})
-    assert saved.status_code == 200, saved.text
-    assert getattr(seeded_db.get(Account, created.json()["account_id"]), field_key) == value
-
-
-@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
-def test_order_password_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type):
-    field = OrderFormField(order_type_code=order_type, field_key="game_password", label="账号密码", field_type="TEXT", required=True,
+    label, field_type, value = "账号密码", "TEXT", "补录密码"
+    snapshot = {}
+    if field_key != "game_password":
+        label, field_type = "游戏资料", "SELECT"
+        game = create_game_type(seeded_db, name="测试游戏类型", channel_regions=[{"label": "测试区服"}], actor="pytest")
+        if field_key == "channel_region":
+            snapshot = {"game_type": game.value}
+        value = game.value if field_key == "game_type" else game.channel_regions[0]["value"]
+    field = OrderFormField(order_type_code=order_type, field_key=field_key, label=label, field_type=field_type, required=True,
         is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
     seeded_db.add(field)
     seeded_db.commit()
     payload = {"order_type": order_type, "trade_date": D.isoformat()}
+    if field_key != "game_password":
+        payload["account_snapshot"] = snapshot
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     field.is_active = False
     seeded_db.commit()
     created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert created.status_code == 201, created.text
-    order_id = created.json()["id"]
-    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "profile": {"game_password": "补录密码"}, "expected_profile": {"game_password": None}})
+    saved = seeded_client.patch(f"/api/orders/{created.json()['id']}/execution-edit", headers=headers, json={"events": [], "profile": {field_key: value}, "expected_profile": {field_key: None}})
     assert saved.status_code == 200, saved.text
-    assert seeded_db.get(Account, created.json()["account_id"]).game_password == "补录密码"
+    assert getattr(seeded_db.get(Account, created.json()["account_id"]), field_key) == value
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
@@ -355,30 +327,12 @@ def test_optional_game_account_creates_inventory_and_required_rejects_empty(seed
     assert seeded_db.get(Account, without_snapshot.json()["account_id"]) is not None
     row.required = True
     seeded_db.commit()
-    rejected = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
-    assert rejected.status_code == 422, rejected.text
-
-
-def test_order_models_follow_business_responsibilities():
-    for module, name in (("participant_schema", "CustomerDraftInput"),
-                         ("account_snapshot_schema", "OrderAccountSnapshot"),
-                         ("creation.create_schema", "OrderCreate"),
-                         ("router_outputs.output_schema", "OrderOut"),
-                         ("router_outputs.detail_schema", "OrderDetailOut")):
-        model = getattr(importlib.import_module(f"app.business.orders.{module}"), name)
-        assert model.__module__ == f"app.business.orders.{module}"
-    assert importlib.util.find_spec("app.business.orders.schemas") is None
-
-
-
-
-def test_order_create_uses_account_snapshot_as_the_only_account_input():
-    with pytest.raises(ValidationError, match="extra_forbidden"):
-        OrderCreate(
-            order_type="HS",
-            trade_date=D,
-            game_account="legacy-flat-account",
+    for extra in ({}, {"account_snapshot": {"game_type": "测试游戏"}}):
+        rejected = seeded_client.post(
+            "/api/orders", json={**payload, **extra}, headers={**headers, "Idempotency-Key": uuid4().hex},
         )
+        assert rejected.status_code == 422, rejected.text
+        assert "游戏账号" in rejected.text
 
 
 def test_initial_cost_rejects_buy_only_portion(seeded_client, seeded_db, headers):
@@ -393,7 +347,7 @@ def test_initial_cost_rejects_buy_only_portion(seeded_client, seeded_db, headers
 
 
 @pytest.mark.parametrize("field", ["initial_buy", "initial_costs"])
-@pytest.mark.parametrize("invalid_pool", [0, True])
+@pytest.mark.parametrize("invalid_pool", [0, True, 2147483648])
 def test_initial_payment_rejects_invalid_pool_without_creating_order(seeded_client, seeded_db, headers, field, invalid_pool):
     payload = {
         "order_type": "HS", "trade_date": D.isoformat(),
@@ -404,10 +358,11 @@ def test_initial_payment_rejects_invalid_pool_without_creating_order(seeded_clie
     (payload[field][0] if field == "initial_costs" else payload[field])["pool_id"] = invalid_pool
     response = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert response.status_code == 422
+    assert "pool_id" in response.text
     assert seeded_db.scalar(select(Account.id).where(Account.game_account == f"invalid-pool-{field}")) is None
 
 
-@pytest.mark.parametrize("invalid_pool", [0, True])
+@pytest.mark.parametrize("invalid_pool", [0, True, 2147483648])
 def test_order_event_rejects_invalid_pool_without_creating_cashflow(seeded_client, seeded_db, headers, invalid_pool):
     order = create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot={"game_account": "invalid-event-pool"})
     seeded_db.commit()
@@ -420,19 +375,6 @@ def test_order_event_rejects_invalid_pool_without_creating_cashflow(seeded_clien
     assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id)) is None
     with pytest.raises(Validation, match="pool_id"):
         post_event(seeded_db, order.id, event_type="BUY", occurred_on=D, amount="100", pool_id=invalid_pool, actor="pytest")
-
-
-def test_order_funding_requests_reject_database_overflow_before_service():
-    from app.business.orders.creation.create_schema import InitialBuyCreate, InitialCostCreate
-    from app.business.orders.event_processing.event_schema import EventCreate
-
-    for model, payload in (
-        (InitialBuyCreate, {"amount": "1", "occurred_on": D, "pool_id": 2147483648}),
-        (InitialCostCreate, {"amount": "1", "occurred_on": D, "pool_id": 2147483648}),
-        (EventCreate, {"event_type": "BUY", "amount": "1", "occurred_on": D, "pool_id": 2147483648}),
-    ):
-        with pytest.raises(ValidationError, match="pool_id"):
-            model.model_validate(payload)
 
 
 def test_order_create_validates_active_custom_field_values(seeded_db):
@@ -531,7 +473,7 @@ def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db,
         assert list_row["cost_amount"] == Decimal("110.00")
 
 
-def test_initial_costs_resolve_default_once_and_honor_explicit_pool(seeded_client, seeded_db, headers):
+def test_initial_costs_use_explicit_pools_without_default_lookup(seeded_client, seeded_db, headers):
     from sqlalchemy import event
     from app.domain.foundation import Pool
 
@@ -672,10 +614,15 @@ def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamp
     row = order_list_payload(seeded_db, [order])[0]
     assert row["operation_operator"] == (employee.display_name or employee.username)
 
-    order.form_extra = {**(order.form_extra or {}), "operation_responsible_ids": [employee.id]}
+    operator = seeded_db.scalars(select(User).where(
+        User.is_active.is_(True), User.id != employee.id,
+    ).order_by(User.id)).first()
+    assert operator is not None
+    order.form_extra = {**(order.form_extra or {}), "operation_responsible_ids": [operator.id]}
     seeded_db.flush()
     row = order_list_payload(seeded_db, [order])[0]
-    assert row["operation_operator"] == (employee.display_name or employee.username)
+    assert row["operation_operator"] == (operator.display_name or operator.username)
+    assert row["inventory_operator"] == (employee.display_name or employee.username)
 
 def test_failed_initial_cost_rolls_back_order_and_inventory(app, seeded_db, v1_engine, headers, monkeypatch):
     from fastapi.testclient import TestClient
@@ -700,33 +647,21 @@ def test_failed_initial_cost_rolls_back_order_and_inventory(app, seeded_db, v1_e
     ) is None
 
 
-def test_database_allows_inventory_links_for_th_orders(seeded_db):
-    account = create_account(
-        seeded_db,
-        game_account="th-inventory-link",
-        business_mode="DISTRIBUTION",
-        inventory_type="PICKUP",
-        actor="pytest",
-    )
-    order = _order(seeded_db, order_type="TH", account_id=account.id)
-
-    seeded_db.flush()
-    assert order.account_id == account.id
-    assert order.account_snapshot is None
-
 def test_database_accepts_th_order_snapshot_and_rejects_custom_type(seeded_db):
-    """2026-10-28 口径：快照 CHECK 放宽为四类业务通用，自定义类型仍被库层拒绝。"""
+    """2026-10-28 口径：快照 CHECK 放宽为回收、提号和代挂通用，自定义类型仍被库层拒绝。"""
     order = _order(seeded_db, order_type="TH")
     order.account_snapshot = {"game_account": "th-text-only"}
     seeded_db.flush()
+    seeded_db.refresh(order)
     assert order.account_snapshot == {"game_account": "th-text-only"}
     seeded_db.rollback()
 
-    custom = Order(order_no=f"XX{uuid4().hex[:8]}", order_type="XX", trade_date=D)
+    custom = Order(order_no=f"XX{uuid4().hex[:8]}", order_type="XX", trade_date=D, created_by="pytest", updated_by="pytest")
     custom.account_snapshot = {"game_account": "custom-text"}
     seeded_db.add(custom)
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError) as exc:
         seeded_db.flush()
+    assert exc.value.orig.diag.constraint_name == "ck_orders_order_account_snapshot_type_valid"
     seeded_db.rollback()
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
@@ -767,5 +702,3 @@ def test_sell_completes_non_installment_orders(seeded_db, order_type):
     )
 
     assert order.status == OrderStatus.COMPLETED.value
-
-

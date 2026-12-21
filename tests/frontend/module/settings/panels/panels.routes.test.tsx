@@ -16,23 +16,13 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/options.api");
 
 describe("设置导航注册表", () => {
-  it("设置页与配置中心共用单一导航顺序", () => {
+  it("每个配置项都有对应面板渲染器，且注册表无孤儿项", () => {
     expect(SETTINGS_TAB_ORDER).toEqual([
-      "business-dictionary",
-      "game-knowledge",
-      "ai-configuration",
-      "order-import",
-      "organization",
-      "roles",
-      "audit",
-      "appearance",
-      "version-history",
+      "business-dictionary", "game-knowledge", "ai-configuration", "order-import", "organization",
+      "roles", "audit", "appearance", "version-history",
     ]);
     expect(CONFIG_CENTER_GROUP_ORDER).toEqual(["FIELD", "MASTER", "BUSINESS", "SEQUENCE", "PREFERENCES"]);
     expect(new Set(SETTINGS_TAB_ORDER).size).toBe(SETTINGS_TAB_ORDER.length);
-  });
-
-  it("每个配置项都有对应面板渲染器，且注册表无孤儿项", () => {
     const catalogKeys = new Set(SETTINGS_ITEMS.map((item) => item.key));
     const registryKeys = new Set(Object.keys(PANEL_REGISTRY));
     // 漏注册会导致页签点了空白（renderTab 返回 null），且无其它测试会红。

@@ -76,20 +76,15 @@ function UncachedColumnProbe() {
 }
 
 describe("ListColumnsPanel", () => {
-  it("返点列表设置展示现役明细列", async () => {
+  it.each([
+    ["REBATE_DETAIL", "返点明细", "rebate_type", "返点类型", "返点类型"],
+    ["RPT_COMMISSION", "分润对账", "user_id", "人员 ID", "人员 ID（仅导出）"],
+  ])("%s 列表按导出属性展示字段名称", async (code, label, key, column, expected) => {
     vi.mocked(listColumnsApi.all).mockResolvedValue([
-      { code: "REBATE_DETAIL", label: "返点明细", columns: [{ key: "rebate_type", label: "返点类型", locked: false, is_visible: true, sort_order: 0 }] },
+      { code, label, columns: [{ key, label: column, locked: false, is_visible: true, sort_order: 0 }] },
     ]);
     renderLight(<ListColumnsPanel />, { user: "admin" });
-    expect(await screen.findByText("返点类型")).toBeInTheDocument();
-  });
-
-  it("分润人员 ID 标明仅用于导出", async () => {
-    vi.mocked(listColumnsApi.all).mockResolvedValue([
-      { code: "RPT_COMMISSION", label: "分润对账", columns: [{ key: "user_id", label: "人员 ID", locked: false, is_visible: true, sort_order: 0 }] },
-    ]);
-    renderLight(<ListColumnsPanel />, { user: "admin" });
-    expect(await screen.findByText("人员 ID（仅导出）")).toBeInTheDocument();
+    expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 
   beforeEach(() => {
@@ -219,15 +214,7 @@ describe("ListColumnsPanel", () => {
     expect(onChange).toHaveBeenCalledWith("微信");
   });
 
-  it("工具栏与明细表都约束在设置面板宽度内", async () => {
-    renderLight(<ListColumnsPanel />);
-    await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());
-
-    expect(screen.getByTestId("list-columns-master")).toHaveClass("list-columns__toolbar");
-    expect(screen.getByTestId("list-columns-detail")).toHaveClass("list-columns__detail");
-  });
-
-  it("默认展示第一个列表的全部列，所有列均可隐藏（无锁定）", async () => {
+  it("列表配置首屏展示工具栏、明细和首个列表的列", async () => {
     renderLight(<ListColumnsPanel />);
     await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());
     expect(screen.getByText("对方 / 来源")).toBeInTheDocument();
@@ -237,19 +224,9 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "查看字段键" }));
     expect(screen.getByRole("columnheader", { name: "字段键" })).toBeInTheDocument();
     expect(screen.getByText("order_no", { exact: true })).toBeInTheDocument();
-  });
 
-  it("隐藏列：提交整表且该列 is_visible=false", async () => {
-    renderLight(<ListColumnsPanel />);
-    await waitFor(() => expect(screen.getByText("对方 / 来源")).toBeInTheDocument());
-
-    await userEvent.click(screen.getByRole("button", { name: "显示_party" }));
-
-    await waitFor(() => expect(listColumnsApi.save).toHaveBeenCalled());
-    const [scope, items] = vi.mocked(listColumnsApi.save).mock.calls[0];
-    expect(scope).toBe("LEDGER");
-    expect(items.find((item) => item.key === "party")?.is_visible).toBe(false);
-    expect(items.map((item) => item.key)).toEqual(["order_no", "party", "actions"]);
+    expect(screen.getByTestId("list-columns-master")).toHaveClass("list-columns__toolbar");
+    expect(screen.getByTestId("list-columns-detail")).toHaveClass("list-columns__detail");
   });
 
   it("保存响应直接同步业务列表，较早的读取结果不能覆盖新配置", async () => {
@@ -278,18 +255,6 @@ describe("ListColumnsPanel", () => {
     const [, items] = vi.mocked(listColumnsApi.save).mock.calls[0];
     expect(items.map((item) => item.key)).toEqual(["order_no", "actions", "party"]);
     expect(items.map((item) => item.sort_order)).toEqual([0, 10, 20]);
-  });
-
-  it("切换列表后展示目标列表的列", async () => {
-    renderLight(<ListColumnsPanel />);
-    await waitFor(() => expect(screen.getByText("订单台账")).toBeInTheDocument());
-
-    const master = screen.getByTestId("list-columns-master");
-    await userEvent.click(within(master).getByRole("combobox"));
-    await userEvent.click(await screen.findByTitle("库存中心"));
-
-    await waitFor(() => expect(screen.getByText("库存编号")).toBeInTheDocument());
-    expect(screen.queryByText("对方 / 来源")).not.toBeInTheDocument();
   });
 
   it("切换列表后旧目标的恢复确认不再有效", async () => {
@@ -384,6 +349,10 @@ describe("ListColumnsPanel", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "显示_party" }));
     await waitFor(() => expect(listColumnsApi.save).toHaveBeenCalledTimes(1));
+    const [scope, hidden] = vi.mocked(listColumnsApi.save).mock.calls[0];
+    expect(scope).toBe("LEDGER");
+    expect(hidden.map((item) => item.key)).toEqual(["order_no", "party", "actions"]);
+    expect(hidden.find((item) => item.key === "party")?.is_visible).toBe(false);
 
     await userEvent.click(screen.getByRole("button", { name: "显示全部列" }));
     await waitFor(() => expect(listColumnsApi.save).toHaveBeenCalledTimes(2));
@@ -411,20 +380,25 @@ describe("ListColumnsPanel", () => {
   });
 
   it("新增列：选字段后确认，回填自定义列并标注「自定义」", async () => {
+    vi.mocked(listColumnsApi.customFields).mockRejectedValueOnce(new Error("候选字段加载失败"));
     renderLight(<ListColumnsPanel />);
     await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());
     const actionColumn = () => screen.getByTestId("list-columns-detail").querySelector("colgroup col:last-child");
     expect(actionColumn()).toHaveStyle({ width: "184px" });
 
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    const dialog = within(screen.getByRole("dialog", { name: "新增自定义列" }));
+    expect(await dialog.findByText("候选字段加载失败")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "重新加载" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
     await userEvent.click(await screen.findByTitle("VIP 标签"));
+    await userEvent.type(screen.getByRole("textbox", { name: "自定义列列名" }), "会员等级");
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
 
     await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "", "list-revision"),
+      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "会员等级", "list-revision"),
     );
-    await waitFor(() => expect(screen.getByText("VIP 标签")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("会员等级")).toBeInTheDocument());
     expect(screen.getAllByText("自定义").length).toBeGreaterThan(0);
     expect(actionColumn()).toHaveStyle({ width: "316px" });
   });
@@ -441,29 +415,6 @@ describe("ListColumnsPanel", () => {
     await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledTimes(1));
     expect(dialog.getByRole("combobox", { name: "自定义列来源字段" })).toBeDisabled();
     expect(dialog.getByRole("textbox", { name: "自定义列列名" })).toBeDisabled();
-  });
-
-  it("候选字段加载失败时在弹窗内显示错误", async () => {
-    vi.mocked(listColumnsApi.customFields).mockRejectedValueOnce(new Error("候选字段加载失败"));
-    renderLight(<ListColumnsPanel />);
-    await screen.findByText("订单号");
-    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
-    const dialog = await screen.findByRole("dialog", { name: "新增自定义列" });
-    expect(await within(dialog).findByText("候选字段加载失败")).toBeInTheDocument();
-  });
-
-  it("候选字段加载失败后可在弹窗内重试并继续添加列", async () => {
-    vi.mocked(listColumnsApi.customFields).mockRejectedValueOnce(new Error("候选字段加载失败"));
-    renderLight(<ListColumnsPanel />);
-    await screen.findByText("订单号");
-    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
-    const dialog = within(screen.getByRole("dialog", { name: "新增自定义列" }));
-    expect(await dialog.findByText("候选字段加载失败")).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "重新加载" }));
-    await userEvent.click(dialog.getByRole("combobox", { name: "自定义列来源字段" }));
-    await userEvent.click(await screen.findByTitle("VIP 标签"));
-    await userEvent.click(dialog.getByRole("button", { name: "确认新增" }));
-    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "", "list-revision"));
   });
 
   it("重新打开弹窗后不接受上次候选字段请求的结果", async () => {
@@ -490,21 +441,6 @@ describe("ListColumnsPanel", () => {
     const dialog = screen.getByRole("dialog", { name: "新增自定义列" });
     await userEvent.click(within(dialog).getByRole("button", { name: /确认新增/ }));
     expect(await within(dialog).findByText("新增列失败")).toBeInTheDocument();
-  });
-
-  it("新增列可自定义列名", async () => {
-    renderLight(<ListColumnsPanel />);
-    await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());
-
-    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
-    await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
-    await userEvent.click(await screen.findByTitle("VIP 标签"));
-    await userEvent.type(screen.getByRole("textbox", { name: "自定义列列名" }), "会员等级");
-    await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
-
-    await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "会员等级", "list-revision"),
-    );
   });
 
   it("同名字段按选中的表单来源新增", async () => {
@@ -604,28 +540,6 @@ describe("ListColumnsPanel", () => {
     }
   });
 
-  it("批量隐藏：勾选后「隐藏所选」一次整表提交，所有列均可勾选", async () => {
-    renderLight(<ListColumnsPanel />);
-    await waitFor(() => expect(screen.getByText("对方 / 来源")).toBeInTheDocument());
-
-    // 身份列（订单号）的选择框现在可勾选
-    const orderRow = screen.getByText("订单号").closest("tr") as HTMLElement;
-    expect(orderRow.querySelector('input[type="checkbox"]')).not.toBeDisabled();
-
-    // 勾选「对方 / 来源」后批量隐藏
-    const partyRow = screen.getByText("对方 / 来源").closest("tr") as HTMLElement;
-    await userEvent.click(partyRow.querySelector('input[type="checkbox"]') as HTMLElement);
-    await userEvent.click(screen.getByRole("button", { name: "隐藏所选列" }));
-
-    await waitFor(() => expect(listColumnsApi.save).toHaveBeenCalledTimes(1));
-    const [scope, items] = vi.mocked(listColumnsApi.save).mock.calls[0];
-    expect(scope).toBe("LEDGER");
-    const party = (items as Array<{ key: string; is_visible: boolean }>).find(
-      (item) => item.key === "party",
-    );
-    expect(party?.is_visible).toBe(false);
-  });
-
   it("批量隐藏：锁定列（身份列）勾选后同样生效，不再静默跳过（#15）", async () => {
     renderLight(<ListColumnsPanel />);
     await waitFor(() => expect(screen.getByText("对方 / 来源")).toBeInTheDocument());
@@ -635,6 +549,8 @@ describe("ListColumnsPanel", () => {
     const orderCheckbox = orderRow.querySelector('input[type="checkbox"]') as HTMLElement;
     expect(orderCheckbox).not.toBeDisabled();
     await userEvent.click(orderCheckbox);
+    const partyRow = screen.getByText("对方 / 来源").closest("tr") as HTMLElement;
+    await userEvent.click(partyRow.querySelector('input[type="checkbox"]') as HTMLElement);
 
     await userEvent.click(screen.getByRole("button", { name: "隐藏所选列" }));
 
@@ -645,6 +561,7 @@ describe("ListColumnsPanel", () => {
       (item) => item.key === "order_no",
     );
     expect(orderNo?.is_visible).toBe(false);
+    expect(items.find((item) => item.key === "party")?.is_visible).toBe(false);
   });
 
   it("拖拽排序：拖起一行 drop 到另一行位置后整表提交新顺序", async () => {

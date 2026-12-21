@@ -16,22 +16,20 @@ it("可以继续加载较早的分析任务并保留当前任务", async () => {
   expect(wechatApi.batchList).toHaveBeenLastCalledWith({ before_id: 120 });
   expect(screen.queryByRole("button", { name: "加载更早任务" })).not.toBeInTheDocument();
 });
-it("筛选选择未完成期间不能误提交原有会话", async () => {
-  vi.clearAllMocks();
-  vi.mocked(wechatApi.batchList).mockResolvedValue({ items: [] } as never);
-  renderLight(<WechatBatchAnalysis conversationIds={[3]} enabled selectionPending />, { user: "admin" });
-  const button = screen.getByRole("button", { name: "批量分析所选会话" });
-  expect(button).toBeDisabled();
-  fireEvent.click(button);
-  expect(wechatApi.batchCreate).not.toHaveBeenCalled();
-});
+
 it("批量分析所选会话并显示实际处理进度", async () => {
+  vi.clearAllMocks();
   vi.mocked(wechatApi.batchList).mockResolvedValue({ items: [] } as never);
   vi.mocked(wechatApi.batchCreate).mockResolvedValue({ id: 9, status: "RUNNING", items: [{ conversation_id: 3, status: "PENDING", processed: 0, total: 1, cursor: 0, max_message_id: 8 }] } as never);
   vi.mocked(wechatApi.batchProcess).mockResolvedValue({ id: 9, status: "COMPLETE", items: [{ conversation_id: 3, status: "COMPLETE", processed: 1, total: 1, cursor: 8, max_message_id: 8 }] } as never);
   const onComplete = vi.fn();
-  renderLight(<WechatBatchAnalysis conversationIds={[3]} enabled onComplete={onComplete} />, { user: "admin" });
-  fireEvent.click(screen.getByRole("button", { name: "批量分析所选会话" }));
+  const view = renderLight(<WechatBatchAnalysis conversationIds={[3]} enabled selectionPending onComplete={onComplete} />, { user: "admin" });
+  const start = screen.getByRole("button", { name: "批量分析所选会话" });
+  expect(start).toBeDisabled();
+  fireEvent.click(start);
+  expect(wechatApi.batchCreate).not.toHaveBeenCalled();
+  view.rerender(<WechatBatchAnalysis conversationIds={[3]} enabled onComplete={onComplete} />);
+  fireEvent.click(start);
   await waitFor(() => expect(wechatApi.batchCreate).toHaveBeenCalledWith([3], expect.any(String)));
   await waitFor(() => expect(wechatApi.batchProcess).toHaveBeenCalledWith(9, false));
   expect(await screen.findByText(/已处理 1 \/ 1/)).toBeInTheDocument();

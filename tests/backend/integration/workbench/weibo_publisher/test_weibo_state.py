@@ -59,27 +59,16 @@ def test_weibo_state_round_trip_and_revision(seeded_client, seeded_db, headers):
 
     reloaded = client.get(URL, headers=headers).json()
     assert reloaded == out
+    stale = client.put(URL, headers=headers, json=state(revision="00000000-0000-0000-0000-000000000000"))
+    assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT"
+    assert client.get(URL, headers=headers).json() == out
+    replaced = client.put(URL, headers=headers, json=state(revision=out["revision"], jobs=[]))
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["jobs"] == []
 
 
-def test_weibo_state_optimistic_lock_rejects_stale(seeded_client, headers):
-    client = seeded_client
-    first = client.put(URL, headers=headers, json=state())
-    assert first.status_code == 200
-    stale_rev = "00000000-0000-0000-0000-000000000000"
-    conflict = client.put(URL, headers=headers, json=state(revision=stale_rev))
-    assert conflict.status_code == 409
-    assert conflict.json()["code"] == "VERSION_CONFLICT"
-    # 冲突不改写已有状态。
-    assert client.get(URL, headers=headers).json()["revision"] == first.json()["revision"]
 
 
-def test_weibo_state_full_replace_removes_stale_rows(seeded_client, headers):
-    client = seeded_client
-    first = client.put(URL, headers=headers, json=state(jobs=[job()]))
-    rev = first.json()["revision"]
-    second = client.put(URL, headers=headers, json=state(revision=rev, jobs=[]))
-    assert second.status_code == 200, second.text
-    assert second.json()["jobs"] == []
 
 
 def test_weibo_state_isolated_per_account(seeded_client, seeded_db, headers, operator_headers):

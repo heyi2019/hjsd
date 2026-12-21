@@ -130,20 +130,8 @@ def _order_with_sell(seeded_db, order_type: str = "DG") -> int:
     return order.id
 
 
-def test_rebate_module_creates_record_directly(seeded_db):
-    record = create_rebate(
-        seeded_db,
-        pool_id=1, source_order_id=_order_with_buy(seeded_db),
-        rebate_type="BUY",
-        amount=Decimal("1000"),
-        collected_on=TODAY,
-        actor="pytest",
-    )
-
-    assert record.rebate_no.endswith("-RB01")
-
-
 def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
+    user = _operator_user(seeded_db, "rb-active")
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(
         seeded_db,
@@ -152,8 +140,12 @@ def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
         amount=Decimal("1000"),
         collected_on=TODAY,
         actor="pytest",
+        operator_user_ids=[user.id],
     )
+    assert record.operator_user_ids == [user.id]
+    assert record.amount == Decimal("1000.00")
 
+    assert record.rebate_no.endswith("-RB01")
     event = seeded_db.scalar(
         select(OrderEvent).where(
             OrderEvent.order_id == order_id,
@@ -171,20 +163,6 @@ def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
     assert flow.direction == "IN"
     assert flow.category == "REBATE"
     assert flow.amount == Decimal("1000.00")
-
-
-def test_edit_rebate_time_updates_its_event_and_cashflow_without_changing_creation_time(seeded_db):
-    record = create_rebate(seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
-                                   amount=Decimal("100"), collected_on=TODAY, actor="pytest")
-    original_created = record.created_at
-    when = datetime(2026, 10, 18, 14, 32)
-    rebates.update_rebate(seeded_db, record.id, amount=Decimal("120"), collected_at=when, actor="pytest")
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
-    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
-    assert record.amount == event.amount == flow.amount == Decimal("120.00")
-    assert record.collected_on == event.occurred_on == flow.occurred_on == when.date()
-    assert event.posted_at == flow.created_at == when
-    assert record.created_at == original_created
 
 
 def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
@@ -225,11 +203,20 @@ def test_rebate_time_and_correction_api(seeded_client, seeded_db, headers):
     record = create_rebate(seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
                                    amount=Decimal("100"), collected_on=TODAY, actor="pytest")
     seeded_db.commit()
+    original_created = record.created_at
     updated = seeded_client.patch(f"/api/rebates/{record.id}", headers=headers,
                                   json={"amount": "120.00", "collected_at": "2026-10-18T14:32:00", "operator_user_ids": [1]})
     assert updated.status_code == 200, updated.text
     assert updated.json()["collected_at"] == "2026-10-18T14:32:00"
     assert updated.json()["operator_user_ids"] == [1]
+    seeded_db.refresh(record)
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    when = datetime(2026, 10, 18, 14, 32)
+    assert record.amount == event.amount == flow.amount == Decimal("120.00")
+    assert record.collected_on == event.occurred_on == flow.occurred_on == when.date()
+    assert event.posted_at == flow.created_at == when
+    assert record.created_at == original_created
     listed = seeded_client.get("/api/rebates", headers=headers, params={"source_order_id": record.source_order_id})
     assert listed.json()[0]["collected_at"] == "2026-10-18T14:32:00"
     detail = seeded_client.get(f"/api/orders/{record.source_order_id}/execution-detail", headers=headers).json()
@@ -348,14 +335,6 @@ def test_create_rebate_sell_allows_hs_with_sell_event(seeded_db):
 
 
 # ----------------------------------------------------- get_rebate 作用域 (571-586)
-def test_get_rebate_no_user(seeded_db):
-    record = create_rebate(
-        seeded_db, pool_id=1, source_order_id=_order_with_buy(seeded_db),
-        rebate_type="BUY", amount=Decimal("1000"),
-        collected_on=TODAY, actor="pytest",
-    )
-    assert rebate_access.get_rebate(seeded_db, record.id) is record
-
 
 def test_get_rebate_scope_hidden(seeded_db):
     record = create_rebate(
@@ -366,10 +345,9 @@ def test_get_rebate_scope_hidden(seeded_db):
     with pytest.raises(NotFound):
         rebate_access.get_rebate(seeded_db, record.id, user=_restricted_user())  # 574-585
 
-
-def test_get_rebate_unknown(seeded_db):
+    assert rebate_access.get_rebate(seeded_db, record.id) is record
     with pytest.raises(NotFound):
-        rebate_access.get_rebate(seeded_db, 999999)  # 571-573
+        rebate_access.get_rebate(seeded_db, 999999)
 
 
 # ----------------------------------------------------- create_rebate 护栏
@@ -385,23 +363,25 @@ def test_create_rebate_rejects_cancelled_order(seeded_db):
         )
 
 
-def test_create_rebate_rejects_duplicate_operators(seeded_db):
+@pytest.mark.parametrize(
+    "operator_user_ids, message",
+    [
+        pytest.param([1, 1], '操作人不能重复选择', id="duplicate-operators"),
+        pytest.param([99999], '所选操作人不存在或已停用', id="missing-operator"),
+    ],
+)
+def test_rebate_rejects_invalid_operators(seeded_db, operator_user_ids, message):
     order_id = _order_with_buy(seeded_db)
-    with pytest.raises(Validation, match="操作人不能重复选择"):
+    with pytest.raises(Validation, match=message):
         create_rebate(
-            seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
-            amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
-            operator_user_ids=[1, 1],
-        )
-
-
-def test_create_rebate_rejects_missing_operator(seeded_db):
-    order_id = _order_with_buy(seeded_db)
-    with pytest.raises(Validation, match="所选操作人不存在或已停用"):
-        create_rebate(
-            seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
-            amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
-            operator_user_ids=[99999],
+            seeded_db,
+            pool_id=1,
+            source_order_id=order_id,
+            rebate_type='BUY',
+            amount=Decimal('1000'),
+            collected_on=TODAY,
+            actor='pytest',
+            operator_user_ids=operator_user_ids,
         )
 
 
@@ -430,17 +410,6 @@ def test_create_rebate_rejects_inactive_operator(seeded_db):
             amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
             operator_user_ids=[user.id],
         )
-
-
-def test_create_rebate_accepts_active_operator(seeded_db):
-    user = _operator_user(seeded_db, "rb-active")
-    order_id = _order_with_buy(seeded_db)
-    record = create_rebate(
-        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
-        amount=Decimal("1000"), collected_on=TODAY, actor="pytest",
-        operator_user_ids=[user.id],
-    )
-    assert record.operator_user_ids == [user.id]
 
 
 # ----------------------------------------------------- update_rebate 编辑同步

@@ -74,20 +74,15 @@ describe("详情编辑保存载荷", () => {
       9: { id: 9, expected_amount: "100", amount: "200", note: null, occurred_at: "" },
     })).toEqual([]);
   });
-  it("只改事件备注时不提交未修改的时间", () => {
+  it("会提交事件和订单实际修改的文本、时间和操作人", () => {
     const time = "2026-09-10T12:00:00";
     expect(buildEventEdits([{ id: 7, amount: "100", note: "旧备注", occurred_at: time }], {
       7: { id: 7, expected_amount: "100", amount: "100", note: "新备注", occurred_at: time },
     })).toEqual([{ id: 7, expected: { note: "旧备注" }, expected_amount: "100", amount: "100", note: "新备注" }]);
-  });
-
-  it("订单编辑对照业务时间而非建档时间", () => {
-    const original = [{ order_id: 21, created_at: "2026-11-14T01:00:00", occurred_at: "2026-09-10T01:00:00", note: "旧备注" }];
-    expect(buildOrderEdits(original, {
+    const businessTime = [{ order_id: 21, created_at: "2026-11-14T01:00:00", occurred_at: "2026-09-10T01:00:00", note: "旧备注" }];
+    expect(buildOrderEdits(businessTime, {
       21: { order_id: 21, occurred_at: "2026-09-10T01:00:00", note: "新备注", form_extra: {} },
     })).toEqual([{ order_id: 21, expected: { note: "旧备注" }, note: "新备注" }]);
-  });
-  it("会提交事件和订单实际修改的文本、时间和操作人", () => {
     const payload = buildEventEdits(
       [{ id: 7, amount: "100.00", note: "旧备注", occurred_at: "2026-11-14T01:00:00" }],
       {
@@ -122,18 +117,6 @@ describe("详情编辑保存载荷", () => {
     })).toEqual([{ order_id: 21, expected: { occurred_at: "2026-11-14T01:00:00", note: "旧备注" }, occurred_at: "2026-11-14T02:00:00", note: "新备注" }]);
   });
 
-  it("运营动作修改平台后，操作明细使用同一份事件草稿", () => {
-    const event = {
-      event_type: "OPERATE",
-      operation_type: "CONSIGNMENT" as const,
-      form_extra: { consignment_platforms: ["千寻"] },
-    };
-
-    expect(resolveExecutionPlatform("千寻", event, {
-      form_extra: { consignment_platforms: ["盼之"] },
-    })).toBe("盼之");
-  });
-
   it("操作明细优先显示历史平台快照，并用字典解析没有快照的平台和草稿", () => {
     const event = {
       event_type: "OPERATE",
@@ -144,16 +127,9 @@ describe("详情编辑保存载荷", () => {
     expect(resolveExecutionPlatform("历史名称、盼之", event, undefined, labels)).toBe("历史名称、盼之");
     expect(resolveExecutionPlatform("历史名称、盼之", event, { form_extra: { consignment_platforms: ["platform_3"] } }, labels)).toBe("新平台");
     expect(resolveExecutionPlatform("-", { ...event, form_extra: { consignment_platforms: ["unknown"] } }, undefined, labels)).toBe("unknown");
-  });
-
-  it("运营动作清空平台后，执行明细不再回退到旧快照", () => {
-    const event = {
-      event_type: "OPERATE",
-      operation_type: "CONSIGNMENT" as const,
-      form_extra: { consignment_platforms: ["千寻"] },
-    };
-
-    expect(resolveExecutionPlatform("千寻", event, { form_extra: {} })).toBe("-");
+    const simple = { event_type: "OPERATE", operation_type: "CONSIGNMENT" as const, form_extra: { consignment_platforms: ["千寻"] } };
+    expect(resolveExecutionPlatform("千寻", simple, { form_extra: { consignment_platforms: ["盼之"] } })).toBe("盼之");
+    expect(resolveExecutionPlatform("千寻", simple, { form_extra: {} })).toBe("-");
   });
 
   it("交付共享字段修改后，详情内的相关订单草稿一起更新", () => {

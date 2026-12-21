@@ -62,23 +62,6 @@ def _make_single_side(seeded_db, *, source, target):
     return result["transfer_id"]
 
 
-def test_create_transfer_uses_directional_global_flow_numbers(seeded_db):
-    invest, profit = _pools(seeded_db)
-    _seed_available_cash(seeded_db, invest)
-
-    result = transfer_create.create_transfer(
-        seeded_db,
-        source_pool_id=invest.id,
-        target_pool_id=profit.id,
-        amount=Decimal("10"),
-        occurred_on=date(2026, 10, 17),
-        actor="pytest",
-    )
-
-    assert result["cashflows"][0].flow_no == "ZC00001"
-    assert result["cashflows"][1].flow_no == "SR00001"
-
-
 def test_create_transfer_rejects_same_pool(seeded_db):
     invest, _ = _pools(seeded_db)
     with pytest.raises(Validation, match="转出池与转入池不能相同"):
@@ -106,6 +89,7 @@ def test_create_transfer_allows_negative_source_balance(seeded_db):
     )
 
     outgoing, incoming = result["cashflows"]
+    assert (outgoing.flow_no, incoming.flow_no) == ("ZC00001", "SR00001")
     assert outgoing.source_id == incoming.source_id == result["transfer_id"]
     assert (outgoing.direction, incoming.direction) == (Direction.OUT.value, Direction.IN.value)
     assert outgoing.amount == incoming.amount == Decimal("150.00")
@@ -137,20 +121,6 @@ def test_repair_transfer_rejects_same_counterpart_pool(seeded_db):
         )
 
 
-def test_repair_transfer_completes_single_side(seeded_db):
-    invest, profit = _pools(seeded_db)
-    tid = _make_single_side(seeded_db, source=invest, target=profit)
-    repaired = transfer_repair.repair_transfer(
-        seeded_db,
-        tid,
-        counterpart_pool_id=profit.id,
-        actor="pytest",
-        reason="补回缺失边",
-    )
-    assert repaired["transfer_id"] == tid
-    assert len(repaired["cashflows"]) == 2
-
-
 def test_repair_transfer_ignores_retired_form_configuration(seeded_db):
     """修复不读取已下线表单，并保留原流水历史扩展值。"""
     invest, profit = _pools(seeded_db)
@@ -164,6 +134,7 @@ def test_repair_transfer_ignores_retired_form_configuration(seeded_db):
 
     repaired = transfer_repair.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
         actor="pytest", reason="补齐")
+    assert repaired["transfer_id"] == tid
     outgoing, incoming = repaired["cashflows"]
     assert (outgoing.direction, incoming.direction) == ("OUT", "IN")
     assert outgoing.amount == incoming.amount == Decimal("10.00")
@@ -307,31 +278,6 @@ def test_repair_transfer_rejects_invalid_direction(seeded_db):
         seeded_db.commit()
 
 
-def test_transfer_module_creates_symmetric_cashflows(seeded_db):
-    pools = list(seeded_db.scalars(select(Pool).order_by(Pool.id)).all())
-    create_cashflow(
-        seeded_db,
-        pool_id=pools[0].id,
-        occurred_on=date(2026, 10, 17),
-        direction="IN",
-        accounting_attribute="SELF_REVENUE",
-        category="OTHER",
-        amount=Decimal("100"),
-        actor="pytest",
-    )
-    result = transfer_create.create_transfer(
-        seeded_db,
-        source_pool_id=pools[0].id,
-        target_pool_id=pools[1].id,
-        amount=Decimal("25"),
-        occurred_on=date(2026, 10, 17),
-        actor="pytest",
-    )
-
-    assert result["amount"] == Decimal("25.00")
-    assert {flow.direction for flow in result["cashflows"]} == {"IN", "OUT"}
-
-
 TODAY = date(2026, 10, 4)
 
 
@@ -373,6 +319,7 @@ class TestTransferApi:
         assert len(payload["cashflows"]) == 2
         assert {row["direction"] for row in payload["cashflows"]} == {"IN", "OUT"}
         assert len({row["source_id"] for row in payload["cashflows"]}) == 1
+        assert all(Decimal(row["amount"]) == Decimal("125.50") for row in payload["cashflows"])
         source_balance = pool_balance(seeded_db, invest.id)
         target_balance = pool_balance(seeded_db, profit.id)
         assert source_balance["cash_balance"] == source_before["cash_balance"] - Decimal("125.50")
@@ -404,56 +351,7 @@ class TestTransferApi:
                 user=scoped_finance,
             )
 
-    def test_repair_unpaired_transfer_creates_only_missing_side(
-        self, seeded_db
-    ):
-        invest, profit = _pools(seeded_db)
-        seeded_db.add(
-            Cashflow(
-                flow_no="TR-REPAIR-OUT",
-                pool_id=invest.id,
-                occurred_on=TODAY,
-                category="TRANSFER",
-                direction="OUT",
-                amount=Decimal("80"),
-                source_type=CashflowSourceType.TRANSFER.value,
-                source_id="TR-REPAIR",
-                created_by="pytest",
-                updated_by="pytest",
-            )
-        )
-        seeded_db.flush()
-
-        result = transfer_repair.repair_transfer(
-            seeded_db,
-            "TR-REPAIR",
-            counterpart_pool_id=profit.id,
-            actor="finance",
-            reason="补齐历史单边划转",
-            operator_user_ids=[1],
-        )
-
-        assert len(result["cashflows"]) == 2
-        rows = seeded_db.scalars(
-            select(Cashflow).where(
-                Cashflow.source_type == CashflowSourceType.TRANSFER.value,
-                Cashflow.source_id == "TR-REPAIR",
-            )
-        ).all()
-        assert {row.pool_id for row in rows} == {invest.id, profit.id}
-        assert {row.direction for row in rows} == {"IN", "OUT"}
-        assert {row.amount for row in rows} == {Decimal("80.00")}
-
-        with pytest.raises(Validation, match="已完整"):
-            transfer_repair.repair_transfer(
-                seeded_db,
-                "TR-REPAIR",
-                counterpart_pool_id=profit.id,
-                actor="finance",
-                reason="重复修复",
-            )
-
-    def test_repair_transfer_endpoint(self, seeded_client, seeded_db, headers):
+    def test_repair_transfer_endpoint_only_adds_missing_side(self, seeded_client, seeded_db, headers):
         invest, profit = _pools(seeded_db)
         seeded_db.add(
             Cashflow(
@@ -489,6 +387,26 @@ class TestTransferApi:
         )
         assert response.status_code == 200, response.text
         assert len(response.json()["cashflows"]) == 2
+
+        rows = seeded_db.scalars(
+            select(Cashflow).where(
+                Cashflow.source_type == CashflowSourceType.TRANSFER.value,
+                Cashflow.source_id == "TR-REPAIR-API",
+            )
+        ).all()
+        assert len(rows) == 2
+        assert {row.pool_id for row in rows} == {invest.id, profit.id}
+        assert {row.direction for row in rows} == {"IN", "OUT"}
+        assert {row.amount for row in rows} == {Decimal("45.00")}
+
+        with pytest.raises(Validation, match="已完整"):
+            transfer_repair.repair_transfer(
+                seeded_db,
+                "TR-REPAIR-API",
+                counterpart_pool_id=profit.id,
+                actor="finance",
+                reason="重复修复",
+            )
 
 
 def test_transfer_rollback_after_audit_allows_same_key_retry(seeded_client, seeded_db, headers, monkeypatch):

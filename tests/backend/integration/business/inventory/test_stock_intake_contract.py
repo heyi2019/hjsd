@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import re
 from uuid import uuid4
 
 from datetime import date
@@ -30,6 +31,8 @@ from sqlalchemy import func, select
 from app.core.errors import ErrorCode
 from app.domain.enums import AccountStatus
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
+from app.business.orders.event_processing.events import post_event
 from app.business.orders.creation.create import create_order
 
 TODAY = date(2026, 10, 4)
@@ -94,17 +97,19 @@ def test_hs_intake_creates_inventory_account_and_writes_entry_at(
 
     account = seeded_db.get(Account, account_id)
     assert account is not None
-    assert account.inventory_entry_at is not None
-    assert account.status != AccountStatus.SOLD.value
-    # 建单成功即生成库存编号（KU_+5），是"已入库"的直接证据。
-    assert (account.stock_no or "").startswith("KU_")
+    order = seeded_db.get(Order, body["id"])
+    assert account.inventory_entry_at == order.created_at.replace(microsecond=0)
+    assert account.game_account == "intake-hs-001"
+    assert account.status == AccountStatus.WAITING.value
+    assert re.fullmatch(r"KU_\d{5}", account.stock_no)
+    assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
 
 
 def test_duplicate_intake_of_unsold_account_rejected_and_no_phantom_row(
     seeded_client, headers, seeded_db
 ):
     """BIZ-INV-INTAKE-002（高）：同一未售账号重复入库被拒，且不产生幽灵库存行。"""
-    _make_account(
+    existing = _make_account(
         seeded_db,
         game_account="dup-unsold-001",
         game_type="王者荣耀",
@@ -128,6 +133,8 @@ def test_duplicate_intake_of_unsold_account_rejected_and_no_phantom_row(
     assert resp.status_code == 422, resp.text
     assert resp.json()["code"] == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
 
+    assert resp.json()["details"]["game_account"] == "dup-unsold-001"
+    assert resp.json()["details"]["account_ids"] == [existing.id]
     # 事务回滚：失败建单不应留下第二条库存账号。
     after = _count_accounts(seeded_db, "dup-unsold-001")
     assert after == before == 1
@@ -135,12 +142,16 @@ def test_duplicate_intake_of_unsold_account_rejected_and_no_phantom_row(
 
 def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded_db):
     """BIZ-INV-INTAKE-003（高）：历史已售同账号复购回流须显式确认。"""
-    sold = _make_account(
-        seeded_db,
-        game_account="repurchase-001",
-        game_type="王者荣耀",
-        status=AccountStatus.SOLD.value,
+    order = create_order(
+        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        account_snapshot={"game_account": "repurchase-001", "game_type": "王者荣耀"},
     )
+    for event_type, amount in (("BUY", "100"), ("SELL", "150")):
+        post_event(seeded_db, order.id, event_type=event_type, amount=amount, pool_id=1,
+                   occurred_on=TODAY, actor="pytest")
+    seeded_db.commit()
+    sold = seeded_db.get(Account, order.account_id)
+    assert sold.status == AccountStatus.SOLD.value
 
     # 未确认 → 拒绝
     rejected = seeded_client.post(
@@ -158,6 +169,7 @@ def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded
     assert rejected.status_code == 422, rejected.text
     assert rejected.json()["code"] == ErrorCode.REPURCHASE_CONFIRM_REQUIRED
 
+    assert rejected.json()["details"]["stock_nos"] == [sold.stock_no]
     # 确认 → 放行，且为复购回流新建一条库存账号（不覆盖原已售行）
     confirmed = seeded_client.post(
         "/api/orders",
@@ -173,6 +185,7 @@ def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded
         headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert confirmed.status_code == 201, confirmed.text
+    assert confirmed.json()["id"] != order.id
     new_account_id = confirmed.json()["account_id"]
     assert new_account_id != sold.id
     assert _count_accounts(seeded_db, "repurchase-001") == 2
@@ -196,27 +209,6 @@ def test_unknown_order_type_rejected(seeded_client, headers):
 # ---------------------------------------------------------------------------
 # 服务级集成测试（白盒：直接校验 DB 状态与关键分支）
 # ---------------------------------------------------------------------------
-
-
-def test_inline_intake_sets_entry_at_equal_to_order_created(seeded_db):
-    """BIZ-INV-INTAKE-001 白盒：内联建库写入的入库时间等于订单建档时间。"""
-    order = create_order(
-        seeded_db,
-        order_type="HS",
-        trade_date=TODAY,
-        actor="pytest",
-        account_snapshot={
-            "game_account": "svc-intake-001",
-            "game_type": "王者荣耀",
-        },
-    )
-    seeded_db.commit()
-    assert order.account_id is not None
-    account = seeded_db.get(Account, order.account_id)
-    assert account is not None
-    assert account.inventory_entry_at is not None
-    # 入库时间以建单成功时间为准（create.py 用 order.created_at.replace(microsecond=0)）。
-    assert account.inventory_entry_at == order.created_at.replace(microsecond=0)
 
 
 def test_referencing_existing_account_does_not_create_new_row(seeded_db):

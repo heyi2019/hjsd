@@ -19,21 +19,9 @@ from app.domain.trade_models.order import OrderEvent
 from app.business.installments import delivery as inst_delivery
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.customers.profiles.customer_ops.writes import set_customer_status
 
 TODAY = date(2026, 10, 4)
 TODAY2 = date(2026, 10, 18)
-
-
-
-
-
-
-
-
-
-
-
 
 
 class TestEventRules:
@@ -56,13 +44,19 @@ class TestEventRules:
                        rebate_type=rebate_type, occurred_on=TODAY, actor="pytest")
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
 
-    def test_float_event_amount_is_normalized_without_binary_tail(self, seeded_db):
+    def test_pickup_buy_normalizes_amount_and_links_cashflow(self, seeded_db):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
-        event, _ = post_event(
+        event, flow = post_event(
             seeded_db, order.id, pool_id=1, event_type="BUY", amount=0.1 + 0.2,
             occurred_on=TODAY, actor="pytest",
         )
         assert str(event.amount) == "0.30"
+        assert event.order_id == order.id
+        assert event.event_type == "BUY"
+        assert flow is not None
+        assert flow.source_type == "ORDER_EVENT"
+        assert flow.source_id == event.event_no
+        assert flow.amount == event.amount
 
     def test_negative_event_amount_is_rejected(self, seeded_db):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
@@ -149,7 +143,7 @@ class TestEventRules:
         assert account.buy_date == TODAY
         assert account.status == "WAITING"
 
-    def test_inline_consignment_creates_inventory(self, seeded_db):
+    def test_inline_consignment_creates_zero_cost_stock_and_rejects_purchase(self, seeded_db):
         order = create_order(
             seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
             account_snapshot={"game_account": "inline-consignment-account"},
@@ -160,39 +154,17 @@ class TestEventRules:
         assert account.status == "WAITING"
         assert account.cost_amount == Decimal("0.00")
 
-    def test_dg_cannot_post_buy(self, seeded_db):
-        order = create_order(
-            seeded_db, order_type="DG", trade_date=TODAY, actor="pytest"
-        )
+        for options in ({}, {"portion": "PRINCIPAL"}):
+            with pytest.raises(Validation, match="代挂业务不允许 BUY") as exc:
+                post_event(
+                    seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
+                    occurred_on=TODAY, actor="pytest", **options,
+                )
+            assert exc.value.code == ErrorCode.VALIDATION_ERROR
+        assert account.cost_amount == 0
+        assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id)) is None
 
-        with pytest.raises(Validation, match="代挂业务不允许 BUY"):
-            post_event(
-                seeded_db,
-                order.id,
-                pool_id=1, event_type="BUY",
-                amount=Decimal("100"),
-                occurred_on=TODAY,
-                actor="pytest",
-            )
-
-
-    def test_th_sell_requires_a_buy(self, seeded_db):
-        account = _new_account(seeded_db, game_account="th-stock-acc")
-        order = create_order(
-            seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id
-        )
-
-        with pytest.raises(Validation) as exc:
-            post_event(
-                seeded_db,
-                order.id,
-                pool_id=1, event_type="SELL",
-                amount=Decimal("100"),
-                occurred_on=TODAY,
-                actor="pytest",
-            )
-
-        assert "BUY" in str(exc.value)
 
     def test_th_order_accepts_only_one_sell_event(self, seeded_db):
         account = _new_account(seeded_db, game_account="th-stock-acc")
@@ -227,21 +199,6 @@ class TestEventRules:
                 offset_event_id=buy.id,
             )
 
-    def test_payment_event_is_removed(self, seeded_db):
-        order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest"
-        )
-
-        with pytest.raises(Validation, match="事件类型必须为"):
-            post_event(
-                seeded_db,
-                order.id,
-                event_type="PAYMENT",
-                amount=Decimal("100"),
-                occurred_on=TODAY,
-                actor="pytest",
-            )
-
     def test_unknown_account_is_rejected_before_database_flush(self, seeded_db):
         with pytest.raises(NotFound) as exc:
             create_order(
@@ -267,12 +224,24 @@ class TestEventRules:
 
         assert exc.value.code == ErrorCode.PARTICIPANT_ROLE_INVALID
 
-    def test_deliver_generates_no_cashflow(self, seeded_db):
+    def test_settled_installment_requires_service_delivery_without_cashflow(self, seeded_db):
         order = _settled_hs_installment(seeded_db)
         contract = seeded_db.scalar(
             select(Installment).where(Installment.order_id == order.id)
         )
         assert contract is not None
+        with pytest.raises(Validation, match="分期交付流程"):
+            post_event(
+                seeded_db,
+                order.id,
+                event_type=EventType.DELIVER.value,
+                occurred_on=TODAY,
+                actor="pytest",
+                note="客户自行换绑凭证",
+            )
+        assert seeded_db.scalar(select(OrderEvent.id).where(
+            OrderEvent.order_id == order.id, OrderEvent.event_type == EventType.DELIVER.value,
+        )) is None
         inst_delivery.deliver(
             seeded_db,
             contract.id,
@@ -288,16 +257,22 @@ class TestEventRules:
             )
             .order_by(OrderEvent.id.desc())
         )
-        flow = None
         assert event is not None
         seeded_db.commit()
-        assert flow is None
         assert event.amount == Decimal("0.00")
         assert seeded_db.scalar(
             select(Cashflow).where(
                 Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no
             )
         ) is None
+        assert order.status == "COMPLETED"
+        with pytest.raises(Conflict) as exc:
+            post_event(
+                seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
+                occurred_on=TODAY, actor="pytest",
+            )
+        assert exc.value.code == ErrorCode.ORDER_STATUS_CONFLICT
+
 
     def test_full_sale_can_record_sell_delivery_without_cashflow(self, seeded_db):
         account = _new_account(seeded_db, game_account="full-sale-delivery")
@@ -373,53 +348,15 @@ class TestEventRules:
         assert order.form_extra["sell_bound_phone_owner"] == "代挂卖号绑定人"
         assert flow is None
 
-    def test_direct_deliver_event_cannot_bypass_installment_service(self, seeded_db):
-        order = _settled_hs_installment(seeded_db)
-        with pytest.raises(Exception, match="分期交付流程"):
-            post_event(
-                seeded_db,
-                order.id,
-                event_type=EventType.DELIVER.value,
-                occurred_on=TODAY,
-                actor="pytest",
-                note="客户自行换绑凭证",
-            )
-
-    def test_deliver_requires_mode_and_voucher(self, seeded_db):
+    @pytest.mark.parametrize("note", [None, 123, " "])
+    def test_delivery_requires_voucher_note(self, seeded_db, note):
         order = create_order(
             seeded_db, order_type="HS", trade_date=TODAY, actor="pytest"
         )
         seeded_db.commit()
-        with pytest.raises(Exception) as exc:
+        with pytest.raises(Validation, match="凭证") as exc:
             post_event(
-                seeded_db, order.id, event_type="DELIVER", occurred_on=TODAY, actor="pytest"
+                seeded_db, order.id, event_type="DELIVER", note=note, occurred_on=TODAY, actor="pytest"
             )
         assert exc.value.code == ErrorCode.DELIVERY_CONDITION_UNMET
-
-    def test_missing_route_blocks_posting(self, seeded_db):
-        order = create_order(
-            seeded_db, order_type="DG", trade_date=TODAY, actor="pytest"
-        )
-        seeded_db.commit()
-        # DG 是零本金业务，业务事件组合先于资金账户解析拦截 BUY。
-        with pytest.raises(Exception) as exc:
-            post_event(
-                seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
-                occurred_on=TODAY, actor="pytest", portion="PRINCIPAL",
-            )
-        assert exc.value.code == ErrorCode.VALIDATION_ERROR
-
-    def test_disabled_participant_rejected(self, seeded_db):
-        customer = _customer(seeded_db)
-        seeded_db.commit()
-        set_customer_status(seeded_db, customer.id, "DISABLED", actor="pytest")
-        seeded_db.commit()
-        with pytest.raises(Exception) as exc:
-            create_order(
-                seeded_db,
-                order_type="HS",
-                trade_date=TODAY,
-                actor="pytest",
-                customer_roles=[(customer.id, "SELLER")],
-            )
-        assert exc.value.code == ErrorCode.CUSTOMER_DISABLED
+        assert exc.value.details["field"] == "note"

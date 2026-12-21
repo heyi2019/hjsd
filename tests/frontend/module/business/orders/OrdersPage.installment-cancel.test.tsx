@@ -175,20 +175,12 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(installmentsApi.page).not.toHaveBeenCalled();
   });
 
-  it("取消分期订单遇到不完整的合约信息时提示重试", async () => {
+  it.each([
+    ["缺失", order3],
+    ["属于其他订单", { ...orderDetail, installment_cancel_target: { ...target, order_id: 42 } }],
+  ] as const)("取消分期时合约%s则提示重试并阻止操作", async (_problem, detail) => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分期合约读取不完整，请重试"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("取消分期订单拒绝使用其他订单的合约", async () => {
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue({
-      ...orderDetail, installment_cancel_target: { ...target, order_id: 42 },
-    });
+    vi.mocked(ordersApi.get).mockResolvedValue(detail);
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
     await waitFor(() => expect(message.error).toHaveBeenCalledWith("分期合约读取不完整，请重试"));

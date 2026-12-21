@@ -1,20 +1,10 @@
 """CONTACT-01 客户与合作方联系方式直接返回原值。"""
 from __future__ import annotations
 
-import importlib
 
 from app.customers._common import to_customer_out
 from app.customers.counterparty.counterparty_output import to_counterparty_out
 from app.domain.parties import Counterparty, Customer
-
-
-def test_customer_models_belong_to_each_business_area():
-    for module, name in (("profiles.customer_schemas", "CustomerOut"),
-                         ("counterparty.counterparty_schemas", "CounterpartyOut"),
-                         ("leads.lead_schemas", "LeadOut")):
-        model = getattr(importlib.import_module(f"app.customers.{module}"), name)
-        assert model.__module__ == f"app.customers.{module}"
-    assert importlib.util.find_spec("app.customers.schemas") is None
 
 
 def test_customer_output_always_returns_full_contact():

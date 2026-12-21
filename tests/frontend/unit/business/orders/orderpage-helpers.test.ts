@@ -30,24 +30,18 @@ describe("订单台账冲销 helpers", () => {
     expect(resolveCancelAmount({ scope: "INVREFUND", values: { refund_amount: "" }, remaining })).toEqual({ ok: true, amount: "500.00" });
   });
 
-  it("部分冲销按填写金额提交", () => {
-    expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: "300" }, remaining }))
-      .toEqual({ ok: true, amount: "300" });
-  });
-
   it("超过剩余金额时拒绝并提示剩余金额", () => {
     expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: "500.01" }, remaining }))
       .toEqual({ ok: false, error: "退款金额不能超过该动作剩余可退金额 ¥500.00" });
-  });
-
-  it("大额冲销超过剩余一分时拒绝", () => {
     expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: "9999999999999999.99" }, remaining: "9999999999999999.98" }))
       .toEqual({ ok: false, error: "退款金额不能超过该动作剩余可退金额 ¥9999999999999999.98" });
   });
 
-  it("恰好等于剩余金额时放行", () => {
-    expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: "500.00" }, remaining }))
-      .toEqual({ ok: true, amount: "500.00" });
+  it("部分冲销和恰好用完剩余额度均提交原金额", () => {
+    for (const amount of ["300", "500.00"]) {
+      expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: amount }, remaining }))
+        .toEqual({ ok: true, amount });
+    }
   });
 
   it("非数字和负数拒绝，零退款允许", () => {

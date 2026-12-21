@@ -219,6 +219,11 @@ def test_seeded_order_event_dictionary_excludes_retired_cost(seeded_client, seed
         "OPERATE",
         "REBATE",
     ]
+    from app.domain.options import OptionSet
+
+    stored = seeded_db.query(OptionSet).filter_by(code="ORDER_EVENT_TYPE").one()
+    assert [item["value"] for item in stored.options] == [item["value"] for item in event_types["options"]]
+    assert "附加成本" not in [item["label"] for item in stored.options]
     period = next(item for item in body["items"] if item["code"] == "BUSINESS_PERIOD")
     assert period["options"] == [{"value": "start_day", "label": "16"}]
     for bad in ("0", "32", "abc", "1.5"):
@@ -229,22 +234,6 @@ def test_seeded_order_event_dictionary_excludes_retired_cost(seeded_client, seed
     assert seeded_client.delete(f"{OPTION_SETS}/BUSINESS_PERIOD", headers=headers).status_code == 422
 
 
-def test_period_change_preserves_payroll_current_period_until_next_boundary(seeded_client, seeded_db, headers):
-    from datetime import date, timedelta
-    from app.domain.payroll import PayrollPeriodPolicy
-    from app.shared.business_period import business_period
-    seed_catalog(seeded_db, actor="pytest")
-    seeded_db.commit()
-    today = date.today()
-    old_start, old_end = business_period(today, 16)
-    result = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD",
-                          json={"options": [{"value": "start_day", "label": "1"}]}, headers=headers)
-    assert result.status_code == 200, result.text
-    records = seeded_db.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)).all()
-    assert [(record.effective_from, record.start_day) for record in records] == [(date(1, 1, 1), 16), (old_end + timedelta(days=1), 1)]
-    result = seeded_client.get(f"/api/payroll/periods/{old_start.isoformat()}", headers=headers)
-    assert result.status_code == 200, result.text
-    assert result.json()["period_end"] == old_end.isoformat()
 
 
 def test_period_change_rejects_existing_future_payroll(seeded_client, seeded_db, headers):
@@ -273,6 +262,13 @@ def test_repeated_start_day_changes_replace_pending_payroll_policy(seeded_client
         response = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD",
                                 json={"options": [{"value": "start_day", "label": day}]}, headers=headers)
         assert response.status_code == 200, response.text
+        if day == "1":
+            policies = seeded_db.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)
+                                         .execution_options(populate_existing=True)).all()
+            assert [(row.effective_from, row.start_day) for row in policies] == [
+                (date(1, 1, 1), 16), (current_end + timedelta(days=1), 1)]
+            current = seeded_client.get(f"/api/payroll/periods/{current_start.isoformat()}", headers=headers)
+            assert current.status_code == 200 and current.json()["period_end"] == current_end.isoformat()
     policies = seeded_db.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)
                                  .execution_options(populate_existing=True)).all()
     assert [(row.effective_from, row.start_day) for row in policies] == [
@@ -395,12 +391,6 @@ def test_option_set_create_and_update_apply_same_item_rules(client, headers, cod
     assert client.get(url, headers=headers).json()["options"] == original
 
 
-@pytest.mark.parametrize("code", [" CUSTOMER_SOURCE ", "", "A" * 65, "SOURCE:CHANNEL"])
-def test_option_set_code_rejects_invalid_values(client, headers, code):
-    response = client.post(OPTION_SETS, json={"code": code, "label": "测试"}, headers=headers)
-    assert response.status_code == 422, response.text
-
-
 @pytest.mark.parametrize(("field", "value"), [
     ("label", "x" * 129), ("group", "x" * 65), ("label", "   "), ("group", "   "),
 ])
@@ -414,17 +404,20 @@ def test_option_set_rejects_invalid_metadata(client, headers, field, value):
     assert client.get(f"{OPTION_SETS}/META_TEST", headers=headers).json()["label"] == "原名称"
 
 
-@pytest.mark.parametrize("payload", [
-    {"code": "BAD\x00CODE", "label": "测试"},
-    {"code": "BAD_LABEL", "label": "名\x00称"},
-    {"code": "BAD_GROUP", "label": "测试", "group": "组\x00别"},
-    {"code": "BAD_DESC", "label": "测试", "description": "说\x00明"},
-    {"code": "BAD_VALUE", "label": "测试", "options": [{"value": "A\x00B", "label": "名称"}]},
-    {"code": "BAD_ITEM", "label": "测试", "options": [{"value": "A", "label": "名\x00称"}]},
-])
-def test_option_set_rejects_nul_characters(client, headers, payload):
-    response = client.post(OPTION_SETS, json=payload, headers=headers)
-    assert response.status_code == 422, response.text
+def test_option_set_rejects_nul_characters(client, headers):
+    """创建字典时拒绝非法编码和各字段内的空字符。"""
+    invalid = [{"code": code, "label": "测试"} for code in (" CUSTOMER_SOURCE ", "", "A" * 65, "SOURCE:CHANNEL")]
+    invalid.extend([
+        {"code": "BAD\x00CODE", "label": "测试"},
+        {"code": "BAD_LABEL", "label": "名\x00称"},
+        {"code": "BAD_GROUP", "label": "测试", "group": "组\x00别"},
+        {"code": "BAD_DESC", "label": "测试", "description": "说\x00明"},
+        {"code": "BAD_VALUE", "label": "测试", "options": [{"value": "A\x00B", "label": "名称"}]},
+        {"code": "BAD_ITEM", "label": "测试", "options": [{"value": "A", "label": "名\x00称"}]},
+    ])
+    for payload in invalid:
+        response = client.post(OPTION_SETS, json=payload, headers=headers)
+        assert response.status_code == 422, (payload, response.text)
 
 
 def test_option_set_updates_reject_nul_characters(client, headers):
@@ -482,84 +475,28 @@ def test_update_options_on_editable_set(client, headers):
     assert [o["value"] for o in updated.json()["options"]] == ["HOT", new_value]
 
 
-def test_dead_enum_rejects_option_change(client, headers):
-    client.post(
-        OPTION_SETS,
-        json={"code": "CUSTOM_FIXED", "label": "库存状态", "editable": False, "options": [{"value": "IN_STOCK", "label": "在库"}]},
-        headers=headers,
-    )
-    bad = _put_options(
-        client, f"{OPTION_SETS}/CUSTOM_FIXED",
-        json={"options": [{"value": "X", "label": "越权值"}]},
-        headers=headers,
-    )
-    assert bad.status_code == 422, bad.text
-    assert bad.json()["code"] in ("VALIDATION_ERROR",)
 
 
-def test_dead_enum_allows_label_only_change(client, headers):
-    """2026-10-26 裁决：死枚举的值集合锁死，但展示文案可在设置页维护。
-
-    不放开的话 47 项词典里只有 2 项纯字典能改文案，「改文案 → 全站表格同步」形同虚设。
-    """
-    client.post(
-        OPTION_SETS,
-        json={
-            "code": "CUSTOM_FIXED",
-            "label": "库存状态",
-            "editable": False,
-            "options": [{"value": "IN_STOCK", "label": "在库"}, {"value": "SOLD", "label": "已售"}],
-        },
-        headers=headers,
-    )
-    ok = _put_options(
-        client, f"{OPTION_SETS}/CUSTOM_FIXED",
-        json={"options": [{"value": "IN_STOCK", "label": "在库中"}, {"value": "SOLD", "label": "已售出"}]},
-        headers=headers,
-    )
-    assert ok.status_code == 200, ok.text
-    body = ok.json()
-    assert [o["value"] for o in body["options"]] == ["IN_STOCK", "SOLD"]
-    assert [o["label"] for o in body["options"]] == ["在库中", "已售出"]
 
 
 def test_dead_enum_rejects_reorder(client, headers):
-    """值集合相同但顺序变化也要拒绝：顺序承载展示优先级，改动同样属语义漂移。"""
-    client.post(
-        OPTION_SETS,
-        json={
-            "code": "CUSTOM_FIXED",
-            "label": "订单状态",
-            "editable": False,
-            "options": [{"value": "ACTIVE", "label": "进行中"}, {"value": "DONE", "label": "已完成"}],
-        },
-        headers=headers,
+    """固定字典拒绝调序及空白标签，两次拒绝均保留原选项。"""
+    url = f"{OPTION_SETS}/CUSTOM_FIXED"
+    options = [{"value": "ACTIVE", "label": "进行中"}, {"value": "DONE", "label": "已完成"}]
+    created = client.post(
+        OPTION_SETS, headers=headers,
+        json={"code": "CUSTOM_FIXED", "label": "订单状态", "editable": False, "options": options},
     )
-    bad = _put_options(
-        client, f"{OPTION_SETS}/CUSTOM_FIXED",
-        json={"options": [{"value": "DONE", "label": "已完成"}, {"value": "ACTIVE", "label": "进行中"}]},
-        headers=headers,
-    )
-    assert bad.status_code == 422, bad.text
-
-
-def test_dead_enum_rejects_blank_label(client, headers):
-    client.post(
-        OPTION_SETS,
-        json={
-            "code": "CUSTOM_FIXED",
-            "label": "需求状态",
-            "editable": False,
-            "options": [{"value": "OPEN", "label": "未结算"}],
-        },
-        headers=headers,
-    )
-    bad = _put_options(
-        client, f"{OPTION_SETS}/CUSTOM_FIXED",
-        json={"options": [{"value": "OPEN", "label": "   "}]},
-        headers=headers,
-    )
-    assert bad.status_code == 422, bad.text
+    assert created.status_code == 201, created.text
+    original = client.get(url, headers=headers).json()["options"]
+    for invalid in (options[::-1], [{**options[0], "label": "   "}, options[1]], [{"value": "X", "label": "越权值"}]):
+        bad = _put_options(client, url, json={"options": invalid}, headers=headers)
+        assert bad.status_code == 422, (invalid, bad.text)
+        assert client.get(url, headers=headers).json()["options"] == original
+    renamed = [{**options[0], "label": "进行中改名"}, {**options[1], "label": "完成改名"}]
+    saved = _put_options(client, url, json={"options": renamed}, headers=headers)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["options"] == renamed
 
 
 def test_get_missing_returns_404(client, headers):

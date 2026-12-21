@@ -56,12 +56,10 @@ def test_production_hides_interactive_api_documentation():
     assert client.get("/docs").status_code == 404
     assert client.get("/redoc").status_code == 404
     assert client.get("/openapi.json").status_code == 404
+    development = create_app(Settings(app_env="development"))
+    assert TestClient(development).get("/docs").status_code == 200
 
 
-def test_development_keeps_interactive_api_documentation_available():
-    app = create_app(Settings(app_env="development"))
-
-    assert TestClient(app).get("/docs").status_code == 200
 
 
 def test_public_nginx_configuration_has_brute_force_and_browser_protections():

@@ -10,14 +10,10 @@ from app.core.input_validation import non_negative_amount
 from app.business.orders.participant_schema import CustomerDraftInput, CounterpartyDraftInput
 
 
-def test_non_negative_money_rejects_negative_value():
+@pytest.mark.parametrize("value", [Decimal("-1"), "not-a-number"])
+def test_non_negative_money_rejects_invalid_input(value):
     with pytest.raises(Validation):
-        non_negative_amount(Decimal("-1"), field="amount")
-
-
-def test_non_negative_money_rejects_non_numeric_string():
-    with pytest.raises(Validation):
-        non_negative_amount("not-a-number", field="amount")
+        non_negative_amount(value, field="amount")
 
 
 def test_participant_drafts_accept_new_profile_fields():

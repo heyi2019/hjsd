@@ -1,7 +1,7 @@
 """API-01 finance.router 直接契约测试：覆盖受限用户可见性分支与端点主路径。
 
 直接调用 router 模块里的端点函数（绕过 FastAPI 依赖注入），用受限 CurrentUser
-触发池可见性拦截，用全范围用户走通主路径，从而把 router.py 的行覆盖推满。
+核对资金账户可见范围，用全范围用户验证写入后的凭证与流水。
 """
 from __future__ import annotations
 
@@ -11,6 +11,10 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import select
+
+from app.domain.enums import CashflowSourceType
+from app.domain.trade_models.cashflow import Cashflow
 
 from app.business.inventory.account_create import create_account
 from app.core.errors import NotFound
@@ -27,7 +31,6 @@ from app.finance.deposits.deposits_router import lose_deposit, return_deposit
 from app.finance.rebate.rebates_router import get_rebate
 from app.finance.reconciliation.reconciliation_router import (
     create_reconciliation,
-    page_reconciliations,
     repair_transfer,
 )
 from app.business.orders.creation.create import create_order
@@ -49,10 +52,7 @@ def test_reversal_endpoints_are_not_available():
     }
     routes = {(method, route.path) for route in app.routes for method in getattr(route, "methods", set())}
     assert retired.isdisjoint(routes)
-
-
-def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_client):
-    assert "/api/deposits/{deposit_id}/cancel" not in seeded_client.app.openapi()["paths"]
+    assert "/api/deposits/{deposit_id}/cancel" not in app.openapi()["paths"]
 
 
 def _restricted_user() -> CurrentUser:
@@ -104,24 +104,7 @@ def _order_with_buy(seeded_db) -> int:
     return order.id
 
 
-# ----------------------------------------------------- list_cashflows 可见性
-def test_router_list_cashflows_pool_id_not_visible(seeded_db):
-    result = list_cashflows(pool_id=1, ledger_type=None, accounting_attribute=None, category=None,
-                            db=seeded_db, user=_restricted_user())
-    assert result.items == []
-    assert result.total == 0
-
-
-def test_router_list_cashflows_empty_pool_ids(seeded_db):
-    result = list_cashflows(pool_id=None, ledger_type=None, accounting_attribute=None, category=None,
-                            db=seeded_db, user=_restricted_user())
-    assert result.items == []
-    assert result.total == 0
-
-
 # ----------------------------------------------------- list_reconciliations 可见性
-def test_router_list_reconciliations_pool_id_not_visible(seeded_db):
-    assert page_reconciliations(pool_id=1, limit=10, offset=0, db=seeded_db, user=_restricted_user()).items == []
 
 
 # ----------------------------------------------------- create_reconciliation 可见性
@@ -140,7 +123,7 @@ def test_router_create_reconciliation_pool_not_visible(seeded_db):
 
 # ----------------------------------------------------- repair_transfer 对端池不可见
 def test_router_repair_transfer_counterpart_not_visible(seeded_db):
-    with pytest.raises(NotFound):
+    with pytest.raises(NotFound, match="资金账户不存在"):
         repair_transfer(
             "NOSUCH",
             payload=TransferRepair(counterpart_pool_id=1, reason="x"),
@@ -150,62 +133,34 @@ def test_router_repair_transfer_counterpart_not_visible(seeded_db):
 
 
 # ----------------------------------------------------- return/lose_deposit 不存在与越权
-def test_router_return_deposit_not_found(seeded_db):
-    with pytest.raises(NotFound):
-        return_deposit(
-            999999,
-            payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
-            idempotency_key="deposit-access-contract",
-            db=seeded_db,
-            user=_all_scope_user(),
+@pytest.mark.parametrize("hidden", [False, True], ids=["missing", "hidden"])
+@pytest.mark.parametrize("action", ["return", "loss"])
+def test_deposit_actions_do_not_disclose_inaccessible_records(seeded_db, hidden, action):
+    deposit_id = 999999
+    user = _all_scope_user()
+    if hidden:
+        deposit = create_deposit(
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1,
+            amount=Decimal("100"), paid_on=TODAY, actor="pytest",
         )
+        deposit_id = deposit.id
+        user = _restricted_user()
 
-
-def test_router_return_deposit_not_visible(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
-    )
-    with pytest.raises(NotFound):
-        return_deposit(
-            deposit.id,
-            payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
-            idempotency_key="deposit-access-contract",
-            db=seeded_db,
-            user=_restricted_user(),
-        )
-
-
-def test_router_lose_deposit_not_found(seeded_db):
-    with pytest.raises(NotFound):
-        lose_deposit(
-            999999,
-            payload=DepositLoss(
-                amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"
-            ),
-            idempotency_key="deposit-access-contract",
-            db=seeded_db,
-            user=_all_scope_user(),
-        )
-
-
-def test_router_lose_deposit_not_visible(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
-    )
-    with pytest.raises(NotFound):
-        lose_deposit(
-            deposit.id,
-            payload=DepositLoss(
-                amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"
-            ),
-            idempotency_key="deposit-access-contract",
-            db=seeded_db,
-            user=_restricted_user(),
-        )
+    with pytest.raises(NotFound, match="押金不存在"):
+        if action == "return":
+            return_deposit(
+                deposit_id, payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
+                idempotency_key="deposit-access-contract", db=seeded_db, user=user,
+            )
+        else:
+            lose_deposit(
+                deposit_id, payload=DepositLoss(amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"),
+                idempotency_key="deposit-access-contract", db=seeded_db, user=user,
+            )
 
 
 # ----------------------------------------------------- get_rebate 主路径
-def test_router_get_rebate_endpoint(seeded_db):
+def test_router_rebate_read_update_and_reread(seeded_db):
     record = create_rebate(
         seeded_db,
         pool_id=1, source_order_id=_order_with_buy(seeded_db),
@@ -219,8 +174,13 @@ def test_router_get_rebate_endpoint(seeded_db):
     assert result.rebate_no == record.rebate_no
     assert result.operator_user_ids == [1]
 
-
-# ----------------------------------------------------- settle_rebate 记录不存在
+    updated = update_rebate_endpoint(
+        record.id, RebateUpdate(amount=Decimal("500")), db=seeded_db, user=_all_scope_user(),
+    )
+    assert updated.amount == Decimal("500.00")
+    reread = get_rebate(record.id, db=seeded_db, user=_all_scope_user())
+    assert reread.amount == updated.amount
+    assert reread.rebate_no == result.rebate_no
 
 
 # ----------------------------------------------------- cashflows_router 补口
@@ -245,33 +205,27 @@ def _pool1_user() -> CurrentUser:
     )
 
 
-def test_router_list_cashflow_totals_pool_not_visible(seeded_db):
-    totals = list_cashflow_totals(pool_id=1, ledger_type=None, accounting_attribute=None, category=None,
-                                  db=seeded_db, user=_restricted_user())
-    assert totals.total_in == Decimal("0")
-    assert totals.total_out == Decimal("0")
-
-
-def test_router_list_cashflow_totals_empty_pool_ids(seeded_db):
-    totals = list_cashflow_totals(pool_id=None, ledger_type=None, accounting_attribute=None, category=None,
-                                  db=seeded_db, user=_restricted_user())
-    assert totals.total_in == Decimal("0")
-    assert totals.total_out == Decimal("0")
-
-
 def test_router_list_cashflow_totals_scoped_pool_ids(seeded_db):
+    """指定账户和全账户查询时，授权用户可见流水及合计，无权限用户明细为空且收支为零。"""
     create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="IN", category="客户收款",
         amount=Decimal("80"), actor="pytest", note="合计可见性",
     )
-    totals = list_cashflow_totals(
-        pool_id=None, db=seeded_db, user=_pool1_user(),
-        order_id=None, direction=None, occurred_from=None, occurred_to=None,
-        ledger_type=None, accounting_attribute=None, category=None,
-        created_by=None, keyword=None,
-    )
-    assert totals.total_in == Decimal("80")
+    # 原 IT-D02-048、049、144、146 共用同一笔流水，避免空账掩盖越权。
+    for pool_id in (None, 1):
+        filters = dict(
+            db=seeded_db, pool_id=pool_id, order_id=None, direction=None,
+            occurred_from=None, occurred_to=None, ledger_type=None,
+            accounting_attribute=None, category=None, created_by=None, keyword=None,
+        )
+        for user, count, income in ((_pool1_user(), 1, Decimal("80")), (_restricted_user(), 0, Decimal("0"))):
+            context = (pool_id, user.username)
+            page = list_cashflows(**filters, user=user, limit=10, offset=0, sort_desc=True)
+            totals = list_cashflow_totals(**filters, user=user)
+            assert page.total == len(page.items) == count, context
+            assert totals.total_in == income, context
+            assert totals.total_out == Decimal("0"), context
 
 
 def test_router_list_cashflow_totals_main_path(seeded_db):
@@ -346,7 +300,6 @@ def test_router_delete_cashflow_endpoint(seeded_client, seeded_db, headers, view
 # ----------------------------------------------------- 查询层与零头端点补口
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.overview.balances import pool_balances  # noqa: E402
-from app.finance.cashflow.reads.totals import cashflow_totals
 from app.finance.cashflow.reads.studio import studio_summary
 from app.finance.deposits.deposits_router import (  # noqa: E402
     delete_deposit as delete_deposit_endpoint,
@@ -363,14 +316,6 @@ def test_query_list_cashflows_rejects_bad_ledger_type(seeded_db):
 
     with pytest.raises(Validation, match="ledger_type 必须为"):
         query_list(seeded_db, ledger_type="NOPE")
-
-
-def test_cashflow_totals_pool_not_visible(seeded_db):
-    total_in, total_out = cashflow_totals(
-        seeded_db, pool_id=1, user=_restricted_user(),
-    )
-    assert total_in == Decimal("0")
-    assert total_out == Decimal("0")
 
 
 def test_studio_summary_filters_pool_scope(seeded_db):
@@ -398,19 +343,6 @@ def test_pool_balances_rejects_unknown_pool(seeded_db):
         pool_balances(seeded_db, [1], user=_restricted_user())
 
 
-def test_router_update_rebate_endpoint(seeded_db):
-    order_id = _order_with_buy(seeded_db)
-    record = create_rebate(
-        seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
-        amount=Decimal("800"), collected_on=TODAY, actor="pytest",
-    )
-    out = update_rebate_endpoint(
-        record.id, RebateUpdate(amount=Decimal("500")),
-        db=seeded_db, user=_all_scope_user(),
-    )
-    assert out.amount == Decimal("500.00")
-
-
 def test_resolve_reconciliation_with_form_extra(seeded_db):
     from app.finance.reconciliation.reconciliation_router import create_reconciliation
 
@@ -430,25 +362,43 @@ def test_resolve_reconciliation_with_form_extra(seeded_db):
     assert (resolved.form_extra or {}).get("差异说明") == "无"
 
 
-def test_router_update_deposit_endpoint(seeded_db):
+def test_router_update_deposit_syncs_hold_cashflow(seeded_db):
+    """路由修改押金后核对返回金额、备注与实际占用流水日期和金额。"""
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     out = update_deposit_endpoint(
         deposit.id,
         DepositUpdate(
-            pool_id=1, amount=Decimal("120"), paid_on=TODAY,
+            pool_id=1, amount=Decimal("120"), paid_on=date(2026, 10, 18),
+            expected_release_on=date(2026, 11, 1), note="updated",
             operator_user_ids=[1], counterparty_id=deposit.counterparty_id,
         ),
         db=seeded_db, user=_all_scope_user(),
     )
     assert out.paid_amount == Decimal("120.00")
+    assert out.paid_on == date(2026, 10, 18)
+    assert out.note == "updated"
+    hold = seeded_db.scalar(select(Cashflow).where(
+        Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
+        Cashflow.source_id == str(deposit.id),
+        Cashflow.category == "DEPOSIT_HOLD",
+    ))
+    assert hold is not None
+    assert hold.amount == out.paid_amount
+    assert hold.occurred_on == out.paid_on
 
 
-def test_router_delete_deposit_endpoint(seeded_db):
+def test_router_rejects_deposit_deletion_and_keeps_hold(seeded_db):
+    """路由拒绝删除押金后保留凭证与占用流水。"""
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(Validation, match="押金不能删除，请使用取消"):
         delete_deposit_endpoint(deposit.id, db=seeded_db, user=_all_scope_user())
     assert seeded_db.get(Deposit, deposit.id) is not None
+    hold = seeded_db.scalar(select(Cashflow).where(
+        Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
+        Cashflow.source_id == str(deposit.id),
+    ))
+    assert hold is not None and hold.category == "DEPOSIT_HOLD"

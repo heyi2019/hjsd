@@ -11,10 +11,6 @@ it("内置岗位默认可以查看和导出微信聊天，权限可由服务端�
   }
   expect(PERMISSION_LABEL["wechat.read"]).toBe("查看微信聊天");
   expect(PERMISSION_LABEL["wechat.export"]).toBe("导出微信聊天");
-});
-
-
-it("微信操作权限默认只授予管理员、业务经办人和普通员工", () => {
   expect(ALL_PERMISSIONS).toContain("wechat.manage");
   for (const role of ["admin", "operator", "employee"]) expect(ROLE_PERMISSIONS[role]).toContain("wechat.manage");
   for (const role of ["finance", "auditor", "viewer"]) expect(ROLE_PERMISSIONS[role]).not.toContain("wechat.manage");

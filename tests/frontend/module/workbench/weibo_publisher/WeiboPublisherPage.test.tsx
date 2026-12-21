@@ -143,30 +143,8 @@ it("发布队列按状态过滤任务，发布频率走 state API 保存", async
     expect.objectContaining({ settings: expect.objectContaining({ interval: "90" }) })));
 });
 
-it("采集页展示最近任务与任务失败原因", async () => {
-  vi.mocked(weiboWorkbenchApi.commands).mockResolvedValue([{
-    id: 9, action: "collect", status: "FAILED", payload: {}, progress: null,
-    result: null, error: "请先登录氪金联盟", attempt: 1,
-  }]);
-  visit();
-  expect(await screen.findByText("最近任务")).toBeVisible();
-  expect(await screen.findByText("请先登录氪金联盟")).toBeVisible();
-  expect(screen.getByText("执行失败")).toBeVisible();
-});
 
 
-it("氪金联盟认证完成后释放窗口并允许个人微博登录", async () => {
-  vi.mocked(weiboWorkbenchApi.loginView).mockResolvedValueOnce({ loggedIn: true });
-  vi.stubGlobal("isSecureContext", true);
-  const popup = { document: document.implementation.createHTMLDocument(), closed: false, close: vi.fn() };
-  vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
-  visit();
-  fireEvent.click(await screen.findByRole("button", { name: "氪金联盟云端登录" }));
-  expect(await within(screen.getByRole("region", { name: "氪金联盟" })).findByText("已登录")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "微博云端登录" }));
-  expect(weiboWorkbenchApi.loginView).toHaveBeenLastCalledWith(expect.objectContaining({ platform: "weibo" }),
-    "open", undefined, expect.anything());
-});
 
 it("云端弹窗被阻止时不创建无人操作的登录会话", async () => {
   vi.stubGlobal("isSecureContext", true);
@@ -194,6 +172,9 @@ it("云端独立窗口显示官网并在确认登录后自动关闭", async () =
   const calls = vi.mocked(weiboWorkbenchApi.loginView).mock.calls;
   expect(calls[0][0]).toEqual(calls[1][0]);
   expect(calls.map(c => c[1])).toEqual(["open", "check"]);
+  fireEvent.click(screen.getByRole("button", { name: "微博云端登录" }));
+  expect(weiboWorkbenchApi.loginView).toHaveBeenLastCalledWith(expect.objectContaining({ platform: "weibo" }),
+    "open", undefined, expect.anything());
 });
 
 it("云端弹窗切换至本页时沿用同一官网会话", async () => {
@@ -273,7 +254,14 @@ it("本机 Chrome 单页采集只提交商品资料和游戏截图，取消定�
   });
   vi.stubGlobal("chrome", { runtime: { sendMessage } });
   const sync = vi.spyOn(weiboWorkbenchApi, "importChromePage").mockResolvedValue({ count: 1, revision: "next" });
+  vi.mocked(weiboWorkbenchApi.commands).mockResolvedValue([{
+    id: 9, action: "collect", status: "FAILED", payload: {}, progress: null,
+    result: null, error: "请先登录氪金联盟", attempt: 1,
+  }]);
   visit();
+  expect(await screen.findByText("最近任务")).toBeVisible();
+  expect(await screen.findByText("请先登录氪金联盟")).toBeVisible();
+  expect(screen.getByText("执行失败")).toBeVisible();
   fireEvent.click(await screen.findByText("1 分钟后采集一次"));
   fireEvent.click(screen.getByText("取消本次定时"));
   expect(await screen.findByText("扩展已连接")).toBeVisible();

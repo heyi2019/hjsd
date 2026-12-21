@@ -36,14 +36,6 @@ describe("版本记录", () => {
     expect(fetch).toHaveBeenCalledWith(`/release-info/${version}.json`, expect.objectContaining({ cache: "no-store" }));
   });
 
-  it("凭据缺失时不将待发布内容标为最近发布", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
-    render(<VersionHistoryPanel />);
-    expect(await screen.findByText("当前版本的发布记录尚未确认")).toBeInTheDocument();
-    expect(screen.queryByText("当前版本更新")).not.toBeInTheDocument();
-    expect(screen.queryByText("最近发布")).not.toBeInTheDocument();
-  });
-
   it("上线凭据稍后生成时自动更新页面", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn()
@@ -51,7 +43,9 @@ describe("版本记录", () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ version, published_at: "2026-12-09T09:13:37+00:00" }) }));
     render(<VersionHistoryPanel />);
     await act(async () => {});
+    expect(screen.getByText("当前版本的发布记录尚未确认")).toBeInTheDocument();
     expect(screen.queryByText("当前版本更新")).not.toBeInTheDocument();
+    expect(screen.queryByText("最近发布")).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(screen.getByText("当前版本更新")).toBeInTheDocument();
   });

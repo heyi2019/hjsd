@@ -172,23 +172,6 @@ def test_account_without_pool_scope_gets_empty_batch(seeded_client, viewer_heade
     assert Decimal(body["totals"]["cash_balance"]) == Decimal("0")
 
 
-def test_finance_overview_uses_server_side_totals(seeded_client, seeded_db, headers):
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
-    _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="总览入账")
-    seeded_db.commit()
-    response = seeded_client.get("/api/finance/overview", headers=headers)
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert Decimal(body["available"]) == Decimal("1200.10")
-    assert not {"deposit_overlap", "inventory_occupied"}.intersection(body)
-    components = ("available", "deposit_held", "in_transit_cost", "installment_occupied")
-    assert Decimal(body["total_funds"]) == sum(Decimal(body[key]) for key in components)
-    row = next(item for item in body["items"] if item["pool_id"] == pool.id)
-    assert row["available"] == "1200.10"
-    assert body["available"] == "1200.10"
-    assert body["total_funds"] == "1200.10"
-
-
 def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seeded_db, headers, viewer_headers):
     from app.business.inventory.account_create import create_account
 
@@ -236,6 +219,9 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
         response = seeded_client.get("/api/finance/overview", headers=headers)
         assert response.status_code == 200, response.text
         data = response.json()
+        assert not {"deposit_overlap", "inventory_occupied"}.intersection(data)
+        components = ("available", "deposit_held", "in_transit_cost", "installment_occupied")
+        assert Decimal(data["total_funds"]) == sum(Decimal(data[key]) for key in components)
         old = seeded_client.get("/api/pools/balances", headers=headers)
         assert old.status_code == 200, old.text
         old_rows = {item["pool_id"]: item for item in old.json()["items"]}

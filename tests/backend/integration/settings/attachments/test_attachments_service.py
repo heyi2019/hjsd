@@ -74,14 +74,13 @@ def test_decode_content_strips_data_uri_prefix():
     assert svc._decode_content("data:image/png;base64,QUFB") == b"AAA"
 
 
-def test_decode_content_rejects_invalid_base64():
-    with pytest.raises(Validation, match="附件内容必须是有效的 Base64"):
-        svc._decode_content("@@@notbase64@@@")
-
-
-def test_decode_content_rejects_empty():
-    with pytest.raises(Validation, match="附件内容不能为空"):
-        svc._decode_content(base64.b64encode(b"").decode())
+@pytest.mark.parametrize(
+    "content, message",
+    [("", "附件内容不能为空"), ("@@@notbase64@@@", "附件内容必须是有效的 Base64")],
+)
+def test_decode_content_rejects_invalid_attachment(content, message):
+    with pytest.raises(Validation, match=message):
+        svc._decode_content(content)
 
 
 def test_decode_content_rejects_oversize(monkeypatch):
@@ -90,14 +89,14 @@ def test_decode_content_rejects_oversize(monkeypatch):
         svc._decode_content(base64.b64encode(b"x" * 20).decode())
 
 
-def test_validate_file_rejects_path_traversal():
-    with pytest.raises(Validation, match="附件文件名不能包含路径"):
-        svc._validate_file("../../etc/passwd", "text/plain")
-
-
-def test_validate_file_rejects_blank_content_type():
-    with pytest.raises(Validation, match="附件类型不能为空"):
-        svc._validate_file("x.txt", "  ")
+def test_validate_file_rejects_paths_and_blank_content_type():
+    """附件拒绝路径穿越和空白类型。"""
+    for filename, content_type, message in (
+        ("../../etc/passwd", "text/plain", "附件文件名不能包含路径"),
+        ("x.txt", "  ", "附件类型不能为空"),
+    ):
+        with pytest.raises(Validation, match=message):
+            svc._validate_file(filename, content_type)
 
 
 # ---- _load_target 各 entity_type 分支 ----
@@ -105,11 +104,6 @@ def test_validate_file_rejects_blank_content_type():
 def test_load_target_rejects_blank_entity_id(seeded_db):
     with pytest.raises(Validation, match="附件关联对象编号不能为空"):
         access.load_target(seeded_db, "order", "  ")
-
-
-def test_load_target_order_event_not_found(seeded_db):
-    with pytest.raises(NotFound, match="附件关联的订单事件不存在"):
-        access.load_target(seeded_db, "order_event", "NOPE-EVENT")
 
 
 def test_load_target_order_event_success(seeded_db):
@@ -125,9 +119,15 @@ def test_load_target_order_event_success(seeded_db):
     assert target.order is not None
 
 
-def test_load_target_cashflow_not_found(seeded_db):
-    with pytest.raises(NotFound, match="附件关联的资金流水不存在"):
-        access.load_target(seeded_db, "cashflow", "NOPE-FLOW")
+def test_load_target_identifies_missing_attachment_entity(seeded_db):
+    """附件关联对象不存在时按业务类型返回具体原因。"""
+    for kind, number, label in (
+        ("cashflow", "NOPE-FLOW", "资金流水"),
+        ("installment", "NOPE-INST", "分期合约"),
+        ("order_event", "NOPE-EVENT", "订单事件"),
+    ):
+        with pytest.raises(NotFound, match=f"附件关联的{label}不存在"):
+            access.load_target(seeded_db, kind, number)
 
 
 def test_load_target_cashflow_success(seeded_db):
@@ -141,11 +141,6 @@ def test_load_target_cashflow_success(seeded_db):
     seeded_db.flush()
     target = access.load_target(seeded_db, "cashflow", flow.flow_no)
     assert target.entity_type == "cashflow"
-
-
-def test_load_target_installment_not_found(seeded_db):
-    with pytest.raises(NotFound, match="附件关联的分期合约不存在"):
-        access.load_target(seeded_db, "installment", "NOPE-INST")
 
 
 def test_load_target_installment_success(seeded_db):
@@ -204,11 +199,6 @@ def test_cashflow_attachment_write_respects_finance_action(seeded_db):
     check(("deposit.loss",), ("deposit.post", "deposit.release"))
 
 
-def test_assert_permission_write_requires_update_or_event_post(seeded_db):
-    target = access.AttachmentTarget("order", "x", order=_order(seeded_db))
-    with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
-        access.assert_permission(_user(), target, write=True)
-    access.assert_permission(_user(perms=(PERM_ORDER_UPDATE,)), target, write=True)
 
 
 def test_assert_permission_read_requires_create_or_event_post(seeded_db):
@@ -216,6 +206,9 @@ def test_assert_permission_read_requires_create_or_event_post(seeded_db):
     with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
         access.assert_permission(_user(), target, write=False)
     access.assert_permission(_user(perms=(PERM_ORDER_CREATE,)), target, write=False)
+    with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
+        access.assert_permission(_user(), target, write=True)
+    access.assert_permission(_user(perms=(PERM_ORDER_UPDATE,)), target, write=True)
 
 
 # ---- _assert_visible 各分支 ----
@@ -228,10 +221,6 @@ def test_assert_visible_order_owner_match_and_mismatch(seeded_db):
         access.assert_visible(seeded_db, _user(uid=9), target)  # 不匹配
 
 
-def test_assert_visible_pool_not_visible(seeded_db):
-    target = access.AttachmentTarget("cashflow", "x", pool_id=1)
-    with pytest.raises(NotFound, match="附件不存在"):
-        access.assert_visible(seeded_db, _user(pool_ids=()), target)
 
 
 def test_order_linked_cashflow_attachment_requires_both_order_and_pool_visibility(seeded_db):
@@ -273,6 +262,9 @@ def test_assert_visible_cashflow_without_pool(seeded_db):
     target = access.AttachmentTarget("cashflow", "x", pool_id=None)
     with pytest.raises(NotFound, match="附件不存在"):
         access.assert_visible(seeded_db, _user(), target)
+    target = access.AttachmentTarget("cashflow", "x", pool_id=1)
+    with pytest.raises(NotFound, match="附件不存在"):
+        access.assert_visible(seeded_db, _user(pool_ids=()), target)
 
 
 # ---- get_attachment / attachment_path ----

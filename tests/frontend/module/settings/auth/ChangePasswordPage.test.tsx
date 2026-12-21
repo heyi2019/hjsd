@@ -27,29 +27,21 @@ beforeEach(() => {
 });
 
 describe("ChangePasswordPage：首次登录改密", () => {
-  it("首次登录改密复用登录页的品牌布局", () => {
+  it("提交成功调用 changePassword", async () => {
     renderPage();
     expect(screen.getByRole("region", { name: "产品介绍" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "首次登录设置密码" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByLabelText("当前密码")).not.toHaveFocus();
-  });
-
-  it("两次新密码不一致给出错误提示", async () => {
-    renderPage();
     await ui.type(screen.getByLabelText("当前密码"), "old");
     await ui.type(screen.getByLabelText("新密码"), "newpassword");
-    await ui.type(screen.getByLabelText("确认新密码"), "different");
+    const confirmation = screen.getByLabelText("确认新密码");
+    await ui.type(confirmation, "different");
     await ui.click(screen.getByRole("button", { name: /保存新密码/ }));
     expect(await screen.findByText("两次输入的新密码不一致")).toBeInTheDocument();
     expect(changePassword).not.toHaveBeenCalled();
-  });
-
-  it("提交成功调用 changePassword", async () => {
-    renderPage();
-    await ui.type(screen.getByLabelText("当前密码"), "old");
-    await ui.type(screen.getByLabelText("新密码"), "newpassword");
-    await ui.type(screen.getByLabelText("确认新密码"), "newpassword");
+    await ui.clear(confirmation);
+    await ui.type(confirmation, "newpassword");
     await ui.click(screen.getByRole("button", { name: /保存新密码/ }));
     await waitFor(() => expect(changePassword).toHaveBeenCalledWith("old", "newpassword"));
   });

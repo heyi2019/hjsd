@@ -85,17 +85,17 @@ const frozen = new Set(baseline.map(key));
 const actual = new Set(entries.map(key));
 
 describe("TESTING-04 测试文件的模块标识", () => {
-  it("扫描根非空（扫描写错时这里是第一道红灯）", () => {
-    expect(existsSync(TESTS_ROOT), "tests/frontend 不存在").toBe(true);
-    expect(entries.length, "扫到的 vi.mock 为 0，守卫已失效").toBeGreaterThan(0);
-  });
-
   it("禁止相对路径：新增必须改用 @/ 或 @fixtures/ 别名", () => {
     const offending = entries.filter((e) => e.specifier.startsWith(".") && !frozen.has(key(e)));
     expect(
       offending.map((e) => `${e.file} → vi.mock("${e.specifier}")`),
       "新增了相对路径 vi.mock。搬家后它会静默失效，请改写为 @/ 或 @fixtures/ 别名",
     ).toEqual([]);
+    expect(existsSync(TESTS_ROOT), "tests/frontend 不存在").toBe(true);
+    expect(entries.length, "扫到的 vi.mock 为 0，守卫已失效").toBeGreaterThan(0);
+    const relative = entries.filter((e) => e.specifier.startsWith("."));
+    expect(relative.length, `相对路径 ${relative.length} 条，超过冻结上限 ${baseline.length}`)
+      .toBeLessThanOrEqual(baseline.length);
   });
 
   it("@/ 与 @fixtures/ 别名必须解析到真实文件", () => {
@@ -115,9 +115,4 @@ describe("TESTING-04 测试文件的模块标识", () => {
     expect([...dead, ...gone], "基线有失效条目，请从 mock-specifier-baseline.json 中删除").toEqual([]);
   });
 
-  it("相对路径存量不增长（当前基线 0 条）", () => {
-    const relative = entries.filter((e) => e.specifier.startsWith("."));
-    expect(relative.length, `相对路径 ${relative.length} 条，超过冻结上限 ${baseline.length}`)
-      .toBeLessThanOrEqual(baseline.length);
-  });
 });

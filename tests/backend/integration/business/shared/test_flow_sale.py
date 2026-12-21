@@ -102,7 +102,7 @@ def test_flow_b_hs_sell_end_to_end(seeded_client, headers, seeded_db):
         select(Cashflow).where(Cashflow.order_id == order_id).order_by(Cashflow.id)
     ).all()
     assert [f.direction for f in flows] == [Direction.OUT.value, Direction.IN.value]
-    assert all(not hasattr(f, "status") for f in flows)
+    assert all(f.pool_id == pool.id for f in flows)
     assert [f.amount for f in flows] == [1000, 1500]
 
     # 报表口径一致：收入 1500 / 成本 1000 / 净利 500

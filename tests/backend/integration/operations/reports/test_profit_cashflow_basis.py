@@ -92,7 +92,7 @@ def _add_flow(seeded_db, order_id: int, direction: str, amount: str) -> None:
 
 
 def _add_rebate(seeded_db, order_id: int, amount: str) -> None:
-    """返点登记即收入确认（见 finance/rebate/rebate_create.py），不生成资金流水。"""
+    """构造缺少对应流水的历史返点，验证只补入一次收入。"""
     seeded_db.add(
         RebateRecord(
             rebate_no=f"REB-{uuid4().hex[:10]}",
@@ -107,25 +107,74 @@ def _add_rebate(seeded_db, order_id: int, amount: str) -> None:
     seeded_db.flush()
 
 
-@pytest.mark.parametrize(("buy", "first_sale", "refund", "resale", "rebate", "expense", "profit"), [
-    ("13700", "14535", "13005", "14060", "0", "0", "1890"),
-    ("9500", "9999", "9999", "9999", "499.95", "18.88", "980.07"),
+@pytest.mark.parametrize(("kind", "buy", "first_sale", "refund", "resale", "rebate", "expense", "profit"), [
+    pytest.param("HS", "13700", "14535", "13005", "14060", "0", "0", "1890", id="recovery-partial"),
+    pytest.param("HS", "9500", "9999", "9999", "9999", "499.95", "18.88", "980.07", id="recovery-legacy-rebate"),
+    pytest.param("TH", "100", "160", "0", "200", "0", "0", "260", id="pickup-zero"),
+    pytest.param("TH", "100", "160", "160", "200", "0", "0", "100", id="pickup-full"),
+    pytest.param("DG", "0", "200", "200", "300", "100", "0", "400", id="consignment-full-with-rebate"),
 ])
-def test_refunded_resale_counts_original_cost_once(seeded_client, seeded_db, headers, buy, first_sale, refund, resale, rebate, expense, profit):
-    order_id = _order_with_events(seeded_db, buy=buy, sell=first_sale)
+def test_refunded_resale_counts_original_cost_once(
+    seeded_client, seeded_db, headers, kind, buy, first_sale, refund, resale, rebate, expense, profit,
+):
+    """退款回库暂缓利润，再售核对实际流水、返点及原始成本。"""
+    from app.domain.trade_models.account import Account
+    from app.finance.rebate.rebate_create import create_rebate
+
+    if kind == "HS":
+        order_id = _order_with_events(seeded_db, buy=buy, sell=first_sale)
+        order = seeded_db.get(Order, order_id)
+    else:
+        order = create_order(
+            seeded_db, order_type=kind, trade_date=D, actor="pytest",
+            account_snapshot={"game_account": f"resale-{kind}", "game_type": "王者荣耀"},
+        )
+        order_id = order.id
+        if kind == "TH":
+            post_event(seeded_db, order_id, event_type="BUY", amount=Decimal(buy), occurred_on=D, actor="pytest", pool_id=1)
+        post_event(seeded_db, order_id, event_type="SELL", amount=Decimal(first_sale), occurred_on=D, actor="pytest", pool_id=1)
+        if kind == "DG":
+            create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
+                          amount=Decimal(rebate), collected_on=D, actor="pytest")
+
     sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
-    response = seeded_client.post(f"/api/orders/{order_id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+    payload = {
         "event_type": "CANCEL", "amount": refund, "occurred_on": D.isoformat(), "offset_event_id": sale.id,
-        "pool_id": sale.pool_id, "reason": "退款回库", "finalize_sale_cancel": True,
-    })
+        "reason": "退款回库", "finalize_sale_cancel": True,
+    }
+    if Decimal(refund):
+        payload["pool_id"] = sale.pool_id
+    response = seeded_client.post(
+        f"/api/orders/{order_id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload,
+    )
     assert response.status_code == 201, response.text
+    assert Decimal(str(response.json()["event"]["amount"])) == Decimal(refund)
+    seeded_db.refresh(order)
+    assert order.status == "ACTIVE"
+    assert seeded_db.get(Account, order.account_id).status == "WAITING"
+    assert not any(item["order_id"] == order_id for item in order_profit_detail(seeded_db)["items"])
+
     post_event(seeded_db, order_id, event_type="SELL", amount=Decimal(resale), occurred_on=D, actor="pytest", pool_id=1)
-    if Decimal(rebate):
+    if kind == "HS" and Decimal(rebate):
         _add_rebate(seeded_db, order_id, rebate)
     if Decimal(expense):
         _add_flow(seeded_db, order_id, "OUT", expense)
+
+    if kind in ("TH", "DG"):
+        expected = [("IN", Decimal(first_sale)), ("IN", Decimal(resale))]
+        if Decimal(buy):
+            expected.append(("OUT", Decimal(buy)))
+        if Decimal(refund):
+            expected.append(("OUT", Decimal(refund)))
+        if Decimal(rebate):
+            expected.append(("IN", Decimal(rebate)))
+        flows = seeded_db.execute(select(Cashflow.direction, Cashflow.amount).where(Cashflow.order_id == order_id))
+        assert sorted((direction, amount) for direction, amount in flows) == sorted(expected)
+    totals = cashflow_totals_by_order(seeded_db, order_ids=[order_id])[order_id]
+    assert totals[0] == Decimal(first_sale) + Decimal(resale) + Decimal(rebate)
+    assert totals[1] == Decimal(buy) + Decimal(refund) + Decimal(expense)
+    assert totals[0] - totals[1] == Decimal(profit)
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order_id])[order_id] == Decimal(profit)
-    assert cashflow_totals_by_order(seeded_db, order_ids=[order_id])[order_id][0] - cashflow_totals_by_order(seeded_db, order_ids=[order_id])[order_id][1] == Decimal(profit)
 
 
 def _add_bad_debt(seeded_db, order_id: int, amount: str) -> None:
@@ -165,7 +214,7 @@ def _add_bad_debt(seeded_db, order_id: int, amount: str) -> None:
     seeded_db.flush()
 
 
-def test_profit_follows_cashflow_not_events(seeded_db):
+def test_expense_changes_ledger_and_allocation_profit_without_changing_sale(seeded_client, seeded_db, headers):
     """事件口径仍是 500，资金明细多一笔 200 支出后利润变成 300。"""
     order_id = _order_with_events(seeded_db)
     events = list(
@@ -175,46 +224,26 @@ def test_profit_follows_cashflow_not_events(seeded_db):
     assert income - buy == Decimal("500.00")
     assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("500.00")
 
+    order = seeded_db.get(Order, order_id)
+    sale = order_list_payload(seeded_db, [order])[0]
+    assert sale["sale_amount"] == Decimal("1500.00")
+    assert "event_total" not in sale
+
     _add_flow(seeded_db, order_id, "OUT", "200")
 
-    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("300.00")
+    amounts = order_amounts(seeded_db, order_id)
+    assert amounts["PROFIT"] == Decimal("300.00")
     # 成交额 / 本金仍按事件口径，不受资金明细影响。
-    assert order_amounts(seeded_db, order_id)["GROSS"] == Decimal("1500.00")
-    assert order_amounts(seeded_db, order_id)["PRINCIPAL"] == Decimal("1000.00")
+    assert amounts["GROSS"] == Decimal("1500.00")
+    assert amounts["PRINCIPAL"] == Decimal("1000.00")
+    assert order_list_payload(seeded_db, [order])[0]["profit_base"] == amounts["PROFIT"]
 
+    response = seeded_client.get(
+        f"/api/orders/{order_id}/profit-allocations", headers=headers
+    )
 
-def test_order_ledger_profit_uses_cashflow_basis(seeded_db):
-    """订单台账利润必须与利润分配同源，额外资金支出应同步扣减。"""
-    order_id = _order_with_events(seeded_db)
-    _add_flow(seeded_db, order_id, "OUT", "200")
-
-    order = seeded_db.get(Order, order_id)
-    row = order_list_payload(seeded_db, [order])[0]
-
-    assert row["profit_base"] == Decimal("300.00")
-
-
-def test_order_ledger_sale_amount_uses_sell_events_only(seeded_db):
-    """台账售出金额只取 SELL，不把 BUY 事件合进展示金额。"""
-    order_id = _order_with_events(seeded_db, buy="1000", sell="1500")
-
-    order = seeded_db.get(Order, order_id)
-    row = order_list_payload(seeded_db, [order])[0]
-
-    assert row["sale_amount"] == Decimal("1500.00")
-    assert "event_total" not in row
-
-
-def test_order_ledger_profit_includes_rebate_without_deducting_bad_debt(seeded_db):
-    """台账利润计入返点，不重复扣减未收款坏账。"""
-    order_id = _order_with_events(seeded_db)
-    _add_rebate(seeded_db, order_id, "100")
-    _add_bad_debt(seeded_db, order_id, "400")
-
-    order = seeded_db.get(Order, order_id)
-    row = order_list_payload(seeded_db, [order])[0]
-
-    assert row["profit_base"] == Decimal("600.00")
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()["order_profit"]) == amounts["PROFIT"]
 
 
 def test_profit_counts_all_income_and_expense(seeded_db):
@@ -252,23 +281,6 @@ def test_allocation_amount_boundary_uses_cashflow_profit(seeded_db):
     assert rows[0]["total_amount"] == "180.00"
 
 
-def test_commission_rate_allocation_uses_cashflow_profit(seeded_db):
-    """按比例分润：报表按资金明细利润先扣公司比例，再按原人员比例分配。"""
-    order_id = _order_with_events(seeded_db)
-    _add_flow(seeded_db, order_id, "OUT", "200")
-    policy_allocations.set_allocations(
-        seeded_db, order_id,
-        items=[
-            {"user_id": 1, "role": "OWNER", "allocation_rate": "30"},
-            {"user_id": 2, "role": "OWNER", "allocation_rate": "30"},
-        ],
-    )
-
-    report = commission_reconciliation(seeded_db)
-    entries = [row for group in report["order_groups"] for row in group["orders"]]
-    assert sorted(row["profit_base"] for row in entries) == [
-        Decimal("90.00"), Decimal("90.00"), Decimal("120.00"),
-    ]
 
 
 def test_future_company_rate_preserves_existing_order_allocations(seeded_client, seeded_db):
@@ -322,23 +334,6 @@ def test_future_company_rate_preserves_existing_order_allocations(seeded_client,
     assert seeded_client.post(url, json=invalid, headers={"X-Dev-User": "viewer"}).status_code == 403
 
 
-def test_api_order_profit_uses_cashflow_basis(seeded_client, seeded_db, headers):
-    """分润弹窗顶部显示的「订单总利润」由 GET 接口下发，必须同步新口径。"""
-    order_id = _order_with_events(seeded_db)
-    _add_flow(seeded_db, order_id, "OUT", "200")
-
-    response = seeded_client.get(
-        f"/api/orders/{order_id}/profit-allocations", headers=headers
-    )
-
-    assert response.status_code == 200, response.text
-    assert Decimal(response.json()["order_profit"]) == Decimal("300.00")
-
-
-def test_unpaid_installment_bad_debt_does_not_reduce_cash_profit_twice(seeded_db):
-    order_id = _order_with_events(seeded_db, buy="100", sell="50")
-    _add_bad_debt(seeded_db, order_id, "100")
-    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-50.00")
 
 
 def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
@@ -348,6 +343,7 @@ def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
 
     original_id = _order_with_events(seeded_db, buy="100", sell="50")
     _add_bad_debt(seeded_db, original_id, "100")
+    assert order_amounts(seeded_db, original_id)["PROFIT"] == Decimal("-50.00")
     contract = seeded_db.scalar(select(Installment).where(Installment.order_id == original_id))
     resale_id = _order_with_events(seeded_db, buy="0", sell="60", sale_date=date(2026, 11, 10))
     seeded_db.add(OrderEvent(
@@ -386,7 +382,7 @@ def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
     assert totals["total"]["operating_profit"] == Decimal("10.00")
 
 
-def test_rebate_is_income_and_bad_debt_does_not_reduce_profit(seeded_db):
+def test_rebate_and_bad_debt_match_ledger_reports_and_commission(seeded_client, seeded_db, headers):
     """返点计入收入，未收款坏账不重复扣减利润。"""
     order_id = _order_with_events(seeded_db)
     assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("500.00")
@@ -408,13 +404,22 @@ def test_rebate_is_income_and_bad_debt_does_not_reduce_profit(seeded_db):
         ).all()
     ) == flow_count
 
+    order = seeded_db.get(Order, order_id)
+    assert order_list_payload(seeded_db, [order])[0]["profit_base"] == Decimal("600.00")
+    response = seeded_client.get(
+        f"/api/orders/{order_id}/execution-detail", headers=headers
+    )
 
-def test_reports_follow_rebate_and_bad_debt(seeded_db):
-    """月度损益、业务损益和订单利润 与分润基数同源，返点列只作其中项展示。"""
-    order_id = _order_with_events(seeded_db)
-    _add_rebate(seeded_db, order_id, "100")
-    _add_bad_debt(seeded_db, order_id, "400")
+    assert response.status_code == 200, response.text
+    summary = response.json()["finance_summary"]
+    assert Decimal(summary["total_income"]) == Decimal("1600.00")
+    assert Decimal(summary["total_expense"]) == Decimal("1000.00")
+    assert Decimal(summary["net_amount"]) == Decimal("600.00")
+    _assert_rebate_reports(seeded_db, order_id)
+    _assert_rebate_commission(seeded_db, order_id)
 
+
+def _assert_rebate_reports(seeded_db, order_id):
     detail = order_profit_detail(seeded_db)
     item = next(row for row in detail["items"] if row["order_id"] == order_id)
     assert item["income"] == Decimal("1600.00")  # 1500 售出 + 100 返点
@@ -435,6 +440,27 @@ def test_reports_follow_rebate_and_bad_debt(seeded_db):
         - oct_item["cost"]
         - oct_item["operating_expense"]
     )
+
+
+def _assert_rebate_commission(seeded_db, order_id):
+    policy_allocations.set_allocations(
+        seeded_db, order_id,
+        items=[
+            {"user_id": 1, "role": "OWNER", "allocation_rate": "30"},
+            {"user_id": 2, "role": "OWNER", "allocation_rate": "30"},
+        ],
+    )
+
+    report = commission_reconciliation(seeded_db)
+    entries = [
+        row
+        for group in report["order_groups"]
+        for row in group["orders"]
+        if row["order_id"] == order_id
+    ]
+    assert sorted(row["profit_base"] for row in entries) == [
+        Decimal("180.00"), Decimal("180.00"), Decimal("240.00"),
+    ]
 
 
 def test_profit_reuses_posted_rebate_links_when_legacy_rebates_exist(seeded_db):
@@ -488,56 +514,12 @@ def test_monthly_rebate_column_counts_action_model_rebate_like_profit_detail(see
     )
 
 
-def test_commission_allocation_excludes_unpaid_bad_debt(seeded_db):
-    """分润对账包含返点，不重复扣减未收款坏账。"""
-    order_id = _order_with_events(seeded_db)
-    _add_rebate(seeded_db, order_id, "100")
-    _add_bad_debt(seeded_db, order_id, "400")
-    policy_allocations.set_allocations(
-        seeded_db, order_id,
-        items=[
-            {"user_id": 1, "role": "OWNER", "allocation_rate": "30"},
-            {"user_id": 2, "role": "OWNER", "allocation_rate": "30"},
-        ],
-    )
-
-    report = commission_reconciliation(seeded_db)
-    entries = [
-        row
-        for group in report["order_groups"]
-        for row in group["orders"]
-        if row["order_id"] == order_id
-    ]
-    assert sorted(row["profit_base"] for row in entries) == [
-        Decimal("180.00"), Decimal("180.00"), Decimal("240.00"),
-    ]
-
-
-def test_execution_summary_excludes_unpaid_bad_debt(
-    seeded_client, seeded_db, headers
-):
-    """库存详情：总收入含返点，未收款坏账不计支出。"""
-    order_id = _order_with_events(seeded_db)
-    _add_rebate(seeded_db, order_id, "100")
-    _add_bad_debt(seeded_db, order_id, "400")
-
-    response = seeded_client.get(
-        f"/api/orders/{order_id}/execution-detail", headers=headers
-    )
-
-    assert response.status_code == 200, response.text
-    summary = response.json()["finance_summary"]
-    assert Decimal(summary["total_income"]) == Decimal("1600.00")
-    assert Decimal(summary["total_expense"]) == Decimal("1000.00")
-    assert Decimal(summary["net_amount"]) == Decimal("600.00")
-
-
 def test_profit_and_report_totals_share_same_cashflow_basis(seeded_db):
     """利润权威取数口与报表取数口数值同源（PROFIT-02 / REPORT-01 铁律）。
 
     ``order_cashflow_profit_by_order``（分润基数/订单列表）与
-    ``cashflow_totals_by_order``（报表 各经营报表）是两条独立 SQL 聚合，但必须共用
-    同一口径：收入 IN + 返点、支出 OUT，押金损失重分类流水排除。
+    ``cashflow_totals_by_order``（报表 各经营报表）共用底层汇总，必须保持
+    同一口径：收入 IN 补未入账返点、支出 OUT，未收坏账不重复扣减。
     本用例覆盖全部四类来源，锁定二者数值恒等，防止任一处口径漂移。
     """
     order_id = _order_with_events(seeded_db, buy="1000", sell="1500")

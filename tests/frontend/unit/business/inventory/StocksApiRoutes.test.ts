@@ -20,11 +20,8 @@ describe("stocksApi 路由", () => {
     apiMock.delete.mockResolvedValue({ data: undefined });
   });
 
-  it("库存凭证保留，不暴露物理删除客户端方法", () => {
-    expect("remove" in stocksApi).toBe(false);
-  });
-
   it("库存台账强制刷新时跳过旧缓存", async () => {
+    expect("remove" in stocksApi).toBe(false);
     await stocksApi.inventoryLedger({ limit: 10, offset: 0 }, { fresh: true });
     expect(apiMock.get).toHaveBeenCalledWith("/stocks/inventory/ledger", expect.objectContaining({ refreshCache: true }));
   });

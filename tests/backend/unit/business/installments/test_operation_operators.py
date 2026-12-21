@@ -90,6 +90,7 @@ def test_operation_operators_list_is_scoped_and_stable(seeded_db):
         operator_user_ids=[2],
     )
 
+    assert list_operation_operators_bulk(seeded_db, entity_type="installment", entity_ids=[]) == {}
     rows = list_operation_operators(
         seeded_db,
         entity_type="installment",
@@ -100,28 +101,21 @@ def test_operation_operators_list_is_scoped_and_stable(seeded_db):
     assert rows[1].operator_user_ids == [1, 2]
 
 
-def test_operation_operators_reject_unknown_actor(seeded_db):
-    """operator_user_ids 未传时按 actor 用户名解析；名字不存在必须明确报错。"""
-    with pytest.raises(Validation, match="当前操作人不存在或已停用"):
+@pytest.mark.parametrize(
+    "fields, message",
+    [
+        pytest.param({'actor': 'seeduser1', 'operator_user_ids': []}, '至少选择一名操作人', id="reject-empty-selection"),
+        pytest.param({'actor': 'ghost-user', 'operator_user_ids': None}, '当前操作人不存在或已停用', id="reject-unknown-actor"),
+    ],
+)
+def test_operation_operators_require_valid_selection_or_actor(seeded_db, fields, message):
+    with pytest.raises(Validation, match=message):
         upsert_operation_operators(
             seeded_db,
-            entity_type="installment",
-            entity_id="INST0009",
-            operation_key="PAY:9",
-            actor="ghost-user",
-            operator_user_ids=None,
-        )
-
-
-def test_operation_operators_reject_empty_selection(seeded_db):
-    with pytest.raises(Validation, match="至少选择一名操作人"):
-        upsert_operation_operators(
-            seeded_db,
-            entity_type="installment",
-            entity_id="INST0009",
-            operation_key="PAY:9",
-            actor="seeduser1",
-            operator_user_ids=[],
+            entity_type='installment',
+            entity_id='INST0009',
+            operation_key='PAY:9',
+            **fields,
         )
 
 
@@ -139,9 +133,3 @@ def test_operation_operators_reject_blank_entity_keys(seeded_db):
                 operator_user_ids=[1],
                 **kwargs,
             )
-
-
-def test_bulk_operators_returns_empty_for_no_entities(seeded_db):
-    assert list_operation_operators_bulk(
-        seeded_db, entity_type="installment", entity_ids=[]
-    ) == {}

@@ -66,13 +66,9 @@ describe("UsersPanel：用户管理动作", () => {
     const administrator = (await screen.findByText("系统管理员")).closest("tr") as HTMLElement;
     expect(within(administrator).queryByRole("button", { name: "停用" })).not.toBeInTheDocument();
     expect(within(administrator).getByRole("button", { name: "删除" })).toBeDisabled();
-  });
-  it("停用角色经确认后提交停用状态", async () => {
-    vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "CUSTOM_1", name: "测试角色", permissions: [], system: false, is_active: true }] });
-    renderLight(<RolesPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "停用" }));
+    await ui.click(within(custom).getByRole("button", { name: "停用" }));
     await ui.click(await screen.findByRole("button", { name: "确认" }));
-    await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/roles/CUSTOM_1/status", { is_active: false }));
+    await waitFor(() => expect(client.api.patch).toHaveBeenCalledWith("/roles/CUSTOM_1/status", { is_active: false }));
   });
   it("删除无用户使用的角色后刷新列表", async () => {
     let roles = [{ code: "CUSTOM_DELETE", revision: "test-revision", name: "待删除角色", permissions: [], system: false, is_active: true, user_count: 0 }];
@@ -322,17 +318,6 @@ describe("UsersPanel：用户管理动作", () => {
     expect(within(dialog).queryByText("在客户档案页面操作还需要查看客户权限。")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("在合作方页面操作还需要查看合作方权限。")).not.toBeInTheDocument();
   });
-  it("用户编辑时可以选择自定义角色", async () => {
-    vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : url === "/roles" ? [{ code: "CUSTOM_123", name: "客户专员", permissions: ["customer.read"], system: false }] : [] }) as never);
-    renderLight(<UsersPanel />, { user: "admin" });
-    await screen.findByText("operator01");
-    await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = screen.getByRole("dialog");
-    await ui.click(within(dialog).getByRole("combobox", { name: "角色" }));
-    await ui.click(await screen.findByText("客户专员"));
-    await ui.click(within(dialog).getByRole("button", { name: /OK|保存|确\s*定/ }));
-    await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/users/7", expect.objectContaining({ role: "CUSTOM_123" })));
-  });
   it("角色管理列表中的系统角色即使旧词典缺项也可分配", async () => {
     const optionSpy = vi.spyOn(optionSets, "useOptionSet").mockImplementation((code) => code === "USER_ROLE" ? [{ value: "ADMIN", label: "系统管理员" }] : null);
     vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : url === "/roles" ? [
@@ -371,6 +356,9 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.click(screen.getByRole("button", { name: /编辑/ }));
     await ui.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "角色" }));
     expect(await screen.findByText("新角色")).toBeInTheDocument();
+    await ui.click(screen.getByText("新角色"));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: /OK|保存|确\s*定/ }));
+    await waitFor(() => expect(client.api.patch).toHaveBeenCalledWith("/users/7", expect.objectContaining({ role: "CUSTOM_NEW" })));
   });
   it.each(["停用", "删除"])("默认角色已%s时新增用户必须明确选择可用角色", async (status) => {
     vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : url === "/roles" ? [
@@ -434,38 +422,12 @@ describe("UsersPanel：用户管理动作", () => {
     const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
     expect(dialog.getByText("原运营组（已停用）")).toBeVisible();
     expect(dialog.getByText("旧账户（已停用）")).toBeVisible();
+    expect(dialog.getByText("留空表示不启用免密登录")).toBeInTheDocument();
+    await ui.type(dialog.getByLabelText("手机号"), "13900002222");
     await ui.type(dialog.getByDisplayValue("业务同事"), "甲");
     await ui.click(dialog.getByRole("button", { name: /OK/ }));
     await waitFor(() => expect(client.api.patch).toHaveBeenCalledWith("/users/7",
-      expect.objectContaining({ display_name: "业务同事甲", team_ids: [5], pool_ids: [9] })));
-  });
-
-  it("管理员可以编辑用户并提交更新", async () => {
-    renderLight(<UsersPanel />, { user: "admin" });
-
-    expect(await screen.findByText("operator01")).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
-    const name = dialog.getByDisplayValue("业务同事");
-    await ui.clear(name);
-    await ui.type(name, "新业务同事");
-    await ui.click(dialog.getByRole("button", { name: /OK/ }));
-
-    await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/users/7", expect.objectContaining({ display_name: "新业务同事" })));
-  });
-
-  it("新增用户提交期间锁定输入", async () => {
-    vi.mocked(client.api).post.mockReturnValueOnce(new Promise(() => {}));
-    renderLight(<UsersPanel />, { user: "admin" });
-    await screen.findByText("operator01");
-    await ui.click(screen.getByRole("button", { name: "新增" }));
-    await ui.type(screen.getByPlaceholderText("用户名"), "newuser");
-    await ui.type(screen.getByPlaceholderText("姓名"), "新同事");
-    await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
-    await ui.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledTimes(1));
-    expect(screen.getByPlaceholderText("用户名")).toBeDisabled();
-    expect(screen.getByPlaceholderText("姓名")).toBeDisabled();
+      expect.objectContaining({ display_name: "业务同事甲", phone: "13900002222", team_ids: [5], pool_ids: [9] })));
   });
 
   it("编辑用户进行中禁止重复提交和关闭", async () => {
@@ -495,28 +457,6 @@ describe("UsersPanel：用户管理动作", () => {
 
   // 手机号是免密登录（手机号验证码 / 微信扫码）的准入依据，2026-11-05 补进用户编辑：
   // 后端 UserUpdate 一直支持 phone，但界面上没有入口，管理员无法自助配置。
-  it("用户编辑可填写手机号并随更新提交，空值不报错", async () => {
-    renderLight(<UsersPanel />, { user: "admin" });
-
-    expect(await screen.findByText("operator01")).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
-
-    // 字段存在且带说明
-    expect(dialog.getByText("手机号")).toBeInTheDocument();
-    expect(dialog.getByText("留空表示不启用免密登录")).toBeInTheDocument();
-
-    await ui.type(dialog.getByLabelText("手机号"), "13900002222");
-    await ui.click(dialog.getByRole("button", { name: /OK/ }));
-
-    await waitFor(() =>
-      expect(vi.mocked(client.api).patch).toHaveBeenCalledWith(
-        "/users/7",
-        expect.objectContaining({ phone: "13900002222" }),
-      ),
-    );
-  });
-
   it("手机号格式不对时前端即时拦截，不发请求", async () => {
     renderLight(<UsersPanel />, { user: "admin" });
 
@@ -550,14 +490,6 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.type(resetDialog.getByPlaceholderText("新密码（至少 8 位）"), "new-password");
     await ui.click(resetDialog.getByRole("button", { name: /OK/ }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/users/7/reset-password", { password: "new-password" }));
-  });
-
-  it("接口异常时禁用新增用户并展示错误重试态", async () => {
-    vi.mocked(client.api).get.mockRejectedValue(new Error("拉取失败"));
-    renderLight(<UsersPanel />, { user: "admin" });
-    const addBtn = await screen.findByRole("button", { name: /新增/ });
-    await waitFor(() => expect(addBtn).toBeDisabled());
-    expect(screen.getByText(/拉取失败/)).toBeInTheDocument();
   });
 
   it("新增用户空提交被必填校验拦截并显示字段级错误（L1743）", async () => {

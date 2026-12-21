@@ -115,10 +115,6 @@ def test_current_budget_and_platform_survive_incomplete_or_conflicting_model_out
         with patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀")):
             filters = requirements.parse_with_ai(None, query)
         assert filters.platform is None and filters.price_max is None
-
-
-def test_independent_constraints_do_not_truncate_amounts_or_override_preferences():
-    """识别预算单位不完整时保留模型金额，其他条件的否定和偏好不应影响硬条件。"""
     for text, amount in (("预算3千", 3000), ("预算3k", 3000), ("预算3,500", 3500),
                          ("预算1万5", 15000), ("不要3000以内", None), ("最好3000以内", None)):
         with patch.object(model_client, "call_json", return_value=FinderFilters(price_max=amount)):
@@ -126,6 +122,8 @@ def test_independent_constraints_do_not_truncate_amounts_or_override_preferences
     with patch.object(model_client, "call_json", return_value=FinderFilters()):
         filters = requirements.parse_with_ai(None, "王者荣耀安卓Q 3000以内，最好有天鹅，不要二次")
     assert filters.platform == "安卓QQ" and filters.price_max == 3000
+
+
 
 
 def test_similar_training_respects_aliases_and_does_not_guess_from_unrelated_text():

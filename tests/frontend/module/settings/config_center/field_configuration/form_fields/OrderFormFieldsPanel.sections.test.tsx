@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
-  it("显示板块管理容器并列出运营信息板块", async () => {
+  it("板块管理展示运营字段和编辑入口，排序由字段决定", async () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
 
     expect(await screen.findByText("已配置板块")).toBeInTheDocument();
@@ -94,11 +94,6 @@ describe("OrderFormFieldsPanel", () => {
     const managementTable = screen.getByTestId("form-section-management");
     const addSectionButton = within(managementCard as HTMLElement).getByRole("button", { name: "新增板块" });
     expect(addSectionButton.compareDocumentPosition(managementTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("板块管理不再提供上下移动（顺序由字段所属板块驱动）", async () => {
-    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("已配置板块");
 
     // 板块顺序现在由字段所属板块（section）驱动，设置面板不再提供误导性的上下移动按钮
     expect(screen.queryByRole("button", { name: "运营信息上移" })).not.toBeInTheDocument();
@@ -117,15 +112,6 @@ describe("OrderFormFieldsPanel", () => {
       const finance = within(management).getByText("FINANCE");
       expect(account.compareDocumentPosition(finance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
-  });
-
-  it("板块管理显示编码并可编辑板块名称", async () => {
-    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("已配置板块");
-
-    expect(screen.getByText("OPERATION")).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "编辑运营信息" }));
-    expect(await screen.findByDisplayValue("运营信息")).toHaveValue("运营信息");
   });
 
   it("板块管理可以编辑板块键", async () => {

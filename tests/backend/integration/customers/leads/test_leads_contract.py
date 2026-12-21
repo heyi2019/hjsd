@@ -584,6 +584,9 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     assert field_key in missing_action.text
     done = seeded_client.post(url, json={**action_payload, "extra_values": {field_key: "操作凭据"}}, headers=headers)
     assert done.status_code == 200, done.text
+    if action == "close":
+        assert done.json()["status"] == "CLOSED"
+        assert done.json()["converted_order_id"] is None
     assert done.json()["extra_values"] == {"request_note": "更新凭据", field_key: "操作凭据"}
     action_audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead_no, AuditLog.action == f"LEAD_{action.upper()}").order_by(AuditLog.id.desc())).first()
     assert action_audit.after_json["extra_values"] == {field_key: "操作凭据"}
@@ -726,7 +729,9 @@ def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, he
     assert lead["lead_no"].startswith("REQ")
     assert lead["status"] == "OPEN"
     assert lead["customer_display_name"] == "需求客户"
-    assert lead["customer_display_name"] == "需求客户"
+    detail = seeded_client.get(f"/api/leads/{lead['id']}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["lead_no"] == lead["lead_no"]
 
     listed = seeded_client.get(
         "/api/leads/page",
@@ -748,7 +753,6 @@ def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, he
     assert page["limit"] == 10
     assert page["offset"] == 0
     assert page["items"][0]["customer_display_name"] == "需求客户"
-    assert listed.json()["items"][0]["customer_display_name"] == "需求客户"
 
     updated = seeded_client.patch(
         f"/api/leads/{lead['id']}",
@@ -797,47 +801,6 @@ def test_lead_keyword_search_escapes_like_wildcards(seeded_client, seeded_db, he
     )
     assert listed.status_code == 200, listed.text
     assert [item["id"] for item in listed.json()["items"]] == [hit.json()["id"]]
-
-
-def test_lead_close_does_not_create_order_or_cashflow(seeded_client, seeded_db, headers):
-    customer = create_customer(
-        seeded_db, display_name="关闭需求客户", owner_id=9, actor="pytest"
-    )
-    created = seeded_client.post(
-        "/api/leads",
-        json={
-            "customer_id": customer.id,
-            "request_type": "SELL_ACCOUNT",
-            "target": "暂不出售",
-        },
-        headers=headers,
-    )
-    assert created.status_code == 201, created.text
-
-    closed = seeded_client.post(
-        f"/api/leads/{created.json()['id']}/close",
-        json={"reason": "客户暂缓"},
-        headers=headers,
-    )
-    assert closed.status_code == 200, closed.text
-    assert closed.json()["status"] == "CLOSED"
-    assert closed.json()["converted_order_id"] is None
-
-
-def test_get_lead_endpoint_returns_lead(seeded_client, seeded_db, headers):
-    customer = create_customer(
-        seeded_db, display_name="查询需求客户", owner_id=9, actor="pytest"
-    )
-    created = seeded_client.post(
-        "/api/leads",
-        json={"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "测试"},
-        headers=headers,
-    )
-    assert created.status_code == 201, created.text
-    lead_id = created.json()["id"]
-    response = seeded_client.get(f"/api/leads/{lead_id}", headers=headers)
-    assert response.status_code == 200, response.text
-    assert response.json()["lead_no"] == created.json()["lead_no"]
 
 
 def test_update_lead_rejects_owner_transfer_for_scoped_user(seeded_client, seeded_db, headers):

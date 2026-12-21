@@ -24,10 +24,8 @@ from app.finance.overview.balances import pool_balance
 D = date(2026, 10, 4)
 
 
-
-
 class TestCancelOffsetDirection:
-    def test_opposite_direction_three_branches(self, seeded_db):
+    def test_refunds_reverse_original_direction_and_require_existing_event(self, seeded_db):
         from app.domain.enums import Direction
 
         # 分支一：offset 指向 BUY → 方向取反为 IN（每分支独立建单）
@@ -64,12 +62,12 @@ class TestCancelOffsetDirection:
             post_event(seeded_db, order_b.id, event_type="CANCEL", amount="1.00",
                        occurred_on=D, actor="pytest", offset_event_id=999999, reason="原事件不存在")
 
-        flows = {
-            row.id: row
-            for row in seeded_db.scalars(select(Cashflow)).all()
-        }
-        assert flows[cancel_a.id].direction == Direction.IN.value
-        assert flows[cancel_b.id].direction == Direction.OUT.value
+        for refund, expected, amount in [(cancel_a, Direction.IN, 100), (cancel_b, Direction.OUT, 10)]:
+            flow = seeded_db.scalars(select(Cashflow).where(
+                Cashflow.order_id == refund.order_id,
+                Cashflow.source_id == refund.event_no,
+            )).one()
+            assert (flow.direction, flow.amount) == (expected.value, amount)
 
     def test_cancel_requires_reason_and_th_offset(self, seeded_db):
         hs = _order(seeded_db)
@@ -186,31 +184,11 @@ class TestCancelOffsetDirection:
 
 
 class TestAccountEffect:
-    def test_event_updates_account_operator(self, seeded_db):
-        account = Account(
-            business_mode="SELF",
-            inventory_type="RECOVERY",
-            status=AccountStatus.WAITING.value,
-            cost_amount=to_money("0"),
-            created_by="pytest",
-            updated_by="pytest",
-        )
-        seeded_db.add(account)
-        seeded_db.flush()
-        order = _order(seeded_db, account_id=account.id)
-
-        post_event(
-            seeded_db,
-            order.id,
-            pool_id=1, event_type="BUY",
-            amount="500.00",
-            occurred_on=D,
-            actor="buyer",
-        )
-
-        assert account.updated_by == "buyer"
-
-    def test_cancel_reverses_cost_and_voids_account(self, seeded_db):
+    @pytest.mark.parametrize(("refund", "cost", "status"), [
+        ("500.00", "0.00", AccountStatus.VOID.value),
+        ("100.00", "400.00", AccountStatus.WAITING.value),
+    ], ids=["full", "partial"])
+    def test_recovery_purchase_and_refund_update_inventory(self, seeded_db, refund, cost, status):
         account = Account(
             business_mode="SELF",
             inventory_type="RECOVERY",
@@ -224,23 +202,27 @@ class TestAccountEffect:
         order = _order(seeded_db, account_id=account.id)
         buy, _ = post_event(
             seeded_db, order.id, pool_id=1, event_type="BUY", amount="500.00",
-            occurred_on=D, actor="pytest",
+            occurred_on=D, actor="buyer",
         )
+        assert account.updated_by == "buyer"
         assert account.cost_amount == 500
         assert account.status == AccountStatus.WAITING.value
 
         post_event(
-            seeded_db, order.id, event_type="CANCEL", amount="500.00",
-            occurred_on=D, actor="pytest", offset_event_id=buy.id,
-            reason="回收退回",
+            seeded_db, order.id, event_type="CANCEL", amount=refund,
+            occurred_on=D, actor="pytest", offset_event_id=buy.id, reason="回收退回",
         )
-        assert account.cost_amount == 0
-        assert account.status == AccountStatus.VOID.value
+        assert account.cost_amount == Decimal(cost)
+        assert account.status == status
 
-    def test_partial_buy_cancel_keeps_account_in_stock(self, seeded_db):
+    @pytest.mark.parametrize(
+        ("order_type", "mode", "inventory_type", "cost", "sale_pool"),
+        [("HS", "SELF", "RECOVERY", "500.00", 1), ("TH", "DISTRIBUTION", "PICKUP", "1.00", 2)],
+    )
+    def test_cancel_sell_restores_stock_without_reducing_cost(self, seeded_db, order_type, mode, inventory_type, cost, sale_pool):
         account = Account(
-            business_mode="SELF",
-            inventory_type="RECOVERY",
+            business_mode=mode,
+            inventory_type=inventory_type,
             status=AccountStatus.WAITING.value,
             cost_amount=to_money("0"),
             created_by="pytest",
@@ -248,39 +230,13 @@ class TestAccountEffect:
         )
         seeded_db.add(account)
         seeded_db.flush()
-        order = _order(seeded_db, account_id=account.id)
-        buy, _ = post_event(
-            seeded_db, order.id, pool_id=1, event_type="BUY", amount="500.00",
-            occurred_on=D, actor="pytest",
-        )
-
+        order = _order(seeded_db, order_type=order_type, account_id=account.id)
         post_event(
-            seeded_db, order.id, event_type="CANCEL", amount="100.00",
-            occurred_on=D, actor="pytest", offset_event_id=buy.id,
-            reason="部分退回",
-        )
-
-        assert account.cost_amount == Decimal("400.00")
-        assert account.status == AccountStatus.WAITING.value
-
-    def test_cancel_sell_restores_stock_without_reducing_cost(self, seeded_db):
-        account = Account(
-            business_mode="SELF",
-            inventory_type="RECOVERY",
-            status=AccountStatus.WAITING.value,
-            cost_amount=to_money("0"),
-            created_by="pytest",
-            updated_by="pytest",
-        )
-        seeded_db.add(account)
-        seeded_db.flush()
-        order = _order(seeded_db, order_type="HS", account_id=account.id)
-        post_event(
-            seeded_db, order.id, pool_id=1, event_type="BUY", amount="500.00",
+            seeded_db, order.id, pool_id=1, event_type="BUY", amount=cost,
             occurred_on=D, actor="pytest",
         )
         sell, _ = post_event(
-            seeded_db, order.id, pool_id=1, event_type="SELL", amount="800.00",
+            seeded_db, order.id, pool_id=sale_pool, event_type="SELL", amount="800.00",
             occurred_on=D, actor="pytest",
         )
         assert account.status == AccountStatus.SOLD.value
@@ -291,36 +247,7 @@ class TestAccountEffect:
             reason="售出撤销",
         )
 
-        assert account.cost_amount == Decimal("500.00")
-        assert account.status == AccountStatus.WAITING.value
-
-    def test_cancel_pickup_sell_returns_to_inventory(self, seeded_db):
-        account = Account(
-            business_mode="DISTRIBUTION",
-            inventory_type="PICKUP",
-            status=AccountStatus.WAITING.value,
-            cost_amount=to_money("0"),
-            created_by="pytest",
-            updated_by="pytest",
-        )
-        seeded_db.add(account)
-        seeded_db.flush()
-        order = _order(seeded_db, order_type="TH", account_id=account.id)
-        post_event(
-            seeded_db, order.id, event_type="BUY", amount="1.00",
-            occurred_on=D, actor="pytest", pool_id=1,
-        )
-        sell, _ = post_event(
-            seeded_db, order.id, event_type="SELL", amount="800.00",
-            occurred_on=D, actor="pytest", pool_id=2,
-        )
-
-        post_event(
-            seeded_db, order.id, event_type="CANCEL", amount="800.00",
-            occurred_on=D, actor="pytest", offset_event_id=sell.id,
-            reason="提号售出撤销",
-        )
-
+        assert account.cost_amount == Decimal(cost)
         assert account.status == AccountStatus.WAITING.value
 
 
@@ -337,8 +264,5 @@ class TestPoolBalance:
         with pytest.raises(NotFound):
             pool_balance(seeded_db, 2, user=scoped)
 
-    def test_pool_balance_notfound(self, seeded_db):
         with pytest.raises(NotFound):
             pool_balance(seeded_db, 999999)
-
-

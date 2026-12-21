@@ -110,7 +110,6 @@ def _set_equal_allocations(seeded_db, order) -> None:
     ], actor="pytest")
 
 
-from app.operations.reports.export import report_for_export  # noqa: E402
 
 
 def _pool1_user(seeded_db) -> CurrentUser:
@@ -249,22 +248,3 @@ def test_visible_order_profit_is_complete_while_studio_amounts_follow_pool_scope
     assert order_profit_detail(seeded_db, user=authorized)["total"]["net_profit"] == Decimal("200.00")
     assert business_pnl_report(seeded_db, user=authorized)["total"]["main_profit"] == Decimal("200.00")
     assert data_center_summary(seeded_db, from_date=D, to_date=D, user=authorized)["profit"] == Decimal("310.00")
-
-def test_report_for_export_monthly_pnl_and_order_profit(seeded_db):
-    """导出统一入口：monthly-pnl / business-pnl / order-profit 三个分支。"""
-    monthly = report_for_export(seeded_db, "monthly-pnl", user=None)
-    assert "items" in monthly
-    business = report_for_export(seeded_db, "business-pnl", user=None)
-    assert "items" in business
-    profit = report_for_export(seeded_db, "order-profit", user=None)
-    assert "items" in profit
-
-class TestReports:
-    def test_order_profit_totals_are_consistent(self, seeded_db):
-        data = order_profit_detail(seeded_db)
-        for item in data["items"]:
-            # 净利 = 资金明细所有收入 − 所有支出（11-05 裁决）；
-            # 返点独立成列、不进净利。
-            assert item["net_profit"] == (
-                item["income"] - item["cost"]
-            )

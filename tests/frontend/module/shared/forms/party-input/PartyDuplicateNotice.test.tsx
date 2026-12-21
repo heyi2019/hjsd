@@ -18,16 +18,14 @@ function Harness({ mode = "new", kind = "counterparty" }: { mode?: string; kind?
 describe("PartyDuplicateNotice", () => {
   it("临时新建同名合作方时提示编号并可返回已有档案选择", async () => {
     vi.mocked(counterpartiesApi.options).mockResolvedValue([row]);
-    renderLight(<Harness />);
+    const view = renderLight(<Harness />);
     expect(await screen.findByText("已存在同名合作方「同行甲」")).toBeVisible();
     expect(screen.getByText(/CP0008/)).toBeVisible();
     expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, "同行甲", true);
     fireEvent.click(screen.getByRole("button", { name: "返回选择已有合作方" }));
     expect(screen.getByLabelText("模式")).toHaveValue("existing");
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("临时新建同名客户时提示编号并可返回已有客户选择", async () => {
+    view.unmount();
     vi.mocked(customersApi.options).mockResolvedValue([{ id: 9, customer_no: "KH0009", display_name: "同行甲" }]);
     renderLight(<Harness kind="customer" />);
     expect(await screen.findByText("已存在同名客户「同行甲」")).toBeVisible();

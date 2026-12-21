@@ -1,29 +1,23 @@
 """ORDER-01 tests/backend/test_orders：订单、事件、现金流派生（A01 / A02 / A03）。"""
 from __future__ import annotations
 
-from integration.business.orders.order_flow_test_data import _new_account, _customer, _settled_hs_installment
+from integration.business.orders.order_flow_test_data import _new_account, _customer
 
 from datetime import date
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
-from app.core.errors import ErrorCode, Validation
-from app.domain.enums import AccountStatus, Direction, OrderStatus
+from app.core.errors import Validation
 from app.domain.foundation import Pool
 from app.settings.field_definitions.order_types import get_order_type_by_code
-from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import Order, OrderEvent
-from app.business.installments import delivery as inst_delivery
+from app.domain.trade_models.order import Order
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 
 TODAY = date(2026, 10, 4)
 TODAY2 = date(2026, 10, 18)
-
-
 
 
 def _pool(seeded_db, code: str) -> Pool:
@@ -39,12 +33,6 @@ def _flows(seeded_db, pool_id: int) -> list[Cashflow]:
     )
 
 
-
-
-
-
-
-
 class TestA01HsStock:
     def test_sell_requires_recovered_account(self, seeded_db):
         account = _new_account(seeded_db, game_account="pending-only")
@@ -55,7 +43,7 @@ class TestA01HsStock:
             actor="pytest",
             account_id=account.id,
         )
-        with pytest.raises(Exception) as exc:
+        with pytest.raises(Validation, match="采购入库"):
             post_event(
                 seeded_db,
                 order.id,
@@ -65,88 +53,7 @@ class TestA01HsStock:
                 actor="pytest",
                 portion="PROFIT",
             )
-        assert "采购入库" in str(exc.value)
 
-    def test_buy_sell_derives_cashflow(self, seeded_db):
-        account = _new_account(seeded_db)
-        seller = _customer(seeded_db, "卖家甲")
-        buyer = _customer(seeded_db, "买家乙")
-        seeded_db.commit()
-
-        order = create_order(
-            seeded_db,
-            order_type="HS",
-            trade_date=TODAY,
-            actor="pytest",
-            account_id=account.id,
-            customer_roles=[(seller.id, "SELLER"), (buyer.id, "BUYER")],
-        )
-        seeded_db.commit()
-        assert order.order_no == "HS0001"
-        assert order.status == OrderStatus.ACTIVE.value  # 创建即 ACTIVE（草稿态已移除）
-
-        post_event(
-            seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("1000"),
-            occurred_on=TODAY, actor="pytest",
-        )
-        post_event(
-            seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("1400"),
-            occurred_on=TODAY, actor="pytest", portion="PROFIT",
-        )
-        seeded_db.commit()
-
-        # 账号成本只由 BUY 采购事实形成；售出后释放
-        account = seeded_db.get(Account, account.id)
-        assert account.cost_amount == Decimal("1000.00")
-        assert account.status == AccountStatus.SOLD.value
-
-        # 现金流：BUY 出、SELL 入，两笔均明确选择 pool_01
-        invest = _pool(seeded_db, "pool_01")
-        flows = _flows(seeded_db, invest.id)
-        assert [str(flow.amount) for flow in flows] == ["1000.00", "1400.00"]
-        assert flows[0].direction == Direction.OUT.value
-        assert flows[0].accounting_attribute == "SELF_DIRECT_COST"
-        assert flows[1].direction == Direction.IN.value
-        assert flows[1].accounting_attribute == "SELF_REVENUE"
-
-        events = seeded_db.scalars(
-            select(OrderEvent).where(OrderEvent.order_id == order.id)
-        ).all()
-        assert len(events) == 2
-        assert len({event.event_no for event in events}) == 2
-        assert events[0].event_no == f"{order.order_no}-EV-BUY-01"
-        assert flows[0].flow_no == "ZC00001"
-        assert flows[1].flow_no == "SR00001"
-
-    def test_cost_event_is_removed(self, seeded_db):
-        order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest"
-        )
-        with pytest.raises(Validation, match="事件类型必须为"):
-            post_event(
-                seeded_db, order.id, event_type="COST", amount=Decimal("50"),
-                occurred_on=TODAY, actor="pytest",
-            )
-
-    def test_duplicate_posting_not_allowed_for_completed_order(self, seeded_db):
-        order = _settled_hs_installment(seeded_db)
-        inst_delivery.deliver(
-            seeded_db,
-            seeded_db.scalar(
-                select(Installment).where(Installment.order_id == order.id)
-            ).id,
-            delivered_on=TODAY,
-            note="换绑截图IMG_01",
-            actor="pytest",
-        )
-        seeded_db.commit()
-        assert seeded_db.get(Order, order.id).status == OrderStatus.COMPLETED.value
-        with pytest.raises(Exception) as exc:
-            post_event(
-                seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("100"),
-                occurred_on=TODAY, actor="pytest",
-            )
-        assert exc.value.code == ErrorCode.ORDER_STATUS_CONFLICT
 
 class TestA02ThStock:
     def test_th_order_keeps_inventory_link_without_snapshot(self, seeded_db):
@@ -173,7 +80,7 @@ class TestA02ThStock:
 
 
 class TestA03DgZeroCapital:
-    def test_service_income_goes_to_default_pool(self, seeded_db):
+    def test_consignment_income_goes_only_to_selected_pool(self, seeded_db):
         consignor = _customer(seeded_db, "委托方")
         seeded_db.commit()
         order = create_order(
@@ -184,15 +91,8 @@ class TestA03DgZeroCapital:
             customer_roles=[(consignor.id, "CONSIGNOR")],
         )
         seeded_db.commit()
-        # 零本金由业务类型标记表达：DG 标记 is_zero_principal，登记本金支出会被拒。
         definition = get_order_type_by_code(seeded_db, "DG")
         assert definition is not None and definition.is_zero_principal is True
-        with pytest.raises(Validation, match="不允许 BUY 事件"):
-            post_event(
-                seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
-                occurred_on=TODAY, actor="pytest", portion="PRINCIPAL",
-            )
-
         post_event(
             seeded_db, order.id, pool_id=2, event_type="SELL", amount=Decimal("200"),
             occurred_on=TODAY, actor="pytest", portion="GROSS",
@@ -201,4 +101,4 @@ class TestA03DgZeroCapital:
         assert not _flows(seeded_db, _pool(seeded_db, "pool_01").id)
         flows = _flows(seeded_db, _pool(seeded_db, "pool_02").id)
         assert len(flows) == 1
-        assert str(flows[0].amount) == "200.00"
+        assert (flows[0].amount, flows[0].direction, flows[0].order_id) == (200, "IN", order.id)

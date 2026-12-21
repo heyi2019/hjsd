@@ -387,7 +387,8 @@ def test_application_sync_button_records_erp_task(seeded_client, seeded_db, head
     assert analyzed == [collector.conversation_id] and '已提交 1 条消息' in fake.status.value
 
 
-def test_collector_uploads_only_selected_group_and_receives_message_ids(seeded_client, headers):
+@pytest.mark.parametrize("is_group", [False, True])
+def test_collector_uploads_only_selected_conversation(seeded_client, headers, is_group):
     calls = []
     def wxkit(args):
         calls.append(args)
@@ -398,7 +399,7 @@ def test_collector_uploads_only_selected_group_and_receives_message_ids(seeded_c
         assert response.status_code == 201, response.text
         return response.json()
     collector = Collector(wxkit, upload)
-    assert collector.sync('business-account', {'username':'only-selected', 'display_name':'模拟群', 'is_group':True}, '2026-12-01') == 1
+    assert collector.sync('business-account', {'username':'only-selected', 'display_name':'模拟群', 'is_group':is_group}, '2026-12-01') == 1
     assert collector.conversation_id > 0
     response = seeded_client.get(f'/api/wechat/conversations/{collector.conversation_id}/messages', headers=headers)
     assert response.status_code == 200

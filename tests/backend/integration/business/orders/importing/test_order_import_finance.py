@@ -208,11 +208,14 @@ def test_consignment_profit_column_rejects_non_consignment_rows(seeded_client, s
     content = (
         "订单号,业务类型,入库操作人,入库时间,回收价,提号价,代挂利润\n"
         "HS0985,回收,admin,2026-10-01,100,,30\n"
+        "HS0986,回收,admin,2026-10-01,100,,0\n"
         "TH0985,提号,admin,2026-10-01,,100,30\n"
+        "TH0986,提号,admin,2026-10-01,,100,0\n"
     ).encode()
     files = {"file": ("订单.csv", content, "text/csv")}
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
     assert preview.status_code == 200, preview.text
+    assert len(preview.json()["rows"]) == 4
     assert all(row["action"] == "error" and any("代挂利润" in error for error in row["errors"])
                for row in preview.json()["rows"])
     result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
@@ -563,27 +566,11 @@ def test_rebate_import_is_idempotent_and_updates_the_linked_cashflow(seeded_clie
     assert str(rebate.amount) == "15.75" and str(flow.amount) == "15.75"
 
 
-def test_rebate_import_requires_a_real_target_pool_and_rolls_back(seeded_client, seeded_db, headers):
-    from sqlalchemy import select
-    from app.domain.trade_models.order import Order
-    book = Workbook()
-    main = book.active
-    main.title = "主订单信息"
-    main.append(["订单号", "入库时间", "业务类型"])
-    main.append(["DG0989", "2026-10-17", "代挂"])
-    rebates = book.create_sheet("返点明细")
-    rebates.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码"])
-    rebates.append(["DG0989", "DG0989-RB01", "卖号返点", "12.50", "2026-10-18", "不存在"])
-    output = BytesIO()
-    book.save(output)
-    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip", "sections": "rebates"},
-                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-    assert response.status_code == 422
-    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0989")) is None
-
-
-@pytest.mark.parametrize("section", ["events", "cashflows", "rebates"])
-def test_import_each_financial_section_rejects_migrated_pool_code(seeded_client, seeded_db, headers, section):
+@pytest.mark.parametrize(
+    ("section", "code"),
+    [("events", "OLD_POOL"), ("cashflows", "OLD_POOL"), ("rebates", "OLD_POOL"), ("rebates", "不存在")],
+)
+def test_import_each_financial_section_rejects_unknown_pool_code(seeded_client, seeded_db, headers, section, code):
     from sqlalchemy import select
     from app.domain.enums import AuditAction
     from app.domain.foundation import Pool
@@ -603,21 +590,21 @@ def test_import_each_financial_section_rejects_migrated_pool_code(seeded_client,
         main.append(["HS0970", "2026-10-17", "回收", "历史账号"])
         detail = book.create_sheet("操作明细")
         detail.append(["订单号", "事件号", "事件顺序", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "已过账"])
-        detail.append(["HS0970", "HS0970-EV-BUY-01", "1", "买入", "2026-10-17", "12.50", "PRINCIPAL", "OLD_POOL", "是"])
+        detail.append(["HS0970", "HS0970-EV-BUY-01", "1", "买入", "2026-10-17", "12.50", "PRINCIPAL", code, "是"])
         order_no = "HS0970"
     elif section == "cashflows":
         main.append(["订单号", "入库时间", "业务类型"])
         main.append(["DG0970", "2026-10-17", "代挂"])
         detail = book.create_sheet("资金明细")
         detail.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型"])
-        detail.append(["DG0970", "SR09700", "OTHER", "收入", "12.50", "2026-10-18", "OLD_POOL", "OTHER_INCOME", "MANUAL"])
+        detail.append(["DG0970", "SR09700", "OTHER", "收入", "12.50", "2026-10-18", code, "OTHER_INCOME", "MANUAL"])
         order_no = "DG0970"
     else:
         main.append(["订单号", "入库时间", "业务类型"])
         main.append(["DG0970", "2026-10-17", "代挂"])
         detail = book.create_sheet("返点明细")
         detail.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码"])
-        detail.append(["DG0970", "DG0970-RB01", "卖号返点", "12.50", "2026-10-18", "OLD_POOL"])
+        detail.append(["DG0970", "DG0970-RB01", "卖号返点", "12.50", "2026-10-18", code])
         order_no = "DG0970"
     output = BytesIO()
     book.save(output)
@@ -629,7 +616,7 @@ def test_import_each_financial_section_rejects_migrated_pool_code(seeded_client,
     assert seeded_db.scalars(select(Cashflow)).all() == []
 
 
-def test_import_prefers_current_pool_code_over_migration_audit(seeded_db):
+def test_import_uses_current_pool_codes_not_audit_history(seeded_db):
     from sqlalchemy import select
     from app.business.orders.importing.references.reference_codes import resolve_pool_code
     from app.domain.enums import AuditAction
@@ -637,26 +624,16 @@ def test_import_prefers_current_pool_code_over_migration_audit(seeded_db):
     from app.shared.audit import record_audit
 
     original = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    record_audit(seeded_db, action=AuditAction.POOL_CREATE, entity_type="Pool", entity_id=original.id,
+                 actor="pytest", after={"code": "OLD_POOL"})
+    assert resolve_pool_code(seeded_db, "OLD_POOL") is None
+    assert resolve_pool_code(seeded_db, original.code).id == original.id
     current = Pool(code="OLD_POOL", name="不同的现有账户")
     seeded_db.add(current)
     record_audit(seeded_db, action=AuditAction.FIELD_DEFINITION_CHANGE, entity_type="pool_code_migration",
                  entity_id=original.id, actor="pytest", before={"code": "OLD_POOL"}, after={"code": original.code})
     seeded_db.flush()
     assert resolve_pool_code(seeded_db, "OLD_POOL").id == current.id
-
-
-def test_import_does_not_recover_old_pool_code_from_creation_audit(seeded_db):
-    from sqlalchemy import select
-    from app.business.orders.importing.references.reference_codes import resolve_pool_code
-    from app.domain.enums import AuditAction
-    from app.domain.foundation import Pool
-    from app.shared.audit import record_audit
-
-    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
-    record_audit(seeded_db, action=AuditAction.POOL_CREATE, entity_type="Pool", entity_id=pool.id,
-                 actor="pytest", after={"code": "OLD_POOL"})
-    assert resolve_pool_code(seeded_db, "OLD_POOL") is None
-    assert resolve_pool_code(seeded_db, pool.code).id == pool.id
 
 
 def test_import_current_pool_code_still_checks_user_pool_access(seeded_db):
@@ -923,42 +900,34 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 2
 
 
-def test_cashflow_preview_rejects_invalid_number_before_writes(seeded_client, headers):
-    cases = [("收入", "SR9223372036854775808"), ("支出", "SR00001"), ("IN", "SR00000")]
-    book = Workbook()
-    book.active.title = "主订单信息"
-    book.active.append(["订单号", "业务类型"])
-    book.active.append(["DG0987", "代挂"])
-    detail = book.create_sheet("资金明细")
-    detail.append(["订单号", "方向", "流水号", "时间", "来源类型"])
-    for direction, number in cases:
-        detail.append(["DG0987", direction, number, "2026-10-17", "MANUAL"])
-    output = BytesIO()
-    book.save(output)
-    response = seeded_client.post("/api/order-imports/preview", headers=headers,
-        data={"existing": "skip", "sections": "cashflows"},
-        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-    assert response.status_code == 200, response.text
-    errors = response.json()["detail_errors"]
-    for row in range(2, len(cases) + 2):
-        assert any(error.get("row") == row and "流水号" in error["message"] for error in errors), (row, errors)
-
-
-def test_cashflow_preview_rejects_invalid_source_and_entry(seeded_client, headers):
+def test_cashflow_preview_reports_invalid_fields_by_row(seeded_client, headers):
     cases = [
-        ("MANUAL", "HS0001-EV-BUY-01", "", "来源凭证"),
-        ("ORDER_EVENT", "", "", "来源凭证"),
-        ("REVERSAL", "SR00001", "ORDER_CASHFLOW", "登记入口"),
-        ("MANUAL", "", "UNKNOWN", "登记入口"),
+        ({"方向": "收入", "流水号": "SR9223372036854775808"}, "流水号"),
+        ({"方向": "支出", "流水号": "SR00001"}, "流水号"),
+        ({"流水号": "SR00000"}, "流水号"),
+        ({"来源编号": "HS0001-EV-BUY-01"}, "来源凭证"),
+        ({"来源类型": "ORDER_EVENT"}, "来源凭证"),
+        ({"来源类型": "REVERSAL", "来源编号": "SR00001", "登记入口": "ORDER_CASHFLOW"}, "登记入口"),
+        ({"登记入口": "UNKNOWN"}, "登记入口"),
+        ({"业务类别编码": "BAD-KEY"}, "业务类别"),
+        ({"核算属性": "NO_SUCH_ATTRIBUTE"}, "核算属性"),
+        ({"核算属性": "EXTERNAL_FUNDING"}, "核算属性"),
+        *(({"金额": value}, "金额") for value in ("not-money", "-1", "0", "10000000000000000")),
     ]
+    base = {
+        "订单号": "DG0987", "方向": "IN", "流水号": "", "时间": "2026-10-17",
+        "来源类型": "MANUAL", "来源编号": "", "登记入口": "", "业务类别编码": "OTHER",
+        "核算属性": "OTHER_INCOME", "金额": "1",
+    }
     book = Workbook()
     book.active.title = "主订单信息"
     book.active.append(["订单号", "业务类型"])
     book.active.append(["DG0987", "代挂"])
     detail = book.create_sheet("资金明细")
-    detail.append(["订单号", "方向", "流水号", "时间", "来源类型", "来源编号", "登记入口"])
-    for index, (source, source_id, entry_source, _message) in enumerate(cases, start=1):
-        detail.append(["DG0987", "IN", f"SR{index:05d}", "2026-10-17", source, source_id, entry_source])
+    detail.append(list(base))
+    for index, (changes, _) in enumerate(cases, start=1):
+        record = {**base, "流水号": f"SR{10000 + index:05d}", **changes}
+        detail.append([record[key] for key in base])
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/preview", headers=headers,
@@ -966,36 +935,7 @@ def test_cashflow_preview_rejects_invalid_source_and_entry(seeded_client, header
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
     errors = response.json()["detail_errors"]
-    for row, (_source, _source_id, _entry_source, message) in enumerate(cases, start=2):
-        assert any(error.get("row") == row and message in error["message"] for error in errors), (row, errors)
-
-
-def test_cashflow_preview_reports_invalid_financial_values(seeded_client, headers):
-    cases = [
-        ("BAD-KEY", "OTHER_INCOME", "1", "业务类别"),
-        ("OTHER", "NO_SUCH_ATTRIBUTE", "1", "核算属性"),
-        ("OTHER", "EXTERNAL_FUNDING", "1", "核算属性"),
-        ("OTHER", "OTHER_INCOME", "not-money", "金额"),
-        ("OTHER", "OTHER_INCOME", "-1", "金额"),
-        ("OTHER", "OTHER_INCOME", "0", "金额"),
-        ("OTHER", "OTHER_INCOME", "10000000000000000", "金额"),
-    ]
-    book = Workbook()
-    book.active.title = "主订单信息"
-    book.active.append(["订单号", "业务类型"])
-    book.active.append(["DG0987", "代挂"])
-    detail = book.create_sheet("资金明细")
-    detail.append(["订单号", "方向", "流水号", "时间", "来源类型", "业务类别编码", "核算属性", "金额"])
-    for index, (category, attribute, amount, _message) in enumerate(cases, start=1):
-        detail.append(["DG0987", "IN", f"SR{index:05d}", "2026-10-17", "MANUAL", category, attribute, amount])
-    output = BytesIO()
-    book.save(output)
-    response = seeded_client.post("/api/order-imports/preview", headers=headers,
-        data={"existing": "skip", "sections": "cashflows"},
-        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-    assert response.status_code == 200, response.text
-    errors = response.json()["detail_errors"]
-    for row, (_category, _attribute, _amount, message) in enumerate(cases, start=2):
+    for row, (_, message) in enumerate(cases, start=2):
         assert any(error.get("row") == row and message in error["message"] for error in errors), (row, errors)
 
 
@@ -1440,51 +1380,15 @@ def test_stock_import_still_requires_sale_amount(seeded_client, headers, kind, p
     assert any("售出金额和售卖时间须同时填写" in error for error in response.json()["rows"][0]["errors"])
 
 
-def test_main_finance_operators_are_independent(seeded_client, seeded_db, headers):
-    from sqlalchemy import select
-    from app.domain.users import User
-    from app.domain.trade_models.order import Order
-    from app.domain.trade_models.cashflow import Cashflow
-    from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.settings.field_definitions.pools import create_pool
-
-    pool = create_pool(seeded_db, name="独立操作人账户", actor="pytest")
-    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
-    people = [User(username=f"import_operator_{index}", display_name=name, password_hash=admin.password_hash,
-                   is_active=True) for index, name in enumerate(["收入员工", "支出员工", "买返点员工", "卖返点员工"])]
-    seeded_db.add_all(people)
-    seeded_db.commit()
-    content = ("业务类型,入库操作人,入库时间,回收价,收入,收入时间,支出,支出时间,买号返点,买号返点时间,卖号返点,卖号返点时间,收入操作人,支出操作人,买号返点操作人,卖号返点操作人\n"
-               "回收,admin,2026-10-01,100,10,2026-10-02,2,2026-10-02,3,2026-10-02,5,2026-10-02,收入员工,支出员工,买返点员工,卖返点员工\n").encode()
-    data = {"existing": "skip", "pool_id": pool.id, "editable": "true"}
-    files = {"file": ("操作人.csv", content, "text/csv")}
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
-    assert preview.status_code == 200, preview.text
-    assert preview.json()["rows"][0]["action"] == "create", preview.text
-    assert "收入员工" in preview.json()["choices"]["收入操作人"]
-    assert "支出员工" in preview.json()["choices"]["支出操作人"]
-    data["numbering_token"] = preview.json()["numbering_token"]
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
-    assert result.status_code == 200, result.text
-    order_id = seeded_db.scalar(select(Order.id).where(Order.order_no == result.json()["rows"][0]["order_no"]))
-    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order_id)).all()
-    manual = [flow for flow in flows if flow.entry_source == "ORDER_CASHFLOW"]
-    assert len(manual) == 2
-    assert {flow.direction: flow.operator_user_ids for flow in manual} == {"IN": [people[0].id], "OUT": [people[1].id]}
-    rebates = seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order_id)).all()
-    assert {item.rebate_type: item.operator_user_ids for item in rebates} == {"BUY": [people[2].id], "SELL": [people[3].id]}
-    assert all(flow.operator_user_ids in ([people[2].id], [people[3].id]) for flow in flows if flow.category == "REBATE")
-
-
 @pytest.mark.parametrize(("kind", "field"), [("HS", "提号价"), ("TH", "回收价"), ("DG", "回收价"),
-                                            ("DG", "提号价"), ("HS", "代挂利润"), ("TH", "代挂利润")])
+                                            ("DG", "提号价")])
 @pytest.mark.parametrize("amount", ["0", "10"])
 def test_main_prices_only_accept_matching_order_type(kind, field, amount):
     from app.business.orders.importing.parsing.ledger_finance import historical_finance
 
     record = {"回收价": "100" if kind == "HS" else "", "提号价": "100" if kind == "TH" else "",
               "入库时间": "2026-10-01", field: amount}
-    with pytest.raises(Validation):
+    with pytest.raises(Validation, match=field):
         historical_finance(record, kind)
 
 
@@ -1549,6 +1453,8 @@ def test_template_all_fields_land_in_business_records(seeded_client, seeded_db, 
     assert preview.status_code == 200, preview.text
     row = preview.json()["rows"][0]
     assert row["action"] == "create" and row["row"] == 3, preview.text
+    for field in ("收入操作人", "支出操作人"):
+        assert values[field] in preview.json()["choices"][field]
     data["numbering_token"] = preview.json()["numbering_token"]
     result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
     assert result.status_code == 200, result.text

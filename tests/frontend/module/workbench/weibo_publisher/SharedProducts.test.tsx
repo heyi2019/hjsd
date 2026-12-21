@@ -64,38 +64,6 @@ it("共享接口直读当前账号，单批同步及标记已读仅发送约定�
   ]);
 });
 
-it("价格更新时间独立显示北京时间到秒，已读后保留，未记录时不借用同步或提醒时间", async () => {
-  vi.spyOn(weiboProductsApi, "list").mockResolvedValue({ items: [
-    changed,
-    { ...other, capture: { ...other.capture!, priceUpdatedAt, display: "470.00" } },
-    { goods: "704", product: { code: "YYW004", updatedAt: now }, capture: { syncedAt: now, cost: "185.00" } },
-    { goods: "705", product: { code: "YYW005", updatedAt: now }, capture: { syncedAt: now, cost: "220.00", priceUpdatedAt: 0 } },
-  ] });
-  vi.spyOn(weiboProductsApi, "read").mockResolvedValue({ ...changed, priceAlert: null });
-  renderLight(<SharedProducts />, { user: "admin" });
-  await screen.findByText("YYW002");
-  const headers = screen.getAllByRole("columnheader");
-  const index = headers.indexOf(screen.getByRole("columnheader", { name: "价格变动" })) + 1;
-  expect(headers[index]).toHaveTextContent("最新价格");
-  expect(headers[index + 1]).toHaveTextContent("价格更新时间");
-  const cells = (code: string) => within(screen.getByRole("row", { name: new RegExp(code) })).getAllByRole("cell");
-  expect(cells("YYW002")[index]).toHaveTextContent("620.00");
-  expect(cells("YYW002")[index + 1]).toHaveTextContent("2026-12-18 04:07:35");
-  expect(cells("YYW003")[index]).toHaveTextContent("—");
-  expect(cells("YYW003")[index + 1]).toHaveTextContent("—");
-  expect(cells("YYW004")[index]).toHaveTextContent("—");
-  expect(cells("YYW004")[index + 1]).toHaveTextContent("—");
-  expect(cells("YYW005")[index]).toHaveTextContent("—");
-  expect(cells("YYW005")[index + 1]).toHaveTextContent("—");
-  const cost = headers.indexOf(screen.getByRole("columnheader", { name: "折后提货价" }));
-  expect(cells("YYW002")[cost]).toHaveTextContent("620.00");
-  expect(cells("YYW004")[cost]).toHaveTextContent("185.00");
-  expect(cells("YYW005")[cost]).toHaveTextContent("220.00");
-  fireEvent.click(screen.getByRole("button", { name: "标为已读" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "标为已读" })).toBeNull());
-  expect(cells("YYW002")[index]).toHaveTextContent("620.00");
-  expect(cells("YYW002")[index + 1]).toHaveTextContent("2026-12-18 04:07:35");
-});
 
 it("账号切换后按当前登录身份读取共享商品，不沿用上一个账号的已读结果", async () => {
   const previous = api.defaults.adapter;
@@ -143,13 +111,34 @@ it("商品管理优先展示手填原价，跟随价取货源原价，可组合�
 });
 
 it("按账号标为已读防止连点，保留服务器返回的新变价，失败时允许重试", async () => {
-  vi.spyOn(weiboProductsApi, "list").mockResolvedValue({ items: [changed] });
+  vi.spyOn(weiboProductsApi, "list").mockResolvedValue({ items: [
+    changed,
+    { ...other, capture: { ...other.capture!, priceUpdatedAt, display: "470.00" } },
+    { goods: "704", product: { code: "YYW004", updatedAt: now }, capture: { syncedAt: now, cost: "185.00" } },
+    { goods: "705", product: { code: "YYW005", updatedAt: now }, capture: { syncedAt: now, cost: "220.00", priceUpdatedAt: 0 } },
+  ] });
   let finish!: (product: WeiboProduct) => void;
   const read = vi.spyOn(weiboProductsApi, "read")
     .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockRejectedValueOnce(new Error("变价记录已更新"))
     .mockResolvedValueOnce({ ...changed, priceAlert: null });
   renderLight(<SharedProducts />, { user: "admin" });
+  await screen.findByText("YYW002");
+  const headers = screen.getAllByRole("columnheader");
+  const index = headers.indexOf(screen.getByRole("columnheader", { name: "价格变动" })) + 1;
+  expect(headers[index]).toHaveTextContent("最新价格");
+  expect(headers[index + 1]).toHaveTextContent("价格更新时间");
+  const cells = (code: string) => within(screen.getByRole("row", { name: new RegExp(code) })).getAllByRole("cell");
+  expect(cells("YYW002")[index]).toHaveTextContent("620.00");
+  expect(cells("YYW002")[index + 1]).toHaveTextContent("2026-12-18 04:07:35");
+  for (const code of ["YYW003", "YYW004", "YYW005"]) {
+    expect(cells(code)[index]).toHaveTextContent("—");
+    expect(cells(code)[index + 1]).toHaveTextContent("—");
+  }
+  const cost = headers.indexOf(screen.getByRole("columnheader", { name: "折后提货价" }));
+  expect(cells("YYW002")[cost]).toHaveTextContent("620.00");
+  expect(cells("YYW004")[cost]).toHaveTextContent("185.00");
+  expect(cells("YYW005")[cost]).toHaveTextContent("220.00");
   const button = await screen.findByRole("button", { name: "标为已读" });
   fireEvent.click(button);
   fireEvent.click(button);
@@ -165,6 +154,8 @@ it("按账号标为已读防止连点，保留服务器返回的新变价，失�
   await waitFor(() => expect(screen.queryByRole("button", { name: "标为已读" })).toBeNull());
   expect(screen.queryByText("变价记录已更新")).toBeNull();
   expect(screen.getByText("YYW002")).toBeVisible();
+  expect(cells("YYW002")[index]).toHaveTextContent("620.00");
+  expect(cells("YYW002")[index + 1]).toHaveTextContent("2026-12-18 04:07:35");
 });
 
 it("加载失败可重试，空列表无样例，刷新并在卸载时取消未完成的读取", async () => {

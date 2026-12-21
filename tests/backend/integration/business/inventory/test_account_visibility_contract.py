@@ -1,9 +1,4 @@
-"""API-01 accounts 账号台账契约测试（ACC-01）。
-
-与 test_installments_finance_integration.py 的分工：后者覆盖跨业务联动；
-本文件补空标识/重复建档校验、查询 404 与状态过滤、库存成本汇总
-（只统计在库与分期中），以及库存台账服务。
-"""
+"""API-01 库存账号、关联订单和凭据读取范围。"""
 from __future__ import annotations
 
 from datetime import date
@@ -157,6 +152,8 @@ class TestAccountsApi:
         )
         headers = {"Authorization": f"Bearer {build_access_token(user)}"}
 
+        visible = select(Account.id).where(Account.id == account.id, account_visibility_filter(seeded_db, user))
+        assert seeded_db.scalar(visible) == account.id
         response = seeded_client.get(
             f"/api/orders/{foreign_order.id}/execution-detail", headers=headers
         )

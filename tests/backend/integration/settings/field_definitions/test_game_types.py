@@ -37,15 +37,11 @@ def test_seeded_game_types_include_one_default(seeded_db):
 
     assert [item.name for item in items] == ["王者荣耀", "原神"]
     assert [item.name for item in items if item.is_default] == ["王者荣耀"]
-
-
-def test_setting_default_clears_previous_default(seeded_db):
-    items = list_game_types(seeded_db)
-
     set_game_type_default(seeded_db, items[1].id, True, actor="pytest")
     seeded_db.commit()
-
     assert [item.name for item in list_game_types(seeded_db) if item.is_default] == ["原神"]
+
+
 
 
 def test_cannot_disable_default_game_type(seeded_db):
@@ -53,6 +49,8 @@ def test_cannot_disable_default_game_type(seeded_db):
 
     with pytest.raises(Validation, match="默认游戏类型"):
         set_game_type_active(seeded_db, item.id, False, actor="pytest")
+    with pytest.raises(Validation, match="默认游戏类型不能删除"):
+        delete_game_type(seeded_db, item.id, actor="pytest")
 
 
 def test_duplicate_game_type_is_rejected(seeded_db):
@@ -60,13 +58,6 @@ def test_duplicate_game_type_is_rejected(seeded_db):
         create_game_type(seeded_db, name="王者荣耀", actor="pytest")
 
 
-def test_delete_default_game_type_is_rejected(seeded_db):
-    """默认游戏类型是业务表单的兜底，删除会让录单失去默认值 —— 必须拒绝。"""
-    item = list_game_types(seeded_db)[0]
-    assert item.is_default
-
-    with pytest.raises(Validation, match="默认游戏类型不能删除"):
-        delete_game_type(seeded_db, item.id, actor="pytest")
 
 
 def test_update_game_type_writes_channel_regions(seeded_db):

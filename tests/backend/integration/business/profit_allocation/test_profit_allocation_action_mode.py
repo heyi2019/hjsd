@@ -121,23 +121,33 @@ def test_action_actors_load_with_bounded_user_queries(seeded_db):
     assert resolve_action_actor_ids(seeded_db, order, strict=False) == {"BUY": [], "SELL": [1]}
 
 
-def test_pending_action_allocation_can_be_fixed_through_form_api(seeded_db, seeded_client, headers):
+def test_action_allocation_rejects_stale_draft_then_recovers_after_expense(seeded_db, seeded_client, headers):
     """按动作配置的固定分润超额后，可通过分润表单重新配置并恢复对账。"""
     from app.finance.cashflow.writes.create import create_cashflow
     order_id = _order_with_profit(seeded_db)
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
+    url = f"/api/orders/{order_id}/profit-allocations"
+    before = seeded_client.get(url, headers=headers).json()
+    draft = {"expected_revision": before["revision"], "amounts_changed": True, "items": [
         {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "275"},
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "25"},
         {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", "allocation_amount": "0"},
-    ])
+    ]}
+    saved = seeded_client.put(url, headers=headers, json=draft)
+    assert saved.status_code == 200, saved.text
+    assert before["order_profit"] == saved.json()["order_profit"]
+    draft["items"][0]["allocation_amount"] = "270"
+    stale = seeded_client.put(url, headers=headers, json=draft)
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+
     create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER", amount="300", actor="pytest", order_id=order_id)
-    view = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers).json()
+    view = seeded_client.get(url, headers=headers).json()
     assert view["needs_adjustment"] is True
     rows = view["form_rows"]
     next(row for row in rows if row["allocation_type"] == "BUY")["allocation_rate"] = "40"
     rows = [{**row, "allocation_rate": row["allocation_rate"] or None,
              "allocation_amount": row["allocation_amount"] or None} for row in rows]
-    response = seeded_client.put(f"/api/orders/{order_id}/profit-allocations", headers=headers, json={
+    response = seeded_client.put(url, headers=headers, json={
         "items": rows, "amounts_changed": False, "rates_changed": True, "expected_order_profit": "200.00",
         "remainder_recipient": {"allocation_type": "SELL", "user_id": 1},
     })
@@ -225,20 +235,3 @@ def test_action_amount_rows_keep_configured_company_share(seeded_db):
             {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "-100"},
             {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
         ])
-
-
-def test_old_allocation_form_cannot_overwrite_same_profit(seeded_db, seeded_client, headers):
-    url = f"/api/orders/{_order_with_profit(seeded_db)}/profit-allocations"
-    before = seeded_client.get(url, headers=headers).json()
-    draft = {"expected_revision": before["revision"], "amounts_changed": True, "items": [
-        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "275"},
-        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "25"},
-        {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", "allocation_amount": "0"},
-    ]}
-    saved = seeded_client.put(url, headers=headers, json=draft)
-    assert saved.status_code == 200, saved.text
-    assert before["order_profit"] == saved.json()["order_profit"]
-    draft["items"][0]["allocation_amount"] = "270"
-    stale = seeded_client.put(url, headers=headers, json=draft)
-    assert stale.status_code == 409, stale.text
-    assert stale.json()["code"] == "VERSION_CONFLICT"

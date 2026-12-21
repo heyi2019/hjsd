@@ -86,20 +86,6 @@ beforeEach(() => {
 });
 
 describe("StudioExpensePanel：工作室支出", () => {
-  it("删除前显示选中流水和金额，取消后保留流水", async () => {
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
-    await ui.click(within(row).getByRole("button", { name: "删除" }));
-    const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
-    expect(modal).toHaveTextContent("CF-001");
-    expect(modal).toHaveTextContent("3,000.00");
-    expect(modal).toHaveTextContent("经营主池");
-    expect(modal).toHaveTextContent("2026-10-20");
-    await ui.click(within(modal).getByRole("button", { name: "取消" }));
-    expect(cashflowsApi.remove).not.toHaveBeenCalled();
-    expect(row).toBeVisible();
-  });
-
   it("确认删除仅提交一次，完成后从当前科目明细移除流水", async () => {
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => { finish = resolve; });
@@ -114,7 +100,17 @@ describe("StudioExpensePanel：工作室支出", () => {
     await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "删除" }));
-    const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+    let modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+    expect(modal).toHaveTextContent("CF-001");
+    expect(modal).toHaveTextContent("3,000.00");
+    expect(modal).toHaveTextContent("经营主池");
+    expect(modal).toHaveTextContent("2026-10-20");
+    await ui.click(within(modal).getByRole("button", { name: "取消" }));
+    expect(cashflowsApi.remove).not.toHaveBeenCalled();
+    expect(row).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "删除工作室收支" })).toBeNull());
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
     const confirm = within(modal).getByRole("button", { name: "确认删除" });
     await ui.dblClick(confirm);
     expect(cashflowsApi.remove).toHaveBeenCalledExactlyOnceWith(51, { expected: { pool_id: 1, occurred_on: "2026-10-20", direction: "OUT", amount: "3000.00" } });

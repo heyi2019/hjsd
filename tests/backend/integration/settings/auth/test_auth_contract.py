@@ -46,26 +46,6 @@ def _login(client: TestClient, username: str, password: str) -> str:
     return response.json()["access_token"]
 
 
-def test_employee_code_is_sequential_and_independent_of_login_name(client: TestClient):
-    first = _create_user(client, username="alice")
-    second = _create_user(client, username="bob")
-    assert first["employee_code"] == f"yy{first['id']:03d}"
-    assert second["employee_code"] == f"yy{second['id']:03d}"
-    assert second["id"] == first["id"] + 1
-    token = _login(client, "alice", "password123")
-    changed_password = client.post(
-        "/api/auth/change-password", headers={"Authorization": f"Bearer {token}"},
-        json={"old_password": "password123", "new_password": "newpassword1"},
-    )
-    assert changed_password.status_code == 200
-    token = changed_password.json()["access_token"]
-    renamed = client.post(
-        "/api/auth/change-username", headers={"Authorization": f"Bearer {token}"},
-        json={"username": "alice-new", "current_password": "newpassword1"},
-    )
-    assert renamed.status_code == 200, renamed.text
-    assert renamed.json()["user"]["employee_code"] == first["employee_code"]
-    assert _login(client, "alice-new", "newpassword1")
 
 
 def test_team_code_is_automatically_assigned_and_stable(client: TestClient):
@@ -110,7 +90,9 @@ def test_user_security_scope_values_are_constrained_in_database(seeded_db):
         seeded_db.flush()
     seeded_db.rollback()
 
-def test_login_success_returns_token_and_public_user(client: TestClient):
+def test_login_returns_public_user_and_token_for_current_identity(client: TestClient):
+    roles = client.get("/api/roles", headers={"X-Dev-User": "admin"}).json()
+    viewer_name = next(role["name"] for role in roles if role["code"] == "VIEWER")
     _create_user(client)
     response = client.post(
         "/api/auth/login", json={"username": "alice", "password": "password123"}
@@ -120,44 +102,38 @@ def test_login_success_returns_token_and_public_user(client: TestClient):
     assert body["token_type"] == "bearer"
     assert body["access_token"]
     assert body["user"]["username"] == "alice"
+    assert body["user"]["role_name"] == viewer_name
     assert body["user"]["must_change_password"] is True
     assert body["user"]["created_at"]
 
-def test_login_rejects_wrong_password(client: TestClient):
-    _create_user(client)
-    response = client.post(
-        "/api/auth/login", json={"username": "alice", "password": "wrong-pass"}
-    )
-    assert response.status_code == 401
-    assert response.json()["code"] == "AUTH_REQUIRED"
+    token = body["access_token"]
+    response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, response.text
+    assert response.json()["username"] == "alice"
+    assert response.json()["role_name"] == viewer_name
+    assert response.json()["pool_ids"] == []
 
-def test_login_rejects_unknown_user(client: TestClient):
-    response = client.post(
-        "/api/auth/login", json={"username": "ghost", "password": "password123"}
-    )
-    assert response.status_code == 401
-
-def test_login_rejects_inactive_user(client: TestClient):
+def test_login_rejects_wrong_password_inactive_and_unknown_users(client: TestClient):
+    """停用与不存在的账号使用相同的登录失败响应。"""
     created = _create_user(client)
+    wrong = client.post("/api/auth/login", json={"username": "alice", "password": "wrong-pass"})
+    assert wrong.status_code == 401
+    assert wrong.json()["code"] == "AUTH_REQUIRED"
+
     patch = client.patch(
         f"/api/users/{created['id']}",
         json={"is_active": False},
         headers={"X-Dev-User": "admin"},
     )
     assert patch.status_code == 200, patch.text
-    response = client.post(
-        "/api/auth/login", json={"username": "alice", "password": "password123"}
-    )
-    assert response.status_code == 401
+    failures = []
+    for username in ("alice", "ghost"):
+        response = client.post("/api/auth/login", json={"username": username, "password": "password123"})
+        assert response.status_code == 401, username
+        assert response.json()["code"] == "AUTH_REQUIRED"
+        failures.append(response.json()["message"])
+    assert failures[0] == failures[1]
 
-def test_me_with_db_record_via_bearer_token(client: TestClient):
-    token = _login(client, "alice", "password123") if _create_user(client) else ""
-    response = client.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["username"] == "alice"
-    assert response.json()["pool_ids"] == []
 
 def test_me_falls_back_to_token_payload_without_db_record(client: TestClient):
     # dev 直通身份在 users 表无对应行 → 走 token 兜底分支
@@ -187,25 +163,20 @@ def test_production_bearer_token_requires_database_user(db: Session):
         )
     assert "账号" in str(exc.value)
 
-def test_malformed_bearer_identity_claim_is_auth_error(client: TestClient):
+@pytest.mark.parametrize(
+    "method, path, claims",
+    [
+        ("GET", "/api/auth/me", {"sub": "not-an-id", "username": "broken", "roles": []}),
+        ("GET", "/api/auth/me", {"sub": "1", "username": "admin", "roles": ["ADMIN"], "jti": {"bad": True}}),
+        ("POST", "/api/auth/logout", {"sub": "1", "username": "admin", "roles": ["ADMIN"], "jti": {"bad": True}}),
+    ],
+    ids=["me-invalid-sub", "me-invalid-jti", "logout-invalid-jti"],
+)
+def test_invalid_bearer_claims_return_auth_error(client: TestClient, method, path, claims):
     from app.core.tokens import encode_token
 
-    token = encode_token({"sub": "not-an-id", "username": "broken", "roles": []})
-    response = client.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
-    )
-    assert response.status_code == 401
-    assert response.json()["message"] == "登录凭证内容无效"
-
-def test_malformed_bearer_jti_claim_is_auth_error(client: TestClient):
-    from app.core.tokens import encode_token
-
-    token = encode_token(
-        {"sub": "1", "username": "admin", "roles": ["ADMIN"], "jti": {"bad": True}}
-    )
-    response = client.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
-    )
+    token = encode_token(claims)
+    response = client.request(method, path, headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
     assert response.json()["message"] == "登录凭证内容无效"
 
@@ -213,40 +184,15 @@ def test_me_requires_authentication(client: TestClient):
     assert client.get("/api/auth/me").status_code == 401
     assert client.get("/api/users").status_code == 401
 
-def test_change_password_wrong_old_password(client: TestClient):
-    _create_user(client)
-    token = _login(client, "alice", "password123")
-    response = client.post(
-        "/api/auth/change-password",
-        json={"old_password": "not-the-one", "new_password": "newpassword1"},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert response.status_code == 401
 
-def test_change_password_success_then_login_with_new_password(client: TestClient):
-    _create_user(client)
-    token = _login(client, "alice", "password123")
-    response = client.post(
-        "/api/auth/change-password",
-        json={"old_password": "password123", "new_password": "newpassword1"},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["ok"] is True
-    # 新密码可登录，旧密码失效
-    assert _login(client, "alice", "newpassword1")
-    assert (
-        client.post(
-            "/api/auth/login",
-            json={"username": "alice", "password": "password123"},
-        ).status_code
-        == 401
-    )
 
 
 def test_change_username_preserves_account_identity_and_history(client: TestClient, seeded_db: Session):
     account = _create_user(client, role="OPERATOR")
     existing = _create_user(client, username="taken")
+    assert account["employee_code"] == f"yy{account['id']:03d}"
+    assert existing["employee_code"] == f"yy{existing['id']:03d}"
+    assert existing["id"] == account["id"] + 1
     token = _login(client, "alice", "password123")
     header = {"Authorization": f"Bearer {token}"}
     password = client.post("/api/auth/change-password", headers=header, json={
@@ -267,6 +213,7 @@ def test_change_username_preserves_account_identity_and_history(client: TestClie
     result = changed.json()
     assert result["user"]["id"] == account["id"]
     assert result["user"]["username"] == "alice-new"
+    assert result["user"]["employee_code"] == account["employee_code"]
     assert client.get("/api/auth/me", headers=header).status_code == 401
     assert client.get("/api/auth/me", headers={
         "Authorization": f"Bearer {result['access_token']}",
@@ -300,8 +247,13 @@ def test_password_change_is_required_and_invalidates_old_sessions(client: TestCl
     assert client.get("/api/auth/me", headers=first_header).status_code == 200
     blocked = client.get("/api/orders", headers=first_header)
     assert blocked.status_code == 403 and blocked.json()["code"] == "PASSWORD_CHANGE_REQUIRED"
+    wrong = client.post("/api/auth/change-password", headers=first_header, json={"old_password": "not-the-one", "new_password": "newpassword1"})
+    assert wrong.status_code == 401
     changed = client.post("/api/auth/change-password", headers=first_header, json={"old_password": "password123", "new_password": "newpassword1"})
     assert changed.status_code == 200, changed.text
+    assert changed.json()["ok"] is True
+    assert _login(client, "alice", "newpassword1")
+    assert client.post("/api/auth/login", json={"username": "alice", "password": "password123"}).status_code == 401
     current = changed.json()["access_token"]
     assert client.get("/api/orders", headers={"Authorization": f"Bearer {current}"}).status_code == 200
     assert client.get("/api/auth/me", headers=first_header).status_code == 401
@@ -310,18 +262,18 @@ def test_password_change_is_required_and_invalidates_old_sessions(client: TestCl
     assert reset.status_code == 200
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {current}"}).status_code == 401
     reset_token = _login(client, "alice", "resetpass1")
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {reset_token}"}).json()["must_change_password"] is True
     assert client.get("/api/orders", headers={"Authorization": f"Bearer {reset_token}"}).status_code == 403
 
-def test_logout_without_authorization_header(client: TestClient):
-    response = client.post("/api/auth/logout")
-    assert response.status_code == 200
-    assert response.json()["ok"] is True
 
 def test_logout_ignores_non_bearer_scheme(client: TestClient):
     response = client.post(
         "/api/auth/logout", headers={"Authorization": "Basic abc123"}
     )
     assert response.status_code == 200
+    response = client.post("/api/auth/logout")
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
 
 def test_logout_revokes_token(client: TestClient, db: Session):
     _create_user(client)
@@ -340,18 +292,6 @@ def test_logout_revokes_token(client: TestClient, db: Session):
     assert replay.status_code == 401
     assert replay.json()["code"] == "AUTH_REQUIRED"
 
-def test_logout_rejects_malformed_jti_claim(client: TestClient):
-    from app.core.tokens import encode_token
-
-    token = encode_token(
-        {"sub": "1", "username": "admin", "roles": ["ADMIN"], "jti": {"bad": True}}
-    )
-    response = client.post(
-        "/api/auth/logout", headers={"Authorization": f"Bearer {token}"}
-    )
-    assert response.status_code == 401
-    assert response.json()["message"] == "登录凭证内容无效"
-
 def test_list_users_admin_ok_viewer_forbidden(client: TestClient):
     _create_user(client)
     admin_resp = client.get("/api/users", headers={"X-Dev-User": "admin"})
@@ -362,33 +302,15 @@ def test_list_users_admin_ok_viewer_forbidden(client: TestClient):
     assert forbidden.status_code == 403
     assert forbidden.json()["code"] == "PERMISSION_DENIED"
 
-def test_create_user_invalid_role(client: TestClient):
-    response = client.post(
-        "/api/users",
-        json={
-            "username": "bob",
-            "display_name": "Bob",
-            "password": "password123",
-            "role": "SUPERUSER",
-        },
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["message"] == "无效角色"
-
-def test_create_user_invalid_owner_scope_rejected(client: TestClient):
-    response = client.post(
-        "/api/users",
-        json={
-            "username": "scope-user",
-            "display_name": "范围用户",
-            "password": "password123",
-            "owner_scope": "PUBLIC",
-        },
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 422
-    assert response.json()["message"] == "无效数据范围"
+def test_create_user_rejects_invalid_role_and_owner_scope(client: TestClient):
+    """新建账号拒绝非法角色及数据范围。"""
+    for field, value, message in (("owner_scope", "PUBLIC", "无效数据范围"), ("role", "SUPERUSER", "无效角色")):
+        response = client.post(
+            "/api/users", headers={"X-Dev-User": "admin"},
+            json={"username": "scope-user", "display_name": "范围用户", "password": "password123", field: value},
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["message"] == message
 
 
 def test_collector_login_expiry_is_configurable_without_changing_web_session(seeded_client, seeded_db, headers, viewer_headers):

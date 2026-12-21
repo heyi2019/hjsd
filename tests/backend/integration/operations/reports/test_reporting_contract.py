@@ -141,28 +141,10 @@ def test_report_export_matches_page_order(seeded_db, seeded_client, headers, rep
             assert len(rows) > len(order_numbers)  # one group expands to several people, kept together
 
 
-
-
-
-
-
-
 # --------------------------------------------------------------------- 月度损益 月度
 
 
-
-
-
-
-
-
 # --------------------------------------------------------------------- 分润对账 提成
-
-
-
-
-
-
 
 
 # --------------------------------------------------------------------- 业务损益 业务
@@ -195,6 +177,19 @@ class TestReportsApiDateParams:
         )
         assert profit.status_code == 200, profit.text
         assert [item["trade_date"] for item in profit.json()["items"]] == ["2026-10-04"]
+
+        business = seeded_client.get(
+            "/api/reports/business-pnl?from=2026-10-01&to=2026-10-31", headers=headers,
+        )
+        assert business.status_code == 200, business.text
+        data = business.json()
+        assert [item["order_type"] for item in data["items"]] == [order.order_type]
+        for row in (data["items"][0], data["total"]):
+            assert {"main_income", "cost", "main_profit"} <= row.keys()
+            assert not {"settled_rebate", "uncollected_rebate", "full_income"} & row.keys()
+            assert Decimal(row["main_income"]) == Decimal("1300.00")
+            assert Decimal(row["cost"]) == Decimal("1200.00")
+            assert Decimal(row["main_profit"]) == Decimal("100.00")
 
     def test_reports_follow_owner_and_pool_scope(self, seeded_client, seeded_db):
         mine = _order(seeded_db)
@@ -290,23 +285,7 @@ class TestReportsApiDateParams:
         assert all(row["order_type"] != foreign_order.order_type for row in data["items"])
 
 
-class TestReports:
-
-    def test_business_pnl_legacy_rebate_columns_are_removed(self, seeded_db):
-        """11-05 二次裁决：结算展示列下线，返点金额全站只认 amount。"""
-        data = business_pnl_report(seeded_db)
-        for item in data["items"]:
-            assert {"main_income", "cost", "main_profit"} <= set(item)
-            for key in ("settled_rebate", "uncollected_rebate", "full_income"):
-                assert key not in item
-        for key in ("settled_rebate", "uncollected_rebate", "full_income"):
-            assert key not in data["total"]
-
-
-
-
 # ----------------------------------------------------- 覆盖补口：池作用域与日期窗口
-from app.operations.router import business_pnl  # noqa: E402
 
 
 def _pool1_user(seeded_db) -> CurrentUser:
@@ -334,17 +313,6 @@ def _pool1_user(seeded_db) -> CurrentUser:
         pool_ids=frozenset({1}),
         owner_scope="SELF",
     )
-
-
-
-
-
-
-
-
-def test_router_business_pnl_endpoint(seeded_db):
-    out = business_pnl(db=seeded_db, user=None, from_date=None, to_date=None)
-    assert "items" in out
 
 
 def test_report_reads_use_one_transaction_snapshot(app, v1_engine):

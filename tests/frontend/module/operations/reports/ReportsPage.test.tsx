@@ -206,19 +206,10 @@ describe("ReportsPage：经营中心报表", () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
     renderLight(report === "订单利润" ? <OrderProfit range={{ params: {}, picker: null }} /> : <Commission range={{ params: {}, picker: null }} />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "HS0042" }));
-    await ui.click(await screen.findByRole("button", { name: "完成资金明细修改" }));
-    expect(await screen.findByText("80.00")).toBeInTheDocument();
-  });
-  it("点击订单利润的订单号打开对应订单详情", async () => {
-    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
-      order_id: 42, order_no: "HS0042", order_type: "HS", sale_date: "2026-11-01",
-      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
-    }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
-    vi.mocked(ordersApi.executionDetail).mockReturnValue(new Promise(() => {}));
-    renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "HS0042" }));
     expect(await screen.findByRole("dialog", { name: "订单详情" })).toBeInTheDocument();
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(42, { fresh: true, imagePreviews: true });
+    await ui.click(await screen.findByRole("button", { name: "完成资金明细修改" }));
+    expect(await screen.findByText("80.00")).toBeInTheDocument();
   });
   it("点击分润对账订单号查看对应订单详情", async () => {
     resolveMock(vi.mocked(reportsApi.commission), commissionResponse([{
@@ -506,15 +497,6 @@ describe("ReportsPage：经营中心报表", () => {
     expect(antdRangeValues(pane)).toEqual([currentReportPeriod(dayjs()).from, currentReportPeriod(dayjs()).to]);
   });
 
-  it("我的收益只加载当前登录用户的分润记录", async () => {
-    renderLight(<ReportsPage initialReportTab="my-earnings" />, { user: "admin" });
-    const commissionTab = await screen.findByRole("tab", { name: "分润对账" });
-    expect(commissionTab).toHaveAttribute("aria-selected", "true");
-    expect((await screen.findAllByText("我的收益")).length).toBeGreaterThan(0);
-    await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenCalledWith(expect.objectContaining({ mine: true, ...currentReportPeriod() })));
-    expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
-  });
-
   it("我的收益不依赖全员员工目录", async () => {
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工目录不可用"));
     renderLight(<Commission range={{ params: {}, picker: null }} mine />, { user: "admin" });
@@ -553,6 +535,11 @@ describe("ReportsPage：经营中心报表", () => {
   it("有报表权限时可在我的收益和全员分润间切换，导出与当前视图一致", async () => {
     renderLight(<ReportsPage initialReportTab="my-earnings" />, { user: "admin" });
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true })));
+    expect(screen.getByRole("tab", { name: "分润对账" })).toHaveAttribute("aria-selected", "true");
+    expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("button", { name: "导出" }));
+    await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith("commission", expect.objectContaining({ mine: true })));
+    expect(vi.mocked(reportsApi.exportCsv)).not.toHaveBeenCalledWith("commission", expect.objectContaining({ all_people: true }));
     await ui.click(screen.getByText("全员分润", { selector: ".ant-segmented-item-label" }));
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith(expect.objectContaining({ all_people: true })));
     const commissionCalls = vi.mocked(reportsApi.commission).mock.calls;
@@ -571,13 +558,6 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(within(alert).getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.queryByText(/员工目录加载失败/)).not.toBeInTheDocument());
     expect(vi.mocked(reportsApi.commission)).toHaveBeenCalledTimes(1);
-  });
-
-  it("列表配置隐藏分润人员时同步隐藏分润表对应列", async () => {
-    renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
-    act(() => updateListColumnScope({ code: "RPT_COMMISSION", label: "分润对账", columns: [{ key: "user_name", label: "分润人员", locked: false, is_visible: false, sort_order: 1 }] }));
-    await waitFor(() => expect(screen.queryByRole("columnheader", { name: "分润人员" })).not.toBeInTheDocument());
-    expect(screen.getByRole("columnheader", { name: "订单号" })).toBeInTheDocument();
   });
 
   it("分润列配置同步作用于展开的人员明细", async () => {
@@ -599,6 +579,8 @@ describe("ReportsPage：经营中心报表", () => {
         { key: "rate", label: "费率", locked: false, is_visible: false, sort_order: 20 },
       ],
     }));
+    await waitFor(() => expect(screen.queryByRole("columnheader", { name: "分润人员" })).not.toBeInTheDocument());
+    expect(screen.getByRole("columnheader", { name: "订单号" })).toBeInTheDocument();
     expect(within(detail).queryByText("张三")).not.toBeInTheDocument();
     expect(within(detail).queryByText("10.00%")).not.toBeInTheDocument();
     expect(within(detail).getByText("100.00")).toBeInTheDocument();
@@ -652,21 +634,16 @@ describe("ReportsPage：经营中心报表", () => {
     ]);
   });
 
-  it("周期配置失败时不显示尚未请求的报表空态", async () => {
-    vi.mocked(optionSetsApi.get).mockRejectedValueOnce(new Error("配置加载失败"));
+  it.each([
+    ["空响应"],
+    ["请求失败"],
+  ])("周期配置%s时阻止报表加载并支持重试", async (failure) => {
+    if (failure === "请求失败") vi.mocked(optionSetsApi.get).mockRejectedValueOnce(new Error("配置加载失败"));
+    else vi.mocked(optionSetsApi.get).mockResolvedValueOnce(undefined as never);
     renderLight(<ReportsPage />, { user: "admin" });
 
     expect(await screen.findByText("当期配置读取失败，请重试")).toBeVisible();
     expect(vi.mocked(reportsApi.dataCenter)).not.toHaveBeenCalled();
-    expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
-    expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
-  });
-
-  it("周期配置空响应不能使用默认日期加载报表，重试后才恢复", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValueOnce(undefined as never);
-    renderLight(<ReportsPage />, { user: "admin" });
-
-    expect(await screen.findByText("当期配置读取失败，请重试")).toBeVisible();
     expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
     expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
     await ui.click(screen.getByRole("button", { name: /重新加载/ }));
@@ -706,21 +683,6 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByText("人员7")).not.toBeInTheDocument();
   });
 
-  it("我的收益导出带 mine=true，与列表同口径", async () => {
-    vi.spyOn(appMessage, "success").mockImplementation((() => undefined) as never);
-    renderLight(<ReportsPage initialReportTab="my-earnings" />, { user: "admin" });
-    await screen.findAllByText("我的收益");
-    await ui.click(screen.getByRole("button", { name: "导出" }));
-    await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith(
-      "commission",
-      expect.objectContaining({ mine: true }),
-    ));
-    expect(vi.mocked(reportsApi.exportCsv)).not.toHaveBeenCalledWith(
-      "commission",
-      expect.objectContaining({ all_people: true }),
-    );
-  });
-
   it("FE-260：分润对账可以按人员筛选并传递 user_id", async () => {
     resolveMock(vi.mocked(reportsApi.commission), {
       ...commissionResponse([], { order_count: 0, profit_base: "0" }),
@@ -736,6 +698,10 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText("全部", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     await ui.click(await screen.findByText("业务同事", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith(expect.objectContaining({ all_people: true, user_id: 7, ...currentReportPeriod() })));
+    await ui.click(screen.getByRole("button", { name: "导出" }));
+    await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith(
+      "commission", expect.objectContaining({ all_people: true, user_id: 7 }),
+    ));
     await ui.click(personFilter);
     await ui.click(await screen.findByText("离职同事（已停用）", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith(expect.objectContaining({ all_people: true, user_id: 9, ...currentReportPeriod() })));
@@ -747,22 +713,6 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.getByRole("button", { name: "导出" })).toBeEnabled();
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 9, from: "2026-01-01", to: "2026-01-31" })));
     expect(await within(pane).findByTitle("离职同事（已停用）")).toBeInTheDocument();
-  });
-
-  it("指定员工导出带 user_id，与列表同口径", async () => {
-    vi.spyOn(appMessage, "success").mockImplementation((() => undefined) as never);
-    renderLight(<ReportsPage />, { user: "admin" });
-    await gotoTab("分润对账");
-    await waitFor(() => expect(vi.mocked(employeesApi.list)).toHaveBeenCalled());
-    const personComboboxes = await screen.findAllByRole("combobox");
-    await ui.click(personComboboxes[personComboboxes.length - 1] as HTMLElement);
-    await ui.click(await screen.findByText("业务同事", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith(expect.objectContaining({ all_people: true, user_id: 7, ...currentReportPeriod() })));
-    await ui.click(screen.getByRole("button", { name: "导出" }));
-    await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith(
-      "commission",
-      expect.objectContaining({ all_people: true, user_id: 7 }),
-    ));
   });
 
   it("经营中心展示业务分析与各报表入口", async ({ onTestFinished }) => {
@@ -1017,17 +967,6 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getAllByText("800.00").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("订单利润：渲染订单号与净额", async () => {
-    resolveMockOnce(vi.mocked(reportsApi.orderProfit), reportResponse([
-      { order_no: "HS-2026-0010", order_type: "HS", income: "600.00", cost: "450.00", rebate: "10.00", net_profit: "160.00" },
-    ], { income: "0", cost: "0", rebate: "0", net_profit: "0" }));
-    renderLight(<ReportsPage />, { user: "admin" });
-    await gotoTab("订单利润");
-    expect(await screen.findByText("HS-2026-0010")).toBeInTheDocument();
-    expect(screen.getAllByText("160.00").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole("columnheader", { name: "核算日期" })).toBeInTheDocument();
-  });
-
   it("P1/FE-169：订单利润只展示统一成本口径且不展示旧口径说明", async () => {
     vi.mocked(reportsApi.orderProfit).mockResolvedValueOnce(reportResponse([{
       order_id: 11, order_no: "HS-2026-0011", order_type: "HS", trade_date: "2026-11-01", status: "COMPLETED", income: "600.00", cost: "450.00", rebate: "10.00", net_profit: "160.00",
@@ -1040,5 +979,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.queryByText("直接成本")).not.toBeInTheDocument();
     expect(screen.queryByText(/净利 = 所有收入 − 所有支出/)).not.toBeInTheDocument();
     expect(screen.getAllByText("450.00").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("160.00").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("columnheader", { name: "核算日期" })).toBeInTheDocument();
   });
 });

@@ -49,15 +49,6 @@ describe("usePullToRefresh", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
   });
 
-  it("页面回顶下拉超过阈值时触发 onRefresh", async () => {
-    const onRefresh = vi.fn().mockResolvedValue(undefined);
-    const list = renderRefresh({ onRefresh });
-    await act(async () => {
-      list.pull(0);
-    });
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-  });
-
   it("短距离下拉后松手收起提示，再次拉到阈值刷新", async () => {
     const onRefresh = vi.fn();
     const list = renderRefresh({ onRefresh });
@@ -67,7 +58,7 @@ describe("usePullToRefresh", () => {
       list.touch("touchend", 150);
     });
     expect(onRefresh).not.toHaveBeenCalled();
-    await act(async () => { list.pull(); });
+    await act(async () => { list.pull(0); });
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
@@ -103,22 +94,6 @@ describe("usePullToRefresh", () => {
     list.rerender(false);
     await act(async () => { list.pull(); });
     expect(onRefresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("onRefresh 返回 Promise 时 refreshing 持续到结束", async () => {
-    let resolve!: () => void;
-    const onRefresh = vi.fn(() => new Promise<void>((r) => { resolve = r; }));
-    const list = renderRefresh({ onRefresh });
-    await act(async () => {
-      list.pull();
-    });
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-    expect(list.result.refreshing).toBe(true);
-
-    await act(async () => {
-      resolve();
-    });
-    expect(list.result.refreshing).toBe(false);
   });
 
   it("下拉刷新当前列表，另一列表保持原位", async () => {
@@ -183,8 +158,11 @@ describe("usePullToRefresh", () => {
     act(() => { list.touch("touchstart", 100); list.touch("touchmove", 250); flush(); });
     expect(list.result.pullDistance).toBe(75);
     await act(async () => { list.touch("touchend", 250); });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(list.result.refreshing).toBe(true);
     list.rerender(true);
     await act(async () => { resolve(); });
+    expect(list.result.refreshing).toBe(false);
     act(flush);
     expect(list.result.pullDistance).toBe(0);
     list.rerender(false);

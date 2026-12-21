@@ -19,6 +19,7 @@ from app.core.money import (
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
+        (Decimal("0.1") + Decimal("0.2"), "0.30"),
         ("1234.565", "1234.57"),
         (1234.564, "1234.56"),
         (0, "0.00"),
@@ -33,13 +34,6 @@ def test_to_money_quantizes_half_up(raw, expected):
     assert str(to_money(raw)) == expected
 
 
-def test_float_addition_does_not_leak_error():
-    """业务层用 Decimal，避免 0.1 + 0.2 != 0.3 的浮点尾差。"""
-    left = Decimal("0.1")
-    right = Decimal("0.2")
-    assert left + right == Decimal("0.30")
-    assert to_money(left + right) == Decimal("0.30")
-    assert 0.1 + 0.2 != 0.3  # 反例对照：float 确实不可用于金额
 
 
 @pytest.mark.parametrize("bad", [None, True, "abc", float("nan"), float("inf"), "12,34.5"])
@@ -67,6 +61,8 @@ def test_extreme_amount_is_rejected_as_validation_error():
 def test_amount_column_roundtrip_is_lossless_at_business_scale():
     """DECIMAL(18,2) 的有效金额写入时必须保持 Decimal 且不丢失分位。"""
     amt = Amount()
+    assert (amt.impl.precision, amt.impl.scale) == (PRECISION, SCALE) == (18, 2)
+    assert amt.impl.asdecimal is True
     samples = [
         Decimal("0.01"),
         Decimal("1234.56"),
@@ -80,9 +76,6 @@ def test_amount_column_roundtrip_is_lossless_at_business_scale():
     assert out == samples
     assert all(isinstance(value, Decimal) for value in out)
 
-
-def test_amount_column_precision_constants():
-    assert (PRECISION, SCALE) == (18, 2)
 
 
 def test_amount_bound_sum_matches_decimal():

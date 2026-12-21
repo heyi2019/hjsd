@@ -16,8 +16,8 @@
 
 from __future__ import annotations
 
+import ast
 import os
-import re
 import shlex
 import subprocess
 from types import SimpleNamespace
@@ -151,8 +151,11 @@ DECLARED_DB_FILES = {
     "test_order_import_history.py",  # 导入并发测试使用独立临时数据库
 }
 
-_SELF_ENGINE = re.compile(r"create_engine\s*\(")
-_CONNECTS = re.compile(r"\.connect\(\)")
+def _has_db_mark(node: ast.AST) -> bool:
+    return any(
+        isinstance(item, ast.Attribute) and item.attr == "db" and ast.unparse(item.value) == "pytest.mark"
+        for item in ast.walk(node)
+    )
 
 
 def _sources() -> dict[str, str]:
@@ -163,11 +166,6 @@ def _sources() -> dict[str, str]:
     return {p.name: p.read_text(encoding="utf-8") for p in paths}
 
 
-def test_db_baseline_applies_only_to_full_collection():
-    _check_db_marker_counts(787, 1100, full_collection=False)
-    with pytest.raises(AssertionError, match="低于基线"):
-        _check_db_marker_counts(787, 1910, full_collection=True)
-    _check_db_marker_counts(DB_BASELINE, 1910, full_collection=True)
 
 
 def test_full_collection_detects_files_and_selection_filters():
@@ -189,6 +187,7 @@ def test_db_guard_rejects_low_full_count_but_accepts_large_partial(monkeypatch):
         test_db_marker_is_derived_from_fixtures(config, request)
     options.keyword = "test_a"
     test_db_marker_is_derived_from_fixtures(config, request)
+    _check_db_marker_counts(DB_BASELINE, 1910, full_collection=True)
 
 
 def _is_full_backend_collection(collected_files: set[str], registered_files: set[str], *, filtered: bool) -> bool:
@@ -228,51 +227,45 @@ def test_db_marker_is_derived_from_fixtures(pytestconfig, request) -> None:
 def test_v1_engine_fixture_still_exists() -> None:
     """派生规则的锚点是 v1_engine 夹具。它一旦改名，标记会静默全丢。"""
     conftest = (BE_TESTS / "conftest.py").read_text(encoding="utf-8")
-    assert re.search(r"^def v1_engine\s*\(", conftest, re.MULTILINE), (
-        "conftest.py 里找不到 v1_engine 夹具定义。db 标记靠它派生，改名会让快通道失效。"
-    )
+    assert any(
+        isinstance(node, ast.FunctionDef) and node.name == "v1_engine"
+        and any(ast.unparse(d.func if isinstance(d, ast.Call) else d) == "pytest.fixture"
+                for d in node.decorator_list)
+        for node in ast.parse(conftest).body
+    ), "缺少派生 db 标记所需的 v1_engine 夹具"
 
 
 def test_self_engine_files_declare_db_marker() -> None:
-    """自建引擎并实际连接的文件，必须在模块级声明 db。
-
-    只建 engine 对象不连接的不算（如 test_core_contract.py 仅构造 URL 校验用），
-    这条阈值就是靠「是否出现 .connect()」区分的，避免把纯对象构造误判成连库。
-    """
+    marked = set()
     undeclared = []
     for name, src in _sources().items():
-        if not _SELF_ENGINE.search(src) or not _CONNECTS.search(src):
-            continue
-        has_pytestmark = re.search(
-            r"^pytestmark\s*=.*pytest\.mark\.db", src, re.MULTILINE
+        tree = ast.parse(src, filename=name)
+        module_mark = any(
+            isinstance(node, (ast.Assign, ast.AnnAssign))
+            and any(isinstance(target, ast.Name) and target.id == "pytestmark"
+                    for target in (node.targets if isinstance(node, ast.Assign) else [node.target]))
+            and node.value is not None and _has_db_mark(node.value)
+            for node in tree.body
         )
-        if not has_pytestmark:
+        if module_mark or any(
+            _has_db_mark(decorator)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            for decorator in node.decorator_list
+        ):
+            marked.add(name)
+        calls = {
+            node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, (ast.Attribute, ast.Name))
+        }
+        if {"create_engine", "connect"} <= calls and not module_mark:
             undeclared.append(name)
-    assert not undeclared, (
-        "以下文件自建引擎并实际连接数据库，但没有模块级 db 声明，"
-        "会漏进快通道（pytest -m \"not db\"）：\n  "
-        + "\n  ".join(undeclared)
+    assert not undeclared, f"自建连接缺少模块级 db 标记：{undeclared}"
+    assert marked == DECLARED_DB_FILES, (
+        f"未登记：{sorted(marked - DECLARED_DB_FILES)}，失效：{sorted(DECLARED_DB_FILES - marked)}"
     )
 
-
-def test_manual_db_marks_are_registered() -> None:
-    """手工 db 标记必须逐个登记，防止它变成绕过派生的后门。"""
-    marked = {
-        name
-        for name, src in _sources().items()
-        if re.search(r"@pytest\.mark\.db|^pytestmark\s*=.*pytest\.mark\.db", src, re.MULTILINE)
-    }
-    unexpected = sorted(marked - DECLARED_DB_FILES)
-    stale = sorted(DECLARED_DB_FILES - marked)
-    assert not unexpected, (
-        f"以下文件手工标了 db 但未在本守卫登记：{unexpected}\n"
-        "如果它们确实自建连接，请加入 DECLARED_DB_FILES 并说明原因；"
-        "如果只是想让用例变慢，请改用 v1_engine 夹具让标记自动派生。"
-    )
-    assert not stale, (
-        f"DECLARED_DB_FILES 里以下文件已不再手工标 db：{stale}\n"
-        "条目失效必须删除，否则守卫会替一个不存在的声明背书。"
-    )
 
 
 def test_temporary_database_names_are_safe_and_distinct():

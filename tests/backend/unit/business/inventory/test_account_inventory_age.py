@@ -58,6 +58,7 @@ def test_age_counts_calendar_days_not_full_24_hours():
     assert _out(entry=_days_ago(10)).inventory_age_days == 10
     # 当天入库（哪怕在 23:59）仍是 0 天，不会因为跨过零点差 1 天。
     assert _out(entry=datetime.combine(date.today(), time(23, 59))).inventory_age_days == 0
+    assert _out(entry=_days_ago(-3)).inventory_age_days == 0
 
 
 def test_level_boundaries_are_7_and_30_inclusive():
@@ -76,9 +77,6 @@ def test_out_of_stock_accounts_publish_no_age():
     assert sold.inventory_age_level is None
 
 
-def test_future_entry_is_clamped_to_zero():
-    """补录或时区差造成的「未来入库时间」不能算出负数天数。"""
-    assert _out(entry=_days_ago(-3)).inventory_age_days == 0
 
 
 def test_age_falls_back_when_entry_time_missing():

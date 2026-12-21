@@ -38,6 +38,11 @@ def test_report_csv_uses_chinese_headers_in_configured_order():
     assert lines[0] == "row_type,收入,订单号,净利"
     assert lines[1] == "ITEM,100.00,HS-1,20.00"
     assert lines[2] == "TOTAL,,,20.00"
+    hidden = _header(report_csv(report, columns=[("order_no", "订单号", True), ("income", "收入", False), ("net_profit", "净利", True)]))
+    assert hidden == ["row_type", "订单号", "净利"]
+    assert "income" not in hidden and "收入" not in hidden
+    missing = report_csv({"items": [{"order_no": "HS-1"}]}, columns=[("order_no", "订单号", True), ("note", "备注", True), ("internal", "内部", False)])
+    assert _header(missing) == ["row_type", "订单号", "备注"]
 
 
 def test_report_csv_uses_actual_row_kind_when_data_contains_row_type():
@@ -49,25 +54,6 @@ def test_report_csv_uses_actual_row_kind_when_data_contains_row_type():
     assert rows == [["row_type", "名称"], ["ITEM", "甲"], ["TOTAL", "合计"]]
 
 
-def test_report_csv_drops_hidden_registered_column_without_refilling_key():
-    """隐藏列既不出现在表头，也不得以英文键「作为未登记字段」回填。"""
-    report = {
-        "items": [{"order_no": "HS-1", "income": "100.00", "net_profit": "20.00"}],
-        "total": {"net_profit": "20.00"},
-    }
-    header = _header(
-        report_csv(
-            report,
-            columns=[
-                ("order_no", "订单号", True),
-                ("income", "收入", False),
-                ("net_profit", "净利", True),
-            ],
-        )
-    )
-    assert header == ["row_type", "订单号", "净利"]
-    assert "income" not in header
-    assert "收入" not in header
 
 
 def test_report_csv_appends_total_only_keys_and_drops_item_internal_keys():
@@ -81,16 +67,10 @@ def test_report_csv_appends_total_only_keys_and_drops_item_internal_keys():
     assert header == ["row_type", "订单号", "net_profit"]
     assert "order_id" not in header
     assert "extra_values" not in header
+    shared = {"items": [{"order_no": "HS-1", "cost": "5.00"}], "total": {"cost": "5.00"}}
+    assert _header(report_csv(shared, columns=[("order_no", "订单号", True)])) == ["row_type", "订单号"]
 
 
-def test_report_csv_does_not_refill_keys_shared_by_item_and_total():
-    """明细与合计都有的未登记键不算「合计独有」，不能漏回导出表。"""
-    report = {
-        "items": [{"order_no": "HS-1", "cost": "5.00"}],
-        "total": {"cost": "5.00"},
-    }
-    header = _header(report_csv(report, columns=[("order_no", "订单号", True)]))
-    assert header == ["row_type", "订单号"]
 
 
 def test_report_csv_requires_explicit_columns():
@@ -109,9 +89,6 @@ def test_report_csv_rejects_invalid_rows_instead_of_silently_losing_data(report)
         report_csv(report, columns=[("order_no", "订单号", True)])
 
 
-def test_report_csv_includes_visible_columns_when_values_are_missing():
-    text = report_csv({"items": [{"order_no": "HS-1"}]}, columns=[("order_no", "订单号", True), ("note", "备注", True), ("internal", "内部", False)])
-    assert _header(text) == ["row_type", "订单号", "备注"]
 
 
 def test_readable_order_supplement_follows_detail_column_order():

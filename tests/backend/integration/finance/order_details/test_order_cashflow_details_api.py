@@ -80,27 +80,6 @@ def test_all_cashflow_details_reads_order_flows_once(seeded_client, seeded_db, h
     assert len(statements) == 1
 
 
-def test_manual_cashflow_details_do_not_read_rebate_relations(seeded_client, seeded_db, headers):
-    order_id = _active_order(seeded_db)
-    manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
-                             direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest")
-    manual.entry_source = "ORDER_CASHFLOW"
-    create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="50", collected_on=TODAY, actor="pytest")
-    seeded_db.commit()
-    statements = []
-    def track(_conn, _cursor, statement, _params, _context, _many):
-        statements.append(statement.lower())
-    event.listen(seeded_db.bind, "before_cursor_execute", track)
-    try:
-        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
-    finally:
-        event.remove(seeded_db.bind, "before_cursor_execute", track)
-    assert response.status_code == 200, response.text
-    assert [row["flow_no"] for row in response.json()] == [manual.flow_no]
-    assert not any("rebate_records" in sql or "order_events" in sql for sql in statements)
-    assert not any("audit_logs" in sql and "rebate" in sql for sql in statements)
-
-
 def test_order_cashflow_details_show_employee_name_for_legacy_creator(seeded_client, seeded_db, headers):
     from app.domain.users import User
 
@@ -157,7 +136,16 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
                            direction="OUT", category="DEPOSIT_LOSS", amount="3", source_type="DEPOSIT",
                            source_id="test-deposit", accounting_attribute="DEPOSIT", actor="pytest")
     seeded_db.commit()
-    manual_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
+    statements = []
+    def track(_conn, _cursor, statement, _params, _context, _many):
+        statements.append(statement.lower())
+    event.listen(seeded_db.bind, "before_cursor_execute", track)
+    try:
+        manual_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
+    finally:
+        event.remove(seeded_db.bind, "before_cursor_execute", track)
+    assert not any("rebate_records" in sql or "order_events" in sql for sql in statements)
+    assert not any("audit_logs" in sql and "rebate" in sql for sql in statements)
     assert manual_response.status_code == 200, manual_response.text
     assert [row["flow_no"] for row in manual_response.json()] == [manual.flow_no]
 
@@ -246,39 +234,24 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_id == flow_no, AuditLog.action == "CASHFLOW_UPDATE"))
 
 
-@pytest.mark.parametrize("mismatch", ["event", "flow"])
-def test_rebate_with_inconsistent_amount_is_visible_but_not_editable(seeded_client, seeded_db, headers, mismatch):
+@pytest.mark.parametrize("mismatch", ["event", "flow", "duplicate"])
+def test_inconsistent_rebate_links_visible_but_not_editable(seeded_client, seeded_db, headers, mismatch):
     from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
-    (action if mismatch == "event" else flow).amount = Decimal("30")
     flow_id = flow.id
-    seeded_db.commit()
-    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
-    assert response.status_code == 200
-    row = next(item for item in response.json() if item["id"] == flow_id)
-    assert row["kind"] == "OTHER"
-    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
-    response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers,
-                                   json={"amount": "35.50", "created_at": row["created_at"], "operator_user_ids": row["operator_user_ids"], "expected": expected})
-    assert response.status_code == 404
-
-
-def test_rebate_with_cross_order_duplicate_flow_is_visible_but_not_editable(seeded_client, seeded_db, headers):
-    from app.domain.trade_models.order import OrderEvent
-
-    order_id = _active_order(seeded_db)
-    other_order_id = _active_order(seeded_db)
-    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
-    action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
-    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
-    flow_id = flow.id
-    seeded_db.add(Cashflow(flow_no="SR-OTHER-REBATE", pool_id=flow.pool_id, occurred_on=TODAY, order_id=other_order_id,
-                           direction="IN", category="REBATE", amount=Decimal("25"), source_type="ORDER_EVENT",
-                           source_id=action.event_no, created_by="pytest", updated_by="pytest"))
+    if mismatch == "duplicate":
+        other_order_id = _active_order(seeded_db)
+        seeded_db.add(Cashflow(
+            flow_no="SR-OTHER-REBATE", pool_id=flow.pool_id, occurred_on=TODAY, order_id=other_order_id,
+            direction="IN", category="REBATE", amount=Decimal("25"), source_type="ORDER_EVENT",
+            source_id=action.event_no, created_by="pytest", updated_by="pytest",
+        ))
+    else:
+        (action if mismatch == "event" else flow).amount = Decimal("30")
     seeded_db.commit()
     response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
     assert response.status_code == 200

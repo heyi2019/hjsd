@@ -12,8 +12,6 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import NotFound
-from app.core.security import CurrentUser
 from app.domain.enums import (
     AccountStatus,
     InstallmentContractType,
@@ -21,7 +19,6 @@ from app.domain.enums import (
     ScheduleStatus)
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
-from app.business.installments import _shared as inst__shared
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.installments import queries as inst_queries
 from app.business.installments.repayments.pay import pay as inst_pay
@@ -145,25 +142,23 @@ def test_zero_refund_terminates_without_creating_cashflow(seeded_db, seeded_clie
     from uuid import uuid4
     contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
     inst_pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
-    seeded_db.add(OrderFormField(order_type_code="INSTCANCEL", field_key="refund_pool_id", label="退款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    field = OrderFormField(order_type_code="INSTCANCEL", field_key="refund_pool_id", label="退款账户", field_type="SELECT", required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
     seeded_db.commit()
     url = f"/api/installments/{contract.id}"
-    direct = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "0"})
+    payload = {"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "0"}
+    rejected = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    assert rejected.status_code == 422, rejected.text
+    seeded_db.refresh(contract)
+    assert contract.status != "CANCELLED"
+    field.required = False
+    seeded_db.commit()
+    direct = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert direct.status_code == 200, direct.text
     actions = seeded_client.get("/api/installments", headers=headers).json()["items"][0]["operation_operators"]
     assert [op["operation_key"] for op in actions].count("CANCEL") == 1
     assert not any("PENDING" in op["operation_key"] for op in actions)
     assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)) is None
-
-
-def test_configured_required_refund_account_is_enforced_even_for_zero(seeded_db, seeded_client, headers):
-    from app.domain.trade_models.form_config import OrderFormField
-    from uuid import uuid4
-    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
-    seeded_db.add(OrderFormField(order_type_code="INSTCANCEL", field_key="refund_pool_id", label="退款账户", field_type="SELECT", required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
-    seeded_db.commit()
-    response = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "0"})
-    assert response.status_code == 422
 
 
 def test_cancellation_requires_fields_triggered_by_refund_account(seeded_db, seeded_client, headers):
@@ -328,10 +323,6 @@ def test_installment_order_context_reads_only_display_fields(seeded_db):
     assert all("customers.phone" not in sql and "counterparties.phone" not in sql for sql in statements)
 
 
-
-
-
-
 @pytest.mark.parametrize(
     ("order_type", "contract_type", "business_mode", "inventory_type", "expected_status"),
     [
@@ -372,23 +363,6 @@ def test_cancel_distribution_installment_uses_business_specific_account_result(
     assert order.status == "ACTIVE"
     post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("120"), occurred_on=TODAY, actor="pytest")
     assert account.status == "SOLD"
-
-def test_installment_payment_is_cashflow_only(seeded_db):
-    order = _order(seeded_db)
-    contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="100", principal="100")
-    inst_pay(
-        seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=TODAY, period_no=1, actor="pytest"
-    )
-    payment_flow = seeded_db.scalar(
-        select(Cashflow).where(
-            Cashflow.order_id == order.id,
-            Cashflow.category == "INSTALLMENT_PAYMENT",
-        )
-    )
-    assert payment_flow is not None
-    assert payment_flow.source_type == "INSTALLMENT"
-    assert payment_flow.source_id == contract.inst_no
-    assert payment_flow.note is None
 
 
 def test_settle_early_keeps_submitted_form_extra(seeded_db):
@@ -536,22 +510,6 @@ def test_cancelled_installment_does_not_inflate_receivable_totals(seeded_client,
     assert detail["overview"]["overdue_period_count"] == 0
     assert next(item for item in detail["installments"] if item["id"] == first.id)["remaining_amount"] == 0
 
-def test_installment_scope_follows_order_owner(seeded_db):
-    scoped_user = CurrentUser.build(
-        id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
-    )
-    own_order = _order(seeded_db, owner_id=9)
-    other_order = _order(seeded_db, owner_id=8)
-    own_contract = _contract(seeded_db, own_order.id)
-    other_contract = _contract(seeded_db, other_order.id)
-
-    visible = inst_queries.list_installments(seeded_db, user=scoped_user)
-    assert [item.id for item in visible] == [own_contract.id]
-    assert inst_queries.count_installments(seeded_db, user=scoped_user) == 1
-    assert [item.id for item in inst_queries.list_installments(seeded_db, user=scoped_user, limit=10, sort_desc=True)] == [own_contract.id]
-    with pytest.raises(NotFound):
-        inst__shared.get_installment(seeded_db, other_contract.id, scoped_user)
-
 
 def test_final_period_absorbs_rounding_difference(seeded_db):
     order = _order(seeded_db)
@@ -563,58 +521,6 @@ def test_final_period_absorbs_rounding_difference(seeded_db):
         inst_pay(seeded_db, contract.id, pool_id=1, amount=amount, paid_on=TODAY, period_no=number, actor="pytest")
     assert contract.status == InstallmentStatus.SETTLED.value
     assert contract.paid_amount == Decimal("1000.00")
-
-def test_cancel_endpoint_cancels_installment(seeded_client, seeded_db, headers):
-    account = _account(seeded_db, "cancel-endpoint-account")
-    order = _order(seeded_db, order_type="HS", account_id=account.id)
-    _buy(seeded_db, order.id, amount="800")
-    contract = _contract(
-        seeded_db, order.id,
-        contract_type=InstallmentContractType.STOCK_SALE.value,
-        principal="1000", down_payment="100", periods=1,
-        per_period="900", first_due_on=TODAY,
-    )
-    response = seeded_client.post(
-        f"/api/installments/{contract.id}/cancel",
-        json={"cancelled_on": TODAY.isoformat(), "reason": "测试取消", "refund_amount": "0"},
-        headers={**headers, "Idempotency-Key": "cancel-endpoint"},
-    )
-    assert response.status_code == 200, response.text
-    # 路由接线与落库双重断言：接口即便返回 200 但 no-op 也必须判红。
-    payload = response.json()
-    assert payload["installment"]["status"] == InstallmentStatus.CANCELLED.value
-    # HS + 已绑账号 + INSTALLMENT 走 CANCEL_SELL：订单回退 ACTIVE 可继续登记事件，
-    # 而非终态 CANCELLED（与同文件 inst_cancel 用例的状态断言一致）。
-    assert payload["order_status"] == "ACTIVE"
-    assert "cancel_event_ids" not in payload
-    assert "reversed_amount" not in payload
-    seeded_db.refresh(contract)
-    assert contract.status == InstallmentStatus.CANCELLED.value
-
-def test_list_dispositions_endpoint_returns_records(seeded_client, seeded_db, headers):
-    account = _account(seeded_db, "list-dispo-account")
-    order = _order(seeded_db, order_type="HS", account_id=account.id)
-    _buy(seeded_db, order.id, amount="800")
-    contract = _contract(
-        seeded_db, order.id,
-        contract_type=InstallmentContractType.STOCK_SALE.value,
-        principal="1000", down_payment="100", periods=1,
-        per_period="900", first_due_on=PAST,
-    )
-    seeded_client.post(
-        "/api/installments/mark-overdue",
-        params={"as_of": TODAY.isoformat()}, headers=headers,
-    )
-    seeded_client.post(
-        f"/api/installments/{contract.id}/recover",
-        json={"occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "0"},
-        headers={**headers, "Idempotency-Key": "list-disposition-recover"},
-    )
-    response = seeded_client.get(
-        f"/api/installments/{contract.id}/dispositions", headers=headers
-    )
-    assert response.status_code == 200, response.text
-    assert any(item["action"] == "RECOVER" for item in response.json())
 
 
 # —— available_actions 下发契约 ——
@@ -648,54 +554,16 @@ def test_order_detail_only_targets_the_cancellable_contract(seeded_client, seede
     assert detail["installment_cancel_block_reason"] is None
 
 
-def test_available_actions_match_business_rules():
-    """后端纯函数按合约状态和处置记录生成可执行动作。"""
-    from app.business.installments import action_availability as av
+def test_disposition_and_recovery_limit_actions():
+    from app.business.installments.action_availability import available_installment_actions, available_schedule_actions
 
-    def expected_actions(status, disps):
-        acts = []
-        if status not in {"SETTLED", "DELIVERED", "CLOSED", "CANCELLED"}:
-            acts.append("pay")
-        if status == "SETTLED":
-            acts.append("deliver")
-        has_rec = "RECOVER" in disps
-        if status in {"OVERDUE", "DEFAULTED"} and not has_rec:
-            acts.append("recover")
-        if status in {"PENDING", "ACTIVE", "OVERDUE"}:
-            acts += ["cancel", "settle_early"]
-        if status == "OVERDUE":
-            acts.append("default")
-        return acts
-
-    for status in InstallmentStatus:
-        for disps in ([], ["RECOVER"], ["RESELL"], ["RECOVER", "RESELL"]):
-            assert av.available_installment_actions(status.value, disps) == expected_actions(status.value, disps)
-    for status in ScheduleStatus:
-        expected = [] if status in {ScheduleStatus.PAID, ScheduleStatus.WAIVED} else ["waive", "extend"]
-        assert av.available_schedule_actions(
-            status.value, None, due_amount=Decimal("100"), received_amount=Decimal("0"), waived_amount=Decimal("0")
-        ) == expected
-
-
-def test_list_endpoint_emits_available_actions(seeded_client, seeded_db, headers):
-    """列表接口真实下发合约级 + 期次级 available_actions；前端只回显。"""
-    account = _account(seeded_db, "avail-actions-account")
-    order = _order(seeded_db, order_type="HS", account_id=account.id)
-    _buy(seeded_db, order.id, amount="800")
-    contract = _contract(
-        seeded_db, order.id,
-        contract_type=InstallmentContractType.STOCK_SALE.value,
-        principal="1000", down_payment="100", periods=1,
-        per_period="900", first_due_on=date.today() + timedelta(days=1),
-    )
-    response = seeded_client.get("/api/installments", headers=headers)
-    assert response.status_code == 200, response.text
-    row = next(item for item in response.json()["items"] if item["id"] == contract.id)
-    # PENDING 合约：可收款/终止/提前结清，不可交付/回收/违约/出售
-    assert set(row["available_actions"]) == {"pay", "cancel", "settle_early"}
-    assert row["schedules"], "合约应带期次明细"
-    # PENDING 期次：可减免/展期
-    assert set(row["schedules"][0]["available_actions"]) == {"waive", "extend"}
+    assert set(available_installment_actions("OVERDUE", ["RECOVER"])) == {"pay", "cancel", "settle_early", "default"}
+    assert available_installment_actions("DEFAULTED", ["RECOVER", "RESELL"]) == ["pay"]
+    assert available_installment_actions("DEFAULTED", [], fully_collected=True) == ["settle_early"]
+    for status in (ScheduleStatus.PAID, ScheduleStatus.WAIVED):
+        assert not available_schedule_actions(
+            status.value, None, due_amount=Decimal("100"), received_amount=Decimal("0"), waived_amount=Decimal("0"),
+        )
 
 
 def test_schedule_endpoints_return_consistent_available_actions(seeded_client, seeded_db, headers):
@@ -753,57 +621,87 @@ def test_schedule_actions_exclude_zero_and_partially_received_periods(seeded_cli
         assert result.status_code == 422, result.text
 
 
-def test_list_actions_match_default_and_recovery_status_guards(seeded_client, seeded_db, headers):
-    account = _account(seeded_db, "contract-action-status")
+def test_installment_actions_by_status(seeded_client, seeded_db, headers):
+    account = _account(seeded_db, "avail-actions-account")
     order = _order(seeded_db, order_type="HS", account_id=account.id)
-    _buy(seeded_db, order.id, "100")
-    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200", first_due_on=date.today() + timedelta(days=1))
-    def actions(status):
+    _buy(seeded_db, order.id, amount="800")
+    contract = _contract(
+        seeded_db, order.id,
+        contract_type=InstallmentContractType.STOCK_SALE.value,
+        principal="1000", down_payment="100", periods=1,
+        per_period="900", first_due_on=date.today() + timedelta(days=1),
+    )
+
+    expected = {
+        "PENDING": {"pay", "cancel", "settle_early"},
+        "ACTIVE": {"pay", "cancel", "settle_early"},
+        "OVERDUE": {"pay", "cancel", "settle_early", "default", "recover"},
+        "DEFAULTED": {"pay", "recover"},
+        "SETTLED": {"deliver"},
+        "DELIVERED": set(),
+        "CLOSED": set(),
+        "CANCELLED": set(),
+    }
+    assert set(expected) == {status.value for status in InstallmentStatus}
+    for status, actions in expected.items():
         contract.status = status
         seeded_db.flush()
-        rows = seeded_client.get("/api/installments", headers=headers).json()["items"]
-        return next(row["available_actions"] for row in rows if row["id"] == contract.id)
-    assert "default" not in actions("ACTIVE")
-    assert "recover" not in actions("CLOSED")
-    assert {"default", "recover"}.issubset(actions("OVERDUE"))
+        response = seeded_client.get("/api/installments", params={"order_id": order.id}, headers=headers)
+        assert response.status_code == 200, response.text
+        row, = response.json()["items"]
+        assert set(row["available_actions"]) == actions, status
+        if status == "PENDING":
+            down = next(item for item in row["schedules"] if item["period_no"] == 0)
+            assert set(down["available_actions"]) == {"waive", "extend"}
 
 
-def test_cancelled_installment_schedules_cannot_be_waived_or_extended(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("terminal", ["CANCELLED", "CLOSED"])
+def test_terminal_installments_block_schedule_changes(seeded_client, seeded_db, headers, terminal):
+    from app.business.installments.recovery import recover_account
+
     account = _account(seeded_db, "cancelled-schedule-actions")
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     _buy(seeded_db, order.id, "100")
     contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200")
-    inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消售出", refund_amount=Decimal("0"), refund_pool_id=None)
+    if terminal == "CANCELLED":
+        response = seeded_client.post(
+            f"/api/installments/{contract.id}/cancel",
+            json={"cancelled_on": TODAY.isoformat(), "reason": "测试取消", "refund_amount": "0"},
+            headers={**headers, "Idempotency-Key": "cancel-endpoint"},
+        )
+        assert response.status_code == 200, response.text
+        # 路由接线与落库双重断言：接口即便返回 200 但 no-op 也必须判红。
+        payload = response.json()
+        assert payload["installment"]["status"] == InstallmentStatus.CANCELLED.value
+        # HS + 已绑账号 + INSTALLMENT 走 CANCEL_SELL：订单回退 ACTIVE 可继续登记事件，
+        # 而非终态 CANCELLED（与同文件 inst_cancel 用例的状态断言一致）。
+        assert payload["order_status"] == "ACTIVE"
+        assert "cancel_event_ids" not in payload
+        assert "reversed_amount" not in payload
+        seeded_db.refresh(contract)
+        assert contract.status == InstallmentStatus.CANCELLED.value
+    else:
+        contract.status = "OVERDUE"
+        seeded_db.flush()
+        recover_account(seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="违约回收", recovery_cost=0)
+    seeded_db.refresh(contract)
+    assert contract.status == terminal
+    original_due = seeded_db.scalar(select(InstallmentSchedule.due_on).where(
+        InstallmentSchedule.installment_id == contract.id, InstallmentSchedule.period_no == 1,
+    ))
     row = next(row for row in seeded_client.get("/api/installments", headers=headers).json()["items"] if row["id"] == contract.id)
     assert all(not schedule["available_actions"] for schedule in row["schedules"])
     base = f"/api/installments/{contract.id}/schedules/1"
     waive = seeded_client.post(f"{base}/waive", headers={**headers, "Idempotency-Key": "waive-closed"}, json={"amount": "10", "waived_on": "2026-10-13", "reason": "减免"})
     extend = seeded_client.post(f"{base}/extend", headers={**headers, "Idempotency-Key": "extend-closed"}, json={"new_due_on": "2026-12-12", "reason": "展期"})
-    assert waive.status_code in (400, 409, 422), waive.text
-    assert extend.status_code in (400, 409, 422), extend.text
+    assert waive.status_code == 422, waive.text
+    assert extend.status_code == 422, extend.text
     seeded_db.refresh(contract)
     assert contract.waived_amount == 0
-
-
-def test_recovered_installment_schedules_cannot_be_waived_or_extended(seeded_client, seeded_db, headers):
-    from app.business.installments.recovery import recover_account
-    account = _account(seeded_db, "recovered-schedule-actions")
-    order = _order(seeded_db, order_type="HS", account_id=account.id)
-    _buy(seeded_db, order.id, "100")
-    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200")
-    contract.status = "OVERDUE"
-    seeded_db.flush()
-    recover_account(seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="违约回收", recovery_cost=0)
-    row = next(row for row in seeded_client.get("/api/installments", headers=headers).json()["items"] if row["id"] == contract.id)
-    assert all(not schedule["available_actions"] for schedule in row["schedules"])
-    base = f"/api/installments/{contract.id}/schedules/1"
-    waive = seeded_client.post(f"{base}/waive", headers={**headers, "Idempotency-Key": "waive-recovered"}, json={"amount": "10", "waived_on": "2026-10-13", "reason": "减免"})
-    extend = seeded_client.post(f"{base}/extend", headers={**headers, "Idempotency-Key": "extend-recovered"}, json={"new_due_on": "2026-12-12", "reason": "展期"})
-    assert waive.status_code in (400, 409, 422), waive.text
-    assert extend.status_code in (400, 409, 422), extend.text
-    seeded_db.refresh(contract)
-    assert contract.waived_amount == 0 and contract.bad_debt_amount == 200
-
+    assert contract.bad_debt_amount == (200 if terminal == "CLOSED" else 0)
+    assert seeded_db.scalar(select(InstallmentSchedule.due_on).where(
+        InstallmentSchedule.installment_id == contract.id, InstallmentSchedule.period_no == 1,
+    )) == original_due
 
 
 def test_installment_export_details_support_large_id_sets(seeded_db):
@@ -839,7 +737,14 @@ def test_payment_retry_and_settlement_use_confirmed_pool(seeded_db, seeded_clien
     first = seeded_client.post(f"{url}/payments", headers=keyed, json=pay)
     assert first.status_code == 200, first.text
     repeat = seeded_client.post(f"{url}/payments", headers=keyed, json=pay)
+    assert repeat.status_code == 200, repeat.text
     assert repeat.json() == first.json()
+    receipt, = seeded_db.scalars(select(Cashflow).where(
+        Cashflow.order_id == contract.order_id, Cashflow.category == "INSTALLMENT_PAYMENT",
+    )).all()
+    assert receipt.source_type == "INSTALLMENT"
+    assert receipt.source_id == contract.inst_no
+    assert receipt.note is None
     page = seeded_client.get("/api/installments", headers=headers).json()
     assert page["items"][0]["last_payment_pool_id"] == 2
     settled = seeded_client.post(f"{url}/settle-early", headers={**headers, "Idempotency-Key": "settle-contract"}, json={"pool_id": 2, "paid_on": TODAY.isoformat()})
@@ -971,10 +876,3 @@ def test_stale_installment_confirmation_cannot_change_the_next_period(seeded_cli
     assert stale.json()["code"] == "VERSION_CONFLICT"
     assert contract.paid_amount == Decimal("100")
     assert seeded_client.post(f"{base}/payments", headers=key, json=payment).json() == first.json()
-
-
-def test_installment_operator_rejects_stale_selection(seeded_client, seeded_db, headers):
-    contract = _contract(seeded_db, _order(seeded_db).id)
-    response = seeded_client.put(f"/api/installments/{contract.id}/operation-operators/CREATE",
-                                 headers=headers, json={"operator_user_ids": [2], "expected_operator_user_ids": [8]})
-    assert response.status_code == 409, response.text

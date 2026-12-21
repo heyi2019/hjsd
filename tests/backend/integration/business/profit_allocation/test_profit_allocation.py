@@ -20,7 +20,6 @@ from app.business.profit_allocation import write as policy_allocations
 from app.business.profit_allocation.view import get_allocations_view
 
 
-
 @pytest.fixture()
 def json_headers(headers):
     """带 Content-Type 的写入头（默认 headers fixture 只有身份头）。"""
@@ -149,28 +148,14 @@ class TestProfitAllocation:
         seeded_db.flush()
         return order
 
-    def test_allocation_rate_cannot_exceed_one_hundred_in_database(self, seeded_db):
+    @pytest.mark.parametrize("role,rate", [
+        ("OWNER", 101),
+        ("UNKNOWN", 100),
+    ])
+    def test_database_rejects_invalid_allocation_rate_and_role(self, seeded_db, role, rate):
+        """数据库拒绝超额分润比例和非法角色。"""
         order = self._order(seeded_db)
-        seeded_db.add(
-            OrderProfitAllocation(
-                order_id=order.id,
-                role="OWNER",
-                allocation_rate=101,
-            )
-        )
-        with pytest.raises(IntegrityError):
-            seeded_db.flush()
-        seeded_db.rollback()
-
-    def test_allocation_role_is_closed_in_database(self, seeded_db):
-        order = self._order(seeded_db)
-        seeded_db.add(
-            OrderProfitAllocation(
-                order_id=order.id,
-                role="UNKNOWN",
-                allocation_rate=100,
-            )
-        )
+        seeded_db.add(OrderProfitAllocation(order_id=order.id, role=role, allocation_rate=rate))
         with pytest.raises(IntegrityError):
             seeded_db.flush()
         seeded_db.rollback()
@@ -215,16 +200,6 @@ class TestProfitAllocation:
             )
         assert "人员不存在" in str(exc.value)
 
-    def test_fifty_fifty(self, seeded_db):
-        order = self._sold_order(seeded_db)
-        items = policy_allocations.set_allocations(
-            seeded_db,
-            order.id,
-            items=[{"allocation_type": kind, "user_id": 1 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": "50" if kind in ("OPERATION", "COMPANY") else "0"} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
-            actor="pytest",
-        )
-        assert len(items) == 4
-        assert to_money(items[0]["total_rate"]) == to_money("100")
 
     def test_typed_allocation_requires_four_income_categories(self, seeded_db):
         order = self._sold_order(seeded_db)
@@ -353,47 +328,50 @@ class TestProfitAllocation:
             )
         assert next(to_money(row["allocation_rate"]) for row in items if row["user_id"] == 2) == to_money("50")
 
-    def test_negative_rate_rejected(self, seeded_db):
+    @pytest.mark.parametrize(
+        "items, message",
+        [
+            pytest.param(
+                [{'user_id': 1, 'role': 'OWNER', 'allocation_rate': '50'},
+                 {'user_id': 1, 'role': 'OWNER', 'allocation_rate': '50'},
+                 {'user_id': None, 'role': 'OWNER', 'allocation_rate': '0'}],
+                '同一人员在同一角色下不可重复分润',
+                id="duplicate-user-role-rejected",
+            ),
+            pytest.param(
+                [],
+                '分润不能为空',
+                id="empty-items-rejected",
+            ),
+            pytest.param(
+                [{'user_id': 1, 'role': 'OWNER', 'allocation_rate': '150'},
+                 {'user_id': 2, 'role': 'SALES', 'allocation_rate': '-50'}],
+                '分配比例/金额必须是数值',
+                id="negative-rate-rejected",
+            ),
+        ],
+    )
+    def test_allocation_rejects_invalid_personnel_rows(self, seeded_db, items, message):
         order = self._sold_order(seeded_db)
-        with pytest.raises(Validation, match="分配比例/金额必须是数值"):
+        with pytest.raises(Validation, match=message):
             policy_allocations.set_allocations(
                 seeded_db,
                 order.id,
-                items=[
-                    {"user_id": 1, "role": "OWNER", "allocation_rate": "150"},
-                    {"user_id": 2, "role": "SALES", "allocation_rate": "-50"},
-                ],
-                actor="pytest",
+                actor='pytest',
+                items=items,
             )
-
-    def test_duplicate_user_role_rejected(self, seeded_db):
-        order = self._sold_order(seeded_db)
-        with pytest.raises(Validation, match="同一人员在同一角色下不可重复分润"):
-            policy_allocations.set_allocations(
-                seeded_db,
-                order.id,
-                items=[
-                    {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
-                    {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
-                    {"user_id": None, "role": "OWNER", "allocation_rate": "0"},
-                ],
-                actor="pytest",
-            )
-
-    def test_empty_items_rejected(self, seeded_db):
-        order = self._sold_order(seeded_db)
-        with pytest.raises(Validation, match="分润不能为空"):
-            policy_allocations.set_allocations(seeded_db, order.id, items=[], actor="pytest")
 
     def test_reset_replaces_old_rows(self, seeded_db):
         """整单重设不应留下旧比例残留。"""
         order = self._sold_order(seeded_db)
-        policy_allocations.set_allocations(
+        first = policy_allocations.set_allocations(
             seeded_db,
             order.id,
             items=[{"allocation_type": kind, "user_id": 1 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": "50" if kind in ("OPERATION", "COMPANY") else "0"} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
             actor="pytest",
         )
+        assert len(first) == 4
+        assert to_money(first[0]["total_rate"]) == to_money("100")
         policy_allocations.set_allocations(
             seeded_db,
             order.id,

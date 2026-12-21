@@ -172,22 +172,14 @@ describe("FinanceExpenseItems：支出明细字段", () => {
     ui = userEvent.setup({ pointerEventsCheck: 0 });
   });
 
-  it("点击增加支出只追加金额和备注字段", async () => {
+  it("已添加的零元支出不能静默提交，正数可以通过", async () => {
     const { getForm } = renderFeeForm();
     await ui.click(screen.getByText("+ 增加支出"));
     const list = getForm().getFieldValue("expense_items");
     expect(Array.isArray(list) && list.length === 1).toBe(true);
-    expect(screen.getByPlaceholderText("金额")).toBeInTheDocument();
     expect(screen.getByText("支出备注")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("可选填")).toBeInTheDocument();
     expect(screen.queryByText("中介费")).toBeNull();
     expect(screen.queryByText("资金账户")).toBeNull();
-    expect(screen.queryByText("支出名称")).not.toBeInTheDocument();
-  });
-
-  it("已添加的零元支出不能静默提交，正数可以通过", async () => {
-    const { getForm } = renderFeeForm();
-    await ui.click(screen.getByText("+ 增加支出"));
     await ui.type(screen.getByPlaceholderText("金额"), "0");
     await act(async () => {
       await expect(getForm().validateFields()).rejects.toMatchObject({

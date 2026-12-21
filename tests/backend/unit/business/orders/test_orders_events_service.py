@@ -2,14 +2,12 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
 from types import SimpleNamespace
 
 from sqlalchemy import select
 
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.orders.event_processing.consignment import register_consignment
-from app.business.orders.event_processing import events
 from app.business.orders.creation.create import create_order
 from app.business.shared.listing_state import active_listings
 
@@ -55,30 +53,6 @@ def test_active_listings_normalizes_platforms_and_ignores_unposted_events():
     ]
     session = SimpleNamespace(scalars=lambda _statement: SimpleNamespace(all=lambda: events))
     assert active_listings(session, 1) == {(2, "乙")}
-
-
-def test_events_module_posts_event_without_using_facade(seeded_db):
-    order = create_order(
-        seeded_db,
-        order_type="TH",
-        trade_date=TODAY,
-        actor="pytest",
-    )
-
-    event, flow = events.post_event(
-        seeded_db,
-        order.id,
-        pool_id=1, event_type="BUY",
-        amount=Decimal("100"),
-        occurred_on=TODAY,
-        actor="pytest",
-    )
-
-    assert event.order_id == order.id
-    assert event.event_type == "BUY"
-    assert flow is not None
-    assert flow.source_type == "ORDER_EVENT"
-    assert flow.source_id == event.event_no
 
 
 def test_operate_event_records_business_action_without_cashflow(seeded_db):

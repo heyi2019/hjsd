@@ -58,6 +58,15 @@ class InputFingerprintTests(unittest.TestCase):
         self.assertFalse(fingerprint.segment_matches([row(1), row(2, '改过'), row(4)], segment))
         self.assertFalse(fingerprint.segment_matches(rows, {**segment, 'digest': 'x' * 64}))
         self.assertFalse(fingerprint.segment_matches(rows, {**segment, 'count': 4}))
+        initial = [row(1, "[语音占位]", status="PENDING"), row(2, "其他消息")]
+        snapshot = fingerprint.build_snapshot(initial)
+        before = json.dumps(snapshot, sort_keys=True)
+        unchanged = [row(1, "[语音占位]", status="FAILED"), row(2, "其他消息")]
+        changed = [row(1, "新的语音转写"), row(2, "其他消息")]
+        self.assertTrue(fingerprint.snapshot_matches(unchanged, snapshot))
+        self.assertFalse(fingerprint.segment_matches(changed, snapshot["segments"][0]))
+        self.assertFalse(fingerprint.snapshot_matches(changed, snapshot))
+        self.assertEqual(json.dumps(snapshot, sort_keys=True), before)
 
     def test_invalid_and_unordered_inputs_cannot_be_recorded_or_matched(self):
         fingerprint = module()
@@ -95,17 +104,6 @@ class InputFingerprintTests(unittest.TestCase):
         with self.assertRaises(fingerprint.FingerprintInputError):
             fingerprint.build_snapshot([row(1, high * 50001)])
 
-    def test_transcript_change_invalidates_original_snapshot_without_overwriting_it(self):
-        fingerprint = module()
-        initial = [row(1, '[语音占位]', status='PENDING'), row(2, '其他消息')]
-        snapshot = fingerprint.build_snapshot(initial)
-        before = json.dumps(snapshot, sort_keys=True)
-        unchanged = [row(1, '[语音占位]', status='FAILED'), row(2, '其他消息')]
-        changed = [row(1, '新的语音转写'), row(2, '其他消息')]
-        self.assertTrue(fingerprint.snapshot_matches(unchanged, snapshot))
-        self.assertFalse(fingerprint.segment_matches(changed, snapshot['segments'][0]))
-        self.assertFalse(fingerprint.snapshot_matches(changed, snapshot))
-        self.assertEqual(json.dumps(snapshot, sort_keys=True), before)
 
     def test_newer_message_changes_full_snapshot_but_not_frozen_upper_bound(self):
         fingerprint = module()

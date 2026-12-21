@@ -14,10 +14,9 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4
-import pytest
 from sqlalchemy import select
 
-from app.core.errors import Validation
+from app.domain.trade_models.installment import Installment
 from app.domain.enums import Direction, InstallmentStatus, OrderStatus
 from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account
@@ -94,24 +93,23 @@ def test_flow_d_installment_full_lifecycle(seeded_db):
 
 
 def test_flow_d_dg_not_allowed_installment(seeded_db, seeded_client, headers):
-    """BIZ-FLOW-INSTALLMENT-002：DG/代挂不允许分期（仅全款），建合约即拒。"""
+    """BIZ-FLOW-INSTALLMENT-002 代挂分期售出返回 422 和合约类型错误，指出对应订单且未创建合约。"""
     dg = create_order(
         seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "flow-d-dg-001", "game_type": "王者荣耀"},
     )
-    with pytest.raises(Validation):
-        create_installment(
-            seeded_db, order_id=dg.id, contract_type="STOCK_SALE",
-            principal=Decimal("1000"), periods=2, per_period=Decimal("600"),
-            down_payment=Decimal("0"), first_due_on=TODAY, actor="pytest",
-        )
     response = seeded_client.post(
         "/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"order_id": dg.id, "contract_type": "STOCK_SALE", "principal": "1200.00",
               "down_payment": "0.00", "periods": 3, "per_period": "400.00",
-              "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat()},
+              "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(), "operator_user_ids": [1]},
     )
-    assert 400 <= response.status_code < 500, response.text
+    assert response.status_code == 422, response.text
+    error = response.json()
+    assert "代挂售出仅全款，不提供分期出售" in error["message"]
+    assert error["code"] == "INSTALLMENT_TYPE_INVALID", error
+    assert error["details"]["order_no"] == dg.order_no
+    assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == dg.id)) is None
 
 
 def test_api_installment_cross_month_stock_balance_and_reports(seeded_client, headers):

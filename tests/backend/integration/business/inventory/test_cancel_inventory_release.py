@@ -183,7 +183,7 @@ def cancellation_profit_rule(seeded_db):
     return rule
 
 
-def test_hs_plain_cancel_voids_inline_account_and_exits_inventory(seeded_db):
+def test_cancel_voids_inline_stock_and_allows_repurchase(seeded_db):
     """内联建库的回收单无流水取消后，账号退出库存，不再可被误卖。"""
     order = create_order(
         seeded_db,
@@ -203,30 +203,18 @@ def test_hs_plain_cancel_voids_inline_account_and_exits_inventory(seeded_db):
     assert account.status == AccountStatus.VOID.value
     assert account.inventory_status == "OUT_OF_STOCK"
     assert account.id not in _inventory_ids(seeded_db)
-    # 历史行保留：前端建单判重靠 status=VOID 排除它，而不是靠物理删除。
+    # 历史行保留：建单判重排除 VOID 历史账号。
     assert account.id in {row.id for row in inventory_service.list_accounts(seeded_db)}
-
-
-def test_cancelled_inline_account_allows_same_game_account_rebuy(seeded_db):
-    """取消后同一游戏账号可以重新建单，不被「已有未售出库存账号」挡下。"""
-    first = create_order(
-        seeded_db,
-        order_type="HS",
-        trade_date=D,
-        actor="pytest",
-        account_snapshot=_snapshot("cancel-then-rebuy"),
-    )
-    cancel_order(seeded_db, first.id, actor="pytest", reason="客户撤单")
 
     second = create_order(
         seeded_db,
         order_type="HS",
         trade_date=D,
         actor="pytest",
-        account_snapshot=_snapshot("cancel-then-rebuy"),
+        account_snapshot=_snapshot("cancel-inline-hs"),
     )
 
-    assert second.account_id != first.account_id
+    assert second.account_id != account.id
     reborn = seeded_db.get(Account, second.account_id)
     assert (reborn.status, reborn.inventory_status) == ("WAITING", "IN_STOCK")
     # 只有新账号在库，被取消那张保持 VOID，不会出现两条在库记录。

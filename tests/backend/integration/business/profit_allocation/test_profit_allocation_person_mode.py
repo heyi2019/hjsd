@@ -36,11 +36,7 @@ from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 
 
-
-
 from app.domain.trade_models.order import Order
-
-
 
 
 from app.business.orders.creation.create import create_order
@@ -50,10 +46,6 @@ from app.business.orders.event_processing.events import post_event
 
 
 from app.business.profit_allocation import write as policy_allocations
-
-
-
-
 
 
 from app.operations.reports.commission import commission_reconciliation
@@ -164,21 +156,7 @@ def test_person_mode_assigns_one_name_the_remaining_personnel_rate(seeded_db):
     assert rows[0]["total_rate"] == "100.00"
 
 
-def test_person_mode_rejects_rate_above_available_personnel_share(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[
-                {"user_id": 1, "role": "OWNER", "allocation_rate": "60"},
-                {"user_id": 2, "role": "OWNER", "allocation_rate": "30"},
-            ],
-        )
-
-
-def test_person_mode_accepts_amount_only(seeded_db):
+def test_person_amount_allocation_and_audit(seeded_db):
     """按金额分润：金额落库，比例保持 0，合计校验改为金额口径。"""
     order_id = _order_with_profit(seeded_db)
 
@@ -195,40 +173,14 @@ def test_person_mode_accepts_amount_only(seeded_db):
     assert all(row["allocation_rate"] == "0.00" for row in rows if row["user_id"] is not None)
     assert rows[0]["total_amount"] == "300.00"
 
-
-def test_person_mode_rejects_rate_and_amount_on_the_same_row(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "10", "allocation_amount": "100"}],
-        )
+    order = seeded_db.get(Order, order_id)
+    entry = _latest_audit(seeded_db, "order", order.order_no)
+    assert entry is not None
+    assert entry.action == AuditAction.PROFIT_ALLOCATION_SET.value
 
 
-def test_person_mode_amount_cannot_exceed_order_profit(seeded_db):
-    """利润 500，填 600 必须拒绝——金额模式不能凭空超出可分利润。"""
+def test_mixed_fixed_and_percentage_shares_keep_profit_base(seeded_db):
     order_id = _order_with_profit(seeded_db, buy="1000", sell="1500")
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "600"}],
-        )
-    for negative_amount in ("-100", "-600"):
-        with pytest.raises(Validation):
-            policy_allocations.set_allocations(seeded_db, order_id, items=[
-                {"user_id": 1, "role": "OWNER", "allocation_amount": "600"},
-                {"user_id": 2, "role": "OWNER", "allocation_amount": negative_amount},
-                {"user_id": None, "role": "OWNER", "allocation_rate": "100" if negative_amount == "-600" else "0"},
-            ])
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(seeded_db, order_id, items=[
-            {"user_id": 1, "role": "OWNER", "allocation_amount": "400"},
-            {"user_id": 2, "role": "OWNER", "allocation_rate": "80"},
-        ])
     policy_allocations.set_allocations(seeded_db, order_id, items=[
         {"user_id": 1, "role": "OWNER", "allocation_amount": "100"},
         {"user_id": 2, "role": "OWNER", "allocation_rate": "40"},
@@ -257,17 +209,36 @@ def test_person_mode_amount_requires_positive_profit(seeded_db):
         )
 
 
-def test_person_mode_rejects_duplicate_people(seeded_db):
+@pytest.mark.parametrize(
+    "items",
+    [
+        pytest.param(
+            [{'user_id': 1, 'role': 'OWNER', 'allocation_rate': '50'},
+             {'user_id': 1, 'role': 'OWNER', 'allocation_rate': '50'}],
+            id="person-mode-rejects-duplicate-people",
+        ),
+        pytest.param(
+            [{'user_id': 1, 'role': 'OWNER', 'allocation_rate': '60'},
+             {'user_id': 2, 'role': 'OWNER', 'allocation_rate': '30'}],
+            id="person-mode-rejects-rate-above-available-personnel-share",
+        ),
+        pytest.param(
+            [{'user_id': 1,
+              'role': 'OWNER',
+              'allocation_rate': '10',
+              'allocation_amount': '100'}],
+            id="person-mode-rejects-rate-and-amount-on-the-same-row",
+        ),
+    ],
+)
+def test_person_mode_rejects_invalid_shares(seeded_db, items):
     order_id = _order_with_profit(seeded_db)
 
     with pytest.raises(Validation):
         policy_allocations.set_allocations(
             seeded_db,
             order_id,
-            items=[
-                {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
-                {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
-            ],
+            items=items,
         )
 
 
@@ -285,24 +256,6 @@ def test_person_mode_company_row_has_no_user(seeded_db):
     )
 
     assert [row["user_id"] for row in rows] == [1, None]
-
-
-def test_person_allocation_writes_dedicated_audit_action(seeded_db):
-    """分润审计单独成动作：不再混进 EXCEPTION_APPROVE（否则审计页按异常审批筛会串味）。"""
-    order_id = _order_with_profit(seeded_db)
-
-    policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}],
-    )
-
-    order = seeded_db.get(Order, order_id)
-    assert order is not None
-    entry = _latest_audit(seeded_db, "order", order.order_no)
-    assert entry is not None
-    assert entry.action == AuditAction.PROFIT_ALLOCATION_SET.value
-    assert entry.action != AuditAction.EXCEPTION_APPROVE.value
 
 
 def test_person_mode_allows_negative_amount_on_loss_order(seeded_db):
@@ -323,49 +276,32 @@ def test_person_mode_allows_negative_amount_on_loss_order(seeded_db):
     assert {row["user_id"]: row["profit_base"] for row in entries} == {1: Decimal("-250.00"), None: Decimal("-250.00")}
 
 
-def test_person_mode_rejects_positive_amount_on_loss_order(seeded_db):
-    """亏损单填正数等于把亏损记成收益，必须拒绝。"""
-    order_id = _order_with_profit(seeded_db, buy="1500", sell="1000")
+@pytest.mark.parametrize(
+    "buy, sell, wrong_sign, excess, offsets, fixed",
+    [
+        pytest.param("1000", "1500", "-300", "600", ("-100", "-600"), "400", id="profit"),
+        pytest.param("1500", "1000", "300", "-600", ("100", "600"), "-400", id="loss"),
+    ],
+)
+def test_person_mode_rejects_invalid_fixed_share(seeded_db, buy, sell, wrong_sign, excess, offsets, fixed):
+    order_id = _order_with_profit(seeded_db, buy=buy, sell=sell)
+    for amount in (wrong_sign, excess):
+        with pytest.raises(Validation):
+            policy_allocations.set_allocations(
+                seeded_db, order_id,
+                items=[{"user_id": 1, "role": "OWNER", "allocation_amount": amount}],
+            )
 
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "300"}],
-        )
-    for positive_amount in ("100", "600"):
+    # 不允许用反向金额抵消超额分配，或用比例掩盖固定金额超限。
+    for offset, company_rate in zip(offsets, ("0", "100"), strict=True):
         with pytest.raises(Validation):
             policy_allocations.set_allocations(seeded_db, order_id, items=[
-                {"user_id": 1, "role": "OWNER", "allocation_amount": "-600"},
-                {"user_id": 2, "role": "OWNER", "allocation_amount": positive_amount},
-                {"user_id": None, "role": "OWNER", "allocation_rate": "100" if positive_amount == "600" else "0"},
+                {"user_id": 1, "role": "OWNER", "allocation_amount": excess},
+                {"user_id": 2, "role": "OWNER", "allocation_amount": offset},
+                {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
             ])
     with pytest.raises(Validation):
         policy_allocations.set_allocations(seeded_db, order_id, items=[
-            {"user_id": 1, "role": "OWNER", "allocation_amount": "-400"},
+            {"user_id": 1, "role": "OWNER", "allocation_amount": fixed},
             {"user_id": 2, "role": "OWNER", "allocation_rate": "80"},
         ])
-
-
-def test_person_mode_rejects_over_shared_loss(seeded_db):
-    """亏损 -500，合计 -600 属于超额分担，必须拒绝（按绝对值比较）。"""
-    order_id = _order_with_profit(seeded_db, buy="1500", sell="1000")
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "-600"}],
-        )
-
-
-def test_person_mode_rejects_negative_amount_on_profit_order(seeded_db):
-    """盈利单填负数同样是方向错误，必须拒绝。"""
-    order_id = _order_with_profit(seeded_db, buy="1000", sell="1500")
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "-300"}],
-        )

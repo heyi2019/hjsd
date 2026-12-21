@@ -135,22 +135,7 @@ describe("CustomersPage：行内动作", () => {
       expect(screen.queryByText("CUS-0002 旧候选", { selector: ".ant-select-item-option-content" })).toBeNull();
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
-    it("合并候选搜索恢复后清除上一次的错误提示", async () => {
-      vi.mocked(customersApi.options)
-        .mockRejectedValueOnce(new Error("候选加载失败"))
-        .mockResolvedValueOnce([customers[1]]);
-      renderLight(<CustomersPage />, { user: "admin" });
-      await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
-      await ui.click(await screen.findByRole("button", { name: "合并" }));
-      const modal = await screen.findByRole("dialog");
-      expect(await within(modal).findByText(/候选加载失败/)).toBeVisible();
-      const input = within(modal).getByLabelText("目标客户（需为有效客户）");
-      await ui.click(input);
-      await changeAndFlushMergeSearch(input, "李四");
-      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
-      await waitFor(() => expect(within(modal).queryByText(/候选加载失败/)).not.toBeInTheDocument());
-    });
+
     it("合并候选搜索失败后可使用原搜索词重新加载", async () => {
       vi.mocked(customersApi.options).mockResolvedValueOnce([])
         .mockRejectedValueOnce(new Error("候选加载失败"))
@@ -166,6 +151,7 @@ describe("CustomersPage：行内动作", () => {
       expect(await within(modal).findByText("候选加载失败")).toBeVisible();
       await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
       await waitFor(() => expect(customersApi.options).toHaveBeenLastCalledWith("李四"));
+      await waitFor(() => expect(within(modal).queryByText("候选加载失败")).not.toBeInTheDocument());
       await ui.click(within(modal).getByLabelText("目标客户（需为有效客户）"));
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
@@ -302,6 +288,7 @@ describe("CustomersPage：行内动作", () => {
       expect(within(modal).getByLabelText("名字")).toHaveValue("新名字");
       await ui.click(within(modal).getByRole("button", { name: "保存" }));
       await waitFor(() => expect(customersApi.patch).toHaveBeenCalledTimes(2));
+      expect(customersApi.patch).toHaveBeenLastCalledWith(1, expect.objectContaining({ display_name: "新名字" }));
     });
 
     it("合作方编辑失败在弹窗显示原因并可重试", async () => {
@@ -318,6 +305,7 @@ describe("CustomersPage：行内动作", () => {
       expect(within(modal).getByLabelText("名称")).toHaveValue("合作方新名称");
       await ui.click(within(modal).getByRole("button", { name: "保存" }));
       await waitFor(() => expect(counterpartiesApi.patch).toHaveBeenCalledTimes(2));
+      expect(counterpartiesApi.patch).toHaveBeenLastCalledWith(11, expect.objectContaining({ display_name: "合作方新名称" }));
     });
     it("拉黑 ACTIVE 客户：确认后调用 setStatus(DISABLED) 并提示", async () => {
       renderLight(<CustomersPage />, { user: "admin" });
@@ -343,7 +331,7 @@ describe("CustomersPage：行内动作", () => {
       await ui.type(within(modal).getByLabelText("合并原因"), "重复建档");
       await ui.click(within(modal).getByRole("button", { name: /确认合并/ }));
       try {
-        await waitFor(() => expect(customersApi.merge).toHaveBeenCalled());
+        await waitFor(() => expect(customersApi.merge).toHaveBeenCalledWith(1, 2, "重复建档"));
         expect(within(modal).getByLabelText("合并原因")).toBeDisabled();
         expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
         expect(modal.querySelector(".ant-modal-close")).toBeNull();
@@ -357,26 +345,7 @@ describe("CustomersPage：行内动作", () => {
       expect(screen.getByLabelText("合并原因")).toHaveValue("");
     });
 
-    it("合并客户：选择目标与原因后提交调用 merge", async () => {
-      renderLight(<CustomersPage />, { user: "admin" });
-      await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
-      await ui.click(await screen.findByRole("button", { name: "合并" }));
-      await waitFor(() => expect(vi.mocked(customersApi.options)).toHaveBeenCalledWith(""));
-      const modal = await screen.findByRole("dialog");
-      const selector = modal.querySelector(".ant-select-selector") as Element;
-      await ui.click(selector);
-      const dropdowns = document.querySelectorAll(".ant-select-dropdown");
-      const current = dropdowns[dropdowns.length - 1] as HTMLElement;
-      await ui.click(await within(current).findByText("CUS-0002 李四"));
-      await ui.type(modal.querySelector("#reason") ?? modal, "重复建档合并");
-      await ui.click(within(modal).getByRole("button", { name: /确认合并/ }));
-      await waitFor(() => expect(vi.mocked(customersApi.merge)).toHaveBeenCalled());
-      const [id, targetId, reason] = vi.mocked(customersApi.merge).mock.calls[0] as [number, number, string];
-      expect(id).toBe(1);
-      expect(targetId).toBe(2);
-      expect(reason).toBe("重复建档合并");
-    });
+
 
     async function openCustomerDetail(customerNo: string) {
       const number = await screen.findByText(customerNo, {}, { timeout: 10_000 });
@@ -431,38 +400,9 @@ describe("CustomersPage：行内动作", () => {
       }
     });
 
-    it("编辑客户：详情抽屉内编辑入口修改名字后提交 patch", async () => {
-      renderLight(<CustomersPage />, { user: "admin" });
-      await screen.findByText("CUS-0001");
-      await ui.click((await screen.findAllByRole("button", { name: /详\s*情/ }))[0]);
-      const drawer = await screen.findByRole("dialog");
-      await ui.click(within(drawer).getByRole("button", { name: /编\s*辑/ }));
-      await screen.findByText("编辑客户 · CUS-0001");
-      expect(screen.getByText("暂无可见 UID")).toBeVisible();
-      await ui.clear(screen.getByLabelText("名字"));
-      await ui.type(screen.getByLabelText("名字"), "张三新");
-      await ui.click(screen.getByRole("button", { name: /保\s*存/ }));
-      await waitFor(() => expect(vi.mocked(customersApi.patch)).toHaveBeenCalled());
-      const [id, payload] = vi.mocked(customersApi.patch).mock.calls[0] as [number, Record<string, unknown>];
-      expect(id).toBe(1);
-      expect(payload.display_name).toBe("张三新");
-    });
 
-    it("合作方编辑提交：修改名称后调用 counterpartiesApi.patch", async () => {
-      renderLight(<CustomersPage />, { user: "admin" });
-      await screen.findByText("CUS-0001");
-      await ui.click(screen.getByRole("tab", { name: /合作方/ }));
-      const panel = await screen.findByRole("tabpanel");
-      await ui.click(within(panel).getByRole("button", { name: /编\s*辑/ }));
-      await screen.findByText("编辑合作方 · CP-0001");
-      await ui.clear(screen.getByLabelText("名称"));
-      await ui.type(screen.getByLabelText("名称"), "同行甲新");
-      await ui.click(screen.getByRole("button", { name: /保\s*存/ }));
-      await waitFor(() => expect(vi.mocked(counterpartiesApi.patch)).toHaveBeenCalled());
-      const [id, payload] = vi.mocked(counterpartiesApi.patch).mock.calls[0] as [number, Record<string, unknown>];
-      expect(id).toBe(11);
-      expect(payload.display_name).toBe("同行甲新");
-    });
+
+
 
     it("FE-259：合作方拉黑使用后端 active 语义并调用状态接口", async () => {
       renderLight(<CustomersPage />, { user: "admin" });

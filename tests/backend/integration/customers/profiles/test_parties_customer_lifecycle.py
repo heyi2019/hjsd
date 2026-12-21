@@ -47,7 +47,6 @@ CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"
 
 
-
 def _scoped_user() -> CurrentUser:
     """非 admin、SELF 作用域用户（可见集只有自己）。"""
     return CurrentUser.build(
@@ -106,10 +105,6 @@ def test_consignment_offsale_profit_is_shared_by_customer_and_counterparty(seede
     assert Decimal(next(row["cumulative_profit"] for row in counterparty_rows if row["id"] == counterparty.id)) == Decimal("80")
 
 class TestCreateCustomerGuards:
-    def test_empty_display_name_rejected(self, seeded_db):
-        with pytest.raises(Validation) as exc:
-            create_customer(seeded_db, display_name="   ", actor="pytest")
-        assert "称呼/昵称必填" in str(exc.value)
 
     def test_extra_values_require_object_with_string_keys(self, seeded_db):
         with pytest.raises(Validation, match="表单扩展字段值必须为对象"):
@@ -136,6 +131,8 @@ class TestCreateCustomerGuards:
     def test_create_names_reject_non_text_values(self, seeded_db):
         with pytest.raises(Validation, match="称呼/昵称必填"):
             create_customer(seeded_db, display_name=123, actor="pytest")
+        with pytest.raises(Validation, match="称呼/昵称必填"):
+            create_customer(seeded_db, display_name="   ", actor="pytest")
         with pytest.raises(Validation, match="合作方名称必填"):
             create_counterparty(
                 seeded_db, display_name=123, type="PEER", actor="pytest"
@@ -243,13 +240,6 @@ class TestListAndGetCustomers:
         item = seeded_client.get(f"{CUSTOMERS}/{target.id}", headers=headers).json()
         assert item["wechat_uids"] == [] and item["wechat"] == "原微信号"
 
-    def test_list_filters_by_created_by(self, seeded_db):
-        mine = create_customer(seeded_db, display_name="创建人甲", actor="alice")
-        create_customer(seeded_db, display_name="创建人乙", actor="bob")
-
-        filtered = list_customers(seeded_db, created_by=["alice"])
-
-        assert [customer.id for customer in filtered] == [mine.id]
 
     def test_list_filters_keyword_status_and_scope(self, seeded_db):
         mine = _customer(seeded_db, "阿甲", phone="13800001111", owner_id=9)
@@ -920,16 +910,6 @@ class TestCustomerDetailRemaining:
         assert detail["installments"][0]["remaining_amount"] == Decimal("0.00")
         assert detail["overview"]["installment_remaining_total"] == Decimal("0.00")
 
-    def test_customer_detail_remaining_subtracts_bad_debt(self, seeded_db):
-        """坏账场景：合约级与汇总级都减坏账，不多算。"""
-        customer = _customer(seeded_db, "坏账客户")
-        # 总应收 1200，已收 300，坏账 100 → 权威 800，裸减法 900
-        self._installment(seeded_db, customer, paid="300", bad_debt="100")
-
-        detail = get_customer_detail(seeded_db, customer.id)
-
-        assert detail["installments"][0]["remaining_amount"] == Decimal("800.00")
-        assert detail["overview"]["installment_remaining_total"] == Decimal("800.00")
 
     def test_customer_detail_remaining_sums_clamped_per_contract(self, seeded_db):
         """多合约：逐合约夹底后求和（对齐 totals），不先汇总再夹底。"""

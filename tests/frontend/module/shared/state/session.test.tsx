@@ -69,20 +69,17 @@ describe("SessionProvider：角色 → 权限", () => {
     expect(screen.getByTestId("can-update")).toHaveTextContent("false");
   });
   it("无服务端权限时 admin 使用默认全部权限", () => {
-    renderLight(<Probe />, { user: "admin" });
+    const admin = renderLight(<Probe />, { user: "admin" });
+    expect(client.currentUser).not.toHaveBeenCalled();
     expect(JSON.parse(screen.getByTestId("perm-list").textContent!)).toEqual([...ALL_PERMISSIONS].sort());
     expect(screen.getByTestId("can-create").textContent).toBe("true");
-  });
-
-  it("无服务端权限时 operator 使用默认订单权限", () => {
-    renderLight(<Probe />, { user: "operator" });
-    expect(screen.getByTestId("can-create").textContent).toBe("true");
-    expect(screen.getByTestId("can-update").textContent).toBe("true");
-  });
-
-  it("无服务端权限时 viewer 默认不能建单", () => {
+    admin.unmount();
+    const operator = renderLight(<Probe />, { user: "operator" });
+    expect(screen.getByTestId("can-create")).toHaveTextContent("true");
+    expect(screen.getByTestId("can-update")).toHaveTextContent("true");
+    operator.unmount();
     renderLight(<Probe />, { user: "viewer" });
-    expect(screen.getByTestId("can-create").textContent).toBe("false");
+    expect(screen.getByTestId("can-create")).toHaveTextContent("false");
   });
 
   it("finance 使用默认权限，并以服务端配置为准", async () => {
@@ -117,22 +114,9 @@ describe("SessionProvider：角色 → 权限", () => {
 });
 
 describe("switchUser：切换角色", () => {
-  it("切换后权限立即生效并持久化到 localStorage", async () => {
-    renderLight(<Probe />, { user: "admin" });
-    expect(screen.getByTestId("can-create").textContent).toBe("true");
-    await ui.click(screen.getByRole("button", { name: "切到财务" }));
-    expect(screen.getByTestId("role").textContent).toBe("finance");
-    expect(localStorage.getItem(DEV_USER_KEY)).toBe("finance");
-    expect(screen.getByTestId("can-update").textContent).toBe("false");
-  });
 });
 
 describe("开发版免密登录", () => {
-  it("组件测试默认不请求后端同步开发用户", () => {
-    renderLight(<Probe />, { user: "admin" });
-    expect(client.currentUser).not.toHaveBeenCalled();
-  });
-
   it("同步身份期间不提前授予开发角色的默认权限", async () => {
     vi.mocked(client.currentUser).mockResolvedValueOnce({
       id: 7, username: "tester", role: "CUSTOM", display_name: "查看人", permissions: ["order.read"],
@@ -166,12 +150,6 @@ describe("开发版免密登录", () => {
 });
 
 describe("角色与用户分离", () => {
-  it("登录后使用服务端返回的数据范围", async () => {
-    vi.mocked(client.login).mockResolvedValue({ id: 5, username: "xiaoxuan", role: "OPERATOR", display_name: "小轩", owner_scope: "ALL" });
-    renderLight(<Probe />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "真实登录" }));
-    expect(screen.getByTestId("owner-scope")).toHaveTextContent("ALL");
-  });
   it("开发态同步后端当前用户，负责人默认值按实际用户名匹配", async () => {
     vi.mocked(client.currentUser).mockResolvedValue({ id: 1, username: "19873133890", employee_code: "yy001", role: "ADMIN", display_name: "何一" });
     renderLight(<MemoryRouter initialEntries={["/me"]}><Probe /><MyPage /></MemoryRouter>, { user: "admin", syncDevUser: true });
@@ -181,12 +159,15 @@ describe("角色与用户分离", () => {
     expect(card.querySelector(".h5-profile__avatar")).toHaveTextContent(/^一$/);
     expect(card.querySelector(".h5-profile__employee-code")).toHaveTextContent(/^yy001$/);
     expect(card).not.toHaveTextContent("19873133890");
+    const info = screen.getByLabelText("版本与开发团队");
+    expect(info).toHaveTextContent(`V${h5Version.trim()}`);
+    expect(info).toHaveTextContent("宜游轩技术团队");
   });
 
   it("登录后 role 取 users.role、username 取 users.username，不互相代替", async () => {
     // 原实现把两者塞进同一个 user 字段：dev 态是用户名、生产态是角色，
     // 于是「按人匹配」的地方拿角色去比 username，生产必不命中。
-    vi.mocked(client.login).mockResolvedValue({ id: 5, username: "xiaoxuan", employee_code: "yy005", role: "OPERATOR", display_name: "小轩" });
+    vi.mocked(client.login).mockResolvedValue({ id: 5, username: "xiaoxuan", employee_code: "yy005", role: "OPERATOR", display_name: "小轩", owner_scope: "ALL" });
     renderLight(<Probe />, { user: "admin" });
     expect(screen.getByTestId("role")).toHaveTextContent("admin");
 
@@ -195,20 +176,18 @@ describe("角色与用户分离", () => {
     expect(screen.getByTestId("role")).toHaveTextContent("operator");
     expect(screen.getByTestId("username")).toHaveTextContent("xiaoxuan");
     expect(screen.getByTestId("employee-code")).toHaveTextContent("yy005");
+    expect(screen.getByTestId("owner-scope")).toHaveTextContent("ALL");
     // 权限仍按角色判定
     expect(screen.getByTestId("can-create")).toHaveTextContent("true");
     await ui.click(screen.getByRole("button", { name: "切到财务" }));
     expect(screen.getByTestId("employee-code")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("role")).toHaveTextContent("finance");
+    expect(screen.getByTestId("can-update")).toHaveTextContent("false");
+    expect(localStorage.getItem(DEV_USER_KEY)).toBe("finance");
   });
 });
 
 describe("useSession 边界", () => {
-  it("手机我的主页展示 H5 版本与开发团队", () => {
-    renderLight(<MemoryRouter initialEntries={["/me"]}><MyPage /></MemoryRouter>, { user: "admin" });
-    const info = screen.getByLabelText("版本与开发团队");
-    expect(info).toHaveTextContent(`V${h5Version.trim()}`);
-    expect(info).toHaveTextContent("宜游轩技术团队");
-  });
   it.each([["CUSTOM_123", "客户专员"], ["OPERATOR", "销售专员"]])("手机我的页面显示 %s 的实际角色名称", async (role, roleName) => {
     vi.stubEnv("DEV", false);
     localStorage.setItem(ACCESS_TOKEN_KEY, "token");

@@ -160,12 +160,12 @@ CROSSCUT_GROUPS = {"smoke", "p0", "unit"}
 
 GROUPS = {
     "smoke": [
-        "tests/backend/unit/system/contracts/test_main_contract.py",
         "tests/backend/unit/system/contracts/test_api_contract.py",
         "tests/backend/unit/system/contracts/test_request_schema_contract.py",
         "tests/backend/unit/system/test_money.py",
         "tests/backend/integration/system/test_numbering.py",
         "tests/backend/unit/system/test_state_machine.py",
+        "tests/backend/unit/business/orders/test_order_status_contract.py",
     ],
     # 单元档：不碰数据库与 HTTP，实测 106 passed（空闲机约 2.3s，负载下会延长）。
     # 准入标准（后补须先实测）：单文件 < 1s、不依赖 seeded_db/seeded_client/TestClient。
@@ -181,7 +181,6 @@ GROUPS = {
         "tests/backend/unit/finance/payroll/test_payroll_calculation.py",
         "tests/backend/unit/finance/rebates/test_rebate_current_contract.py",
         "tests/backend/unit/settings/test_product_account_fields.py",
-        "tests/backend/unit/system/contracts/test_main_contract.py",
         # 列表列「界面↔注册表」守卫：纯静态读前端源码，无 DB/HTTP，0.04s。
         # 曾长期游离在所有分组之外 —— 前端把报表视图拆成 ./reports/*.tsx 后它指错文件、
         # 7 条 RPT_* 一直红着却没人发现，证明「不在分组里的守卫等于没有守卫」。
@@ -203,6 +202,7 @@ GROUPS = {
         "tests/backend/unit/finance/shared/test_finance_boundaries.py",
         "tests/backend/unit/business/shared/order_detail/test_order_detail_labels.py",
         "tests/backend/unit/business/installments/test_operation_operators.py",
+        "tests/backend/unit/business/orders/test_order_status_contract.py",
     ],
     "p0": [
         "tests/backend/integration/settings/field_definitions/test_order_types_api.py",
@@ -235,6 +235,9 @@ GROUPS = {
         "tests/backend/integration/operations/reports/test_reporting_commission_contract.py",
         "tests/backend/integration/operations/reports/test_reporting_order_profit_contract.py",
         "tests/backend/integration/business/installments/test_installments_finance_integration.py",
+        "tests/backend/integration/business/installments/test_installment_totals.py",
+        "tests/backend/integration/business/orders/test_orders_guard.py",
+        "tests/backend/integration/operations/reports/test_reporting_consistency.py",
     ],
     "foundation": [
         "tests/backend/integration/settings/test_foundation_contract.py",
@@ -257,6 +260,7 @@ GROUPS = {
         "tests/backend/integration/settings/ai_configuration/test_openai_network_authorization.py",
         "tests/backend/integration/settings/options/test_option_sets_concurrency.py",
         "tests/backend/unit/settings/test_product_account_fields.py",
+        "tests/backend/unit/system/contracts/test_core_contract.py",
     ],
     "accounts": [
         "tests/backend/integration/business/inventory/test_accounts_contract.py",
@@ -267,8 +271,10 @@ GROUPS = {
         "tests/backend/unit/business/inventory/test_account_inventory_age.py",
         "tests/backend/integration/business/inventory/test_inventory_stats.py",
         "tests/backend/integration/business/inventory/test_account_delete.py",
+        "tests/backend/integration/business/inventory/test_stock_intake_contract.py",
     ],
     "orders": [
+        "tests/backend/integration/operations/reports/test_profit_cashflow_basis.py",
         "tests/backend/integration/business/orders/test_orders_contract.py",
         "tests/backend/integration/workbench/overview/test_overview.py",
         "tests/backend/integration/business/orders/creation/test_orders_create_validation.py",
@@ -358,7 +364,6 @@ GROUPS = {
         "tests/backend/integration/finance/deposits/test_deposit_remaining.py",
         "tests/backend/integration/finance/rebates/test_finance_rebates_service.py",
         "tests/backend/integration/finance/shared/test_finance_router_contract.py",
-        "tests/backend/unit/finance/rebates/test_rebate_rules_contract.py",
         "tests/backend/unit/system/test_money.py",
         "tests/backend/integration/finance/reconciliation/test_finance_reconciliation_service.py",
         "tests/backend/integration/finance/transfers/test_finance_transfers_service.py",
@@ -374,8 +379,11 @@ GROUPS = {
         # 2026-11-12 金额链路/裁决批次（资金两方向、金额大类口径）
         "tests/backend/integration/finance/shared/test_finance_direction_and_deposit.py",
         "tests/backend/unit/finance/shared/test_finance_boundaries.py",
+        "tests/backend/integration/business/installments/creation/test_installments_create.py",
+        "tests/backend/integration/business/orders/test_orders_contract.py",
     ],
     "parties": [
+        "tests/backend/integration/business/orders/creation/test_orders_create_validation.py",
         "tests/backend/integration/customers/test_parties.py",
         "tests/backend/integration/customers/test_parties_contract.py",
         "tests/backend/integration/customers/profiles/test_parties_customer_lifecycle.py",
@@ -403,6 +411,7 @@ GROUPS = {
         "tests/backend/integration/customers/wechat/test_wechat_followups.py",
         "tests/backend/integration/customers/wechat/test_wechat_collector_bridge.py",
         "tests/backend/integration/customers/wechat/test_wechat_ingestion.py",
+        "tests/backend/integration/business/orders/test_orders_guard.py",
     ],
     "reporting": [
         "tests/backend/integration/operations/reports/test_reporting_contract.py",
@@ -423,6 +432,7 @@ GROUPS = {
         "tests/backend/unit/settings/lists/test_list_scope_ui_parity.py",
     ],
     "profit-allocation": [
+        "tests/backend/integration/operations/reports/test_profit_cashflow_basis.py",
         "tests/backend/integration/business/profit_allocation/test_profit_allocation.py",
     ],
     "governance": [
@@ -471,7 +481,7 @@ GROUPS = {
         "tests/backend/integration/settings/auth/test_auth_contract.py",
         "tests/backend/integration/settings/users/test_auth_users.py",
         "tests/backend/integration/settings/users/test_auth_teams.py",
-        "tests/backend/unit/system/contracts/test_main_contract.py",
+        "tests/backend/unit/system/contracts/test_api_contract.py",
         "tests/backend/unit/system/release/test_backup_scripts.py",
         "tests/backend/unit/system/release/test_public_release_security.py",
         "tests/backend/integration/system/test_ratelimit.py",

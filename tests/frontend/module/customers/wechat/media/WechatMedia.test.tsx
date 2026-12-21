@@ -9,19 +9,18 @@ beforeEach(() => { vi.clearAllMocks(); vi.mocked(wechatApi.recognition).mockReso
 
 it("关闭识别且尚无转换版本时不显示原始附件下载", async () => {
   vi.mocked(wechatApi.recognition).mockResolvedValue({ message_id: 4, voice: null, image: null });
-  render(<WechatMedia message={{ id: 4, sent_at: 1, sender: "客户", kind: "image", content: "[图片]" }} settings={{ voice_enabled: false, image_enabled: false }} canManage />);
+  const view = render(<WechatMedia message={{ id: 4, sent_at: 1, sender: "客户", kind: "image", content: "[图片]" }} settings={{ voice_enabled: false, image_enabled: false }} canManage />);
   expect(await screen.findByText("可查看或识别的图片尚未生成")).toBeInTheDocument();
   expect(screen.queryByText("原始附件")).not.toBeInTheDocument();
   expect(wechatApi.recognizeImage).not.toHaveBeenCalled();
-});
-
-it("关闭语音转写时提示关闭且不能发送识别请求", async () => {
-  render(<WechatMedia message={{ id: 3, sent_at: 1, sender: "客户", kind: "voice", content: "[语音]" }} settings={{ voice_enabled: false, image_enabled: true }} canManage />);
+  view.rerender(<WechatMedia message={{ id: 3, sent_at: 1, sender: "客户", kind: "voice", content: "[语音]" }} settings={{ voice_enabled: false, image_enabled: true }} canManage />);
   expect(await screen.findByText("语音转写已关闭")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "转写语音" })).not.toBeInTheDocument();
   expect(screen.queryByText("原始附件")).not.toBeInTheDocument();
   expect(wechatApi.transcribe).not.toHaveBeenCalled();
 });
+
+
 
 it("开启后手动提交图片识别并显示结果", async () => {
   vi.mocked(wechatApi.recognizeImage).mockResolvedValue({ message_id: 4, status: "COMPLETE", text: "测试识别结果" } as never);

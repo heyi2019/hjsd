@@ -320,30 +320,19 @@ describe("OrdersPage：订单分润", () => {
     expect(profitAllocationApi.set).not.toHaveBeenCalled();
   });
 
-  it("售出日期没有规则时显示未配置并禁止保存分润", async () => {
+  it.each([
+    ["500.00", "出库日期"],
+    ["-500.00", "入库日期"],
+  ])("利润 %s 未匹配分润规则时提示对应日期并禁止保存", async (profit, dateLabel) => {
     const result = profitAllocationResponse([], {
-      order_profit: "500.00", company_rate: null, allocatable_profit: null,
+      order_profit: profit, company_rate: null, allocatable_profit: null,
       company_rate_editable: false, rule_configured: false, profit_rule: null,
     } as never);
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(result);
     await openLedger();
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
-    expect(within(modal).getByText("该订单出库日期未匹配分润规则，请检查出库日期和规则有效期。" )).toBeInTheDocument();
-    expect(modal.querySelector(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
-    expect(profitAllocationApi.set).not.toHaveBeenCalled();
-  });
-
-  it("亏损订单未匹配规则时提示检查入库日期并禁止保存", async () => {
-    const result = profitAllocationResponse([], {
-      order_profit: "-500.00", company_rate: null, allocatable_profit: null,
-      company_rate_editable: false, rule_configured: false, profit_rule: null,
-    } as never);
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(result);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
-    const modal = await modalOf(/分润 · HS-2026-0001/);
-    expect(within(modal).getByText("该订单入库日期未匹配分润规则，请检查入库日期和规则有效期。" )).toBeInTheDocument();
+    expect(within(modal).getByText("该订单" + dateLabel + "未匹配分润规则，请检查" + dateLabel + "和规则有效期。")).toBeInTheDocument();
     expect(modal.querySelector(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
     expect(profitAllocationApi.set).not.toHaveBeenCalled();
   });
@@ -379,27 +368,18 @@ describe("OrdersPage：订单分润", () => {
     ]), undefined, false, "500.00", false, { allocation_type: "SELL", user_id: 9 }));
   });
 
-  it("打开分润配置直接展示后端汇总金额与比例，不逐行换算", async () => {
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
-      totals_by_type: { BUY: { allocation_amount: "100.00", allocation_rate: "20.00" } },
-    }));
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
-    const modal = await modalOf(/分润 · HS-2026-0001/);
-    expect(within(modal).getAllByLabelText("金额")[0]).toHaveValue("100.00");
-    expect(within(modal).getAllByLabelText("比例")[0]).toHaveValue("20.00");
-  });
-
   it("分润比例和金额按后端总利润即时双向换算，不请求换算接口", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
       order_profit: "500.00", allocatable_profit: "300.00",
-      totals_by_type: { BUY: { allocation_amount: "100.00", allocation_rate: "20.00" } },
+      totals_by_type: { BUY: { allocation_amount: "101.00", allocation_rate: "20.00" } },
     }));
     await openLedger();
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
     const amount = within(modal).getAllByLabelText("金额")[0];
     const rate = within(modal).getAllByLabelText("比例")[0];
+    expect(amount).toHaveValue("101.00");
+    expect(rate).toHaveValue("20.00");
     expect(rate).not.toHaveAttribute("readonly");
     await act(async () => { fireEvent.change(rate, { target: { value: "25" } }); });
     expect(amount).toHaveValue("125.00");
@@ -446,77 +426,40 @@ describe("OrdersPage：订单分润", () => {
     expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
   });
 
-  it("分润口径缺失时提示错误且不打开弹窗", async () => {
-    const incomplete = profitAllocationResponse([]);
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce({ ...incomplete, company_rate: undefined } as never);
+  type Allocation = ReturnType<typeof profitAllocationResponse>;
+  const invalidAllocations: [string, (data: Allocation) => unknown][] = [
+    ["空响应", () => null],
+    ["缺少公司比例", (data) => ({ ...data, company_rate: undefined })],
+    ["公司比例非数字", (data) => ({ ...data, company_rate: "not-a-rate" })],
+    ["公司比例超过百分百", (data) => ({ ...data, company_rate: "101.00" })],
+    ["可分利润非金额", (data) => ({ ...data, allocatable_profit: "not-money" })],
+    ["缺少动作行", (data) => ({ ...data, form_rows: data.form_rows.slice(0, 3) })],
+    ["重复动作行", (data) => ({ ...data, form_rows: [...data.form_rows.slice(0, 3), data.form_rows[0]] })],
+    ["已选人员 ID 无效", (data) => { data.form_rows[0].employee_ids = [0]; return data; }],
+    ["候选人员 ID 无效", (data) => { data.action_candidates.BUY = [-1]; return data; }],
+  ];
+  for (const key of ["allocation_rate", "allocation_amount"] as const) {
+    invalidAllocations.push(["动作行 " + key + " 格式错误", (data) => {
+      data.form_rows[0][key] = "invalid";
+      return data;
+    }]);
+  }
+  for (const key of ["allocation_allowed", "rule_configured", "company_rate_editable", "needs_adjustment"]) {
+    invalidAllocations.push(["缺少 " + key, (data) => ({
+      ...data, allocation_allowed: true, rule_configured: true,
+      company_rate_editable: false, needs_adjustment: false, [key]: undefined,
+    })]);
+  }
+
+  it.each(invalidAllocations)("分润响应异常时禁止编辑和保存：%s", async (_problem, corrupt) => {
+    const result = corrupt(profitAllocationResponse([]));
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(result as Allocation);
     await openLedger();
     await openRowMenu("HS-2026-0001", "分润配置");
     await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
     expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
+    expect(profitAllocationApi.set).not.toHaveBeenCalled();
   });
-
-  it("分润接口返回空值时提示数据异常且不打开弹窗", async () => {
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(null as never);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
-    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ["company_rate", "not-a-rate"],
-    ["company_rate", "101.00"],
-    ["allocatable_profit", "not-money"],
-  ] as const)("分润响应的 %s 值 %s 无效时拒绝编辑", async (key, value) => {
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce({ ...profitAllocationResponse([]), [key]: value });
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
-    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
-  });
-
-  it.each(["缺少动作行", "重复动作行"])("分润响应%s时拒绝编辑", async (problem) => {
-    const result = profitAllocationResponse([]);
-    result.form_rows = problem === "缺少动作行" ? result.form_rows.slice(0, 3) : [...result.form_rows.slice(0, 3), result.form_rows[0]];
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(result);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
-    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
-  });
-
-  it.each(["allocation_rate", "allocation_amount"] as const)("分润表单行的 %s 格式错误时拒绝编辑", async (key) => {
-    const result = profitAllocationResponse([]);
-    result.form_rows[0][key] = "invalid";
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(result);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
-    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
-  });
-
-  it.each(["已选人员", "候选人员"])("分润响应中的%s ID 无效时拒绝编辑", async (field) => {
-    const result = profitAllocationResponse([]);
-    if (field === "已选人员") result.form_rows[0].employee_ids = [0];
-    else result.action_candidates.BUY = [-1];
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(result);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "分润配置");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
-    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
-  });
-
-  it.each(["allocation_allowed", "rule_configured", "company_rate_editable", "needs_adjustment"] as const)(
-    "分润响应缺少 %s 时拒绝打开编辑弹窗", async (key) => {
-      const result = { ...profitAllocationResponse([]), allocation_allowed: true, rule_configured: true,
-        company_rate_editable: false, needs_adjustment: false, [key]: undefined };
-      vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(result as never);
-      await openLedger();
-      await openRowMenu("HS-2026-0001", "分润配置");
-      await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
-      expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
-    },
-  );
 
   it("金额输入无效时清空旧比例，有效后即时恢复", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {

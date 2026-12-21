@@ -99,19 +99,13 @@ describe("ordersApi.listPage 分页契约", () => {
     expect(page.limit).toBe(100);
     expect(page.offset).toBe(500);
     expect((axios as any).__getCallCount()).toBe(1);
-    expect(apiInstance().request.mock.calls[0][0].params).toEqual({ limit: 100, offset: 500, status: "COMPLETED" });
-  });
-
-  it("默认分页参数由后端决定并保持响应信封", async () => {
-    const page = await ordersApi.listPage();
-    expect(page.items).toHaveLength(100);
-    expect(page.total).toBe(TOTAL);
-    expect((axios as any).__getCallCount()).toBe(1);
-  });
-
-  it("保留过滤参数且不在客户端自动翻页", async () => {
+    expect(apiInstance().request.mock.calls[apiInstance().request.mock.calls.length - 1][0].params).toEqual({ limit: 100, offset: 500, status: "COMPLETED" });
+    const defaultPage = await ordersApi.listPage();
+    expect(defaultPage.items).toHaveLength(100);
+    expect(defaultPage.total).toBe(TOTAL);
     await ordersApi.listPage({ order_type: "HS", limit: 50 });
-    expect((axios as any).__getCallCount()).toBe(1);
-    expect(apiInstance().request.mock.calls[0][0].params).toEqual({ order_type: "HS", limit: 50 });
+    expect((axios as any).__getCallCount()).toBe(3);
+    expect(apiInstance().request.mock.calls[apiInstance().request.mock.calls.length - 1][0].params).toEqual({ order_type: "HS", limit: 50 });
   });
+
 });

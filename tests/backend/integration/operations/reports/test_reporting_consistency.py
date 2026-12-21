@@ -520,6 +520,13 @@ def test_business_pnl_and_order_profit_detail_agree_on_profit(seeded_db):
     detail = order_profit_detail(seeded_db, from_date=TODAY, to_date=TODAY)
     business_report = business_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)
 
+    from app.operations.reports.export import report_for_export
+    for report_name, field in (("monthly-pnl", "net_profit"), ("business-pnl", "main_profit"),
+                               ("order-profit", "net_profit")):
+        exported = report_for_export(seeded_db, report_name, from_date=TODAY, to_date=TODAY, user=None)
+        assert exported["items"]
+        assert exported["total"][field] == Decimal("200.00")
+
     # 订单利润明细自身口径
     assert detail["total"]["income"] == Decimal("300.00")
     assert detail["total"]["cost"] == Decimal("100.00")

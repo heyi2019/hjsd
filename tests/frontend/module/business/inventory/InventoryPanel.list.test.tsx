@@ -116,24 +116,19 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(await screen.findByText("全部 5 回收 3")).toBeVisible();
   });
   it("库存游戏选项异常时显示错误并能重新加载", async () => {
-    vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce({ ...inventoryLedgerResponse([]), game_types: null } as never);
+    vi.mocked(stocksApi.inventoryLedger)
+      .mockResolvedValueOnce({ ...inventoryLedgerResponse([]), game_types: null } as never)
+      .mockResolvedValueOnce(inventoryLedgerResponse([], { total: -1 }) as never);
     function Probe() {
       const list = useInventoryList({});
-      return <><span>{list.error?.message}</span><button onClick={() => void list.load()}>重试库存</button></>;
+      return <><span>{list.error?.message}</span><button disabled={list.listLoading} onClick={() => void list.load()}>重试库存</button></>;
     }
     renderLight(<Probe />, { user: "admin" });
     expect(await screen.findByText("库存列表数据不完整，请重新加载")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "重试库存" }));
-    await waitFor(() => expect(screen.queryByText("库存列表数据不完整，请重新加载")).toBeNull());
-  });
-  it("库存分页总数异常时提示并能重新加载", async () => {
-    vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce(inventoryLedgerResponse([], { total: -1 }) as never);
-    function Probe() {
-      const list = useInventoryList({});
-      return <><span>{list.error?.message}</span><button onClick={() => void list.load()}>重试库存</button><span>{`总数:${list.totalCount}`}</span></>;
-    }
-    renderLight(<Probe />, { user: "admin" });
-    expect(await screen.findByText("库存列表数据不完整，请重新加载")).toBeVisible();
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "重试库存" })).toBeEnabled());
+    expect(screen.getByText("库存列表数据不完整，请重新加载")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "重试库存" }));
     await waitFor(() => expect(screen.queryByText("库存列表数据不完整，请重新加载")).toBeNull());
   });

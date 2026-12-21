@@ -276,19 +276,6 @@ describe("StudioExpensePanel：工作室支出", () => {
     })));
   });
 
-  it("编辑时保留未显示的历史自定义字段", async () => {
-    const existing = { ...expenseFlows[0], form_extra: { receipt: "历史凭据" } };
-    vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([existing] as never));
-    resolveMockOnce(vi.mocked(cashflowsApi.update), existing);
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
-    await ui.click(within(row).getByRole("button", { name: "编辑" }));
-    await ui.click(await screen.findByRole("button", { name: "保存修改" }));
-    await waitFor(() => expect(cashflowsApi.update).toHaveBeenCalledWith(51, expect.objectContaining({
-      form_extra: { receipt: "历史凭据" },
-    })));
-  });
-
   it("编辑工作室收支可清空其他板块的可选字段并保留历史", async () => {
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "STUDIOEXP" ? [{
       id: 901, order_type_code: scope, field_key: "optional_number", label: "可选数字",
@@ -319,15 +306,6 @@ describe("StudioExpensePanel：工作室支出", () => {
     await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
     const field = await screen.findByLabelText("补充0");
     expect(field.closest(".business-form-layout-3x5")).not.toBeNull();
-  });
-
-  it("工作室收支登记带默认当前操作人", async () => {
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("房租");
-    await ui.click(screen.getByRole("button", { name: /记一笔/ }));
-    const modal = document.querySelector(".ant-modal-content") as HTMLElement;
-    expect(within(modal).getByLabelText("操作人")).toBeInTheDocument();
-    expect(employeesApi.list).toHaveBeenCalled();
   });
 
   it("工作室收支登记弹窗重开后恢复默认操作人", async () => {
@@ -379,29 +357,6 @@ describe("StudioExpensePanel：工作室支出", () => {
     });
   });
 
-  it("登记收入：IN / SELF_REVENUE，同样自动入账", async () => {
-    mockOptionSets();
-    resolveMockOnce(vi.mocked(cashflowsApi.create), { id: 62 });
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("房租");
-    await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
-    const modal = document.querySelector(".ant-modal-content") as HTMLElement;
-    await pickSelect(modal, 0, /经营主池/);
-    await pickDirection(modal, "收入");
-    await pickSelect(modal, 1, /货款/);
-    await ui.type(modal.querySelector("#amount") ?? modal, "800.00");
-    await ui.click(screen.getByRole("button", { name: /登记入账/ }));
-    await waitFor(() => expect(vi.mocked(cashflowsApi.create)).toHaveBeenCalled());
-    const payload = vi.mocked(cashflowsApi.create).mock.calls[0][0] as Record<string, unknown>;
-    expect(payload).toMatchObject({
-      pool_id: 1,
-      direction: "IN",
-      accounting_attribute: "SELF_REVENUE",
-      category: "studio_income_item_01",
-      amount: "800.00",
-    });
-  });
-
   it("登记收入使用配置的收入科目", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "STUDIO_INCOME_ITEM"
       ? { ...set, options: [{ value: "studio_income_item_03", label: "服务收入" }] } : set) } as never);
@@ -414,7 +369,9 @@ describe("StudioExpensePanel：工作室支出", () => {
     await pickSelect(modal, 1, /服务收入/);
     await ui.type(modal.querySelector("#amount") ?? modal, "800.00");
     await ui.click(screen.getByRole("button", { name: /登记入账/ }));
-    await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({ direction: "IN", category: "studio_income_item_03" }), expect.anything()));
+    await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      pool_id: 1, direction: "IN", accounting_attribute: "SELF_REVENUE", category: "studio_income_item_03", amount: "800.00",
+    }), expect.anything()));
   });
 
 

@@ -56,12 +56,6 @@ def test_preview_reads_selected_session_without_upload():
     assert posted == []
 
 
-def test_preview_missing_shard_does_not_upload():
-    posted = []
-    c = Collector(lambda args: {'messages': [], 'skipped_shards': ['message_0.db']}, posted.append)
-    with pytest.raises(CollectorError, match='分片'):
-        c.preview('acct', {'username': 'selected'}, '2026-12-01')
-    assert posted == []
 
 
 def test_contact_directory_includes_unselected_contacts_without_current_session():
@@ -694,6 +688,9 @@ def test_missing_shard_is_error_without_upload():
     with pytest.raises(CollectorError, match='分片'):
         c.sync('acct', {'username': 'g', 'display_name': '群', 'is_group': True}, '2026-12-01')
     assert posted == []
+    with pytest.raises(CollectorError, match='分片'):
+        c.preview('acct', {'username': 'g'}, '2026-12-01')
+    assert posted == []
 
 
 def test_missing_id_aborts_without_upload():
@@ -1155,6 +1152,7 @@ def test_v2_image_is_decoded_for_erp_and_ai_only_runs_when_enabled(monkeypatch, 
     assert calls[:2] == [('decode', 'acct'), ('image', b'\xff\xd8\xffdecoded')]
     assert not any(item[0] == 'original' for item in calls)
     assert any(item[0] == 'recognize' for item in calls) is enabled
+    assert collector._handler('file') is None
 
 
 def test_retry_rejects_unknown_recognition_status(tmp_path, monkeypatch):
@@ -1401,16 +1399,13 @@ def test_analysis_draft_survives_disconnect_and_reuses_key(tmp_path):
             return {'id': 5, 'status': 'COMPLETE', 'items': []}
     client=Client()
     with pytest.raises(CollectorError): run_batch_analysis(client, [1,2], draft_store=store)
+    assert store.prepare([1, 2]) == client.keys[0]
+    assert store.prepare([1, 3]) != client.keys[0]
     assert '聊天内容' not in (tmp_path / 'drafts.json').read_text()
     assert run_batch_analysis(client, [1,2], draft_store=DraftStore(tmp_path / 'drafts.json', 'scope'))['status'] == 'COMPLETE'
     assert len(client.keys)==2 and client.keys[0] == client.keys[1]
 
 
-def test_analysis_changed_conversation_set_uses_new_key(tmp_path):
-    from desktop.customers.wechat_collector.sync.drafts import DraftStore
-    store=DraftStore(tmp_path / 'drafts.json', 'scope')
-    assert store.prepare([1,2]) == store.prepare([1,2])
-    assert store.prepare([1,3]) != store.prepare([1,2])
 
 
 def test_resumed_completed_task_clears_only_current_account_draft(tmp_path):
@@ -1714,26 +1709,17 @@ def test_resume_analysis_warns_when_legacy_server_cannot_page(monkeypatch):
     assert '均已完成' not in statuses[-1]
 
 
-def test_resume_analysis_rejects_repeated_page_before_processing(monkeypatch):
+@pytest.mark.parametrize("ids", [[120], [1, 120]], ids=["repeated-page", "unsorted-page"])
+def test_resume_analysis_rejects_invalid_pagination(monkeypatch, ids):
     from types import SimpleNamespace
     from desktop.customers.wechat_collector import app
-    started = []
-    class Client:
-        def get(self, _path): return {'items': [{'id': 120, 'status': 'RUNNING'}], 'next_before_id': 120}
-    monkeypatch.setattr(app, 'resume_batch_analysis', lambda *_args, **_kwargs: started.append(True))
-    fake = SimpleNamespace(client=Client(), status=SimpleNamespace(set=lambda _value: None), start=lambda action, done: done(action()))
-    with pytest.raises(CollectorError, match='分页异常'):
-        app.Application.resume(fake)
-    assert not started
 
-
-def test_resume_analysis_rejects_unsorted_page_before_processing(monkeypatch):
-    from types import SimpleNamespace
-    from desktop.customers.wechat_collector import app
     started = []
+
     class Client:
         def get(self, _path):
-            return {'items': [{'id': 1, 'status': 'RUNNING'}, {'id': 120, 'status': 'RUNNING'}], 'next_before_id': 120}
+            return {"items": [{"id": key, "status": "RUNNING"} for key in ids], "next_before_id": 120}
+
     monkeypatch.setattr(app, 'resume_batch_analysis', lambda *_args, **_kwargs: started.append(True))
     fake = SimpleNamespace(client=Client(), status=SimpleNamespace(set=lambda _value: None), start=lambda action, done: done(action()))
     with pytest.raises(CollectorError, match='分页异常'):
@@ -1828,19 +1814,6 @@ def test_windows_package_rejects_wrong_or_invalid_binary_architecture(tmp_path):
         assert not is_x64_executable(binary)
 
 
-def test_media_collector_does_not_upload_raw_attachments(monkeypatch):
-    from desktop.customers.wechat_collector.media import media_collector
-    calls = []
-    monkeypatch.setattr(media_collector, 'image_original', lambda *args: ('image.dat', b'original'))
-    monkeypatch.setattr(media_collector, 'decode_image', lambda *args: b'\xff\xd8\xffdecoded')
-    class Client:
-        def upload(self, payload): pass
-        def upload_attachment(self, *args): calls.append('raw')
-        def upload_image(self, target, data): calls.append('image')
-    collector = media_collector.make_media_collector(Client(), None, {'image_enabled': False}, None, runner=lambda _: None)
-    collector.image_handler('acct', 'chat', '7', 4)
-    assert calls == ['image']
-    assert collector._handler('file') is None
 
 
 def test_reply_activity_only_recommends_new_authorized_synced_conversations():

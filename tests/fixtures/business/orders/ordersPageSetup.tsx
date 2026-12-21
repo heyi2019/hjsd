@@ -161,7 +161,10 @@ beforeEach(() => {
   });
   vi.mocked(installmentsApi.totals).mockResolvedValue(installmentTotals());
   vi.mocked(installmentsApi.cancel).mockResolvedValue(installmentCancelResult);
-  vi.mocked(client.currentUser).mockResolvedValue({ id: 9, username: "lisi", role: "operator", display_name: "李四" });
+  vi.mocked(client.currentUser).mockImplementation(async () => {
+    const alias = client.currentDevUser();
+    return { id: 9, username: "lisi", role: alias === "admin" ? "CUSTOM_SUPER_ADMIN" : alias.toUpperCase(), display_name: "李四" };
+  });
   vi.spyOn(message, "success").mockImplementation((() => undefined) as never);
   vi.spyOn(message, "error").mockImplementation((() => undefined) as never);
 });

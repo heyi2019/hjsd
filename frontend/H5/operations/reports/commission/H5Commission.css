@@ -30,6 +30,23 @@
     }
   }
 }
+.h5-reports .h5-ranking-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+
+  & h3 { margin: 0; font: var(--font-card-title); }
+  & h3 > span { white-space: nowrap; }
+  & .ant-btn-link {
+    flex: none;
+    padding-inline: 0;
+    gap: var(--space-1);
+    font-size: var(--fs-footnote);
+  }
+  & .ant-btn-link .anticon { font-size: 0.8em; }
+}
+
 .h5-reports .commission-ranking-panel .commission-ranking-chart {
   padding: 0;
   margin: var(--space-2) 0 0;

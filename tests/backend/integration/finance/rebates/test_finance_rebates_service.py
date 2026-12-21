@@ -604,7 +604,7 @@ def test_rebate_edit_rejects_audit_link_pointing_to_another_rebate(seeded_db):
     assert second_event.source_id == second.rebate_no and second_flow.amount == Decimal("800")
 
 
-def test_rebate_event_without_flow_keeps_income_and_blocks_edit(seeded_db):
+def test_rebate_event_without_flow_excludes_income_and_blocks_edit(seeded_db):
     from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
@@ -612,7 +612,7 @@ def test_rebate_event_without_flow_keeps_income_and_blocks_edit(seeded_db):
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     seeded_db.delete(flow)  # 仅在隔离测试库模拟缺失流水。
     seeded_db.flush()
-    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-200")
+    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-1000")
     with pytest.raises(Validation, match="关联流水缺失"):
         rebates.update_rebate(seeded_db, record.id, actor="pytest", amount=Decimal("300"))
     assert record.amount == Decimal("800")
@@ -624,7 +624,7 @@ def test_standalone_rebate_does_not_conflict_with_other_proven_rebate(seeded_db)
     create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     seeded_db.add(RebateRecord(rebate_no="HS0001-RB99", source_order_id=order_id, rebate_type="BUY", amount=Decimal("200"), collected_on=TODAY, created_by="pytest", updated_by="pytest"))
     seeded_db.flush()
-    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("0")
+    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-200")
 
 
 def test_standalone_rebate_does_not_reread_its_missing_audit(seeded_db):
@@ -639,7 +639,7 @@ def test_standalone_rebate_does_not_reread_its_missing_audit(seeded_db):
             audit_queries.append(statement)
     sql_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
     try:
-        assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-800")
+        assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-1000")
     finally:
         sql_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
     assert len(audit_queries) == 1
@@ -654,7 +654,7 @@ def test_other_month_audited_rebate_does_not_make_standalone_rebate_ambiguous(se
     action.source_id = None
     seeded_db.flush()
     totals = order_profit_flow_by_order(seeded_db, order_ids=[order_id], from_date=date(2026, 10, 1), to_date=date(2026, 10, 31))
-    assert totals[order_id] == (Decimal("200"), Decimal("0"))
+    assert order_id not in totals
 
 
 def test_rebate_without_idempotency_key_is_rejected(seeded_db, seeded_client, headers):

@@ -123,7 +123,6 @@ def assemble_order_execution_detail(
     unrestricted = user.has(PERM_FINANCE_READ) and user.is_admin
     visible_rebates = {order.id: [rebate for rebate in relations.rebates_by_order.get(order.id, [])
                                  if user.has("rebate.read") and (unrestricted or rebate.rebate_no in visible_rebate_nos)]}
-    rebate_nos = context.action_model_rebate_nos_by_order.get(order.id, set())
     event_ids = [event.id for rows in events.values() for event in rows]
     audit: list[AccountAuditOut] = []
     audit_rows = []
@@ -190,7 +189,6 @@ def assemble_order_execution_detail(
             field_defs_by_type=relations.field_defs_by_type,
             account_description=account.account_description,
             account_images=account.account_images or [],
-            action_model_rebate_nos=rebate_nos,
             deposit_loss_flow_nos=context.deposit_loss_flow_nos,
         ),
         audit=audit,

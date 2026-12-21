@@ -3,13 +3,13 @@
 口径锚点：资金走向只有收入/支出两个大类；冲销流水必须 direction/nature 自洽，
 否则余额按方向变了、资金账户收支卡片与资金日报发生额列按 (direction)
 取数却都不体现，账对不上。平移成交日期时，凡按各自日期归期的子类型
-（事件/流水/分期坏账/旧模型返点/账号买号日）必须一起平移，否则跨期撕裂。
+（事件/流水/分期坏账/已入账返点/账号买号日）必须一起平移，否则跨期撕裂。
 
 验证范围：
 - #1 冲销 SELL 生成 OUT（方向反转自洽）；
   冲销 BUY 仍是 IN。
 - #6 成交日期平移同步 InstallmentDisposition.occurred_on（坏账归期）。
-- #7 成交日期平移同步旧模型 RebateRecord.collected_on（返点归期）。
+- #7 成交日期平移同步RebateRecord.collected_on（返点归期）。
 - #18 平移同步 Account.buy_date（仅本单有已过账 BUY 事件时）。
 - 平移触及已对账期间时保留原始对账快照。
 """
@@ -31,7 +31,6 @@ from app.domain.enums import (
     InstallmentContractType,
     InstallmentDispositionAction,
     InstallmentStatus,
-    RebateType,
 )
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
@@ -144,7 +143,7 @@ def test_editing_sale_date_rematches_profit_rule(seeded_client, seeded_db, heade
 
 
 def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
-    """改成交日期：事件/流水/坏账处置/旧模型返点/账号买号日同步平移。"""
+    """改成交日期：事件/流水/坏账处置/已入账返点/账号买号日同步平移。"""
     order, account = _recovery_order(seeded_db, trade_date=D1)
     buy_event, _ = post_event(
         seeded_db, order.id, event_type="BUY", amount=Decimal("1000"),
@@ -155,13 +154,8 @@ def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
     account.inventory_entry_at = buy_event.posted_at
     assert account.buy_date == D1
 
-    # 旧模型返点：collected_on = D1（无 REBATE 事件）
-    seeded_db.add(RebateRecord(
-        rebate_no=f"REB-{uuid4().hex[:10]}", source_order_id=order.id,
-        rebate_type=RebateType.SELL.value,
-        amount=to_money("200"), collected_on=D1,
-        created_by="pytest", updated_by="pytest",
-    ))
+    create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL",
+                  amount=to_money("200"), collected_on=D1, actor="pytest")
     # 分期坏账：回收处置日 = D1
     inst = Installment(
         inst_no=f"INST-{uuid4().hex[:10]}", order_id=order.id,

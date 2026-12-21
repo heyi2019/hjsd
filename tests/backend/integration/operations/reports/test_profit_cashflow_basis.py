@@ -1,7 +1,7 @@
 """PROFIT-02 分润基数 = 该订单所有收入 − 所有支出（2026-11-05 用户裁决）。
 
 关键守卫：利润不再由 SELL/BUY/COST 事件推导。资金走向只有收入 / 支出两种，
-返点记录计入收入；未收分期款的坏账只保留为应收记录，不重复扣减利润；
+返点按有效收入流水核算；未收分期款的坏账只保留为应收记录，不重复扣减利润；
 且与订单详情「资金明细」同源——页面上多一笔独立收支，分润基数立刻跟着变。
 """
 
@@ -92,7 +92,12 @@ def _add_flow(seeded_db, order_id: int, direction: str, amount: str) -> None:
 
 
 def _add_rebate(seeded_db, order_id: int, amount: str) -> None:
-    """构造缺少对应流水的历史返点，验证只补入一次收入。"""
+    from app.finance.rebate.rebate_create import create_rebate
+    create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
+                  amount=Decimal(amount), collected_on=D, actor="pytest")
+
+
+def _add_unposted_rebate(seeded_db, order_id: int, amount: str) -> None:
     seeded_db.add(
         RebateRecord(
             rebate_no=f"REB-{uuid4().hex[:10]}",
@@ -393,16 +398,17 @@ def test_rebate_and_bad_debt_match_ledger_reports_and_commission(seeded_client, 
         ).all()
     )
     _add_rebate(seeded_db, order_id, "100")
+    _add_unposted_rebate(seeded_db, order_id, "75")
     assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("600.00")
 
     _add_bad_debt(seeded_db, order_id, "400")
     assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("600.00")
-    # 没有新增 cashflow 行：「是否生成流水」不能作为排除资金走向的理由。
+    # 返点生成一条收入流水，坏账不生成额外支出。
     assert len(
         seeded_db.scalars(
             select(Cashflow).where(Cashflow.order_id == order_id)
         ).all()
-    ) == flow_count
+    ) == flow_count + 1
 
     order = seeded_db.get(Order, order_id)
     assert order_list_payload(seeded_db, [order])[0]["profit_base"] == Decimal("600.00")
@@ -412,6 +418,7 @@ def test_rebate_and_bad_debt_match_ledger_reports_and_commission(seeded_client, 
 
     assert response.status_code == 200, response.text
     summary = response.json()["finance_summary"]
+    assert Decimal(summary["rebate_income"]) == Decimal("100.00")
     assert Decimal(summary["total_income"]) == Decimal("1600.00")
     assert Decimal(summary["total_expense"]) == Decimal("1000.00")
     assert Decimal(summary["net_amount"]) == Decimal("600.00")
@@ -464,17 +471,19 @@ def _assert_rebate_commission(seeded_db, order_id):
 
 
 def test_profit_reuses_posted_rebate_links_when_legacy_rebates_exist(seeded_db):
-    """同单新旧返点各计一次收入，全期利润复用已核对的入账流水。"""
+    """同单混合已入账和无流水返点时，利润及其中项只认已入账部分。"""
     from integration.shared.query_counts import count_selects
     from app.finance.rebate.rebate_create import create_rebate
 
     order_id = _order_with_events(seeded_db, buy="100", sell="150")
     create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
                   amount=Decimal("3.01"), collected_on=D, actor="pytest")
-    _add_rebate(seeded_db, order_id, "2.02")
+    _add_unposted_rebate(seeded_db, order_id, "2.02")
     with count_selects(seeded_db) as queries:
         profits = order_cashflow_profit_by_order(seeded_db, order_ids=[order_id])
-    assert profits == {order_id: Decimal("55.03")}
+    assert profits == {order_id: Decimal("53.01")}
+    assert order_profit_detail(seeded_db)["total"]["rebate"] == Decimal("3.01")
+    assert monthly_pnl_report(seeded_db)["total"]["rebate_income"] == Decimal("3.01")
     # 现金、返点及关联、审计、未关联流水校验、回收各一次。
     assert queries.total() <= 5
 
@@ -519,7 +528,7 @@ def test_profit_and_report_totals_share_same_cashflow_basis(seeded_db):
 
     ``order_cashflow_profit_by_order``（分润基数/订单列表）与
     ``cashflow_totals_by_order``（报表 各经营报表）共用底层汇总，必须保持
-    同一口径：收入 IN 补未入账返点、支出 OUT，未收坏账不重复扣减。
+    同一口径：收入 IN 含已入账返点、支出 OUT，未收坏账不重复扣减。
     本用例覆盖全部四类来源，锁定二者数值恒等，防止任一处口径漂移。
     """
     order_id = _order_with_events(seeded_db, buy="1000", sell="1500")

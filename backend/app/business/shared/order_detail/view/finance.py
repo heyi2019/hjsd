@@ -55,7 +55,7 @@ def build_finance_summary(
     for order_id in set(order_ids):
         totals = noncash_by_order.get(order_id)
         if totals is not None:
-            total_income += totals.income
+            total_income += totals.recovery_income
             total_expense += totals.recovery_cost
             recovery_income += totals.recovery_income
     return ExecutionFinanceSummaryOut(

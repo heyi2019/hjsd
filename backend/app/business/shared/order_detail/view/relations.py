@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 from app.domain.parties import Customer, Counterparty, OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
-from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.shared.orders.rebate_links import active_rebate_filter, rebate_timestamps
+from app.shared.orders.rebate_links import rebate_timestamps
+from app.shared.orders.rebate_postings import posted_rebates
 
 from .execution_schemas import ExecutionCounterpartyOut, ExecutionCustomerOut, ExecutionRebateOut
 
@@ -62,11 +62,7 @@ def load_relations(db: Session, orders: list[Order]) -> DetailRelations:
         counterparties_by_order.setdefault(role.order_id, []).append(
             ExecutionCounterpartyOut(id=counterparty.id, display_name=counterparty.display_name, role=role.role)
         )
-    rebates = list(db.scalars(
-        select(RebateRecord)
-        .where(RebateRecord.source_order_id.in_(order_ids), active_rebate_filter())
-        .order_by(RebateRecord.id)
-    ).all())
+    rebates = posted_rebates(db, order_ids)
     timestamps = rebate_timestamps(db, rebates)
     for rebate in rebates:
         rebates_by_order.setdefault(rebate.source_order_id, []).append(

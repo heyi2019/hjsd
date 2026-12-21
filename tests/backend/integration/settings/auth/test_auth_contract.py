@@ -141,7 +141,8 @@ def test_me_falls_back_to_token_payload_without_db_record(client: TestClient):
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["username"] == "admin"
-    assert body["role"] == "ADMIN"
+    assert body["role"] == "CUSTOM_SUPER_ADMIN"
+    assert {"studio.invest", "studio.withdraw"} <= set(body["permissions"])
     assert body["is_active"] is True
 
 def test_production_bearer_token_requires_database_user(db: Session):

@@ -542,7 +542,10 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
      "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,"
      "tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/support/modal-workflows.ts", "false", "selected",
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
+     "tests/e2e/workbench/weibo-erp.spec.ts,tests/e2e/workbench/weibo-workbench.spec.ts,"
+     "tests/e2e/workbench/weibo-chrome-reader.spec.ts,tests/e2e/workbench/weibo-publisher.spec.ts,"
+     "tests/e2e/workbench/merchant-collection.spec.ts"),
     ("tests/e2e/support/import-workbook.ts", "false", "selected",
      "tests/e2e/cross/business-write.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/settings/auth/role-actions.ts,tests/e2e/settings/auth/role-pages.ts,tests/e2e/settings/auth/role-fixtures.ts",

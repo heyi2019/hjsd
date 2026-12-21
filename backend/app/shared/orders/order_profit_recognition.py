@@ -75,7 +75,13 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
     return case(
         *([(pending_installment_expression(), None)] if not include_unfinished_installments else []),
         (is_system_offsale, cast(offsale_date, Date)),
-        # 系统下架须通过上面的专用校验，退款回库仍为 ACTIVE，不进入此分支。
+        # 历史代挂单可能已标为取消但退款后账号仍在库，等待实际退出库存再核算。
+        (and_(Order.order_type == CONSIGNMENT_ORDER_TYPE,
+              Order.status == OrderStatus.CANCELLED.value,
+              exists(select(Account.id).where(
+                  Account.id == Order.account_id,
+                  Account.inventory_status == InventoryStatus.IN_STOCK.value,
+              ).correlate(Order))), None),
         (and_(Order.status == OrderStatus.CANCELLED.value,
               Order.form_extra["platform_unlist_scope"].as_string().is_(None)), _cancelled_profit_date()),
         (inconsistent_sale_account, None),

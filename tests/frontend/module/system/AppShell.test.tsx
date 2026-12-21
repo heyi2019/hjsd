@@ -25,6 +25,11 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { defaultDaySchedule } from "@/shared/lib/daySchedule";
+// 导航计时只等待当前页面的数据，不向开发库发起后台版本探测。
+vi.mock("@/shared/api/client", async (original) => ({
+  ...await original<typeof import("@/shared/api/client")>(),
+  getBackendVersion: async () => "",
+}));
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/workbench.api");
 vi.mock("@/shared/api/orderCashflows.api");

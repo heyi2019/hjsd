@@ -53,8 +53,10 @@ def cashflow_page(
     stmt = (
         select(Cashflow, Order.order_no, is_reversed.label("is_reversed"),
                totals.c.flow_count, totals.c.count_in, totals.c.count_out, totals.c.income, totals.c.expense)
-        .select_from(totals.outerjoin(page, true()).outerjoin(Cashflow, Cashflow.id == page.c.id)
-                     .outerjoin(Order, Order.id == Cashflow.order_id))
+        .select_from(totals)
+        .outerjoin(page, true())
+        .outerjoin(Cashflow, Cashflow.id == page.c.id)
+        .outerjoin(Order, Order.id == Cashflow.order_id)
         .order_by(order(Cashflow.occurred_on), order(Cashflow.id))
         .execution_options(populate_existing=True)
     )

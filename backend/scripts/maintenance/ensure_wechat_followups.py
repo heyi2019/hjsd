@@ -53,6 +53,8 @@ def validate_existing_table(inspector):
         'created_at': (DateTime, None, False),
     }
     columns = {item['name']: item for item in inspector.get_columns('wechat_followups')}
+    if 'team_id' in columns:
+        expected['team_id'] = (Integer, None, True)
     if set(columns) != set(expected):
         raise ValueError('微信跟进表字段不一致')
     for name, (kind, length, nullable) in expected.items():
@@ -72,6 +74,8 @@ def validate_existing_table(inspector):
                   for fk in inspector.get_foreign_keys('wechat_followups')}
     expected_fks = {(('conversation_id',), 'wechat_conversations', ('id',), 'RESTRICT'),
                     (('customer_id',), 'customers', ('id',), 'RESTRICT')}
+    if 'team_id' in columns:
+        expected_fks.add((('team_id',), 'teams', ('id',), 'RESTRICT'))
     if actual_fks != expected_fks:
         raise ValueError('微信跟进表外键不一致')
     indexes = inspector.get_indexes('wechat_followups')

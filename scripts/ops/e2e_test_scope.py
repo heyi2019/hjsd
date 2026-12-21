@@ -141,6 +141,8 @@ MOBILE_ORDER_LEDGER_SPECS = (
 MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 WEIBO_SPECS = (
     "tests/e2e/workbench/weibo-erp.spec.ts",
+    "tests/e2e/workbench/weibo-workbench.spec.ts",
+    "tests/e2e/workbench/weibo-chrome-reader.spec.ts",
     "tests/e2e/workbench/weibo-publisher.spec.ts",
     "tests/e2e/workbench/merchant-collection.spec.ts",
 )
@@ -286,13 +288,17 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             return "all", []
         if path in SHARED or path.startswith(SHARED_PREFIXES):
             return "all", []
-        if path == "tests/e2e/support/weibo-screenshots.ts":
+        if path == "tests/e2e/workbench/weibo-offline.ts":
+            specs = WEIBO_SPECS
+        elif path == "tests/e2e/workbench/weibo-publisher-host.ts":
+            specs = ("tests/e2e/workbench/weibo-publisher.spec.ts",)
+        elif path == "tests/e2e/support/weibo-screenshots.ts":
             specs = WEIBO_SPECS
         elif path == "tests/e2e/support/h5-modal-select.ts":
             specs = (H5_MODAL_SELECT, BUSINESS_MODAL_SPEC, FUND_ACTIONS_SPEC, MODAL_WORKFLOWS,
                      MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
         elif path == "tests/e2e/support/modal-workflows.ts":
-            specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC, H5_MODAL_SELECT)
+            specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC, H5_MODAL_SELECT, *WEIBO_SPECS)
         elif path == "tests/e2e/support/import-workbook.ts":
             specs = ("tests/e2e/cross/business-write.spec.ts", MODAL_SETTINGS, ROLE_PERMISSIONS_SPEC)
         elif path in {

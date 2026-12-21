@@ -623,6 +623,15 @@ def test_e2e_case_method_identifies_disposable_database():
     assert "常驻" not in method
     assert "每轮独立临时库" in precondition
     assert "常驻复用" not in precondition
+    legacy = "tests/e2e/workbench/weibo-erp.spec.ts"
+    assert "加载扩展" in generator.extract_method("E2E", generator.WEIBO_READER, "", "example")
+    assert "模拟宿主" in generator.extract_method("E2E", generator.WEIBO_PANEL, "", "example")
+    migrated = "// ERP_OFFLINE_E2E"
+    assert "独立临时 E2E 库" in generator.extract_method("E2E", legacy, migrated, "example")
+    assert "每轮独立临时库" in generator.extract_precond(legacy, migrated)
+    local_module = "// LOCAL_MODULE_E2E"
+    assert "本机业务模块" in generator.extract_method("E2E", legacy, local_module, "example")
+    assert "仅使用本机模块" in generator.extract_precond(legacy, local_module)
 
 
 def _manifest() -> dict:

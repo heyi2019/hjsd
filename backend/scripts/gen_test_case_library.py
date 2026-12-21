@@ -286,17 +286,18 @@ def clean_doc(doc: str | None) -> str:
     return d
 
 
-WEIBO_EXTENSION_TESTS = {
-    "tests/e2e/workbench/weibo-erp.spec.ts",
-    "tests/e2e/workbench/weibo-publisher.spec.ts",
-    "tests/e2e/workbench/merchant-collection.spec.ts",
-}
+WEIBO_PANEL = "tests/e2e/workbench/weibo-publisher.spec.ts"
+WEIBO_READER = "tests/e2e/workbench/weibo-chrome-reader.spec.ts"
 
 
 def extract_method(test_type: str, relpath: str, body: str, func_id: str) -> str:
     if test_type == "UT":
         isolate = "无 DB/纯函数"
-    elif relpath in WEIBO_EXTENSION_TESTS:
+    elif test_type == "E2E" and relpath != WEIBO_PANEL and "LOCAL_MODULE_E2E" in body:
+        isolate = "隔离 Chromium 加载本机业务模块，阻断外网；不访问平台、不发布微博"
+    elif relpath == WEIBO_PANEL:
+        isolate = "本机 Chromium 加载面板业务脚本，模拟宿主、平台页面和回执，不登录或实际发布"
+    elif relpath == WEIBO_READER:
         isolate = "临时 Chromium 用户目录加载扩展，拦截外站请求，不实际发帖"
     elif test_type == "E2E":
         isolate = "真实浏览器(chromium)+独立临时 E2E 库（成功清理，失败保留供排查）"
@@ -310,7 +311,9 @@ def extract_method(test_type: str, relpath: str, body: str, func_id: str) -> str
         if m:
             main_op = fmt(m)
             break
-    if test_type == "E2E" and main_op == "—":
+    if test_type == "E2E" and relpath != WEIBO_PANEL and "LOCAL_MODULE_E2E" in body and main_op == "—":
+        main_op = "浏览器内直接调用本机业务模块"
+    elif test_type == "E2E" and main_op == "—":
         # E2E 的主操作是「页面操作」而非函数调用，用规格文件名标识更实在
         main_op = f"页面端到端操作({os.path.basename(relpath)})"
     if is_frontend_test(relpath) and main_op == "—":
@@ -481,7 +484,9 @@ def extract_criteria(doc: str | None, body: str, *, frontend: bool = False) -> t
 
 
 def extract_precond(relpath: str, body: str) -> str:
-    if relpath in WEIBO_EXTENSION_TESTS:
+    if relpath != WEIBO_PANEL and relpath.startswith("tests/e2e/") and "LOCAL_MODULE_E2E" in body:
+        return "安装 Playwright Chromium；E2E 入口创建临时库，本用例仅使用本机模块和隔离浏览器"
+    if relpath in {WEIBO_PANEL, WEIBO_READER}:
         return "安装 Playwright Chromium，使用模拟商户后台、商品详情、模型响应和微博页面，无需账号或数据库"
     if relpath.startswith("tests/e2e/"):
         return ("vite build+preview(5181) + uvicorn(8124) + PostgreSQL 每轮独立临时库"

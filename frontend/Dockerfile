@@ -16,6 +16,7 @@ RUN npm ci --registry=https://registry.npmmirror.com
 
 COPY frontend/ ./frontend/
 COPY desktop/workbench/weibo_publisher/listingDraft.js desktop/workbench/weibo_publisher/collage.js ./desktop/workbench/weibo_publisher/
+COPY desktop/workbench/weibo_publisher/listingDraft.d.ts desktop/workbench/weibo_publisher/collage.d.ts ./desktop/workbench/weibo_publisher/
 COPY VERSION ./VERSION
 COPY docs/版本管理.md ./docs/版本管理.md
 

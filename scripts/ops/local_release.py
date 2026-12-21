@@ -966,11 +966,13 @@ def production_schema_digest() -> str:
 DRILL_SOURCE_PATHS = (
     "VERSION", "backend/Dockerfile", "backend/requirements.lock.txt", "backend/alembic.ini",
     "backend/app", "backend/alembic", "backend/scripts/ensure_idempotency_records.py",
+    "backend/scripts/maintenance/backfill_team_ownership.py",
     "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
 )
 DRILL_REQUIRED_FILES = {
     "VERSION", "backend/Dockerfile", "backend/requirements.lock.txt", "backend/alembic.ini",
     "backend/app/core/settings.py", "backend/alembic/env.py", "backend/scripts/ensure_idempotency_records.py",
+    "backend/scripts/maintenance/backfill_team_ownership.py",
     "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
 }
 
@@ -983,7 +985,8 @@ def validate_drill_source_archive(archive: Path) -> None:
         for member in data.getmembers():
             name = member.name.rstrip("/")
             path = PurePosixPath(name)
-            allowed = (name in DRILL_SOURCE_PATHS or name in {"backend", "backend/scripts", "deploy", "deploy/scripts"}
+            allowed = ((member.isdir() and name == "backend/scripts/maintenance")
+                       or name in DRILL_SOURCE_PATHS or name in {"backend", "backend/scripts", "deploy", "deploy/scripts"}
                        or name.startswith(("backend/app/", "backend/alembic/")))
             if (not allowed or path.is_absolute() or ".." in path.parts or name in seen
                     or member.issym() or member.islnk() or not (member.isfile() or member.isdir())

@@ -123,10 +123,16 @@ def test_server_drill_source_archive_rejects_sensitive_files_and_links(tmp_path)
                 data.addfile(extra)
 
     write_archive()
+    with pytest.raises(ValueError, match="缺少必需文件"):
+        module.validate_drill_source_archive(archive)
+    ownership = "backend/scripts/maintenance/backfill_team_ownership.py"
+    assert ownership in module.DRILL_SOURCE_PATHS
+    required.append(ownership)
+    write_archive()
     module.validate_drill_source_archive(archive)
     for invalid in (tarfile.TarInfo("backend/.env"), tarfile.TarInfo("backend/app/.env/secret"),
                     tarfile.TarInfo("backend/data/production.dump"),
-                    tarfile.TarInfo("../escape")):
+                    tarfile.TarInfo("backend/scripts/maintenance/unrelated.py"), tarfile.TarInfo("../escape")):
         write_archive(invalid)
         with pytest.raises(ValueError, match="不允许"):
             module.validate_drill_source_archive(archive)

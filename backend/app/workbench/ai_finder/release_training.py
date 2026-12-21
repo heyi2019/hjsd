@@ -79,7 +79,10 @@ def run(db: Session, *, apply: bool) -> dict:
     with db.begin_nested():
         if apply:
             db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:batch))"), {"batch": BATCH})
-        receipt = db.scalar(select(AuditLog).where(AuditLog.entity_type == ENTITY, AuditLog.entity_id == BATCH))
+        # 迁移前的 0019 没有 team_id，只读取验签所需字段，空摘要仍须拒绝。
+        receipt = db.execute(select(AuditLog.after_json).where(
+            AuditLog.entity_type == ENTITY, AuditLog.entity_id == BATCH,
+        )).first()
         if receipt:
             if (receipt.after_json or {}).get("sha256") != SHA256:
                 raise RuntimeError("训练批次与已发布摘要不符")

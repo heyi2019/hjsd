@@ -76,8 +76,8 @@ def _present(item: dict) -> dict:
 
 
 def load(db: Session) -> list[dict]:
-    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE).execution_options(populate_existing=True))
-    return [_present(item) for item in row.options or []] if row else []
+    options = db.scalar(select(OptionSet.options).where(OptionSet.code == CODE))
+    return [_present(item) for item in options or []]
 
 
 def _locked(db: Session, actor: str, *, create: bool = False) -> OptionSet:

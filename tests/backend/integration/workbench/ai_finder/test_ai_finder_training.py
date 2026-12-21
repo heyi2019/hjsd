@@ -292,7 +292,19 @@ def test_finder_release_training_merges_once_and_respects_withdrawal(db):
     first = samples.save(db, training.items[0], "pytest")
     unrelated = samples.save(db, samples.SampleIn(requirement="其他游戏测试", expected=FinderFilters()), "pytest")
     feedback.import_samples(db, "finder", corrections.model_copy(update={"items": corrections.items[:1]}), "pytest")
-    assert release.run(db, apply=False) == {"training": 999, "corrections": 82}
+    # 发布预检先于 0020，旧版审计与字典表还没有团队列。
+    from sqlalchemy import text
+
+    def check_before_0020():
+        savepoint = db.begin_nested()
+        try:
+            db.execute(text("ALTER TABLE audit_logs RENAME COLUMN team_id TO pending_team_id"))
+            db.execute(text("ALTER TABLE option_sets RENAME COLUMN team_id TO pending_team_id"))
+            return release.run(db, apply=False)
+        finally:
+            savepoint.rollback()
+
+    assert check_before_0020() == {"training": 999, "corrections": 82}
     assert samples.load(db) == [first, unrelated] and len(load_training(db, "finder")) == 1
     assert release.run(db, apply=True) == {"training": 999, "corrections": 82}
     rows = samples.load(db)
@@ -301,6 +313,7 @@ def test_finder_release_training_merges_once_and_respects_withdrawal(db):
     saved = load_training(db, "finder")
     assert len(saved) == 83 and all(row["game_id"] == game.id and row["status"] == "approved" for row in saved)
     feedback.change(db, "finder", saved[0]["id"], ReviewSample(version=1, status="withdrawn"), "pytest")
+    assert check_before_0020() == {"already_applied": True}
     assert release.run(db, apply=True) == {"already_applied": True}
     assert load_training(db, "finder")[0]["status"] == "withdrawn"
     assert len(list(db.scalars(select(AuditLog).where(AuditLog.entity_type == "ai_finder_training_release")))) == 1

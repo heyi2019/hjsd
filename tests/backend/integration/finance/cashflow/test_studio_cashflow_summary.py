@@ -808,3 +808,26 @@ def test_profit_withdrawal_debits_selected_account_only_without_profit_change(se
     seeded_db.flush()
     assert [pool_balance(seeded_db, p.id)["cash_balance"] for p in pools] == [0, Decimal("-123.45")]
     assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY) == before
+
+
+
+@pytest.mark.parametrize("grant", ["investment.read", "studio.invest", "studio.withdraw", "studio.create", "report.read"])
+def test_investment_permissions_are_independent(seeded_db, seeded_client, app, grant):
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    pool = _pool(seeded_db)
+    user = CurrentUser(id=1, username="capital-operator", permissions=frozenset({grant}),
+                       pool_ids=frozenset({pool.id}))
+    app.dependency_overrides[get_current_user] = lambda: user
+    report = seeded_client.get("/api/reports/investment")
+    assert report.status_code == (200 if grant == "investment.read" else 403)
+    for category, direction, permission in [("投资款", "IN", "studio.invest"), ("利润提取", "OUT", "studio.withdraw"),
+                                            ("OTHER", "IN", "studio.create")]:
+        body = {"pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": direction,
+                "ledger_type": "STUDIO", "category": category, "amount": "10"}
+        key = {"Idempotency-Key": uuid4().hex}
+        result = seeded_client.post("/api/cashflows", json=body, headers=key)
+        assert result.status_code == (201 if grant == permission else 403), result.text
+        confirmed = seeded_client.post("/api/cashflows/confirmation", json=body, headers=key)
+        assert confirmed.status_code == (200 if grant == permission else 403), confirmed.text

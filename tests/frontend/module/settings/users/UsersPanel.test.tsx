@@ -128,7 +128,7 @@ describe("UsersPanel：用户管理动作", () => {
     const count = within(dialog).getByRole("status");
     expect(count).toHaveTextContent(`已选择 0/${ALL_PERMISSIONS.length} 项权限`);
     expect(within(dialog).getAllByRole("checkbox")).toHaveLength(ALL_PERMISSIONS.length);
-    for (const name of ["投资款注入", "利润提取", "编辑合作方", "关闭需求", "需求转单", "重置用户密码", "修改导入行", "查看分润通知", "使用 AI 找号", "进入用户中心", "补关联押金合作方"]) {
+    for (const name of ["查看投资与收益", "注资", "提取利润", "编辑合作方", "关闭需求", "需求转单", "重置用户密码", "修改导入行", "查看分润通知", "使用 AI 找号", "进入用户中心", "补关联押金合作方"]) {
       expect(within(dialog).getByRole("checkbox", { name })).not.toBeChecked();
     }
     await ui.click(within(dialog).getByRole("combobox", { name: "复制已有角色权限" }));

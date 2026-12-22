@@ -1236,7 +1236,7 @@ test.describe("UI visual baseline", () => {
         await reports.getByText("查看报表", { exact: true }).click();
         await expect(reportRead).toBeChecked();
         await expect(reports.getByText("查看报表", { exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
-        if (!mobile) await expect(reports.locator(".roles-permission-group__count")).toHaveText("1/2");
+        if (!mobile) await expect(reports.locator(".roles-permission-group__count")).toHaveText("1/5");
         await finance.scrollIntoViewIfNeeded();
         await page.screenshot({ path: testInfo.outputPath(`tech-black-roles-edit-${width}.png`), animations: "disabled" });
         const cancel = editor.getByRole("button", { name: /^取\s*消$/ });

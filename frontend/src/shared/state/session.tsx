@@ -58,6 +58,7 @@ export const ALL_PERMISSIONS = [
   "cashflow.export",
   "installment.export",
   "deposit.post",
+  "investment.read",
   "studio.invest",
   "studio.withdraw",
   "studio.create",

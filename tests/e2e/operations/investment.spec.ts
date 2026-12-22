@@ -9,7 +9,7 @@ for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     const user = workspace["auth/me"];
     await page.route("**/api/auth/me", route => route.fulfill({ json: {
-      ...user, permissions: [...user.permissions, "studio.create", "studio.invest", "studio.withdraw"],
+      ...user, permissions: [...user.permissions, "investment.read", "studio.invest", "studio.withdraw"],
     } }));
     const total = { investment: "300.00", withdrawal: "20.00", operating_profit: "-5.00" };
     await page.route("**/api/reports/investment*", route => route.fulfill({ json: {
@@ -47,5 +47,33 @@ for (const width of [1440, 390, 320]) {
       await dialog.locator(".ant-modal-close").click();
       await expect(dialog).toBeHidden();
     }
+  });
+}
+
+for (const grant of ["investment.read", "studio.invest", "studio.withdraw"]) {
+  test(`投资与收益单独授权 ${grant}`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.route("**/api/auth/me", route => route.fulfill({ json: {
+      ...workspace["auth/me"], permissions: [grant],
+    } }));
+    let reads = 0;
+    await page.route("**/api/reports/investment*", route => {
+      reads++;
+      return route.fulfill({ json: { items: [], total: { investment: "0", operating_profit: "0", withdrawal: "0" } } });
+    });
+    await page.goto("/#/operations");
+    await expect(page.getByRole("tab", { name: "投资与收益" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "经营总览" })).toHaveCount(0);
+    const read = grant === "investment.read";
+    await expect(page.getByRole("heading", { name: "月度投资与收益" })).toHaveCount(read ? 1 : 0);
+    for (const [code, label] of [["studio.invest", "注资"], ["studio.withdraw", "提取利润"]]) {
+      const button = page.getByRole("button", { name: label, exact: true });
+      await expect(button).toHaveCount(grant === code ? 1 : 0);
+      if (grant === code) {
+        await button.click();
+        await expect(page.getByRole("dialog").getByRole("button", { name: "登记入账" })).toBeEnabled();
+      }
+    }
+    if (read) await expect.poll(() => reads).toBeGreaterThan(0);
+    else expect(reads).toBe(0);
   });
 }

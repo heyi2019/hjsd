@@ -22,7 +22,15 @@ export function visibleFundsTabs(can: (code: string) => boolean) {
   if (can("reconciliation.read")) tabs.push("reconciliations");
   return tabs;
 }
-const operations = page("operations", "经营中心", "report.read");
+export function canAccessInvestment(can: (code: string) => boolean) {
+  return ["investment.read", "studio.invest", "studio.withdraw"].some(code => can(code));
+}
+
+export function canAccessOperations(can: (code: string) => boolean) {
+  return can("report.read") || canAccessInvestment(can);
+}
+
+const operations = page("operations", "经营中心");
 const settings = page("settings", "设置");
 const me = page("me", "我的");
 

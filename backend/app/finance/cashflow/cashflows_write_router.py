@@ -8,10 +8,11 @@ from app.core.actor import actor_name as _actor
 from app.core.database import get_db
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import (
-    PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_STUDIO_CREATE,
+    CAPITAL_PERMISSIONS, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_STUDIO_CREATE,
     PERM_STUDIO_DELETE, PERM_STUDIO_UPDATE, CurrentUser,
 )
 from app.domain.trade_models.cashflow import Cashflow
+from app.finance.attributes import STUDIO_CAPITAL
 from app.finance.cashflow.cashflow_schemas import CashflowCreate, CashflowOut, CashflowUpdate, StudioCashflowDelete
 from app.finance.cashflow.output import cashflow_model_out
 from app.finance.cashflow.writes.create import create_cashflow as finance_create_cashflow
@@ -21,7 +22,7 @@ from app.shared.idempotency import confirmed_response, reserve_idempotency, comp
 from app.shared.orders.order_access import get_order
 
 router = APIRouter(tags=["资金流水"])
-post_cashflow = require_permissions(PERM_STUDIO_CREATE, PERM_FINANCE_ORDER_EVENT_POST, require_all=False)
+post_cashflow = require_permissions(*CAPITAL_PERMISSIONS, PERM_STUDIO_CREATE, PERM_FINANCE_ORDER_EVENT_POST, require_all=False)
 edit_studio = require_permissions(PERM_STUDIO_UPDATE)
 delete_studio = require_permissions(PERM_STUDIO_DELETE)
 post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
@@ -30,6 +31,9 @@ post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
 def _assert_entry_access(payload: CashflowCreate, user: CurrentUser) -> None:
     studio = payload.ledger_type.strip().upper() == "STUDIO" and payload.order_id is None
     required = PERM_STUDIO_CREATE if studio else PERM_FINANCE_ORDER_EVENT_POST
+    capital = STUDIO_CAPITAL.get(payload.category.strip()) if studio else None
+    if capital:
+        required = capital[1]
     if not user.has(required):
         raise PermissionDenied("当前角色无权登记该类流水", details={"required": [required]})
 

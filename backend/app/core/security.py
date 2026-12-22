@@ -88,6 +88,7 @@ PERM_FIELD_DEFINITION_MANAGE = "field-definition.manage"
 PERM_AUDIT_READ = "audit.read"
 PERM_POOL_MANAGE = "pool.manage"
 PERM_ORDER_TYPE_MANAGE = "order-type.manage"
+PERM_INVESTMENT_READ = "investment.read"
 PERM_REPORT_READ = "report.read"
 PERM_REPORT_EXPORT = "report.export"
 PERM_ORDER_READ = "order.read"
@@ -181,6 +182,7 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_INSTALLMENT_EXPORT,
         PERM_DEPOSIT_POST,
         *CAPITAL_PERMISSIONS,
+        PERM_INVESTMENT_READ,
         PERM_STUDIO_CREATE,
         PERM_STUDIO_UPDATE,
         PERM_STUDIO_DELETE,

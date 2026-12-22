@@ -16,6 +16,7 @@ from app.shared.audit import record_audit
 from app.core.security import (
     PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT,
     PERM_REPORT_EXPORT,
+    PERM_INVESTMENT_READ,
     PERM_REPORT_READ,
     PERM_ORDER_CREATE,
     PERM_FINANCE_READ,
@@ -87,7 +88,7 @@ def monthly_pnl(
 @router.get("/reports/investment", response_model=InvestmentOut)
 def investment(
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = read_access,
+    user: CurrentUser = require_permissions(PERM_INVESTMENT_READ),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
 ):

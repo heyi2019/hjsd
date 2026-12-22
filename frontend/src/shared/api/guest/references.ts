@@ -5,7 +5,7 @@ export const guestUser = {
   permissions: ["order.read", "order.create", "inventory.read", "inventory.sale", "order.sale", "finance.order.event.post",
     "report.read", "installment.read", "rebate.read", "order.event.post", "deposit.read", "deposit.read.studio",
     "deposit.post", "deposit.release", "deposit.loss", "reconciliation.read", "reconciliation.create",
-    "reconciliation.calibrate", "reconciliation.resolve", "studio.read", "studio.create", "studio.invest", "studio.withdraw", "cashflow.read.studio", "customer.read", "counterparty.read", "finance.center", "cashflow.read", "finance.overview.read", "finance.read", "finance.detail.read"],
+    "reconciliation.calibrate", "reconciliation.resolve", "studio.read", "studio.create", "investment.read", "studio.invest", "studio.withdraw", "cashflow.read.studio", "customer.read", "counterparty.read", "finance.center", "cashflow.read", "finance.overview.read", "finance.read", "finance.detail.read"],
 };
 export const games = ["王者荣耀", "和平精英", "无畏契约", "英雄联盟"].map((name, i) => ({
   id: i + 1, value: "game_0" + (i + 1), name, is_default: !i, is_active: true, sort_order: i, channel_regions: [{ value: "demo", label: "模拟区服" }],

@@ -58,7 +58,7 @@ def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Se
     """只提供业务、资金、报表或需求经办所需的在职员工选项。"""
     if not (actor.has(PERM_PAYROLL_READ) and actor.has(PERM_PAYROLL_READ_ALL)) and not actor.has_any((PERM_ORDER_CREATE, PERM_REPORT_READ, PERM_LEAD_CREATE, PERM_LEAD_UPDATE,
                           PERM_LEAD_CLOSE, PERM_LEAD_CONVERT, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
-                          PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS,
+                          "studio.invest", "studio.withdraw", PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS,
                           PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST)):
         raise PermissionDenied("无权选择操作人")
     return [EmployeeOption.model_validate(item, from_attributes=True) for item in

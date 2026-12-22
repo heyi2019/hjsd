@@ -15,6 +15,7 @@ from app.core.security import (
     PERM_ORDER_TYPE_MANAGE, PERM_TRANSFER_POST, CurrentUser,
     PERM_RECONCILIATION_READ, PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE,
 )
+from app.finance.attributes import STUDIO_CAPITAL
 from app.domain.foundation import GameCatalogEntry
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment
@@ -113,6 +114,9 @@ def _can_write_cashflow_attachment(user: CurrentUser, flow: Cashflow | None) -> 
     if flow.entry_source == "PAYROLL":
         return all(user.has(code) for code in (PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY))
     if flow.ledger_type == "STUDIO" and flow.source_type == "MANUAL":
+        capital = STUDIO_CAPITAL.get(flow.category)
+        if capital:
+            return user.has(capital[1])
         return user.has_any((PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE))
     return user.has(PERM_FINANCE_ORDER_EVENT_POST)
 

@@ -44,7 +44,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const proofField = !editTarget && <EvidenceImagesField name="proof_images" title="支付凭证" wideUpload ocrAmountField="amount" />;
   const separateOperator = Boolean(capital && customFieldCount);
   const submitButton = (
-    <PermissionButton permission={editTarget ? "studio.update" : "studio.create"} type="primary" htmlType="submit" form={formId}
+    <PermissionButton permission={editTarget ? "studio.update" : capital === "投资款" ? "studio.invest" : capital === "利润提取" ? "studio.withdraw" : "studio.create"} type="primary" htmlType="submit" form={formId}
       className={mobile ? "h5-form-submit" : undefined}
       loading={write.pending} disabled={!employeesReady || !fundsReady}>
       {editTarget ? "保存修改" : "登记入账"}

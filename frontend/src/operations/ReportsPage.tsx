@@ -1,3 +1,4 @@
+import { canAccessInvestment } from "@/app/navigation";
 import { useSession } from "@/shared/state/session";
 /** 经营中心：经营损益 / 分润对账 / 数据中心（RPT-01）。
  * 各报表视图拆到 ./reports/*.tsx（导出按钮在各自页内），本文件只留 Tab 壳。
@@ -32,7 +33,6 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const financial = can("finance.read");
   const [myEarnings, setMyEarnings] = useState(initialReportTab === "my-earnings");
   const [requestedTab, setActiveTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
-  const activeTab = financial ? requestedTab : "commission";
   const periodState = useBusinessPeriod();
   const entryKey = JSON.stringify([initialReportTab, initialReportFrom, initialReportTo, initialReportAll]);
   const [appliedEntry, setAppliedEntry] = useState<string | null>(null);
@@ -86,9 +86,17 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "investment", label: "投资与收益", render: () => <Investment range={reportRange} /> },
     ] },
   ] as const;
-  const groups = import.meta.env.MODE === "guest" ? allGroups.filter(group => group.key !== "people") : financial ? allGroups : [{ ...allGroups[3], tabs: allGroups[3].tabs.filter(tab => tab.key === "commission") }];
-  const current = groups.find(group => group.tabs.some(tab => tab.key === activeTab)) ?? groups[0];
-  const selected = current.tabs.find(tab => tab.key === activeTab) ?? current.tabs[0];
+  const groups = allGroups.filter(group => {
+    if (group.key === "investment") return canAccessInvestment(can);
+    if (!can("report.read")) return false;
+    if (group.key === "people") return import.meta.env.MODE !== "guest";
+    return financial;
+  }).map(group => group.key === "people" && !financial
+    ? { ...group, tabs: group.tabs.filter(tab => tab.key === "commission") } : group);
+  const current = groups.find(group => group.tabs.some(tab => tab.key === requestedTab)) ?? groups[0];
+  if (!current) return null;
+  const selected = current.tabs.find(tab => tab.key === requestedTab) ?? current.tabs[0];
+  const activeTab = selected.key;
   const entryReady = periodState.ready && appliedEntry === entryKey;
   const preparing = active && !entryReady && !periodState.error;
 

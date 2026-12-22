@@ -79,7 +79,7 @@ def test_dg_multiple_sale_cancellations_settle_only_after_system_offsale(seeded_
     from app.business.orders.event_processing.consignment import platform_unlist_consignment, register_consignment
     from app.domain.trade_models.cashflow import Cashflow
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
     from app.operations.data_center import data_center_summary
     from app.operations.reports.business_pnl import business_pnl_report
     from app.operations.reports.monthly_pnl import monthly_pnl_report

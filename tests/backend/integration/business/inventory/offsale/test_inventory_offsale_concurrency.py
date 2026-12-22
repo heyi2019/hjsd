@@ -231,8 +231,8 @@ def test_ten_plain_cancellations_only_one_succeeds(stock_sessions):
 
 
 def test_ten_rebate_retries_with_same_key_create_one_record(stock_sessions):
-    from app.finance.rebate.rebates_router import create_rebate
-    from app.finance.rebate.rebate_schemas import RebateCreate
+    from app.finance.rebates.rebates_router import create_rebate
+    from app.finance.rebates.rebate_schemas import RebateCreate
     from app.domain.trade_models.deposit_rebate import RebateRecord
     from sqlalchemy import func
     from app.domain.trade_models.cashflow import Cashflow

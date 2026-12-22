@@ -836,7 +836,7 @@ def test_system_offsale_profit_excluded_from_payroll_and_order_locks(seeded_clie
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
     from app.core.security import DEV_USERS
     from app.domain.payroll import PayrollOrderLock
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
     from app.operations.reports.profit import order_profit_detail
 
     day = date(2026, 11, 17)

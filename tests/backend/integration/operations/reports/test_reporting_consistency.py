@@ -219,7 +219,7 @@ def test_system_offsale_consignment_profit_is_recognized_on_offsale_date(seeded_
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
     from app.core.security import DEV_USERS
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
 
     rebate_date, offsale_date = date(2026, 11, 1), date(2026, 12, 3)
     order = create_order(seeded_db, order_type="DG", trade_date=rebate_date, actor="pytest",
@@ -555,7 +555,7 @@ def test_business_pnl_and_order_profit_detail_agree_on_profit(seeded_db):
 
 def test_profit_pages_and_batched_export_keep_all_totals(seeded_db, monkeypatch):
     """利润翻页与分批 CSV 复用全期合计，页外返点、空页和同日顺序均保留。"""
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
     from app.operations.reports import export
     from app.operations.reports.profit import profit_export_batches
     from app.settings.lists.export import build_list_csv

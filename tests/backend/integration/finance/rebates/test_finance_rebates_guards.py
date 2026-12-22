@@ -18,8 +18,8 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.order import OrderEvent
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.rebate.rebate_access import list_rebates
-from app.finance.rebate.rebate_create import create_rebate
+from app.finance.rebates.rebate_access import list_rebates
+from app.finance.rebates.rebate_create import create_rebate
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.finance.overview.balances import pool_balance

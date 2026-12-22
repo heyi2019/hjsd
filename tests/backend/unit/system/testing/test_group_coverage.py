@@ -837,8 +837,8 @@ def test_order_financial_changes_select_order_and_funds_regressions(path):
     "backend/app/business/orders/editing/system_offsale_metadata.py",
     "backend/app/finance/order_details/order_cashflow_edit.py",
     "backend/app/finance/deposits/writes.py",
-    "backend/app/finance/rebate/rebates.py",
-    "backend/app/finance/rebate/rebate_access.py",
+    "backend/app/finance/rebates/rebates.py",
+    "backend/app/finance/rebates/rebate_access.py",
 ])
 def test_offsale_and_funds_changes_select_orders_finance_and_reporting(path):
     """下架及资金写入变更均联动订单、资金和报表。"""

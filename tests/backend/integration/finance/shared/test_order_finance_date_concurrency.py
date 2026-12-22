@@ -49,9 +49,9 @@ from app.business.orders.creation.create import create_order
 
 from app.business.inventory.account_create import create_account
 
-from app.finance.rebate.rebate_create import create_rebate
+from app.finance.rebates.rebate_create import create_rebate
 
-from app.finance.rebate.rebates import update_rebate
+from app.finance.rebates.rebates import update_rebate
 
 pytestmark = pytest.mark.db
 

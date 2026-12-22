@@ -114,7 +114,7 @@ def _set_equal_allocations(seeded_db, order) -> None:
         {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
     ], actor="pytest")
 
-from app.finance.rebate.rebate_create import create_rebate  # noqa: E402
+from app.finance.rebates.rebate_create import create_rebate  # noqa: E402
 
 
 

@@ -20,7 +20,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
-from app.finance.rebate.rebate_create import create_rebate
+from app.finance.rebates.rebate_create import create_rebate
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.business.orders.creation.create import create_order

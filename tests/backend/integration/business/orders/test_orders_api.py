@@ -17,8 +17,8 @@ from app.core.tokens import build_access_token
 from app.domain.enums import (
     AuditAction)
 from app.business.installments.creation import create as inst_create
-from app.finance.rebate.rebate_create import create_rebate
-from app.finance.rebate.rebates import update_rebate
+from app.finance.rebates.rebate_create import create_rebate
+from app.finance.rebates.rebates import update_rebate
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.router_outputs.detail import _order_details_output

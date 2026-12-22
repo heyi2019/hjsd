@@ -92,7 +92,7 @@ def _add_flow(seeded_db, order_id: int, direction: str, amount: str) -> None:
 
 
 def _add_rebate(seeded_db, order_id: int, amount: str) -> None:
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
     create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
                   amount=Decimal(amount), collected_on=D, actor="pytest")
 
@@ -124,7 +124,7 @@ def test_refunded_resale_counts_original_cost_once(
 ):
     """退款回库暂缓利润，再售核对实际流水、返点及原始成本。"""
     from app.domain.trade_models.account import Account
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
 
     if kind == "HS":
         order_id = _order_with_events(seeded_db, buy=buy, sell=first_sale)
@@ -473,7 +473,7 @@ def _assert_rebate_commission(seeded_db, order_id):
 def test_profit_reuses_posted_rebate_links_when_legacy_rebates_exist(seeded_db):
     """同单混合已入账和无流水返点时，利润及其中项只认已入账部分。"""
     from integration.shared.query_counts import count_selects
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
 
     order_id = _order_with_events(seeded_db, buy="100", sell="150")
     create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="SELL",
@@ -495,7 +495,7 @@ def test_monthly_rebate_column_counts_action_model_rebate_like_profit_detail(see
     而后者对「已生成资金流水的新模型返点」continue 防重复，连带把其中项展示也跳过，
     导致同一笔新模型返点在 月度损益 列=0、利润明细列=amount 口径打架（2026-11-12 修）。
     """
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
 
     order_id = _order_with_events(seeded_db)  # HS，BUY+SELL，D=2026-10-17
     # 新模型返点：create_rebate 同时生成 IN 资金流水（amount 计入 sales_income）

@@ -195,7 +195,7 @@ def test_reconciliation_exact_difference_migration_rejects_inconsistent_history(
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 def test_rebate_idempotency_upgrade_preserves_business_time(migration_db):
-    from app.finance.rebate.rebate_schemas import RebateOut
+    from app.finance.rebates.rebate_schemas import RebateOut
     engine, _target, env = migration_db
     response = {"id": 9, "rebate_no": "RB001", "source_order_id": 3, "rebate_type": "SELL", "operator": "pytest", "collected_on": "2026-10-17", "created_at": "2026-10-19T14:30:12", "amount": "100.00"}
     with engine.begin() as connection:

@@ -16,7 +16,7 @@ from app.core.security import DEV_USERS
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit
-from app.finance.rebate.rebate_create import create_rebate
+from app.finance.rebates.rebate_create import create_rebate
 
 
 def _account(seeded_db, game_account: str, *, cost: str = "0", entry_days_ago: int | None = None):

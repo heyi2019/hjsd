@@ -6,7 +6,7 @@ from app.finance.cashflow.cashflows_read_router import router as cashflows_read_
 from app.finance.cashflow.cashflows_write_router import router as cashflows_write_router
 from app.finance.order_details.order_cashflow_details_router import router as order_cashflow_details_router
 from app.finance.deposits.deposits_router import router as deposits_router
-from app.finance.rebate.rebates_router import router as rebates_router
+from app.finance.rebates.rebates_router import router as rebates_router
 from app.finance.reconciliation.reconciliation_router import router as reconciliation_router
 from app.finance.payroll.import_router import router as payroll_import_router
 from app.finance.payroll.router import router as payroll_router

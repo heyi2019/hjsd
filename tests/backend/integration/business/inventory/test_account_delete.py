@@ -16,7 +16,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.inventory.account_create import create_account
-from app.finance.rebate.rebate_create import create_rebate
+from app.finance.rebates.rebate_create import create_rebate
 
 D = date(2026, 10, 20)
 

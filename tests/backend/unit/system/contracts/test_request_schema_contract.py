@@ -19,7 +19,7 @@ from app.finance.deposits.deposit_schemas import DepositCreate, DepositLoss, Dep
 from app.finance.cashflow.cashflow_schemas import CashflowCreate
 from app.finance.reconciliation.reconciliation_schemas import ReconciliationCreate, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferRepair
-from app.finance.rebate.rebate_schemas import RebateCreate
+from app.finance.rebates.rebate_schemas import RebateCreate
 from app.settings.field_definitions.schemas import (
     OrderTypeUpdate,
     PoolCreate,

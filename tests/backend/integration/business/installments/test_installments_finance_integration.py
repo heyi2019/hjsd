@@ -24,7 +24,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.finance.rebate.rebate_create import create_rebate
+from app.finance.rebates.rebate_create import create_rebate
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.installments.creation import create as inst_create
 from app.business.installments import delivery as inst_delivery

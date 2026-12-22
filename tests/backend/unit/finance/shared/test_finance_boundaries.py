@@ -87,8 +87,8 @@ def test_application_factory_registers_finance_operations(monkeypatch) -> None:
     from app.api import create_app
     from app.business import collaboration
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.rebate.rebate_create import create_rebate
-    from app.finance.rebate.rebates import update_rebate
+    from app.finance.rebates.rebate_create import create_rebate
+    from app.finance.rebates.rebates import update_rebate
 
     monkeypatch.setattr(collaboration, "_cashflow_creator", None)
     monkeypatch.setattr(collaboration, "_rebate_creator", None)

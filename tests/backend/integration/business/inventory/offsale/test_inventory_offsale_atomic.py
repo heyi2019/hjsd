@@ -611,7 +611,7 @@ def test_fully_refunded_consignment_can_exit_inventory_without_changing_finance(
 def test_consignment_offsale_preserves_net_income_after_sale_refund(seeded_db, seeded_client, headers, refund_amount):
     from decimal import Decimal
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
     from app.operations.reports.profit import order_profit_detail
     from app.shared.orders.order_amounts import order_cashflow_profit
 
@@ -783,7 +783,7 @@ def test_cancelled_consignment_offsale_accepts_valid_returned_sale_history(
     seeded_db, seeded_client, headers, refund, finalize, expected_profit,
 ):
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebates.rebate_create import create_rebate
     from app.operations.reports.profit import order_profit_detail
     from app.shared.orders.order_amounts import order_cashflow_profit
 

@@ -13,7 +13,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.order import OrderEvent
-from app.finance.rebate.rebate_access import get_rebate
+from app.finance.rebates.rebate_access import get_rebate
 from app.shared.orders.order_access import lock_order_reference
 from app.shared.orders.rebate_links import rebate_audit_evidence, rebate_links_match
 

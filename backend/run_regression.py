@@ -181,6 +181,7 @@ GROUPS = {
         "tests/backend/unit/finance/payroll/test_payroll_calculation.py",
         "tests/backend/unit/finance/rebates/test_rebate_current_contract.py",
         "tests/backend/unit/settings/test_product_account_fields.py",
+        "tests/backend/unit/workbench/overview/test_day_schedule.py",
         # 列表列「界面↔注册表」守卫：纯静态读前端源码，无 DB/HTTP，0.04s。
         # 曾长期游离在所有分组之外 —— 前端把报表视图拆成 ./reports/*.tsx 后它指错文件、
         # 7 条 RPT_* 一直红着却没人发现，证明「不在分组里的守卫等于没有守卫」。
@@ -571,7 +572,7 @@ def _groups_for_source_path(path: str) -> set[str]:
     ):
         selected.add("reporting")
     if path == "backend/app/finance/order_details/order_cashflow_edit.py" or path.startswith((
-        "backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebate/",
+        "backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebates/",
     )):
         selected.update(("orders", "reporting"))
     if path == "backend/app/finance/cashflow/reads/studio.py":

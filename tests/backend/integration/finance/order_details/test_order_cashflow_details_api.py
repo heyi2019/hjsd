@@ -17,7 +17,7 @@ from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.rebate.rebate_create import create_rebate
+from app.finance.rebates.rebate_create import create_rebate
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 

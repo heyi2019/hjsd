@@ -137,6 +137,8 @@ DB_STATS_ATTR = "_hei_db_channel_stats"
 # conftest 的 _test_database_url 优先读它，但测试里 `Settings(_env_file=None)` 只读
 # .env + os.environ，读不到这个全局——否则 test_settings 的「缺省为空」契约在并行下会误红。
 _XDIV_WORKER_URL: str | None = None
+# 单会话抢到的共享库独占连接：持锁直到 pytest_unconfigure，消除「试探后释放」的竞态窗口。
+_HELD_LOCK_CONN = None
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -163,18 +165,15 @@ def pytest_xdist_make_scheduler(config: pytest.Config, log):
     return IsolatedDeployScheduling(config, log)
 
 
-def _provision_xdist_worker_db(base_url: str) -> None:
-    """xdist worker 启动时建独立库并把 URL 存进模块全局（不写 os.environ）。
+def _provision_isolated_db(base_url: str, suffix: str) -> None:
+    """为当前会话或 xdist worker 建独立库并把 URL 存进模块全局（不写 os.environ）。
 
-    只在 PYTEST_XDIST_WORKER 存在时生效；库已存在则复用（崩溃残留不重建）。
+    库已存在则复用（崩溃残留不重建；v1_engine 起手会重建 public 表）。
     psycopg 不认 SQLAlchemy 的 postgresql+psycopg:// 驱动后缀，建库连接先剥掉。
     """
     global _XDIV_WORKER_URL
-    worker = os.environ.get("PYTEST_XDIST_WORKER")
-    if not worker:
-        return
     u = make_url(base_url)
-    worker_db = f"{u.database}_{worker}"
+    worker_db = f"{u.database}_{suffix}"
     worker_url = base_url.replace(f"/{u.database}", f"/{worker_db}")
     admin_url = base_url.replace("postgresql+psycopg", "postgresql").replace(
         f"/{u.database}", "/postgres"
@@ -187,12 +186,27 @@ def _provision_xdist_worker_db(base_url: str) -> None:
     _XDIV_WORKER_URL = worker_url
 
 
-def _drop_xdist_worker_db() -> None:
-    """xdist worker 退出时回收其独立库（仅删自己那一个）。"""
-    worker = os.environ.get("PYTEST_XDIST_WORKER")
-    if not worker:
-        return
-    base = _XDIV_WORKER_URL or os.environ.get("TEST_DATABASE_URL") or ""
+def _try_hold_session_lock(base_url: str):
+    """尝试拿到共享测试库的会话独占锁并保持持有；拿不到返回 None。"""
+    global _HELD_LOCK_CONN
+    admin_url = base_url.replace("postgresql+psycopg", "postgresql")
+    try:
+        conn = psycopg.connect(admin_url, autocommit=True, connect_timeout=10)
+        cur = conn.cursor()
+        cur.execute(f"SELECT pg_try_advisory_lock({_SESSION_LOCK_KEY})")
+        if bool(cur.fetchone()[0]):
+            _HELD_LOCK_CONN = conn
+            return conn
+        conn.close()
+    except Exception:
+        # 连接异常交给 v1_engine 正常报错，不在此阻断。
+        pass
+    return None
+
+
+def _drop_isolated_db() -> None:
+    """会话退出时回收其独立库（仅删自己那一个）。"""
+    base = _XDIV_WORKER_URL
     if not base or "postgresql" not in base:
         return
     try:
@@ -211,12 +225,27 @@ def _drop_xdist_worker_db() -> None:
 def pytest_configure(config: pytest.Config) -> None:
     settings = get_settings()
     base_url = os.environ.get("TEST_DATABASE_URL") or settings.test_database_url
-    if base_url and os.environ.get("PYTEST_XDIST_WORKER"):
-        _provision_xdist_worker_db(base_url)
+    if not base_url:
+        return
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if worker:
+        _provision_isolated_db(base_url, worker)
+    elif config.getoption("dist", default="no") == "no":
+        if _try_hold_session_lock(base_url) is None:
+            sys.stderr.write("[pytest] 测试库正被另一会话占用，自动切换到独立库，不再排队等待。\n")
+            sys.stderr.flush()
+            _provision_isolated_db(base_url, f"pid{os.getpid()}")
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
-    _drop_xdist_worker_db()
+    global _HELD_LOCK_CONN
+    _drop_isolated_db()
+    if _HELD_LOCK_CONN is not None:
+        try:
+            _HELD_LOCK_CONN.execute(f"SELECT pg_advisory_unlock({_SESSION_LOCK_KEY})")
+        finally:
+            _HELD_LOCK_CONN.close()
+            _HELD_LOCK_CONN = None
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -385,7 +414,8 @@ def _test_database_url() -> str:
 # 故用会话级 advisory lock 把整个会话串起来：后到者排队等，而不是破坏对方。
 # 锁随连接结束自动释放（进程被杀也不会留下死锁）。
 _SESSION_LOCK_KEY = 20261103
-_SESSION_LOCK_WAIT_SECONDS = 900
+# 冲突已在 pytest_configure 自动切换到独立库，不再排队等待；这里 0s 仅作极端竞态兜底。
+_SESSION_LOCK_WAIT_SECONDS = 0
 
 
 def _acquire_session_lock(engine, terminal=None):
@@ -445,7 +475,7 @@ def v1_engine(request):
     """
     engine = create_engine(_test_database_url(), future=True, pool_pre_ping=True)
     terminal = request.config.pluginmanager.get_plugin("terminalreporter")
-    lock_connection = _acquire_session_lock(engine, terminal)
+    lock_connection = _HELD_LOCK_CONN if _HELD_LOCK_CONN is not None else _acquire_session_lock(engine, terminal)
     try:
         # 测试库是持久 PG 实例；create_all 只会补表，不会修复既有表缺失的
         # CHECK/UNIQUE 约束。先删除测试库 public schema 的全部表（CASCADE 处理
@@ -458,7 +488,8 @@ def v1_engine(request):
         _truncate_all(engine)
         yield engine
     finally:
-        if lock_connection is not None:
+        # _HELD_LOCK_CONN 由 pytest_unconfigure 统一释放；其余为当前引擎自持的锁。
+        if lock_connection is not None and lock_connection is not _HELD_LOCK_CONN:
             lock_connection.execute(
                 text(f"SELECT pg_advisory_unlock({_SESSION_LOCK_KEY})")
             )

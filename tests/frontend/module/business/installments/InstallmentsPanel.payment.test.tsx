@@ -341,11 +341,14 @@ describe("InstallmentsPanel：动作与减免", () => {
       );
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
       await ui.type(within(modal).getByLabelText("本次实收"), "50.00");
+      await ui.upload(modal.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["image"], "收款.png", { type: "image/png" }));
+      await within(modal).findByAltText("查看收款.png");
       await ui.click(screen.getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalled());
       const [id, payload] = vi.mocked(installmentsApi.pay).mock.calls[0];
       expect(id).toBe(1);
       expect(payload.pool_id).toBe(1);
+      expect(payload.proof_images).toEqual([expect.stringMatching(/^data:image\/png;base64,/)]);
       expect(vi.mocked(installmentsApi.pay).mock.calls[0][2]).toEqual(expect.any(String));
       expect(payload.amount).toBe("50.00");
       expect(typeof payload.amount).toBe("string");
@@ -389,11 +392,13 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.type(within(modal).getByLabelText("实际退款金额"), "50");
       await ui.click(within(modal).getByLabelText("退款账户"));
       await ui.click(await screen.findByText("默认账户"));
+      await ui.upload(modal.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["refund"], "退款.png", { type: "image/png" }));
+      await within(modal).findByAltText("查看退款.png");
       await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
       await ui.click(within(modal).getByRole("button", { name: /确认退款并终止分期/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.cancel)).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ reason: "客户取消", refund_amount: "50", refund_pool_id: 1, cancelled_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
+        expect.objectContaining({ reason: "客户取消", proof_images: [expect.stringMatching(/^data:image\/png;base64,/)], refund_amount: "50", refund_pool_id: 1, cancelled_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("退款已登记：¥50.00，账号已回到库存");

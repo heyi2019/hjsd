@@ -12,7 +12,18 @@ class OperationOperatorsUpdateIn(RequestModel):
     operator_user_ids: list[int] = Field(min_length=1, max_length=30)
 
 
-class PaymentIn(RequestModel):
+class InstallmentProofIn(RequestModel):
+    proof_images: list[str] | None = Field(default=None, max_length=3)
+
+    @model_serializer(mode="wrap")
+    def serialize_with_proof(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if not self.proof_images:
+            data.pop("proof_images", None)  # 保留无凭证的历史幂等指纹。
+        return data
+
+
+class PaymentIn(InstallmentProofIn):
     expected_revision: str | None = Field(default=None, max_length=64)
     amount: Decimal
     paid_on: date
@@ -23,7 +34,7 @@ class PaymentIn(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
-class EarlySettlementIn(RequestModel):
+class EarlySettlementIn(InstallmentProofIn):
     expected_revision: str | None = Field(default=None, max_length=64)
     paid_on: date
     pool_id: DatabaseId | None = None
@@ -48,7 +59,7 @@ class DefaultIn(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
-class CancelIn(RequestModel):
+class CancelIn(InstallmentProofIn):
     expected_revision: str | None = Field(default=None, max_length=64)
     cancelled_on: date
     reason: str | None = None

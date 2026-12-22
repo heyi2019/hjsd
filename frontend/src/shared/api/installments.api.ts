@@ -15,6 +15,12 @@ export interface InstallmentListParams {
   sort_desc?: boolean;
 }
 
+const proofBodyLimit = { bytes: 20 * 1024 * 1024, message: "提交内容超过 20 MB，请压缩视频或减少凭证文件后重试" };
+
+function paymentBody<T extends { proof_images?: string[] }>(payload: T) {
+  return payload.proof_images?.length ? encodeJsonBody(payload, proofBodyLimit) : payload;
+}
+
 export const installmentsApi = {
   previewSalePlan: (payload: { sale_amount: string; down_payment: string; service_fee: string; periods: number; per_period?: string }) =>
     api.post<SaleInstallmentPlan>("/installments/plan", payload).then((r) => r.data),
@@ -41,16 +47,16 @@ export const installmentsApi = {
     api.post<Installment>("/installments/stock-sale", payload, idempotencyConfig(key)).then((r) => r.data),
   pay: (
     id: number,
-    payload: { expected_revision?: string; amount: string; paid_on: string; period_no?: number; pool_id: number; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> },
+    payload: { proof_images?: string[]; expected_revision?: string; amount: string; paid_on: string; period_no?: number; pool_id: number; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> },
     key: string,
   ) =>
     postWithConfirmation<{ installment: Installment; schedule: Schedule }>(
-      `/installments/${id}/payments`, payload, key, result => result.installment?.id === id,
+      `/installments/${id}/payments`, paymentBody(payload), key, result => result.installment?.id === id,
     ),
-  cancel: (id: number, payload: { expected_revision?: string; cancelled_on: string; reason?: string; refund_amount: string; refund_pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
-    postWithConfirmation<InstallmentCancelResult>(`/installments/${id}/${origin === "ORDER" ? "order-cancel" : "cancel"}`, payload, key, result => result.installment?.id === id),
-  settleEarly: (id: number, payload: { expected_revision?: string; paid_on: string; pool_id?: number; confirm_recovery?: boolean; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
-    postWithConfirmation<Installment>(`/installments/${id}/settle-early`, payload, key),
+  cancel: (id: number, payload: { proof_images?: string[]; expected_revision?: string; cancelled_on: string; reason?: string; refund_amount: string; refund_pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
+    postWithConfirmation<InstallmentCancelResult>(`/installments/${id}/${origin === "ORDER" ? "order-cancel" : "cancel"}`, paymentBody(payload), key, result => result.installment?.id === id),
+  settleEarly: (id: number, payload: { proof_images?: string[]; expected_revision?: string; paid_on: string; pool_id?: number; confirm_recovery?: boolean; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+    postWithConfirmation<Installment>(`/installments/${id}/settle-early`, paymentBody(payload), key),
   markDefault: (id: number, payload: { reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
     api.post<Installment>(`/installments/${id}/default`, payload).then((r) => r.data),
   waiveSchedule: (id: number, periodNo: number, payload: { amount: string; waived_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
@@ -61,9 +67,7 @@ export const installmentsApi = {
     api.post<{ marked: number }>("/installments/mark-overdue", undefined, { params: asOf ? { as_of: asOf } : undefined }).then((r) => r.data),
   deliver: async (id: number, payload: { delivered_on: string; note?: string; proof_files?: string[]; bound_phone?: string; bound_phone_owner?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) => {
     if (!payload.proof_files?.length) return api.post<Installment>(`/installments/${id}/deliver`, payload, idempotencyConfig(key)).then(r => r.data);
-    const body = encodeJsonBody(payload, {
-      bytes: 20 * 1024 * 1024, message: "提交内容超过 20 MB，请压缩视频或减少凭证文件后重试",
-    });
+    const body = encodeJsonBody(payload, proofBodyLimit);
     return api.post<Installment>(`/installments/${id}/deliver`, body, {
       ...jsonBodyConfig, headers: { ...jsonBodyConfig.headers, ...idempotencyConfig(key).headers },
     }).then(r => r.data);

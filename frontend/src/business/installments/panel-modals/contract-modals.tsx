@@ -1,4 +1,5 @@
-import { Input, Typography } from "antd";
+import { compareMoney } from "@/shared/lib/money";
+import { Form, Input, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
@@ -91,7 +92,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       >
         <DateField />
       </CfgItem>
-      {!mobile && <EvidenceImagesField {...proof} />}
+      {!mobile && <EvidenceImagesField {...proof} compactUpload />}
       <CfgItem name="delivery_note" label="换绑说明">
         <Input.TextArea rows={2} />
       </CfgItem>
@@ -102,6 +103,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
 export function CancelModal({ controller }: { controller: ContractTableController }) {
   const mobile = useH5Viewport();
   const { cancelForm, cancelTarget, employees, setCancelTarget, submitCancel, write } = controller;
+  const hasRefund = compareMoney(String(Form.useWatch("refund_amount", cancelForm) ?? ""), "0") === 1;
   return (
     <InstallmentActionModal
       title={cancelTarget ? `退款登记 · ${cancelTarget.inst_no}` : "退款登记"}
@@ -122,9 +124,11 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
           {cancelRefundIntro(mobile)}
         </Typography.Paragraph>
       }
+      h5Proof={hasRefund ? submit => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} /> : undefined}
       testIdSuffix="installment-cancel"
     >
       {cancelTarget && <InstallmentRefundFields paidAmount={cancelTarget.paid_amount} />}
+      {hasRefund && !mobile && <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
       <CfgItem
         hidden name="cancelled_on"
         label="取消日期"

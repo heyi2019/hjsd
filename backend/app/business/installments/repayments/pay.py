@@ -38,6 +38,7 @@ def pay(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     validate_form_fields: bool = True,
+    proof_images: list[str] | None = None,
     user: CurrentUser | None = None,
 ) -> tuple[Installment, InstallmentSchedule]:
     """收款：直接登记收入资金明细，不创建订单业务事件。"""
@@ -110,6 +111,7 @@ def pay(
         order_id=order.id,
         note=note,
         form_extra_scope=None,
+        proof_images=proof_images,
         user=user,
     )
     schedule.received_amount = to_money(schedule.received_amount) + money

@@ -8,6 +8,8 @@ import { normalizeError, type NormalizedError } from "../../../shared/api/client
 import { downloadBlob } from "../../../shared/api/download";
 import { today } from "../../../shared/lib/format";
 import { cancelRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
+import { proofImagesPayload } from "@/shared/lib/proofImages";
+import { compareMoney } from "@/shared/lib/money";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import type { useContractModalState } from "./useContractModalState";
 
@@ -72,6 +74,7 @@ export function useContractActions(params: {
     await runAction(payTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.pay(payTarget.id, {
           expected_revision: payTarget.revision,
+          ...proofImagesPayload(values),
           amount: values.amount as string,
           pool_id: Number(values.pool_id),
           paid_on: values.paid_on as string,
@@ -145,6 +148,7 @@ export function useContractActions(params: {
     await runAction(cancelTarget.inst_no, async (isCurrent, success) => {
         const result = await installmentsApi.cancel(cancelTarget.id, {
           expected_revision: cancelTarget.revision,
+          ...(compareMoney(String(values.refund_amount ?? ""), "0") === 1 ? proofImagesPayload(values) : {}),
           cancelled_on: values.cancelled_on as string,
           reason: values.reason as string,
           refund_amount: values.refund_amount as string,
@@ -167,6 +171,7 @@ export function useContractActions(params: {
         const recovered = settleTarget.status === "DEFAULTED";
         await installmentsApi.settleEarly(settleTarget.id, {
           expected_revision: settleTarget.revision,
+          ...(!recovered ? proofImagesPayload(values) : {}),
           paid_on: values.paid_on as string,
           ...(recovered ? { confirm_recovery: true } : { pool_id: Number(values.pool_id) }),
           note: values.note as string | undefined,

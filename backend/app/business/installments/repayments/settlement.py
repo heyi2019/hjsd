@@ -46,11 +46,14 @@ def settle_early(
     note: str | None = None,
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
+    proof_images: list[str] | None = None,
     user: CurrentUser | None = None,
 ) -> Installment:
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
     installment = get_installment(session, installment_id, user, for_update=True)
     if confirm_recovery:
+        if proof_images:
+            raise Validation("确认追偿结清没有新增收款流水")
         if installment.status != "DEFAULTED" or pool_id is not None:
             raise Validation("仅已收齐的违约合约可确认追偿结清")
         schedules = session.scalars(select(InstallmentSchedule).where(
@@ -120,8 +123,11 @@ def settle_early(
                 note=note,
                 operator_user_ids=operator_user_ids,
                 validate_form_fields=False,
+                proof_images=proof_images,
                 user=user,
             )
+            # 同一次结清的凭证只挂到首笔实际收款。
+            proof_images = None
     session.flush()
     record_audit(
         session,

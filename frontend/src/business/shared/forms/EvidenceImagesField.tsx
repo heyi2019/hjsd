@@ -104,7 +104,7 @@ function EvidenceUpload({ compactUpload, wideUpload, value, onChange, namePrefix
         <div className="fund-proof-tile">
           <button type="button" className="fund-proof-preview" disabled={!file.url}
             onClick={() => file.url && (isEvidenceVideo(file.url) ? setVideo(file.url) : setPreview(file.url))}>
-            {!file.url ? "读取中" : isEvidenceVideo(file.url) ? <><PlayCircleOutlined /> 播放视频</>
+            {!file.url ? "读取中" : isEvidenceVideo(file.url) ? <><PlayCircleOutlined aria-hidden /> 播放视频</>
               : <img src={file.url} alt={"查看" + file.name} />}
             {purchase && file.url && !isEvidenceVideo(file.url) && <EyeOutlined className="purchase-preview-zoom" aria-hidden />}
           </button>

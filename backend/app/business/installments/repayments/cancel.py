@@ -40,6 +40,7 @@ def cancel_installment(
     form_extra: Mapping[str, Any] | None = None,
     form_extra_scope: str = "INSTCANCEL",
     operator_user_ids: list[int] | None = None,
+    proof_images: list[str] | None = None,
     user: CurrentUser | None = None,
 ) -> dict[str, Any]:
     """终止交付前分期并登记已收款的实际退款。"""
@@ -94,6 +95,8 @@ def cancel_installment(
         session, installment, scope=form_extra_scope, values=form_extra,
         context=context,
     )
+    if proof_images and refund_amount == 0:
+        raise Validation("零元退款没有可关联凭证的流水")
     flow = None
     if refund_amount > 0:
         flow = create_cashflow(
@@ -101,7 +104,7 @@ def cancel_installment(
             direction="OUT", accounting_attribute="REFUND", category="REFUND",
             amount=refund_amount, order_id=order.id,
             source_type=CashflowSourceType.INSTALLMENT.value, source_id=installment.inst_no,
-            actor=actor, user=user,
+            actor=actor, user=user, proof_images=proof_images,
             operator_user_ids=operator_user_ids,
         )
     action = "CANCEL_SELL" if order.account_id is not None and order.order_type in IN_STOCK_ORDER_TYPES and order.status == "INSTALLMENT" else "CANCEL"

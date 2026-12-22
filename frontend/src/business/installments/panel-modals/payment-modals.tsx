@@ -1,3 +1,4 @@
+import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { PaymentPoolField } from "../../shared/PaymentPoolField";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Input, Typography } from "antd";
@@ -30,6 +31,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       submitLabel="确认收款"
       employees={employees}
       employeeDirectory={controller}
+      h5Proof={submit => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} />}
       testIdSuffix="installment-pay"
     >
       {mobile && payTarget && (
@@ -40,6 +42,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
         </div>
       )}
       {amountField}
+      {!mobile && <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
       {payTarget && <PaymentPoolField key={payTarget.id} previous={payTarget.last_payment_pool_id} />}
       <CfgItem name="period_no" label={mobile ? "期次（0=首付，留空按到期顺序）" : "期次"} tooltip="0 为首付，留空按到期顺序收款">
         <Select
@@ -66,6 +69,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
 }
 
 export function SettleModal({ controller }: { controller: ContractTableController }) {
+  const mobile = useH5Viewport();
   const recovered = controller.settleTarget?.status === "DEFAULTED";
   const { employees, settleForm, paymentPermission, settleTarget, setSettleTarget, submitSettleEarly, write } =
     controller;
@@ -88,8 +92,10 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
           {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : <>本次收款金额 ¥<MoneyText value={settleTarget?.remaining_receivable ?? "0.00"} />，逐期记入所选账户。</>}
         </Typography.Paragraph>
       }
+      h5Proof={recovered ? undefined : submit => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} />}
       testIdSuffix="installment-settle"
     >
+      {!mobile && !recovered && <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
       {settleTarget && !recovered && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
       <CfgItem
         hidden name="paid_on"

@@ -876,3 +876,40 @@ def test_stale_installment_confirmation_cannot_change_the_next_period(seeded_cli
     assert stale.json()["code"] == "VERSION_CONFLICT"
     assert contract.paid_amount == Decimal("100")
     assert seeded_client.post(f"{base}/payments", headers=key, json=payment).json() == first.json()
+
+
+@pytest.mark.parametrize("action", ["payments", "settle-early", "cancel"])
+def test_installment_payment_proof_follows_actual_flow(seeded_db, seeded_client, headers, action):
+    import base64
+    from io import BytesIO
+    from PIL import Image
+
+    order = _order(seeded_db)
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=2, per_period="50")
+    payload = {"paid_on": TODAY.isoformat(), "pool_id": 2}
+    if action == "payments":
+        payload["amount"] = "10"
+    elif action == "cancel":
+        inst_pay(seeded_db, contract.id, amount=Decimal("30"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
+        payload = {"cancelled_on": TODAY.isoformat(), "refund_amount": "10", "refund_pool_id": 2, "reason": "退款"}
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}/{action}"
+    keyed = {**headers, "Idempotency-Key": "installment-proof"}
+    image = BytesIO()
+    Image.new("RGB", (3, 3)).save(image, "PNG")
+    encoded = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
+    invalid = seeded_client.post(url, headers=keyed, json={**payload, "proof_images": [encoded, "ZmFrZQ=="]})
+    assert invalid.status_code == 422, invalid.text
+    # seeded_client 复用测试会话，在此执行生产 get_db 的失败请求回滚。
+    seeded_db.rollback()
+    for _ in range(2):
+        response = seeded_client.post(url, headers=keyed, json={**payload, "proof_images": [encoded]})
+        assert response.status_code == 200, response.text
+    category = "REFUND" if action == "cancel" else "INSTALLMENT_PAYMENT"
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == category).order_by(Cashflow.id)).all()
+    assert len(flows) == (2 if action == "settle-early" else 1)
+    for index, flow in enumerate(flows):
+        files = seeded_client.get("/api/attachments", headers=headers, params={"entity_type": "cashflow", "entity_id": flow.flow_no}).json()["items"]
+        assert len(files) == (1 if index == 0 else 0)
+        if files:
+            assert seeded_client.get(f"/api/attachments/{files[0]['id']}/download", headers=headers).content == image.getvalue()

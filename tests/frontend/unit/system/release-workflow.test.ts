@@ -121,6 +121,9 @@ describe("发布门禁与部署契约", () => {
     expect(jobs["frontend-tests"].outputs.e2e_mode).toContain("steps.scope.outputs.e2e_mode");
     expect(jobs["browser-e2e"].if).toContain("needs.frontend-tests.outputs.e2e_mode");
     const step = jobs["browser-e2e"].steps.find((item: any) => item.name === "Run browser integration tests");
+    expect(jobs["frontend-tests"].outputs.e2e_grep).toContain("steps.scope.outputs.e2e_grep");
+    expect(step.env.E2E_GREP).toContain("needs.frontend-tests.outputs.e2e_grep");
+    expect(step.run).toContain('--grep "$E2E_GREP"');
     expect(step.env.E2E_PATHS).toContain("needs.frontend-tests.outputs.e2e_paths");
     expect(step.run).toContain('"${specs[@]}"');
   });

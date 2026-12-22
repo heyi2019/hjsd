@@ -47,6 +47,7 @@ jobs:
     outputs:
       e2e_mode: ${{ steps.scope.outputs.e2e_mode }}
       e2e_paths: ${{ steps.scope.outputs.e2e_paths }}
+      e2e_grep: ${{ steps.scope.outputs.e2e_grep }}
     defaults:
       run:
         working-directory: frontend
@@ -85,6 +86,7 @@ jobs:
           CI_FULL_SUITE: ${{ inputs.full_suite || 'false' }}
           CI_EVENT_NAME: ${{ github.event_name }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          E2E_RELEASE_SHA: ${{ inputs.release_sha }}
           CI_HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -209,11 +211,14 @@ jobs:
         working-directory: frontend
         env:
           E2E_MODE: ${{ needs.frontend-tests.outputs.e2e_mode }}
+          E2E_GREP: ${{ needs.frontend-tests.outputs.e2e_grep }}
           E2E_PATHS: ${{ needs.frontend-tests.outputs.e2e_paths }}
         run: |
           set -euo pipefail
           if [[ "$E2E_MODE" == "all" ]]; then
             npm run test:e2e -- --workers=1
+          elif [[ "$E2E_MODE" == "selected" && -n "$E2E_GREP" ]]; then
+            npm run test:e2e -- --workers=1 --grep "$E2E_GREP"
           elif [[ "$E2E_MODE" == "selected" && -n "$E2E_PATHS" ]]; then
             IFS=, read -r -a specs <<< "$E2E_PATHS"
             npm run test:e2e -- --workers=1 "${specs[@]}"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import runpy
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -341,6 +342,16 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
 
 
 def main() -> None:
+    release = os.environ.get("E2E_RELEASE_SHA")
+    if release and os.environ.get("E2E_FULL_SUITE", "").lower() == "false":
+        # Use the checked-out release commit, including any generated version commit.
+        planner = runpy.run_path(str(ROOT / "scripts/ops/local_release.py"))["release_test_plan"]
+        plan = planner(release, {"commit": os.environ.get("CI_BASE_SHA")}, browser_only=True)
+        mode = plan.get("e2e_mode", "all" if plan["mode"] == "full" else "none")
+        print(f"e2e_mode={mode}")
+        print("e2e_paths=" + ",".join(plan.get("e2e_paths", [])))
+        print("e2e_grep=" + plan.get("e2e_grep", ""))
+        return
     raw = os.environ.get("E2E_CHANGED_PATHS", "")
     mode, paths = select(raw.split(",") if raw else [], os.environ.get("E2E_FULL_SUITE", "false").lower() != "false")
     print(f"e2e_mode={mode}")

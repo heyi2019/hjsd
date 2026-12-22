@@ -366,8 +366,13 @@ _STYLE = re.compile(
     r"|(gap|padding|margin|border-radius):\s*\d{1,2}px);\s*"
 )
 _TITLE = re.compile(r"(\s*<h[1-6]>)[\u4e00-\u9fff ，。]{1,40}(</h[1-6]>\s*)")
-_SMOKE = ('tests/e2e/settings/auth/auth-login.spec.ts', 'tests/e2e/cross/business-write.spec.ts',
-          'tests/e2e/cross/finance-write-ui.spec.ts')
+def browser_filter(paths: list[str], core: bool) -> str:
+    # Playwright matches project, relative filename, title and tags in one pass.
+    terms = ['@core'] if core else []
+    terms.extend(re.escape(str(PurePosixPath(path).relative_to('tests/e2e'))) for path in paths)
+    if not terms:
+        raise ValueError('缺少浏览器选测范围')
+    return '|'.join(terms)
 
 
 def presentation_only(base: str, commit: str, path: str) -> bool:
@@ -411,7 +416,7 @@ def release_impact_module():
     return module
 
 
-def release_test_plan(commit: str, production: dict) -> dict:
+def release_test_plan(commit: str, production: dict, *, browser_only: bool = False) -> dict:
     full = {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}
     base = production.get('commit')
     if not isinstance(base, str) or not re.fullmatch(r'[0-9a-f]{40}', base):
@@ -422,6 +427,16 @@ def release_test_plan(commit: str, production: dict) -> dict:
     def fallback(reason: str) -> dict:
         return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': paths, 'reason': reason}
 
+    if any(any(ch in path for ch in '\r\n') for path in paths):
+        return fallback('变更路径含换行符')
+    if any(path.startswith(('frontend/src/settings/users/', 'frontend/H5/settings/users/',
+                            'frontend/H5/settings/auth/', 'frontend/src/shared/api/auth.',
+                            'frontend/src/shared/api/users.', 'frontend/src/shared/api/roles.',
+                            'frontend/src/shared/api/loginBackground.', 'frontend/src/business/shared/forms/',
+                            'frontend/H5/business/shared/forms/', 'frontend/src/finance/shared/', 'frontend/H5/finance/shared/'))
+           or re.search(r'/(?:permissions?|roles?)(?:[./_]|$)', path, re.I)
+           for path in paths):
+        return fallback('登录、权限或公共组件变更')
     impact = release_impact_module()
     api_scope = impact.resource_api_scope(ROOT, paths)
     if api_scope is None:
@@ -502,7 +517,7 @@ def release_test_plan(commit: str, production: dict) -> dict:
             if domain not in domains:
                 return fallback(f'前端板块测试归属无法确认：{path}')
             frontend_paths.append(f'frontend/src/{domain}/')
-    if not backend_selection_understood(backend_paths):
+    if not browser_only and not backend_selection_understood(backend_paths):
         return fallback('后端测试归属无法确认')
     spec = importlib.util.spec_from_file_location('release_e2e_scope', Path(__file__).with_name('e2e_test_scope.py'))
     if spec is None or spec.loader is None:
@@ -514,7 +529,16 @@ def release_test_plan(commit: str, production: dict) -> dict:
         if consumer_mode != 'selected' or not consumer_specs:
             return fallback(f'资源 API 消费者缺少浏览器映射：{consumer}')
     browser_material = [path for path in material if path not in scoped or path in finance_paths] + api_scope['consumers']
+    # 每个源码都须有映射，防止混合差异里已知路径掩盖未知路径。
+    for path in browser_material:
+        if path.startswith(('frontend/src/', 'frontend/H5/', 'backend/app/')) and not cosmetic:
+            if path == 'backend/app/customers/_filters.py':
+                continue
+            if module.select([path], False)[0] != 'selected':
+                return fallback(f'缺少浏览器影响映射：{path}')
     e2e_mode, e2e_paths = module.select(browser_material, False)
+    if 'backend/app/customers/_filters.py' in material:
+        e2e_paths = list(dict.fromkeys([*e2e_paths, 'tests/e2e/customers/wechat-association.spec.ts']))
     if any(impact.import_source(path) for path in scoped):
         e2e_paths = list(dict.fromkeys([*e2e_paths, *impact.IMPORT_SPECS]))
     if e2e_mode == 'all':
@@ -535,15 +559,25 @@ def release_test_plan(commit: str, production: dict) -> dict:
         extra = ('tests/e2e/customers/wechat-association.spec.ts',)
     else:
         severity = 'P0' if scoped else 'P1'
-        extra = _SMOKE
-    if not all((ROOT / spec).is_file() for spec in extra):
+        extra = ()
+    styles_only = bool(material) and all(path.endswith('.css') for path in material)
+    if styles_only and not e2e_paths:
+        return fallback('样式缺少页面映射')
+    if not all((ROOT / spec).is_file() for spec in (*extra, *e2e_paths)):
         return fallback('必要浏览器规格缺失')
     e2e_paths = list(dict.fromkeys([*e2e_paths, *extra]))
+    core = not (cosmetic or styles_only) and any(
+        path.startswith(('frontend/src/', 'frontend/H5/', 'tests/frontend/module/', 'tests/backend/integration/'))
+        for path in material
+    )
+    if not e2e_paths and not core:
+        return fallback('浏览器测试范围为空')
     e2e_mode = 'selected'
     return {'mode': 'selected', 'severity': severity, 'base': base, 'paths': paths,
             'impact_scope': 'module',
             'backend_paths': sorted(set(backend_paths)), 'frontend_paths': sorted(set(frontend_paths)),
-            'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths}
+            'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths, 'e2e_core': core,
+            'e2e_grep': browser_filter(e2e_paths, core)}
 
 
 def resume_context(production: dict) -> str:
@@ -896,6 +930,8 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
         elif e2e_mode == 'all':
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e:parallel']))
+        elif e2e_mode == 'selected' and plan.get('e2e_grep'):
+            commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', '--grep', plan['e2e_grep']]))
         elif e2e_mode == 'selected':
             specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['e2e_paths']]
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
@@ -1416,6 +1452,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             f"| 复用提交 | `{plan['resume']['commit']}` |" if plan and plan.get('resume') else "| 复用提交 | 无 |",
             f"| 复用报告 SHA256 | `{plan['resume']['report_sha256']}` |" if plan and plan.get('resume') else "| 复用报告 SHA256 | 无 |",
             f"| 复用日志 SHA256 | `{plan['resume']['log_sha256']}` |" if plan and plan.get('resume') else "| 复用日志 SHA256 | 无 |",
+            f"| 浏览器核心标签 | {'@core' if plan and plan.get('e2e_core') else '无额外标签'} |",
             f"| 选测浏览器规格 | {', '.join(plan.get('e2e_paths', [])) or '无单独指定'} |" if plan else "| 选测浏览器规格 | 无单独指定 |",
             f"| 浏览器复测规格 | {', '.join(plan['resume']['e2e_paths'])} |" if plan and plan.get('resume') else "| 浏览器复测规格 | 按测试计划 |",
             f"| 浏览器复用提交 | `{plan['resume']['browser']['commit']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器复用提交 | 无 |",

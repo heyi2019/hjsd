@@ -482,7 +482,7 @@ test.describe("PC", () => {
   test("PC 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
   test("PC 业务字典资金账户与业务类型修改回读后恢复", ({ page, request }, info) => references(page, request, info));
   test("PC 新增列表列后更改表单来源并保留列名", ({ page, request }, info) => columns(page, request, info));
-  test("PC 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));
+  test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
   test("PC 授权岗位仅可改名和重置范围内用户密码", ({ page, request }, info) => delegatedUsers(page, request, info));
   test("PC 编辑用户与重置密码后下次登录强制改密", ({ page, request }, info) => users(page, request, info));
 });

@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Only the local npm shortcut defaults to core. Regression and shard callers pass through.
+if [[ ${1:-} == --daily-default ]]; then
+  shift
+  if [[ -z ${CI:-} && ( $# == 0 || ( $# == 1 && ${1:-} == --list ) ) ]]; then
+    set -- --grep @core "$@"
+  fi
+fi
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 if [[ ${NO_COLOR+x} ]]; then
   unset NO_COLOR

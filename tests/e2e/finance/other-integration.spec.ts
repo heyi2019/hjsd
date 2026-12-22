@@ -96,7 +96,7 @@ test("工资发放在桌面与窄屏切换时沿用同一期次和服务端合�
   }
 });
 
-test("资金划转回执丢失后只提交一次，刷新后资金总额不变", async ({ page }) => {
+test("资金划转回执丢失后只提交一次，刷新后资金总额不变", { tag: "@core" }, async ({ page }) => {
   await page.goto("/");
   const initialOverview = page.waitForResponse(r => r.url().includes("/api/finance/overview") && r.request().method() === "GET");
   await navItem(page, "资金中心").click();

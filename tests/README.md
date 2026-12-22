@@ -164,7 +164,8 @@ npm run test:full:all        # 四档前端全量，含 react-deep
 npm run test:panel business  # 只跑某区域：tests/frontend/<unit|module>/business
 npm run test:changed         # 按 git 变更自动选择文件或区域
 npm run test:e2e:core        # 日常核心回归，按 @core 标签执行，发布全量仍走原入口
-npm run test:e2e             # Playwright + 真实后端 + 每轮独立临时库
+npm run test:e2e             # 本地无参数或仅 --list 时选核心，其他参数原样传给 Playwright
+npm run test:e2e:full        # 全量，真实后端 + 每轮独立临时库
 ```
 
 各层文件数和用例数见对应测试运行器本次收集结果。

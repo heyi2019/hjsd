@@ -562,7 +562,7 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path, monkeyp
         module.validate_bundle(tmp_path)
     manifest['versions'] = versions
     manifest['production']['commit'] = 'b' * 40
-    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/workbench/example.tsx'])
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/workbench/WorkbenchPage.tsx'])
     monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
     selected = module.release_test_plan('a' * 40, manifest['production'])
     manifest['test_plan'] = selected
@@ -871,11 +871,17 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     spec.loader.exec_module(module)
     candidate, base = 'a' * 40, 'b' * 40
     assert module.release_test_plan(candidate, {}) == {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}
-    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/src/workbench/example.tsx', 'VERSION'])
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/src/workbench/WorkbenchPage.tsx', 'VERSION'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'selected' and plan['severity'] == 'P1'
-    assert plan['base'] == base and plan['paths'] == ['frontend/src/workbench/example.tsx', 'VERSION']
-    assert set(module._SMOKE) <= set(plan['e2e_paths'])
+    assert plan['base'] == base and plan['paths'] == ['frontend/src/workbench/WorkbenchPage.tsx', 'VERSION']
+    assert plan['e2e_core'] and plan['e2e_grep'].startswith('@core|')
+    assert dict((title, cmd) for title, _, cmd in module.gate_commands(plan))['浏览器 E2E'][-2:] == ['--grep', plan['e2e_grep']]
+    assert module.release_test_plan(candidate, {'commit': base}, browser_only=True) == plan
+    for path in ('frontend/src/workbench/unmapped.tsx', 'frontend/src/settings/users/Users.tsx',
+                 'frontend/src/settings/auth/LoginPage.tsx', 'frontend/src/shared/ui/Button.tsx'):
+        monkeypatch.setattr(module, 'release_diff_paths', lambda *_, p=path: ['frontend/src/workbench/WorkbenchPage.tsx', p])
+        assert module.release_test_plan(candidate, {'commit': base}, browser_only=True)['mode'] == 'full'
     assert len(plan['e2e_paths']) == len(set(plan['e2e_paths']))
     assert 'VERSION' not in plan['frontend_paths']
     monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: True)
@@ -925,6 +931,40 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     assert module.release_test_plan(candidate, {'commit': base})['reason'] == '后端测试归属无法确认'
 
 
+def test_release_browser_ci_uses_candidate_diff_and_full_fallback(tmp_path):
+    """正式发布从候选提交计算浏览器范围，不能用外部路径缩小范围。"""
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=tmp_path, text=True).strip()
+
+    git('init', '-q')
+    git('config', 'user.name', 'Release Test')
+    git('config', 'user.email', 'release@example.invalid')
+    git('config', 'commit.gpgsign', 'false')
+    git('commit', '--allow-empty', '-qm', 'base')
+    script = PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'
+    for path, mode, core in (
+        ('frontend/src/workbench/WorkbenchPage.tsx', 'selected', True),
+        ('frontend/src/customers/CustomersPage.css', 'selected', False),
+        ('backend/app/customers/_filters.py', 'selected', False),
+        ('frontend/src/settings/auth/LoginPage.tsx', 'all', False),
+        ('frontend/src/workbench/unmapped.tsx', 'all', False),
+    ):
+        base = git('rev-parse', 'HEAD')
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('changed')
+        git('add', '--', path)
+        git('commit', '-qm', 'candidate')
+        env = dict(os.environ, GIT_DIR=str(tmp_path / '.git'), GIT_WORK_TREE=str(tmp_path),
+                   CI_BASE_SHA=base, E2E_RELEASE_SHA=git('rev-parse', 'HEAD'),
+                   E2E_CHANGED_PATHS='VERSION', E2E_FULL_SUITE='false')
+        raw = subprocess.check_output([sys.executable, str(script)], env=env, text=True)
+        result = dict(line.split('=', 1) for line in raw.splitlines())
+        assert result['e2e_mode'] == mode
+        assert ('@core' in result['e2e_grep']) == core
+        assert bool(result['e2e_paths']) == (mode == 'selected')
+
+
 def test_release_presentation_requires_only_literal_changes(monkeypatch):
     import importlib.util
     from types import SimpleNamespace
@@ -955,6 +995,7 @@ def test_release_presentation_requires_only_literal_changes(monkeypatch):
         plan = module.release_test_plan(commit, {'commit': base})
         assert plan['severity'] == expected
         if expected == 'P3':
+            assert not plan['e2e_core'] and '@core' not in plan['e2e_grep']
             assert 'tests/e2e/system/visual.spec.ts' in plan['e2e_paths']
             assert '浏览器 E2E' in module.required_gates(plan)
 
@@ -964,7 +1005,7 @@ def test_release_plan_rejects_changed_manifest(monkeypatch):
     spec = importlib.util.spec_from_file_location('release_plan_check', PROJECT_ROOT / 'scripts/ops/local_release.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/src/workbench/example.tsx'])
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/src/workbench/WorkbenchPage.tsx'])
     production = {'commit': 'b' * 40}
     plan = module.release_test_plan('a' * 40, production)
     module.validate_test_plan(plan, 'a' * 40, production)
@@ -1007,7 +1048,7 @@ def test_selected_release_gates_use_same_complete_diff(tmp_path, monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     commit = 'a' * 40
-    paths = [f"frontend/src/workbench/{'目录' * 24}/{index},记录.tsx" for index in range(2100)]
+    paths = [f"frontend/src/workbench/preferences/{'目录' * 24}/{index},记录.tsx" for index in range(2100)]
     plan = {'mode': 'selected', 'base': 'b' * 40, 'paths': paths,
             'backend_paths': [*paths, 'backend/app/workbench/'],
             'frontend_paths': [*paths, 'frontend/src/workbench/']}
@@ -1058,7 +1099,7 @@ def test_release_diff_keeps_large_git_path_list_and_applies_risk_rules(monkeypat
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     base, candidate = 'b' * 40, 'a' * 40
-    paths = sorted(f"frontend/src/workbench/{'报表' * 20}/{index:04d},统计.ts" for index in range(2200))
+    paths = sorted(f"frontend/src/workbench/preferences/{'报表' * 20}/{index:04d},统计.ts" for index in range(2200))
     assert len('\0'.join(paths).encode('utf-8')) > 131072
 
     def git_or_dry_run(args, **kwargs):
@@ -1529,7 +1570,7 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     assert not any(path.startswith('frontend/src/shared/') for path in plan['frontend_paths'])
     assert 'tests/e2e/finance/other-integration.spec.ts' in plan['e2e_paths']
     assert 'tests/e2e/settings/modal-settings.spec.ts' in plan['e2e_paths']
-    assert 'tests/e2e/cross/finance-write-ui.spec.ts' in plan['e2e_paths']
+    assert plan['e2e_core'] and '@core' in plan['e2e_grep']
     assert not any('wechat' in path or 'visual.spec' in path for path in plan['e2e_paths'])
     impact = module.release_impact_module()
     monkeypatch.setattr(impact, 'registry_only', lambda *args: args[-1] == 'tests/config/catalog.py')
@@ -1618,6 +1659,7 @@ def test_finance_module_scope_excludes_shared_write_and_preserves_dependencies(m
         assert plan['mode'] == 'selected' and plan['severity'] == 'P0', plan
         assert 'backend/app/finance/cashflow/writes/' in plan['backend_paths']
         assert 'frontend/src/operations/' in plan['frontend_paths']
+        assert plan['e2e_core'] == path.startswith('frontend/')
         assert 'tests/e2e/cross/finance-write-ui.spec.ts' in plan['e2e_paths']
     for path in ('backend/app/finance/payroll/writes.py', 'backend/app/finance/payroll/order_locks.py',
                  'backend/app/finance/cashflow/writes/create.py', 'backend/app/finance/overview/balances.py'):
@@ -1791,6 +1833,9 @@ def test_release_actual_selection_and_bundle_gate_validation_stay_consistent(mon
     production = {'commit': 'b' * 40}
     plan = module.release_test_plan('a' * 40, production)
     module.validate_test_plan(plan, 'a' * 40, production)
+    if plan.get('e2e_mode') == 'selected':
+        with pytest.raises(ValueError):
+            module.validate_test_plan({**plan, 'e2e_grep': '@core'}, 'a' * 40, production)
     titles = {title for title, _, _ in module.gate_commands(plan)}
     suites = titles & {'前端选测', '后端选测', '前端全量', '后端全量'}
     assert suites == expected

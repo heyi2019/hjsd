@@ -37,32 +37,11 @@ from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields
 from app.shared.operation_operators import validate_optional_operator_ids as _validate_operator_user_ids
 
 
-def create_cashflow(
-    session: Session,
-    *,
-    pool_id: int,
-    occurred_on: date,
-    direction: str,
-    accounting_attribute: str | None = None,
-    category: str,
-    amount: Any,
-    actor: str,
-    ledger_type: str = CashflowLedgerType.BUSINESS.value,
-    operator_user_ids: list[int] | None = None,
-    order_id: int | None = None,
-    source_type: str | None = None,
-    source_id: str | None = None,
-    note: str | None = None,
-    form_extra: Mapping[str, Any] | None = None,
-    form_extra_scope: str | None = None,
-    form_extra_context: Mapping[str, Any] | None = None,
-    user: CurrentUser | None = None,
-    imported_flow_no: str | None = None,
-    entry_source: str | None = None,
-    payroll_generated: bool = False,
-    proof_images: list[str] | None = None,
-) -> Cashflow:
-    """创建一笔独立现金流；独立录入直接入账，业务派生流水不走此入口。"""
+def _validate_cashflow_basics(
+    session: Session, *, direction: str, category: str, accounting_attribute: str | None,
+    order_id: int | None, pool_id: int, user: CurrentUser | None,
+) -> tuple[str, str, str, str | None, Any]:
+    """校验方向、类别、核算属性与账户/订单权限，返回归一化基础字段与资金账户。"""
     try:
         direction = Direction(direction).value
     except ValueError as exc:
@@ -92,6 +71,15 @@ def create_cashflow(
         # 成本科目白名单：回收成本只归 HS、提号成本只归 TH，DG 两者皆禁（其余科目不设限）。
         assert_order_cost_attribute(order.order_type, accounting_attribute)
     pool = assert_pool_usable(session, pool_id)
+    return direction, label, accounting_attribute, requested_accounting_attribute, pool
+
+
+def _validate_cashflow_source(
+    session: Session, *, direction: str, label: str, ledger_type: str,
+    source_type: str | None, source_id: str | None, imported_flow_no: str | None,
+    order_id: int | None, payroll_generated: bool, entry_source: str | None,
+) -> tuple[str, str]:
+    """校验账簿类型、来源类型与业务来源约束，返回归一化账簿与来源类型。"""
     try:
         normalized_ledger_type = CashflowLedgerType(ledger_type).value
     except ValueError as exc:
@@ -130,6 +118,15 @@ def create_cashflow(
     if payroll_generated and (entry_source != "PAYROLL" or direction not in (Direction.OUT.value, Direction.IN.value) or normalized_ledger_type != CashflowLedgerType.STUDIO.value
                               or normalized_source_type != CashflowSourceType.MANUAL.value or order_id is not None):
         raise Validation("工资流水来源无效")
+    return normalized_ledger_type, normalized_source_type
+
+
+def _normalize_cashflow_amount(
+    session: Session, *, direction: str, label: str, amount: Any,
+    accounting_attribute: str, requested_accounting_attribute: str | None,
+    normalized_ledger_type: str, payroll_generated: bool, user: CurrentUser | None,
+) -> tuple[str, str, str, Any]:
+    """按账簿类型归一化金额、方向、类别与核算属性。"""
     if normalized_ledger_type == CashflowLedgerType.STUDIO.value:
         direction, accounting_attribute, label, money = _normalize_studio_cashflow_fields(
             direction=direction, accounting_attribute=requested_accounting_attribute,
@@ -139,6 +136,19 @@ def create_cashflow(
             _validate_studio_category_enabled(session, direction, label, user)
     else:
         money = positive_amount(amount, field="amount")
+    return direction, accounting_attribute, label, money
+
+
+def _validate_cashflow_extras(
+    session: Session, *, normalized_ledger_type: str, payroll_generated: bool,
+    form_extra_scope: str | None, form_extra: Mapping[str, Any] | None,
+    form_extra_context: Mapping[str, Any] | None, operator_user_ids: list[int] | None,
+    pool_id: int, occurred_on: date, direction: str, accounting_attribute: str,
+    requested_accounting_attribute: str | None, category: str, amount: Any,
+    note: str | None, imported_flow_no: str | None, entry_source: str | None,
+    proof_images: list[str] | None,
+) -> tuple[list[int] | None, dict | None]:
+    """校验操作人与扩展字段，返回操作人与已校验扩展字段。"""
     operator_ids = _validate_operator_user_ids(session, operator_user_ids)
     scope = "STUDIOEXP" if normalized_ledger_type == CashflowLedgerType.STUDIO.value and not payroll_generated else form_extra_scope
     if scope is None and form_extra is not None:
@@ -151,11 +161,64 @@ def create_cashflow(
             context={"pool_id": pool_id, "occurred_on": occurred_on, "direction": direction,
                      "accounting_attribute": requested_accounting_attribute or accounting_attribute,
                      "category": category, "amount": amount, "note": note,
-                     "operator_user_ids": operator_user_ids, **(form_extra_context or {}),
+                     "operator_user_ids": operator_ids, **(form_extra_context or {}),
                      "proof_images": len(proof_images) if proof_images else None},
             required_preset_keys=("proof_images",) if manual_proof else (),
         )
         if scope else None
+    )
+    return operator_ids, checked_extra
+
+
+def create_cashflow(
+    session: Session,
+    *,
+    pool_id: int,
+    occurred_on: date,
+    direction: str,
+    accounting_attribute: str | None = None,
+    category: str,
+    amount: Any,
+    actor: str,
+    ledger_type: str = CashflowLedgerType.BUSINESS.value,
+    operator_user_ids: list[int] | None = None,
+    order_id: int | None = None,
+    source_type: str | None = None,
+    source_id: str | None = None,
+    note: str | None = None,
+    form_extra: Mapping[str, Any] | None = None,
+    form_extra_scope: str | None = None,
+    form_extra_context: Mapping[str, Any] | None = None,
+    user: CurrentUser | None = None,
+    imported_flow_no: str | None = None,
+    entry_source: str | None = None,
+    payroll_generated: bool = False,
+    proof_images: list[str] | None = None,
+) -> Cashflow:
+    """创建一笔独立现金流；独立录入直接入账，业务派生流水不走此入口。"""
+    direction, label, accounting_attribute, requested_accounting_attribute, pool = _validate_cashflow_basics(
+        session, direction=direction, category=category, accounting_attribute=accounting_attribute,
+        order_id=order_id, pool_id=pool_id, user=user,
+    )
+    normalized_ledger_type, normalized_source_type = _validate_cashflow_source(
+        session, direction=direction, label=label, ledger_type=ledger_type,
+        source_type=source_type, source_id=source_id, imported_flow_no=imported_flow_no,
+        order_id=order_id, payroll_generated=payroll_generated, entry_source=entry_source,
+    )
+    direction, accounting_attribute, label, money = _normalize_cashflow_amount(
+        session, direction=direction, label=label, amount=amount,
+        accounting_attribute=accounting_attribute,
+        requested_accounting_attribute=requested_accounting_attribute,
+        normalized_ledger_type=normalized_ledger_type, payroll_generated=payroll_generated, user=user,
+    )
+    operator_ids, checked_extra = _validate_cashflow_extras(
+        session, normalized_ledger_type=normalized_ledger_type, payroll_generated=payroll_generated,
+        form_extra_scope=form_extra_scope, form_extra=form_extra, form_extra_context=form_extra_context,
+        operator_user_ids=operator_user_ids, pool_id=pool_id, occurred_on=occurred_on,
+        direction=direction, accounting_attribute=accounting_attribute,
+        requested_accounting_attribute=requested_accounting_attribute, category=category,
+        amount=amount, note=note, imported_flow_no=imported_flow_no,
+        entry_source=entry_source, proof_images=proof_images,
     )
     flow = Cashflow(
         flow_no=imported_flow_no or allocate_flow_no(session, direction),

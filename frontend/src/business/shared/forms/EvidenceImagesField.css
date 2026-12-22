@@ -135,6 +135,8 @@
       & > .fund-proof-field { grid-column: 1 / -1; }
     }
   }
+  :root .business-registration-form .payment-entry .fund-proof-field:has(.purchase-proof) { grid-column: auto; }
+  :root .business-registration-form .payment-entry .fund-proof-field:has(.purchase-proof),
   :root .desktop-form-dialog.order-create-modal :is(.primary-amount-fields, .account-evidence-field) {
     & .purchase-proof {
       display: grid;

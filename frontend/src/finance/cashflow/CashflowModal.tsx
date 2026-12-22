@@ -137,7 +137,7 @@ export function CashflowModal({
       )}
     >
       <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection className="cashflow-entry" title="收支信息" h5Icon={<TransactionOutlined />} h5Submit={!customFieldCount && submitButton}>
+        <BusinessRegistrationSection className="cashflow-entry payment-entry" title="收支信息" h5Icon={<TransactionOutlined />} h5Submit={!customFieldCount && submitButton}>
           <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
             <Radio.Group aria-label="资金流向" className={mobile ? "h5-form-choice" : "cashflow-direction"} optionType="button" options={directions} />
           </CfgItem>

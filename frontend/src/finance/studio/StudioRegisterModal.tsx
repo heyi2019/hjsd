@@ -87,7 +87,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         )}
       >
         <FieldConfigBoundary scope="STUDIOEXP" state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection title="收支信息" h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
+        <BusinessRegistrationSection className="payment-entry" title="收支信息" h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
         <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select
             options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}

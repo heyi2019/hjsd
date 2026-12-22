@@ -10,6 +10,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.shared.audit import record_audit
 from app.shared.options.option_snapshots import option_label_maps
 from .events import EventEdit
+from .schemas import ExecutionEditItem
 
 
 def _with_consignment_labels(db: Session, old_extra: dict, new_extra: dict) -> dict:
@@ -33,6 +34,76 @@ def _with_consignment_labels(db: Session, old_extra: dict, new_extra: dict) -> d
     if snapshots:
         result["consignment_platform_labels"] = snapshots
     return result
+
+
+def _apply_event_form_extra(
+    db: Session, change: EventEdit, item: ExecutionEditItem, occurred_at, actor: str,
+) -> None:
+    """替换事件详情并同步关联下架平台标签与业务时刻。"""
+    event = change.event
+    if item.form_extra is None:
+        return
+    old_extra = event.form_extra or {}
+    old_platforms = old_extra.get("consignment_platforms") or []
+    new_platforms = item.form_extra.get("consignment_platforms") or []
+    if event.event_type == "OPERATE" and old_extra.get("operation_type") == "CONSIGNMENT" and old_platforms != new_platforms and len(old_platforms) == len(new_platforms) == 1:
+        for linked in change.linked_unlistings:
+            linked_extra = linked.form_extra or {}
+            platforms = linked_extra.get("consignment_platforms") or []
+            old_platform = old_platforms[0].strip() if isinstance(old_platforms[0], str) else old_platforms[0]
+            new_platform = new_platforms[0].strip() if isinstance(new_platforms[0], str) else new_platforms[0]
+            if any((value.strip() if isinstance(value, str) else value) == old_platform for value in platforms):
+                before_extra = jsonable_encoder(linked_extra)
+                changed_extra = {**linked_extra, "consignment_platforms": [new_platform if (value.strip() if isinstance(value, str) else value) == old_platform else value for value in platforms]}
+                linked.form_extra = _with_consignment_labels(db, linked_extra, changed_extra)
+                linked.updated_by = actor
+                record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=linked.id,
+                    actor=actor, before={"form_extra": before_extra}, after={"form_extra": jsonable_encoder(linked.form_extra)})
+    # 前端提交的是该事件当前完整草稿；使用替换才能真正删除已清空的平台、价格等字段。
+    event.form_extra = (_with_consignment_labels(db, old_extra, item.form_extra)
+                        if event.event_type == "OPERATE" and old_extra.get("operation_type") in {"CONSIGNMENT", "UNLIST"}
+                        else item.form_extra)
+    if event.event_type == "SELL" and "sale_mode" in old_extra:
+        event.form_extra = {**event.form_extra, "sale_mode": old_extra["sale_mode"]}
+    if "sale_cancel_finalized" in old_extra:
+        event.form_extra = {**event.form_extra, "sale_cancel_finalized": old_extra["sale_cancel_finalized"]}
+    # 完整草稿可能仍带旧时间，最后以本次选定的业务时刻为准。
+    if item.occurred_at is not None:
+        operation_type = (event.form_extra or {}).get("operation_type")
+        if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
+            event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
+        elif event.event_type == "OPERATE" and operation_type == "UNLIST":
+            event.form_extra = {**(event.form_extra or {}), "platform_unlisted_at": occurred_at.isoformat()}
+        elif event.event_type == "SELL" and "historical_sale_at" in (event.form_extra or {}):
+            event.form_extra = {**event.form_extra, "historical_sale_at": occurred_at.isoformat()}
+
+
+def _apply_rebate_edit(
+    db: Session, change: EventEdit, item: ExecutionEditItem,
+    rebate_before: dict | None, amount_changed: bool, actor: str,
+) -> None:
+    """同步返点记录与关联流水，并记录返点审计。"""
+    rebate, flow = change.rebate, change.flow
+    if rebate is None:
+        return
+    if amount_changed:
+        rebate.amount = item.amount
+    if "note" in item.model_fields_set:
+        rebate.note = item.note
+        flow.note = item.note
+        flow.updated_by = actor
+    if item.operator_user_ids is not None:
+        rebate.operator_user_ids = item.operator_user_ids
+    if item.form_extra is not None:
+        rebate.form_extra = {key: value for key, value in item.form_extra.items() if key != "rebate_type"} or None
+        flow.form_extra = rebate.form_extra
+        flow.updated_by = actor
+    rebate_after = {"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
+                    "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra}
+    if rebate_before != rebate_after:
+        rebate.updated_by = actor
+        record_audit(db, action="REBATE_UPDATE", entity_type="rebate_record", entity_id=rebate.rebate_no,
+                     actor=actor, before=rebate_before, after=rebate_after)
 
 
 def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None:
@@ -84,64 +155,13 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             if rebate is not None and rebate.collected_on != occurred_at.date():
                 rebate.collected_on = occurred_at.date()
                 rebate.updated_by = actor
-        if item.form_extra is not None:
-            old_extra = event.form_extra or {}
-            old_platforms = old_extra.get("consignment_platforms") or []
-            new_platforms = item.form_extra.get("consignment_platforms") or []
-            if event.event_type == "OPERATE" and old_extra.get("operation_type") == "CONSIGNMENT" and old_platforms != new_platforms and len(old_platforms) == len(new_platforms) == 1:
-                for linked in change.linked_unlistings:
-                    linked_extra = linked.form_extra or {}
-                    platforms = linked_extra.get("consignment_platforms") or []
-                    old_platform = old_platforms[0].strip() if isinstance(old_platforms[0], str) else old_platforms[0]
-                    new_platform = new_platforms[0].strip() if isinstance(new_platforms[0], str) else new_platforms[0]
-                    if any((value.strip() if isinstance(value, str) else value) == old_platform for value in platforms):
-                        before_extra = jsonable_encoder(linked_extra)
-                        changed_extra = {**linked_extra, "consignment_platforms": [new_platform if (value.strip() if isinstance(value, str) else value) == old_platform else value for value in platforms]}
-                        linked.form_extra = _with_consignment_labels(db, linked_extra, changed_extra)
-                        linked.updated_by = actor
-                        record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=linked.id,
-                            actor=actor, before={"form_extra": before_extra}, after={"form_extra": jsonable_encoder(linked.form_extra)})
-            # 前端提交的是该事件当前完整草稿；使用替换才能真正删除已清空的平台、价格等字段。
-            event.form_extra = (_with_consignment_labels(db, old_extra, item.form_extra)
-                                if event.event_type == "OPERATE" and old_extra.get("operation_type") in {"CONSIGNMENT", "UNLIST"}
-                                else item.form_extra)
-            if event.event_type == "SELL" and "sale_mode" in old_extra:
-                event.form_extra = {**event.form_extra, "sale_mode": old_extra["sale_mode"]}
-            if "sale_cancel_finalized" in old_extra:
-                event.form_extra = {**event.form_extra, "sale_cancel_finalized": old_extra["sale_cancel_finalized"]}
-        # 完整草稿可能仍带旧时间，最后以本次选定的业务时刻为准。
-        if item.occurred_at is not None:
-            operation_type = (event.form_extra or {}).get("operation_type")
-            if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
-                event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
-            elif event.event_type == "OPERATE" and operation_type == "UNLIST":
-                event.form_extra = {**(event.form_extra or {}), "platform_unlisted_at": occurred_at.isoformat()}
-            elif event.event_type == "SELL" and "historical_sale_at" in (event.form_extra or {}):
-                event.form_extra = {**event.form_extra, "historical_sale_at": occurred_at.isoformat()}
+        _apply_event_form_extra(db, change, item, occurred_at, actor)
         if item.operator_user_ids is not None:
             event.operator_user_ids = item.operator_user_ids
             if flow is not None:
                 flow.operator_user_ids = item.operator_user_ids
                 flow.updated_by = actor
-        if rebate is not None:
-            if amount_changed:
-                rebate.amount = item.amount
-            if "note" in item.model_fields_set:
-                rebate.note = item.note
-                flow.note = item.note
-                flow.updated_by = actor
-            if item.operator_user_ids is not None:
-                rebate.operator_user_ids = item.operator_user_ids
-            if item.form_extra is not None:
-                rebate.form_extra = {key: value for key, value in item.form_extra.items() if key != "rebate_type"} or None
-                flow.form_extra = rebate.form_extra
-                flow.updated_by = actor
-            rebate_after = {"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
-                            "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra}
-            if rebate_before != rebate_after:
-                rebate.updated_by = actor
-                record_audit(db, action="REBATE_UPDATE", entity_type="rebate_record", entity_id=rebate.rebate_no,
-                             actor=actor, before=rebate_before, after=rebate_after)
+        _apply_rebate_edit(db, change, item, rebate_before, amount_changed, actor)
         event.updated_by = actor
         if flow is not None and amount_changed and flow.accounting_attribute != "DG_REVENUE":
             flow.amount = item.amount

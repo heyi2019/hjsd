@@ -167,7 +167,8 @@ npm run test:panel business  # 只跑某区域：tests/frontend/<unit|module>/bu
 npm run test:changed         # 按导入关系选文件，页面追加核心冒烟，目录按区域选测
 npm run test:e2e:core        # 日常核心回归，按 @core 标签执行，发布全量仍走原入口
 npm run test:e2e             # 本地无参数或仅 --list 时选核心，其他参数原样传给 Playwright
-npm run test:e2e:full        # 全量，真实后端 + 每轮独立临时库
+npm run test:e2e:mock        # 只跑 @mock-ui，静态站点，无后端或数据库
+npm run test:e2e:full        # 全量，界面使用 Mock，业务联调使用独立临时库
 ```
 
 各层文件数和用例数见对应测试运行器本次收集结果。

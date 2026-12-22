@@ -1,7 +1,8 @@
-import { captureUiResponses } from "../support/ui-mock";
+import { captureUiResponses, installUiMock } from "../support/ui-mock";
 import { expect, test, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
+test.beforeEach(installUiMock);
 test.beforeEach(captureUiResponses);
 
 /**
@@ -11,11 +12,7 @@ test.beforeEach(captureUiResponses);
  *   2) 激活面板可见且非空（挂载出内容，不是白屏/空 pane）；
  *   3) 全程无未捕获 pageerror（前端崩了会在这里现形）。
  *
- * 与 smoke 一样走**真实后端 + DEV 态零登录**（smoke 同口径：AppShell 在 DEV 态
- * 挂载即可用，登录/JWT 链路由 auth-login.spec.ts 守），不拦 API——数据层由
- * business-write / finance-write-ui 等写路径 spec 负责，本 spec 只守
- * 「每个叶子都能开」这条主干。
- *
+ * 使用共享界面样例，登录和数据写入由独立联调用例验证。
  * 设置页保留固定的管理员入口断言，同时动态遍历实际渲染的页签。
  */
 
@@ -141,7 +138,7 @@ async function readSettingsTabs(page: Page): Promise<string[]> {
 }
 
 for (const center of CENTERS) {
-  test(`全叶子走查：${center.nav}（${center.dynamic ? "动态读取" : `${center.tabs!.length} 个`} Tab）`, async ({ page }) => {
+  test(`全叶子走查：${center.nav}（${center.dynamic ? "动态读取" : `${center.tabs!.length} 个`} Tab）`, { tag: "@mock-ui" }, async ({ page }) => {
     // 本用例逐 Tab 依次切换并各做两次断言，耗时随 Tab 数线性增长。
     // 正常负载下约 8s，但全量串行跑 + 机器有其它负载（同机并行 vite/build 进程）时会
     // 明显变慢，曾出现顶到预算超时、单独跑却秒过 的 flaky。这里按 Tab 数给足预算
@@ -160,7 +157,7 @@ for (const center of CENTERS) {
       }] } }));
       await page.route("**/api/reports/commission?**", async (route) => {
         const params = new URL(route.request().url()).searchParams;
-        if (params.get("all_people") !== "true" || params.get("limit") !== "1") return route.continue();
+        if (params.get("all_people") !== "true" || params.get("limit") !== "1") return route.fallback();
         return route.fulfill({ json: {
           order_groups: [], people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }],
           people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "-20.00" }],
@@ -273,7 +270,7 @@ for (const center of CENTERS) {
 test.describe("每日经营手机布局", () => {
   test.use({ serviceWorkers: "block", hasTouch: true, isMobile: true, viewport: { width: 320, height: 680 } });
 
-  test("明细、趋势和排行在窄屏可读，日期与筛选保持联动", async ({ page }, testInfo) => {
+  test("明细、趋势和排行在窄屏可读，日期与筛选保持联动", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
     const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
     await page.route("**/api/reports/daily-pnl?**", (route) => route.fulfill({ json: { items: [{
       date: day, order_count: 2, recognized_order_count: 2, inbound_order_count: 2, inbound_occupied: "9876543212345.67",
@@ -282,7 +279,7 @@ test.describe("每日经营手机布局", () => {
     }] } }));
     await page.route("**/api/reports/commission?**", async (route) => {
       const params = new URL(route.request().url()).searchParams;
-      if (params.get("all_people") !== "true" || params.get("limit") !== "1") return route.continue();
+      if (params.get("all_people") !== "true" || params.get("limit") !== "1") return route.fallback();
       return route.fulfill({ json: {
         order_groups: [], people: [{ user_id: 1, user_name: "长姓名测试人员甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }],
         people_summary: [{ user_id: 1, user_name: "长姓名测试人员甲", order_count: 3, profit_base: "12345.67" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "-20.00" }],
@@ -373,7 +370,7 @@ test.describe("每日经营手机布局", () => {
 test.describe("手机浏览", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test("逐级打开设置、组织管理和配置分组中的功能并返回原菜单", async ({ page }) => {
+  test("逐级打开设置、组织管理和配置分组中的功能并返回原菜单", { tag: "@mock-ui" }, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(page.url() + " " + error.message));
     await page.goto("/#/settings");
@@ -421,7 +418,7 @@ test.describe("手机浏览", () => {
     expect(errors).toEqual([]);
   });
 
-  test("切换业务、客户、资金与经营的全部页签并查看微信获取方式", async ({ page }) => {
+  test("切换业务、客户、资金与经营的全部页签并查看微信获取方式", { tag: "@mock-ui" }, async ({ page }) => {
     const errors: string[] = [];
     let deferredResize = 0;
     page.on("pageerror", error => {
@@ -470,7 +467,7 @@ test.describe("手机浏览", () => {
     expect(errors).toEqual([]);
   });
 
-  test("从工作台展开消息，进入客户和资金表单后返回对应列表", async ({ page }) => {
+  test("从工作台展开消息，进入客户和资金表单后返回对应列表", { tag: "@mock-ui" }, async ({ page }) => {
     await page.goto("/#/workbench");
     await page.getByRole("button", { name: "查看全部消息" }).tap();
     await page.getByRole("button", { name: "收起消息" }).tap();

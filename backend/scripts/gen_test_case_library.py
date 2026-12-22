@@ -293,6 +293,8 @@ WEIBO_READER = "tests/e2e/workbench/weibo-chrome-reader.spec.ts"
 def extract_method(test_type: str, relpath: str, body: str, func_id: str) -> str:
     if test_type == "UT":
         isolate = "无 DB/纯函数"
+    elif test_type == "E2E" and logic.has_e2e_tag(body, "@mock-ui"):
+        isolate = "真实浏览器 + 固定界面样例，拦截 API，不访问数据库"
     elif test_type == "E2E" and relpath != WEIBO_PANEL and "LOCAL_MODULE_E2E" in body:
         isolate = "隔离 Chromium 加载本机业务模块，阻断外网；不访问平台、不发布微博"
     elif relpath == WEIBO_PANEL:
@@ -484,6 +486,8 @@ def extract_criteria(doc: str | None, body: str, *, frontend: bool = False) -> t
 
 
 def extract_precond(relpath: str, body: str) -> str:
+    if relpath.startswith("tests/e2e/") and logic.has_e2e_tag(body, "@mock-ui"):
+        return "安装 Playwright Chromium，frontend 下执行 npm run test:e2e:mock，无需后端和数据库"
     if relpath != WEIBO_PANEL and relpath.startswith("tests/e2e/") and "LOCAL_MODULE_E2E" in body:
         return "安装 Playwright Chromium；E2E 入口创建临时库，本用例仅使用本机模块和隔离浏览器"
     if relpath in {WEIBO_PANEL, WEIBO_READER}:

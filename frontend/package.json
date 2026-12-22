@@ -25,6 +25,7 @@
     "test:watch": "vitest",
     "guard": "node scripts/ui/ui_guards.mjs",
     "test:e2e": "bash ../scripts/ops/test-e2e.sh --daily-default",
+    "test:e2e:mock": "playwright test --config playwright.mock.config.ts",
     "test:e2e:full": "bash ../scripts/ops/test-e2e.sh",
     "test:e2e:h5-select": "bash ../scripts/ops/test-e2e.sh --grep @h5-select",
     "test:e2e:core": "bash ../scripts/ops/test-e2e.sh --grep @core",

@@ -135,7 +135,7 @@ def _scoped_keys(bind) -> None:
 
 
 def _assign_existing_history(bind) -> None:
-    """有历史数据时只允许唯一工作室或已确认的宜游轩双工作室配置接管。"""
+    """有历史数据时只允许唯一工作室接管。"""
     if not bind.scalar(text("SELECT EXISTS (SELECT 1 FROM teams)")):
         # 空库仍可无工作室运行；首次创建工作室时再处理历史归属。
         return

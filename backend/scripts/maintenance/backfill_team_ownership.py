@@ -36,13 +36,11 @@ def assign_history(db: Session, *, apply: bool, approved_0020: bool = False) -> 
         db.execute(text("SET LOCAL lock_timeout='5s'"))
         db.execute(text("LOCK TABLE teams, users, " + ", ".join(tables) + " IN SHARE ROW EXCLUSIVE MODE"))
     teams = db.scalars(select(Team)).all()
-    # 仅 0020 的已确认双工作室快照允许定向归属，不改变日常补录规则。
-    preserve_accounts = approved_0020 and {
-        (item.id, item.code, item.name, item.is_active) for item in teams
-    } == {(1, "team_01", "宜游轩", True), (2, "team_02", "测试", True)}
-    if not preserve_accounts and len(teams) != 1:
+    if len(teams) != 1:
         raise RuntimeError("目标团队不唯一")
-    team = next(item for item in teams if item.id == 1) if preserve_accounts else teams[0]
+    team = teams[0]
+    # 仅 0020 已确认的单工作室现场保留既有人员归属，不给超级管理员补写团队。
+    preserve_accounts = approved_0020 and (team.id, team.code, team.name) == (1, "team_01", "宜游轩")
     if not team.is_active or team.enabled_modules is not None:
         raise RuntimeError("唯一工作室未启用或已配置功能限制，需先人工核对历史权限")
     users = db.scalars(select(User).order_by(User.id)).all()

@@ -1,9 +1,9 @@
-import { captureUiResponses } from "../support/ui-mock";
+import { captureUiResponses, installUiMock, uiOrders } from "../support/ui-mock";
 import { checkSelectPosition } from "../support/h5-modal-select";
-import { test, expect, type Locator, type Page, type TestInfo, type APIRequestContext } from "@playwright/test";
-import { createModalOrders } from "./modal-orders";
+import { test, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { contractActions, ledgerActions, openBusinessAction, stockActions, type Action } from "./modal-navigation";
 
+test.beforeEach(installUiMock);
 test.beforeEach(captureUiResponses);
 
 /** 测实际标签和输入框的矩形。帮助文字、错误信息和多行备注不计入输入框高度。 */
@@ -89,6 +89,17 @@ async function checkLayout(dialog: Locator, action: Action) {
     }
     for (const field of element.querySelectorAll(".ant-form-item-row")) {
       const label = field.querySelector(".ant-form-item-label label");
+      // 凭证原标签只供读屏器读取，检查整行卡片实际展示的标题和上传入口。
+      if (field.closest(".fund-proof-field")) {
+        const title = field.querySelector(".fund-proof-heading strong");
+        const add = field.querySelector(".fund-proof-upload .ant-upload-select")?.getBoundingClientRect();
+        const heading = title?.getBoundingClientRect();
+        if (!heading?.width || !add?.width || title?.textContent !== label?.textContent ||
+            heading.bottom > add.top + 1 || Math.abs(heading.left - add.left) > 2) {
+          issues.push("凭证标题或上传入口错位 " + label?.textContent);
+        }
+        continue;
+      }
       const l = label?.getBoundingClientRect();
       const c = field.querySelector(".ant-form-item-control-input")?.getBoundingClientRect();
       if (!l?.width || !c?.width || field.closest(".h5-order-proof")) continue;
@@ -125,10 +136,19 @@ async function checkCashflowKeyboard(dialog: Locator) {
     await expect.poll(() => field.evaluate(input => {
       const body = input.closest(".ant-modal-body")!;
       const bounds = body.getBoundingClientRect();
-      const button = body.querySelector(".h5-form-submit")!.getBoundingClientRect();
+      const hint = input.closest(".ant-form-item")!.querySelector(".ant-form-item-explain-error")!;
       return bounds.bottom <= 341 && input.getBoundingClientRect().top >= bounds.top - 1
-        && button.bottom <= bounds.bottom + 1;
+        && hint.getBoundingClientRect().bottom <= bounds.bottom + 1;
     })).toBe(true);
+    // 备注和提交之间增加了凭证卡。键盘打开时先保证输入与提示可见，再验证可滚动到提交。
+    const submit = dialog.locator(".h5-form-submit");
+    await submit.scrollIntoViewIfNeeded();
+    await expect.poll(() => submit.evaluate(button => {
+      const bounds = button.closest(".ant-modal-body")!.getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      return bounds.bottom <= 341 && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
+    })).toBe(true);
+    await expect(field).toBeFocused();
   } finally {
     await dialog.evaluate(() => {
       const viewport = window.visualViewport!;
@@ -185,9 +205,9 @@ async function checkDiscard(page: Page, dialog: Locator, action: "描述" | "作
   await answer("放弃修改");
 }
 
-async function inspectBusiness(page: Page, request: APIRequestContext, info: TestInfo, mobile: boolean) {
+async function inspectBusiness(page: Page, info: TestInfo, mobile: boolean) {
   test.setTimeout(180_000);
-  const orders = await createModalOrders(request);
+  const orders = uiOrders;
   const initial = mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 };
   const alternate = mobile ? { width: 844, height: 390 } : { width: 720, height: 450 };
   for (const action of [...stockActions, ...ledgerActions, ...contractActions]) {
@@ -246,13 +266,13 @@ async function inspectBusiness(page: Page, request: APIRequestContext, info: Tes
   }
 }
 
-test("业务中心 PC 弹窗与库存展开行在桌面和半屏下可操作，关闭时保护草稿", async ({ page, request }, info) => {
-  await inspectBusiness(page, request, info, false);
+test("业务中心 PC 弹窗与库存展开行在桌面和半屏下可操作，关闭时保护草稿", { tag: "@mock-ui" }, async ({ page }, info) => {
+  await inspectBusiness(page, info, false);
 });
 
 test.describe("业务中心手机入口", () => {
   test.use({ hasTouch: true, isMobile: true });
-  test("业务中心 H5 弹窗与库存详情横竖屏可操作，返回时保护草稿", { tag: "@h5-select" }, async ({ page, request }, info) => {
-    await inspectBusiness(page, request, info, true);
+  test("业务中心 H5 弹窗与库存详情横竖屏可操作，返回时保护草稿", { tag: ["@h5-select", "@mock-ui"] }, async ({ page }, info) => {
+    await inspectBusiness(page, info, true);
   });
 });

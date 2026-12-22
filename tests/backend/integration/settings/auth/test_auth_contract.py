@@ -53,7 +53,7 @@ def test_team_code_is_automatically_assigned_and_stable(client: TestClient):
     first = client.post("/api/teams", json={"name": "一组"}, headers=headers)
     second = client.post("/api/teams", json={"name": "二组"}, headers=headers)
     assert first.status_code == second.status_code == 201
-    assert [first.json()["code"], second.json()["code"]] == ["team_01", "team_02"]
+    assert [first.json()["code"], second.json()["code"]] == [f"team_{i:02d}" for i in (1, 2)]
     renamed = client.patch(f"/api/teams/{first.json()['id']}", json={"name": "新一组"}, headers=headers)
     assert renamed.status_code == 200
     assert renamed.json()["code"] == "team_01"

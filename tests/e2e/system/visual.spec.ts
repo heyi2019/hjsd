@@ -1,9 +1,10 @@
-import { captureUiResponses } from "../support/ui-mock";
+import { captureUiResponses, installUiMock, uiContacts } from "../support/ui-mock";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayPeriods, defaultDaySchedule } from "../../../frontend/src/shared/lib/daySchedule";
 
+test.beforeEach(installUiMock);
 test.beforeEach(captureUiResponses);
 
 async function expectToolbarAction(button: Locator, desktop = false) {
@@ -217,7 +218,7 @@ test.describe("UI visual baseline", () => {
   test.describe("PC 表格明细", () => {
     test.use({ serviceWorkers: "block" });
 
-    test("PC 分润对账默认收起，展开后完整展示右对齐的金额", async ({ page }) => {
+    test("PC 分润对账默认收起，展开后完整展示右对齐的金额", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       const order = { order_id: 875, order_no: "HS0875", profit_base: "-9876543.21" };
       const detail = { ...order, user_id: 1, user_name: "分润测试人员", rate: "100.00" };
@@ -244,7 +245,7 @@ test.describe("UI visual baseline", () => {
   test.describe("登录页后台背景", () => {
     test.use({ serviceWorkers: "block" });
 
-    test("登录页两端同步后台时段、换图和恢复默认", async ({ page }, testInfo) => {
+    test("登录页两端同步后台时段、换图和恢复默认", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -332,7 +333,7 @@ test.describe("UI visual baseline", () => {
   test.describe("双端深色插画", () => {
     test.use({ serviceWorkers: "block" });
 
-    test("三种主题共用五时段和替换图的渐隐样式", async ({ page }, testInfo) => {
+    test("三种主题共用五时段和替换图的渐隐样式", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.clock.setFixedTime(new Date(2026, 11, 16, 14));
       const schedule = { ...defaultDaySchedule, afternoon: { ...defaultDaySchedule.afternoon, image: "a".repeat(64) } };
       await page.route("**/api/workbench/day-schedule", route => route.fulfill({ json: { schedule } }));
@@ -372,7 +373,7 @@ test.describe("UI visual baseline", () => {
       await expect.poll(() => topbar.evaluate(background, "::after")).toContain("blob:");
     });
 
-    test("PC 和 H5 可切换科技黑主题，刷新保留选项", async ({ page }, testInfo) => {
+    test("PC 和 H5 可切换科技黑主题，刷新保留选项", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.clock.setFixedTime(new Date(2026, 11, 16, 14));
       await page.route("**/api/reports/daily-pnl?*", route => route.fulfill({ json: {
@@ -508,7 +509,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的建单、资金划转和工作台抽屉", async ({ page }, testInfo) => {
+    test("科技黑下两端的建单、资金划转和工作台抽屉", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.emulateMedia({ reducedMotion: "reduce" });
       for (const width of [390, 1440]) {
@@ -548,7 +549,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端资金中心的五个列表页签", async ({ page }, testInfo) => {
+    test("科技黑下两端资金中心的五个列表页签", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.emulateMedia({ reducedMotion: "reduce" });
       const businessFlow = {
@@ -723,7 +724,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的 AI 作图和描述共用主题样式", async ({ page }, testInfo) => {
+    test("科技黑下两端的 AI 作图和描述共用主题样式", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -782,7 +783,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的 AI 找号和获客会话", async ({ page }, testInfo) => {
+    test("科技黑下两端的 AI 找号和获客会话", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.route("**/api/ai-finder/search", route => route.fulfill({ json: {
@@ -838,7 +839,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端工作台的消息列表与详情", async ({ page }, testInfo) => {
+    test("科技黑下两端工作台的消息列表与详情", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -951,7 +952,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的游戏资料库分类和详情", async ({ page }, testInfo) => {
+    test("科技黑下两端的游戏资料库分类和详情", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -1046,7 +1047,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机审计隐藏时间后按对象编号区分记录并尊重列显隐", async ({ page }) => {
+    test("手机审计隐藏时间后按对象编号区分记录并尊重列显隐", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 800 });
       await page.route("**/api/audit-logs?*", route => route.fulfill({ json: { total: 1, items: [{
         id: 1, action: "ORDER_DELETE", entity_type: "order", entity_id: "HS0039",
@@ -1062,7 +1063,7 @@ test.describe("UI visual baseline", () => {
       await expect(row).not.toContainText("2026-12-16");
     });
 
-    test("科技黑下两端的审计筛选和记录详情", async ({ page }, testInfo) => {
+    test("科技黑下两端的审计筛选和记录详情", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -1156,7 +1157,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的角色列表和权限编辑", async ({ page }, testInfo) => {
+    test("科技黑下两端的角色列表和权限编辑", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -1263,7 +1264,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的人员与团队", async ({ page }, testInfo) => {
+    test("科技黑下两端的人员与团队", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -1391,7 +1392,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的订单导入预检与历史记录", async ({ page }, testInfo) => {
+    test("科技黑下两端的订单导入预检与历史记录", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -1502,7 +1503,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("科技黑下两端的版本记录和发布详情", async ({ page }, testInfo) => {
+    test("科技黑下两端的版本记录和发布详情", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
       });
@@ -1570,7 +1571,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("两端设置共用科技黑样式，切换字典、AI 与配置项", async ({ page }) => {
+    test("两端设置共用科技黑样式，切换字典、AI 与配置项", { tag: "@mock-ui" }, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.emulateMedia({ reducedMotion: "reduce" });
       const responses: Record<string, object> = {
@@ -1681,7 +1682,7 @@ test.describe("UI visual baseline", () => {
       expect(mutations).toEqual([]);
     });
 
-    test("PC 配置中心窄窗中分类可滚动且内容标题留在首屏", async ({ page }) => {
+    test("PC 配置中心窄窗中分类可滚动且内容标题留在首屏", { tag: "@mock-ui" }, async ({ page }) => {
       for (const theme of ["light", "dark", "black"]) {
         await page.setViewportSize({ width: 641, height: 760 });
         await page.goto("/#/settings");
@@ -1716,7 +1717,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("PC 和 H5 的统计插画随深浅色调整，保留图形与卡片内容", async ({ page }, testInfo) => {
+    test("PC 和 H5 的统计插画随深浅色调整，保留图形与卡片内容", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
       const setTheme = async (theme: string) => {
         await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
         await page.reload();
@@ -1755,7 +1756,7 @@ test.describe("UI visual baseline", () => {
   test.describe("版本更新提示", () => {
     // Service Worker 的 fetch 不经过 Playwright 页面路由；此处用真实页面和受控发布响应验证提示。
     test.use({ serviceWorkers: "block" });
-    test("电脑和手机发现新版本后刷新，完整阅读入口不代替本人确认", async ({ page }) => {
+    test("电脑和手机发现新版本后刷新，完整阅读入口不代替本人确认", { tag: "@mock-ui" }, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", app_version: "99.0.0" } }));
       await page.route("**/release-info/99.0.0.json", (route) => route.fulfill({
@@ -1821,7 +1822,7 @@ test.describe("UI visual baseline", () => {
     });
   });
 
-  test("桌面数据内容保持实底，玻璃透明度仍作用于导航", async ({ page }) => {
+  test("桌面数据内容保持实底，玻璃透明度仍作用于导航", { tag: "@mock-ui" }, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/#/business/inventory");
     const panel = page.getByRole("tabpanel", { name: "库存中心", exact: true });
@@ -1853,7 +1854,7 @@ test.describe("UI visual baseline", () => {
 
   test.describe("手机数据表面保持原有材质", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-    test("手机行内操作深浅色分行，工具栏和弹窗保留标准高度", async ({ page }) => {
+    test("手机行内操作深浅色分行，工具栏和弹窗保留标准高度", { tag: "@mock-ui" }, async ({ page }) => {
       for (const [theme, width] of [["light", 320], ["dark", 392]] as const) {
         await page.setViewportSize({ width, height: 844 });
         await page.goto("/#/settings");
@@ -1899,7 +1900,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机库存卡片横竖屏在不同透明度下保持实底", async ({ page }) => {
+    test("手机库存卡片横竖屏在不同透明度下保持实底", { tag: "@mock-ui" }, async ({ page }) => {
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/business/inventory");
@@ -1921,15 +1922,15 @@ test.describe("UI visual baseline", () => {
     test.describe("资源失效恢复", () => {
     // 拦截网络资源时禁用 service worker，避免缓存绕过 route 模拟。
     test.use({ serviceWorkers: "block" });
-    test("手机重新加载建单页面后依次进入回收、提号和代挂表单", async ({ page }) => {
+    test("手机重新加载建单页面后依次进入回收、提号和代挂表单", { tag: "@mock-ui" }, async ({ page }) => {
       await expectOrderRecovery(page, false);
     });
 
-    test("手机更新缺失的建单资源后逐项打开和关闭三个建单入口", async ({ page }) => {
+    test("手机更新缺失的建单资源后逐项打开和关闭三个建单入口", { tag: "@mock-ui" }, async ({ page }) => {
       await expectOrderRecovery(page, true);
     });
 
-    test("手机重新加载并浏览库存、客户和资金中心的默认页签", async ({ page }) => {
+    test("手机重新加载并浏览库存、客户和资金中心的默认页签", { tag: "@mock-ui" }, async ({ page }) => {
       for (const [path, chunk, tab, missing] of [
         ["business/inventory", "OrdersPage", "库存中心", false],
         ["customers", "CustomersPage", "客户档案", true],
@@ -1962,7 +1963,7 @@ test.describe("UI visual baseline", () => {
     });
     });
 
-    test("手机深浅色切换页签与库存分段，选中状态一致且横竖屏不裁切", async ({ page }) => {
+    test("手机深浅色切换页签与库存分段，选中状态一致且横竖屏不裁切", { tag: "@mock-ui" }, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/#/business/inventory");
       for (const theme of ["light", "dark", "black"]) {
@@ -2001,7 +2002,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("业务、客户和经营页签与资金中心一样紧凑，首张卡片紧跟页签", async ({ page }) => {
+    test("业务、客户和经营页签与资金中心一样紧凑，首张卡片紧跟页签", { tag: "@mock-ui" }, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {
         await page.goto(`/#/${path}`);
@@ -2063,7 +2064,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机三类新建订单铺满横竖屏，滚动表单时仍可提交或继续编辑", async ({ page }) => {
+    test("手机三类新建订单铺满横竖屏，滚动表单时仍可提交或继续编辑", { tag: "@mock-ui" }, async ({ page }) => {
       test.slow();
       await page.goto("/");
       const modal = page.locator(".business-registration-modal .ant-modal");
@@ -2161,7 +2162,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机工作台抽屉横竖屏标题与关闭按钮互不遮挡，正文保留间距", async ({ page }) => {
+    test("手机工作台抽屉横竖屏标题与关闭按钮互不遮挡，正文保留间距", { tag: "@mock-ui" }, async ({ page }) => {
       await page.goto("/#/workbench");
       await page.getByRole("button", { name: "自定义工作台" }).tap();
       const drawer = page.getByRole("dialog", { name: "自定义工作台" });
@@ -2181,7 +2182,7 @@ test.describe("UI visual baseline", () => {
       await expect(drawer).toBeHidden();
     });
 
-    test("客户建档的底部长按钮在手机横竖屏均可直接提交校验", async ({ page, browserName }) => {
+    test("客户建档的底部长按钮在手机横竖屏均可直接提交校验", { tag: "@mock-ui" }, async ({ page, browserName }) => {
       await page.goto("/#/customers");
       await page.getByRole("tabpanel", { name: "客户档案" }).getByRole("button", { name: "新建", exact: true }).tap();
       const modal = page.getByRole("dialog", { name: "新建客户" });
@@ -2232,7 +2233,7 @@ test.describe("UI visual baseline", () => {
       await expect(page.getByRole("navigation", { name: "主导航" })).toBeVisible();
     });
 
-    test("窄屏可从日历跨月设置两张损益报表的周期", async ({ page }) => {
+    test("窄屏可从日历跨月设置两张损益报表的周期", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto("/#/operations");
       await page.getByRole("tab", { name: "经营总览" }).click();
@@ -2272,7 +2273,7 @@ test.describe("UI visual baseline", () => {
       await expect(business.getByPlaceholder("结束日期")).toHaveValue(to);
     });
 
-    test("手机经营四组报表切换后日期和金额完整，分润明细可展开", async ({ page }) => {
+    test("手机经营四组报表切换后日期和金额完整，分润明细可展开", { tag: "@mock-ui" }, async ({ page }) => {
       const profit = "-9876543.21";
       await page.route("**/api/reports/analysis?*dimension=efficiency*", route => route.fulfill({ json: [{
         key: "HS", name: "HS", count: 1, cost: "9876543.21", income: "0.00", profit,
@@ -2359,7 +2360,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机损益报表可以切换月度时序并在各自筛选中导出", async ({ page }) => {
+    test("手机损益报表可以切换月度时序并在各自筛选中导出", { tag: "@mock-ui" }, async ({ page }) => {
       await page.goto("/#/operations");
       await page.getByRole("tab", { name: "经营总览" }).click();
       await page.getByRole("tab", { name: "经营损益" }).click();
@@ -2417,7 +2418,7 @@ test.describe("UI visual baseline", () => {
       }).toBe(true);
     }
 
-    test("手机从订单利润打开详情，完整查看账号并滚动到末尾后关闭", async ({ page }) => {
+    test("手机从订单利润打开详情，完整查看账号并滚动到末尾后关闭", { tag: "@mock-ui" }, async ({ page }) => {
       const gameAccount = "mobile-order-account-123456789012345678901234567890";
       const platform = "跨平台寄售渠道验收长名称";
       const total = { income: "100.00", cost: "80.00", rebate: "0.00", net_profit: "20.00" };
@@ -2507,7 +2508,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机数据卡每行两张，长金额保留在卡片内", async ({ page }) => {
+    test("手机数据卡每行两张，长金额保留在卡片内", { tag: "@mock-ui" }, async ({ page }) => {
       await page.route("**/api/reports/data-center*", (route) => route.fulfill({ json: {
         order_count: 10, active_order_count: 2, recognized_income: "9876543212345.67", sold_cost: "100.00",
         recognized_expense: "125.00", net_profit: "9876543212220.67",
@@ -2550,7 +2551,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机对账状态与纵排操作之间保留间距", async ({ page }) => {
+    test("手机对账状态与纵排操作之间保留间距", { tag: "@mock-ui" }, async ({ page }) => {
       const pool = { pool_id: 1, pool_name: "运营账户" };
       const dates = { start: "2026-12-01", end: "2026-12-31", as_of: "2026-12-04" };
       const amounts = { opening: "120.00", inflow: "0.00", outflow: "0.00",
@@ -2675,7 +2676,7 @@ test.describe("UI visual baseline", () => {
       await expect(calibrated.getByText(/复核后更正/)).toBeVisible();
     });
 
-    test("手机资金和经营记录的金额与日期紧跟标签", async ({ page }) => {
+    test("手机资金和经营记录的金额与日期紧跟标签", { tag: "@mock-ui" }, async ({ page }) => {
       await page.clock.setFixedTime(new Date(2026, 11, 16, 12));
       const amounts = { income: "9876543.21", cost: "0.00", net_profit: "9876543.21", rebate: "0.00" };
       await page.route(/\/api\/cashflows(?:\?|$)/, (route) => route.fulfill({ json: {
@@ -2784,7 +2785,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("资金列表收起次要筛选，经营报表首屏保留周期和汇总", async ({ page }) => {
+    test("资金列表收起次要筛选，经营报表首屏保留周期和汇总", { tag: "@mock-ui" }, async ({ page }) => {
       test.setTimeout(120000);
       for (const [path, tab, stat] of [
         ["/#/funds", "资金明细", "总收入"],
@@ -2907,7 +2908,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机横竖屏可直接查看分期合约并操作期次", async ({ page, browserName }, testInfo) => {
+    test("手机横竖屏可直接查看分期合约并操作期次", { tag: "@mock-ui" }, async ({ page, browserName }, testInfo) => {
       if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       const operators = ["何一", "青岚", "林清远"];
       await page.route("**/api/users/options", (route) => route.fulfill({ json: operators.map((display_name, index) => ({
@@ -3107,7 +3108,7 @@ test.describe("UI visual baseline", () => {
       await page.screenshot({ path: testInfo.outputPath("tech-black-contract-detail.png"), animations: "disabled" });
     });
 
-    test("手机从游戏列表编辑时直接看到所选游戏的编辑区", async ({ page }) => {
+    test("手机从游戏列表编辑时直接看到所选游戏的编辑区", { tag: "@mock-ui" }, async ({ page }) => {
       const games = Array.from({ length: 8 }, (_, i) => ({
         id: i + 1, value: `G${i + 1}`, name: `测试游戏${i + 1}`, sort_order: i,
         is_active: true, is_default: false, channel_regions: [],
@@ -3131,7 +3132,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机编辑表单字段后直接看到本行的编辑内容", async ({ page }) => {
+    test("手机编辑表单字段后直接看到本行的编辑内容", { tag: "@mock-ui" }, async ({ page }) => {
       for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/settings/config-center/field/form-fields");
@@ -3147,7 +3148,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机列表字段可勾选，记录和行操作占据主要可用宽度", async ({ page, browserName }) => {
+    test("手机列表字段可勾选，记录和行操作占据主要可用宽度", { tag: "@mock-ui" }, async ({ page, browserName }) => {
       if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await page.goto("/#/settings/config-center/field/list-columns");
       const row = page.getByTestId("list-columns-detail").locator(".ant-table-row").first();
@@ -3179,7 +3180,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机会话双搜索框与筛选工具栏横竖屏不溢出，折叠保留关键词", async ({ page }) => {
+    test("手机会话双搜索框与筛选工具栏横竖屏不溢出，折叠保留关键词", { tag: "@mock-ui" }, async ({ page }) => {
       await page.goto("/#/workbench/acquisition");
       const name = page.getByRole("textbox", { name: "搜索会话" });
       const content = page.getByRole("textbox", { name: "搜索聊天内容" });
@@ -3208,7 +3209,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机深浅色下窄屏搜索可清空，筛选按钮不挤出屏幕", async ({ page }) => {
+    test("手机深浅色下窄屏搜索可清空，筛选按钮不挤出屏幕", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 720 });
       await page.goto("/#/settings/config-center");
       for (const theme of ["light", "dark"]) {
@@ -3239,7 +3240,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", async ({ page }) => {
+    test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", { tag: "@mock-ui" }, async ({ page }) => {
       for (const [entry, tab, belowStats, action, exportLabel] of [
         ["/#/business/inventory", "库存中心", ".inventory-h5-list, .ui-datatable", null, "导出"],
         [null, "订单台账", ".orders-h5-list", null, "导出"],
@@ -3361,7 +3362,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机订单台账按订单状态展示两行摘要，区分零值、亏损和缺失金额", async ({ page }) => {
+    test("手机订单台账按订单状态展示两行摘要，区分零值、亏损和缺失金额", { tag: "@mock-ui" }, async ({ page }) => {
       const items = [
         { id: 101, order_no: "HS0101", order_type: "HS", business_type: "RECOVERY", status: "COMPLETED", account_id: 101, account_status: "SOLD", account_game_type: "game_legacy", account_game_type_label: "王者荣耀", account_game_account: "123450101", sale_amount: "5688.00", profit_base: "-1051.28", allocation_status: "allocated", sale_at: "2026-11-27T23:45:00",
           customers: [{ id: 7, role: "SELLER", name: "清川" }, { id: 8, role: "BUYER", name: "鹿鸣" }] },
@@ -3483,7 +3484,7 @@ test.describe("UI visual baseline", () => {
       await expect(gameOnly).toContainText("5,688.00");
     });
 
-    test("手机订单台账查看历史订单后保留筛选、分页和滚动位置，直达详情可查订单", async ({ page }) => {
+    test("手机订单台账查看历史订单后保留筛选、分页和滚动位置，直达详情可查订单", { tag: "@mock-ui" }, async ({ page }) => {
       const orders = Array.from({ length: 20 }, (_, index) => ({
         id: 200 + index, order_no: `HS0${200 + index}`, order_type: "HS", business_type: "RECOVERY",
         status: "COMPLETED", account_id: null, trade_date: "2026-11-23",
@@ -3552,7 +3553,7 @@ test.describe("UI visual baseline", () => {
       await expect(list.getByRole("button").filter({ hasText: "HS0200" })).toBeVisible();
     });
 
-    test("横竖屏都从我的访问账户操作", async ({ page }) => {
+    test("横竖屏都从我的访问账户操作", { tag: "@mock-ui" }, async ({ page }) => {
       const profileResponse = page.waitForResponse("**/api/auth/me");
       await page.goto("/");
       const { employee_code: employeeCode } = await (await profileResponse).json();
@@ -3703,7 +3704,7 @@ test.describe("UI visual baseline", () => {
       )).toBe(true);
     });
 
-    test("手机审计按实际状态显示资金账户启用记录", async ({ page }) => {
+    test("手机审计按实际状态显示资金账户启用记录", { tag: "@mock-ui" }, async ({ page }) => {
       await page.route("**/api/audit-logs?*", (route) => route.fulfill({ json: { total: 2, items: [{
         id: 1, action: "POOL_DISABLE", entity_type: "Pool", entity_id: "1", actor: "admin",
         occurred_at: "2026-12-06T10:00:00", before: { status: "DISABLED" }, after: { status: "ACTIVE" },
@@ -3719,7 +3720,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机审计可按配置中心分组筛选客户和合作方", async ({ page }) => {
+    test("手机审计可按配置中心分组筛选客户和合作方", { tag: "@mock-ui" }, async ({ page }) => {
       await page.route("**/api/audit-logs/entity-types", (route) => route.fulfill({ json: { items: ["Pool", "legacy_stock"] } }));
       await page.route("**/api/audit-logs/actions", (route) => route.fulfill({ json: { items: ["ORDER_CREATE", "ROUTE_UPDATE"] } }));
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
@@ -3765,7 +3766,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机订单下拉选中态随主题切换，多选长标签可换行和单独删除", async ({ page }) => {
+    test("手机订单下拉选中态随主题切换，多选长标签可换行和单独删除", { tag: "@mock-ui" }, async ({ page }) => {
       const longName = "长姓名测试员工ABCDEFGHIJKLMN";
       await page.route("**/api/users/options*", route => route.fulfill({ json: [
         { id: 91001, display_name: longName, status: "ACTIVE" },
@@ -3813,7 +3814,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机单选、复选和开关随主题统一选中颜色，查看模式不能切换", async ({ page }) => {
+    test("手机单选、复选和开关随主题统一选中颜色，查看模式不能切换", { tag: "@mock-ui" }, async ({ page }) => {
       const main = page.getByRole("main");
       for (const [theme, width, height] of [["深色", 320, 667], ["浅色", 844, 390]] as const) {
         await page.setViewportSize({ width, height });
@@ -3854,7 +3855,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机设置逐级进入外观和业务提醒，刷新后可以返回上级", async ({ page }) => {
+    test("手机设置逐级进入外观和业务提醒，刷新后可以返回上级", { tag: "@mock-ui" }, async ({ page }) => {
       await page.goto("/#/me");
       const main = page.getByRole("main");
       const header = page.locator(".topbar");
@@ -3900,7 +3901,7 @@ test.describe("UI visual baseline", () => {
       await expect(nav.getByRole("button", { name: "我的", exact: true })).toHaveAttribute("aria-current", "page");
     });
 
-    test("手机设置可查看当前版本和已发布记录", async ({ page }) => {
+    test("手机设置可查看当前版本和已发布记录", { tag: "@mock-ui" }, async ({ page }) => {
       await page.goto("/#/me");
       const main = page.getByRole("main");
       await main.getByRole("link", { name: "设置", exact: true }).tap();
@@ -3929,7 +3930,7 @@ test.describe("UI visual baseline", () => {
     });
   });
 
-  test("电脑和手机库存日期快捷选择只改变当前列表，清空日期保留搜索", async ({ page }) => {
+  test("电脑和手机库存日期快捷选择只改变当前列表，清空日期保留搜索", { tag: "@mock-ui" }, async ({ page }) => {
     for (const width of [1440, 320]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/#/business/inventory");
@@ -3982,19 +3983,9 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("手机和电脑可在客户、合作方和需求详情复制编号", async ({ page, request, browserName }, testInfo) => {
+  test("手机和电脑可在客户、合作方和需求详情复制编号", { tag: "@mock-ui" }, async ({ page, browserName }, testInfo) => {
     await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
-    const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
-    const headers = { "X-Dev-User": "admin" };
-    const suffix = String(Date.now());
-    const create = async (path: string, data: Record<string, unknown>) => {
-      const result = await request.post(base + path, { headers, data });
-      expect(result.ok(), await result.text()).toBe(true);
-      return result.json();
-    };
-    const { customer } = await create("/customers", { display_name: "复制编号客户-" + suffix });
-    const party = await create("/counterparties", { display_name: "复制编号合作方-" + suffix, type: "PEER", source: "E2E" });
-    const lead = await create("/leads", { customer_id: customer.id, request_type: "FIND_ACCOUNT", target: "复制需求编号-" + suffix });
+    const { customer, party, lead } = uiContacts;
     const records = [
       { tab: "客户档案", search: "搜索客户", code: customer.customer_no, label: "客户编号" },
       { tab: /合作方/, search: "搜索合作方", code: party.counterparty_no, label: "合作方编号" },
@@ -4075,7 +4066,7 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("电脑端业务字典打开编辑时聚焦首个文本框，按 Esc 返回编辑按钮", async ({ page }) => {
+  test("电脑端业务字典打开编辑时聚焦首个文本框，按 Esc 返回编辑按钮", { tag: "@mock-ui" }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/#/settings");
     const dictionary = page.getByRole("tabpanel", { name: "业务字典" });
@@ -4088,7 +4079,7 @@ test.describe("UI visual baseline", () => {
     await expect(edit).toBeFocused();
   });
 
-  test("电脑端审计按配置中心筛选客户建档", async ({ page }) => {
+  test("电脑端审计按配置中心筛选客户建档", { tag: "@mock-ui" }, async ({ page }) => {
     await page.goto("/#/settings");
     await expect(page.getByRole("heading", { name: "业务分类口径" })).toBeVisible();
     const audit = page.getByRole("tab", { name: "审计记录", exact: true });
@@ -4104,7 +4095,7 @@ test.describe("UI visual baseline", () => {
     expect((await response).status()).toBe(200);
   });
 
-  test("紧凑宽度下业务页内容不被导航行的剩余高度推下去", async ({ page }) => {
+  test("紧凑宽度下业务页内容不被导航行的剩余高度推下去", { tag: "@mock-ui" }, async ({ page }) => {
     // 1904px Retina 截图对应约 952 CSS px；此时 AppShell 会切换为顶部横向导航。
     await page.setViewportSize({ width: 952, height: 704 });
 
@@ -4123,7 +4114,7 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("回收页响应式表单：五种视口下弹窗可用且不溢出", async ({ page }) => {
+  test("回收页响应式表单：五种视口下弹窗可用且不溢出", { tag: "@mock-ui" }, async ({ page }) => {
     for (const { columns, ...viewport } of [
       { width: 1920, height: 1080, columns: 4 },
       { width: 1440, height: 900, columns: 4 },
@@ -4194,7 +4185,7 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("回收页桌面弹窗可用普通鼠标拖动", async ({ page }) => {
+  test("回收页桌面弹窗可用普通鼠标拖动", { tag: "@mock-ui" }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await page.getByRole("button", { name: /自营·回收/ }).click();
@@ -4233,7 +4224,7 @@ test.describe("UI visual baseline", () => {
     expect(after.y).toBeGreaterThan(before!.y + 60);
   });
 
-  test("回收页桌面弹窗四角可缩放并触发列数回流", async ({ page }) => {
+  test("回收页桌面弹窗四角可缩放并触发列数回流", { tag: "@mock-ui" }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await page.getByRole("button", { name: /自营·回收/ }).click();
@@ -4272,7 +4263,7 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("回收页桌面弹窗四边可缩放", async ({ page }) => {
+  test("回收页桌面弹窗四边可缩放", { tag: "@mock-ui" }, async ({ page }) => {
     // 4 个方向各自开窗 + 等动画收敛 + 拖动，默认 30s 在全量负载下不够。
     test.slow();
     // 视口加高到 1200：拖「南」边向下增高时不会被 heightCeiling（视口高-32）钳死，保证高度确有增量。
@@ -4325,7 +4316,7 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("登录页 desktop", async ({ page }) => {
+  test("登录页 desktop", { tag: "@mock-ui" }, async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "退出登录" }).click();
     // 顶栏「退出登录」包在 Popconfirm 内：第一次点击只弹确认框，必须再点「退出」才真正登出。
@@ -4345,7 +4336,7 @@ test.describe("UI visual baseline", () => {
     await expect(page).toHaveURL(bookmark);
   });
 
-  test("登录页 mobile", async ({ page }) => {
+  test("登录页 mobile", { tag: "@mock-ui" }, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await page.getByRole("button", { name: "我的", exact: true }).click();
@@ -4369,7 +4360,7 @@ test.describe("UI visual baseline", () => {
 test.describe("资金总览触屏布局", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
-  test("手机资金总览按业务期显示资金构成和账户金额，划转前核对双方余额", async ({ page }) => {
+  test("手机资金总览按业务期显示资金构成和账户金额，划转前核对双方余额", { tag: "@mock-ui" }, async ({ page }) => {
     const items = [{
       pool_id: 1, pool_code: "ZJ01", pool_name: "微信经营户", pool_type: "WECHAT", status: "ACTIVE", is_default: true, note: null,
       income: "830.00", expense: "320.00", adjustment: "-10.00", transfer_in: "0.00", transfer_out: "45.00",
@@ -4469,7 +4460,7 @@ test.describe("资金总览触屏布局", () => {
 test.describe("客户列表触屏布局", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
-  test("手机客户三页状态与箭头分别对齐，利润金额紧跟标签并区分待关联客户和订单", async ({ page }) => {
+  test("手机客户三页状态与箭头分别对齐，利润金额紧跟标签并区分待关联客户和订单", { tag: "@mock-ui" }, async ({ page }) => {
     const parties = [
       { id: 1, display_name: "清川", status: "ACTIVE", cumulative_profit: "0.00" },
       { id: 2, display_name: "南山星河游戏服务工作室运营负责人", status: "DISABLED", cumulative_profit: "-186.00" },
@@ -4529,7 +4520,7 @@ test.describe("客户列表触屏布局", () => {
     }
   });
 
-  test("手机客户与合作方详情每行两组资料，标签和值横排且长内容不越界", async ({ page }) => {
+  test("手机客户与合作方详情每行两组资料，标签和值横排且长内容不越界", { tag: "@mock-ui" }, async ({ page }) => {
     const contact = { display_name: "青岚工作室", contact_name: "云岫", phone: "00000440003", status: "ACTIVE",
       creator_display_name: "dev-h5-fixture", note: "业务记录", wechat: "wx_" + "a".repeat(40) };
     await page.route(/\/api\/customers\/20\/detail$/, route => route.fulfill({ json: {
@@ -4573,7 +4564,7 @@ test.describe("客户列表触屏布局", () => {
     }
   });
 
-  test("手机客户详情的分期状态避开展开按钮，展开后保留已收金额", async ({ page }) => {
+  test("手机客户详情的分期状态避开展开按钮，展开后保留已收金额", { tag: "@mock-ui" }, async ({ page }) => {
     await page.route(/\/api\/customers\/1\/detail$/, route => route.fulfill({ json: {
       customer: { id: 1, customer_no: "KH0001", display_name: "清川", status: "ACTIVE" },
       overview: { installment_paid_total: "130.00", installment_remaining_total: "80.00" },
@@ -4631,7 +4622,7 @@ test.describe("业务列表触屏布局", () => {
     }
   }
 
-  test("手机库存保留历史游戏名称，库龄居中且成本和客户链接各自可读", async ({ page }) => {
+  test("手机库存保留历史游戏名称，库龄居中且成本和客户链接各自可读", { tag: "@mock-ui" }, async ({ page }) => {
     const items = ["0.00", "112348665.20"].map((actual_cost, index) => ({
       account: { id: index + 1, game_type: "old_game", game_account: "317179978" + index, status: "WAITING",
         stock_no: "KU_0000" + (index + 1), inventory_age_days: index * 8, inventory_age_level: index ? "OVERDUE" : "NORMAL", actual_cost },
@@ -4663,7 +4654,7 @@ test.describe("业务列表触屏布局", () => {
     await expect(page).toHaveURL(/#\/customers\//);
   });
 
-  test("手机分期单状态与箭头对齐，区分剩余零值、缺失及逾期未收", async ({ page }) => {
+  test("手机分期单状态与箭头对齐，区分剩余零值、缺失及逾期未收", { tag: "@mock-ui" }, async ({ page }) => {
     const items = ["0.00", null, "112348665.20"].map((remaining_receivable, index) => ({
       id: index + 1, inst_no: "HS000" + (index + 1) + "-INS01", remaining_receivable,
       total_receivable: ["100.00", "0.00", "224697330.40"][index],
@@ -4696,7 +4687,7 @@ test.describe("业务列表触屏布局", () => {
   });
 });
 
-test("建单分别读取 PC 与 H5 布局，最大化、还原及切换端别保留草稿", async ({ page }, testInfo) => {
+test("建单分别读取 PC 与 H5 布局，最大化、还原及切换端别保留草稿", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
   await page.route("**/order-form-fields/device-layouts?order_type_code=HS", route => route.fulfill({ json: {
     pc: { device: "pc", width: 1080, columns: 2, sections: {} },
     h5: { device: "h5", mode: "sheet", columns: 1, sections: {} },

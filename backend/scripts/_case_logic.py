@@ -66,6 +66,12 @@ def workflow_body(source, callback, skip_balanced):
     return name, source[start:skip_balanced(source, start)]
 
 
+def has_e2e_tag(callback: str, tag: str) -> bool:
+    """只识别 Playwright 用例选项中的字符串或标签数组。"""
+    options = re.match(r"""^\s*,\s*\{\s*tag\s*:\s*(\[[^\]]*\]|["'][^"']+["'])""", callback)
+    return bool(options and tag in re.findall(r"""["']([^"']+)["']""", options[1]))
+
+
 def assign_workflow(row, callback, name, body, criteria_from_expect):
     rel = row["自动化测试文件及函数"]
     title = WORKFLOWS.get(rel.removeprefix("tests/e2e/").removesuffix(".spec.ts"), {}).get(name)
@@ -79,7 +85,7 @@ def assign_workflow(row, callback, name, body, criteria_from_expect):
         if not criteria:
             raise ValueError(f"登记的复用流程未识别到断言 {rel}#{name}")
         row["_workflow"] = (rel, name, title)
-    tagged = bool(re.match(r"""^\s*,\s*\{\s*tag\s*:\s*["']@h5-select["']""", callback))
+    tagged = has_e2e_tag(callback, "@h5-select")
     if tagged:
         if not re.search(r"\b(?:checkSelectPosition|checkModalSelects|checkPickerPopups|choose)\s*\(", body or callback):
             raise ValueError(f"下拉专项未找到公共检查入口 {row['测试函数标识']}")

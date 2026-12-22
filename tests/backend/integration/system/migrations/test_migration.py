@@ -474,7 +474,7 @@ def test_0020_refuses_ambiguous_legacy_team_assignment(migration_db):
         assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL")) == before
 
 
-def test_0020_approved_team_preserves_accounts_and_test_workspace(migration_db):
+def test_0020_single_workspace_preserves_admin_and_staff(migration_db):
     import runpy
 
     engine, _target, _env = migration_db
@@ -482,7 +482,7 @@ def test_0020_approved_team_preserves_accounts_and_test_workspace(migration_db):
     with engine.begin() as connection:
         connection.execute(text("""
             INSERT INTO teams (id, code, name, is_active)
-            VALUES (1, 'team_01', '宜游轩', true), (2, 'team_02', '测试', true)
+            VALUES (1, 'team_01', '宜游轩', true)
         """))
         connection.execute(text("""
             INSERT INTO users (username, display_name, password_hash, role, owner_scope,
@@ -501,7 +501,7 @@ def test_0020_approved_team_preserves_accounts_and_test_workspace(migration_db):
         assign(connection)
         assert connection.execute(snapshot).all() == before
         assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id=1")) == count
-        assert connection.scalar(text("SELECT name FROM teams WHERE id=2 AND is_active")) == "测试"
+        assert connection.scalar(text("SELECT count(*) FROM teams")) == 1
 
 
 def test_0020_bridge_preserves_legacy_weibo_and_is_repeatable(migration_db):

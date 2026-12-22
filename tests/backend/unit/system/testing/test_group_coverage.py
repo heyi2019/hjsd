@@ -554,6 +554,11 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ("backend/app/business/profit_allocation/router.py", "false", "selected",
      "tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts"),
     ("tests/e2e/system/fallback.spec.ts", "false", "selected", "tests/e2e/system/fallback.spec.ts"),
+    ("tests/e2e/support/ui-mock.ts,tests/fixtures/shared/ui/business.json", "false", "selected",
+     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+     "tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
+     "tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/system/smoke.spec.ts,"
+     "tests/e2e/system/fallback.spec.ts,tests/e2e/cross/business-write.spec.ts"),
     ("tests/e2e/support/api-stub.ts", "false", "all", ""),
     ("tests/e2e/system/deleted.spec.ts", "false", "all", ""),
     ("frontend/src/finance/FinancePage.tsx", "true", "all", ""),

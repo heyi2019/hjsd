@@ -289,7 +289,13 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             return "all", []
         if path in SHARED or path.startswith(SHARED_PREFIXES):
             return "all", []
-        if path == "tests/e2e/workbench/weibo-offline.ts":
+        if path in {"frontend/playwright.mock.config.ts", "tests/e2e/support/ui-data.ts", "tests/e2e/support/ui-mock.ts"} or (
+            path.startswith("tests/fixtures/shared/ui/") and path.endswith(".json")
+        ):
+            specs = (VISUAL_SPEC, NAVIGATION_SPEC, BUSINESS_MODAL_SPEC, H5_MODAL_SELECT, MODAL_MESSAGES,
+                     "tests/e2e/system/smoke.spec.ts", "tests/e2e/system/fallback.spec.ts",
+                     "tests/e2e/cross/business-write.spec.ts")
+        elif path == "tests/e2e/workbench/weibo-offline.ts":
             specs = WEIBO_SPECS
         elif path == "tests/e2e/workbench/weibo-publisher-host.ts":
             specs = ("tests/e2e/workbench/weibo-publisher.spec.ts",)

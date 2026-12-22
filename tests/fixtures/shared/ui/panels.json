@@ -1,0 +1,360 @@
+{
+  "payroll/settings": {
+    "payday": null
+  },
+  "order-types": [
+    {
+      "id": 1,
+      "code": "HS",
+      "name": "回收",
+      "is_zero_principal": false,
+      "business_mode": "SELF",
+      "business_type": "RECOVERY",
+      "value_added_service": null,
+      "sequence_prefix": "HS",
+      "sequence_key": "ORDER_HS",
+      "is_active": true,
+      "sort_order": 10,
+      "description": "客户把号卖给我，我择机卖出（垫付本金）",
+      "created_at": "2026-12-23T00:12:47",
+      "updated_at": "2026-12-23T00:12:47"
+    },
+    {
+      "id": 2,
+      "code": "TH",
+      "name": "提号",
+      "is_zero_principal": false,
+      "business_mode": "DISTRIBUTION",
+      "business_type": "PICKUP",
+      "value_added_service": null,
+      "sequence_prefix": "TH",
+      "sequence_key": "ORDER_TH",
+      "is_active": true,
+      "sort_order": 20,
+      "description": "买家找我买号，我去同行那里提号卖给他（垫付本金）",
+      "created_at": "2026-12-23T00:12:47",
+      "updated_at": "2026-12-23T00:12:47"
+    },
+    {
+      "id": 3,
+      "code": "DG",
+      "name": "代挂",
+      "is_zero_principal": true,
+      "business_mode": "DISTRIBUTION",
+      "business_type": "CONSIGNMENT",
+      "value_added_service": null,
+      "sequence_prefix": "DG",
+      "sequence_key": "ORDER_DG",
+      "is_active": true,
+      "sort_order": 30,
+      "description": "客户让我帮忙卖他的号，我收服务费（零本金，不垫付）",
+      "created_at": "2026-12-23T00:12:47",
+      "updated_at": "2026-12-23T00:12:47"
+    }
+  ],
+  "wechat/analysis-settings": {
+    "auto_enabled": false,
+    "registration_mode": "OFF"
+  },
+  "wechat/lead-rules": {
+    "revision": 0,
+    "business_types": [
+      {
+        "code": "BUY",
+        "label": "买号",
+        "enabled": true,
+        "keywords": []
+      },
+      {
+        "code": "SELL",
+        "label": "卖号",
+        "enabled": true,
+        "keywords": []
+      },
+      {
+        "code": "CONSIGN",
+        "label": "代挂",
+        "enabled": true,
+        "keywords": []
+      },
+      {
+        "code": "COOP",
+        "label": "合作",
+        "enabled": true,
+        "keywords": []
+      },
+      {
+        "code": "OTHER",
+        "label": "其他",
+        "enabled": true,
+        "keywords": []
+      }
+    ]
+  },
+  "workbench/login-background": {
+    "schedule": {
+      "predawn": {
+        "start": "00:00"
+      },
+      "morning": {
+        "start": "06:00"
+      },
+      "noon": {
+        "start": "11:00"
+      },
+      "afternoon": {
+        "start": "13:00"
+      },
+      "evening": {
+        "start": "18:00"
+      }
+    }
+  },
+  "wechat/conversations": {
+    "items": [],
+    "total": 0,
+    "limit": 100,
+    "offset": 0
+  },
+  "wechat/ai-usage": {
+    "price_version": "deepseek-2026-12-11-peak",
+    "next_before_id": null,
+    "by_operation": [],
+    "totals": {
+      "calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "cached_tokens": 0,
+      "voice_duration_ms": 0,
+      "estimated_yuan": "0",
+      "unknown_calls": 0,
+      "unpriced_calls": 0
+    },
+    "recent": []
+  },
+  "ai-finder/samples": {
+    "items": []
+  },
+  "reports/commission": {
+    "order_groups": [],
+    "people": [],
+    "people_summary": [],
+    "pending_order_count": 0,
+    "unconfigured_order_count": 0,
+    "total": {
+      "order_count": 0,
+      "profit_base": "0"
+    }
+  },
+  "reports/daily-pnl": {
+    "items": [
+      {
+        "date": "2026-12-23",
+        "order_count": 0,
+        "recognized_order_count": 0,
+        "inbound_order_count": 7,
+        "inbound_occupied": "0",
+        "outbound_order_count": 0,
+        "outbound_profit": "0",
+        "new_customer_count": 40,
+        "new_lead_count": 0,
+        "recognized_income": "0",
+        "recognized_expense": "0",
+        "net_profit": "0"
+      },
+      {
+        "date": "2026-10-17",
+        "order_count": 35,
+        "recognized_order_count": 14,
+        "inbound_order_count": 28,
+        "inbound_occupied": "690.00",
+        "outbound_order_count": 21,
+        "outbound_profit": "4200.00",
+        "new_customer_count": 0,
+        "new_lead_count": 0,
+        "recognized_income": "5600.00",
+        "recognized_expense": "1400.00",
+        "net_profit": "4200.00"
+      }
+    ]
+  },
+  "reports/data-center": {
+    "net_profit": "4200.00",
+    "recognized_income": "5600.00",
+    "recognized_expense": "1400.00",
+    "order_count": 35,
+    "active_order_count": 28,
+    "sold_cost": "2100.00",
+    "in_transit_cost": "690.00",
+    "deposit_held": "0.00",
+    "studio_cost": "0.00",
+    "account_sale_profit": "4200.00",
+    "studio_other_income": "0.00",
+    "profit": "4200.00"
+  },
+  "auth/collector-settings": {
+    "hours": 72
+  },
+  "business-dictionary": {
+    "overrides": {},
+    "revision": "mock"
+  },
+  "reports/monthly-pnl": {
+    "items": [
+      {
+        "month": "2026-10",
+        "net_profit": "4200.00",
+        "recognized_income": "5600.00",
+        "recognized_expense": "1400.00",
+        "sales_income": "5600.00",
+        "studio_other_income": "0",
+        "cost": "1400.00",
+        "operating_expense": "0",
+        "rebate_income": "0",
+        "operating_profit": "4200.00"
+      }
+    ],
+    "total": {
+      "net_profit": "4200.00",
+      "recognized_income": "5600.00",
+      "recognized_expense": "1400.00",
+      "sales_income": "5600.00",
+      "studio_other_income": "0",
+      "cost": "1400.00",
+      "operating_expense": "0",
+      "rebate_income": "0",
+      "operating_profit": "4200.00"
+    }
+  },
+  "reports/business-pnl": {
+    "items": [
+      {
+        "order_type": "HS",
+        "order_count": 14,
+        "business_mode": "SELF",
+        "business_type": "RECOVERY",
+        "value_added_service": null,
+        "main_income": "5600.00",
+        "cost": "1400.00",
+        "main_profit": "4200.00"
+      }
+    ],
+    "total": {
+      "order_count": 14,
+      "main_income": "5600.00",
+      "cost": "1400.00",
+      "main_profit": "4200.00"
+    }
+  },
+  "reports/order-profit": {
+    "items": [],
+    "count": 0,
+    "total": {
+      "income": "5600.00",
+      "cost": "1400.00",
+      "rebate": "0",
+      "net_profit": "4200.00"
+    }
+  },
+  "ai-training/finder": {
+    "items": [],
+    "stats": {
+      "total": 0,
+      "pending": 0,
+      "approved": 0,
+      "withdrawn": 0,
+      "adopted": 0,
+      "corrected": 0,
+      "evaluated": 0,
+      "accurate": 0,
+      "accuracy": null,
+      "adoption_rate": null,
+      "correction_rate": null
+    }
+  },
+  "payroll/periods/2026-11-16": {
+    "month": "2026-11-16",
+    "period_start": "2026-11-16",
+    "period_end": "2026-12-15",
+    "summary": {
+      "payable": "0.00",
+      "paid": "0.00",
+      "remaining": "0.00",
+      "payday": null,
+      "is_historical": false,
+      "payment_due": false
+    },
+    "items": [],
+    "unidentified_pending_orders": []
+  },
+  "cashflows/studio-summary": {
+    "items": [],
+    "income": "0.00",
+    "expense": "0.00",
+    "net": "0.00",
+    "count": 0,
+    "count_in": 0,
+    "count_out": 0
+  },
+  "deposits/page": {
+    "items": [],
+    "total": 0,
+    "limit": 10,
+    "offset": 0,
+    "totals": {
+      "held": "0.00",
+      "paid": "0.00",
+      "returned": "0.00",
+      "lost": "0.00"
+    }
+  },
+  "reconciliations/page": {
+    "items": [],
+    "total": 0,
+    "limit": 10,
+    "offset": 0
+  },
+  "reconciliations/internal-check": {
+    "start": "2026-12-16",
+    "end": "2027-01-15",
+    "as_of": "2026-12-23",
+    "items": [
+      {
+        "pool_id": 1,
+        "pool_name": "投资款荷包",
+        "opening": "2025.00",
+        "inflow": "0.00",
+        "outflow": "0.00",
+        "transfer_in": "0.00",
+        "transfer_out": "0.00",
+        "adjustment": "0.00",
+        "calculated_balance": "2025.00",
+        "system_balance": "2025.00",
+        "difference": "0.00",
+        "flow_count": 0,
+        "invalid_transfer_flows": [],
+        "matched": true
+      },
+      {
+        "pool_id": 2,
+        "pool_name": "利润荷包",
+        "opening": "0.00",
+        "inflow": "0.00",
+        "outflow": "0.00",
+        "transfer_in": "0.00",
+        "transfer_out": "0.00",
+        "adjustment": "0.00",
+        "calculated_balance": "0.00",
+        "system_balance": "0.00",
+        "difference": "0.00",
+        "flow_count": 0,
+        "invalid_transfer_flows": [],
+        "matched": true
+      }
+    ]
+  },
+  "reconciliations/preview": {
+    "system_balance": "2025.00"
+  }
+}

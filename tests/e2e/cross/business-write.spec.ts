@@ -1,9 +1,12 @@
+import { installUiMock } from "../support/ui-mock";
 import { importWorkbook } from "../support/import-workbook";
 import { fillOrderAccount } from "../support/order-account";
 import { chooseLedgerAction } from "../support/order-ledger";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
+
+test.beforeEach(installUiMock);
 
 async function openOrderImport(page: Page) {
   await page.goto("/#/settings");
@@ -300,7 +303,7 @@ test("客户需求页面关闭和转单与后端状态一致", async ({ page, re
   expect(converted.converted_order_id).toBe(order.id);
 });
 
-test("建单流程：关闭未保存表单时可继续编辑或确认放弃", async ({ page }) => {
+test("建单流程：关闭未保存表单时可继续编辑或确认放弃", { tag: "@mock-ui" }, async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 

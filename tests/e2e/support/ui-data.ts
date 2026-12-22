@@ -58,6 +58,7 @@ export function uiResponse(path: string, query: URLSearchParams) {
   if (path === "order-form-fields") return fields
     .map((field, id) => ({ id: id + 1, is_active: true, sort_order: id, options: [], ...field }))
     .filter(field => field.order_type_code === query.get("order_type_code"));
+  if (path === "game-types/1/catalog/heroes") return [{ id: hero.id, name: hero.name }];
   if (path === "game-types/1/catalog") {
     const kind = query.get("kind");
     return kind ? { ...page(kind === "skin" ? [skin] : [hero]), counts: { hero: 1, skin: 1 }, heroes: [hero] } : [hero, skin];

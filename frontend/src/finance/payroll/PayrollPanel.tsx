@@ -6,16 +6,15 @@ import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
-import { profitRuleLabel } from "@/shared/lib/labels";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { ApartmentOutlined, CalendarOutlined, DollarCircleOutlined, FormOutlined, GiftOutlined, WalletOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, CalendarOutlined, DollarCircleOutlined, FormOutlined, WalletOutlined } from "@ant-design/icons";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { payrollApi, type PayrollMonth, type PayrollProject, type PayrollRow } from "../../shared/api/payroll.api";
 import type { Pool, PoolBalance } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -25,14 +24,12 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { compareMoney, hundredths } from "../../shared/lib/money";
-import { formatDateTimeMinute } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
-import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { PayrollEmployeeDetails } from "./PayrollEmployeeDetails";
-import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
-import { CopyableValue } from "../../shared/ui/CopyableValue";
+import { PayrollDetailView } from "./PayrollDetailView";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -42,14 +39,6 @@ type Values = { user_id: number; project_id: number; amount: string; note?: stri
   pool_id: number; occurred_on: Dayjs;
   name: string; kind: string; payday: number };
 const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
-
-function PayrollDetailGroup({ title, icon, mobile, children }: { title: string; icon: ReactNode; mobile: boolean; children: ReactNode[] }) {
-  if (mobile && !children.length) return null;
-  if (mobile) return <><Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>{children}</>;
-  return <ExpandedDetailSection className="payroll-detail__group" title={title} icon={icon} count={`${children.length} 笔`}>
-    {children.length ? children : <div className="payroll-detail__empty">暂无记录</div>}
-  </ExpandedDetailSection>;
-}
 
 export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; fundsReady: boolean; reloadFunds: () => Promise<unknown> }) {
   const [month, setMonth] = useState("");
@@ -267,67 +256,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     </Space> },
   ];
 
-  const renderDetails = (row: PayrollRow) => <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
-    {mobile && !row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
-      <div className="muted">本期暂无工资明细</div>}
-    {mobile ? row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />) : row.pending_orders.length > 0 && (
-      <Alert type="warning" showIcon message={
-        <div className="payroll-detail__pending">
-          <strong>分润待处理（{row.pending_orders.length} 笔）</strong>
-          {row.pending_orders.map(item => (
-            <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>
-              {item.order_no ?? item.order_id} · {item.reason}
-            </a>
-          ))}
-        </div>
-      } />
-    )}
-    <PayrollDetailGroup title="订单分润" icon={<ApartmentOutlined />} mobile={mobile}>
-      {row.orders.map(item => {
-        const rule = profitRuleLabel(item.rule, item.direction)
-          + (item.deferred_from ? ` · 补录分润（原期 ${item.deferred_from} 起）` : "");
-        return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} <MoneyText value={item.amount} yuan /></div> : (
-          <div key={item.order_id} className="payroll-detail__entry">
-            <div>订单 {item.order_no && <CopyableValue inline label="订单编号" value={item.order_no} />}<small>{rule}</small></div>
-            <strong><MoneyText value={item.amount} /></strong>
-          </div>
-        );
-      })}
-    </PayrollDetailGroup>
-    <PayrollDetailGroup title="奖金和扣款" icon={<GiftOutlined />} mobile={mobile}>
-      {row.items.map(item => {
-        const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
-        const remove = canManage && !row.locked_at && <ConfirmButton dialog permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" details={[{ label: "员工", value: row.user_name }, { label: "工资期次", value: month }, { label: item.name, value: <MoneyText value={item.amount} yuan /> }]} okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
-        return mobile ? <H5Actions as="div" key={item.id}>
-          {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
-        </H5Actions> : (
-          <div key={item.id} className="payroll-detail__entry">
-            <div>{item.name}<small>{item.note || "无备注"}</small></div>
-            <strong>{amount}</strong>
-            {remove}
-          </div>
-        );
-      })}
-    </PayrollDetailGroup>
-    <PayrollDetailGroup title="发放记录" icon={<WalletOutlined />} mobile={mobile}>
-      {row.payments.map(item => mobile ? <div key={item.id}>
-        {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />
-        <div className="payroll-detail__note">流水 {item.flow_no} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
-        {item.deduction_flow_no && <div className="payroll-detail__note">应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {item.deduction_flow_no}</div>}
-        {item.note && <div className="payroll-detail__note">{item.note}</div>}
-      </div> : (
-        <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
-          <div>{item.occurred_on}<small>流水 <CopyableValue inline label="流水编号" value={item.flow_no} /></small>
-            {item.deduction_flow_no && <small>应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 <CopyableValue inline label="扣款流水编号" value={item.deduction_flow_no} /></small>}</div>
-          <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
-          <strong><MoneyText value={item.amount} /></strong>
-          <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />
-          {item.note && <small className="payroll-detail__note">{item.note}</small>}
-        </div>
-      ))}
-    </PayrollDetailGroup>
-    {row.locked_at && <div className="payroll-detail__locked">锁定时间：{formatDateTimeMinute(row.locked_at)}</div>}
-  </div>;
+  const renderDetails = (row: PayrollRow) => <PayrollDetailView
+    row={row} month={month} mobile={mobile} canManage={canManage} actionsBlocked={actionsBlocked}
+    poolName={poolName} onRemoveItem={id => execute(() => payrollApi.removeItem(id))}
+  />;
 
   const renderExpandedDetail = (row: PayrollDisplayRow) => row.detail_required
     ? !loading && <PayrollEmployeeDetails key={month + ":" + row.user_id} month={month} employee={row.user_id} render={renderDetails} />

@@ -1,0 +1,91 @@
+/** 工资员工明细展示（PC 展开区与 H5 历史区共用，拆分自 PayrollPanel）。 */
+import { Alert, Typography } from "antd";
+import { ApartmentOutlined, GiftOutlined, WalletOutlined } from "@ant-design/icons";
+import type { ReactNode } from "react";
+import { formatDateTimeMinute } from "../../shared/lib/format";
+import { profitRuleLabel } from "@/shared/lib/labels";
+import { H5Actions } from "@h5/shared/ui/H5Actions";
+import { ConfirmButton, MoneyText, StatusTag } from "../../shared/ui";
+import { CopyableValue } from "../../shared/ui/CopyableValue";
+import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
+import type { PayrollRow } from "../../shared/api/payroll.api";
+
+function PayrollDetailGroup({ title, icon, mobile, children }: { title: string; icon: ReactNode; mobile: boolean; children: ReactNode[] }) {
+  if (mobile && !children.length) return null;
+  if (mobile) return <><Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>{children}</>;
+  return <ExpandedDetailSection className="payroll-detail__group" title={title} icon={icon} count={`${children.length} 笔`}>
+    {children.length ? children : <div className="payroll-detail__empty">暂无记录</div>}
+  </ExpandedDetailSection>;
+}
+
+export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocked, poolName, onRemoveItem }: {
+  row: PayrollRow;
+  month: string;
+  mobile: boolean;
+  canManage: boolean;
+  actionsBlocked: boolean;
+  poolName: (id: number) => string;
+  onRemoveItem: (id: number) => Promise<void>;
+}) {
+  return <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
+    {mobile && !row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
+      <div className="muted">本期暂无工资明细</div>}
+    {mobile ? row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />) : row.pending_orders.length > 0 && (
+      <Alert type="warning" showIcon message={
+        <div className="payroll-detail__pending">
+          <strong>分润待处理（{row.pending_orders.length} 笔）</strong>
+          {row.pending_orders.map(item => (
+            <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>
+              {item.order_no ?? item.order_id} · {item.reason}
+            </a>
+          ))}
+        </div>
+      } />
+    )}
+    <PayrollDetailGroup title="订单分润" icon={<ApartmentOutlined />} mobile={mobile}>
+      {row.orders.map(item => {
+        const rule = profitRuleLabel(item.rule, item.direction)
+          + (item.deferred_from ? ` · 补录分润（原期 ${item.deferred_from} 起）` : "");
+        return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} <MoneyText value={item.amount} yuan /></div> : (
+          <div key={item.order_id} className="payroll-detail__entry">
+            <div>订单 {item.order_no && <CopyableValue inline label="订单编号" value={item.order_no} />}<small>{rule}</small></div>
+            <strong><MoneyText value={item.amount} /></strong>
+          </div>
+        );
+      })}
+    </PayrollDetailGroup>
+    <PayrollDetailGroup title="奖金和扣款" icon={<GiftOutlined />} mobile={mobile}>
+      {row.items.map(item => {
+        const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
+        const remove = canManage && !row.locked_at && <ConfirmButton dialog permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" details={[{ label: "员工", value: row.user_name }, { label: "工资期次", value: month }, { label: item.name, value: <MoneyText value={item.amount} yuan /> }]} okText="确认删除" onConfirm={() => onRemoveItem(item.id)}>删除</ConfirmButton>;
+        return mobile ? <H5Actions as="div" key={item.id}>
+          {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
+        </H5Actions> : (
+          <div key={item.id} className="payroll-detail__entry">
+            <div>{item.name}<small>{item.note || "无备注"}</small></div>
+            <strong>{amount}</strong>
+            {remove}
+          </div>
+        );
+      })}
+    </PayrollDetailGroup>
+    <PayrollDetailGroup title="发放记录" icon={<WalletOutlined />} mobile={mobile}>
+      {row.payments.map(item => mobile ? <div key={item.id}>
+        {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />
+        <div className="payroll-detail__note">流水 {item.flow_no} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
+        {item.deduction_flow_no && <div className="payroll-detail__note">应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {item.deduction_flow_no}</div>}
+        {item.note && <div className="payroll-detail__note">{item.note}</div>}
+      </div> : (
+        <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
+          <div>{item.occurred_on}<small>流水 <CopyableValue inline label="流水编号" value={item.flow_no} /></small>
+            {item.deduction_flow_no && <small>应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 <CopyableValue inline label="扣款流水编号" value={item.deduction_flow_no} /></small>}</div>
+          <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
+          <strong><MoneyText value={item.amount} /></strong>
+          <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />
+          {item.note && <small className="payroll-detail__note">{item.note}</small>}
+        </div>
+      ))}
+    </PayrollDetailGroup>
+    {row.locked_at && <div className="payroll-detail__locked">锁定时间：{formatDateTimeMinute(row.locked_at)}</div>}
+  </div>;
+}

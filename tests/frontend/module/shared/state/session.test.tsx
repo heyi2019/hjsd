@@ -1,3 +1,4 @@
+import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { App } from "antd";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -348,12 +349,12 @@ describe("useSession 边界", () => {
   });
 });
 
-it("多团队账号在手机我的页显示当前工作室，取消切换保留原选择", async () => {
+it("多团队超级管理员在手机我的页显示当前工作室，取消切换保留原选择", async () => {
   const { requestTeamId, resetTeamScope } = await import("@/shared/api/teamSelection");
   sessionStorage.setItem("erp.activeTeam", "7/2");
   try {
     vi.mocked(client.currentUser).mockResolvedValue({
-      id: 7, username: "member", role: "OPERATOR", display_name: "成员", team_ids: [1, 2],
+      id: 7, username: "member", role: "CUSTOM_SUPER_ADMIN", display_name: "成员", team_ids: [1, 2],
       team_choices: [{ id: 1, name: "宜游轩" }, { id: 2, name: "独立工作室" }], permissions: ["account.self"],
     });
     renderLight(<App><MemoryRouter initialEntries={["/me"]}><MyPage /></MemoryRouter></App>, { syncDevUser: true });
@@ -363,5 +364,18 @@ it("多团队账号在手机我的页显示当前工作室，取消切换保留�
     expect(requestTeamId()).toBe(2);
   } finally {
     resetTeamScope();
+  }
+});
+
+it("普通管理员多团队和超级管理员单团队均只读显示当前团队", async () => {
+  for (const role of ["ADMIN", "OPERATOR", "CUSTOM_SUPER_ADMIN"]) {
+    vi.mocked(client.currentUser).mockResolvedValue({
+      id: 7, username: "member", role, team_ids: [1], permissions: ["account.self"],
+      team_choices: [{ id: 1, name: "宜游轩" }, ...role === "CUSTOM_SUPER_ADMIN" ? [] : [{ id: 2, name: "其他" }]],
+    });
+    const view = renderLight(<App><TeamSwitcher /></App>, { syncDevUser: true });
+    expect(await screen.findByText("宜游轩")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /切换工作室/ })).toBeNull();
+    view.unmount();
   }
 });

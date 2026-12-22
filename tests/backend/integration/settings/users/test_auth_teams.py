@@ -337,10 +337,10 @@ def test_team_modules_restrict_role_and_live_requests(client: TestClient):
         "old_password": "password123", "new_password": "password456",
     })
     auth = {"Authorization": "Bearer " + changed.json()["access_token"]}
-    assert client.get("/api/customers", headers=auth).status_code == 403
+    assert client.get("/api/customers", headers=auth).status_code == 200
     assert client.get("/api/auth/me", headers=auth).json()["team_choices"] == [
-        {"id": first["id"], "name": "试用"}, {"id": second["id"], "name": "演示"}]
-    assert client.get("/api/customers", headers={**auth, "X-Team-Id": str(second["id"])}).status_code == 200
+        {"id": first["id"], "name": "试用"}]
+    assert client.get("/api/customers", headers={**auth, "X-Team-Id": str(second["id"])}).status_code == 403
     auth["X-Team-Id"] = str(first["id"])
     assert client.get("/api/auth/me", headers=auth).json()["permissions"] == ["account.self", "customer.read"]
     assert client.get("/api/customers", headers=auth).status_code == 200

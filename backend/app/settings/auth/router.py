@@ -13,7 +13,7 @@ from app.core.tokens import build_access_token, decode_token, verify_password
 from app.domain.users import CustomRole, Team, User
 from app.settings.auth import credentials, release_acknowledgements
 from app.settings.auth.account_output import public_user
-from app.settings.auth.team_context import select_team
+from app.settings.auth.team_context import fixed_team_filter, select_team
 from app.settings.auth.collector_settings import collector_hours
 from app.settings.auth.schemas import (
     LoginOut, LoginRequest, OkOut, PasswordChange, PasswordChangeOut, SessionUserOut,
@@ -47,8 +47,8 @@ def _client_ip(request: Request) -> str:
 
 def _team_choices(db: Session, user: CurrentUser) -> list[dict]:
     query = select(Team.id, Team.name).where(Team.is_active.is_(True)).order_by(Team.id)
-    if not user.is_admin:
-        query = query.where(Team.id.in_(user.team_ids))
+    if not user.is_super_admin:
+        query = query.where(fixed_team_filter(user)).limit(1)
     return [dict(row) for row in db.execute(query).mappings()]
 
 

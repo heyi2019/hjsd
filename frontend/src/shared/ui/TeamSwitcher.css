@@ -1,2 +1,11 @@
 .team-switcher__option.ant-typography { max-width: 65vw; }
 .team-switcher__name.ant-typography { max-width: min(55vw, 10em); color: inherit; vertical-align: middle; }
+.team-switcher__current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 36px;
+  color: inherit;
+}

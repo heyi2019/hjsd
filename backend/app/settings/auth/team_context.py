@@ -8,14 +8,34 @@ from app.domain.users import Team
 from app.shared.team_scope import bind_team
 
 
+def fixed_team_filter(user: CurrentUser):
+    """普通账号固定使用按编号排序的首个有效归属，未分组管理员沿用主工作室。"""
+    if user.is_admin and not user.team_ids:
+        return Team.code == "team_01"
+    return Team.id.in_(user.team_ids)
+
+
 def select_team(db: Session, user: CurrentUser, requested: str | None, *, organization: bool = False,
                 development_alias: bool = False) -> None:
+    fixed = None
+    if not user.is_super_admin and len(user.team_ids) > 1:
+        fixed = db.scalar(select(Team.id).where(fixed_team_filter(user), Team.is_active.is_(True))
+                          .order_by(Team.id).limit(1))
+        if fixed is None:
+            raise PermissionDenied("账号没有可用工作室")
     if requested is not None:
         if not requested.isascii() or not requested.isdecimal() or len(requested) > 9:
             raise PermissionDenied("工作室选择无效")
         key = int(requested)
-        if not user.is_admin and key not in user.team_ids:
-            raise PermissionDenied("无权访问该工作室")
+        if not user.is_super_admin:
+            if len(user.team_ids) == 1:
+                fixed = next(iter(user.team_ids))
+            elif not user.team_ids and user.is_admin:
+                fixed = db.scalar(select(Team.id).where(fixed_team_filter(user)))
+            if key != fixed:
+                raise PermissionDenied("仅超级管理员可切换工作室")
+    elif fixed is not None:
+        key = fixed
     elif len(user.team_ids) == 1:
         key = next(iter(user.team_ids))
     elif user.is_admin or development_alias:

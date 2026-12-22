@@ -28,11 +28,12 @@ test("AppShell 渲染且 6 个导航入口齐全", { tag: ["@core", "@mock-ui"] 
   expect(errors).toEqual([]);
 });
 
-test("多工作室账号直接进入工作台，电脑和手机均可手动切换", async ({ page }) => {
+test("超级管理员可切换团队，普通管理员在电脑和手机只读查看", async ({ page }) => {
+  let adminOnly = false;
   await page.route("**/api/auth/me", async route => {
     const response = await route.fetch();
     const user = await response.json();
-    await route.fulfill({ response, json: { ...user, team_ids: [user.team_choices?.[0]?.id ?? 1], team_choices: [
+    await route.fulfill({ response, json: { ...user, role: adminOnly ? "ADMIN" : user.role, team_ids: [user.team_choices?.[0]?.id ?? 1], team_choices: [
       { id: 999999, name: "测试工作室" }, { id: user.team_choices?.[0]?.id ?? 1, name: "宜游轩" },
     ] } });
   });
@@ -46,4 +47,12 @@ test("多工作室账号直接进入工作台，电脑和手机均可手动切�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/me");
   await expect(page.getByRole("region", { name: "我的", exact: true }).getByRole("button", { name: "切换工作室，当前宜游轩" })).toBeVisible();
+  adminOnly = true;
+  await page.reload();
+  await expect(page.getByLabel("当前团队，宜游轩")).toBeVisible();
+  await expect(switcher).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/#/workbench");
+  await expect(page.locator("header").getByLabel("当前团队，宜游轩")).toBeVisible();
+  await expect(switcher).toHaveCount(0);
 });

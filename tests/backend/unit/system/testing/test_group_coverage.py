@@ -1036,6 +1036,18 @@ def test_e2e_default_shards_fit_cpu_and_explicit_override(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.delenv('HEIJIN_E2E_SHARDS', raising=False)
+    monkeypatch.setattr(module.os, 'cpu_count', lambda: 8)
+    monkeypatch.setattr(module.os, 'getloadavg', lambda: (2, 2, 2))
+    monkeypatch.setattr(module.sys, 'platform', 'darwin')
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *_a, **_kw: 'AC Power 7%; charging')
+    assert module.concurrent_shards(3) == 1
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *_a, **_kw: 'AC Power 75%; charging')
+    monkeypatch.setenv('HEIJIN_E2E_CONCURRENCY', '3')
+    assert module.concurrent_shards(3) == 3
+    monkeypatch.setattr(module.os, 'getloadavg', lambda: (10, 2, 2))
+    assert module.concurrent_shards(3) == 2
+    monkeypatch.setattr(module.os, 'getloadavg', lambda: (25, 2, 2))
+    assert module.concurrent_shards(3) == 1
     for cpus, expected in [(None, 2), (2, 2), (4, 2), (6, 3), (8, 3), (12, 3), (32, 3)]:
         monkeypatch.setattr(module.os, 'cpu_count', lambda: cpus)
         assert module.shard_count(23) == expected

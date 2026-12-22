@@ -546,6 +546,19 @@ def release_test_plan(commit: str, production: dict) -> dict:
             'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths}
 
 
+def resume_context(production: dict) -> str:
+    cache = gate_cache_module()
+    env = cache.execution_environment(dict(os.environ))
+    return cache.digest({"production": production, "environment": cache.environment_digest(ROOT, env)})
+
+
+def verify_resume_context(log: str, production: dict) -> None:
+    if "backend_image" in production:
+        values = re.findall(r"^续跑环境 SHA256: ([0-9a-f]{64})$", log, re.M)
+        if values != [resume_context(production)]:
+            raise ValueError("续跑环境或线上镜像、增量、迁移版本变化，禁止复用")
+
+
 def resume_evidence(report: Path, log: Path, commit: str, version: str, production: dict) -> dict:
     """只复用有完整记录的已通过全量阶段；失败与未运行的浏览器规格重新执行。"""
     report_text = report.read_text(encoding='utf-8')
@@ -555,6 +568,7 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
         if len(values) != 1:
             raise ValueError(f'复用报告缺少唯一的{label}')
         return values[0]
+    verify_resume_context(log_text, production)
     previous, base = field('候选提交'), field('基准提交')
     if not re.fullmatch(r'[0-9a-f]{40}', previous) or base != production.get('commit') or field('ERP 版本') != version:
         raise ValueError('复用报告与当前线上基准或版本不一致')
@@ -576,6 +590,8 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/release/test_release_local_contract.py',
                 'frontend/H5/operations/reports/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md',
                 'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md'}
+    if "backend_image" in production:
+        harmless = {"docs/testing/测试用例库.csv", "docs/testing/测试用例库.md", "docs/testing/测试场景映射.csv"}
     if any(p not in harmless and not p.startswith('tests/e2e/') for p in paths):
         raise ValueError('复用基准后存在影响已通过阶段的变更')
     if any(p.startswith('tests/e2e/') and not p.endswith('.spec.ts') for p in paths):
@@ -639,7 +655,12 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
             found_shard = True
         if not found_shard:
             raise ValueError('未运行测试所属分片无法确认')
-    if any(not (ROOT / p).is_file() for p in e2e_paths):
+    # 未变更规格可精确到声明行。参数化用例同一行的所有场景一起重跑。
+    if failed_count and not skipped and not skip_count and "backend_image" in production:
+        locations = re.findall(r'\[chromium\] › \.\./tests/e2e/([^ :]+\.spec\.ts):(\d+):\d+', tail[:passed.start()])
+        if len(locations) == failed_count and not paths and all(int(line) > 0 for _, line in locations):
+            e2e_paths = {f"tests/e2e/{path}:{line}" for path, line in locations}
+    if any('..' in PurePosixPath(p).parts or not (ROOT / p.split(':')[0]).is_file() for p in e2e_paths):
         raise ValueError('浏览器复测规格缺失')
     return {'commit': previous, 'report': str(report.resolve()), 'report_sha256': sha256(report),
             'log': str(log.resolve()), 'log_sha256': sha256(log), 'paths': paths, 'e2e_paths': sorted(e2e_paths)}
@@ -681,6 +702,7 @@ def browser_resume_evidence(report: Path, log: Path, result: Path, commit: str, 
         if len(values) != 1:
             raise ValueError(f'浏览器报告缺少唯一的{label}')
         return values[0]
+    verify_resume_context(log_text, production)
     previous = field('候选提交')
     if (not re.fullmatch(r'[0-9a-f]{40}', previous) or field('基准提交') != production.get('commit')
             or field('ERP 版本') != version or field('复用提交') != original['commit']
@@ -713,6 +735,8 @@ def browser_resume_evidence(report: Path, log: Path, result: Path, commit: str, 
             or not re.search(rf'^\s*{stats["expected"]} passed\b', log_text, re.M)):
         raise ValueError('浏览器结果存在遗漏或与日志不一致')
     expected_specs = set(original['e2e_paths'])
+    if any(':' in path for path in expected_specs):
+        raise ValueError('按行复测失败时沿用原始完整清单重新复测')
     argument_specs = {'tests/e2e/' + arg for arg in argv if isinstance(arg, str) and arg.endswith('.spec.ts')}
     if argument_specs != expected_specs:
         raise ValueError('浏览器执行范围与原计划不一致')
@@ -746,6 +770,8 @@ def browser_resume_evidence(report: Path, log: Path, result: Path, commit: str, 
     harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/release/test_release_local_contract.py',
                 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md',
                 'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md'}
+    if "backend_image" in production:
+        harmless = {"docs/testing/测试用例库.csv", "docs/testing/测试用例库.md", "docs/testing/测试场景映射.csv"}
     if any(path not in harmless and not (path.startswith('tests/e2e/') and path.endswith('.spec.ts')) for path in paths):
         raise ValueError('浏览器续跑后存在无法复用的变更')
     failed_specs.update(path for path in paths if path.startswith('tests/e2e/'))
@@ -1095,8 +1121,31 @@ def run_serial_gate(cwd: Path, args: list[str], env: dict[str, str]) -> list[str
     return locations
 
 
+def preflight_images(commit: str, plan: dict) -> None:
+    """提前验证打包上下文，缓存构建层，不加载、标记或导出镜像。"""
+    paths = plan.get("paths", [])
+    common = not paths or ".dockerignore" in paths
+    parts = []
+    if common or any(path.startswith(("frontend/", "desktop/", "patches/", "package")) for path in paths):
+        parts.append("frontend")
+    if common or any(path.startswith(("backend/Dockerfile", "backend/requirements", "backend/scripts/")) for path in paths):
+        parts.append("backend")
+    if not parts:
+        return
+    with tempfile.TemporaryDirectory(prefix="heijin-image-check-") as temp:
+        archive = Path(temp) / "source.tar"
+        with archive.open("wb") as stream:
+            subprocess.run(["git", "archive", "--format=tar", commit], cwd=ROOT, stdout=stream, check=True)
+        for part in parts:
+            print(f"==> {part} 镜像构建预检", flush=True)
+            with archive.open("rb") as stream:
+                subprocess.run(["docker", "buildx", "build", "--platform", "linux/amd64",
+                                "--output=type=cacheonly", "-f", f"{part}/Dockerfile", "-"],
+                               cwd=ROOT, stdin=stream, check=True)
+
+
 def run_gates(commit: str, version: str, plan: dict | None = None, versions: dict | None = None,
-              production_version: str | None = None) -> tuple[list[str], str]:
+              production_version: str | None = None, production: dict | None = None) -> tuple[list[str], str]:
     started = datetime.now(timezone.utc)
     reports = ROOT / "outputs" / "local-release" / "reports"
     reports.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -1119,12 +1168,15 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
                     console.flush()
 
         with redirect_stdout(GateOutput()):
+            if production is not None:
+                evidence.write(f"续跑环境 SHA256: {resume_context(production)}\n")
             evidence.write(f"线上版本: {production_version}；候选版本: {version}；提交: {commit}\n")
-            return execute_gates(commit, version, plan, versions, started, run_dir)
+            return execute_gates(commit, version, plan, versions, started, run_dir,
+                                 preflight=bool(production and "backend_image" in production))
 
 
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
-                  started: datetime, run_dir: Path) -> tuple[list[str], str]:
+                  started: datetime, run_dir: Path, *, preflight: bool = False) -> tuple[list[str], str]:
     cache_module = gate_cache_module()
     base_env = cache_module.execution_environment(dict(os.environ))
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
@@ -1326,13 +1378,21 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             raise RuntimeError("发布门禁与执行计划不匹配")
         run_step(gates[0], lambda: check_locks(base_env))
         run_step("测试依赖", lambda: run_command("测试依赖"))
+        early_drill = preflight and plan and (not plan.get("paths") or any(
+            path.startswith(("backend/alembic/", "backend/app/domain/", "deploy/", "scripts/ops/production_drill"))
+            for path in plan["paths"]))
+        if preflight and plan:
+            preflight_images(commit, plan)
+        if early_drill:
+            schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
         if parallel:
             run_parallel()
         else:
             for title, _, _ in commands[1:-1]:
                 run_step(title, lambda title=title: run_command(title))
         run_step("前端生产构建", lambda: run_command("前端生产构建"))
-        schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
+        if not early_drill:
+            schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
         succeeded = True
         return [gate for gate in gates if statuses[gate] in {"通过", "复用通过"}], schema_digest
     finally:
@@ -1403,6 +1463,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             for title, proof in sorted(plan['stage_cache'].items()):
                 source_report = proof.get('source_report', proof['report'])
                 report.append(f"| {title} | {Path(source_report).parent.name} | `{proof['report_sha256']}` | `{proof['log_sha256']}` |")
+        if plan and plan.get('resume') and statuses.get('浏览器 E2E') in {'通过', '失败'}:
+            result = ROOT / 'frontend/test-results/playwright-report.json'
+            if result.is_file() and result.stat().st_mtime >= started.timestamp():
+                shutil.copyfile(result, run_dir / 'browser.json')
         path.write_text("\n".join(report) + "\n", encoding="utf-8")
         print(f"\n全量测试报告：{path}", flush=True)
         if cache_enabled and git('rev-parse', 'HEAD') == commit and not git('status', '--porcelain', '--untracked-files=normal'):
@@ -1669,7 +1733,7 @@ def main() -> int:
         plan['resume']['browser'] = browser
         plan['resume']['e2e_paths'] = browser['e2e_paths']
     versions = release_versions(commit, version, production)
-    gates, schema_digest = run_gates(commit, version, plan, versions, production["version"])
+    gates, schema_digest = run_gates(commit, version, plan, versions, production["version"], production)
     if remote_state() != production:
         raise RuntimeError("线上状态在检查期间发生变化，已中止")
     if candidate_state(production) != (commit, version):

@@ -1153,6 +1153,20 @@ Running 3 tests using 2 workers
         log.write_text(skipped_log.replace(gui_skip, gui_skip.replace('customers/wechat-association', 'system/smoke')))
         with pytest.raises(ValueError, match='缺少已声明的运行条件'):
             module.resume_evidence(report, log, current, '1.4.3', production)
+    with monkeypatch.context() as mocked:
+        live = {**production, "backend_image": "image-1"}
+        same_run = original_log.replace("  1 did not run\n  1 passed", "  2 passed")
+        log.write_text(f"续跑环境 SHA256: {module.resume_context(live)}\n" + same_run)
+        retry = module.resume_evidence(report, log, previous, '1.4.3', live)
+        assert retry["e2e_paths"] == ["tests/e2e/cross/orders-lifecycle.spec.ts:1"]
+        with pytest.raises(ValueError, match="环境"):
+            module.resume_evidence(report, log, previous, '1.4.3', {**live, "backend_image": "image-2"})
+        mocked.setattr(module, "release_diff_paths", lambda *_: ["tests/e2e/system/smoke.spec.ts"])
+        assert module.resume_evidence(report, log, current, '1.4.3', live)["e2e_paths"] == [
+            "tests/e2e/cross/orders-lifecycle.spec.ts", "tests/e2e/system/smoke.spec.ts"]
+        mocked.setattr(module, "release_diff_paths", lambda *_: ["backend/app/main.py"])
+        with pytest.raises(ValueError, match="影响已通过阶段"):
+            module.resume_evidence(report, log, current, '1.4.3', live)
     log.write_text(original_log.replace("3617 passed in", "3617 passed, 36 subtests passed in"))
     assert module.resume_evidence(report, log, current, '1.4.3', production)['commit'] == previous
     log.write_text(original_log.replace("3617 passed in", "3617 passed, 1 subtest failed in"))

@@ -154,6 +154,19 @@ with engine.connect() as connection:
     before_lead = connection.execute(text("SELECT options FROM option_sets WHERE code='LEAD_STATUS'")).first()
     before_income = connection.execute(text("SELECT options FROM option_sets WHERE code='STUDIO_INCOME_ITEM'")).first()
     before_0011 = dict(connection.execute(text("SELECT code, options FROM option_sets WHERE code IN ('STUDIO_EXPENSE_POOL','REFUND_RESPONSIBILITY','QUALITY_SEVERITY','POOL_STATUS','FUND_FLOW_ACCOUNTING_ATTRIBUTE')")).all())
+# 先以旧版表结构执行与生产 --check 相同的只读业务检查。
+subprocess.run(['python3', '-c', """
+import os
+from sqlalchemy import text
+from app.core.database import get_session_factory
+from app.workbench.ai_finder.release_training import run
+with get_session_factory()() as session:
+    session.execute(text("SET TRANSACTION READ ONLY"))
+    if session.scalar(text("SELECT current_database()")) != os.environ["DRILL_DATABASE"]:
+        raise RuntimeError("预检目标不是演练库")
+    run(session, apply=False)
+    session.rollback()
+"""], env=env, check=True)
 subprocess.run(['alembic', 'upgrade', 'head'], env=env, check=True)
 after_revision, after_rows = migration_field_snapshot(engine)
 verify_migration_fields(before_revision, after_revision, before_rows, after_rows, cfg)

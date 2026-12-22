@@ -315,5 +315,50 @@
     "nodeid": "tests/e2e/settings/auth/role-permissions.spec.ts::PC 财务逐项验证权限",
     "old_id": "E2E-SYS12-048",
     "new_id": "E2E-SYS01-2035"
+  },
+  {
+    "nodeid": "tests/backend/integration/finance/cashflow/test_cashflow_proof_attachments.py::test_create_cashflow_without_user_rejects_proofs",
+    "old_id": "IT-SYS12-2165",
+    "new_id": "IT-D02-2157"
+  },
+  {
+    "nodeid": "tests/backend/integration/finance/cashflow/test_cashflow_proof_attachments.py::test_create_cashflow_writes_proofs_to_flow",
+    "old_id": "IT-SYS12-2166",
+    "new_id": "IT-D02-2158"
+  },
+  {
+    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_decode_data_url_rejects_invalid_base64",
+    "old_id": "UT-SYS12-2109",
+    "new_id": "UT-SYS08-001"
+  },
+  {
+    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_decode_data_url_rejects_video",
+    "old_id": "UT-SYS12-2110",
+    "new_id": "UT-SYS08-002"
+  },
+  {
+    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_decode_data_url_strips_prefix",
+    "old_id": "UT-SYS12-2111",
+    "new_id": "UT-SYS08-003"
+  },
+  {
+    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_extract_amounts_ignores_integer_without_decimal",
+    "old_id": "UT-SYS12-2112",
+    "new_id": "UT-SYS08-004"
+  },
+  {
+    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_extract_amounts_normalizes_two_decimals",
+    "old_id": "UT-SYS12-2113",
+    "new_id": "UT-SYS08-005"
+  },
+  {
+    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_extract_amounts_prefers_marked_and_dedupes",
+    "old_id": "UT-SYS12-2114",
+    "new_id": "UT-SYS08-006"
+  },
+  {
+    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_recognize_amount_end_to_end",
+    "old_id": "UT-SYS12-2115",
+    "new_id": "UT-SYS08-007"
   }
 ]

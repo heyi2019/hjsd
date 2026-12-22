@@ -105,6 +105,26 @@ def balance_specs(
     return [sorted(shard) for shard in shards]
 
 
+def concurrent_shards(count: int) -> int:
+    """保留原分片、数据库及报告，仅限制同时运行的浏览器数量。"""
+    limit = int(os.environ.get("HEIJIN_E2E_CONCURRENCY", count))
+    if not 1 <= limit <= 4:
+        raise ValueError("浏览器并发数必须在 1 到 4 之间")
+    cpus = os.cpu_count() or 2
+    load = os.getloadavg()[0]
+    if load >= 2 * cpus:
+        return 1
+    if sys.platform == "darwin":
+        try:
+            status = subprocess.check_output(["pmset", "-g", "batt"], text=True, timeout=3)
+            percent = int(status.split("%", 1)[0].split()[-1])
+            if percent <= 10 or (percent <= 25 and "Battery Power" in status):
+                return 1
+        except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+            return 1
+    return min(limit, count, 2 if load >= cpus else count)
+
+
 def stop_shards(processes: list[subprocess.Popen]) -> None:
     """让 Playwright 先清理自己的 webServer，最多等待整组 30 秒。"""
     for process in processes:
@@ -149,9 +169,13 @@ def main() -> int:
         results_dir = FRONTEND / "test-results"
         results_dir.mkdir(parents=True, exist_ok=True)
         blobs = Path(tempfile.mkdtemp(prefix="e2e-merged-", dir=results_dir))
+        limit = concurrent_shards(count)
+        print(f"E2E 并发上限：{limit}，总分片：{count}", flush=True)
         processes = []
         try:
             for index in range(count):
+                while sum(proc.poll() is None for proc in processes) >= limit:
+                    time.sleep(0.5)
                 test_list = work / f"specs-{index}.txt"
                 test_list.write_text("\n".join(shards[index]) + "\n", encoding="utf-8")
                 env = os.environ.copy()

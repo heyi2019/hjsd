@@ -58,7 +58,7 @@ export function resolveRules(
   const def = fieldConfigFor(config, key);
   const base = (baseRules ?? []).filter(Boolean) as Rule[];
   if (!def) return base;
-  if (key === "business_proof_images" && !def.is_custom) {
+  if ((key === "business_proof_images" || key === "proof_images") && !def.is_custom) {
     return def.required || (def.required_when && isConditionActive(def.required_when, values))
       ? [...base, { type: "array", required: true, min: 1, message: def.label + "必填" }]
       : base;

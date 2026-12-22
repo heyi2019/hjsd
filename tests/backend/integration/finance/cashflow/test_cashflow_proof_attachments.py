@@ -17,7 +17,7 @@ from app.finance.cashflow.writes.create import create_cashflow
 
 TODAY = date(2026, 10, 17)
 ALL_PERMS = frozenset({
-    "finance.event.post", "finance.read", "finance.detail.read",
+    "studio.create", "finance.event.post", "finance.read", "finance.detail.read",
     "finance.order.event.post", "order.create", "order.read",
 })
 
@@ -75,3 +75,36 @@ def test_create_cashflow_without_user_rejects_proofs(seeded_db):
             actor="pytest",
             proof_images=[_png_data_url()],
         )
+
+
+@pytest.mark.parametrize("scope", ["REFUND", "STUDIOEXP"])
+def test_payment_proof_required_only_for_configured_manual_form(seeded_client, seeded_db, headers, scope, tmp_path, monkeypatch):
+    from app.core.errors import Validation
+
+    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    response = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": scope, "field_key": "proof_images", "label": "支付凭证", "required": False,
+    })
+    assert response.status_code in (200, 201), response.text
+    field = response.json()
+    assert not field["is_custom"]
+    url = f"/api/order-form-fields/{field['id']}"
+
+    def register(form, **extra):
+        studio = form == "STUDIOEXP"
+        return create_cashflow(
+            seeded_db, pool_id=1, occurred_on=TODAY, direction="OUT",
+            ledger_type="STUDIO" if studio else "BUSINESS", category="房租" if studio else "OTHER",
+            form_extra_scope=None if studio else "REFUND", amount=Decimal("12.50"),
+            actor="pytest", user=_user(), **extra,
+        )
+
+    register(scope)
+    assert seeded_client.patch(url, headers=headers, json={"required": True}).status_code == 200
+    register("REFUND" if scope == "STUDIOEXP" else "STUDIOEXP")
+    for proofs in (None, []):
+        with pytest.raises(Validation, match="支付凭证"):
+            register(scope, proof_images=proofs, form_extra={"proof_images": "伪造"})
+    register(scope, proof_images=[_png_data_url()])
+    assert seeded_client.patch(url, headers=headers, json={"required": False}).status_code == 200
+    register(scope)

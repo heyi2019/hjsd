@@ -143,13 +143,17 @@ def create_cashflow(
     scope = "STUDIOEXP" if normalized_ledger_type == CashflowLedgerType.STUDIO.value and not payroll_generated else form_extra_scope
     if scope is None and form_extra is not None:
         raise Validation("独立业务资金流水不支持扩展字段", details={"field": "form_extra"})
+    # 仅手工新增表单可上传支付凭证，导入与工资流水不使用该控件。
+    manual_proof = scope in {"REFUND", "STUDIOEXP"} and imported_flow_no is None and entry_source != "STUDIO_IMPORT"
     checked_extra = (
         validate_form_extra(
             session, order_type_code=scope, values=form_extra,
             context={"pool_id": pool_id, "occurred_on": occurred_on, "direction": direction,
                      "accounting_attribute": requested_accounting_attribute or accounting_attribute,
                      "category": category, "amount": amount, "note": note,
-                     "operator_user_ids": operator_user_ids, **(form_extra_context or {})},
+                     "operator_user_ids": operator_user_ids, **(form_extra_context or {}),
+                     "proof_images": len(proof_images) if proof_images else None},
+            required_preset_keys=("proof_images",) if manual_proof else (),
         )
         if scope else None
     )

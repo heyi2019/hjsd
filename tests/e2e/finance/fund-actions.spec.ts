@@ -87,124 +87,155 @@ async function reviewProof(panel: Locator, key: string, count = 1) {
   await expect(gallery).toBeHidden();
 }
 
-async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { get, create, balance, audit } = checks(request, info);
-  const category = "活动收入" + Date.now().toString().slice(-5);
-  await create("/option-sets/STUDIO_INCOME_ITEM/items", { label: category });
-  const pool = (await get("/pools")).find((item: { is_default: boolean }) => item.is_default);
-  const start = await balance(pool.id, "登记前");
-  const dialog = await quickEntry(page, info, "工作室收支", "正在加载登记资料…");
-  await expect(dialog.locator("strong").filter({ hasText: /^支付凭证$/ })).toBeVisible();
-  await dialog.locator(".ant-segmented-item").filter({ hasText: "收入" }).click();
-  await choose(dialog, "科目", category);
-  const post = button(dialog, "登记入账");
-  await post.click();
-  await expect(dialog.locator(".ant-form-item-has-error").first()).toBeVisible();
-  const amount = dialog.getByLabel("金额", { exact: true });
-  const input = dialog.locator(".fund-proof-upload input[type=file]");
-  await amount.fill("23.50");
-  await input.setInputFiles([await proofImage(page, "23.50"), await proofImage(page, "88.66")]);
-  await expect(dialog.getByRole("button", { name: "使用 ¥88.66" })).toBeVisible({ timeout: 25000 });
-  await expect(dialog.getByRole("button", { name: "使用 ¥23.50" })).toBeVisible({ timeout: 25000 });
-  await expect(amount).toHaveValue("23.50");
-  const selected = dialog.getByRole("button", { name: "使用 ¥23.50" });
-  const other = dialog.getByRole("button", { name: "使用 ¥88.66" });
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
-  await other.click();
-  await expect(amount).toHaveValue("88.66");
-  await expect(other).toHaveAttribute("aria-pressed", "true");
-  await selected.click();
-  await expect(amount).toHaveValue("23.50");
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
-  const tiles = dialog.locator(".fund-proof-tile, .fund-proof-upload .ant-upload-select");
-  await expect(tiles).toHaveCount(3);
-  await expect.poll(() => tiles.evaluateAll(nodes => {
-    const tops = nodes.map(node => node.getBoundingClientRect().top);
-    return Math.max(...tops) - Math.min(...tops);
-  })).toBeLessThanOrEqual(1);
-  await capture(dialog, post, info.outputPath("工作室登记.png"));
-  await input.setInputFiles(await proofImage(page, "32.00"));
-  await expect(dialog.getByText("添加凭证")).toBeVisible();
-  await input.setInputFiles(await proofImage(page, "50.00"));
-  await expect(dialog.getByRole("button", { name: "使用 ¥50.00" })).toBeVisible({ timeout: 25000 });
-  await expect(dialog.locator(".fund-proof-tile")).toHaveCount(4);
-  await expect(dialog.getByText("添加凭证")).toBeVisible();
-  await expect(amount).toHaveValue("23.50");
-  await dialog.getByRole("button", { name: "使用合计 ¥194.16" }).click();
-  await expect(amount).toHaveValue("194.16");
-  await capture(dialog, post, info.outputPath("追加凭证.png"));
-  const flow = await submitWithoutReceipt(page, "/api/cashflows", post);
-  expect(flow).toMatchObject({ ledger_type: "STUDIO", direction: "IN", amount: "194.16" });
-  await expect(dialog).toBeHidden();
-  await balance(pool.id, "收入入账", start + 19416);
-  await page.goto("/#/funds");
-  const panel = await tab(page, "工作室运营");
-  await reviewProof(panel, category, 4);
-  await rowAction(panel, category, /^编\s*辑$/);
-  await dialog.getByLabel("金额", { exact: true }).fill("24.80");
-  await checkModalSelects(dialog, 3, "inspect");
-  const edited = await submit(dialog, /保存修改/, "/cashflows/" + flow.id, 200, info.outputPath("工作室编辑.png"));
-  expect(edited).toMatchObject({ flow_no: flow.flow_no, amount: "24.80" });
-  await balance(pool.id, "编辑后", start + 2480);
-  await rowAction(panel, category, /^删\s*除$/);
-  await expect(dialog).toContainText("24.80");
-  if (page.viewportSize()!.width <= 640) {
-    await expect(dialog.locator(".studio-delete-amount")).toContainText("收入金额¥24.80");
-    await expect(dialog.locator(".studio-delete-details dd")).toHaveText([flow.flow_no, flow.occurred_on, pool.name]);
-    await expect(dialog.getByText("删除后将重新计算收支合计和账户余额。")).toBeVisible();
-    await button(dialog, /^取\s*消$/).click();
-    await expect(dialog).toBeHidden();
-    await balance(pool.id, "取消删除后", start + 2480);
-    await rowAction(panel, category, /^删\s*除$/);
+async function withRequiredProof(request: APIRequestContext, scope: "REFUND" | "STUDIOEXP", run: () => Promise<void>) {
+  const url = base + "/order-form-fields";
+  const created = await request.post(url, { headers: admin, data: {
+    order_type_code: scope, field_key: "proof_images", label: "支付凭证", field_type: "TEXT", required: false,
+  } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const field = url + "/" + (await created.json()).id;
+  try {
+    const required = await request.patch(field, { headers: admin, data: { required: true } });
+    expect(required.ok(), await required.text()).toBeTruthy();
+    await run();
+  } finally {
+    expect((await request.delete(field, { headers: admin })).status()).toBe(204);
   }
-  await submit(dialog, /确认删除/, "/cashflows/" + flow.id, 204, info.outputPath("工作室删除.png"));
-  await expect(panel.getByText(flow.flow_no, { exact: true })).toHaveCount(0);
-  await balance(pool.id, "删除后", start);
-  await audit(flow.flow_no, "CASHFLOW_CREATE", "CASHFLOW_UPDATE", "CASHFLOW_DELETE");
+}
+
+async function expectProofRequired(dialog: Locator) {
+  await expect(dialog.getByText("支付凭证必填", { exact: true })).toBeVisible();
+  await expect.poll(() => dialog.locator(".fund-proof-heading strong").evaluate(node =>
+    getComputedStyle(node, "::after").content)).toContain("*");
+}
+
+async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
+  await withRequiredProof(request, "STUDIOEXP", async () => {
+    const { get, create, balance, audit } = checks(request, info);
+    const category = "活动收入" + Date.now().toString().slice(-5);
+    await create("/option-sets/STUDIO_INCOME_ITEM/items", { label: category });
+    const pool = (await get("/pools")).find((item: { is_default: boolean }) => item.is_default);
+    const start = await balance(pool.id, "登记前");
+    const dialog = await quickEntry(page, info, "工作室收支", "正在加载登记资料…");
+    await expect(dialog.locator("strong").filter({ hasText: /^支付凭证$/ })).toBeVisible();
+    await dialog.locator(".ant-segmented-item").filter({ hasText: "收入" }).click();
+    await choose(dialog, "科目", category);
+    const post = button(dialog, "登记入账");
+    await post.click();
+    await expect(dialog.locator(".ant-form-item-has-error").first()).toBeVisible();
+    const amount = dialog.getByLabel("金额", { exact: true });
+    const input = dialog.locator(".fund-proof-upload input[type=file]");
+    await expectProofRequired(dialog);
+    await amount.fill("23.50");
+    await input.setInputFiles([await proofImage(page, "23.50"), await proofImage(page, "88.66")]);
+    await expect(dialog.getByRole("button", { name: "使用 ¥88.66" })).toBeVisible({ timeout: 25000 });
+    await expect(dialog.getByRole("button", { name: "使用 ¥23.50" })).toBeVisible({ timeout: 25000 });
+    await expect(amount).toHaveValue("23.50");
+    const selected = dialog.getByRole("button", { name: "使用 ¥23.50" });
+    const other = dialog.getByRole("button", { name: "使用 ¥88.66" });
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    await other.click();
+    await expect(amount).toHaveValue("88.66");
+    await expect(other).toHaveAttribute("aria-pressed", "true");
+    await selected.click();
+    await expect(amount).toHaveValue("23.50");
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    const tiles = dialog.locator(".fund-proof-tile, .fund-proof-upload .ant-upload-select");
+    await expect(tiles).toHaveCount(3);
+    await expect.poll(() => tiles.evaluateAll(nodes => {
+      const tops = nodes.map(node => node.getBoundingClientRect().top);
+      return Math.max(...tops) - Math.min(...tops);
+    })).toBeLessThanOrEqual(1);
+    await capture(dialog, post, info.outputPath("工作室登记.png"));
+    await input.setInputFiles(await proofImage(page, "32.00"));
+    await expect(dialog.getByText("添加凭证")).toBeVisible();
+    await input.setInputFiles(await proofImage(page, "50.00"));
+    await expect(dialog.getByRole("button", { name: "使用 ¥50.00" })).toBeVisible({ timeout: 25000 });
+    await expect(dialog.locator(".fund-proof-tile")).toHaveCount(4);
+    await expect(dialog.getByText("添加凭证")).toBeVisible();
+    await expect(amount).toHaveValue("23.50");
+    await dialog.getByRole("button", { name: "使用合计 ¥194.16" }).click();
+    await expect(amount).toHaveValue("194.16");
+    await capture(dialog, post, info.outputPath("追加凭证.png"));
+    const flow = await submitWithoutReceipt(page, "/api/cashflows", post);
+    expect(flow).toMatchObject({ ledger_type: "STUDIO", direction: "IN", amount: "194.16" });
+    await expect(dialog).toBeHidden();
+    await balance(pool.id, "收入入账", start + 19416);
+    await page.goto("/#/funds");
+    const panel = await tab(page, "工作室运营");
+    await reviewProof(panel, category, 4);
+    await rowAction(panel, category, /^编\s*辑$/);
+    await dialog.getByLabel("金额", { exact: true }).fill("24.80");
+    await checkModalSelects(dialog, 3, "inspect");
+    const edited = await submit(dialog, /保存修改/, "/cashflows/" + flow.id, 200, info.outputPath("工作室编辑.png"));
+    expect(edited).toMatchObject({ flow_no: flow.flow_no, amount: "24.80" });
+    await balance(pool.id, "编辑后", start + 2480);
+    await rowAction(panel, category, /^删\s*除$/);
+    await expect(dialog).toContainText("24.80");
+    if (page.viewportSize()!.width <= 640) {
+      await expect(dialog.locator(".studio-delete-amount")).toContainText("收入金额¥24.80");
+      await expect(dialog.locator(".studio-delete-details dd")).toHaveText([flow.flow_no, flow.occurred_on, pool.name]);
+      await expect(dialog.getByText("删除后将重新计算收支合计和账户余额。")).toBeVisible();
+      await button(dialog, /^取\s*消$/).click();
+      await expect(dialog).toBeHidden();
+      await balance(pool.id, "取消删除后", start + 2480);
+      await rowAction(panel, category, /^删\s*除$/);
+    }
+    await submit(dialog, /确认删除/, "/cashflows/" + flow.id, 204, info.outputPath("工作室删除.png"));
+    await expect(panel.getByText(flow.flow_no, { exact: true })).toHaveCount(0);
+    await balance(pool.id, "删除后", start);
+    await audit(flow.flow_no, "CASHFLOW_CREATE", "CASHFLOW_UPDATE", "CASHFLOW_DELETE");
+  });
 }
 
 async function orderProofs(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { get, create } = checks(request, info);
-  const day = (await get("/finance/overview")).period.as_of;
-  const pool = (await get("/pools")).find((item: { is_default: boolean }) => item.is_default);
-  const account = "proof-" + crypto.randomUUID().slice(0, 8);
-  const order = await create("/orders", {
-    order_type: "HS", ...orderParticipant("HS"), trade_date: day,
-    account_snapshot: { game_account: account, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
-    initial_buy: { amount: "100", pool_id: pool.id, occurred_on: day },
-    form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
-  });
-  const mobile = page.viewportSize()!.width <= 640;
-  for (const action of ["资金收支", "返点"]) {
-    await page.goto("/#/business/inventory");
-    await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
-    if (mobile) {
-      await page.getByRole("button", { name: new RegExp(order.order_no) }).first().click();
-      await page.locator(".inventory-h5-detail").getByRole("button", { name: "操作", exact: true }).click();
-      await page.getByRole("menuitem", { name: action }).click();
-    } else {
-      await page.getByRole("row").filter({ hasText: account }).first().getByRole("button", { name: action, exact: true }).click();
+  await withRequiredProof(request, "REFUND", async () => {
+    const { get, create } = checks(request, info);
+    const day = (await get("/finance/overview")).period.as_of;
+    const pool = (await get("/pools")).find((item: { is_default: boolean }) => item.is_default);
+    const account = "proof-" + crypto.randomUUID().slice(0, 8);
+    const order = await create("/orders", {
+      order_type: "HS", ...orderParticipant("HS"), trade_date: day,
+      account_snapshot: { game_account: account, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
+      initial_buy: { amount: "100", pool_id: pool.id, occurred_on: day },
+      form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+    });
+    const mobile = page.viewportSize()!.width <= 640;
+    for (const action of ["资金收支", "返点"]) {
+      await page.goto("/#/business/inventory");
+      await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
+      if (mobile) {
+        await page.getByRole("button", { name: new RegExp(order.order_no) }).first().click();
+        await page.locator(".inventory-h5-detail").getByRole("button", { name: "操作", exact: true }).click();
+        await page.getByRole("menuitem", { name: action }).click();
+      } else {
+        await page.getByRole("row").filter({ hasText: account }).first().getByRole("button", { name: action, exact: true }).click();
+      }
+      const dialog = page.getByRole("dialog", { name: new RegExp(action) });
+      const rebate = action === "返点";
+      if (!rebate) await expect(dialog.locator("strong").filter({ hasText: /^支付凭证$/ })).toBeVisible();
+      const amount = rebate ? "10.00" : "23.50";
+      await dialog.getByLabel(rebate ? "返点金额" : "金额", { exact: true }).fill(amount);
+      if (!rebate) await dialog.getByLabel("收支备注").fill("手续费");
+      const post = rebate ? button(dialog, "确认登记")
+        : dialog.locator(mobile ? ".h5-form-submit" : ".registration-actions .ant-btn-primary");
+      if (!rebate) {
+        await post.click();
+        await expectProofRequired(dialog);
+      }
+      await attachProof(dialog, amount);
+      const response = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(rebate ? "/rebates" : "/cashflows"));
+      await post.click();
+      const saved = await response;
+      expect(saved.status(), await saved.text()).toBe(201);
+      await page.goto("/#/funds");
+      const flows = (await get("/cashflows?order_id=" + order.id)).items.filter((flow: { amount: string }) => flow.amount === amount);
+      expect(flows).toHaveLength(1);
+      await reviewProof(await tab(page, "资金明细"), flows[0].flow_no);
     }
-    const dialog = page.getByRole("dialog", { name: new RegExp(action) });
-    const rebate = action === "返点";
-    if (!rebate) await expect(dialog.locator("strong").filter({ hasText: /^支付凭证$/ })).toBeVisible();
-    const amount = rebate ? "10.00" : "23.50";
-    await dialog.getByLabel(rebate ? "返点金额" : "金额", { exact: true }).fill(amount);
-    if (!rebate) await dialog.getByLabel("收支备注").fill("手续费");
-    await attachProof(dialog, amount);
-    const post = rebate ? button(dialog, "确认登记")
-      : dialog.locator(mobile ? ".h5-form-submit" : ".registration-actions .ant-btn-primary");
-    const response = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(rebate ? "/rebates" : "/cashflows"));
-    await post.click();
-    const saved = await response;
-    expect(saved.status(), await saved.text()).toBe(201);
-    await page.goto("/#/funds");
-    const flows = (await get("/cashflows?order_id=" + order.id)).items.filter((flow: { amount: string }) => flow.amount === amount);
-    expect(flows).toHaveLength(1);
-    await reviewProof(await tab(page, "资金明细"), flows[0].flow_no);
-  }
-  await create("/orders/" + order.id + "/events", {
-    event_type: "SELL", amount: "115", pool_id: pool.id, occurred_on: day, operator_user_ids: [1],
+    await create("/orders/" + order.id + "/events", {
+      event_type: "SELL", amount: "115", pool_id: pool.id, occurred_on: day, operator_user_ids: [1],
+    });
   });
 }
 

@@ -1,5 +1,6 @@
 /** OrderFormFieldsPanel 的共享常量 / 类型 / 纯函数（拆分自面板主组件）。 */
 export function operationPresets(scope: string): Array<{ key: string; label: string }> {
+  if (["REFUND", "STUDIOEXP"].includes(scope)) return [{ key: "proof_images", label: "支付凭证" }];
   if (["HS", "TH", "DG"].includes(scope)) return [{ key: "business_proof_images", label: "业务凭证" }];
   if (["SALEREC", "SALETH", "SALEDG"].includes(scope)) {
     return [{ key: "sale_customer_link", label: scope === "SALEDG" ? "关联委托方" : "关联买家" }];

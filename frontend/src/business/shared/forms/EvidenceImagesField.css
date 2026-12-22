@@ -6,6 +6,10 @@
 
   & .ant-form-item-row { display: block !important; position: relative; min-width: 0; }
   & .ant-form-item-label { position: absolute; inset: 0 auto auto 0; height: 1px; clip-path: inset(50%); pointer-events: none; }
+  &:has(.ant-form-item-required) .fund-proof-heading strong::after {
+    content: " *";
+    color: var(--color-error);
+  }
   & .ant-form-item-control { width: 100%; max-width: 100%; }
 }
 

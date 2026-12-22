@@ -93,7 +93,7 @@ export function RebateRegistrationForm({ submitButton, hasCustomFields, config, 
         <PaymentPoolField label="资金账户" />
         <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </div>
-      <EvidenceImagesField name="proof_images" title="返点凭证" ocrAmountField="amount" />
+      <EvidenceImagesField name="proof_images" title="返点凭证" wideUpload ocrAmountField="amount" />
       </BusinessRegistrationSection>
       <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-rebate" afterFields={submitButton} /></SectionLabelsContext.Provider>
     </BusinessRegistrationForm>

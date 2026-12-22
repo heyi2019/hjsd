@@ -1,0 +1,45 @@
+/* 资金凭证上传：对齐建单「业务凭证」右下角的宽卡片样式。
+   资金弹窗的凭证嵌在 group 容器内，不走建单 .business-registration-form > .account-secondary-images
+   选择器，故用专用 class 复刻同一视觉。 */
+.fund-proof-field {
+  margin: 0;
+}
+
+.fund-proof-field .ant-form-item-label {
+  width: auto !important;
+  padding: 0 !important;
+  text-align: start;
+}
+
+.fund-proof-field .ant-form-item-label label {
+  height: auto;
+  font: var(--font-card-title) !important;
+  color: var(--color-text-primary) !important;
+}
+
+.fund-proof-field .ant-form-item-label label::after {
+  display: none;
+}
+
+.ant-upload-wrapper.fund-proof-upload .ant-upload.ant-upload-select {
+  width: 100%;
+  height: auto;
+  margin: 0;
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container));
+  border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+}
+
+.ant-upload-wrapper.fund-proof-upload .ant-upload.ant-upload-select:hover {
+  border-color: var(--color-primary);
+}
+
+.fund-proof-field .order-create-upload {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  min-height: 82px;
+  gap: var(--space-px14);
+  padding: var(--space-2);
+  color: var(--color-text-secondary);
+  font: var(--font-caption-2);
+}

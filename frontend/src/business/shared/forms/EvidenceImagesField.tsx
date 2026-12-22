@@ -13,6 +13,7 @@ import { CfgItem } from "@/shared/forms/configurable-field/items";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { AccountEvidenceVideo } from "./AccountEvidenceVideo";
 import { evidenceAccept, isEvidenceVideo, readEvidence } from "./accountEvidence";
+import "./EvidenceImagesField.css";
 
 const EVIDENCE_HINTS = ["最多 3 个文件", "支持 MP4、MOV、WebM", "单个视频不超过 14 MB"];
 
@@ -113,6 +114,7 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
     <>
     <Upload
       id={id}
+      className={ocrAmountField ? "fund-proof-upload" : undefined}
       listType="picture-card"
       onPreview={cards ? (file) => { if (file.url) setPreview(file.url); } : undefined}
       showUploadList={cards ? {
@@ -162,11 +164,14 @@ export function EvidenceImagesField({ name, title, wideUpload, required = false,
   // 切换桌面和手机布局会卸载旧上传控件并取消读取，校验不能继续等待旧文件。
   useLayoutEffect(() => () => { status.current = ""; }, [proofCard]);
   if (proofCard && !required && !isFieldActive(config, name)) return null;
-  const compactLabel = name === "business_proof_images" || required;
+  // 业务凭证与资金凭证统一用紧凑标签样式（不带「选填」后缀、独立整行宽卡片）。
+  const compactLabel = name === "business_proof_images" || name === "proof_images" || required;
   const field = (
     <CfgItem name={name} label={compactLabel ? title : title + "（选填）"}
       alwaysActive={required} alwaysRequired={required}
-      className={compactLabel ? "account-secondary-images" : "account-secondary-images ui-wrap-form-labels"}
+      className={name === "proof_images"
+        ? "account-secondary-images business-registration-section__field--full fund-proof-field"
+        : compactLabel ? "account-secondary-images" : "account-secondary-images ui-wrap-form-labels"}
       rules={[
         { validator: async () => { if (status.current) throw new Error(status.current); } },
         ...(required ? [{ required: true, type: "array" as const, min: 1, message: `请上传${title}` }] : []),

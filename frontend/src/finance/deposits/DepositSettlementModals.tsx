@@ -66,7 +66,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       <CfgItem hidden name="released_on" label="释放日期" rules={actionDateRules(returnTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />
       </CfgItem>
-      <EvidenceImagesField name="proof_images" title="释放凭证" ocrAmountField="amount" />
+      <EvidenceImagesField name="proof_images" title="释放凭证" wideUpload ocrAmountField="amount" />
     </FundsActionModal>
   );
 }
@@ -93,7 +93,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       <CfgItem hidden name="lost_on" label="损失日期" rules={actionDateRules(lossTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       <CfgItem name="category" label="费用分类" rules={[{ required: true }]}><Input /></CfgItem>
       <CfgItem name="reason" label="损失原因" rules={[{ required: true }]}><Input.TextArea rows={3} /></CfgItem>
-      <EvidenceImagesField name="proof_images" title="损失凭证" ocrAmountField="amount" />
+      <EvidenceImagesField name="proof_images" title="损失凭证" wideUpload ocrAmountField="amount" />
     </FundsActionModal>
   );
 }

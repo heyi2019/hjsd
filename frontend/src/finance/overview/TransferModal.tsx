@@ -45,7 +45,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
         placeholder={mobile ? "填写划转金额" : undefined} /></CfgItem>
       <CfgItem hidden name="occurred_on" label="划转日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       {mobile && noteField}
-      <EvidenceImagesField name="proof_images" title="划转凭证" ocrAmountField="amount" />
+      <EvidenceImagesField name="proof_images" title="划转凭证" wideUpload ocrAmountField="amount" />
     </FundsActionModal>
   );
 }

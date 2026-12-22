@@ -71,7 +71,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason ui-align-label-to-control" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>
       <CfgItem name="note" label="说明"><Input /></CfgItem>
-      <EvidenceImagesField name="proof_images" title="对账凭证" ocrAmountField="statement_balance" />
+      <EvidenceImagesField name="proof_images" title="对账凭证" wideUpload ocrAmountField="statement_balance" />
     </FundsActionModal>
   );
 }

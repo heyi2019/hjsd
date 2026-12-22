@@ -156,7 +156,7 @@ export function CashflowModal({
           <CfgItem className="business-registration-section__field--full" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
             <Input placeholder="请输入收支备注" />
           </CfgItem>
-          <EvidenceImagesField name="proof_images" title="收支凭证" ocrAmountField="amount" />
+          <EvidenceImagesField name="proof_images" title="收支凭证" wideUpload ocrAmountField="amount" />
           {!customFieldCount && desktopActions}
         </BusinessRegistrationSection>
         <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} afterFields={mobile && submitButton} />

@@ -81,7 +81,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       </CfgItem>
       {!polished && expectedReleaseField}
       {!polished && noteField}
-      {!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" ocrAmountField="amount" />}
+      {!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" wideUpload ocrAmountField="amount" />}
     </FundsActionModal>
   );
 }

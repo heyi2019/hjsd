@@ -79,12 +79,31 @@ def _effective_studio_values():
     return direction, amount
 
 
+def _capital_category_filter(flow):
+    return or_(and_(flow.direction == Direction.IN.value, flow.category == "投资款"),
+               and_(flow.direction == Direction.OUT.value, flow.category == "利润提取"))
+
+
+def studio_capital_by_date(session: Session, *, occurred_from, occurred_to, user):
+    original = aliased(Cashflow)
+    reversal = Cashflow.source_type == CashflowSourceType.REVERSAL.value
+    direction, amount = _effective_studio_values()
+    stmt = select(Cashflow.occurred_on, direction, func.sum(amount)).outerjoin(
+        original, and_(reversal, original.flow_no == Cashflow.source_id),
+    ).outerjoin(Order, Order.id == Cashflow.order_id).where(
+        _studio_scope(), or_(and_(~reversal, _capital_category_filter(Cashflow)),
+                             and_(reversal, _capital_category_filter(original))),
+    ).group_by(Cashflow.occurred_on, direction)
+    return session.execute(_apply_cashflow_filters(
+        stmt, session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user,
+    ))
+
+
 def studio_capital_filter(flow):
     """工作室资本收支不参与损益，普通业务同名分类仍按原口径核算。"""
     return and_(flow.ledger_type == CashflowLedgerType.STUDIO.value, flow.order_id.is_(None),
                 or_(flow.entry_source.is_not_distinct_from("PAYROLL"),
-                    and_(flow.direction == Direction.IN.value, flow.category == "投资款"),
-                    and_(flow.direction == Direction.OUT.value, flow.category == "利润提取")))
+                    _capital_category_filter(flow)))
 
 
 def _distribution_reversal(*, payroll_only: bool = False):

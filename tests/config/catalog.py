@@ -313,6 +313,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "upgrade-integration.spec.ts": "B06",     # 页面售出/退款/分润比例
     "finance-write-ui.spec.ts": "D02",        # 资金流水/划转/返点/分期 UI 写路径
     "inventory-rebate-nest.spec.ts": "D02",   # 返点弹窗内层编辑弹窗（Modal 嵌套 / Esc 路由）
+    "investment.spec.ts": "E01",
     "fund-actions.spec.ts": "D02",             # 资金业务入账、校准、工资与授权
     "other-integration.spec.ts": "D02",       # 划转派生流水、对账核销
     "integration.spec.ts": "SYS07",           # 真实接口 -> 页面渲染

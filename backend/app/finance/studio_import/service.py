@@ -54,11 +54,8 @@ def references(db: Session, user: CurrentUser) -> StudioReferences:
         row.code: {item["value"]: item["label"] for item in row.options or [] if not item.get("disabled")}
         for row in db.scalars(select(OptionSet).where(OptionSet.code.in_(CATEGORY_SETS.values())))
     }
-    for category, (direction, permission) in STUDIO_CAPITAL.items():
-        items = options.setdefault(CATEGORY_SETS[direction], {})
-        if user.has(permission):
-            items[category] = category
-        else:
+    for items in options.values():
+        for category in STUDIO_CAPITAL:
             items.pop(category, None)
     return StudioReferences(
         pools={pool.code: pool for pool in pools if user.can_see_pool(pool.id)},

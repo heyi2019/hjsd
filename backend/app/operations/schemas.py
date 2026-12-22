@@ -12,6 +12,21 @@ class ReportModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class InvestmentAmounts(ReportModel):
+    investment: Decimal
+    operating_profit: Decimal
+    withdrawal: Decimal
+
+
+class InvestmentRow(InvestmentAmounts):
+    month: str
+
+
+class InvestmentOut(ReportModel):
+    items: list[InvestmentRow]
+    total: InvestmentAmounts
+
+
 class MonthlyPnlItemOut(ReportModel):
     month: str
     net_profit: Decimal

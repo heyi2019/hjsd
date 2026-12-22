@@ -774,7 +774,7 @@ def test_capital_permissions_are_separate_and_protected(seeded_db):
     for category, direction, permission in [("投资款", "IN", "studio.invest"), ("利润提取", "OUT", "studio.withdraw")]:
         assert [role for role, grants in ROLE_PERMISSIONS.items() if permission in grants] == [ROLE_SUPER_ADMIN]
         assert category not in references(seeded_db, admin).categories[direction]
-        assert category in references(seeded_db, root).categories[direction]
+        assert category not in references(seeded_db, root).categories[direction]
         values = dict(pool_id=pool.id, occurred_on=TODAY, direction=direction, ledger_type="STUDIO",
                       amount="123", category=category, actor="pytest")
         with pytest.raises(PermissionDenied):

@@ -18,6 +18,7 @@ import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 
+const Investment = lazyPage(() => import("./reports/profit/InvestmentReport"));
 const Commission = lazyPage(() => import("./reports/commission/CommissionReport").then(module => ({ default: module.Commission })));
 const OrderProfit = lazyPage(() => import("./reports/profit/OrderProfitReport").then(module => ({ default: module.OrderProfit })));
 const OperatingPnl = lazyPage(() => import("./reports/profit/OperatingPnlReport").then(module => ({ default: module.OperatingPnl })));
@@ -81,12 +82,25 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "performance", label: "业绩明细" },
       { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     ] },
+    { key: "investment", label: "投资与收益", tabs: [
+      { key: "investment", label: "投资与收益", render: () => <Investment range={reportRange} /> },
+    ] },
   ] as const;
   const groups = import.meta.env.MODE === "guest" ? allGroups.filter(group => group.key !== "people") : financial ? allGroups : [{ ...allGroups[3], tabs: allGroups[3].tabs.filter(tab => tab.key === "commission") }];
   const current = groups.find(group => group.tabs.some(tab => tab.key === activeTab)) ?? groups[0];
   const selected = current.tabs.find(tab => tab.key === activeTab) ?? current.tabs[0];
   const entryReady = periodState.ready && appliedEntry === entryKey;
   const preparing = active && !entryReady && !periodState.error;
+
+  const reportContent = (
+    <div hidden={!entryReady && !preparing}>
+      <DataTableLoadingProvider preparing={preparing}>
+        <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+          {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={reportRange} />}
+        </Suspense>
+      </DataTableLoadingProvider>
+    </div>
+  );
 
   return (
     <ReportsActiveContext.Provider value={active && entryReady}>
@@ -97,19 +111,11 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
         onChange={key => setActiveTab(groups.find(group => group.key === key)!.tabs[0].key)}
         items={groups.map(group => ({
           key: group.key, label: group.label,
-          children: current.key === group.key && (
+          children: current.key === group.key && (group.key === "investment" ? reportContent :
             <Tabs className="report-subtabs" activeKey={activeTab} onChange={setActiveTab}
               items={current.tabs.map(({ key, label }) => ({
                 key, label,
-                children: key === activeTab && (
-                  <div hidden={!entryReady && !preparing}>
-                    <DataTableLoadingProvider preparing={preparing}>
-                      <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
-                        {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={reportRange} />}
-                      </Suspense>
-                    </DataTableLoadingProvider>
-                  </div>
-                ),
+                children: key === activeTab && reportContent,
               }))} />
           ),
         }))} />

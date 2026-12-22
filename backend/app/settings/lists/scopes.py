@@ -254,6 +254,16 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         ),
     ),
     ListScope(
+        code="RPT_INVESTMENT",
+        label="报表·投资与收益",
+        columns=(
+            ListColumn("month", "月份"),
+            ListColumn("investment", "投资款"),
+            ListColumn("operating_profit", "经营利润"),
+            ListColumn("withdrawal", "利润提取"),
+        ),
+    ),
+    ListScope(
         code="RPT_MONTHLY_PNL",
         label="报表·月度损益",
         columns=(

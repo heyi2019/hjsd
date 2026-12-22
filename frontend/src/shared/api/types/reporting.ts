@@ -2,6 +2,13 @@
  * 按领域拆分的独立类型模块；从本文件路径直接导入。
  * 金额一律以字符串传输，前端不做浮点数计算。 */
 
+export interface InvestmentRow {
+  month: string;
+  investment: string;
+  operating_profit: string;
+  withdrawal: string;
+}
+
 export interface MonthlyPnlRow {
   month: string;
   net_profit: string;

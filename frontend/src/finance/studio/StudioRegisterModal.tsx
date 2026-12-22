@@ -1,6 +1,5 @@
 import { AccountBookOutlined, EditOutlined, WalletOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useSession } from "../../shared/state/session";
 import { useId } from "react";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { Input, Segmented } from "antd";
@@ -25,18 +24,15 @@ const DIRECTION_OPTIONS = [
   { value: "IN", label: "收入" },
 ];
 
-export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions, fundsReady = true, onClose, initialValues }: {
+export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions, fundsReady = true, onClose, initialValues, capital }: {
   pools: Pool[]; expenseItems: OptionItem[]; incomeItems: OptionItem[]; actions: ReturnType<typeof useStudioActions>;
-  fundsReady?: boolean; onClose?: () => void; initialValues?: Record<string, unknown>;
+  capital?: "投资款" | "利润提取"; fundsReady?: boolean; onClose?: () => void; initialValues?: Record<string, unknown>;
 }) {
   const mobile = useH5Viewport();
-  const { can } = useSession();
   const { registerOpen, editTarget, registerDirection, setRegisterDirection, registerForm, write, submitRegister, closeRegister } = actions;
-  const options = [...(registerDirection === "OUT" ? expenseItems : incomeItems)];
-  const capital = registerDirection === "OUT" ? "利润提取" : "投资款";
-  if (can(registerDirection === "OUT" ? "studio.withdraw" : "studio.invest")) {
-    options.push({ value: capital, label: capital });
-  }
+  const fixedCategory = capital ?? (editTarget?.category === "投资款" || editTarget?.category === "利润提取" ? editTarget.category : undefined);
+  const options = fixedCategory ? [{ value: fixedCategory, label: fixedCategory }]
+    : (registerDirection === "OUT" ? expenseItems : incomeItems).filter(item => !["投资款", "利润提取"].includes(item.value));
   const formId = useId();
   const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
@@ -44,6 +40,9 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const fieldConfig = useOrderFormConfig(registerOpen ? "STUDIOEXP" : undefined);
   const { labels } = useOrderFormSectionLabels(registerOpen ? "STUDIOEXP" : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
+  const operatorField = <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />;
+  const proofField = !editTarget && <EvidenceImagesField name="proof_images" title="支付凭证" wideUpload ocrAmountField="amount" />;
+  const separateOperator = Boolean(capital && customFieldCount);
   const submitButton = (
     <PermissionButton permission={editTarget ? "studio.update" : "studio.create"} type="primary" htmlType="submit" form={formId}
       className={mobile ? "h5-form-submit" : undefined}
@@ -60,7 +59,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         h5Sheet="adaptive"
         fieldCount={8 + customFieldCount}
         wrapClassName="studio-ledger-modal registration-design"
-        title={editTarget ? "编辑工作室收支" : "工作室收支登记"}
+        title={editTarget ? "编辑工作室收支" : capital === "投资款" ? "注资" : capital ?? "工作室收支登记"}
         open={registerOpen}
         closable={!write.pending}
         maskClosable={!write.pending}
@@ -94,6 +93,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
             placeholder="选择资金账户"
           />
         </CfgItem>
+        {capital && proofField}
         <CfgItem hidden name="occurred_on" label="日期" rules={[{ required: true, message: "请输入日期" }]}>
           <DateField format="YYYY-MM-DD" />
         </CfgItem>
@@ -101,7 +101,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           {/* 两项互斥且高频：分段控件一步可选，比「点开下拉再选」少一次点击 */}
           <Segmented
             block
-            disabled={write.pending}
+            disabled={Boolean(fixedCategory) || write.pending}
             options={DIRECTION_OPTIONS}
             onChange={(value) => {
               setRegisterDirection(String(value));
@@ -112,7 +112,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         </CfgItem>
         <CfgItem name="category" label="科目" rules={[{ required: true, message: "请选择科目" }]}>
           <Select
-            options={options}
+            disabled={Boolean(fixedCategory)} options={options}
             placeholder="请选择科目"
           />
         </CfgItem>
@@ -122,10 +122,13 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         <CfgItem name="note" label="备注">
           <Input.TextArea rows={2} />
         </CfgItem>
-        <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
-        {!editTarget && <EvidenceImagesField name="proof_images" title="支付凭证" wideUpload ocrAmountField="amount" />}
+        {!separateOperator && operatorField}
+        {!capital && proofField}
         </BusinessRegistrationSection>
-        <CustomFieldSections testIdSuffix="studio-expense" afterFields={inlineSubmit} />
+        <CustomFieldSections testIdSuffix="studio-expense" afterFields={!separateOperator && inlineSubmit} />
+        {separateOperator && <BusinessRegistrationSection title="经办信息" h5Submit={inlineSubmit}>
+          {operatorField}
+        </BusinessRegistrationSection>}
         </FieldConfigBoundary>
       </BusinessRegistrationModal>
   );

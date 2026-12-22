@@ -735,7 +735,7 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
-      "经营总览", "业务分析", "资金与库存", "人员业绩",
+      "经营总览", "业务分析", "资金与库存", "人员业绩", "投资与收益",
       "经营概况", "每日经营", "经营损益",
     ]);
     for (const label of ["经营损益", "经营概况", "人员业绩", "经营总览", "业务分析", "每日经营"]) {

@@ -501,3 +501,24 @@ def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, see
     after = seeded_client.get('/api/reports/data-center', params=period, headers=headers)
     assert Decimal(after.json()['net_profit']) == Decimal('0')
     assert monthly_pnl_report(seeded_db, from_date=D, to_date=D)['total']['net_profit'] == Decimal('0')
+
+
+
+def test_investment_report_combines_capital_only_months_and_operating_profit(seeded_db, seeded_client, headers):
+    from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
+
+    user = CurrentUser.build(id=1, username="capital", roles=[ROLE_SUPER_ADMIN])
+    later = date(2026, 11, 2)
+    for day, direction, category, amount in [
+        (D, "IN", "投资款", "123.45"), (later, "OUT", "利润提取", "20.01"),
+        (later, "OUT", "RENT", "7.30"),
+    ]:
+        create_cashflow(seeded_db, pool_id=1, occurred_on=day, direction=direction, category=category,
+                        ledger_type="STUDIO", amount=amount, actor=user.username, user=user)
+    response = seeded_client.get("/api/reports/investment", params={"from": D, "to": later}, headers=headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()["items"]
+    assert [r["month"] for r in rows] == ["2026-10", "2026-11"]
+    assert [(Decimal(r["investment"]), Decimal(r["operating_profit"]), Decimal(r["withdrawal"])) for r in rows] == [
+        (Decimal("123.45"), 0, 0), (0, Decimal("-7.30"), Decimal("20.01")),
+    ]

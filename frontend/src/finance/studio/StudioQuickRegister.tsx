@@ -11,7 +11,7 @@ import { BusinessActionModal, ErrorBanner } from "../../shared/ui";
 import { useStudioActions } from "./useStudioActions";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
-export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void | Promise<void> }) {
+export function StudioQuickRegister({ onClose, onCreated, capital }: { capital?: "投资款" | "利润提取"; onClose: () => void; onCreated?: () => void | Promise<void> }) {
   const pools = useReferenceList("pools", poolsApi.list);
   const categories = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET);
   const income = useOptionSetResource(STUDIO_INCOME_ITEM_SET);
@@ -27,7 +27,8 @@ export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => voi
     if (!ready || started.current) return;
     started.current = true;
     actions.openRegister({ freshForm: true });
-  }, [ready, actions, categories.options]);
+    if (capital === "投资款") actions.setRegisterDirection("IN");
+  }, [ready, actions, capital]);
   if (!started.current) {
     return <BusinessActionModal open size="compact" title="工作室收支登记" desktopPresentation={{ icon: <AccountBookOutlined aria-hidden /> }} footer={null} onCancel={onClose}>
       {Boolean(pools.error) && <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />}
@@ -37,6 +38,6 @@ export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => voi
     </BusinessActionModal>;
   }
   return <StudioRegisterModal pools={pools.items} expenseItems={categories.options ?? []} incomeItems={income.options ?? []} actions={actions} onClose={onClose}
-    initialValues={{ occurred_on: dayjs(today()), direction: "OUT", pool_id: pools.items.find((pool) => pool.status === "ACTIVE" && pool.is_default)?.id,
-      category: categories.options?.find((item) => item.is_default && !item.disabled)?.value }} />;
+    capital={capital} initialValues={{ occurred_on: dayjs(today()), direction: capital === "投资款" ? "IN" : "OUT", pool_id: pools.items.find((pool) => pool.status === "ACTIVE" && pool.is_default)?.id,
+      category: capital ?? categories.options?.find((item) => item.is_default && !item.disabled)?.value }} />;
 }

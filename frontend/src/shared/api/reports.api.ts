@@ -2,7 +2,7 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { AuditLogRow } from "./types/ops";
-import type { AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
+import type { InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
@@ -20,6 +20,8 @@ export const reportsApi = {
     const config: CacheAwareRequestConfig = { params, responseType: "blob", bypassCache: true };
     return api.get<Blob>(`/reports/${name}/export.csv`, config).then((response) => response.data);
   },
+  investment: (params: ReportPeriodParams) =>
+    getFreshReport<{ items: InvestmentRow[]; total: Omit<InvestmentRow, "month"> }>("/reports/investment", params),
   monthlyPnl: (params?: { from?: string; to?: string }) =>
     getFreshReport<MonthlyPnlReport>("/reports/monthly-pnl", params),
   dailyPnl: (params?: ReportPeriodParams & { team_id?: number }) =>

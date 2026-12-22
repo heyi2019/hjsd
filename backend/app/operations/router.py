@@ -35,6 +35,7 @@ from app.operations.reports.export import profit_csv_file, report_for_export, su
 from app.operations.reports.analysis import Dimension, analysis_csv, analysis_report
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
+from app.operations.reports.investment import investment_report
 from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
@@ -48,6 +49,7 @@ from app.operations.schemas import (
     DataCenterOut,
     DailyPnlOut,
     MonthlyPnlOut,
+    InvestmentOut,
     OrderProfitOut,
 )
 
@@ -80,6 +82,16 @@ def monthly_pnl(
 ) -> MonthlyPnlOut:
     """月度经营损益（账号成本不进运营费用）。"""
     return monthly_pnl_report(db, from_date=from_date, to_date=to_date, user=user)
+
+
+@router.get("/reports/investment", response_model=InvestmentOut)
+def investment(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = read_access,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+):
+    return investment_report(db, from_date=from_date, to_date=to_date, user=user)
 
 
 @router.get("/reports/daily-pnl", response_model=DailyPnlOut)

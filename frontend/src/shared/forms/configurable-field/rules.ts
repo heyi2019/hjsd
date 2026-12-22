@@ -59,8 +59,11 @@ export function resolveRules(
   const base = (baseRules ?? []).filter(Boolean) as Rule[];
   if (!def) return base;
   if ((key === "business_proof_images" || key === "proof_images") && !def.is_custom) {
+    const payment = key === "proof_images" && ["REFUND", "STUDIOEXP"].includes(def.order_type_code);
+    const message = def.label + "必填";
     return def.required || (def.required_when && isConditionActive(def.required_when, values))
-      ? [...base, { type: "array", required: true, min: 1, message: def.label + "必填" }]
+      ? [...base, { type: "array", required: true, min: 1,
+          message: payment ? createElement("span", { hidden: true }, message) : message }]
       : base;
   }
   // 金额类字段（NUMBER/MONEY）在「必填」语义下不允许为 0 / 负数；排序允许 0。

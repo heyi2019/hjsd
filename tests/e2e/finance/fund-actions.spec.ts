@@ -104,7 +104,8 @@ async function withRequiredProof(request: APIRequestContext, scope: "REFUND" | "
 }
 
 async function expectProofRequired(dialog: Locator) {
-  await expect(dialog.getByText("支付凭证必填", { exact: true })).toBeVisible();
+  await expect(dialog.locator(".fund-proof-field.ant-form-item-has-error")).toBeVisible();
+  await expect(dialog.getByText("支付凭证必填", { exact: true })).toBeHidden();
   await expect.poll(() => dialog.locator(".fund-proof-heading strong").evaluate(node =>
     getComputedStyle(node, "::after").content)).toContain("*");
 }

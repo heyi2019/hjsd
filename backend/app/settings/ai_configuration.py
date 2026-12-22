@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Validation
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
+from app.core.security import CurrentUser, PERM_AI_SETTINGS
 from app.core.settings import get_settings
 from app.domain.options import OptionSet
 from app.settings.ai_model_selection import CODE, DEFAULT_MODEL, update_deepseek_references
@@ -24,7 +24,7 @@ from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 
 router = APIRouter(tags=["AI configuration"])
-access = require_permissions(PERM_OPTION_SET_MANAGE)
+access = require_permissions(PERM_AI_SETTINGS)
 
 
 class ConfigurationIn(BaseModel):

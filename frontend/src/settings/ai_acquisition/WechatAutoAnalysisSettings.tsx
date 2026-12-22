@@ -13,7 +13,7 @@ import "./WechatAutoAnalysisSettings.css";
 export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: boolean) => void }) {
   const mobile = useH5Viewport();
   const { can } = useSession();
-  const canConfigure = can("option-set.manage") && can("wechat.read") && can("wechat.manage");
+  const canConfigure = can("option-set.ai") && can("wechat.read") && can("wechat.manage");
   const [saved, setSaved] = useState<boolean | null>(null);
   const [draft, setDraft] = useState(false);
   const [mode, setMode] = useState<WechatRegistrationMode>("OFF");
@@ -51,7 +51,7 @@ export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: 
     <option value="MEDIUM">中意向及以上</option>
     <option value="HIGH">仅高意向</option>
   </select>;
-  const saveButton = <PermissionButton permission="option-set.manage" disabled={saved === null || !canConfigure} loading={action.pending} onClick={() => void save()}>保存自动分析设置</PermissionButton>;
+  const saveButton = <PermissionButton permission="option-set.ai" disabled={saved === null || !canConfigure} loading={action.pending} onClick={() => void save()}>保存自动分析设置</PermissionButton>;
   return <section aria-label="自动分析设置" className="ai-acquisition-setting">
     {!mobile && title}
     {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" showIcon={false} onRetry={() => void load()} />}

@@ -125,6 +125,7 @@ describe("UsersPanel：用户管理动作", () => {
     expect(screen.queryByRole("button", { name: "复制" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const dialog = screen.getByRole("region", { name: "新增角色" });
+    await ui.click(screen.getByText("全部权限"));
     const count = within(dialog).getByRole("status");
     expect(count).toHaveTextContent(`已选择 0/${ALL_PERMISSIONS.length} 项权限`);
     expect(within(dialog).getAllByRole("checkbox")).toHaveLength(ALL_PERMISSIONS.length);
@@ -134,7 +135,7 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.click(within(dialog).getByRole("combobox", { name: "复制已有角色权限" }));
     await ui.click(await screen.findByText("业务经办人", { selector: ".ant-select-item-option-content" }));
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
-    expect(within(dialog).getByRole("group", { name: "客户中心" })).toHaveTextContent("1/21");
+    expect(within(dialog).getByRole("group", { name: "客户中心" })).toHaveTextContent("1/22");
     await ui.type(within(dialog).getByLabelText("角色名称"), "客户专员");
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", { name: "客户专员", permissions: ["customer.read", "user.manage"] }));
@@ -145,6 +146,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "新增" }));
     const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.click(screen.getByText("全部权限"));
     await ui.type(editor.getByLabelText("角色名称"), "微博运营");
     const group = within(editor.getByRole("group", { name: "工作台" }));
     await ui.click(group.getByRole("checkbox", { name: "使用微博铺货" }));
@@ -160,6 +162,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.click(screen.getByText("全部权限"));
     await ui.click(editor.getByRole("combobox", { name: "复制已有角色权限" }));
     await ui.click(await screen.findByText("客户角色", { selector: ".ant-select-item-option-content" }));
     await ui.click(editor.getByRole("combobox", { name: "复制已有角色权限" }));
@@ -174,6 +177,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const dialog = screen.getByRole("region", { name: "新增角色" });
+    await ui.click(screen.getByText("全部权限"));
     await ui.click(within(dialog).getByRole("checkbox", { name: "导出客户" }));
     expect(within(dialog).getByText("导出客户还需要查看客户权限。")).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("checkbox", { name: "查看客户" }));
@@ -202,6 +206,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.click(screen.getByText("全部权限"));
     await ui.type(editor.getByLabelText("角色名称"), "跨板块角色");
     for (const [group, permission] of [["业务中心", "新建订单"], ["客户中心", "查看客户"], ["资金中心", "查看资金"], ["经营中心", "查看报表"], ["设置", "管理字段配置"]]) {
       await ui.click(within(editor.getByRole("group", { name: group })).getByRole("checkbox", { name: permission }));
@@ -214,6 +219,7 @@ describe("UsersPanel：用户管理动作", () => {
     vi.mocked(client.api).put.mockResolvedValue({ data: {} });
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    await ui.click(screen.getByText("全部权限"));
     const group = within(within(screen.getByRole("region", { name: "编辑角色" })).getByRole("group", { name: "客户中心" }));
     expect(group.getByRole("checkbox", { name: "查看微信聊天" })).toBeChecked();
     expect(group.getByRole("checkbox", { name: "导出微信聊天" })).toBeChecked();
@@ -232,6 +238,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑" }));
     const editor = within(screen.getByRole("region", { name: "编辑角色" }));
+    await ui.click(screen.getByText("全部权限"));
     await ui.click(editor.getByRole("checkbox", { name: "查看库存台账" }));
     await ui.click(editor.getByRole("checkbox", { name: "导出订单台账" }));
     expect(editor.getByText("导出订单台账需要查看订单台账。")).toBeVisible();
@@ -246,6 +253,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.click(screen.getByText("全部权限"));
     await ui.click(editor.getByRole("checkbox", { name: "过账订单资金事件" }));
     await ui.click(editor.getByRole("checkbox", { name: "取消及退款" }));
     const warning = "普通订单取消及退款还需要登记订单事件权限，过账订单资金事件仅支持买号和售出。";
@@ -265,6 +273,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑" }));
     const editor = within(screen.getByRole("region", { name: "编辑角色" }));
+    await ui.click(screen.getByText("全部权限"));
     const group = within(editor.getByRole("group", { name: "业务中心" }));
     await ui.click(group.getByRole("checkbox", { name: "售出及再售" }));
     await ui.click(group.getByRole("checkbox", { name: "取消及退款" }));
@@ -283,10 +292,11 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑" }));
     const editor = within(screen.getByRole("region", { name: "编辑角色" }));
-    expect(editor.getByRole("textbox")).toHaveFocus();
+    expect(editor.getByRole("textbox", { name: "角色名称" })).toHaveFocus();
+    await ui.click(screen.getByText("全部权限"));
     const count = editor.getByRole("status");
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
-    expect(editor.getByRole("group", { name: "资金中心" })).toHaveTextContent("1/33");
+    expect(editor.getByRole("group", { name: "资金中心" })).toHaveTextContent("1/36");
     for (const name of ["新增工作室收支", "编辑工作室收支", "删除工作室收支", "登记押金", "编辑押金", "释放押金", "登记押金损失",
       "登记对账", "核销差异", "校准余额", "更正校准", "资金划转", "查看本人工资", "查看全员工资", "编辑工资", "确认工资结算", "发放工资"]) {
       expect(editor.getByRole("checkbox", { name })).not.toBeChecked();
@@ -295,10 +305,10 @@ describe("UsersPanel：用户管理动作", () => {
     expect(editor.getByRole("checkbox", { name: "查看资金" })).toBeChecked();
     await ui.click(editor.getByRole("checkbox", { name: "查看客户" }));
     expect(count).toHaveTextContent(`已选择 1/${ALL_PERMISSIONS.length} 项权限`);
-    expect(editor.getByRole("group", { name: "客户中心" })).toHaveTextContent("0/21");
+    expect(editor.getByRole("group", { name: "客户中心" })).toHaveTextContent("0/22");
     await ui.click(editor.getByRole("checkbox", { name: "查看报表" }));
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
-    expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/2");
+    expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/11");
     await ui.click(editor.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_EDIT", { name: "现有角色", permissions: expect.arrayContaining(["finance.read", "report.read"]) }));
     await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toHaveFocus());
@@ -310,6 +320,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const dialog = screen.getByRole("region", { name: "新增角色" });
+    await ui.click(screen.getByText("全部权限"));
     await ui.click(within(dialog).getByRole("checkbox", { name: "新建客户" }));
     await ui.click(within(dialog).getByRole("checkbox", { name: "启停合作方" }));
     expect(within(dialog).getByText("在客户档案页面操作还需要查看客户权限。")).toBeInTheDocument();

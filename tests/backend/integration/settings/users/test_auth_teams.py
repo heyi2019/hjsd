@@ -318,6 +318,7 @@ def test_team_modules_restrict_role_and_live_requests(client: TestClient):
     codes = [code for group in catalog for code in group["permissions"]]
     assert len(codes) == len(set(codes))
     assert set(codes) == ALL_PERMISSIONS - {"account.self", "release.read"}
+    assert "investment.read" in next(group["permissions"] for group in catalog if group["key"] == "reports")
     assert client.get("/api/teams/modules", headers={"X-Dev-User": "viewer"}).status_code == 403
     # 首个工作室先承接历史数据，功能限制在独立工作室验证。
     assert client.post("/api/teams", headers=admin, json={"name": "宜游轩"}).status_code == 201

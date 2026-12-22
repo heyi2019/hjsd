@@ -166,7 +166,7 @@ export function SharedProducts() {
     { title: "上架时间", dataIndex: "listedAt", render: listedTime },
     { title: "采集时间", dataIndex: "capturedAt", render: value => timestamp(value) },
     { title: "操作", key: "actions", render: (_, { goods, priceAlert }) => <>
-      <PermissionButton permission="weibo.use" size="small" disabled={pending || loading}
+      <PermissionButton permission="weibo.edit" size="small" disabled={pending || loading}
         onClick={() => setEditing(items.find(item => item.goods === goods))}>编辑</PermissionButton>
       {priceAlert && <PermissionButton permission="weibo.use" size="small" aria-label="标为已读" disabled={pending || loading}
         loading={pending && goods === marking.current}

@@ -149,16 +149,16 @@ export function ChromeCollection({ form, revision, reload, disabled, onBusy }: P
         label={connection.state === "panel" ? "氪金联盟已登录" : connection.state === "login" ? "氪金联盟需登录" : "氪金联盟登录待确认"}
         color={connection.state === "panel" ? "success" : connection.state === "login" ? "warning" : "default"} />}
     </Space></span>}
-    createAction={<PermissionButton permission="weibo.use" loading={connection.checking}
+    createAction={<PermissionButton permission="weibo.collect" loading={connection.checking}
       onClick={() => void connection.check()}>检测连接</PermissionButton>}
     help="连接状态来自当前 Chrome 的只读扩展。登录状态根据已打开的氪金联盟官网页面判断，实际权限以采集时为准。按下方折后价、系统、上架时间和页数筛选王者荣耀。定时任务使用点击时的条件，不保存每日计划。">
     <Space direction="vertical">
       <Space wrap>
         <a href="https://kejinlianmeng.com/panel" target="_blank" rel="noopener noreferrer">登录氪金联盟官网 ↗</a>
-        <PermissionButton permission="weibo.use" disabled={disabled || busy} loading={phase === "reading"}
+        <PermissionButton permission="weibo.collect" disabled={disabled || busy} loading={phase === "reading"}
           onClick={() => void run(0)}>{form.pages === "1" ? "采集第一页" : "按条件采集"}</PermissionButton>
-        {phase === "waiting" ? <PermissionButton permission="weibo.use" onClick={cancel}>取消本次定时</PermissionButton>
-          : <PermissionButton permission="weibo.use" disabled={disabled || busy} onClick={() => void run(60000)}>1 分钟后采集一次</PermissionButton>}
+        {phase === "waiting" ? <PermissionButton permission="weibo.collect" onClick={cancel}>取消本次定时</PermissionButton>
+          : <PermissionButton permission="weibo.collect" disabled={disabled || busy} onClick={() => void run(60000)}>1 分钟后采集一次</PermissionButton>}
       </Space>
       <Typography.Text type="secondary">{phase === "waiting" ? "等待采集，请保持此页打开。离开会取消本次定时。" :
         offline ? "请在当前 Chrome 启用或重新加载号库只读采集扩展，再刷新 ERP。" :

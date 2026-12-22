@@ -17,7 +17,9 @@ from app.business.shared.installment_revision import installment_revision
 from app.core.database import get_db
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
-    PERM_ORDER_UPDATE,
+    PERM_INSTALLMENT_PAY,
+    PERM_INSTALLMENT_SETTLE,
+    PERM_INSTALLMENT_DEFAULT,
     PERM_INSTALLMENT_CANCEL,
     PERM_ORDER_EVENT_POST,
     CurrentUser,
@@ -40,7 +42,6 @@ router = APIRouter(tags=["HS-01 分期合约"])
 post_payment = require_permissions(
     PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, require_all=False
 )
-default_manage = require_permissions(PERM_ORDER_UPDATE)
 
 from ._router_shared import visible_replay, _installment_output, _schedule_output
 
@@ -63,7 +64,7 @@ def pay_installment(
     installment_id: int,
     payload: PaymentIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_payment,
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_PAY),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> PaymentResult:
     get_installment(db, installment_id, user)
@@ -160,7 +161,7 @@ def settle_early_installment(
     installment_id: int,
     payload: EarlySettlementIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = post_payment,
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_SETTLE),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut:
     get_installment(db, installment_id, user)
@@ -195,7 +196,7 @@ def default_installment(
     installment_id: int,
     payload: DefaultIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = default_manage,
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_DEFAULT),
 ) -> InstallmentOut:
     item = inst_settlement.mark_default(
         db,
@@ -223,7 +224,7 @@ def _visible_pay_installment(db: Session, installment_id: int, user: CurrentUser
 @router.post("/installments/{installment_id}/payments/confirmation", response_model=PaymentResult | None)
 def confirm_payments(
     installment_id: int, payload: PaymentIn, db: Session = Depends(get_db),
-    user: CurrentUser = post_payment, *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_PAY), *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> PaymentResult | None:
     get_installment(db, installment_id, user)
     replay = confirmed_response(db, user_id=user.id, scope=f"installments/{installment_id}/payments",
@@ -281,7 +282,7 @@ def _visible_settle_early_installment(db: Session, installment_id: int, user: Cu
 @router.post("/installments/{installment_id}/settle-early/confirmation", response_model=InstallmentOut | None)
 def confirm_settle_early(
     installment_id: int, payload: EarlySettlementIn, db: Session = Depends(get_db),
-    user: CurrentUser = post_payment, *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_SETTLE), *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut | None:
     get_installment(db, installment_id, user)
     replay = confirmed_response(db, user_id=user.id, scope=f"installments/{installment_id}/settle-early",

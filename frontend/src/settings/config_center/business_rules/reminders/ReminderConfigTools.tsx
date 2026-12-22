@@ -63,7 +63,7 @@ export function ReminderConfigTools({ saved, apply }: {
   };
   return <div className="reminder-config-tools">
     <Space wrap>
-      <PermissionButton permission="option-set.manage" disabled={busy} onClick={() => {
+      <PermissionButton permission="option-set.reminders" disabled={busy} onClick={() => {
         try {
           downloadBlob(new Blob([reminderBackup(saved)], { type: "application/json" }), "业务提醒配置.json");
         } catch { setError("配置导出失败，请重试"); }
@@ -73,8 +73,8 @@ export function ReminderConfigTools({ saved, apply }: {
         event.target.value = "";
         if (file) void load(file);
       }} />
-      <PermissionButton permission="option-set.manage" disabled={busy} loading={pending === "file"} onClick={() => input.current?.click()}>导入配置</PermissionButton>
-      <PermissionButton permission="option-set.manage" disabled={busy} onClick={() => {
+      <PermissionButton permission="option-set.reminders" disabled={busy} loading={pending === "file"} onClick={() => input.current?.click()}>导入配置</PermissionButton>
+      <PermissionButton permission="option-set.reminders" disabled={busy} onClick={() => {
         clear();
         setPreview({ title: "恢复默认", value: { ...DEFAULT_BUSINESS_REMINDER_CONFIG, profitStartDate: saved.profitStartDate } });
       }}>恢复默认</PermissionButton>
@@ -87,8 +87,8 @@ export function ReminderConfigTools({ saved, apply }: {
     {preview && <Alert type="info" message={preview.title + "预览 · " + changes.length + " 项变化"} description={<>
       <Changes changes={changes} />
       <Space wrap>
-        <PermissionButton permission="option-set.manage" disabled={!changes.length} onClick={() => apply(preview.value)}>载入草稿</PermissionButton>
-        <PermissionButton permission="option-set.manage" onClick={clear}>关闭预览</PermissionButton>
+        <PermissionButton permission="option-set.reminders" disabled={!changes.length} onClick={() => apply(preview.value)}>载入草稿</PermissionButton>
+        <PermissionButton permission="option-set.reminders" onClick={clear}>关闭预览</PermissionButton>
         <span>保存配置后才会生效</span>
       </Space>
     </>} />}

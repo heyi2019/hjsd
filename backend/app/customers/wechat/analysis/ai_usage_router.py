@@ -7,7 +7,7 @@ from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ
+from app.core.security import CurrentUser, PERM_AI_SETTINGS, PERM_WECHAT_READ
 from app.shared.ai.ai_usage import PRICE_VERSION
 from app.domain.wechat_ai import WechatAiUsage
 from app.domain.users import User
@@ -17,7 +17,7 @@ router = APIRouter(tags=['微信 AI 用量'])
 
 
 @router.get('/wechat/ai-usage', response_model=AiUsage, response_model_exclude_unset=True)
-def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(50, ge=1, le=100), db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ)):
+def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(50, ge=1, le=100), db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_AI_SETTINGS, PERM_WECHAT_READ)):
     row = db.execute(select(
         func.count(WechatAiUsage.id),
         func.coalesce(func.sum(WechatAiUsage.token_data['input'].as_integer()), 0),

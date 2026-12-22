@@ -70,7 +70,7 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
     });
   };
 
-  const testButton = <PermissionButton permission="option-set.manage" htmlType="button" disabled={write.pending || loading || !!error}
+  const testButton = <PermissionButton permission="option-set.ai" htmlType="button" disabled={write.pending || loading || !!error}
     loading={connection.pending} onClick={() => void testConnection()}>测试连接</PermissionButton>;
   const testHelp = <HelpHint label="测试连接">测试使用已保存的密钥和模型，发送少量内容，可能产生少量费用。</HelpHint>;
   return <div className="ui-stack">
@@ -82,7 +82,7 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
       {saved && <>
         <AiModelRow mobile={mobile} provider="DeepSeek" model={saved.model}
           status={<>{saved.has_api_key ? "已配置 API Key" : "未配置 API Key"}<HelpHint label="API Key">密钥保存后不会显示；更换密钥时请重新输入。</HelpHint></>}
-          edit={<PermissionButton permission="option-set.manage" id={triggerId("deepseek")} disabled={editing || loading || !!error || connection.pending} onClick={() => setEditing(true)}>编辑</PermissionButton>}
+          edit={<PermissionButton permission="option-set.ai" id={triggerId("deepseek")} disabled={editing || loading || !!error || connection.pending} onClick={() => setEditing(true)}>编辑</PermissionButton>}
           test={testButton} help={testHelp} />
         {!MODEL_OPTIONS.includes(saved.model) && <Alert type="warning" showIcon message={`已保存的旧模型：${saved.model}，请选择可用模型后保存。`} />}
         <div ref={editor} hidden={!editing}>
@@ -94,8 +94,8 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
             <Input.Password autoComplete="new-password" placeholder={saved.has_api_key ? "输入新密钥以更换" : "请输入 DeepSeek API Key"} />
           </Form.Item>
           {editing && <Space wrap>
-            <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton>
-            <PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue({ model: saved.model, api_key: "" }); write.clearError(); setEditing(false); }}>取消</PermissionButton>
+            <PermissionButton permission="option-set.ai" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton>
+            <PermissionButton permission="option-set.ai" disabled={write.pending} onClick={() => { form.setFieldsValue({ model: saved.model, api_key: "" }); write.clearError(); setEditing(false); }}>取消</PermissionButton>
           </Space>}
         </Form>
         </div>

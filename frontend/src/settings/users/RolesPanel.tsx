@@ -13,29 +13,30 @@ import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, Select, StatusTag } from "../../shared/ui";
+import { RolePageEditor } from "./RolePageEditor";
 import "./RolesPanel.css";
 
 const fixedRole = (code: string) => code === "ADMIN" || code === "CUSTOM_SUPER_ADMIN";
 const roleName = (role: ManagedRole) => role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name;
 const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
   { name: "AI作图", codes: ["artwork.use", "artwork.value.manage", "artwork.configure", "artwork.usage.read"] },
-  { name: "业务中心", codes: ["order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale", "inventory.cancel", "installment.cancel", "order.link.customer", "order.link.counterparty", "order.create", "order.update", "order.event.post", "order.sale", "order.cancel", "order.allocation.read", "order.allocation.manage", "installment.export"] },
-  { name: "客户中心", codes: ["wechat.read.team", "wechat.read.all", "counterparty.create", "counterparty.update", "counterparty.merge", "lead.create", "lead.update", "lead.close", "lead.convert", "wechat.read", "wechat.manage", "wechat.followup", "wechat.export", "customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
-  { name: "资金中心", codes: ["finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center", "deposit.link",
+  { name: "业务中心", codes: ["order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale", "inventory.cancel", "installment.cancel", "installment.recover", "installment.default", "installment.waive", "installment.extend", "installment.pay", "installment.settle", "order.link.customer", "order.link.counterparty", "order.create", "order.update", "order.event.post", "order.sale", "order.cancel", "order.allocation.read", "order.allocation.manage", "installment.export"] },
+  { name: "客户中心", codes: ["lead.read", "wechat.read.team", "wechat.read.all", "counterparty.create", "counterparty.update", "counterparty.merge", "lead.create", "lead.update", "lead.close", "lead.convert", "wechat.read", "wechat.manage", "wechat.followup", "wechat.export", "customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
+  { name: "资金中心", codes: ["deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio", "deposit.link.studio", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center", "deposit.link",
     "finance.read", "cashflow.export", "finance.order.event.post", "finance.transfer",
     "studio.create", "studio.update", "studio.delete",
     "deposit.post", "deposit.update", "deposit.release", "deposit.loss",
     "reconciliation.create", "reconciliation.resolve", "reconciliation.calibrate", "reconciliation.correct",
     "payroll.read", "payroll.read.all", "payroll.manage", "payroll.confirm", "payroll.pay",
   ] },
-  { name: "工作台", codes: ["notification.read", "notification.profit", "ai-finder.use", "weibo.use"] },
+  { name: "工作台", codes: ["weibo.collect", "weibo.edit", "weibo.publish", "weibo.settings", "notification.read", "notification.profit", "ai-finder.use", "weibo.use"] },
   { name: "个人与版本", codes: ["account.self", "release.read"] },
-  { name: "经营中心", codes: ["report.read", "report.export", "investment.read", "studio.invest", "studio.withdraw"] },
-  { name: "设置", codes: ["user.manage", "user.status", "role.manage", "team.create", "team.status", "policy.read", "policy.start-date", "schedule.manage", "dictionary.update", "list-column.create", "list-column.source", "order.import", "order.import.edit", "order.import.revert", "user.update", "user.reset-password", "policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },
+  { name: "经营中心", codes: ["report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export", "report.read", "report.export", "investment.read", "studio.invest", "studio.withdraw"] },
+  { name: "设置", codes: ["option-set.ai", "option-set.customer", "option-set.studio", "option-set.reminders", "role.create", "role.status", "role.delete", "user.manage", "user.status", "role.manage", "team.create", "team.status", "policy.read", "policy.start-date", "schedule.manage", "dictionary.update", "list-column.create", "list-column.source", "order.import", "order.import.edit", "order.import.revert", "user.update", "user.reset-password", "policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },
 ];
 
 // 与表单共用可分配权限清单，新增但尚未分类的权限仍归入设置。
-const organizationGrants = new Set(["user.manage", "user.update", "user.reset-password", "user.status", "role.manage", "team.create", "team.status"]);
+const organizationGrants = new Set(["user.manage", "user.update", "user.reset-password", "user.status", "role.manage", "role.create", "role.status", "role.delete", "team.create", "team.status"]);
 const permissionGroups = PERMISSION_GROUPS.map(group => ({
   name: group.name,
   codes: ALL_PERMISSIONS.filter(code =>
@@ -63,7 +64,7 @@ export function RolesPanel() {
   const selected = new Set(permissions);
   const selectedCount = assignablePermissions.filter(code => selected.has(code)).length;
   const warnings: string[] = [];
-  if (permissions.some(code => code.startsWith("lead.")) && !selected.has("customer.read")) warnings.push("办理客户需求还需要查看客户权限。");
+  if (permissions.some(code => code.startsWith("lead.") && code !== "lead.read") && !selected.has("lead.read")) warnings.push("在需求池办理还需要查看客户需求池。");
   if (permissions.some(code => ["counterparty.create", "counterparty.update", "counterparty.merge", "order.link.counterparty", "deposit.link"].includes(code)) && !selected.has("counterparty.read")) warnings.push("选择或维护合作方还需要查看合作方权限。");
   if (selected.has("order.link.customer") && !selected.has("customer.read")) warnings.push("补关联订单客户还需要查看客户权限。");
   if (selected.has("notification.profit") && !selected.has("notification.read")) warnings.push("查看分润通知还需要查看消息权限。");
@@ -131,7 +132,7 @@ export function RolesPanel() {
   });
   const disabled = action.pending || loading || Boolean(error);
   const managementActions = (role: ManagedRole) => [
-    !fixedRole(role.code) && <ConfirmButton key="status" permission="role.manage" size="small" disabled={disabled}
+    !fixedRole(role.code) && <ConfirmButton key="status" permission="role.status" size="small" disabled={disabled}
       danger={mobile && role.is_active !== false}
       title={role.is_active === false ? "启用角色" : "停用角色"}
       description={role.is_active === false ? "启用后该角色可重新分配和使用。" : "停用后使用该角色的用户将无法继续使用，且不能再分配该角色。"}
@@ -139,14 +140,14 @@ export function RolesPanel() {
       {role.is_active === false ? "启用" : "停用"}
     </ConfirmButton>,
     <span key="delete" title={fixedRole(role.code) ? "管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}>
-      <ConfirmButton permission="role.manage" size="small" disabled={disabled || fixedRole(role.code) || (role.user_count ?? 0) > 0}
+      <ConfirmButton permission="role.delete" size="small" disabled={disabled || fixedRole(role.code) || (role.user_count ?? 0) > 0}
         danger title="删除角色" description="删除后不可恢复；仍有用户使用的角色不能删除。"
         onConfirm={async () => { await action.run(async () => { await rolesApi.remove(role.code, role.revision); await reload(); }); }}>删除</ConfirmButton>
     </span>,
   ];
   return <ListCard className={`roles-panel settings-record-card${open ? " roles-split" : ""}`}
     headingLevel={3} title={<>已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></>}
-    extra={!open && <ListActionButton permission="role.manage" disabled={disabled}
+    extra={!open && <ListActionButton permission="role.create" disabled={disabled}
       id={createId} onClick={() => begin()}>新增</ListActionButton>}
     loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
@@ -157,7 +158,7 @@ export function RolesPanel() {
       { title: "使用人数", key: "users", render: (_: unknown, role: ManagedRole) => role.user_count ?? 0 },
       { title: "状态", key: "status", render: (_: unknown, role: ManagedRole) => <StatusTag status={role.is_active === false ? "DISABLED" : "ACTIVE"} label={role.is_active === false ? "停用" : "启用"} /> },
       { title: "操作", key: "actions", width: mobile ? undefined : actionColumnWidth(data ?? [], role => fixedRole(role.code) ? [44] : [44, 44, 44]),
-        render: (_: unknown, role: ManagedRole) => mobile && (fixedRole(role.code) || !can("role.manage")) ? null : <Space size={4} wrap>
+        render: (_: unknown, role: ManagedRole) => mobile && fixedRole(role.code) ? null : <Space size={4} wrap>
           {!fixedRole(role.code) && <PermissionButton permission="role.manage" size="small" disabled={disabled}
             id={triggerId(`edit-${role.code}`)} onClick={() => begin(role)}>编辑</PermissionButton>}
           {managementActions(role)}
@@ -171,7 +172,7 @@ export function RolesPanel() {
         <Form.Item label="复制已有角色权限" hidden={Boolean(editing)}><Select aria-label="复制已有角色权限" allowClear value={copySource} placeholder="留空从空白开始" options={(data ?? []).map((r) => ({ value: r.code, label: roleName(r) }))} onChange={(code) => { setCopySource(code); form.setFieldValue("permissions", (data?.find((r) => r.code === code)?.permissions ?? []).filter(permission => assignablePermissions.some(item => item === permission))); }} /></Form.Item>
         </div>
         <Form.Item label="权限" name="permissions" extra={admin ? "可分别委派建号、启停和角色维护。已有人员的角色和数据范围仍由系统管理员调整。" : "仅能维护未分配的自定义角色，不能转授组织管理权限。"}>
-          <Checkbox.Group className="roles-permission-groups">
+          <RolePageEditor allowed={assignablePermissions}>
             {permissionGroups.map(({ name, codes: group }) => {
               const codes = group.filter(code => assignablePermissions.includes(code));
               return codes.length > 0 && (
@@ -187,7 +188,7 @@ export function RolesPanel() {
                 </div>
               </div>
             ); })}
-          </Checkbox.Group>
+          </RolePageEditor>
         </Form.Item>
         {editing && (added.length > 0 || removed.length > 0) && <div role="status">
           {added.length > 0 && <div>新增 {added.length} 项 · {added.map(code => PERMISSION_LABEL[code]).join("、")}</div>}
@@ -200,8 +201,8 @@ export function RolesPanel() {
           {!mobile && <span className="roles-permission-total" role="status" aria-atomic="true">
             已选择 <strong>{selectedCount}/{assignablePermissions.length}</strong> 项权限
           </span>}
-          <PermissionButton permission="role.manage" type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error) || blockers.length > 0}>保存</PermissionButton>
-          <PermissionButton permission="role.manage" disabled={action.pending} onClick={() => { setOpen(false); form.resetFields(); action.clearError(); }}>取消</PermissionButton>
+          <PermissionButton permission={editing ? "role.manage" : "role.create"} type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error) || blockers.length > 0}>保存</PermissionButton>
+          <PermissionButton permission={editing ? "role.manage" : "role.create"} disabled={action.pending} onClick={() => { setOpen(false); form.resetFields(); action.clearError(); }}>取消</PermissionButton>
         </Space>
       </Form>
     </section>}

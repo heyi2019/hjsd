@@ -21,7 +21,7 @@ import { useSettingsResource } from "@/shared/state/useSettingsResource";
 import { ErrorBanner, HelpHint, PermissionButton, Select, StatusTag } from "@/shared/ui";
 import { featureNames, feedbackNames, TrainingEditor } from "@/shared/ui/ai_training/TrainingEditor";
 
-const manage = "option-set.manage";
+const manage = "option-set.ai";
 const statuses = { pending: "未启用", approved: "已启用", withdrawn: "已撤回" };
 
 function TrainingMetrics({ stats, mobile }: { stats: TrainingStats; mobile: boolean }) {

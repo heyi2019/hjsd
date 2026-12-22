@@ -25,7 +25,7 @@ _TEAM_MUTABLE_FIELDS = frozenset({"name", "description", "is_active", "team_type
 
 def can_delegate_role(actor: CurrentUser, code: str, permissions: set[str] | frozenset[str]) -> bool:
     """委派不能传递组织管理权，也不能通过新账号获得额外业务能力。"""
-    privileged = {"user.manage", "user.status", "role.manage", "team.create", "team.status",
+    privileged = {"user.manage", "user.status", "role.manage", "role.create", "role.status", "role.delete", "team.create", "team.status",
                   "user.reset-password", "user.update"}
     return (code not in ADMIN_ROLES and code not in actor.roles and not permissions.intersection(privileged)
             and permissions <= actor.permissions)

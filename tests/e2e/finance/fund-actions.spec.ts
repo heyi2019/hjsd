@@ -559,7 +559,8 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
   async function setPermissions(grant: boolean) {
     const row = page.locator(".roles-panel").getByRole("row").filter({ hasText: name });
     await button(row, /^编\s*辑$/)[click]();
-    await expect(group.getByRole("checkbox")).toHaveCount(33);
+    await editor.getByText("全部权限", { exact: true }).click();
+    await expect(group.getByRole("checkbox")).toHaveCount(36);
     for (const [label, checked] of [
       ["登记押金", grant], ["补关联押金合作方", false], ["释放押金", false], ["编辑押金", false], ["登记押金损失", false],
       ["新增工作室收支", !grant], ["删除工作室收支", false], ["编辑工作室收支", false],

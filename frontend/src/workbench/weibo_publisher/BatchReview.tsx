@@ -151,10 +151,10 @@ function ReviewItem({ draft, update, move, position, total, stale }: {
         <Typography.Text type="secondary">第 {position + 1} / {total} 件 · {decision}</Typography.Text>
       </Space>
       <Space wrap>
-        <PermissionButton permission="weibo.use" disabled={!position} onClick={() => move(position - 1)}>上一件</PermissionButton>
-        <PermissionButton permission="weibo.use" disabled={position + 1 >= total} onClick={() => move(position + 1)}>下一件</PermissionButton>
-        <PermissionButton permission="weibo.use" onClick={() => mark("需修改")}>需修改</PermissionButton>
-        <PermissionButton permission="weibo.use" type="primary" disabled={!!warning || pending || !output.length}
+        <PermissionButton permission="weibo.edit" disabled={!position} onClick={() => move(position - 1)}>上一件</PermissionButton>
+        <PermissionButton permission="weibo.edit" disabled={position + 1 >= total} onClick={() => move(position + 1)}>下一件</PermissionButton>
+        <PermissionButton permission="weibo.edit" onClick={() => mark("需修改")}>需修改</PermissionButton>
+        <PermissionButton permission="weibo.edit" type="primary" disabled={!!warning || pending || !output.length}
           onClick={() => mark("已通过")}>审核通过</PermissionButton>
       </Space>
       <Input.TextArea aria-label="审核文案" rows={6} value={copy} onChange={e => update({copy:e.target.value, decision:"待审核"})} />
@@ -220,7 +220,7 @@ export function BatchReview({ initial, quote, close, revision, regenerate, topic
     setRestored(0);
   });
   const draft = drafts[position];
-  if (!draft) return <PermissionButton permission="weibo.use" onClick={close}>无可预览商品，返回采集结果</PermissionButton>;
+  if (!draft) return <PermissionButton permission="weibo.edit" onClick={close}>无可预览商品，返回采集结果</PermissionButton>;
   const stale = drafts.some(row => row.price !== quote(row.item));
   const passed = drafts.filter(row => row.decision === "已通过").length;
   const automatic = drafts.filter(row => row.automatic).length;
@@ -238,17 +238,17 @@ export function BatchReview({ initial, quote, close, revision, regenerate, topic
     <Space wrap>
       <strong>批量预览 · {drafts.length} 件</strong>
       <Typography.Text>{stale ? "定价已变化，审核结果暂不可用" : `待审核 ${drafts.length - passed - revise} · 已通过 ${passed} · 需修改 ${revise}`}</Typography.Text>
-      <PermissionButton permission="weibo.use" loading={action.pending} disabled={stale || !dirty}
+      <PermissionButton permission="weibo.edit" loading={action.pending} disabled={stale || !dirty}
         onClick={save}>保存审核</PermissionButton>
       <Popconfirm title={`确认将 ${approved.length} 件已通过商品加入队列？`}
         description={`目标超话 ${targets.length} 个，跳过已有商品。本次不会发布微博。`}
         disabled={!canQueue} okText="确认入队" cancelText="取消" onConfirm={confirmQueue}>
-        <PermissionButton permission="weibo.use" disabled={!canQueue} loading={acting}>已通过入队</PermissionButton>
+        <PermissionButton permission="weibo.publish" disabled={!canQueue} loading={acting}>已通过入队</PermissionButton>
       </Popconfirm>
       {stale && <Popconfirm title="按当前价格重新生成？" description="将清除本批编辑内容和审核结果。" disabled={action.pending} onConfirm={restart} okText="重新生成" cancelText="取消">
-        <PermissionButton permission="weibo.use">重新开始批量预览</PermissionButton>
+        <PermissionButton permission="weibo.edit">重新开始批量预览</PermissionButton>
       </Popconfirm>}
-      <PermissionButton permission="weibo.use" disabled={action.pending} onClick={close}>收起审核</PermissionButton>
+      <PermissionButton permission="weibo.edit" disabled={action.pending} onClick={close}>收起审核</PermissionButton>
     </Space>
     <ErrorBanner error={action.error} />
     {passed > 0 && !approved.length && !dirty && <Typography.Text type="secondary">已通过的商品均已在队列或发布记录中。</Typography.Text>}
@@ -260,7 +260,7 @@ export function BatchReview({ initial, quote, close, revision, regenerate, topic
     </Typography.Text>
     <fieldset className="weibo-ops weibo-ops__review" disabled={action.pending}>
       <Space wrap>
-        {drafts.map((row, i) => <PermissionButton key={row.item.goods} permission="weibo.use" size="small"
+        {drafts.map((row, i) => <PermissionButton key={row.item.goods} permission="weibo.edit" size="small"
           aria-current={position === i} type={position === i ? "primary" : "default"} onClick={() => move(i)}>
           {row.code} · {stale ? "待核价" : row.decision}
         </PermissionButton>)}

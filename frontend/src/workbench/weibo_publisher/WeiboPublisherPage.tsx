@@ -81,6 +81,10 @@ function Publisher() {
     } finally { setActing(false); }
   }
 
+  const tabs = sections.filter(item => item.key === "settings" ? can("weibo.settings")
+    : item.key === "capture" ? ["weibo.collect", "weibo.edit", "weibo.publish", "weibo.settings"].some(code => can(code)) : true);
+  const active = tabs.some(tab => tab.key === section) ? section : tabs[0].key;
+
   if (loading && !state) return <Spin />;
 
   return <section className="ui-stack weibo-publisher" aria-label="微博铺货">
@@ -90,14 +94,14 @@ function Publisher() {
     </div>
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="weibo.use" onClick={() => void load()}>重试</PermissionButton>} />}
     {notice && <Alert type="info" showIcon closable message={notice} onClose={() => setNotice("")} />}
-    <Tabs activeKey={section} items={sections} onChange={key => setSection(key as Section)} />
-    {section === "capture" && state && <>
+    <Tabs activeKey={active} items={tabs} onChange={key => setSection(key as Section)} />
+    {active === "capture" && state && <>
       <CollectionWorkbench commandKey={commandKey} reload={load} loading={loading} state={state} onSave={saveCollection} onSubmit={submit}
         acting={acting} />
     </>}
-    {section === "products" && <SharedProducts />}
-    {["queue", "records", "settings"].includes(section) && state && <PublisherActivity
-      section={section as "queue" | "records" | "settings"}
+    {active === "products" && <SharedProducts />}
+    {["queue", "records", "settings"].includes(active) && state && <PublisherActivity
+      section={active as "queue" | "records" | "settings"}
       revision={state.revision}
       jobs={state.jobs}
       interval={state.settings.interval}

@@ -18,7 +18,6 @@ from app.core.errors import PermissionDenied
 from app.core.schemas import PageOut
 from app.core.security import (
     PERM_LEAD_CREATE, PERM_LEAD_UPDATE, PERM_LEAD_CLOSE, PERM_LEAD_CONVERT,
-    PERM_CUSTOMER_READ,
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
@@ -38,7 +37,7 @@ from .._filters import created_date_filter
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])
 
-read_customers = require_permissions(PERM_CUSTOMER_READ)
+read_leads = require_permissions("lead.read")
 
 
 @router.get("/leads/page", response_model=PageOut[LeadListOut])
@@ -51,7 +50,7 @@ def list_leads_page(
     offset: int = Query(default=0, ge=0),
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
-    user: CurrentUser = read_customers,
+    user: CurrentUser = read_leads,
 ) -> PageOut[LeadListOut]:
     filters = {"customer_id": customer_id, "status": status, "keyword": keyword, **created_filter}
     items = parties_list_leads(
@@ -80,7 +79,7 @@ def lead_summary(
     keyword: str | None = Query(default=None, max_length=128),
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
-    user: CurrentUser = read_customers,
+    user: CurrentUser = read_leads,
 ) -> LeadSummaryOut:
     return LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, **created_filter))
 
@@ -89,7 +88,7 @@ def lead_summary(
 def get_lead(
     lead_id: int,
     db: Session = Depends(get_db),
-    user: CurrentUser = read_customers,
+    user: CurrentUser = read_leads,
 ) -> LeadOut:
     return _lead_output(db, parties_get_lead(db, lead_id, user))
 

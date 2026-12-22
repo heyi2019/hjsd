@@ -26,8 +26,10 @@ def list_products(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE
 
 @router.post("/sync", response_model_exclude_none=True)
 def sync_products(
-    payload: schemas.SyncRequest, db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE),
+    payload: schemas.SyncRequest, db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.collect"),
 ) -> schemas.ProductsOut:
+    if any(item.product is not None for item in payload.items) and not user.has("weibo.edit"):
+        raise PermissionDenied("同步商品编辑资料需要商品编辑权限")
     return service.sync_products(db, user, payload)
 
 
@@ -41,7 +43,7 @@ def mark_read(
 
 @router.patch("/{goods}", response_model_exclude_none=True)
 def edit_product(goods: schemas.Goods, payload: schemas.EditRequest, db: DB,
-                 user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.ProductOut:
+                 user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.edit")) -> schemas.ProductOut:
     return service.edit_product(db, user, goods, payload)
 
 
@@ -60,16 +62,24 @@ def load_reviews(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)
 
 
 @state_router.put("/reviews")
-def save_reviews(payload: schemas.ReviewBatch, db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+def save_reviews(payload: schemas.ReviewBatch, db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.edit")) -> dict:
     return reviews.save(db, user, payload)
 
 
 @state_router.put("", response_model_exclude_none=True)
 def put_state(payload: schemas.StateIn, db: DB, tasks: BackgroundTasks,
               user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.StateOut:
+    current = schemas.StateIn.model_validate(service.load_state(db, user).model_dump())
+    sections = {"jobs": "publish", "archives": "publish", "assets": "edit", "captures": "collect", "settings": "settings"}
+    if not any(user.has("weibo." + action) for action in sections.values()):
+        raise PermissionDenied("当前角色仅可查看铺货数据")
+    for field, action in sections.items():
+        if getattr(payload, field) != getattr(current, field) and not user.has("weibo." + action):
+            raise PermissionDenied("无权修改该部分铺货数据")
     saved = service.save_state(db, user, payload)
     db.commit()
-    tasks.add_task(schedule.update, user.id, payload.settings.collection_plan, user.active_team_id)
+    if payload.settings.collection_plan != current.settings.collection_plan:
+        tasks.add_task(schedule.update, user.id, payload.settings.collection_plan, user.active_team_id)
     return saved
 
 
@@ -86,7 +96,7 @@ def list_commands(db: DB, command_id: int | None = None, summary: bool = False,
 
 @command_router.post("/open-website")
 def open_website(payload: schemas.WebsiteRequest, request: Request,
-                 user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+                 user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.settings")) -> dict:
     # 只允许本机开发页交给系统 Chrome 打开固定官网，不传入配置目录或远程调试参数。
     if (not get_settings().is_development or sys.platform != "darwin" or not request.client
             or request.client.host not in {"127.0.0.1", "::1"}
@@ -104,7 +114,7 @@ def open_website(payload: schemas.WebsiteRequest, request: Request,
 
 @command_router.post("/login-view")
 async def login_view(payload: schemas.LoginViewRequest, db: DB, response: Response,
-                     user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+                     user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.settings")) -> dict:
     response.headers["Cache-Control"] = "private, no-store"
     return await commands.view(db, user, payload)
 
@@ -123,5 +133,5 @@ def cancel(command_id: int, db: DB,
 
 @state_router.post("/chrome-page")
 def chrome_page(payload: schemas.ChromePage, db: DB,
-                user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict[str, int | str]:
+                user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.collect")) -> dict[str, int | str]:
     return service.import_chrome_page(db, user, payload)

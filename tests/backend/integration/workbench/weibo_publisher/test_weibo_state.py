@@ -23,7 +23,8 @@ def job(code="YYW001", goods="00123", status="ready", batch="aaaaaaaa-aaaa-aaaa-
             "payload": {"copy": "文案", "url": "https://weibo.com/p/100808x"}}
 
 
-def test_same_account_and_goods_remain_independent_between_teams(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("assigned", [True, False])
+def test_same_account_and_goods_remain_independent_between_teams(seeded_client, seeded_db, headers, assigned):
     from app.domain.users import Team, User
     from app.shared.team_scope import reset_scope
 
@@ -31,7 +32,7 @@ def test_same_account_and_goods_remain_independent_between_teams(seeded_client, 
     teams = [Team(code="weibo_team_a", name="铺货甲"), Team(code="weibo_team_b", name="铺货乙")]
     seeded_db.add_all(teams)
     seeded_db.flush()
-    seeded_db.get(User, 1).team_ids = [team.id for team in teams]
+    seeded_db.get(User, 1).team_ids = [team.id for team in teams] if assigned else []
     seeded_db.flush()
     scoped = [{**headers, "X-Team-Id": str(team.id)} for team in teams]
     products = "/api/workbench/weibo/products"
@@ -50,6 +51,28 @@ def test_same_account_and_goods_remain_independent_between_teams(seeded_client, 
         current = seeded_client.get(URL, headers=auth).json()
         assert current["revision"] == revision
         assert len(current["jobs"]) == 1 and current["jobs"][0]["id"] == job()["id"]
+
+
+def test_personal_weibo_settings_cannot_reference_another_platform_account(seeded_db):
+    from app.core.errors import PermissionDenied
+    from app.core.security import CurrentUser
+    from app.domain.users import Team, User
+    from app.domain.weibo import WeiboSetting
+    from app.shared.team_scope import bind_team, reset_scope
+
+    reset_scope(seeded_db)
+    team = Team(code="weibo_personal", name="个人设置工作室")
+    other = User(username="other-platform", display_name="平台账号", role="CUSTOM_SUPER_ADMIN",
+                 team_ids=[], password_hash="unused")
+    seeded_db.add_all([team, other])
+    seeded_db.flush()
+    other_id = other.id
+    actor = CurrentUser.build(id=1, username="admin", roles=["CUSTOM_SUPER_ADMIN"])
+    bind_team(seeded_db, team.id, actor=actor)
+    with pytest.raises(PermissionDenied, match="不属于当前工作室"):
+        with seeded_db.begin_nested():
+            seeded_db.add(WeiboSetting(user_id=other_id, created_by=actor.username))
+            seeded_db.flush()
 
 
 def test_weibo_state_requires_permission(client, viewer_headers):

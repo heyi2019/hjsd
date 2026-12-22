@@ -15,7 +15,6 @@ from app.core.errors import NotFound, PermissionDenied
 from app.shared.audit import record_audit
 from app.core.security import (
     PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT,
-    PERM_REPORT_EXPORT,
     PERM_INVESTMENT_READ,
     PERM_REPORT_READ,
     PERM_ORDER_CREATE,
@@ -65,7 +64,6 @@ def _report_snapshot(db: Annotated[Session, Depends(get_db)]) -> None:
 
 router = APIRouter(tags=["reporting"], dependencies=[Depends(_report_snapshot)])
 read_access = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ)
-export_access = require_permissions(PERM_REPORT_READ, PERM_REPORT_EXPORT)
 
 
 @router.get("/finance/overview", response_model=FinanceOverviewOut)
@@ -77,7 +75,7 @@ def finance_overview(db: Annotated[Session, Depends(get_db)], user: CurrentUser 
 @router.get("/reports/monthly-pnl", response_model=MonthlyPnlOut)
 def monthly_pnl(
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = read_access,
+    user: CurrentUser = require_permissions("report.pnl.read", PERM_FINANCE_READ),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
 ) -> MonthlyPnlOut:
@@ -175,16 +173,23 @@ def data_center(
     return data_center_summary(db, from_date=from_date, to_date=to_date, user=user)
 
 
+def _check_analysis_grants(user: CurrentUser, dimension: str, *, export: bool) -> None:
+    prefix = "report.performance" if dimension in {"ranking", "performance"} else "report"
+    if not user.has(prefix + ".read") or (export and not user.has(prefix + ".export")):
+        raise PermissionDenied("当前角色无权查看或导出此分析")
+
+
 @router.get("/reports/analysis", response_model=list[AnalysisRow] | PageOut[AnalysisRow])
 def analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = read_access,
+    user: CurrentUser = require_permissions(PERM_FINANCE_READ),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     limit: int | None = Query(default=None, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
+    _check_analysis_grants(user, dimension, export=False)
     rows = analysis_report(db, dimension, from_date, to_date, user)
     if limit is None:
         return rows
@@ -194,7 +199,7 @@ def analysis(
 @router.get("/reports/order-profit", response_model=OrderProfitOut)
 def order_profit(
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = read_access,
+    user: CurrentUser = require_permissions("report.profit.read", PERM_FINANCE_READ),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     limit: int | None = Query(default=None, ge=1, le=500),
@@ -209,11 +214,12 @@ def order_profit(
 def export_analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = require_permissions(PERM_REPORT_READ, PERM_REPORT_EXPORT, PERM_FINANCE_READ),
+    user: CurrentUser = require_permissions(PERM_FINANCE_READ),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     desktop_columns: bool = False,
 ):
+    _check_analysis_grants(user, dimension, export=True)
     rows = analysis_report(db, dimension, from_date, to_date, user)
     csv_text = analysis_csv(db, dimension, rows, desktop_columns=desktop_columns)
     record_audit(db, action="REPORT_EXPORT", entity_type="report_export", entity_id=dimension,
@@ -227,7 +233,7 @@ def export_analysis(
 def export_report(
     report_name: str,
     db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = export_access,
+    user: CurrentUser = Depends(get_current_user),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     on: date | None = Query(default=None),
@@ -239,6 +245,9 @@ def export_report(
     """导出当前权限范围内的报表；导出动作写入审计日志。
     mine/all_people/user_id 仅作用于分润对账，与 /reports/commission 列表同口径。
     """
+    prefix = {"monthly-pnl": "report.pnl", "order-profit": "report.profit"}.get(report_name.strip().lower(), "report")
+    if not user.has(prefix + ".read") or not user.has(prefix + ".export"):
+        raise PermissionDenied("当前角色无权导出此报表")
     if report_name.strip().lower() != "commission" and not user.has(PERM_FINANCE_READ):
         raise PermissionDenied("查看经营金额需要资金查看权限")
     filename = f"{report_name}-{date.today().isoformat()}.csv"

@@ -36,7 +36,7 @@ export type ContractColumnsDeps = {
   setWaiveTarget: Dispatch<SetStateAction<Schedule | null>>;
   setExtendTarget: Dispatch<SetStateAction<Schedule | null>>;
   openDeliver: (row: Installment) => void;
-  paymentPermission: Permission;
+  refundPostingPermission: Permission;
   canCancel: boolean;
 };
 
@@ -49,12 +49,12 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     gameLabel,
     payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission,
+    setWaiveTarget, setExtendTarget, openDeliver, refundPostingPermission,
   } = deps;
 
   const contractActions = (row: Installment): ContractAction[] => ([
     {
-      key: "pay", label: "登记收款", permission: paymentPermission, icon: <WalletOutlined aria-hidden />,
+      key: "pay", label: "登记收款", permission: "installment.pay", icon: <WalletOutlined aria-hidden />,
       disabled: !can(row, "pay"),
       run: () => { payForm.resetFields(); setPayTarget(row); payForm.setFieldsValue({ paid_on: today() }); },
     },
@@ -63,19 +63,19 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       disabled: !can(row, "deliver"), run: () => openDeliver(row),
     },
     {
-      key: "recover", label: "登记回收", permission: "order.update", disabled: !can(row, "recover"),
+      key: "recover", label: "登记回收", permission: "installment.recover", disabled: !can(row, "recover"),
       run: () => { recoverForm.resetFields(); setRecoverTarget(row); recoverForm.setFieldsValue({ occurred_on: today() }); },
     },
     {
-      key: "cancel", label: "终止分期并退款", permission: paymentPermission, danger: true, disabled: !can(row, "cancel"),
+      key: "cancel", label: "终止分期并退款", permission: refundPostingPermission, danger: true, disabled: !can(row, "cancel"),
       run: () => { cancelForm.resetFields(); setCancelTarget(row); cancelForm.setFieldsValue({ cancelled_on: today() }); },
     },
     {
-      key: "settle_early", label: row.status === "DEFAULTED" ? "确认追偿结清" : "提前结清", permission: paymentPermission, disabled: !can(row, "settle_early"),
+      key: "settle_early", label: row.status === "DEFAULTED" ? "确认追偿结清" : "提前结清", permission: "installment.settle", disabled: !can(row, "settle_early"),
       run: () => { settleForm.resetFields(); setSettleTarget(row); settleForm.setFieldsValue({ paid_on: today() }); },
     },
     {
-      key: "default", label: "登记违约", permission: "order.update", danger: true,
+      key: "default", label: "登记违约", permission: "installment.default", danger: true,
       disabled: !can(row, "default"), run: () => { defaultForm.resetFields(); setDefaultTarget(row); },
     },
   ] satisfies ContractAction[]).filter(action => action.key !== "cancel" || deps.canCancel);
@@ -195,7 +195,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       render: (_v, schedule) => (
         <Space size={2}>
           <PermissionButton
-            permission="order.update"
+            permission="installment.waive"
             size="small"
             disabled={!can(schedule, "waive")}
             onClick={() => {
@@ -207,7 +207,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
             减免
           </PermissionButton>
           <PermissionButton
-            permission="order.update"
+            permission="installment.extend"
             size="small"
             disabled={!can(schedule, "extend")}
             onClick={() => {

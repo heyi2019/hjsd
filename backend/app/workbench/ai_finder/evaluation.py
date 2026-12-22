@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
+from app.core.security import CurrentUser, PERM_AI_SETTINGS
 from app.domain.options import OptionSet
 from app.shared.ai.ai_usage import finder_usage
 from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
@@ -21,7 +21,7 @@ from app.workbench.ai_finder import glossary, requirements, samples
 from app.workbench.ai_finder.schemas import FinderFilters
 
 router = APIRouter(tags=["AI 找号"])
-access = require_permissions(PERM_OPTION_SET_MANAGE)
+access = require_permissions(PERM_AI_SETTINGS)
 
 
 def _comparable(value: object) -> object:

@@ -52,4 +52,4 @@ def select_team(db: Session, user: CurrentUser, requested: str | None, *, organi
         raise PermissionDenied("账号尚未关联工作室，请联系管理员")
     if not db.scalar(select(Team.is_active).where(Team.id == key)) and not (organization and user.is_admin):
         raise PermissionDenied("工作室不存在或已停用")
-    bind_team(db, key, organization=organization and user.is_admin)
+    bind_team(db, key, organization=organization and user.is_admin, actor=user)

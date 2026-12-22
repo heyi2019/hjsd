@@ -12,7 +12,7 @@ from dataclasses import replace
 from app.shared.team_scope import bind_team
 from app.workbench.weibo_publisher.scoped_store import get_scoped
 from app.settings.auth.team_context import select_team
-from app.core.errors import AppError, Conflict, ErrorCode, NotFound
+from app.core.errors import AppError, PermissionDenied, Conflict, ErrorCode, NotFound
 from app.core.time import now_second
 from app.core.security import PERM_WEIBO_USE
 from app.settings.auth.session import current_for_account
@@ -36,7 +36,19 @@ def _audit(db, user, row, event):
                  after={"action": row.action, "status": row.status})
 
 
+def command_permission(action: str) -> str:
+    if action in {"collect", "syncPrice", "recheck"}:
+        return "weibo.collect"
+    if action in {"collage", "generateCopy"}:
+        return "weibo.edit"
+    if action in {"publish", "enqueue", "enqueueReviewed", "lookup", "resolve", "verifyPublication", "findPost"}:
+        return "weibo.publish"
+    raise PermissionDenied("未知铺货操作")
+
+
 def submit(db, user, action, payload, tasks, *, scheduled_slot=None):
+    if not user.has(command_permission(action)):
+        raise PermissionDenied("无权提交该铺货任务")
     # 与鉴权持有的用户共享锁分离，避免并发请求同时升级行锁。
     db.scalar(select(func.pg_advisory_xact_lock(57421, user.id)))
     stored = {k: "***" if k in _PRIVATE else v for k, v in payload.items()}
@@ -122,6 +134,8 @@ def _row(db, user, cid):
 
 def cancel(db, user, cid):
     row = _row(db, user, cid)
+    if not user.has(command_permission(row.action)):
+        raise PermissionDenied("无权取消该铺货任务")
     if row.status != "QUEUED":
         raise Conflict("只能取消尚未开始的任务", code=ErrorCode.ORDER_STATUS_CONFLICT)
     row.status = "CANCELLED"
@@ -142,7 +156,7 @@ def _start(bind, key, cid, private):
         if row.team_id is not None:
             select_team(db, user, str(row.team_id))
             user = replace(user, active_team_id=row.team_id)
-        if not account.is_active or not user.has(PERM_WEIBO_USE):
+        if not account.is_active or not user.has(PERM_WEIBO_USE) or not user.has(command_permission(row.action)):
             raise PermissionError("铺货权限已变更")
         row.status = "RUNNING"
         row.attempt += 1
@@ -156,7 +170,7 @@ def _start(bind, key, cid, private):
 
 def _finish(bind, user, cid, result, error, *, queued_only=False):
     with Session(bind) as db, db.begin():
-        bind_team(db, user.active_team_id)
+        bind_team(db, user.active_team_id, actor=user)
         row = _row(db, user, cid)
         if row.status not in _ACTIVE or (queued_only and row.status != "QUEUED"):
             return
@@ -212,7 +226,7 @@ async def _execute(bind, key, cid, private):
 
     def progress(value):
         with Session(bind) as db, db.begin():
-            bind_team(db, user.active_team_id)
+            bind_team(db, user.active_team_id, actor=user)
             row = _row(db, user, cid)
             row.progress = value
             row.lease_until = now_second() + timedelta(hours=1)
@@ -221,7 +235,7 @@ async def _execute(bind, key, cid, private):
 
     def save(value):
         with Session(bind) as db, db.begin():
-            bind_team(db, user.active_team_id)
+            bind_team(db, user.active_team_id, actor=user)
             state = schemas.StateIn.model_validate(value)
             revision = service.save_state(db, user, state).revision
             if browser.is_merchant(key):
@@ -242,7 +256,7 @@ async def _execute(bind, key, cid, private):
 
     def stock(goods):
         with Session(bind) as db:
-            bind_team(db, user.active_team_id)
+            bind_team(db, user.active_team_id, actor=user)
             product = get_scoped(db, WeiboProduct, goods=goods)
             return product.capture if product else None
 
@@ -253,7 +267,7 @@ async def _execute(bind, key, cid, private):
         if command["action"] in {"collage", "generateCopy"}:
             return {}
         with Session(bind) as db:
-            bind_team(db, user.active_team_id)
+            bind_team(db, user.active_team_id, actor=user)
             if command["action"] == "recheck":
                 return scheduled_review.prepare(db, user, command["payload"])
             return service.load_state(db, user).model_dump(mode="json", by_alias=True)

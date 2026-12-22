@@ -93,7 +93,7 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
   return <ListPanelCard desktopLayout="report" title={title} help={mobile ? undefined : help}
     titleExtra={!mobile && data && <span className="desk-count">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
     periodControl={picker} primaryControl={mobile ? <HelpHint label={title}>{help}</HelpHint> : undefined}
-    exportAction={can("report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
+    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
       h5Summary={columns.map(col => String(col.key))} resetKey={resetKey}

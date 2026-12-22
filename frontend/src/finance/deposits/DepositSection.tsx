@@ -1,3 +1,4 @@
+import { depositPermission } from "./depositPermission";
 import { H5FinanceList, h5FinanceRecordLayout, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5DepositHistory, H5DepositRemaining, H5DepositTotals } from "@h5/finance/deposits/H5Deposits";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
@@ -23,10 +24,10 @@ const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "�
 
 export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "depositTotals" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
-  const [linkTarget, setLinkTarget] = useState<number | null>(null);
+  const [linkTarget, setLinkTarget] = useState<Deposit | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
-  const canLink = can("deposit.link") && can("counterparty.read");
+  const canLink = (can("deposit.link") || can("deposit.link.studio")) && can("counterparty.read");
   const mobile = useH5Viewport();
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns, isVisible } = useListViewColumns("DEPOSITS");
@@ -76,15 +77,15 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     {
       title: "操作",
       width: mobile ? undefined : actionColumnWidth(deposits, row => [
-        canLink && row.counterparty_id == null && 58,
-        can("deposit.update") && 44, can("deposit.release") && 44, can("deposit.loss") && 72,
+        canLink && can(depositPermission("link", row.ledger_type)) && row.counterparty_id == null && 58,
+        can(depositPermission("update", row.ledger_type)) && 44, can(depositPermission("release", row.ledger_type)) && 44, can(depositPermission("loss", row.ledger_type)) && 72,
       ]),
       key: "actions",
       render: (_v, row) => (
         <Space size={mobile ? 2 : 8} wrap>
-          {canLink && row.counterparty_id == null && <PermissionButton permission="deposit.link" size="small" onClick={() => setLinkTarget(row.id)}>补关联</PermissionButton>}
+          {canLink && can(depositPermission("link", row.ledger_type)) && row.counterparty_id == null && <PermissionButton permission={depositPermission("link", row.ledger_type)} size="small" onClick={() => setLinkTarget(row)}>补关联</PermissionButton>}
           <PermissionButton
-            permission="deposit.update"
+            permission={depositPermission("update", row.ledger_type)}
             size="small"
             disabled={!row.available_actions?.includes("EDIT") || !fundsReady}
             onClick={() => openDepositEdit(row)}
@@ -92,7 +93,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
             编辑
           </PermissionButton>
           <PermissionButton
-            permission="deposit.release"
+            permission={depositPermission("release", row.ledger_type)}
             size="small"
             disabled={!row.available_actions?.includes("RETURN")}
             onClick={() => openReturn(row)}
@@ -100,7 +101,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
             释放
           </PermissionButton>
           <PermissionButton
-            permission="deposit.loss"
+            permission={depositPermission("loss", row.ledger_type)}
             size="small"
             disabled={!row.available_actions?.includes("LOSS")}
             onClick={() => openLoss(row)}
@@ -119,8 +120,8 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     { label: "已损失", amount: totals?.lost },
   ];
   const { page, pageSize, total } = ctrl.depositsPaging;
-  const columns = arrangeDepositColumns(depositColumns).filter(column => column.key !== "actions" || canLink || can("deposit.update") || can("deposit.release") || can("deposit.loss"));
-  const create = <ListActionButton permission="deposit.post"
+  const columns = arrangeDepositColumns(depositColumns).filter(column => column.key !== "actions" || canLink || can("deposit.update") || can("deposit.release") || can("deposit.loss") || ["deposit.update.studio", "deposit.release.studio", "deposit.loss.studio"].some(code => can(code)));
+  const create = <ListActionButton permission={can("deposit.post") ? "deposit.post" : "deposit.post.studio"}
     disabled={depositsUnavailable || !fundsReady} onClick={() => openDepositCreate()}>
     新增占用
   </ListActionButton>;
@@ -145,7 +146,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
         count={depositsUnavailable ? null : total} extra={create}>
         {table}
       </H5FinanceList> : table}
-    </ListPanelCard>{canLink && linkTarget !== null && <PartyLinkModal key={linkTarget} label="合作方" permission="deposit.link"
-      save={(id) => depositsApi.linkCounterparty(linkTarget, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
+    </ListPanelCard>{canLink && linkTarget !== null && <PartyLinkModal key={linkTarget.id} label="合作方" permission={depositPermission("link", linkTarget.ledger_type)}
+      save={(id) => depositsApi.linkCounterparty(linkTarget.id, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
   );
 }

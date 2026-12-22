@@ -21,7 +21,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       form={recoverForm}
       onFinish={submitRecover}
       write={write}
-      permission="order.update"
+      permission="installment.recover"
       submitLabel="确认回收"
       intro={
         <Typography.Paragraph type="secondary">
@@ -114,7 +114,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       form={cancelForm}
       onFinish={submitCancel}
       write={write}
-      permission={controller.paymentPermission}
+      permission={controller.refundPostingPermission}
       danger
       submitLabel="确认退款并终止分期"
       employees={employees}
@@ -157,7 +157,7 @@ export function DefaultModal({ controller }: { controller: ContractTableControll
       form={defaultForm}
       onFinish={submitDefault}
       write={write}
-      permission="order.update"
+      permission="installment.default"
       danger
       submitLabel="确认登记违约"
       employees={employees}

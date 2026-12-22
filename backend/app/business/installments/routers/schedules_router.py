@@ -15,6 +15,8 @@ from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.business.shared.order_detail.funding_access import can_change_funding
 from app.core.security import (
+    PERM_INSTALLMENT_WAIVE,
+    PERM_INSTALLMENT_EXTEND,
     PERM_ORDER_UPDATE,
     CurrentUser,
 )
@@ -157,7 +159,7 @@ def waive_schedule(
     period_no: int,
     payload: ScheduleWaiveIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = default_manage,
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_WAIVE),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> ScheduleOut:
     inst__shared.get_installment(db, installment_id, user)
@@ -193,7 +195,7 @@ def extend_schedule(
     period_no: int,
     payload: ScheduleExtendIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = default_manage,
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_EXTEND),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> ScheduleOut:
     inst__shared.get_installment(db, installment_id, user)

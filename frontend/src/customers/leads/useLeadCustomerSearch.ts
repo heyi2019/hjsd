@@ -4,8 +4,11 @@ import { normalizeError } from "../../shared/api/client";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 
+import { useSession } from "../../shared/state/session";
+
 /** 需求表单的客户搜索、失败重试和弹窗关闭时的请求失效。 */
 export function useLeadCustomerSearch() {
+  const { can } = useSession();
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -18,7 +21,7 @@ export function useLeadCustomerSearch() {
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   const search = async (keyword: string) => {
-    if (!mounted.current) return;
+    if (!mounted.current || !can("customer.read")) return;
     const token = request.start();
     setLoading(true);
     setError(null);
@@ -50,7 +53,7 @@ export function useLeadCustomerSearch() {
     setLoading(false);
   };
   const schedule = (keyword: string) => {
-    if (!mounted.current) return;
+    if (!mounted.current || !can("customer.read")) return;
     request.invalidate();
     clearTimer();
     setCustomers([]);

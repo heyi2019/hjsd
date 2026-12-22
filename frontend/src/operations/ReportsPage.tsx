@@ -86,13 +86,17 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "investment", label: "投资与收益", render: () => <Investment range={reportRange} /> },
     ] },
   ] as const;
-  const groups = allGroups.filter(group => {
-    if (group.key === "investment") return canAccessInvestment(can);
-    if (!can("report.read")) return false;
-    if (group.key === "people") return import.meta.env.MODE !== "guest";
-    return financial;
-  }).map(group => group.key === "people" && !financial
-    ? { ...group, tabs: group.tabs.filter(tab => tab.key === "commission") } : group);
+  const groups = allGroups.map(group => ({
+    ...group,
+    tabs: group.tabs.filter(tab => {
+      if (tab.key === "investment") return canAccessInvestment(can);
+      if (group.key === "people" && import.meta.env.MODE === "guest") return false;
+      if (tab.key === "commission") return can("report.read");
+      const required = tab.key === "pnl" ? "report.pnl.read" : tab.key === "profit" ? "report.profit.read"
+        : group.key === "people" ? "report.performance.read" : "report.read";
+      return financial && can(required);
+    }),
+  })).filter(group => group.tabs.length);
   const current = groups.find(group => group.tabs.some(tab => tab.key === requestedTab)) ?? groups[0];
   if (!current) return null;
   const selected = current.tabs.find(tab => tab.key === requestedTab) ?? current.tabs[0];

@@ -105,9 +105,9 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   };
 
   return (
-    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{mobile ? "共享配置" : !section || section === "business-reminders" ? "已配置业务提醒" : SETTINGS_ITEMS.find(item => item.key === section)?.label}</h3>} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("reminders")} type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
+    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{mobile ? "共享配置" : !section || section === "business-reminders" ? "已配置业务提醒" : SETTINGS_ITEMS.find(item => item.key === section)?.label}</h3>} extra={!editing && <PermissionButton permission="option-set.reminders" id={triggerId("reminders")} type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
       <ErrorBanner error={error} onRetry={needsReload ? reloadSection : undefined} retrying={loading} />
-      {!editing && loadedConfig && !loading && !error && <PermissionGate permission="option-set.manage">
+      {!editing && loadedConfig && !loading && !error && <PermissionGate permission="option-set.reminders">
         <ReminderConfigTools saved={loadedConfig.values} apply={next => {
           form.setFieldsValue(next);
           setEditing(true);
@@ -122,7 +122,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
         onFinishFailed={({ errorFields }) => {
           if (section && errorFields.length) navigate?.(String(errorFields[0].name[0]).startsWith("inventory") ? "inventory-alerts" : "business-reminders");
         }} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={!editing || loading || write.pending || needsReload}>
-        <PermissionGate permission="option-set.manage">
+        <PermissionGate permission="option-set.reminders">
           <FieldConfigScope scope="SYSREMIND" active={true}>
             <div hidden={!!section && section !== "business-reminders"}>
               <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">
@@ -248,7 +248,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
                 </Space>
               </Form.Item>
             </div>
-            {editing && <Space><PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue(loadedConfig!.values); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
+            {editing && <Space><PermissionButton permission="option-set.reminders" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton><PermissionButton permission="option-set.reminders" disabled={write.pending} onClick={() => { form.setFieldsValue(loadedConfig!.values); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
           </FieldConfigScope>
         </PermissionGate>
       </BusinessRegistrationForm></div>

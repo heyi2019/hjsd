@@ -31,7 +31,19 @@ def test_weibo_products_require_permission_for_all_operations(client, viewer_hea
         assert client.request(method, URL + suffix, json=body).status_code == 401
         denied = client.request(method, URL + suffix, headers=viewer_headers, json=body)
         assert denied.status_code == 403
-        assert denied.json()["details"]["required"] == ["weibo.use"]
+        assert denied.json()["details"]["required"] == (["weibo.use", "weibo.collect"] if suffix == "/sync" else ["weibo.use"])
+
+
+def test_collection_grant_cannot_sync_edited_product_fields(client, headers, viewer_headers):
+    role = client.put("/api/roles/VIEWER", headers=headers, json={
+        "name": "仅采集", "permissions": ["weibo.use", "weibo.collect"],
+    })
+    assert role.status_code == 200, role.text
+    first, = sync(client, viewer_headers, capture())
+    item = {**capture(), "product": {"code": "EDIT", "updatedAt": 1}}
+    denied = client.post(URL + "/sync", headers=viewer_headers, json={"items": [item]})
+    assert denied.status_code == 403
+    assert client.get(URL, headers=viewer_headers).json()["items"] == [first]
 
 
 def test_shared_product_edit_preserves_capture_and_rejects_concurrent_changes(client, headers, viewer_headers):

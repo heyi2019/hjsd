@@ -179,24 +179,24 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
       <Alert type="info" showIcon message={`任务 #${filter.task} · ${filter.label} · 当时 ${filter.goods.length} 件，当前匹配 ${captures.length} 件`}
         description={<Space wrap>
           <Typography.Text type="secondary">复检沿用已保存的定价。{batch.length ? "已有批量审核草稿，本次仅检测。" : automatic ? "合格后自动通过，保留已有审核。" : "仅检测，不修改审核状态。"}</Typography.Text>
-          <PermissionButton permission="weibo.use" loading={checking}
+          <PermissionButton permission="weibo.collect" loading={checking}
             disabled={acting || !captures.length || opening.pending} onClick={() => recheck(batch.length > 0)}>重新检测</PermissionButton>
-          {localChrome() && <PermissionButton permission="weibo.use" type="primary" loading={checking}
+          {localChrome() && <PermissionButton permission="weibo.collect" type="primary" loading={checking}
             disabled={acting || chromeBusy || !captures.length || opening.pending || !!batch.length || !!selected}
             title={batch.length || selected ? "请先保存审核并刷新页面，避免丢失当前编辑" : "单件优先按商品编号查找，多件按采集页数查找，仅更新本组未审核的商品"}
             onClick={() => recheck(false, true)}>重新采集并复检</PermissionButton>}
-          <PermissionButton permission="weibo.use" onClick={clearFilter}>查看全部</PermissionButton>
+          <PermissionButton permission="weibo.edit" onClick={clearFilter}>查看全部</PermissionButton>
         </Space>} />
       {feedback && <Alert showIcon type={checkFailed ? "error" : "info"} message={feedback} />}
     </div>}
     {!reviewing && <ListPanelCard className="ui-list-card--actions" title="采集结果" titleExtra={<span className="weibo-count">共 {captures.length} 件</span>} createAction={filter ? undefined : <Space wrap>
-      <PermissionButton permission="weibo.use" type="primary"
+      <PermissionButton permission="weibo.edit" type="primary"
         loading={opening.pending} disabled={acting || checking || !count || copyAction.pending || collageAction.pending || enqueueAction.pending}
         onClick={() => batch.length ? setReviewing(true) : startReview()}>
         {batch.length ? "继续审核" : "批量预览"}（{count}）
       </PermissionButton>
-      <PermissionButton permission="weibo.use" disabled={acting} onClick={() => void onSubmit("syncPrice", { pages: 1 })}>同步价格和状态</PermissionButton>
-      <PermissionButton permission="weibo.use" disabled={acting} onClick={() => void onSubmit("collect", { pages: 1 })}>重新采集</PermissionButton>
+      <PermissionButton permission="weibo.collect" disabled={acting} onClick={() => void onSubmit("syncPrice", { pages: 1 })}>同步价格和状态</PermissionButton>
+      <PermissionButton permission="weibo.collect" disabled={acting} onClick={() => void onSubmit("collect", { pages: 1 })}>重新采集</PermissionButton>
     </Space>}>
       <DataTable ariaLabel="采集结果" rowKey="goods" loading={false}
         columns={[
@@ -211,10 +211,10 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
               missingImages(c) ? <StatusTag status="warning" label="缺少截图" /> : <StatusTag status="success" label="已采集" /> },
           { title: "操作", key: "op", render: (_: unknown, c: WeiboCapture) =>
             !filter && localChrome() && missingImages(c) ?
-              <PermissionButton permission="weibo.use" size="small" loading={inspecting === c.goods}
+              <PermissionButton permission="weibo.collect" size="small" loading={inspecting === c.goods}
                 disabled={!!inspecting || acting || checking || chromeBusy || !!batch.length || !!selected || opening.pending}
                 onClick={() => checkMissing(c.goods)}>核对缺图</PermissionButton> :
-            <PermissionButton permission="weibo.use" size="small" disabled={!!inspecting || checking || collageAction.pending || enqueueAction.pending || copyAction.pending} onClick={() => pick(c)}>生成预览</PermissionButton> },
+            <PermissionButton permission="weibo.edit" size="small" disabled={!!inspecting || checking || collageAction.pending || enqueueAction.pending || copyAction.pending} onClick={() => pick(c)}>生成预览</PermissionButton> },
         ]}
         key={filter ? filter.task + filter.label : "all"} rows={captures}
         emptyText={filter ? "当前采集列表中没有该任务的匹配商品。" : "暂无采集结果，请先点「只采集」。"} />
@@ -236,7 +236,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
           <label className="weibo-ops__field weibo-ops__wide"><span>公开资料</span><Input.TextArea value={facts} onChange={e => { setFacts(e.target.value); setCopy(""); draft.reset(); }} rows={3} /></label>
           <label className="weibo-ops__field weibo-ops__wide"><span>目标超话（每行一个）</span>
             <Input.TextArea value={topics} onChange={e => setTopics(e.target.value)} rows={2} placeholder={TOPIC_WANGZHE} /></label>
-          <PermissionButton permission="weibo.use" type="link" onClick={() => setTopics(t => t ? `${t}\n${TOPIC_WANGZHE}` : TOPIC_WANGZHE)}>添加王者荣耀交易</PermissionButton>
+          <PermissionButton permission="weibo.edit" type="link" onClick={() => setTopics(t => t ? `${t}\n${TOPIC_WANGZHE}` : TOPIC_WANGZHE)}>添加王者荣耀交易</PermissionButton>
         </div>
 
         <div className="weibo-ops__section">
@@ -250,7 +250,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
             ))}
           </div>
           <Space wrap>
-            <PermissionButton permission="weibo.use" onClick={() => makeCollage(chosen)} loading={collageAction.pending} disabled={!chosen.length}>拼成一张图</PermissionButton>
+            <PermissionButton permission="weibo.edit" onClick={() => makeCollage(chosen)} loading={collageAction.pending} disabled={!chosen.length}>拼成一张图</PermissionButton>
           </Space>
         </div>
 
@@ -258,12 +258,12 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
           <div className="weibo-ops__head"><strong>文案</strong></div>
           <Input.TextArea value={copy} onChange={e => setCopy(e.target.value)} rows={4} placeholder="生成后可编辑" />
           <Space wrap>
-            <PermissionButton permission="weibo.use" onClick={() => genCopy(false)} disabled={copyAction.pending}>生成文案</PermissionButton>
+            <PermissionButton permission="weibo.edit" onClick={() => genCopy(false)} disabled={copyAction.pending}>生成文案</PermissionButton>
             <Popconfirm title="使用 AI 整理公开资料？" description="将在 AI 作图中保存描述任务，可能产生费用。不会入队或发布。"
               okText="确认生成" cancelText="取消" onConfirm={() => genCopy(true)}>
               <PermissionButton permission="artwork.use" loading={copyAction.pending} disabled={!facts || !price || !code}>AI 整理文案</PermissionButton>
             </Popconfirm>
-            <PermissionButton permission="weibo.use" type="primary" onClick={enqueue} loading={enqueueAction.pending}
+            <PermissionButton permission="weibo.publish" type="primary" onClick={enqueue} loading={enqueueAction.pending}
               disabled={!!warning || outgoingImages.length > 20 || !!outdated || acting || copyAction.pending || collageAction.pending || !copy || !chosen.length}>加入队列</PermissionButton>
           </Space>
         </div>

@@ -170,5 +170,5 @@ def _save(db, user, report, *, recheck=None):
 
 def complete(bind, user, report, *, recheck=None):
     with Session(bind) as db, db.begin():
-        bind_team(db, user.active_team_id)
+        bind_team(db, user.active_team_id, actor=user)
         return _save(db, user, report, recheck=recheck)

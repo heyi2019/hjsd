@@ -9,7 +9,7 @@ import type { ContractTableController } from "../contracts/useContractTableContr
 import { InstallmentActionModal } from "./_shared";
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
-  const { employees, payForm, payTarget, paymentPermission, setPayTarget, submitPay, write } = controller;
+  const { employees, payForm, payTarget, setPayTarget, submitPay, write } = controller;
   const mobile = useH5Viewport();
   const amountField = (
     <CfgItem name="amount" label="本次实收" rules={requiredPositiveMoneyRules("本次实收")}>
@@ -27,7 +27,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       form={payForm}
       onFinish={submitPay}
       write={write}
-      permission={paymentPermission}
+      permission="installment.pay"
       submitLabel="确认收款"
       employees={employees}
       employeeDirectory={controller}
@@ -71,7 +71,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
 export function SettleModal({ controller }: { controller: ContractTableController }) {
   const mobile = useH5Viewport();
   const recovered = controller.settleTarget?.status === "DEFAULTED";
-  const { employees, settleForm, paymentPermission, settleTarget, setSettleTarget, submitSettleEarly, write } =
+  const { employees, settleForm, settleTarget, setSettleTarget, submitSettleEarly, write } =
     controller;
   return (
     <InstallmentActionModal
@@ -83,7 +83,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       form={settleForm}
       onFinish={submitSettleEarly}
       write={write}
-      permission={paymentPermission}
+      permission="installment.settle"
       submitLabel={recovered ? "确认追偿结清" : "确认提前结清"}
       employees={employees}
       employeeDirectory={controller}
@@ -125,7 +125,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
       form={waiveForm}
       onFinish={submitWaive}
       write={write}
-      permission="order.update"
+      permission="installment.waive"
       submitLabel="确认减免"
       employees={employees}
       employeeDirectory={controller}
@@ -171,7 +171,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       form={extendForm}
       onFinish={submitExtend}
       write={write}
-      permission="order.update"
+      permission="installment.extend"
       submitLabel="确认展期"
       employees={employees}
       employeeDirectory={controller}

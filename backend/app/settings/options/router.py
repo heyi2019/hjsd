@@ -34,14 +34,22 @@ from app.settings.options.validation import OPTION_CAPABILITIES, validate_option
 
 router = APIRouter(tags=["option-sets"])
 
-_write_access = require_permissions(PERM_OPTION_SET_MANAGE)
+_write_access = require_permissions(PERM_OPTION_SET_MANAGE, "option-set.ai", "option-set.customer",
+                                    "option-set.studio", "option-set.reminders", require_all=False)
+_OPTION_GRANTS = {
+    "CUSTOMER_SOURCE": "option-set.customer", "LEAD_TYPE": "option-set.customer",
+    "STUDIO_EXPENSE_ITEM": "option-set.studio", "STUDIO_INCOME_ITEM": "option-set.studio",
+    REMINDER_CODE: "option-set.reminders", WECHAT_FOLLOWUP_STATUS_CODE: "option-set.ai",
+}
 SPECIAL_OPTION_BEHAVIORS = {
     ("INTERMEDIARY_PLATFORM", "其他"): "OTHER",
     ("INTERMEDIARY_TYPE", "包赔"): "COMPENSATION",
 }
 
 
-def _check_wechat_followup_settings_access(code: str, user: CurrentUser) -> None:
+def _check_option_write(code: str, user: CurrentUser) -> None:
+    if not user.has(_OPTION_GRANTS.get(code.strip().upper(), PERM_OPTION_SET_MANAGE)):
+        raise PermissionDenied("当前角色无权修改此项配置")
     if code == WECHAT_FOLLOWUP_STATUS_CODE and not (user.has(PERM_WECHAT_READ) and user.has(PERM_WECHAT_MANAGE)):
         raise PermissionDenied("修改微信跟进状态需要微信查看和维护权限")
 
@@ -70,7 +78,7 @@ def create_option_set(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
-    _check_wechat_followup_settings_access(payload.code, user)
+    _check_option_write(payload.code, user)
     if payload.code in RETIRED_OPTION_CODES:
         raise Validation("资金账户用途类型已下线")
     if payload.code in PRIVATE_CODES or payload.code == BUSINESS_DICTIONARY_TEXT:
@@ -115,7 +123,7 @@ def update_option_set(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
-    _check_wechat_followup_settings_access(code, user)
+    _check_option_write(code, user)
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
     if code == CUSTOM_DICTIONARY_REGISTRY:
@@ -176,7 +184,7 @@ def create_option_item(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
-    _check_wechat_followup_settings_access(code, user)
+    _check_option_write(code, user)
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
     row = _locked_option_set(db, code)
@@ -226,7 +234,7 @@ def delete_option_set(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> Response:
-    _check_wechat_followup_settings_access(code, user)
+    _check_option_write(code, user)
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
     if code == COMPANY_PROFIT_CODE:

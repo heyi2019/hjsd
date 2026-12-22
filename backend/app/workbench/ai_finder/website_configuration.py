@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Validation
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
+from app.core.security import CurrentUser, PERM_AI_SETTINGS
 from app.domain.options import OptionSet
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
@@ -18,7 +18,7 @@ from app.shared.options.option_store import ensure_locked
 
 CODE = AI_SEARCH_WEBSITE_CODE
 router = APIRouter(tags=["AI search configuration"])
-access = require_permissions(PERM_OPTION_SET_MANAGE)
+access = require_permissions(PERM_AI_SETTINGS)
 
 
 class WebsiteIn(BaseModel):

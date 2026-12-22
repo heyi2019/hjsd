@@ -9,7 +9,7 @@ import { useSession } from "../../shared/state/session";
 
 export function WechatCollectorSessionSettings() {
   const { can } = useSession();
-  const canConfigure = can("option-set.manage") && can("wechat.read") && can("wechat.manage");
+  const canConfigure = can("option-set.ai") && can("wechat.read") && can("wechat.manage");
   const [saved, setSaved] = useState<number | null>(null);
   const [hours, setHours] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -31,6 +31,6 @@ export function WechatCollectorSessionSettings() {
     {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" onRetry={() => void load()} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     <Space wrap><InputNumber aria-label="微信助手登录有效期（小时）" min={1} max={720} precision={0} value={hours} disabled={saved === null || !canConfigure || action.pending} onChange={setHours} /> <Typography.Text>小时（1–720）</Typography.Text>
-      <PermissionButton permission="option-set.manage" disabled={saved === null || hours === null || hours < 1 || hours > 720 || !canConfigure} loading={action.pending} onClick={() => void save()}>保存登录有效期</PermissionButton></Space>
+      <PermissionButton permission="option-set.ai" disabled={saved === null || hours === null || hours < 1 || hours > 720 || !canConfigure} loading={action.pending} onClick={() => void save()}>保存登录有效期</PermissionButton></Space>
   </section>;
 }

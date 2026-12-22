@@ -1226,6 +1226,16 @@ test.describe("UI visual baseline", () => {
         const name = editor.getByRole("textbox", { name: /角色名称$/ });
         await expect(name).toHaveValue("财务复核员");
         if (!mobile) await expect(name).toBeFocused();
+        const byPage = editor.getByRole("region", { name: "页面权限" });
+        await expect(byPage.getByRole("heading", { name: "业务中心 / 分期与回款" })).toBeVisible();
+        await byPage.getByRole("checkbox", { name: "减免", exact: true }).check();
+        await expect(byPage.getByRole("checkbox", { name: "延期", exact: true })).not.toBeChecked();
+        await name.fill("业务经办人");
+        await name.blur();
+        await page.screenshot({ path: testInfo.outputPath(`role-page-editor-${width}.png`), animations: "disabled" });
+        await name.fill("财务复核员");
+        await byPage.getByRole("checkbox", { name: "减免", exact: true }).uncheck();
+        await editor.getByText("全部权限", { exact: true }).click();
         const finance = editor.getByRole("group", { name: "资金中心", exact: true });
         await expect(finance).toHaveCSS("background-image", /radial-gradient\(/);
         await expect(finance.getByRole("checkbox", { name: "查看资金", exact: true })).toBeChecked();
@@ -1236,7 +1246,7 @@ test.describe("UI visual baseline", () => {
         await reports.getByText("查看报表", { exact: true }).click();
         await expect(reportRead).toBeChecked();
         await expect(reports.getByText("查看报表", { exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
-        if (!mobile) await expect(reports.locator(".roles-permission-group__count")).toHaveText("1/5");
+        if (!mobile) await expect(reports.locator(".roles-permission-group__count")).toHaveText("1/11");
         await finance.scrollIntoViewIfNeeded();
         await page.screenshot({ path: testInfo.outputPath(`tech-black-roles-edit-${width}.png`), animations: "disabled" });
         const cancel = editor.getByRole("button", { name: /^取\s*消$/ });
@@ -1248,6 +1258,7 @@ test.describe("UI visual baseline", () => {
         await expect(editor).toBeHidden();
         if (!mobile) await expect(edit).toBeFocused();
         await edit.click();
+        await editor.getByText("全部权限", { exact: true }).click();
         await expect(reportRead).not.toBeChecked();
         await cancel.click();
       }

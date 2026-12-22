@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
-    PERM_ORDER_UPDATE,
+    PERM_INSTALLMENT_RECOVER,
     PERM_ORDER_EVENT_POST,
     CurrentUser,
 )
@@ -27,7 +27,6 @@ from app.shared.idempotency import complete_idempotency, reserve_idempotency
 router = APIRouter(tags=["HS-01 分期合约"])
 
 post_delivery = require_permissions(PERM_ORDER_EVENT_POST)
-default_manage = require_permissions(PERM_ORDER_UPDATE)
 
 from ._access import read_access
 from ._router_shared import visible_replay, _installment_output
@@ -40,7 +39,7 @@ def recover_installment_account(
     installment_id: int,
     payload: RecoverIn,
     db: Session = Depends(get_db),
-    user: CurrentUser = default_manage,
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_RECOVER),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DispositionOut:
     get_installment(db, installment_id, user)

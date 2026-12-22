@@ -28,14 +28,14 @@ export function LoginPanel() {
           </div>
           <span className="weibo-login__scope">{merchant ? "云端登录供有铺货权限的成员共享，自动采集使用此登录" : "云端登录仅当前 ERP 账号使用，请用本人微博扫码"}</span>
           <Space wrap>
-            {local ? <PermissionButton permission="weibo.use" disabled={busy}
+            {local ? <PermissionButton permission="weibo.settings" disabled={busy}
               loading={opening === platform} aria-label={name + "用 Chrome 打开官网"}
               onClick={() => void openWebsite(platform)}>Chrome 打开官网</PermissionButton> :
-              <PermissionButton permission="weibo.use" href={merchant ? "https://kejinlianmeng.com/panel" : "https://weibo.com/"}
+              <PermissionButton permission="weibo.settings" href={merchant ? "https://kejinlianmeng.com/panel" : "https://weibo.com/"}
                 target="_blank" rel="noopener noreferrer" aria-label={name + "打开官网"}>打开官网</PermissionButton>}
-            <PermissionButton permission="weibo.use" type="primary" disabled={busy} aria-label={name + "云端登录"}
+            <PermissionButton permission="weibo.settings" type="primary" disabled={busy} aria-label={name + "云端登录"}
               loading={running} onClick={() => start(platform)}>云端登录</PermissionButton>
-            <PermissionButton permission="weibo.use" disabled={busy} loading={checking === platform}
+            <PermissionButton permission="weibo.settings" disabled={busy} loading={checking === platform}
               aria-label={"检查" + name + "登录状态"} onClick={() => void check(platform)}>检查状态</PermissionButton>
           </Space>
         </section>;
@@ -45,12 +45,12 @@ export function LoginPanel() {
       <span role="status">{names[active.target.platform]} · {!ready ? "正在连接官网" : active.popup ? "请在云端窗口完成验证"
         : "请在下方官网完成验证"}，窗口有效期 5 分钟。</span>
       <Space wrap>
-        {active.popup && <PermissionButton permission="weibo.use" onClick={active.showHere}>在本页继续验证</PermissionButton>}
-        <PermissionButton permission="weibo.use" onClick={() => active.stop()}>关闭登录窗口</PermissionButton>
+        {active.popup && <PermissionButton permission="weibo.settings" onClick={active.showHere}>在本页继续验证</PermissionButton>}
+        <PermissionButton permission="weibo.settings" onClick={() => active.stop()}>关闭登录窗口</PermissionButton>
       </Space>
     </div>}
     {error && <Alert type="warning" showIcon message={error} action={blocked && !active ?
-      <PermissionButton permission="weibo.use" onClick={() => start(blocked, true)}>在本页打开{names[blocked]}官网</PermissionButton> : undefined} />}
+      <PermissionButton permission="weibo.settings" onClick={() => start(blocked, true)}>在本页打开{names[blocked]}官网</PermissionButton> : undefined} />}
     {active && !active.popup && <OfficialWindow platform={active.target.platform} image={image} send={active.send} />}
     {active?.popup && createPortal(<OfficialWindow platform={active.target.platform} image={image}
       send={active.send} />, active.popup.document.body)}

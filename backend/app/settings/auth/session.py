@@ -26,6 +26,7 @@ from app.core.security import (
     CurrentUser,
     ADMIN_ROLES,
     effective_grants,
+    uses_legacy_grants,
     user_from_payload,
 )
 from app.core.settings import Settings, get_settings
@@ -51,7 +52,8 @@ def role_for_delegation_check(account: User, db: Session, *, lock_grants: bool =
         custom_permissions=frozenset(custom.permissions) if custom and account.role.startswith("CUSTOM_") else None,
     )
     if custom:
-        current = replace(current, permissions=effective_grants(custom.permissions))
+        current = replace(current, permissions=effective_grants(custom.permissions),
+                       legacy_grants=uses_legacy_grants(custom.permissions))
     return current
 
 
@@ -139,7 +141,8 @@ def _resolve_identity(request: Request, authorization: str | None, x_dev_user: s
         if role is not None:
             if role.is_deleted or not role.is_active:
                 raise AuthError("角色已停用，请联系管理员")
-            return replace(user, permissions=effective_grants(role.permissions))
+            return replace(user, permissions=effective_grants(role.permissions),
+                       legacy_grants=uses_legacy_grants(role.permissions))
         return user
 
     raise AuthError("未登录或凭证已失效")

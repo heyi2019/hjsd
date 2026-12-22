@@ -114,11 +114,11 @@ export function PublisherActivity({ section, jobs, interval, daily, onSaveSettin
       <PermissionButton permission="weibo.use" disabled={refreshPending} onClick={onRefresh}>刷新</PermissionButton>
       {!settings && <ExportButton permission="weibo.use" aria-label="导出台账" title="导出台账" onClick={() => exportLedger(jobs)} />}
       {section === "queue" && <>
-        <PermissionButton permission="weibo.use" disabled={pending} onClick={() => void run(() => publish(true)).then(onRefresh)}>预填检查</PermissionButton>
-        <PermissionButton permission="weibo.use" type="primary" disabled={pending || refreshPending}
+        <PermissionButton permission="weibo.publish" disabled={pending} onClick={() => void run(() => publish(true)).then(onRefresh)}>预填检查</PermissionButton>
+        <PermissionButton permission="weibo.publish" type="primary" disabled={pending || refreshPending}
           onClick={() => setConfirming(true)}>确认发布</PermissionButton>
       </>}
-      {settings && <PermissionButton permission="weibo.use" type="primary" loading={pending} onClick={save}>保存发布频率</PermissionButton>}
+      {settings && <PermissionButton permission="weibo.settings" type="primary" loading={pending} onClick={save}>保存发布频率</PermissionButton>}
     </Space>} notices={<>
     {error && <Alert type="error" showIcon message={error} />}
     <ErrorBanner error={actionError} />
@@ -139,8 +139,8 @@ export function PublisherActivity({ section, jobs, interval, daily, onSaveSettin
           { title: "配图数", dataIndex: "payload", render: (_: unknown, job: WeiboJob) => Number(job.payload?.count ?? 0) },
           { title: "任务状态", dataIndex: "status", render: (v: string) => <StatusTag status={statusKind[v] ?? "default"} label={statusText[v] ?? v} /> },
           { title: "操作", key: "op", render: (_: unknown, job: WeiboJob) => <Space size={4}>
-            <PermissionButton permission="weibo.use" size="small" disabled={pending} onClick={() => lookup(job)}>查帖</PermissionButton>
-            {section === "records" && <PermissionButton permission="weibo.use" size="small" disabled={pending} onClick={() => verify(job)}>核对</PermissionButton>}
+            <PermissionButton permission="weibo.publish" size="small" disabled={pending} onClick={() => lookup(job)}>查帖</PermissionButton>
+            {section === "records" && <PermissionButton permission="weibo.publish" size="small" disabled={pending} onClick={() => verify(job)}>核对</PermissionButton>}
           </Space> },
         ]} emptyText={"暂无" + title} />}
   </ListPanelCard>;

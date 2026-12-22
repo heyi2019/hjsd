@@ -180,15 +180,15 @@ export function CollectionWorkbench({ commandKey, state, onSave, onSubmit, actin
         <Input.TextArea id="weibo-target-topics" aria-label="目标超话" rows={2} value={topics}
           placeholder="粘贴 https://weibo.com/p/100808… 链接，每行一个"
           onChange={e => setTopics(e.target.value)} />
-        <PermissionButton permission="weibo.use" type="link" onClick={addTopic}>添加王者荣耀交易</PermissionButton>
+        <PermissionButton permission="weibo.settings" type="link" onClick={addTopic}>添加王者荣耀交易</PermissionButton>
       </div>
       <ErrorBanner error={save.error} />
       {state.settings.collectionReport && <Typography.Text type="secondary">{state.settings.collectionReport}</Typography.Text>}
       <div className="weibo-workbench__actions">
-        <PermissionButton permission="weibo.use" loading={save.pending} onClick={() => void saveSettings()}>保存采集设置</PermissionButton>
+        <PermissionButton permission="weibo.settings" loading={save.pending} onClick={() => void saveSettings()}>保存采集设置</PermissionButton>
         <div className="weibo-workbench__buttons">
           <Typography.Text type="secondary">批量入队请先在采集结果中预览并保存审核。</Typography.Text>
-          <PermissionButton permission="weibo.use" type="primary" disabled={acting} onClick={collect}>只采集</PermissionButton>
+          <PermissionButton permission="weibo.collect" type="primary" disabled={acting} onClick={collect}>只采集</PermissionButton>
         </div>
       </div>
     </ListPanelCard>

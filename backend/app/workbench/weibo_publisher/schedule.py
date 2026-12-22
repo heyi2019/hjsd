@@ -65,7 +65,7 @@ def _submit(uid, plan, slot, team_id=None):
         settings = get_scoped(db, WeiboSetting, user_id=uid)
         if not settings or settings.collection_plan != plan:
             return None
-        if not user.has(PERM_WEIBO_USE) or account.must_change_password:
+        if not user.has(PERM_WEIBO_USE) or not user.has("weibo.collect") or account.must_change_password:
             return None
         commands.submit(db, user, "collect", {
             "fresh": True, "pages": plan.get("pages", 1), "filters": plan.get("filters", {}),

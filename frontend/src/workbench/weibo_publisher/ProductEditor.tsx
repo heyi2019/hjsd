@@ -73,7 +73,7 @@ export function ProductEditor({item, close, saved}: {
         <Input value={rule} onChange={e => setRule(e.target.value)} /></label>
     </fieldset>
     <p>折后提货价 {item.capture?.cost ?? "—"} 元 · 建议售价 {suggested ?? "—"} 元</p>
-    <Space wrap>{(["privatePrice","price"] as const).map(key => <PermissionButton key={key} permission="weibo.use"
+    <Space wrap>{(["privatePrice","price"] as const).map(key => <PermissionButton key={key} permission="weibo.edit"
       disabled={!suggested || action.pending} onClick={() => setForm({...form,[key]:suggested!})}>填入{labels[key]}</PermissionButton>)}</Space>
   </BusinessActionModal>;
 }

@@ -59,7 +59,9 @@ def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Se
     if not (actor.has(PERM_PAYROLL_READ) and actor.has(PERM_PAYROLL_READ_ALL)) and not actor.has_any((PERM_ORDER_CREATE, PERM_REPORT_READ, PERM_LEAD_CREATE, PERM_LEAD_UPDATE,
                           PERM_LEAD_CLOSE, PERM_LEAD_CONVERT, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
                           "studio.invest", "studio.withdraw", PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS,
-                          PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST)):
+                          PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST,
+                          "deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio",
+                          "installment.pay", "installment.settle", "installment.recover", "installment.default", "installment.waive", "installment.extend")):
         raise PermissionDenied("无权选择操作人")
     return [EmployeeOption.model_validate(item, from_attributes=True) for item in
             db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id))]

@@ -55,8 +55,8 @@ def _lock_roles(db: Session) -> None:
     db.execute(select(func.pg_advisory_xact_lock(1212831575, 4)))
 
 
-def _authorize_write(db: Session, actor: CurrentUser, code: str | None = None, payload: RoleInput | None = None) -> None:
-    if not actor.has("role.manage"):
+def _authorize_write(db: Session, actor: CurrentUser, permission: str, code: str | None = None, payload: RoleInput | None = None) -> None:
+    if not actor.has(permission):
         raise PermissionDenied("无权维护角色")
     _lock_roles(db)
     if not actor.is_super_admin:
@@ -102,7 +102,7 @@ def _assert_name_available(db: Session, name: str, *, exclude_code: str | None =
 
 @router.get("", response_model=list[RoleOut])
 def list_roles(actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> list[dict]:
-    if not actor.has_any(("role.manage", "user.manage")):
+    if not actor.has_any(("role.manage", "role.create", "role.status", "role.delete", "user.manage")):
         raise PermissionDenied("无权查看角色")
     records = {role.code: role for role in db.scalars(select(CustomRole).order_by(CustomRole.name))}
     builtins = [_data(records[code]) if code in records and code not in ADMIN_ROLES else
@@ -113,14 +113,14 @@ def list_roles(actor: CurrentUser = Depends(get_current_user), db: Session = Dep
     if not actor.is_admin:
         roles = [role for role in roles if can_delegate_role(actor, role["code"], set(role["permissions"])) and (
             (actor.has("user.manage") and role["is_active"]) or
-            (actor.has("role.manage") and not role["system"] and not counts.get(role["code"]))
+            (actor.has_any(("role.manage", "role.create", "role.status", "role.delete")) and not role["system"] and not counts.get(role["code"]))
         )]
     return [{**role, "user_count": counts.get(role["code"], 0)} for role in roles]
 
 
 @router.post("", status_code=201, response_model=RoleOut)
 def create_role(payload: RoleInput, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    _authorize_write(db, actor, payload=payload)
+    _authorize_write(db, actor, "role.create", payload=payload)
     name, permissions = _validate(payload)
     _assert_name_available(db, name)
     role = CustomRole(code="CUSTOM_" + uuid4().hex[:24].upper(), name=name, permissions=permissions)
@@ -133,7 +133,7 @@ def create_role(payload: RoleInput, actor: CurrentUser = Depends(get_current_use
 
 @router.put("/{code}", response_model=RoleOut)
 def update_role(code: str, payload: RoleInput, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    _authorize_write(db, actor, code, payload)
+    _authorize_write(db, actor, "role.manage", code, payload)
     if code in ADMIN_ROLES:
         raise Validation("系统管理员角色不可修改")
     role = db.get(CustomRole, code, populate_existing=True)
@@ -155,7 +155,7 @@ def update_role(code: str, payload: RoleInput, actor: CurrentUser = Depends(get_
 
 @router.patch("/{code}/status", response_model=RoleOut)
 def set_role_status(code: str, payload: RoleStatus, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    _authorize_write(db, actor, code)
+    _authorize_write(db, actor, "role.status", code)
     if code in ADMIN_ROLES:
         raise Validation("系统管理员角色不可停用")
     role = db.get(CustomRole, code, populate_existing=True)
@@ -175,7 +175,7 @@ def set_role_status(code: str, payload: RoleStatus, actor: CurrentUser = Depends
 
 @router.delete("/{code}", response_model=OkOut)
 def delete_role(code: str, expected_revision: str | None = Header(default=None, alias="If-Match"), actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    _authorize_write(db, actor, code)
+    _authorize_write(db, actor, "role.delete", code)
     if code in ADMIN_ROLES:
         raise Validation("系统管理员角色不可删除")
     role = db.get(CustomRole, code, populate_existing=True)

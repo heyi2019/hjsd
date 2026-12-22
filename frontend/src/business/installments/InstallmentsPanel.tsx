@@ -120,7 +120,7 @@ function ContractTable({
       pagination={mobile || row.schedules.length <= 20 ? false : undefined}
       pageSize={20}
       emptyText="暂无期次"
-      columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
+      columns={scheduleColumns.filter((column) => column.key !== "actions" || can("installment.waive") || can("installment.extend"))}
     />;
     const operations = operationOperators.length > 0 ? <H5DetailTable compact className="h5-contract-operations"
       ariaLabel="动作明细"
@@ -290,7 +290,7 @@ function ContractTable({
           {(() => {
             const contract = rows.find((row) => row.id === detailContractId);
             const pay = contract && contractActions(contract).find((action) => action.key === "pay");
-            return contract && pay ? <PermissionButton permission={can("order.event.post") ? "order.event.post" : "finance.order.event.post"}
+            return contract && pay ? <PermissionButton permission="installment.pay"
               type="primary" disabled={pay.disabled} onClick={() => { setDetailContractId(null); pay.run(); }}>分期收款</PermissionButton> : null;
           })()}
         </>}

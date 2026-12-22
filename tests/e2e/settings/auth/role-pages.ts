@@ -56,18 +56,26 @@ export async function verifyPages(page: Page, request: APIRequestContext, info: 
     const labels = surfaces[path];
     if (path === "business") expect(labels.sort()).toEqual(["库存中心", "订单台账", "分期与回款"].sort());
     if (path === "funds") {
-      const expected = ["总览", "资金明细", "工作室运营", "押金", "对账"];
+      const expected: string[] = [];
+      if (can("finance.overview.read")) expected.push("总览");
+      if (can("cashflow.read") || can("cashflow.read.studio")) expected.push("资金明细");
+      if (can("studio.read")) expected.push("工作室运营");
+      if (can("deposit.read") || can("deposit.read.studio")) expected.push("押金");
+      if (can("reconciliation.read")) expected.push("对账");
       if (can("payroll.read")) expected.push("工资发放");
       expect(labels.sort()).toEqual(expected.sort());
     }
     if (path === "customers") {
       expect(labels.includes("客户档案")).toBe(can("customer.read"));
+      expect(labels.includes("客户需求池")).toBe(can("lead.read"));
       expect(labels.some(label => label.startsWith("合作方"))).toBe(can("counterparty.read"));
     }
     if (path === "settings") {
-      for (const [label, code] of [["订单导入", "order.import"], ["角色与权限", "role.manage"],
-        ["版本记录", "release.read"], ["审计记录", "audit.read"], ["人员与团队", "user.manage"], ["AI 配置", "artwork.configure"]]) {
-        expect.soft(labels.includes(label), label).toBe(can(code));
+      for (const [label, ...codes] of [["订单导入", "order.import"], ["角色与权限", "role.manage", "role.create", "role.status", "role.delete"],
+        ["版本记录", "release.read"], ["审计记录", "audit.read"],
+        ["人员与团队", "user.manage", "user.update", "user.reset-password", "user.status", "team.create", "team.status"],
+        ["AI 配置", "artwork.configure", "artwork.usage.read", "option-set.ai"]]) {
+        expect.soft(labels.includes(label), label).toBe(codes.some(can));
       }
     }
     await shot(first, page.locator("body"));
@@ -87,6 +95,7 @@ export async function verifyPages(page: Page, request: APIRequestContext, info: 
       }
       await btn(/^编\s*辑$/, row);
       const editor = panel.getByRole("region", { name: "编辑角色" });
+      await editor.getByText("全部权限", { exact: true }).click();
       const boxes = editor.getByRole("checkbox");
       await expect(boxes).toHaveCount(preset.ADMIN.length);
       const checked = await boxes.evaluateAll(items => items.map(node => node as HTMLInputElement)

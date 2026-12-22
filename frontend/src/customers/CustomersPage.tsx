@@ -52,7 +52,7 @@ function CustomersPageContent({
   const createdPicker = <BusinessPeriodPicker label="客户中心创建日期区间"
     state={{ ...periodState, period: createdPeriod }} onSelect={selectCreatedPeriod} />;
   const { can } = useSession();
-  const allowed = ["customers", "counterparties", "leads"].filter(key => can(key === "counterparties" ? "counterparty.read" : "customer.read"));
+  const allowed = ["customers", "counterparties", "leads"].filter(key => can(key === "counterparties" ? "counterparty.read" : key === "leads" ? "lead.read" : "customer.read"));
   const [requestedTab, setActiveTab] = useState(mobile && leadDetail ? "leads" : mobile && counterpartyDetail || focusedCounterpartyId ? "counterparties" : "customers");
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0];
   useEffect(() => {

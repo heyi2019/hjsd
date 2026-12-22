@@ -81,6 +81,7 @@ async function changeAccess(page: Page, request: APIRequestContext, mobile: bool
   async function configure(allow: boolean) {
     await page.locator(".roles-panel").getByRole("row").filter({ hasText: name })
       .getByRole("button", { name: /^编\s*辑$/ })[action]();
+    await editor.getByText("全部权限", { exact: true }).click();
     await expect(editor.getByRole("checkbox", { name: "管理全局分润规则" })).not.toBeChecked();
     for (const [label, selected] of [
       ["售出及再售", false], ["取消及退款", false], ["查看订单分润", allow], ["编辑订单分润", allow],

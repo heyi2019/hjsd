@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import PermissionDenied
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
+from app.core.security import CurrentUser, PERM_AI_SETTINGS
 from app.settings.ai_training import samples
 from app.settings.ai_training.access import can_contribute
 from app.settings.ai_training.schemas import (
@@ -29,7 +29,7 @@ Contributor = Annotated[CurrentUser, Depends(_contributor)]
 
 
 def _manager(user: Contributor) -> CurrentUser:
-    if not user.has(PERM_OPTION_SET_MANAGE):
+    if not user.has(PERM_AI_SETTINGS):
         raise PermissionDenied("缺少专项训练管理权限")
     return user
 

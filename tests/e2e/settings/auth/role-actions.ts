@@ -14,6 +14,13 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   const check = (code: string, value: boolean, path: string) => {
     rows.push({ code, expected: expected(code), ok: value === expected(code), path, status: 0, detail: value ? "可见" : "隐藏" });
   };
+  for (const [key, label] of Object.entries({ recover: "登记回收", default: "登记违约", waive: "减免", extend: "延期", pay: "登记收款", settle: "提前结清" })) {
+    check("installment." + key, surfaces.permissions?.includes(label) ?? false, "用户中心");
+  }
+  for (const [code, label] of Object.entries({"deposit.post.studio": "工作室押金 · 登记", "deposit.update.studio": "工作室押金 · 编辑", "deposit.release.studio": "工作室押金 · 释放", "deposit.loss.studio": "工作室押金 · 登记损失", "deposit.link.studio": "工作室押金 · 补关联合作方", "weibo.collect": "采集商品", "weibo.edit": "编辑商品", "weibo.publish": "提交发布", "weibo.settings": "维护铺货设置", "option-set.customer": "维护客户建档选项", "option-set.studio": "维护工作室收支科目", "option-set.reminders": "维护业务提醒配置"})) {
+    check(code, surfaces.permissions?.includes(label) ?? false, "用户中心");
+  }
+  check("option-set.manage", surfaces.permissions?.includes("管理选项词典") ?? false, "用户中心");
   check("account.self", !!surfaces.permissions, "用户中心");
   check("finance.center", !!surfaces.funds?.includes("资金明细") && surfaces.funds.includes("押金"), "资金中心 → 明细、押金");
   check("ai-finder.use", surfaces.workbench.includes("AI 找号"), "工作台 → AI 找号");
@@ -65,7 +72,7 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
     "order.allocation.read": "/orders/" + order + "/profit-allocations",
     "customer.read": "/customers", "customer.export": "/customers/export.csv", "counterparty.read": "/counterparties/page",
     "wechat.read": "/wechat/conversations", "wechat.export": "/wechat/conversations/" + f.own + "/export",
-    "finance.read": "/reports/monthly-pnl", "finance.overview.read": "/finance/overview",
+    "finance.read": "/reports/business-pnl", "finance.overview.read": "/finance/overview",
     "cashflow.read": "/cashflows?ledger_type=BUSINESS", "cashflow.read.studio": "/cashflows?ledger_type=STUDIO",
     "cashflow.export": "/cashflows/export.csv?ledger_type=BUSINESS", "rebate.read": "/rebates",
     "studio.read": "/cashflows/studio-summary", "reconciliation.read": "/reconciliations/page",
@@ -73,8 +80,12 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
     "payroll.read": "/payroll/periods/" + f.period, "payroll.read.all": f.employee,
     "notification.read": "/notifications/inbox", "notification.profit": "/notifications/profit-details?ids=1",
     "release.read": "/auth/release-acknowledgement?version=" + encodeURIComponent(projectVersion) + "&platform=" + (f.mobile ? "h5" : "pc"),
+    "lead.read": "/leads/page", "report.pnl.read": "/reports/monthly-pnl", "report.pnl.export": "/reports/monthly-pnl/export.csv",
+    "report.profit.read": "/reports/order-profit", "report.profit.export": "/reports/order-profit/export.csv",
+    "report.performance.read": "/reports/analysis?dimension=ranking", "report.performance.export": "/reports/analysis/ranking/export.csv",
+    "investment.read": "/reports/investment",
     "report.read": "/reports/commission", "report.export": "/reports/commission/export.csv", "order.import": "/order-imports/history",
-    "policy.read": "/profit-allocation/rules", "audit.read": "/audit-logs", "option-set.manage": "/ai-configuration",
+    "policy.read": "/profit-allocation/rules", "audit.read": "/audit-logs", "option-set.ai": "/ai-configuration",
   })) await send(code, path);
   const pending = await page.evaluate(async () => {
     const r = await fetch("/api/notifications/pending-order");
@@ -188,7 +199,11 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   await post("field-definition.manage", "/order-form-fields", { order_type_code: "HS", field_key, field_type: "TEXT", label: tag });
   await post("list-column.create", "/list-columns/LEDGER/custom", { field_key, source_scope: "HS", label: tag });
   await put("list-column.source", "/list-columns/LEDGER/custom/extra:" + field_key + "/source", { source_scope: "HS" });
-  await post("role.manage", "/roles", { name: tag + "新角色", permissions: [] });
+  const newRole = await post("role.create", "/roles", { name: tag + "新角色", permissions: [] });
+  const rolePath = "/roles/" + (newRole.code ?? "CUSTOM_MISSING");
+  const updatedRole = await put("role.manage", rolePath, { name: tag + "新角色", permissions: [], expected_revision: newRole.revision });
+  await patch("role.status", rolePath + "/status", { is_active: false, expected_revision: updatedRole.revision });
+  await send("role.delete", rolePath, "DELETE");
   await post("team.create", "/teams", { name: tag + "新团队" });
   await patch("team.status", "/teams/" + f.team, { is_active: false });
   await post("user.manage", "/users", { username: "new_" + f.username, password: crypto.randomUUID(), display_name: tag, role: "VIEWER" });

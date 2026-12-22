@@ -13,7 +13,7 @@ import { BusinessRegistrationModal, ErrorBanner, InlineError, PermissionButton, 
 
 type PartyLinkProps = {
   label: "供货方" | "合作方" | "客户";
-  permission: "order.link.customer" | "order.link.counterparty" | "deposit.link";
+  permission: "order.link.customer" | "order.link.counterparty" | "deposit.link" | "deposit.link.studio";
   orderNo?: string;
   save: (partyId: number) => Promise<unknown>;
   onSaved: () => Promise<void>;

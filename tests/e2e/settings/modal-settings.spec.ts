@@ -217,7 +217,8 @@ async function restricted(page: Page, request: APIRequestContext, info: TestInfo
   const row = page.locator(".roles-panel").getByRole("row").filter({ hasText: name });
   await btn(/^编\s*辑$/, row);
   const editor = page.getByRole("region", { name: "编辑角色" });
-  await expect(editor.getByRole("checkbox")).toHaveCount(106);
+  await editor.getByText("全部权限", { exact: true }).click();
+  await expect(editor.getByRole("checkbox")).toHaveCount(136);
   for (const label of ["新建合作方", "使用 AI 找号", "使用微博铺货"]) {
     await click(editor.getByText(label, { exact: true }));
     await expect(editor.getByRole("checkbox", { name: label, exact: true })).toBeChecked();
@@ -349,7 +350,7 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   const { tag, mobile, call, go, btn, tab, click, shot, settings } = workflow(page, request, info);
   const name = tag + "授权管理";
   const workspace = await defaultWorkspace(request);
-  const technician = await call("/roles", { name, permissions: ["role.manage", "order.read"] });
+  const technician = await call("/roles", { name, permissions: ["role.create", "role.manage", "order.read"] });
   const username = "mgr_" + crypto.randomUUID().slice(0, 8);
   await call("/users", { username, display_name: username, password: "first-pass-1", role: technician.code, owner_scope: "ALL", team_ids: [workspace.id] });
   const token = await signInAs(page, request, info, username);
@@ -358,6 +359,7 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   if (!mobile) await tab("角色与权限");
   await btn(/^新\s*增$/, page.locator(".roles-panel"));
   const editor = page.getByRole("region", { name: "新增角色" });
+  await editor.getByText("全部权限", { exact: true }).click();
   await expect(editor.getByRole("checkbox")).toHaveCount(1);
   await editor.getByLabel("角色名称").fill(tag + "台账");
   await click(editor.getByRole("checkbox", { name: "查看订单台账" }));
@@ -425,6 +427,7 @@ async function permissionMatrix(page: Page, request: APIRequestContext, info: Te
     await go(mobile ? "settings/roles" : "settings");
     if (!mobile) await tab("角色与权限");
     await btn(/^编\s*辑$/, page.locator(".roles-panel").getByRole("row").filter({ hasText: name }));
+    await editor.getByText("全部权限", { exact: true }).click();
     await expect(boxes).toHaveCount(all.length);
     if (!mobile) {
       const table = page.locator(".roles-panel .ui-datatable").first();
@@ -463,11 +466,17 @@ async function permissionMatrix(page: Page, request: APIRequestContext, info: Te
   await expect(editor.getByText("导出订单台账需要查看订单台账。")).toBeVisible();
   await click(editor.getByRole("checkbox", { name: "导出订单台账", exact: true }));
   await click(editor.getByRole("checkbox", { name: "新增用户", exact: true }));
-  await expect(editor.getByRole("checkbox", { name: "管理角色", exact: true })).toBeChecked();
+  await expect(editor.getByRole("checkbox", { name: "编辑角色", exact: true })).toBeChecked();
   await expect(checked).toHaveCount(all.length - 3);
   await editor.getByText(/移除 3 项/).scrollIntoViewIfNeeded();
   await shot("授权变动", editor);
-  await save(all.filter(code => !["order.read", "order.export", "user.manage"].includes(code)));
+  const retained = all.filter(code => !["order.read", "order.export", "user.manage"].includes(code));
+  await save(retained);
+  await open();
+  await click(editor.getByText("按页面", { exact: true }));
+  await click(editor.getByRole("checkbox", { name: "减免", exact: true }));
+  await expect(editor.getByRole("checkbox", { name: "延期", exact: true })).toBeChecked();
+  await save(retained.filter(code => code !== "installment.waive"));
   await call(path, undefined, "DELETE");
 }
 

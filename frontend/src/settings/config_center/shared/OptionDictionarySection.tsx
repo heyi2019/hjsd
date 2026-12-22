@@ -31,7 +31,10 @@ export function OptionDictionarySection({ code, title, description, linkedField,
   const [form] = Form.useForm<{ option: string; is_default?: boolean }>();
   const linkedFieldId = linkedField?.field_id;
   const linkedScope = linkedField?.order_type_code;
-  const permission = linkedField ? "field-definition.manage" : "option-set.manage";
+  const permission = linkedField ? "field-definition.manage"
+    : ["CUSTOMER_SOURCE", "LEAD_TYPE"].includes(code) ? "option-set.customer"
+    : ["STUDIO_INCOME_ITEM", "STUDIO_EXPENSE_ITEM"].includes(code) ? "option-set.studio"
+    : code === "WECHAT_FOLLOWUP_STATUS" ? "option-set.ai" : "option-set.manage";
   const load = useCallback(async () => {
     if (linkedFieldId !== undefined) {
       if (!linkedScope) throw new Error("关联的自定义字段不可用");

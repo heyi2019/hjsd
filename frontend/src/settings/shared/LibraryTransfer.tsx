@@ -17,7 +17,7 @@ type Props = {
 };
 
 export function LibraryTransfer({ target, title, example, disabled, read, reload, onPending }: Props) {
-  const permission = target !== "phrases" && "game" in target ? "order-type.manage" : "option-set.manage";
+  const permission = target !== "phrases" && "game" in target ? "order-type.manage" : "option-set.ai";
   const picker = useRef<HTMLInputElement>(null);
   const action = useAsyncAction();
   const session = useRequestSession(JSON.stringify(target));

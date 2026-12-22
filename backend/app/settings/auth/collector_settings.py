@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Conflict, Validation
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
+from app.core.security import CurrentUser, PERM_AI_SETTINGS, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
 from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
 from app.settings.auth.session import get_current_user, require_permissions
@@ -41,7 +41,7 @@ def get_collector_settings(db: Session = Depends(get_db), user: CurrentUser = De
 
 @router.put('/collector-settings', response_model=CollectorSettingsOutput)
 def update_collector_settings(payload: CollectorSettingsUpdate, db: Session = Depends(get_db),
-                              user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
+                              user: CurrentUser = require_permissions(PERM_AI_SETTINGS, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     db.execute(insert(OptionSet).values(code=WECHAT_COLLECTOR_SESSION_CODE, label='微信采集助手登录设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing())
     row = db.scalar(select(OptionSet).where(OptionSet.code == WECHAT_COLLECTOR_SESSION_CODE).with_for_update().execution_options(populate_existing=True))
     before = collector_hours(db)

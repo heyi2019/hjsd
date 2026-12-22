@@ -88,15 +88,15 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
     <h4>批量评测<HelpHint label="批量评测">按组手动选择已启用或历史沿用的样本，逐条将样本和相关词库发送给所选找号模型；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</HelpHint></h4>
     <Space wrap>
       <span>评测分组</span><Select className="ui-toolbar-select" aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setSelected([]); setPage(1); }} />
-      <PermissionButton permission="option-set.manage" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>
-      <PermissionButton permission="option-set.manage" disabled={running || !completed.length} onClick={exportReport}>导出本组报告</PermissionButton>
-      <ConfirmButton permission="option-set.manage" disabled={running || !completed.length} danger title="清空本组评测结果"
+      <PermissionButton permission="option-set.ai" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>
+      <PermissionButton permission="option-set.ai" disabled={running || !completed.length} onClick={exportReport}>导出本组报告</PermissionButton>
+      <ConfirmButton permission="option-set.ai" disabled={running || !completed.length} danger title="清空本组评测结果"
         description="清空当前页面的结果后，可重新选择样本并付费评测。" okText="确认清空"
         onConfirm={async () => { const ids = new Set(samples.filter((sample) => sample.purpose === group || (group === "test" && sample.purpose === "eval")).map((sample) => sample.id)); setOutcomes((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.has(id)))); setSelected([]); setProgress({ completed: 0, total: 0, stopped: false }); }}>清空本组结果</ConfirmButton>
       <Popconfirm title={`将逐条发送 ${chosen.length} 条样本及相关词库至所选找号模型，每条最多调用 3 次，会产生费用。已发送的请求无法取消。`} okText="确认开始评测" onConfirm={() => void start()}>
-        <PermissionButton permission="option-set.manage" type="primary" disabled={running || !chosen.length || disabled}>开始批量评测</PermissionButton>
+        <PermissionButton permission="option-set.ai" type="primary" disabled={running || !chosen.length || disabled}>开始批量评测</PermissionButton>
       </Popconfirm>
-      {running && <PermissionButton permission="option-set.manage" onClick={() => { stopped.current = true; }}>停止后续评测</PermissionButton>}
+      {running && <PermissionButton permission="option-set.ai" onClick={() => { stopped.current = true; }}>停止后续评测</PermissionButton>}
     </Space>
     {progress.total > 0 && <p>已完成 {progress.completed}/{progress.total}。{progress.stopped && "已停止，未开始的样本未发送。"}</p>}
     {running && <p>正在评测：{current}。停止后当前请求仍会完成。</p>}

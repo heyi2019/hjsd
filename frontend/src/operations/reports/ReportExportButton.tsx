@@ -53,6 +53,7 @@ export function ReportExportButton({ name, params, filename }: { name: string; f
   };
 
   return (
-    <ExportButton permission="report.export" loading={exportAction.pending} disabled={!pageActive} onClick={() => void exportCsv()} />
+    <ExportButton permission={name === "monthly-pnl" ? "report.pnl.export" : name === "order-profit" ? "report.profit.export"
+      : ["analysis/ranking", "analysis/performance"].includes(name) ? "report.performance.export" : "report.export"} loading={exportAction.pending} disabled={!pageActive} onClick={() => void exportCsv()} />
   );
 }

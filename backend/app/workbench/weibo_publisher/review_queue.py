@@ -45,7 +45,7 @@ def prepare(bind, user, payload):
     batch = schemas.ApprovedBatch.model_validate(payload)
     uid = user.id
     with Session(bind) as db:
-        bind_team(db, user.active_team_id)
+        bind_team(db, user.active_team_id, actor=user)
         _, rows = _approved(db, uid, batch)
         keys = [prefix + row.goods for row in rows for prefix in ("shots:", "productImages:")]
         assets = dict(db.execute(select(WeiboAsset.storage_key, WeiboAsset.images).where(
@@ -68,7 +68,7 @@ def append(bind, user, payload, result):
     batch = schemas.ApprovedBatch.model_validate(payload)
     uid = user.id
     with Session(bind) as db, db.begin():
-        bind_team(db, user.active_team_id)
+        bind_team(db, user.active_team_id, actor=user)
         revision, rows = _approved(db, uid, batch)
         existing = db.scalars(select(WeiboJob).where(WeiboJob.user_id == uid)).all()
         seen = {job.goods for job in existing}

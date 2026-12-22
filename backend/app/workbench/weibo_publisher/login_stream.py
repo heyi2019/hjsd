@@ -21,7 +21,7 @@ def _authorize(scope, token, dev_user):
     request = Request({**scope, "type": "http", "method": "GET"})
     with get_session_factory()() as db:
         user = get_current_user(request, f"Bearer {token}" if token else None, dev_user, get_settings(), db)
-        if not user.has(PERM_WEIBO_USE):
+        if not user.has(PERM_WEIBO_USE) or not user.has("weibo.settings"):
             raise PermissionDenied("缺少微博铺货权限")
         return db.get_bind(), user
 

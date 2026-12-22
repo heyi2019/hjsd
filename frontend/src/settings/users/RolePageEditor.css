@@ -1,0 +1,13 @@
+.role-page-editor { display: grid; gap: var(--space-3); min-width: 0; }
+.role-page-editor > .ant-segmented { justify-self: start; }
+.role-page-editor__layout { display: grid; grid-template-columns: minmax(155px, 19%) minmax(0, 1fr); gap: var(--space-3); }
+.role-page-editor__layout nav { max-height: 420px; overflow: auto; }
+.role-page-editor__layout section { min-width: 0; }
+.role-page-editor__matrix { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr); border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; }
+.role-page-editor__column { padding: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.role-page-editor__column + .role-page-editor__column { border-inline-start: 1px solid var(--color-border); }
+.role-page-editor__column h4 { margin: 0 0 var(--space-2); font: var(--font-body-s); font-weight: 600; }
+.role-page-editor__grant { display: grid; gap: var(--space-1); margin-block-end: var(--space-2); }
+.role-page-editor__grant small, .role-page-editor__grant summary { color: var(--color-text-secondary); font: var(--font-caption); }
+.role-page-editor__grant summary { cursor: pointer; color: var(--color-primary-text); }
+.settings-desktop .roles-split:has(.role-page-editor__layout) > .ant-card-body { grid-template-columns: minmax(0, 1fr); }

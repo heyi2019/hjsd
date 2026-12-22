@@ -46,7 +46,7 @@ export function shortcutGroups(can: (permission: string) => boolean, mobile: boo
       ...(!mobile ? [{ id: "weibo", label: "微博铺货", permission: "weibo.use" }] as const : []),
     ] },
   ] as const;
-  return groups.map(group => ({ ...group, items: [...group.items].filter(item => can(item.permission)) }))
+  return groups.map(group => ({ ...group, items: [...group.items].filter(item => can(item.permission) || (item.id === "deposit" && can("deposit.post.studio"))) }))
     .filter(group => group.items.length);
 }
 

@@ -17,7 +17,7 @@ _MODULES = {
     "installments": ("分期与回款", ("installment",)),
     "customers": ("客户与合作方", ("customer", "counterparty", "lead")),
     "finance": ("资金中心", ("finance", "cashflow", "deposit", "rebate", "studio", "reconciliation")),
-    "reports": ("经营分析", ("report",)),
+    "reports": ("经营分析", ("report", "investment")),
     "notifications": ("工作台消息", ("notification",)),
     "finder": ("AI 找号", ("ai-finder",)),
     "artwork": ("AI 作图", ("artwork",)),
@@ -62,4 +62,9 @@ def restrict_team_grants(current: CurrentUser, db: Session, *, lock: bool) -> Cu
             for key in enabled:
                 allowed.update(MODULE_CODES.get(key, ()))
         permissions = permissions.intersection(allowed)
+    if current.legacy_grants:
+        if "order.update" not in permissions:
+            permissions -= {"installment.recover", "installment.default", "installment.waive", "installment.extend"}
+        if not permissions.intersection({"order.event.post", "finance.order.event.post"}):
+            permissions -= {"installment.pay", "installment.settle"}
     return replace(current, permissions=permissions)

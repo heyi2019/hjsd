@@ -89,7 +89,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "AI 配置",
     summary: "配置 AI 接入、模型、专项训练与用量",
     group: "OPS",
-    anyPermission: ["option-set.manage", "artwork.configure", "artwork.usage.read"],
+    anyPermission: ["option-set.ai", "artwork.configure", "artwork.usage.read"],
     entityTypes: [
       "ai_configuration", "ai_search_configuration", "ai_training_sample", "ai_finder_sample", "ai_finder_training_release",
       "ai_model_selection", "openai_network", "artwork_config", "artwork_device",
@@ -175,7 +175,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     navLabel: "消息通知",
     summary: "分润、分期、押金提醒及接收范围",
     group: "PREFERENCES",
-    permission: "option-set.manage",
+    permission: "option-set.reminders",
     entityTypes: [],
     optionSetCodes: ["BUSINESS_OVERVIEW_REMINDERS"],
   },
@@ -185,7 +185,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "库存预警",
     summary: "库存天数、金额上限与重复提醒",
     group: "PREFERENCES",
-    permission: "option-set.manage",
+    permission: "option-set.reminders",
     entityTypes: [],
   },
   {
@@ -228,7 +228,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "自动化规则",
     summary: "已完成事项自动已读",
     group: "PREFERENCES",
-    permission: "option-set.manage",
+    permission: "option-set.reminders",
     entityTypes: [],
   },
   {
@@ -237,7 +237,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "界面文案",
     summary: "消息和审计标题与空状态",
     group: "PREFERENCES",
-    permission: "option-set.manage",
+    permission: "option-set.reminders",
     entityTypes: [],
   },
   {
@@ -246,7 +246,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "操作日志",
     summary: "审计列表编码与处理条数",
     group: "PREFERENCES",
-    permission: "option-set.manage",
+    permission: "option-set.reminders",
     entityTypes: [],
   },
   {
@@ -279,7 +279,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "角色与权限",
     summary: "创建角色并配置操作权限",
     group: "ORG",
-    permission: "role.manage",
+    anyPermission: ["role.manage", "role.create", "role.status", "role.delete"],
     entityTypes: ["role"],
   },
   {

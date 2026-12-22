@@ -1,3 +1,4 @@
+import { depositPermission } from "./depositPermission";
 import { Input, Typography } from "antd";
 import { DateField, MoneyInput, MoneyText, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -35,7 +36,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       title="押金释放" fieldCount={4}
       open={Boolean(returnTarget)} onCancel={() => { setReturnTarget(null); returnForm.resetFields(); }}
       scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
-      write={write} permission="deposit.release" submitLabel="确认释放"
+      write={write} permission={depositPermission("release", returnTarget?.ledger_type)} submitLabel="确认释放"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       desktopSummary={returnTarget && <div className="registration-design-summary" aria-label="押金摘要">
         <div><span>合作方编号</span><strong>{returnTarget.counterparty_no || "—"}</strong></div>
@@ -78,7 +79,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       title="登记押金损失" fieldCount={6}
       open={Boolean(lossTarget)} onCancel={() => { setLossTarget(null); lossForm.resetFields(); }}
       scope="FUNDLOSS" form={lossForm} onFinish={submitLoss}
-      write={write} permission="deposit.loss" submitLabel="确认损失"
+      write={write} permission={depositPermission("loss", lossTarget?.ledger_type)} submitLabel="确认损失"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={
         <>

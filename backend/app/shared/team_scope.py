@@ -6,11 +6,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, with_loader_criteria
 
 from app.core.errors import PermissionDenied
+from app.core.security import CurrentUser
 from app.domain.base import TeamOwnershipMixin
 from app.domain.users import Team, User
 
 _SCOPE = "erp_team_id"
 _PLATFORM = "erp_platform_organization"
+_PLATFORM_ACTOR = "erp_platform_actor_id"
 
 
 def current_team(db: Session) -> int | None:
@@ -21,9 +23,10 @@ def reset_scope(db: Session) -> None:
     """鉴权前清理上一请求的范围，尤其是复用同一事务的调用方。"""
     db.info.pop(_SCOPE, None)
     db.info.pop(_PLATFORM, None)
+    db.info.pop(_PLATFORM_ACTOR, None)
 
 
-def bind_team(db: Session, team_id: int | None, *, organization: bool = False) -> None:
+def bind_team(db: Session, team_id: int | None, *, organization: bool = False, actor: CurrentUser | None = None) -> None:
     if team_id is None:
         reset_scope(db)
         return
@@ -44,7 +47,8 @@ def bind_team(db: Session, team_id: int | None, *, organization: bool = False) -
             if obj in db.dirty or obj in db.deleted:
                 raise PermissionDenied("存在未完成的其他工作室写入")
             db.expunge(obj)
-    db.info.update({_SCOPE: team_id, _PLATFORM: organization})
+    db.info.update({_SCOPE: team_id, _PLATFORM: organization,
+                    _PLATFORM_ACTOR: actor.id if actor and actor.is_super_admin else None})
 
 
 def inherit_team(source: Session, target: Session) -> None:
@@ -123,6 +127,10 @@ def _assign_ownership(db, flush_context, instances):
             if row not in db.new and not inspect(row).attrs[fk.parent.key].history.has_changes():
                 continue
             value = getattr(row, fk.parent.key)
+            # 平台账号可在选定工作室保存本人的个人记录，业务经办人与其他账号关联仍检查团队成员资格。
+            if (value is not None and value == db.info.get(_PLATFORM_ACTOR)
+                    and target is User.__table__ and fk.parent.info.get("personal_actor")):
+                continue
             if value is not None:
                 references.setdefault(fk.column, set()).add(value)
     for column, values in references.items():

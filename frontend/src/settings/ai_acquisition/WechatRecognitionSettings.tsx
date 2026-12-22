@@ -9,7 +9,7 @@ import { useSession } from "../../shared/state/session";
 
 export function WechatRecognitionSettings({ onChange }: { onChange?: (settings: RecognitionSettings) => void }) {
   const { can } = useSession();
-  const canConfigure = can("option-set.manage") && can("wechat.read") && can("wechat.manage");
+  const canConfigure = can("option-set.ai") && can("wechat.read") && can("wechat.manage");
   const [saved, setSaved] = useState<RecognitionSettings | null>(null);
   const [draft, setDraft] = useState<RecognitionSettings | null>(null);
   const [error, setError] = useState("");
@@ -33,7 +33,7 @@ export function WechatRecognitionSettings({ onChange }: { onChange?: (settings: 
     <Space wrap>
       <span>语音转写 <Switch aria-label="语音转写" checked={draft?.voice_enabled ?? false} disabled={!draft || !canConfigure || action.pending} onChange={(value) => setDraft((old) => old && { ...old, voice_enabled: value })} /> {!draft || !saved ? "未加载" : draft.voice_enabled !== saved.voice_enabled ? `${draft.voice_enabled ? "开启" : "关闭"}（未保存）` : draft.voice_enabled ? "已开启" : "已关闭"}</span>
       <span>图片识别 <Switch aria-label="图片识别" checked={draft?.image_enabled ?? false} disabled={!draft || !canConfigure || action.pending} onChange={(value) => setDraft((old) => old && { ...old, image_enabled: value })} /> {!draft || !saved ? "未加载" : draft.image_enabled !== saved.image_enabled ? `${draft.image_enabled ? "开启" : "关闭"}（未保存）` : draft.image_enabled ? "已开启" : "已关闭"}</span>
-      <PermissionButton permission="option-set.manage" disabled={!draft || !saved || !canConfigure} loading={action.pending} onClick={() => void save()}>保存识别设置</PermissionButton>
+      <PermissionButton permission="option-set.ai" disabled={!draft || !saved || !canConfigure} loading={action.pending} onClick={() => void save()}>保存识别设置</PermissionButton>
     </Space>
   </section>;
 }

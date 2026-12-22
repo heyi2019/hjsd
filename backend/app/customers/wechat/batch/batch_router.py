@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
-from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
+from app.core.security import CurrentUser, PERM_AI_SETTINGS, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
 from app.customers.wechat.schemas import MAX_BATCH_CONVERSATIONS
 from app.customers.wechat.contacts.customer_registration import RegistrationMode, register_private_contact, registration_mode
 from app.customers.wechat.analysis.ai_common import _owner, _settings, analysis_context, analysis_settings
@@ -54,7 +54,7 @@ def get_batch_settings(db: Session = Depends(get_db), user: CurrentUser = Depend
     return {'auto_enabled':_batch_enabled(db), 'registration_mode':registration_mode(db)}
 
 @router.put('/wechat/analysis-settings', response_model=BatchSettings, response_model_exclude_unset=True)
-def put_batch_settings(payload: BatchSettingsUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
+def put_batch_settings(payload: BatchSettingsUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_AI_SETTINGS, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     db.execute(insert(OptionSet).values(code=BATCH_CONFIG, label='微信自动分析设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing())
     row=db.scalar(select(OptionSet).where(OptionSet.code==BATCH_CONFIG).with_for_update().execution_options(populate_existing=True))
     before=_batch_enabled(db)

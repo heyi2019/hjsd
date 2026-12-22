@@ -45,7 +45,7 @@ class WeiboProductRead(Base, TeamOwnershipMixin):
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("weibo_products.row_id", ondelete="CASCADE"), nullable=False)
     goods: Mapped[str] = mapped_column(String(18), nullable=False)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     alert_id: Mapped[str] = mapped_column(String(36), nullable=False)
     read_at: Mapped[datetime] = mapped_column(DateTime, default=now_second, server_default=func.now())
 
@@ -66,7 +66,7 @@ class WeiboJob(Base, AuditMixin):
 
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     id: Mapped[str] = mapped_column(String(36), nullable=False)  # 扩展生成的 uuid
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     goods: Mapped[str] = mapped_column(String(18), nullable=False)
     code: Mapped[str] = mapped_column(String(24), nullable=False)  # 我方编号 YYWxxx
     status: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -82,7 +82,7 @@ class WeiboProductArchive(Base, AuditMixin):
 
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     goods: Mapped[str] = mapped_column(String(18), nullable=False)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     code: Mapped[str] = mapped_column(String(24), nullable=False)
     revision: Mapped[str] = mapped_column(String(36), nullable=False)  # 扩展乐观锁
     count: Mapped[int] = mapped_column(nullable=False, default=0)
@@ -96,7 +96,7 @@ class WeiboCapture(Base, AuditMixin):
 
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     goods: Mapped[str] = mapped_column(String(18), nullable=False)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     synced_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     payload: Mapped[dict] = mapped_column(JSONB(none_as_null=True), nullable=False)
 
@@ -108,7 +108,7 @@ class WeiboAsset(Base, AuditMixin):
 
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     storage_key: Mapped[str] = mapped_column(String(64), nullable=False)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     images: Mapped[list] = mapped_column(JSONB(none_as_null=True), nullable=False)
 
 
@@ -118,7 +118,7 @@ class WeiboSetting(Base, AuditMixin):
     __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_weibo_settings_team_user", postgresql_nulls_not_distinct=True),)
 
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     interval: Mapped[str] = mapped_column(String(8), nullable=False, default="60")
     daily: Mapped[str] = mapped_column(String(8), nullable=False, default="10")
     topics: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -134,7 +134,7 @@ class WeiboStateRevision(Base, TeamOwnershipMixin):
     __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_weibo_revisions_team_user", postgresql_nulls_not_distinct=True),)
 
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     revision: Mapped[str] = mapped_column(String(36), nullable=False)
 
 
@@ -150,7 +150,7 @@ class WeiboCommand(Base, AuditMixin):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     action: Mapped[str] = mapped_column(String(32), nullable=False)  # collect/syncPrice/publish/lookup/...
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="QUEUED")
     payload: Mapped[dict] = mapped_column(JSONB(none_as_null=True), nullable=False)

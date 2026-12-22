@@ -27,7 +27,8 @@ export function canAccessInvestment(can: (code: string) => boolean) {
 }
 
 export function canAccessOperations(can: (code: string) => boolean) {
-  return can("report.read") || canAccessInvestment(can);
+  return can("report.read") || canAccessInvestment(can) || (can("finance.read") &&
+    ["report.pnl.read", "report.profit.read", "report.performance.read"].some(code => can(code)));
 }
 
 const operations = page("operations", "经营中心");

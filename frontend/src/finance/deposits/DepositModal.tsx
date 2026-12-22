@@ -1,3 +1,4 @@
+import { depositPermission } from "./depositPermission";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { Form, Input } from "antd";
@@ -18,8 +19,10 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
   const mobile = useH5Viewport();
   const { can } = useSession();
-  const allowLink = !depositEditTarget || depositEditTarget.counterparty_id != null || (can("deposit.link") && can("counterparty.read"));
-  const permission = depositEditTarget ? "deposit.update" : "deposit.post";
+  const initialLedger = can("deposit.post") ? "BUSINESS" : "STUDIO";
+  const ledger = Form.useWatch("ledger_type", depositForm) ?? depositEditTarget?.ledger_type ?? initialLedger;
+  const allowLink = !depositEditTarget || depositEditTarget.counterparty_id != null || (can(depositPermission("link", depositEditTarget?.ledger_type)) && can("counterparty.read"));
+  const permission = depositPermission(depositEditTarget ? "update" : "post", ledger);
   const defaultApplied = useRef(false);
   useEffect(() => {
     if (!depositOpen) { defaultApplied.current = false; return; }
@@ -30,7 +33,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       depositForm.setFieldValue("pool_id", defaultPool.id);
     }
   }, [depositOpen, depositEditTarget, depositForm, ctrl.fundsReady, pools]);
-  const businessDeposit = (Form.useWatch("ledger_type", depositForm) ?? "BUSINESS") === "BUSINESS";
+  const businessDeposit = ledger === "BUSINESS";
   const mode = Form.useWatch("counterparty_mode", depositForm);
   const draft = Form.useWatch("counterparty_input", depositForm);
   const customerMode = Form.useWatch("customer_mode", depositForm);
@@ -54,7 +57,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       submitDisabled={choice.needsChoice || customerChoice.needsChoice}
       intro={<><ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} /><ParticipantChoice choice={customerChoice} disabled={write.pending} /></>}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
-      initialValues={{ paid_on: today(), ledger_type: "BUSINESS" }}
+      initialValues={{ paid_on: today(), ledger_type: initialLedger }}
       write={write} permission={permission} submitLabel={depositEditTarget ? "保存修改" : mobile ? "提交" : "确认占用"}
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
@@ -67,7 +70,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
         }} options={[
           { value: "BUSINESS", label: "业务押金" },
           { value: "STUDIO", label: "工作室运营押金" },
-        ]} />
+        ].filter(item => can(depositPermission(depositEditTarget ? "update" : "post", item.value)))} />
       </Form.Item>
       <CfgItem name="amount" label="占用金额" rules={requiredPositiveMoneyRules("占用金额")}>
         <MoneyInput prefix={polished ? "¥" : undefined} suffix={polished ? "" : undefined} />

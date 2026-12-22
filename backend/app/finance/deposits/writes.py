@@ -266,7 +266,7 @@ def update_deposit(
     deposit = _editable_deposit(session, deposit_id, user=user)
     check_deposit_revision(session, deposit, expected_revision)
     if user is not None and deposit.counterparty_id is None and (counterparty_id is not None or counterparty_input is not None):
-        if not user.has(PERM_DEPOSIT_LINK) or not user.has(PERM_COUNTERPARTY_READ):
+        if not user.has("deposit.link.studio" if deposit.ledger_type == "STUDIO" else PERM_DEPOSIT_LINK) or not user.has(PERM_COUNTERPARTY_READ):
             raise PermissionDenied("无权补关联押金合作方")
     if customer_input is not None:
         if customer_id is not _CUSTOMER_UNSET and customer_id is not None:

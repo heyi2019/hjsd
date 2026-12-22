@@ -25,7 +25,7 @@ function AiAccess() {
     {can("artwork.configure") && <AiModelSelection version={version} />}
     <Card className="glass settings-record-card" title="模型管理">
       <div className="ui-stack">
-        {can("option-set.manage") && <AiConfigurationPanel onSaved={model => { setDeepseekModel(model); refresh(); }} />}
+        {can("option-set.ai") && <AiConfigurationPanel onSaved={model => { setDeepseekModel(model); refresh(); }} />}
         {can("artwork.configure") && <ArtworkSettings deepseekModel={deepseekModel} onChanged={refresh} />}
       </div>
     </Card>
@@ -34,7 +34,7 @@ function AiAccess() {
 
 export function AiSettingsPanel() {
   const { can, dataOwnerKey } = useSession();
-  const manage = can("option-set.manage");
+  const manage = can("option-set.ai");
   const visible = (key: string) => manage
     || (key === "access" && can("artwork.configure"))
     || (key === "usage" && can("artwork.usage.read"));

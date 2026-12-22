@@ -304,6 +304,10 @@ def test_report_export_role_also_requires_report_read(client: TestClient):
     assert client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={
         "name": "报表导出", "permissions": ["report.export", "report.read", "finance.read"],
     }).status_code == 200
+    assert client.get("/api/reports/order-profit/export.csv", headers=auth).status_code == 403
+    assert client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={
+        "name": "订单利润导出", "permissions": ["report.profit.read", "report.profit.export", "finance.read"],
+    }).status_code == 200
     assert client.get("/api/reports/order-profit/export.csv", headers=auth).status_code == 200
 
 def test_custom_role_can_control_installment_and_cashflow_exports_independently(client: TestClient):
@@ -922,7 +926,7 @@ def test_independent_role_grants_preserve_legacy_and_honor_explicit_revocation(c
     for grants in (legacy, ["order.read"], ["inventory.read"], ["installment.read"], ["finance.read"],
                    ["finance.overview.read"], ["cashflow.read"], ["deposit.read"], ["studio.read"],
                    ["policy.read"], ["deposit.post"], ["studio.create"], ["payroll.read"],
-                   ["artwork.configure"], ["artwork.usage.read"], ["option-set.manage"], []):
+                   ["artwork.configure"], ["artwork.usage.read"], ["option-set.manage"], ["option-set.ai"], []):
         result = client.put("/api/roles/VIEWER", headers=admin, json={"name": "旧查看岗", "permissions": grants})
         assert result.status_code == 200, result.text
         assert set(result.json()["permissions"]) == set(grants)
@@ -933,7 +937,7 @@ def test_independent_role_grants_preserve_legacy_and_honor_explicit_revocation(c
             "cashflow.read": "/cashflows?ledger_type=BUSINESS", "deposit.read": "/deposits/page",
             "studio.read": "/cashflows/studio-summary", "policy.read": "/profit-allocation/rules",
             "artwork.configure": "/artwork-settings/configuration", "artwork.usage.read": "/artwork-settings/usage",
-            "option-set.manage": "/ai-configuration",
+            "option-set.ai": "/ai-configuration",
         }.items():
             response = client.get("/api" + path, headers=auth)
             assert response.status_code == (200 if code in grants else 403), (grants, path, response.text[:120])
@@ -958,7 +962,7 @@ def test_organization_delegation_cannot_grant_self_or_manage_assigned_roles(clie
         result = client.put("/api/roles/VIEWER", headers=admin, json={"name": "委派岗", "permissions": list(codes)})
         assert result.status_code == 200, result.text
 
-    configure("role.manage", "release.read")
+    configure("role.manage", "role.create", "role.status", "role.delete", "release.read")
     path = "/api/roles"
     grant = {"name": "发布记录", "permissions": ["release.read"]}
     assert client.post(path, headers=delegated, json={**grant, "permissions": ["order.read"]}).status_code == 403
@@ -975,7 +979,7 @@ def test_organization_delegation_cannot_grant_self_or_manage_assigned_roles(clie
         assert client.post("/api/users", headers=delegated, json={**account, **change}).status_code == 403
     user = client.post("/api/users", headers=delegated, json=account)
     assert user.status_code == 201, user.text
-    configure("role.manage", "release.read")
+    configure("role.manage", "role.create", "role.status", "role.delete", "release.read")
     assert client.put(path + "/" + code, headers=delegated, json=grant).status_code == 403
     assert client.patch(path + "/" + code + "/status", headers=delegated, json={"is_active": False}).status_code == 403
     assert client.delete(path + "/" + code, headers=delegated).status_code == 403
@@ -1036,3 +1040,31 @@ def test_ordinary_admin_cannot_elevate_or_reset_super_admin(client: TestClient):
     assert client.post(f"/api/users/{root['id']}/reset-password", headers=auth, json={"password": "password789"}).status_code == 403
     for permission in ("studio.invest", "studio.withdraw"):
         assert client.post("/api/roles", headers=auth, json={"name": "越权", "permissions": [permission]}).status_code == 403
+
+
+def test_installment_action_grants_do_not_reauthorize_sibling_operations(client: TestClient):
+    from app.core.security import effective_grants, stored_grants
+
+    assert "installment.waive" in effective_grants(["@independent-v1", "order.update"])
+    assert "installment.pay" in effective_grants(["finance.order.event.post"])
+    explicit = stored_grants(["order.update", "order.event.post", "installment.extend"])
+    assert effective_grants(explicit) == {"order.update", "order.event.post", "installment.extend"}
+
+    admin = {"X-Dev-User": "admin"}
+    actor = {"X-Dev-User": "viewer", "Idempotency-Key": "installment-isolated-grant"}
+    actions = {
+        "installment.recover": ("recover", {"occurred_on": "2026-12-22", "note": "回收", "recovery_cost": "0"}),
+        "installment.default": ("default", {"reason": "测试违约处置"}),
+        "installment.waive": ("schedules/1/waive", {"amount": "1", "waived_on": "2026-12-22"}),
+        "installment.extend": ("schedules/1/extend", {"new_due_on": "2027-01-22"}),
+        "installment.pay": ("payments", {"paid_on": "2026-12-22", "amount": "1", "pool_id": 1}),
+        "installment.settle": ("settle-early", {"paid_on": "2026-12-22", "pool_id": 1}),
+    }
+    for grant in actions:
+        response = client.put("/api/roles/VIEWER", headers=admin, json={
+            "name": "分期操作", "permissions": ["installment.read", grant],
+        })
+        assert response.status_code == 200
+        for code, (path, body) in actions.items():
+            result = client.post(f"/api/installments/2000000000/{path}", headers=actor, json=body)
+            assert result.status_code == (404 if code == grant else 403), (grant, code, result.text)

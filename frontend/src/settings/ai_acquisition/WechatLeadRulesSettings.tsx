@@ -15,7 +15,7 @@ const asDrafts = (rules: WechatBusinessRule[]): DraftRule[] => rules.map(({ keyw
 
 export function WechatLeadRulesSettings() {
   const { can } = useSession();
-  const canConfigure = can("option-set.manage") && can("wechat.read") && can("wechat.manage");
+  const canConfigure = can("option-set.ai") && can("wechat.read") && can("wechat.manage");
   const [saved, setSaved] = useState<WechatLeadRules | null>(null);
   const [rows, setRows] = useState<DraftRule[]>([]);
   const [error, setError] = useState("");
@@ -59,14 +59,14 @@ export function WechatLeadRulesSettings() {
       <Input aria-label={`分类名称 ${index + 1}`} placeholder="分类名称" maxLength={40} value={row.label} disabled={!canConfigure || action.pending} onChange={(event) => edit(index, { label: event.target.value })} />
       <Input aria-label={`分类关键词 ${index + 1}`} placeholder="关键词，用逗号分隔" maxLength={819} value={row.keywordText} disabled={!canConfigure || action.pending} onChange={(event) => edit(index, { keywordText: event.target.value })} />
       <Switch aria-label={`启用分类 ${index + 1}`} checked={row.enabled} disabled={!canConfigure || action.pending} onChange={(enabled) => edit(index, { enabled })} />
-      {!row.persisted && <PermissionButton permission="option-set.manage" danger={!mobile} disabled={!canConfigure || action.pending} onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>删除新分类</PermissionButton>}
+      {!row.persisted && <PermissionButton permission="option-set.ai" danger={!mobile} disabled={!canConfigure || action.pending} onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>删除新分类</PermissionButton>}
     </Space>)}
     <Space ref={actions} wrap className="wechat-lead-rules__actions">
-      <PermissionButton permission="option-set.manage" id={triggerId(String(creation))} disabled={!saved || !canConfigure || action.pending || rows.length >= 50} onClick={() => {
+      <PermissionButton permission="option-set.ai" id={triggerId(String(creation))} disabled={!saved || !canConfigure || action.pending || rows.length >= 50} onClick={() => {
         setCreation(current => current + 1);
         setRows((current) => [...current, { code: "", label: "", enabled: true, keywordText: "", persisted: false }]);
       }}>新增业务分类</PermissionButton>
-      <PermissionButton permission="option-set.manage" type="primary" disabled={!saved || !canConfigure} loading={action.pending} onClick={() => void save()}>保存获客规则</PermissionButton>
+      <PermissionButton permission="option-set.ai" type="primary" disabled={!saved || !canConfigure} loading={action.pending} onClick={() => void save()}>保存获客规则</PermissionButton>
     </Space>
   </section>;
 }

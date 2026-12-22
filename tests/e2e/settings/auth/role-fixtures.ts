@@ -8,6 +8,7 @@ import { orderParticipant } from "../../support/order-participant";
 // 按《接口与权限契约》§8.2 固定预期，不从运行中的 /roles 或 /auth/me 反推。
 export const preset: Record<string, string[]> = {
   ADMIN: [
+    "installment.recover", "installment.default", "installment.waive", "installment.extend", "installment.pay", "installment.settle",
     "artwork.use", "artwork.value.manage", "artwork.configure", "artwork.usage.read", "order.read",
     "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale",
     "inventory.cancel", "installment.cancel", "order.link.customer", "order.link.counterparty", "order.create",
@@ -23,14 +24,16 @@ export const preset: Record<string, string[]> = {
     "studio.delete", "deposit.post", "deposit.update", "deposit.release", "deposit.loss",
     "reconciliation.create", "reconciliation.resolve", "reconciliation.calibrate", "reconciliation.correct", "payroll.read",
     "payroll.read.all", "payroll.manage", "payroll.confirm", "payroll.pay", "notification.read",
-    "notification.profit", "ai-finder.use", "weibo.use", "account.self", "release.read", "report.read",
+    "notification.profit", "ai-finder.use", "weibo.use", "account.self", "release.read", "investment.read", "report.read",
     "report.export", "user.manage", "user.status", "role.manage", "team.create",
     "team.status", "policy.read", "policy.start-date", "schedule.manage", "dictionary.update",
     "list-column.create", "list-column.source", "order.import", "order.import.edit", "order.import.revert",
     "user.update", "user.reset-password", "policy.manage", "field-definition.manage", "audit.read",
     "pool.manage", "order-type.manage", "option-set.manage",
+    "lead.read", "deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio", "deposit.link.studio", "weibo.collect", "weibo.edit", "weibo.publish", "weibo.settings", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export", "option-set.ai", "option-set.customer", "option-set.studio", "option-set.reminders", "role.create", "role.status", "role.delete",
   ],
   OPERATOR: [
+    "installment.recover", "installment.default", "installment.waive", "installment.extend", "installment.pay", "installment.settle",
     "order.read", "inventory.read", "installment.read", "order.export", "inventory.export",
     "inventory.sale", "inventory.cancel", "installment.cancel", "order.link.customer", "order.link.counterparty",
     "order.create", "order.update", "order.event.post", "order.sale", "order.cancel",
@@ -42,8 +45,10 @@ export const preset: Record<string, string[]> = {
     "finance.detail.read", "finance.center", "finance.read", "cashflow.export", "notification.read",
     "notification.profit", "ai-finder.use", "account.self", "release.read", "report.read",
     "report.export", "order.import", "order.import.edit", "order.import.revert",
+    "lead.read", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export",
   ],
   FINANCE: [
+    "installment.pay", "installment.settle",
     "order.read", "inventory.read", "installment.read", "order.export", "inventory.export",
     "installment.cancel", "order.sale", "order.cancel", "installment.export", "wechat.read.all",
     "wechat.read", "wechat.export", "customer.read", "customer.export", "counterparty.read",
@@ -54,6 +59,7 @@ export const preset: Record<string, string[]> = {
     "deposit.release", "deposit.loss", "reconciliation.create", "reconciliation.resolve", "reconciliation.calibrate",
     "reconciliation.correct", "notification.read", "notification.profit", "account.self", "release.read",
     "report.read", "report.export", "audit.read",
+    "lead.read", "deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio", "deposit.link.studio", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export",
   ],
   AUDITOR: [
     "order.read", "inventory.read", "installment.read", "order.export", "inventory.export",
@@ -63,6 +69,7 @@ export const preset: Record<string, string[]> = {
     "finance.detail.read", "finance.center", "finance.read", "cashflow.export", "notification.read",
     "notification.profit", "account.self", "release.read", "report.read", "report.export",
     "policy.read", "policy.start-date", "policy.manage", "audit.read",
+    "lead.read", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export",
   ],
   VIEWER: [
     "order.read", "inventory.read", "installment.read", "installment.export", "wechat.read.all",
@@ -70,6 +77,7 @@ export const preset: Record<string, string[]> = {
     "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read",
     "finance.detail.read", "finance.center", "finance.read", "cashflow.export", "notification.read",
     "notification.profit", "account.self", "release.read", "report.read",
+    "report.pnl.read", "report.profit.read", "report.performance.read",
   ],
   EMPLOYEE: [
     "order.read", "inventory.read", "installment.read", "order.create", "order.allocation.read",
@@ -77,6 +85,7 @@ export const preset: Record<string, string[]> = {
     "wechat.export", "customer.read", "counterparty.read", "cashflow.read", "deposit.read",
     "rebate.read", "cashflow.export", "notification.read", "notification.profit", "ai-finder.use",
     "account.self", "release.read", "order.import", "order.import.edit", "order.import.revert",
+    "lead.read",
   ],
   SAVED: [
     "audit.read", "cashflow.export", "cashflow.read", "cashflow.read.studio", "counterparty.read",
@@ -85,6 +94,7 @@ export const preset: Record<string, string[]> = {
     "inventory.export", "inventory.read", "order.export", "order.read", "policy.manage",
     "policy.read", "policy.start-date", "rebate.read", "reconciliation.read", "report.export",
     "report.read", "studio.read", "wechat.export", "wechat.read", "wechat.read.all",
+    "lead.read", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export",
   ],
 };
 

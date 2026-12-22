@@ -106,11 +106,12 @@ def _can_write_cashflow_attachment(user: CurrentUser, flow: Cashflow | None) -> 
     if flow.source_type == "TRANSFER":
         return user.has(PERM_TRANSFER_POST)
     if flow.source_type == "DEPOSIT":
+        suffix = ".studio" if flow.ledger_type == "STUDIO" else ""
         if flow.category == "DEPOSIT_HOLD":
-            return user.has_any((PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE))
+            return user.has_any((PERM_DEPOSIT_POST + suffix, PERM_DEPOSIT_UPDATE + suffix))
         if flow.direction == "IN":
-            return user.has(PERM_DEPOSIT_RELEASE)
-        return user.has(PERM_DEPOSIT_LOSS)
+            return user.has(PERM_DEPOSIT_RELEASE + suffix)
+        return user.has(PERM_DEPOSIT_LOSS + suffix)
     if flow.entry_source == "PAYROLL":
         return all(user.has(code) for code in (PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY))
     if flow.ledger_type == "STUDIO" and flow.source_type == "MANUAL":

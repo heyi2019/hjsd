@@ -101,6 +101,13 @@ PERM_ORDER_EXPORT = "order.export"
 PERM_INVENTORY_EXPORT = "inventory.export"
 PERM_INVENTORY_SALE = "inventory.sale"
 PERM_INVENTORY_CANCEL = "inventory.cancel"
+PERM_AI_SETTINGS = "option-set.ai"
+PERM_INSTALLMENT_RECOVER = "installment.recover"
+PERM_INSTALLMENT_DEFAULT = "installment.default"
+PERM_INSTALLMENT_WAIVE = "installment.waive"
+PERM_INSTALLMENT_EXTEND = "installment.extend"
+PERM_INSTALLMENT_PAY = "installment.pay"
+PERM_INSTALLMENT_SETTLE = "installment.settle"
 PERM_INSTALLMENT_CANCEL = "installment.cancel"
 PERM_WECHAT_READ_TEAM = "wechat.read.team"
 PERM_WECHAT_READ_ALL = "wechat.read.all"
@@ -153,6 +160,33 @@ PERM_RELEASE_READ = "release.read"
 PERM_ORDER_LINK_CUSTOMER = "order.link.customer"
 PERM_ORDER_LINK_COUNTERPARTY = "order.link.counterparty"
 PERM_DEPOSIT_LINK = "deposit.link"
+
+# 旧角色按原有能力继承拆出的权限。新保存的显式授权不使用此表推导。
+SPLIT_GRANT_SOURCES = {
+    "lead.read": frozenset({'customer.read'}),
+    "deposit.post.studio": frozenset({'deposit.post'}),
+    "deposit.update.studio": frozenset({'deposit.update'}),
+    "deposit.release.studio": frozenset({'deposit.release'}),
+    "deposit.loss.studio": frozenset({'deposit.loss'}),
+    "deposit.link.studio": frozenset({'deposit.link'}),
+    "weibo.collect": frozenset({'weibo.use'}),
+    "weibo.edit": frozenset({'weibo.use'}),
+    "weibo.publish": frozenset({'weibo.use'}),
+    "weibo.settings": frozenset({'weibo.use'}),
+    "report.pnl.read": frozenset({'finance.read', 'report.read'}),
+    "report.pnl.export": frozenset({'finance.read', 'report.export', 'report.read'}),
+    "report.profit.read": frozenset({'finance.read', 'report.read'}),
+    "report.profit.export": frozenset({'finance.read', 'report.export', 'report.read'}),
+    "report.performance.read": frozenset({'finance.read', 'report.read'}),
+    "report.performance.export": frozenset({'finance.read', 'report.export', 'report.read'}),
+    "option-set.ai": frozenset({'option-set.manage'}),
+    "option-set.customer": frozenset({'option-set.manage'}),
+    "option-set.studio": frozenset({'option-set.manage'}),
+    "option-set.reminders": frozenset({'option-set.manage'}),
+    "role.create": frozenset({'role.manage'}),
+    "role.status": frozenset({'role.manage'}),
+    "role.delete": frozenset({'role.manage'}),
+}
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(
     {
@@ -211,7 +245,15 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_INVENTORY_EXPORT,
         PERM_INVENTORY_SALE,
         PERM_INVENTORY_CANCEL,
+        *SPLIT_GRANT_SOURCES,
         PERM_INSTALLMENT_CANCEL,
+        PERM_INSTALLMENT_RECOVER,
+        PERM_INSTALLMENT_DEFAULT,
+        PERM_INSTALLMENT_WAIVE,
+        PERM_INSTALLMENT_EXTEND,
+        PERM_INSTALLMENT_PAY,
+        PERM_INSTALLMENT_SETTLE,
+
         PERM_WECHAT_READ_TEAM,
         PERM_WECHAT_READ_ALL,
         PERM_FINANCE_CENTER,
@@ -348,7 +390,19 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 
 # 所有内置岗位默认可查看与导出微信资料；自定义岗位由配置决定。
 # 版本标记只保存在 JSON 列中，不是权限点。旧记录只读兼容，明确撤销后不再推导。
-_EXPLICIT_GRANTS = "@independent-v1"
+_EXPLICIT_GRANTS = "@independent-v2"
+
+
+def _legacy_split_grants(granted: frozenset[str]) -> frozenset[str]:
+    if PERM_ORDER_UPDATE in granted:
+        granted |= {PERM_INSTALLMENT_RECOVER, PERM_INSTALLMENT_DEFAULT, PERM_INSTALLMENT_WAIVE, PERM_INSTALLMENT_EXTEND}
+    if granted & {PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST}:
+        granted |= {PERM_INSTALLMENT_PAY, PERM_INSTALLMENT_SETTLE}
+    return granted | {code for code, sources in SPLIT_GRANT_SOURCES.items() if sources <= granted}
+
+
+def uses_legacy_grants(permissions: Iterable[str]) -> bool:
+    return _EXPLICIT_GRANTS not in permissions
 
 
 def stored_grants(permissions: Iterable[str]) -> list[str]:
@@ -360,6 +414,8 @@ def effective_grants(permissions: Iterable[str]) -> frozenset[str]:
     granted = raw & ALL_PERMISSIONS
     if _EXPLICIT_GRANTS in raw:
         return granted
+    if "@independent-v1" in raw:
+        return _legacy_split_grants(granted)
     if granted & {PERM_ORDER_CREATE, PERM_FINANCE_READ}:
         granted |= {PERM_ORDER_READ, PERM_INVENTORY_READ, PERM_INSTALLMENT_READ,
                     PERM_CASHFLOW_READ, PERM_DEPOSIT_READ, PERM_REBATE_READ}
@@ -378,7 +434,7 @@ def effective_grants(permissions: Iterable[str]) -> frozenset[str]:
         granted |= {PERM_INVENTORY_CANCEL}
     if PERM_ORDER_CANCEL in granted:
         granted |= {PERM_INSTALLMENT_CANCEL}
-    return granted
+    return _legacy_split_grants(granted)
 
 
 for _role in ROLE_PERMISSIONS:
@@ -415,6 +471,7 @@ class CurrentUser:
     permissions: frozenset[str] = field(default_factory=frozenset)
     pool_ids: frozenset[int] = frozenset()  # 空集表示“无池授权”，明细接口应返回空
     team_ids: frozenset[int] = frozenset()
+    legacy_grants: bool = True
     active_team_id: int | None = None
     owner_scope: str = "SELF"  # SELF / TEAM / ALL
 

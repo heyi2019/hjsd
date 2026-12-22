@@ -35,7 +35,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 it("管理权限和对应业务权限分别生效，切换专项时旧请求不能回写", async () => {
   const get = vi.spyOn(api, "get");
-  denied.add("option-set.manage");
+  denied.add("option-set.ai");
   const view = render(<AiTrainingPanel feature="finder" />, { wrapper: MemoryRouter });
   denied.clear();
   denied.add("wechat.read");

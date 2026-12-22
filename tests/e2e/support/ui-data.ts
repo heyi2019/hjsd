@@ -63,6 +63,10 @@ export function uiResponse(path: string, query: URLSearchParams) {
     return kind ? { ...page(kind === "skin" ? [skin] : [hero]), counts: { hero: 1, skin: 1 }, heroes: [hero] } : [hero, skin];
   }
   if (path.startsWith("option-sets/")) return responses[path] ?? options.find(x => x.code === path.split("/")[1]);
+  if (path === "orders/14") {
+    const target = business.installments.items.find(row => row.order_id === 14)!;
+    return { ...business["orders/14"], installment_cancel_target: target };
+  }
   if (Object.hasOwn(responses, path)) return responses[path];
   const detail = /^orders\/(\d+)(?:\/ledger-row)?$/.exec(path);
   if (detail) return business.orders.items.find(x => x.id === Number(detail[1]));

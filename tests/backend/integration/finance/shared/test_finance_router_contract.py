@@ -66,13 +66,13 @@ def _restricted_user() -> CurrentUser:
     )
 
 
-def _all_scope_user() -> CurrentUser:
+def _all_scope_user(*extra_permissions: str) -> CurrentUser:
     return CurrentUser(
         id=1,
         username="allscope",
         roles=(),
         owner_scope="ALL",
-        permissions=frozenset({PERM_CASHFLOW_READ, "finance.read", "reconciliation.create", "reconciliation.resolve"}),
+        permissions=frozenset({PERM_CASHFLOW_READ, "finance.read", "reconciliation.create", "reconciliation.resolve", *extra_permissions}),
         pool_ids=frozenset({1}),
     )
 
@@ -374,7 +374,7 @@ def test_router_update_deposit_syncs_hold_cashflow(seeded_db):
             expected_release_on=date(2026, 11, 1), note="updated",
             operator_user_ids=[1], counterparty_id=deposit.counterparty_id,
         ),
-        db=seeded_db, user=_all_scope_user(),
+        db=seeded_db, user=_all_scope_user("deposit.update"),
     )
     assert out.paid_amount == Decimal("120.00")
     assert out.paid_on == date(2026, 10, 18)
@@ -395,7 +395,7 @@ def test_router_rejects_deposit_deletion_and_keeps_hold(seeded_db):
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(Validation, match="押金不能删除，请使用取消"):
-        delete_deposit_endpoint(deposit.id, db=seeded_db, user=_all_scope_user())
+        delete_deposit_endpoint(deposit.id, db=seeded_db, user=_all_scope_user("deposit.update"))
     assert seeded_db.get(Deposit, deposit.id) is not None
     hold = seeded_db.scalar(select(Cashflow).where(
         Cashflow.source_type == CashflowSourceType.DEPOSIT.value,

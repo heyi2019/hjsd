@@ -370,7 +370,7 @@ it("多团队超级管理员在手机我的页显示当前工作室，取消切�
 it("普通管理员多团队和超级管理员单团队均只读显示当前团队", async () => {
   for (const role of ["ADMIN", "OPERATOR", "CUSTOM_SUPER_ADMIN"]) {
     vi.mocked(client.currentUser).mockResolvedValue({
-      id: 7, username: "member", role, team_ids: [1], permissions: ["account.self"],
+      id: 7, username: "member", display_name: "成员", role, team_ids: [1], permissions: ["account.self"],
       team_choices: [{ id: 1, name: "宜游轩" }, ...role === "CUSTOM_SUPER_ADMIN" ? [] : [{ id: 2, name: "其他" }]],
     });
     const view = renderLight(<App><TeamSwitcher /></App>, { syncDevUser: true });

@@ -2035,6 +2035,10 @@ test.describe("UI visual baseline", () => {
           // 经营中心使用带返回键的二级顶栏，按各自顶栏下沿对齐页签与首卡。
           const topbarBottom = element.closest(".main")!.querySelector(".topbar")!.getBoundingClientRect().bottom;
           return {
+            visibleTabs: [...nav.querySelectorAll(".ant-tabs-tab")].filter(tab => {
+              const box = tab.getBoundingClientRect();
+              return box.width > 0 && box.left >= -1 && box.right <= innerWidth + 1;
+            }).length,
             fontSize: getComputedStyle(first.querySelector('[role="tab"]')!).fontSize,
             padding: getComputedStyle(first).paddingInline,
             gap: Math.round(second.getBoundingClientRect().left - first.getBoundingClientRect().right),
@@ -2068,7 +2072,12 @@ test.describe("UI visual baseline", () => {
             expect(actual.tabHeight).toBeLessThanOrEqual(42);
             expect(Math.abs(actual.cardGap - funds.cardGap)).toBeLessThanOrEqual(1);
           } else {
-            expect([actual.fontSize, actual.padding, actual.gap], tab).toEqual([funds.fontSize, funds.padding, funds.gap]);
+            if (path === "operations" && viewport.width <= 430) {
+              expect(actual.visibleTabs).toBe(5);
+              expect([Math.round(parseFloat(actual.fontSize)), actual.padding, actual.gap]).toEqual([13, "0px", 0]);
+            } else {
+              expect([actual.fontSize, actual.padding, actual.gap], tab).toEqual([funds.fontSize, funds.padding, funds.gap]);
+            }
             expect(Math.abs(actual.cardTop - funds.cardTop), `${tab}的首卡起点`).toBeLessThanOrEqual(1);
           }
         }
@@ -2378,6 +2387,8 @@ test.describe("UI visual baseline", () => {
       let panel = page.getByRole("tabpanel", { name: "经营损益" });
       const monthly = panel.locator(".ant-card").filter({ hasText: "月度经营损益" });
       await expect(panel.getByPlaceholder("开始日期")).toHaveCount(0);
+      await page.route(/\/reports\/(monthly-pnl|business-pnl)\/export\.csv(?:\?|$)/, route =>
+        route.fulfill({ contentType: "text/csv", body: "期间,利润\n2026-10,100.00" }));
       const monthlyFilters = monthly.getByRole("button", { name: "筛选", exact: true });
       await monthlyFilters.click();
       const oldest = monthly.getByRole("button", { name: "最旧在前" });
@@ -3161,6 +3172,13 @@ test.describe("UI visual baseline", () => {
 
     test("手机列表字段可勾选，记录和行操作占据主要可用宽度", { tag: "@mock-ui" }, async ({ page, browserName }) => {
       if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.route("**/api/list-columns", route => route.fulfill({ json: [{
+        code: "LEDGER", label: "订单台账", revision: "test-revision",
+        columns: [
+          { key: "order_no", label: "订单号", is_visible: true, locked: false, sort_order: 10 },
+          { key: "game_account", label: "游戏账号", is_visible: true, locked: false, sort_order: 20 },
+        ],
+      }] }));
       await page.goto("/#/settings/config-center/field/list-columns");
       const row = page.getByTestId("list-columns-detail").locator(".ant-table-row").first();
       const checkbox = row.getByRole("checkbox");
@@ -3734,6 +3752,14 @@ test.describe("UI visual baseline", () => {
     test("手机审计可按配置中心分组筛选客户和合作方", { tag: "@mock-ui" }, async ({ page }) => {
       await page.route("**/api/audit-logs/entity-types", (route) => route.fulfill({ json: { items: ["Pool", "legacy_stock"] } }));
       await page.route("**/api/audit-logs/actions", (route) => route.fulfill({ json: { items: ["ORDER_CREATE", "ROUTE_UPDATE"] } }));
+      await page.route("**/api/audit-logs?*", route => {
+        const query = new URL(route.request().url()).searchParams;
+        const items = query.get("entity_types") === "Pool,pool" ? [{
+          id: 1, entity_type: "Pool", entity_id: "1", action: "POOL_CREATE", actor: "admin",
+          occurred_at: "2026-12-06T10:00:00", before: null, after: { status: "ACTIVE" },
+        }] : [];
+        return route.fulfill({ json: { items, total: items.length } });
+      });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/settings/audit");

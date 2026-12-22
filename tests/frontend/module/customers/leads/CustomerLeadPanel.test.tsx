@@ -3,7 +3,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/shared/render";
+import { LightProviders, renderLight } from "@fixtures/shared/render";
 import { CustomerLeadPanel } from "@/customers/leads/CustomerLeadPanel";
 import { CounterpartyPanel } from "@/customers/counterparty/CounterpartyPanel";
 import { useCounterpartyList } from "@/customers/counterparty/useCounterpartyList";
@@ -352,7 +352,7 @@ describe("客户中心工具栏搜索", () => {
 
   it("需求客户搜索数据异常时提示并可重试", async () => {
     vi.mocked(customersApi.options).mockResolvedValueOnce(null as never).mockResolvedValueOnce([{ id: 1, display_name: "张三", customer_no: "C-1" }] as never);
-    const { result } = renderHook(() => useLeadCustomerSearch());
+    const { result } = renderHook(() => useLeadCustomerSearch(), { wrapper: LightProviders });
     act(() => { result.current.open(); });
     await waitFor(() => expect(result.current.error?.message).toBe("客户选项数据不完整，请重新加载"));
     expect(result.current.customers).toEqual([]);
@@ -363,7 +363,7 @@ describe("客户中心工具栏搜索", () => {
 
   it("需求客户搜索卸载后旧回调不再请求", async () => {
     vi.mocked(customersApi.options).mockClear();
-    const { result, unmount } = renderHook(() => useLeadCustomerSearch());
+    const { result, unmount } = renderHook(() => useLeadCustomerSearch(), { wrapper: LightProviders });
     const { open, retry, schedule } = result.current;
     unmount();
     act(() => { open(); retry(); schedule("张三"); });

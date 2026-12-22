@@ -143,17 +143,27 @@ async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
     await expect(selected).toHaveAttribute("aria-pressed", "true");
     const tiles = dialog.locator(".fund-proof-tile, .fund-proof-upload .ant-upload-select");
     await expect(tiles).toHaveCount(3);
-    await expect.poll(() => tiles.evaluateAll(nodes => {
-      const tops = nodes.map(node => node.getBoundingClientRect().top);
-      return Math.max(...tops) - Math.min(...tops);
-    })).toBeLessThanOrEqual(1);
+    const desktop = page.viewportSize()!.width > 640;
+    const upload = dialog.locator(".fund-proof-upload .ant-upload-select");
+    if (desktop) {
+      await expect.poll(() => tiles.evaluateAll(nodes => {
+        const add = nodes.find(node => node.matches(".ant-upload-select"))!.getBoundingClientRect();
+        const first = nodes.find(node => node.matches(".fund-proof-tile"))!.getBoundingClientRect();
+        return add.right <= first.left && Math.abs(add.top - first.top) <= 1;
+      })).toBe(true);
+    } else {
+      await expect.poll(() => tiles.evaluateAll(nodes => {
+        const tops = nodes.map(node => node.getBoundingClientRect().top);
+        return Math.max(...tops) - Math.min(...tops);
+      })).toBeLessThanOrEqual(1);
+    }
     await capture(dialog, post, info.outputPath("工作室登记.png"));
     await input.setInputFiles(await proofImage(page, "32.00"));
-    await expect(dialog.getByText("添加凭证")).toBeVisible();
+    await expect(upload).toBeVisible();
     await input.setInputFiles(await proofImage(page, "50.00"));
     await expect(dialog.getByRole("button", { name: "使用 ¥50.00" })).toBeVisible({ timeout: 25000 });
     await expect(dialog.locator(".fund-proof-tile")).toHaveCount(4);
-    await expect(dialog.getByText("添加凭证")).toBeVisible();
+    await expect(upload).toBeVisible();
     await expect(amount).toHaveValue("23.50");
     await dialog.getByRole("button", { name: "使用合计 ¥194.16" }).click();
     await expect(amount).toHaveValue("194.16");
@@ -562,7 +572,7 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
     await editor.getByText("全部权限", { exact: true }).click();
     await expect(group.getByRole("checkbox")).toHaveCount(36);
     for (const [label, checked] of [
-      ["登记押金", grant], ["补关联押金合作方", false], ["释放押金", false], ["编辑押金", false], ["登记押金损失", false],
+      ["登记押金", grant], ["工作室押金 · 登记", false], ["补关联押金合作方", false], ["释放押金", false], ["编辑押金", false], ["登记押金损失", false],
       ["新增工作室收支", !grant], ["删除工作室收支", false], ["编辑工作室收支", false],
       ["登记对账", !grant], ["校准余额", grant], ["核销差异", false], ["更正校准", false],
       ["查看本人工资", grant], ["查看全员工资", grant], ["确认工资结算", grant], ["编辑工资", false], ["发放工资", false], ["资金划转", grant],
@@ -579,6 +589,7 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
     await expect(editor).toBeHidden();
     const me = await (await request.get(base + "/auth/me", { headers })).json();
     expect(me.permissions.includes("deposit.post")).toBe(grant);
+    expect(me.permissions).not.toContain("deposit.post.studio");
     expect(me.permissions.includes("studio.create")).toBe(!grant);
     expect(me.permissions.includes("payroll.read.all")).toBe(grant);
     expect(me.permissions.includes("payroll.confirm")).toBe(grant);

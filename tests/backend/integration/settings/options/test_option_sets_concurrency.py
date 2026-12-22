@@ -24,13 +24,13 @@ def _put_options(client, url, *, json, headers):
 
 @pytest.mark.parametrize("action", ["create", "update", "add_item", "delete"])
 def test_option_set_writes_participate_in_caller_transaction(db, action):
-    from types import SimpleNamespace
+    from app.core.security import CurrentUser
     from app.domain.foundation import AuditLog
     from app.settings.options.router import create_option_set, update_option_set, create_option_item, delete_option_set
     from app.settings.options.schemas import OptionSetCreate, OptionSetUpdate, OptionItemCreate
 
     code = f"TRANSACTION_{action.upper()}"
-    actor = SimpleNamespace(username="admin")
+    actor = CurrentUser(id=1, username="admin", permissions=frozenset({"option-set.manage"}))
     if action != "create":
         db.add(OptionSet(code=code, label="原值", group="GENERAL", editable=True, options=[]))
         db.commit()
@@ -61,7 +61,7 @@ def test_option_set_writes_participate_in_caller_transaction(db, action):
 def test_concurrent_option_set_create_reports_duplicate(v1_engine):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
-    from types import SimpleNamespace
+    from app.core.security import CurrentUser
     from uuid import uuid4
     from sqlalchemy.orm import Session
     from app.core.errors import Validation
@@ -78,7 +78,7 @@ def test_concurrent_option_set_create_reports_duplicate(v1_engine):
                     barrier.wait()
             event.listen(session.connection(), "before_cursor_execute", synchronize)
             try:
-                create_option_set(OptionSetCreate(code=code, label="并发字典"), session, SimpleNamespace(username="admin"))
+                create_option_set(OptionSetCreate(code=code, label="并发字典"), session, CurrentUser(id=1, username="admin", permissions=frozenset({"option-set.manage"})))
                 session.commit()
                 return "created"
             except Validation as exc:
@@ -160,7 +160,7 @@ def test_concurrent_first_archive_preserves_both_entries(v1_engine, archive_kind
 
 @pytest.mark.parametrize("action", ["update", "add", "delete"])
 def test_option_set_write_uses_current_locked_values(v1_engine, action):
-    from types import SimpleNamespace
+    from app.core.security import CurrentUser
     from uuid import uuid4
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
@@ -191,7 +191,7 @@ def test_option_set_write_uses_current_locked_values(v1_engine, action):
                 row.options = [*row.options, {"value": "B", "label": "新项"}]
                 other.commit()
             assert len(cached.options) == 1
-            actor = SimpleNamespace(username="admin")
+            actor = CurrentUser(id=1, username="admin", permissions=frozenset({"option-set.manage"}))
             if action == "update":
                 result = update_option_set(code, OptionSetUpdate(label="新字典"), stale, actor)
                 assert {item.label for item in result.options} == {"旧项", "新项"}

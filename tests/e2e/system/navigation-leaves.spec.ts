@@ -525,6 +525,16 @@ test.describe("手机浏览", () => {
                   const label = caption.parentElement!.getBoundingClientRect();
                   const input = row.querySelector(":scope > .ant-form-item-control")!.getBoundingClientRect();
                   const box = row.getBoundingClientRect();
+                  if (row.closest(".fund-proof-field")) {
+                    const title = row.querySelector(".fund-proof-heading strong");
+                    const heading = title?.getBoundingClientRect();
+                    const upload = row.querySelector(".fund-proof-upload .ant-upload-select")?.getBoundingClientRect();
+                    if (!heading?.width || !upload?.width || title?.textContent !== caption.textContent
+                      || heading.bottom > upload.top + 1 || Math.abs(heading.left - upload.left) > 2) {
+                      problems.push("凭证标题和上传入口未对齐：" + caption.textContent);
+                    }
+                    continue;
+                  }
                   const group = row.closest(".ant-form-item")!.parentElement!;
                   const column = Math.round(box.left);
                   const offsets = starts.get(group) ?? new Map<number, number>();

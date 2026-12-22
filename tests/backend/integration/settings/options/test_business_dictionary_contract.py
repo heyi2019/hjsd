@@ -308,7 +308,7 @@ def test_accounting_dictionary_labels_follow_frontend_authoritative_labels():
     assert {item["value"]: item["label"] for item in accounting_attribute_options()} == labels
 
 def test_reminder_permissions_keep_profit_date_and_reject_unmanaged_options(client, headers):
-    from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
+    from app.core.security import CurrentUser
     from app.settings.auth.session import get_current_user
 
     code = "BUSINESS_OVERVIEW_REMINDERS"
@@ -316,7 +316,7 @@ def test_reminder_permissions_keep_profit_date_and_reject_unmanaged_options(clie
     payload = {"code": code, "label": "业务提醒"}
     date_option = {"value": "profit_start_date", "label": "2026-10-16"}
     switches = [{"value": "auto_read_inventory", "label": "1"}, {"value": "auto_read_deposit", "label": "1"}]
-    manager = CurrentUser(id=1, username="settings", permissions=frozenset({PERM_OPTION_SET_MANAGE}))
+    manager = CurrentUser(id=1, username="settings", permissions=frozenset({"option-set.reminders"}))
     client.app.dependency_overrides[get_current_user] = lambda: manager
     for item in ({"value": "unknown", "label": "1"}, {**switches[0], "disabled": True}):
         assert client.post(OPTION_SETS, json={**payload, "options": [item]}, headers=headers).status_code == 422

@@ -190,13 +190,13 @@ def test_cashflow_attachment_write_respects_finance_action(seeded_db):
     flow.source_id = "1"
     flow.category = "DEPOSIT_HOLD"
     flow.accounting_attribute = "DEPOSIT"
-    check(("deposit.post",), ("studio.update", "deposit.release"))
+    check(("deposit.post.studio",), ("deposit.post", "studio.update", "deposit.release"))
     flow.category = "DEPOSIT_RELEASE"
     flow.direction = "IN"
-    check(("deposit.release",), ("deposit.post", "deposit.loss"))
+    check(("deposit.release.studio",), ("deposit.release", "deposit.post", "deposit.loss"))
     flow.category = "违约扣费"
     flow.direction = "OUT"
-    check(("deposit.loss",), ("deposit.post", "deposit.release"))
+    check(("deposit.loss.studio",), ("deposit.loss", "deposit.post", "deposit.release"))
 
 
 

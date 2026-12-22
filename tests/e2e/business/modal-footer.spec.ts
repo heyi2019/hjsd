@@ -20,7 +20,7 @@ async function checkLayout(dialog: Locator, action: Action) {
       const submit = dialog.locator("button.h5-form-submit");
       await expect(submit).toBeVisible();
       await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);
-      const cardCount = cancellation ? (action === "取消分期" ? 1 : 2) : installment ? (action === "换绑交付" ? 2 : 1) : (profile ? 2 : 3);
+      const cardCount = cancellation ? (action === "取消分期" ? 1 : 2) : installment ? (["登记收款", "提前结清", "换绑交付"].includes(action) ? 2 : 1) : (profile ? 2 : 3);
       await expect(dialog.locator(".h5-form-card-toggle[aria-expanded=true]")).toHaveCount(cardCount);
       await expect(dialog.locator(".h5-registration-history")).toHaveCount(allocation || cancellation || installment || profile ? 0 : 1);
       if (action === "取消分期") await expect(dialog.getByLabel("退款金额", { exact: true })).toBeVisible();
@@ -90,12 +90,21 @@ async function checkLayout(dialog: Locator, action: Action) {
     for (const field of element.querySelectorAll(".ant-form-item-row")) {
       const label = field.querySelector(".ant-form-item-label label");
       // 凭证原标签只供读屏器读取，检查整行卡片实际展示的标题和上传入口。
+      const proofCard = field.closest(".h5-order-proof");
+      if (proofCard) {
+        if (!proofCard.querySelector("h2")?.textContent?.includes(label?.textContent ?? "") ||
+            !field.querySelector(".ant-upload-select")?.getBoundingClientRect().width) issues.push("凭证分区或上传入口不可见");
+        continue;
+      }
       if (field.closest(".fund-proof-field")) {
         const title = field.querySelector(".fund-proof-heading strong");
         const add = field.querySelector(".fund-proof-upload .ant-upload-select")?.getBoundingClientRect();
         const heading = title?.getBoundingClientRect();
-        if (!heading?.width || !add?.width || title?.textContent !== label?.textContent ||
-            heading.bottom > add.top + 1 || Math.abs(heading.left - add.left) > 2) {
+        const inline = field.querySelector(".purchase-proof") && innerWidth >= 641;
+        const aligned = heading && add && (inline
+          ? heading.right <= add.left && Math.abs((heading.top + heading.bottom - add.top - add.bottom) / 2) <= 2
+          : heading.bottom <= add.top + 1 && Math.abs(heading.left - add.left) <= 2);
+        if (!heading?.width || !add?.width || title?.textContent !== label?.textContent || !aligned) {
           issues.push("凭证标题或上传入口错位 " + label?.textContent);
         }
         continue;

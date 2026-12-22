@@ -44,7 +44,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
         // 分润摘要需要台账的游戏、账号和成本。通知直达和列表入口都按订单 ID 读取。
         sourceOrder ? ordersApi.ledgerRow(orderId) : Promise.resolve(target as Order),
         profitAllocationApi.allocations(orderId),
-        employeesApi.list(),
+        employeesApi.list({ fresh: true }),
       ]);
       if (!actionRequest.isCurrent(session)) return;
       const unconfiguredCompany = unconfiguredCompanyRate(result);

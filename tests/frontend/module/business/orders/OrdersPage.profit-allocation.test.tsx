@@ -121,6 +121,18 @@ describe("OrdersPage：订单分润", () => {
     vi.mocked(ordersApi.ledgerRow).mockImplementation(async id => id === order2.id ? order2 : order1);
   });
 
+  it("运营人员缺少在职选项时按单人台账姓名回显", async () => {
+    await openLedger();
+    vi.mocked(ordersApi.ledgerRow).mockResolvedValueOnce({ ...order1, operation_operator: "系统管理员" });
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([], {
+      action_candidates: { BUY: [11], SELL: [22], OPERATION: [1], COMPANY: [] },
+    }));
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(modal).getByText("系统管理员")).toBeInTheDocument();
+    expect(within(modal).queryByText("1")).not.toBeInTheDocument();
+  });
+
   it("经办人查看分润时不可编辑，表单直接提交也不会写入", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([]));
     await openLedger("operator");

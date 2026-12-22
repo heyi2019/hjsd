@@ -13,6 +13,7 @@ export function AllocationFields({
   companyRateEditable,
   companyInOverview,
   employeeOptions,
+  operationOperator,
   overrideFlags,
   orderProfit,
   onEdited,
@@ -24,6 +25,7 @@ export function AllocationFields({
   companyRateEditable: boolean;
   companyInOverview: boolean;
   employeeOptions: AllocationEmployeeOption[];
+  operationOperator?: string | null;
   overrideFlags: { BUY: boolean; SELL: boolean; OPERATION: boolean };
   orderProfit: string;
   onEdited: (row: number, input: "rate" | "amount") => void;
@@ -83,6 +85,13 @@ export function AllocationFields({
                   <EmployeeSelectControl
                     mode="multiple"
                     placeholder="选择动作操作人"
+                    labelRender={kind === "OPERATION" ? ({ label, value }) => {
+                      if (label) return label;
+                      // 台账返回合并姓名，仅单人且 ID 一致时能安全对应。
+                      const ids = allocationCandidates.OPERATION;
+                      return ids.length === 1 && ids[0] === value && operationOperator
+                        ? operationOperator : "姓名待核对";
+                    } : undefined}
                     options={kind === "BUY" || kind === "SELL"
                       ? (overrideFlags[kind] ? optionGroups.other : optionGroups[kind])
                       : optionGroups.other}

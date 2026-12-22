@@ -305,6 +305,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
           companyRateEditable={companyRateEditable}
           companyInOverview={!mobile}
           employeeOptions={employeeOptions}
+          operationOperator={actionOrder?.operation_operator}
           overrideFlags={allocationOverrideFlags}
           orderProfit={allocationOrderProfit}
           onEdited={handleEdited}

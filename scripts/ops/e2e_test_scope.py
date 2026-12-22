@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SHARED = {
     "frontend/playwright.config.ts",
     "scripts/ops/test-e2e.sh",
+    "scripts/ops/test_e2e_changed.py",
     "scripts/ops/e2e_test_scope.py",
     "backend/scripts/e2e_backend.sh",
     "backend/scripts/e2e_db.py",
@@ -289,7 +290,7 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             return "all", []
         if path in SHARED or path.startswith(SHARED_PREFIXES):
             return "all", []
-        if path in {"frontend/playwright.mock.config.ts", "tests/e2e/support/ui-data.ts", "tests/e2e/support/ui-mock.ts"} or (
+        if path in {"frontend/playwright.mock.config.ts", "frontend/scripts/testing/mock-build.mjs", "tests/e2e/support/ui-data.ts", "tests/e2e/support/ui-mock.ts"} or (
             path.startswith("tests/fixtures/shared/ui/") and path.endswith(".json")
         ):
             specs = (VISUAL_SPEC, NAVIGATION_SPEC, BUSINESS_MODAL_SPEC, H5_MODAL_SELECT, MODAL_MESSAGES,

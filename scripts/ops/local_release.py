@@ -375,7 +375,7 @@ def browser_filter(paths: list[str], core: bool) -> str:
     return '|'.join(terms)
 
 
-def presentation_only(base: str, commit: str, path: str) -> bool:
+def presentation_only(base: str, commit: str | None, path: str) -> bool:
     comment = path.startswith('backend/app/') and path.endswith('.py')
     if not comment and (not path.startswith(('frontend/src/', 'frontend/H5/')) or not path.endswith(('.css', '.tsx'))):
         return False
@@ -384,6 +384,7 @@ def presentation_only(base: str, commit: str, path: str) -> bool:
         before, after = [
             subprocess.run(['git', 'show', f'{rev}:{path}'], cwd=ROOT, check=True,
                            capture_output=True, timeout=10).stdout.decode().split('\n')
+            if rev is not None else (ROOT / path).read_bytes().decode().split('\n')
             for rev in (base, commit)
         ]
     except (OSError, UnicodeError, subprocess.SubprocessError):
@@ -424,6 +425,11 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
     paths = release_diff_paths(base, commit)
     if not paths:
         return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': [], 'reason': '无法确认祖先关系或完整变更范围'}
+    return classify_test_paths(base, commit, paths, browser_only=browser_only)
+
+
+def classify_test_paths(base: str, commit: str | None, paths: list[str], *, browser_only: bool) -> dict:
+    """复用发布分级。未提交工作区没有候选提交，不能借用 HEAD 的注册表证明。"""
     def fallback(reason: str) -> dict:
         return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': paths, 'reason': reason}
 
@@ -444,7 +450,7 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
     api_paths = set(api_scope['paths'])
     finance_paths = {path for path in paths if impact.local_finance(path) or impact.financial_ui(ROOT, path)}
     registries = {path for path in paths if path in {'backend/app/finance/router.py', 'tests/config/catalog.py'}
-                  and impact.registry_only(ROOT, base, commit, path)}
+                  and commit is not None and impact.registry_only(ROOT, base, commit, path)}
     scoped = {path for path in paths if impact.import_source(path)} | api_paths | finance_paths
     # 局部业务边界显式映射；共享底层、未知路径及混合变更仍不可降级。
     critical = ('scripts/', 'deploy/', 'backend/alembic/', 'backend/app/core/', 'backend/app/domain/', 'backend/app/auth/',

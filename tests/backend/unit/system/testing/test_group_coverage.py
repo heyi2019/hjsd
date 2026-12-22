@@ -1129,3 +1129,39 @@ def test_e2e_cancel_requests_graceful_browser_cleanup():
     module.stop_shards([Shard(), Shard()])
     assert events[:2] == [('signal', module.signal.SIGINT)] * 2
     assert all(timeout is not None and 0 < timeout <= 30 for op, timeout in events[2:] if op == 'wait')
+
+
+def test_daily_browser_risk_and_mock_partition(monkeypatch):
+    """按发布规则选择浏览器用例，权限与未知范围全量，纯 Mock 不启动数据库。"""
+    import runpy
+
+    module = runpy.run_path(str(REPO / "scripts/ops/test_e2e_changed.py"))
+    planner = module["plan_for_worktree"]
+    scope = ["frontend/src/workbench/WorkbenchPage.tsx"]
+
+    def git(*args):
+        if args[0] == "rev-parse":
+            return "a" * 40
+        return "\0".join(scope) + "\0" if args[0] == "diff" else ""
+
+    monkeypatch.setitem(planner.__globals__, "git", git)
+    plan = planner("HEAD")
+    assert plan["severity"] == "P1" and plan["e2e_core"]
+    scope[:] = ["backend/app/settings/auth/session.py"]
+    assert planner("HEAD")["mode"] == "full"
+    scope[:] = ["unknown-deleted.ts"]
+    assert planner("HEAD")["severity"] == "P0"
+    scope[:] = ["tests/frontend/unit/business/orders/orderpage-helpers.test.ts"]
+    assert planner("HEAD")["severity"] == "P2"
+    assert module["commands"](planner("HEAD")) == []
+    scope[:] = ["docs/数据字典.md"]
+    assert planner("HEAD")["severity"] == "P3"
+    assert module["commands"](planner("HEAD")) == []
+    specs = [{"tags": ["mock-ui"]}]
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: json.dumps({"suites": [{"specs": specs}]}))
+    assert [job[2] for job in module["commands"](plan)] == ["test:e2e:mock"]
+    specs.append({"tags": ["core"]})
+    mock, real = module["commands"](plan)
+    assert mock[2] == "test:e2e:mock" and real[2] == "test:e2e:full"
+    assert mock[-3:-1] == real[-2:] == ["--grep", plan["e2e_grep"]]
+    assert "--grep-invert" in real and "--grep-invert" not in mock

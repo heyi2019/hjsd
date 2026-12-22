@@ -36,6 +36,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      mode === "guest" && {
+        name: "guest-no-release-history",
+        resolveId(id) { return id === "virtual:version-history" ? "\0guest-history" : null; },
+        load(id) { return id === "\0guest-history" ? "export default {publishedVersions:[],currentCandidate:null}" : null; },
+      },
       mode !== "guest" && versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")),
       react(),
       mode !== "guest" && {

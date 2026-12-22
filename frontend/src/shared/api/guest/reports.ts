@@ -1,0 +1,102 @@
+import { formatHundredths as money, hundredths } from "../../lib/money";
+import { amount, income, rebateTotal, type Entry } from "./ledger";
+import type { finance } from "./finance";
+import { types } from "./references";
+
+export function report(path: string, q: Record<string, string | undefined>, entries: Entry[], book: ReturnType<typeof finance>) {
+  const within = (date: string) => date >= (q.from || "") && date <= (q.to || "9999-12-31");
+  const sold = entries.filter(e => e.soldOn && !e.pending && within(e.soldOn) && (!q.order_type || e.type.code === q.order_type));
+  const inbound = entries.filter(e => within(e.date));
+  const stock = entries.filter(e => !e.soldOn);
+  const sum = (rows: Entry[], field: (e: Entry) => bigint) => rows.reduce((n, e) => n + field(e), 0n);
+  const cost = (e: Entry) => e.buy;
+  function business(rows: Entry[]) {
+    const main = sum(rows, income), expense = sum(rows, cost);
+    return { order_count: rows.length, main_income: money(main), cost: money(expense), main_profit: money(main - expense) };
+  }
+  const page = <T,>(rows: T[]) => {
+    const offset = Number(q.offset || 0);
+    if (String(q.sort_desc) === "false") rows.reverse();
+    return rows.slice(offset, offset + Number(q.limit || rows.length));
+  };
+  if (path === "reports/business-pnl") return { total: business(sold), items: types.map(t => ({
+    order_type: t.code, business_mode: t.business_mode, business_type: t.business_type, ...business(sold.filter(e => e.type === t)),
+  })) };
+  const profit = (rows: Entry[]) => ({
+    income: money(sum(rows, income)), cost: money(sum(rows, cost)), rebate: money(sum(rows, rebateTotal)),
+    net_profit: money(sum(rows, income) - sum(rows, cost)),
+  });
+  if (path === "reports/order-profit") {
+    const rows = sold.filter(e => !q.keyword || e.no.includes(q.keyword));
+    return { total: profit(rows), count: rows.length, items: page(rows).map(e => ({
+      order_id: e.id, order_no: e.no, order_type: e.type.code, trade_date: e.date, sale_date: e.soldOn,
+      status: "COMPLETED", extra_values: {}, option_label_snapshot: {}, ...profit([e]),
+    })) };
+  }
+  if (path === "reports/analysis") {
+    const dimension = q.dimension;
+    const groups = new Map<string, Entry[]>();
+    const inventory = dimension === "stock" || dimension === "age";
+    const frequency = new Map<string, number>();
+    for (const e of sold) frequency.set(e.buyer, (frequency.get(e.buyer) ?? 0) + 1);
+    for (const e of inventory ? stock.filter(row => within(row.date)) : sold) {
+      if (dimension === "risk" && income(e) >= e.buy) continue;
+      const key = dimension === "customer" ? (!e.buyer ? "未关联买家" : frequency.get(e.buyer) === 1 ? "期内单次购买" : "期内复购") : dimension === "game" || dimension === "stock" ? e.game
+        : dimension === "channel" ? "模拟区服" : dimension === "age" ? "0-7天" : e.type.name;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(e);
+    }
+    const rows = Array.from(groups, ([name, list]) => {
+      const recognized = list.filter(e => e.soldOn);
+      const net = sum(recognized, income) - sum(recognized, cost);
+      const expense = sum(list, cost) - (inventory ? sum(list, income) : 0n);
+      const base = dimension === "efficiency" ? expense : sum(list, income);
+      return { name, key: name, count: list.length, kind: null, days: "0", overdue: 0, cost: money(expense),
+        income: money(sum(recognized, income)), profit: money(net), losses: recognized.filter(e => income(e) < e.buy).length,
+        average: money(net / BigInt(list.length)), rate: base ? money(net * 10000n / base) : null };
+    });
+    rows.sort((a, b) => {
+      const delta = hundredths(a.profit)! - hundredths(b.profit)!;
+      return (dimension === "risk" ? 1 : -1) * (delta < 0n ? -1 : delta > 0n ? 1 : 0);
+    });
+    return q.limit ? { total: rows.length, items: page(rows) } : rows;
+  }
+  const studio = book.movements.filter(m => m.source_type === "MANUAL" && within(m.occurred_on));
+  const dates = [...new Set([...sold.map(e => e.soldOn), ...inbound.map(e => e.date), ...studio.map(m => m.occurred_on)])].sort().reverse();
+  function results(prefix: string) {
+    const rows = sold.filter(e => e.soldOn.startsWith(prefix));
+    const purchases = inbound.filter(e => e.date.startsWith(prefix));
+    const manual = (direction: string) => studio.reduce((n, m) => m.direction === direction && m.occurred_on.startsWith(prefix) ? n + amount(m.amount) : n, 0n);
+    const sales = sum(rows, income), costs = sum(rows, cost), other = manual("IN"), expense = manual("OUT");
+    const net = money(sales + other - costs - expense);
+    return { order_count: purchases.length, recognized_order_count: rows.length, inbound_order_count: purchases.length,
+      inbound_occupied: money(sum(purchases, cost)), outbound_order_count: rows.length, outbound_profit: money(sales - costs),
+      recognized_income: money(sales + other), recognized_expense: money(costs + expense), net_profit: net,
+      sales_income: money(sales), studio_other_income: money(other), cost: money(costs), operating_expense: money(expense),
+      rebate_income: money(sum(rows, rebateTotal)), operating_profit: net,
+      active_order_count: purchases.filter(e => !e.soldOn || e.pending).length, sold_cost: money(costs),
+      in_transit_cost: money(sum(stock, cost) - sum(stock, income)), deposit_held: money(book.totals().deposit),
+      studio_cost: money(expense), account_sale_profit: money(sales - costs), profit: net };
+  }
+  if (path === "reports/investment") {
+    const capital = book.movements.filter(m => m.source_type === "CAPITAL" && within(m.occurred_on));
+    const months = [...new Set([...dates, ...capital.map(m => m.occurred_on)].map(d => d.slice(0, 7)))].sort();
+    function investment(prefix: string) {
+      const total = (direction: string) => money(capital.reduce((n, m) =>
+        m.direction === direction && m.occurred_on.startsWith(prefix) ? n + amount(m.amount) : n, 0n));
+      return { investment: total("IN"), withdrawal: total("OUT"), operating_profit: results(prefix).operating_profit };
+    }
+    return { items: months.map(month => ({ month, ...investment(month) })), total: investment("") };
+  }
+  if (path === "reports/data-center") return results("");
+  if (path === "reports/daily-pnl") return { items: dates.map(date => ({ date, ...results(date) })) };
+  if (path === "reports/investment") {
+    const capital = (prefix: string, category: string, direction: string) => money(studio.reduce((n, m) =>
+      m.category === category && m.direction === direction && m.occurred_on.startsWith(prefix) ? n + amount(m.amount) : n, 0n));
+    const amounts = (prefix: string) => ({ investment: capital(prefix, "投资款", "IN"),
+      withdrawal: capital(prefix, "利润提取", "OUT"), operating_profit: results(prefix).operating_profit });
+    const months = [...new Set(dates.map(date => date.slice(0, 7)))].sort();
+    return { items: months.map(month => ({ month, ...amounts(month) })), total: amounts("") };
+  }
+  if (path === "reports/monthly-pnl") return { total: results(""), items: [...new Set(dates.map(d => d.slice(0, 7)))].map(month => ({ month, ...results(month) })) };
+}

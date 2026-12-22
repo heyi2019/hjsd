@@ -86,9 +86,9 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
     />
     <ToolbarSelect aria-label="游戏类型筛选" value={gameTypeFilter} options={gameTypeOptions} onChange={(value) => { setGameTypeFilter(value); setPage(1); }} />
     <ToolbarSelect aria-label="库存状态筛选" value={inventoryStatusFilter} options={inventoryStatusOptions} onChange={(value) => { setInventoryStatusFilter(value); setPage(1); }} />
-    <ToolbarSelect aria-label="分润状态筛选" value={allocationStatus}
+    {import.meta.env.MODE !== "guest" && <ToolbarSelect aria-label="分润状态筛选" value={allocationStatus}
       options={[{ value: "all", label: "全部分润状态" }, ...Object.entries(ALLOCATION_STATUS_LABEL).map(([value, label]) => ({ value, label }))]}
-      onChange={(value) => { setAllocationStatus(value); setPage(1); }} />
+      onChange={(value) => { setAllocationStatus(value); setPage(1); }} />}
   </>;
   const operators = <>
     <ToolbarMultiSelect

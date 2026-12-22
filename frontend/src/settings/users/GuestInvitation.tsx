@@ -8,9 +8,10 @@ import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useSession } from "@/shared/state/session";
 import { ConfirmButton, PermissionButton, Select } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
+import { GUEST_EXPERIENCE_URL, GUEST_ORIGIN } from "@/shared/lib/guestOrigin";
 
-const origin = "https://8.155.132.208";
-const url = origin + "/experience/";
+const origin = GUEST_ORIGIN;
+const url = GUEST_EXPERIENCE_URL;
 
 export function GuestInvitation() {
   const [open, setOpen] = useState(false);

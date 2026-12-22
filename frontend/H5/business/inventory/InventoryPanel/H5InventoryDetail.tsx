@@ -59,7 +59,8 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
     else if (hadListedRow.current && !list.listError && !list.listLoading) {
       hadListedRow.current = false;
       // HashRouter 尚未渲染新页面时，旧库存刷新不能覆盖已发生的跳转。
-      if (window.location.hash !== `#${location.pathname}${location.search}${location.hash}`) return;
+      // 游客版使用内存路由，地址栏不会跟随页面变化。
+      if (import.meta.env.MODE !== "guest" && window.location.hash !== `#${location.pathname}${location.search}${location.hash}`) return;
       back();
     }
   }, [listedRow, list.listLoading, list.listError, location, back]);

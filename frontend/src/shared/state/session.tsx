@@ -247,7 +247,7 @@ interface SessionValue {
   logout: () => Promise<void>;
 }
 
-const SessionContext = createContext<SessionValue | null>(null);
+export const SessionContext = createContext<SessionValue | null>(null);
 
 function accessKey(username: string, role: string, scope: string, teams: number[], permissions?: string[] | null) {
   return JSON.stringify([username, role, scope, [...teams].sort(), [...(permissions ?? ROLE_PERMISSIONS[role] ?? [])].sort()]);

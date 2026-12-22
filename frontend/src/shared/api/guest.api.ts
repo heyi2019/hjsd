@@ -1,5 +1,5 @@
 // 独立访客入口不能加载员工客户端、开发身份或业务缓存。
-export type DemoOrder = [string, string, string, number, number, string];
+export type DemoOrder = [string, string, string, number, number, string, number?];
 export type DemoSnapshot = { orders: DemoOrder[]; seconds: number };
 
 export async function enterGuest(code: string, signal: AbortSignal): Promise<DemoSnapshot> {

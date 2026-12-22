@@ -97,6 +97,7 @@ export function InstallmentActionModal({
     </PermissionButton>
   );
   const inlineSubmit = mobile && submitButton;
+  const showProof = h5Proof && fieldConfig.config.proof_images?.is_active !== false;
   const sectionSubmit = !customFieldCount && inlineSubmit;
   return (
     <BusinessRegistrationModal
@@ -166,13 +167,13 @@ export function InstallmentActionModal({
       )}
 
       <BusinessRegistrationSection className="registration-design-fields" title={mobile ? action.section : <>{action.icon}{action.section}</>} h5Icon={action.icon}
-        h5Submit={!h5Proof && sectionSubmit}>
+        h5Submit={!showProof && sectionSubmit}>
         <BusinessRegistrationGroup>
           {children}
           <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
         </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
-      {mobile && h5Proof?.(sectionSubmit)}
+      {mobile && showProof && h5Proof?.(sectionSubmit)}
       <CustomFieldSections testIdSuffix={testIdSuffix} afterFields={inlineSubmit} />
 
     </BusinessRegistrationModal>

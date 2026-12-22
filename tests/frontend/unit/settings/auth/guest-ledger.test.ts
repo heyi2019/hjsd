@@ -1,0 +1,126 @@
+import { expect, it } from "vitest";
+import axios from "axios";
+import { createGuestAdapter } from "@/shared/api/guest/adapter";
+import type { DemoOrder } from "@/shared/api/guest.api";
+
+const sample: DemoOrder[] = [["HS0001", "王者荣耀", "星河", 120, 0, "在库"]];
+const open = () => axios.create({ adapter: createGuestAdapter(sample) });
+
+it("游客回收入库和售出联动订单、客户和资金，重新进入时清除改动", async () => {
+  const api = open();
+  const inventory = async () => (await api.get("/stocks/inventory/ledger")).data;
+  const funds = async () => (await api.get("/finance/overview")).data;
+  const { data } = await api.post("/orders", {
+    order_type: "HS", account_snapshot: { game_account: "模拟账号", game_type: "game_01" },
+    initial_buy: { amount: "123.45" }, customer_input: { display_name: "星河" },
+  });
+  expect(data.order_no).toBe("HS0002");
+  expect(await inventory()).toMatchObject({ total: 2, stats: { in_transit_cost: "243.45" } });
+  expect(await funds()).toMatchObject({ total_funds: "1000000.00", available: "999756.55" });
+  await api.post("/orders/2/stock-sale", { amount: "223.45" });
+  expect((await inventory()).total).toBe(1);
+  expect((await api.get("/orders/2/cashflow-details")).data.summary).toEqual({
+    count_in: 1, count_out: 1, total_in: "223.45", total_out: "123.45",
+  });
+  expect(await funds()).toMatchObject({ total_funds: "1000100.00", available: "999980.00" });
+  expect((await api.get("/customers/1/detail")).data.overview).toMatchObject({ order_count: 2, cumulative_profit: "100.00" });
+  expect((await api.get("/orders", { params: { keyword: "模拟账号" } })).data.items[0].status).toBe("COMPLETED");
+  await expect(api.post("/orders/2/stock-sale", { amount: "223.45" })).rejects.toThrow("已不在库");
+  expect((await open().get("/orders")).data.total).toBe(1);
+});
+
+it("游客拒绝员工接口、敏感业务和未知写入", async () => {
+  const api = open();
+  for (const path of ["/users", "/payroll", "/orders/1/profit-allocations", "/ai-finder", "https://example.invalid/api/orders"]) {
+    await expect(api.get(path)).rejects.toMatchObject({ response: { status: 422 } });
+  }
+  await expect(api.post("/auth/login", {})).rejects.toMatchObject({ response: { status: 422 } });
+  expect((await api.get("/orders")).data.total).toBe(1);
+});
+
+it("提号按本金与多笔成本入库，资金流水汇总独立于分页", async () => {
+  const api = open();
+  await api.post("/orders", {
+    order_type: "TH", account_snapshot: { game_account: "体验提号", game_type: "game_01" },
+    counterparty_input: { display_name: "模拟同行" }, initial_buy: { amount: "100.01" },
+    initial_costs: [{ amount: "1.11" }, { amount: "2.22" }],
+  });
+  expect((await api.get("/counterparties/page")).data.total).toBe(1);
+  await api.post("/orders/2/stock-sale", { amount: "203.34" });
+  expect((await api.get("/counterparties/1")).data).toMatchObject({
+    cumulative_profit: "100.00", orders: [{ profit_recognized: true, profit: "100.00" }],
+  });
+  expect((await api.get("/cashflows", { params: { order_id: 2, limit: 1 } })).data).toMatchObject({
+    total: 4, count_in: 1, count_out: 3, total_in: "203.34", total_out: "103.34",
+  });
+  expect((await api.get("/finance/overview")).data.total_funds).toBe("1000100.00");
+});
+
+it("代挂只计佣金，零佣金也能出库且不生成虚假流水", async () => {
+  const api = open();
+  for (const id of [2, 3]) {
+    await api.post("/orders", {
+      order_type: "DG", account_snapshot: { game_account: "寄售" + id, game_type: "game_01" },
+    });
+    await api.post("/orders/" + id + "/stock-sale", { amount: id === 2 ? "100" : "0", sale_amount: "3200" });
+    expect((await api.get("/orders/" + id)).data).toMatchObject({ status: "COMPLETED", sale_amount: "3200.00" });
+  }
+  expect((await api.get("/cashflows", { params: { accounting_attribute: "DG_REVENUE" } })).data)
+    .toMatchObject({ total: 1, total_in: "100.00", total_out: "0.00" });
+  expect((await api.get("/cashflows", { params: { order_id: 3 } })).data.total).toBe(0);
+  expect((await api.get("/finance/overview")).data.total_funds).toBe("1000100.00");
+});
+
+it("模拟押金退回和损失不重复扣余额，余额校准不计经营损益", async () => {
+  const api = open();
+  const funds = async () => (await api.get("/finance/overview")).data;
+  await api.post("/deposits", { amount: "100", ledger_type: "STUDIO" });
+  expect(await funds()).toMatchObject({ deposit_held: "100.00", available: "999780.00", total_funds: "1000000.00" });
+  await api.post("/deposits/1/returns", { amount: "70" });
+  await api.post("/deposits/1/losses", { amount: "30" });
+  await expect(api.post("/deposits/1/returns", { amount: "1" })).rejects.toThrow();
+  expect(await funds()).toMatchObject({ deposit_held: "0.00", available: "999850.00", total_funds: "999970.00" });
+  expect((await api.get("/cashflows/studio-summary")).data.count).toBe(0);
+  await api.post("/reconciliations", { statement_balance: "999840" });
+  expect((await funds()).available).toBe("999850.00");
+  await api.post("/reconciliations/1/calibrate", {});
+  expect((await funds()).available).toBe("999840.00");
+  expect((await api.get("/reports/data-center")).data.net_profit).toBe("0.00");
+});
+
+it("模拟分期结清才计利润，返点在经营和资金明细各只计一次", async () => {
+  const seed: DemoOrder[] = Array.from({ length: 1000 }, (_, i) =>
+    ["HS" + String(i + 1).padStart(4, "0"), "王者荣耀", "模拟客户", 100, 200, "已售出"]);
+  const api = axios.create({ adapter: createGuestAdapter(seed) });
+  const report = async () => (await api.get("/reports/order-profit")).data;
+  const before = await report();
+  const row = (await api.get("/installments")).data.items[0];
+  await api.post("/rebates", { source_order_id: row.order_id, rebate_type: "SELL", amount: "5.50" });
+  await api.post("/installments/" + row.id + "/payments", { amount: "50" });
+  expect((await report()).total).toEqual(before.total);
+  await api.post("/installments/" + row.id + "/payments", { amount: "100" });
+  expect((await report()).total.net_profit).toBe("99955.50");
+  const flows = (await api.get("/cashflows", { params: { order_id: row.order_id } })).data;
+  expect(flows).toMatchObject({ total_in: "205.50", total_out: "100.00", count_in: 4 });
+  await expect(api.get("/reports/commission")).rejects.toThrow();
+});
+
+it("游客分期售出、结清、注资和提取利润按同一账本汇总", async () => {
+  const api = open();
+  const terms = { sale_amount: "200", down_payment: "50", periods: 3, service_fee: "0.01" };
+  const { data } = await api.post("/installments/plan", terms);
+  expect(data).toMatchObject({ per_period: "50.01", last_period: "49.99" });
+  await api.post("/installments/stock-sale", { ...data, order_id: 1,
+    schedule: [1, 2, 3].map(period_no => ({ period_no, due_on: "2027-0" + period_no + "-01" })) });
+  expect((await api.get("/finance/overview")).data).toMatchObject({ installment_occupied: "70.00", in_transit_cost: "0.00" });
+  expect((await api.get("/orders/1")).data.status).toBe("INSTALLMENT");
+  await api.post("/installments/1/payments", { amount: "150.01" });
+  for (const [direction, category, amount] of [["IN", "投资款", "500"], ["OUT", "利润提取", "30"]]) {
+    await api.post("/cashflows", { ledger_type: "STUDIO", direction, category, amount });
+  }
+  expect((await api.get("/reports/investment")).data.total).toEqual({
+    operating_profit: "80.01", investment: "500.00", withdrawal: "30.00",
+  });
+  expect((await api.get("/finance/overview")).data.available).toBe("1000550.01");
+  expect((await api.get("/cashflows/studio-summary")).data.count).toBe(0);
+});

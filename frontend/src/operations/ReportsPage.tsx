@@ -82,7 +82,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     ] },
   ] as const;
-  const groups = financial ? allGroups : [{ ...allGroups[3], tabs: allGroups[3].tabs.filter(tab => tab.key === "commission") }];
+  const groups = import.meta.env.MODE === "guest" ? allGroups.filter(group => group.key !== "people") : financial ? allGroups : [{ ...allGroups[3], tabs: allGroups[3].tabs.filter(tab => tab.key === "commission") }];
   const current = groups.find(group => group.tabs.some(tab => tab.key === activeTab)) ?? groups[0];
   const selected = current.tabs.find(tab => tab.key === activeTab) ?? current.tabs[0];
   const entryReady = periodState.ready && appliedEntry === entryKey;

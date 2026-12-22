@@ -15,7 +15,7 @@ function ProfileHome() {
   const name = /^1[3-9]\d{9}$/.test(fullName) ? "员工" : fullName;
   const roleLabel = roleName ?? DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
   const shortcuts = navigation.filter((entry) =>
-    (entry.key === "operations" || entry.key === "settings") && (!entry.requiredPermission || can(entry.requiredPermission)),
+    (entry.key === "operations" || (entry.key === "settings" && import.meta.env.MODE !== "guest")) && (!entry.requiredPermission || can(entry.requiredPermission)),
   );
   return (
     <section className="ui-stack h5-drilldown-page h5-profile h5-profile--home" aria-label="我的">

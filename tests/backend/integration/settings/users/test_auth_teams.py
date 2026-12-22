@@ -506,7 +506,20 @@ def test_team_guest_invitation_isolated_preview(client, db, monkeypatch):
     result = preview(code.lower())
     assert result.status_code == 200, result.text
     assert result.headers["cache-control"] == "no-store"
-    assert set(result.json()) == {"seconds", "orders"} and len(result.json()["orders"]) == 8
+    data = result.json()
+    assert set(data) == {"seconds", "orders"} and 0 < data["seconds"] <= 1800
+    rows = data["orders"]
+    assert len(rows) == len({row[0] for row in rows}) == 1000
+    assert len({row[2] for row in rows if not row[0].startswith("TH")}) == 160
+    for prefix, count in (("HS", 600), ("TH", 250), ("DG", 150)):
+        group = [row for row in rows if row[0].startswith(prefix)]
+        assert len(group) == count and sum(row[5] == "在库" for row in group) == count // 5
+        for _, _, _, buy, receipt, status, price in group:
+            assert status == ("已售出" if receipt else "在库")
+            if prefix == "DG":
+                assert buy == 0 and 0 <= receipt <= price
+            else:
+                assert buy > 0 and price == receipt
     assert "绝不出现在演示中的工作室" not in result.text
     assert client.get("/api/customers", headers={"Authorization": f"Bearer {code}"}).status_code == 401
     new = issue()
@@ -514,7 +527,7 @@ def test_team_guest_invitation_isolated_preview(client, db, monkeypatch):
     with monkeypatch.context() as ctx:
         ctx.setattr(guest, "time", lambda: 2200000000)
         assert preview(new).status_code == 403
-    assert preview(new).status_code == 200
+    assert preview(new).json()["orders"] == rows
     assert client.post(url, headers=admin, json={"enabled": False}).status_code == 200
     assert preview(new).status_code == 403
 

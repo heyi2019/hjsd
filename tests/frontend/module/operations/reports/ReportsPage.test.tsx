@@ -960,7 +960,8 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByText("工作室其他收入")).toBeInTheDocument();
     expect(screen.getByText("75.00")).toBeInTheDocument();
     await gotoTab("业务分析");
-    expect(screen.getAllByRole("tab").map(tab => tab.textContent).slice(4)).toEqual([
+    const analysisTabs = screen.getByRole("tab", { name: "业务类型" }).closest<HTMLElement>('[role="tablist"]')!;
+    expect(within(analysisTabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([
       "业务类型", "订单利润", "客户分析", "游戏分析", "渠道分析",
     ]);
     expect(await screen.findByText(/HS/)).toBeInTheDocument();

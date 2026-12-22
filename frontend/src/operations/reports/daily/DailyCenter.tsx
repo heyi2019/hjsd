@@ -16,6 +16,11 @@ import { DailyPnl } from "./DailyPnlReport";
 import type { ReportRange } from "../shared";
 
 export function DailyCenter({ range }: { range: ReportRange }) {
+  if (import.meta.env.MODE === "guest") return <DailyPnl range={range} teamId={null} teamFilter={null} />;
+  return <TeamDailyCenter range={range} />;
+}
+
+function TeamDailyCenter({ range }: { range: ReportRange }) {
   const mobile = useH5Viewport();
   const [activeTab, setActiveTab] = useState("daily");
   const [rankingDay, setRankingDay] = useState<string | null>(null);

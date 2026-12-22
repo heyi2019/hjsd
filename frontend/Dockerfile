@@ -28,6 +28,8 @@ WORKDIR /app/frontend
 # 生产使用同源相对路径，由 nginx 反代 /api 到后端，浏览器零跨域
 ENV VITE_API_BASE=/api
 RUN npm run build && mv dist/downloads /tmp/frontend-downloads
+# 独立构建，避免员工入口与游客入口共用会话、路由或静态资源目录。
+RUN ../node_modules/.bin/vite build --mode guest --outDir /tmp/guest-dist
 # 仅预压缩带版本的静态资源，保留原文件供不接受 gzip 的客户端使用。
 RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' \) -size +1024c -exec gzip -9k {} +
 
@@ -48,6 +50,7 @@ RUN sed -i 's|https://dl-cdn.alpinelinux.org/alpine|https://mirrors.aliyun.com/a
 # 下载包单独成层，页面更新不重新传输桌面安装包。
 COPY frontend/public/downloads/ /usr/share/nginx/html/downloads/
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
+COPY --from=build /tmp/guest-dist /usr/share/nginx/guest
 COPY frontend/nginx.global.conf /etc/nginx/nginx.conf
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 # 安全头片段：被 server 块与三个自带 add_header 的 location 共同 include。

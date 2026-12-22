@@ -113,6 +113,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const [collapsed, setCollapsed] = useState(false);
   const navRef = useNavigationScrollEdges(!mobile);
   const navItems = (mobile ? mobileNavigation : desktopNavigation)
+    .filter(({ key }) => import.meta.env.MODE !== "guest" || key !== "settings")
     .filter(({ key, requiredPermission }) => key === "funds" ? visibleFundsTabs(can).length > 0 : !requiredPermission || can(requiredPermission));
   const warmPages = navItems.map(entry => entry.key).join(",");
   useEffect(() => prefetchAllPages(warmPages.split(",")), [warmPages]);

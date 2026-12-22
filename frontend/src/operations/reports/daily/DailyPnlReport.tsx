@@ -14,7 +14,7 @@ import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
 import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { DailyTrendChart, useDailyTrend } from "./DailyTrendChart";
 
-export function DailyPnl({ range, teamId, teamFilter, teamFocus, onClearTeam, onSelectDay }: { range: ReportRange; teamId: number | null; teamFilter: ReactNode; teamFocus?: FilterFocusTarget; onClearTeam?: () => void; onSelectDay: (day: string) => void }) {
+export function DailyPnl({ range, teamId, teamFilter, teamFocus, onClearTeam, onSelectDay }: { range: ReportRange; teamId: number | null; teamFilter: ReactNode; teamFocus?: FilterFocusTarget; onClearTeam?: () => void; onSelectDay?: (day: string) => void }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
   const { arrange, view } = useListViewColumns("RPT_DAILY_PNL", !mobile);
@@ -26,7 +26,7 @@ export function DailyPnl({ range, teamId, teamFilter, teamFocus, onClearTeam, on
   const sameFailure = error && trend.error && error.code === trend.error.code && error.message === trend.error.message;
   const rows = data?.items ?? [];
   const columns: ColumnsType<DailyPnlRow> = [
-    { title: "日期", dataIndex: "date", render: (value: string) => <PermissionButton permission="report.read" type="link" onClick={() => onSelectDay(value)}>{value}</PermissionButton> },
+    { title: "日期", dataIndex: "date", render: (value: string) => !onSelectDay ? value : <PermissionButton permission="report.read" type="link" onClick={() => onSelectDay(value)}>{value}</PermissionButton> },
     { title: "入库订单", dataIndex: "inbound_order_count", align: "right" },
     { title: "入库资金占用", dataIndex: "inbound_occupied", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "出库订单", dataIndex: "outbound_order_count", align: "right" },

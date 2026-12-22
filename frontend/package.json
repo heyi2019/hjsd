@@ -6,7 +6,7 @@
     "dev": "vite --host",
     "build": "node scripts/ui/ui_guards.mjs && tsc -p tsconfig.app.json && vite build",
     "check": "node scripts/ui/ui_guards.mjs && tsc",
-    "test": "vitest run --project=quick",
+    "test": "node scripts/testing/test-changed.mjs --daily",
     "test:unit": "vitest run --project=fast",
     "test:panel": "node scripts/testing/test-panel.mjs",
     "audit:ux": "node scripts/ui/ux-audit.mjs",

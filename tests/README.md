@@ -111,6 +111,7 @@ tests/
 
 ```text
 cd backend
+../scripts/ops/test-local.sh                    # 本地无参数默认核心冒烟，显式 pytest 参数原样传递
 .venv/bin/python3 run_regression.py smoke        # 提交前（契约 + 编号 + 状态机 + 金额守卫）
 .venv/bin/python3 run_regression.py unit         # 秒级
 .venv/bin/python3 run_regression.py changed      # 按变更选择测试文件或业务组
@@ -156,13 +157,14 @@ pytest 已把传递依赖展开进 `item.fixturenames`，`conftest.py` 的 `pyte
 ```text
 cd frontend
 npm run test:fast            # 纯逻辑与静态守卫；需要浏览器的文件显式使用 jsdom
-npm run test:quick           # 常用路径冒烟
+npm test                     # 登录、会话和工作台核心冒烟
+npm run test:quick           # 保留原快速档
 npm run test:react           # 组件与页面
 npm run test:react-deep      # 较重的交互用例
 npm run test:full            # fast + quick + react
 npm run test:full:all        # 四档前端全量，含 react-deep
 npm run test:panel business  # 只跑某区域：tests/frontend/<unit|module>/business
-npm run test:changed         # 按 git 变更自动选择文件或区域
+npm run test:changed         # 按导入关系选文件，页面追加核心冒烟，目录按区域选测
 npm run test:e2e:core        # 日常核心回归，按 @core 标签执行，发布全量仍走原入口
 npm run test:e2e             # 本地无参数或仅 --list 时选核心，其他参数原样传给 Playwright
 npm run test:e2e:full        # 全量，真实后端 + 每轮独立临时库
@@ -172,14 +174,14 @@ npm run test:e2e:full        # 全量，真实后端 + 每轮独立临时库
 
 CI（`frontend-gate`）默认按变更选测：`workflow_dispatch` 传 `full_suite=true` → `test:ci` 全量（发版收口）；
 本次提交有前端/测试变更 → `test:changed`（命中公共层或分层配置时运行完整前端测试）；
-无前端/测试变更 → `test:quick` 冒烟，不静默跳过。浏览器任务按 E2E 规格变更及订单、资金、认证等关键源码变更选择对应规格；E2E 共享配置变更运行完整浏览器测试。变更路径由 workflow 算 commit diff 后经
+仅普通后端逻辑变更跳过前端业务测试，接口契约、登录、权限及影响不明确时全量，文档或空提交执行 `test:quick`。浏览器任务按 E2E 规格变更及订单、资金、认证等关键源码变更选择对应规格；E2E 共享配置变更运行完整浏览器测试。变更路径由 workflow 算 commit diff 后经
 `TEST_CHANGED_PATHS` 注入（CI checkout 后 `git status` 恒为空）。
 
 后端 CI（`backend-gate`）同样默认按 `main-ci-cd` 注入的「原始 push 范围」路径集选测：
 `workflow_dispatch` 传 `full_suite=true` → `ci` 全量（发版收口/里程碑）；
-命中核心、共享、配置、测试基建或跨模块取数路径，以及 `backend/` 下无法归入业务域的改动
-→ 自动降级全量；源码变更按业务域选组，已登记的后端测试文件变更直接选该文件，且每轮固定附 `smoke` + `unit` 资产守卫
-（分组覆盖 / 承诺归属 / 清单一致性）；无后端业务变更 → 只跑 `smoke` + `unit`，不静默跳过。
+普通业务源码按 `smoke` 和影响域选组，另加显式变更的后端测试文件。只改已登记测试时只跑对应文件。
+纯前端页面和前端测试跳过后端 pytest。权限、迁移、公共底层、接口契约、关键资金写入、测试基建或影响不明时回退全量。
+仅文档、版本或本地无改动时运行冒烟。加 `--list` 可预览文件范围。
 PR 与手动 dispatch 未带路径集仍走原分层策略。命令形态：
 `run_regression.py changed --backend-only --changed-paths <逗号分隔路径>`，
 不传 `--changed-paths` 时回退本地 `git status --short`。

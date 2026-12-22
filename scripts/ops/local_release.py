@@ -496,7 +496,11 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
         return {'mode': 'unit', 'severity': 'P2', 'base': base, 'paths': paths}
     # 单独修改板块测试时也必须选中整个板块；版本与文档不参与源码选测。
     material = [p for p in paths if p not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and p not in registries and not p.startswith('docs/')]
-    backend_paths = [path for path in material if not (path in scoped and path.startswith('backend/'))] + impact.dependency_paths(material)
+    # 经消费者校验的导入 API 对应固定的后端模块，其他接口交给后端规则保守判定。
+    backend_paths = [path for path in material if path not in impact.IMPORT_APIS
+                     and not (path in scoped and path.startswith('backend/'))] + impact.dependency_paths(material)
+    if scoped & impact.IMPORT_APIS:
+        backend_paths.extend(('backend/app/finance/payroll/', 'backend/app/finance/cashflow/'))
     if finance_paths:
         backend_paths.append('backend/app/finance/cashflow/writes/')
     frontend_paths = [path for path in material if path not in api_paths and path not in impact.IMPORT_APIS]
@@ -921,7 +925,11 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
         frontend_paths = plan.get('frontend_paths', plan['paths'])
         if backend_paths and all(path.startswith(('frontend/', 'tests/frontend/', 'tests/e2e/')) for path in backend_paths):
             commands.remove(backend_test)
-        if frontend_paths and all(path.startswith(('backend/', 'tests/backend/', 'tests/e2e/')) for path in frontend_paths):
+        # 接口契约可能改变前端请求和响应类型，保留前端门禁，由 test:changed 决定范围。
+        contract = any(path.startswith('backend/app/') and re.search(
+            r'/(auth|users|roles?|permissions?|routers?|schemas?|api)/|/[^/]*(router|schema|contract|permission|openapi|_api)[^/]*\.py$|/api\.py$',
+            path, re.I) for path in frontend_paths)
+        if frontend_paths and not contract and all(path.startswith(('backend/', 'tests/backend/', 'tests/e2e/')) for path in frontend_paths):
             commands.remove(frontend_test)
     if not unit and not (plan and plan.get('mode') == 'static'):
         e2e_mode = plan.get('e2e_mode', 'all') if selected else 'all'

@@ -16,7 +16,7 @@ def _full() -> dict[str, str]:
 
 def _changed(paths: list[str]) -> dict[str, str]:
     if not paths:
-        paths = ["VERSION"]  # 空提交仍执行 smoke + unit，不依赖工作区状态。
+        paths = ["VERSION"]  # 空提交仍执行 smoke，不依赖工作区状态。
     if any(not path or any(char in path for char in (",", "\n", "\r", "\x00"))
            or path.startswith(("/", "./")) or ".." in path.split("/") for path in paths):
         return _full()

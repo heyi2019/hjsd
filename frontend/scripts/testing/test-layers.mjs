@@ -57,6 +57,13 @@ export const fastTests = [
 
 // 日常反馈层：覆盖登录、权限、主工作台、订单写路径、报表和设置等关键面，
 // 不包含库存/客户/资金等长链路全量页面回归。
+// 日常核心入口独立于全量分层，复用 quick 中的登录、会话和工作台用例。
+export const smokeTests = [
+  "tests/frontend/module/settings/auth/LoginPage.test.tsx",
+  "tests/frontend/module/shared/state/session.test.tsx",
+  "tests/frontend/module/workbench/WorkbenchPage.test.tsx",
+];
+
 export const quickTests = [
   "tests/frontend/module/workbench/WorkbenchPage.test.tsx",
   "tests/frontend/module/workbench/quick-access/QuickAccess.test.tsx",

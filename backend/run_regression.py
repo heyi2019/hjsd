@@ -8,7 +8,7 @@
 维度可组合：module B --type ut  => 业务中心全部单元测试。
 
 CI（backend-gate）默认按 main-ci-cd 注入的变更路径选测；命中核心/共享路径
-自动降级全量，无业务变更走 smoke + unit 冒烟兜底，详见 docs/testing/测试规范.md。
+自动降级全量，普通业务走 smoke 与受影响分组，纯前端跳过后端，详见 docs/testing/测试规范.md。
 """
 from __future__ import annotations
 
@@ -622,28 +622,53 @@ STRUCTURAL_PREFIXES = (
     "conftest.py", "pytest.ini", "tests/conftest.py", "tests/backend/conftest.py",
     "backend/app/business/amounts.py", "backend/app/operations/",
     "backend/app/business/installments/", "backend/app/business/shared/recovered_sale.py",
-    "backend/app/business/profit_allocation/",
+    "backend/app/business/profit_allocation/", "backend/app/business/shared/",
+    "backend/app/auth/", "backend/app/finance/overview/", "backend/app/finance/payroll/writes",
+    "backend/app/finance/payroll/order_locks", "backend/app/finance/payroll/commission_orders",
+    "frontend/src/settings/auth/", "frontend/H5/settings/auth/",
+    "frontend/src/settings/users/", "frontend/H5/settings/users/", "frontend/src/shared/state/session",
+    "frontend/src/app/", "frontend/H5/app/", "frontend/src/shared/", "frontend/H5/shared/",
+    "frontend/src/business/shared/forms/", "frontend/src/finance/shared/",
+    "frontend/H5/business/shared/forms/", "frontend/H5/finance/shared/",
 )
+FRONTEND_PATHS = ("frontend/src/", "frontend/H5/", "tests/frontend/", "tests/e2e/", "tests/fixtures/")
 # 自动发版只改版本常量，不影响测试范围；本地 changed 遇到它也不该触发全量。
 NON_STRUCTURAL_FILES = {"VERSION"}
 
 
 def is_structural_change(paths: list[str]) -> bool:
-    """看不懂的后端改动一律降级全量：核心路径直接命中，或 backend/ 下路径
-    未被任何业务域 token 命中（说明规则没覆盖，不能靠猜压缩范围）。"""
+    """逐个检查影响范围，任何高风险或无法归组的路径都触发全量。"""
     for path in paths:
-        if any(path.startswith(x) for x in STRUCTURAL_PREFIXES):
+        if ".." in Path(path).parts or path.startswith(STRUCTURAL_PREFIXES):
             return True
-        if path.startswith(("frontend/", "tests/frontend/", "tests/e2e/", "tests/fixtures/")):
+        if path.startswith(("frontend/src/", "frontend/H5/", "backend/app/")) and re.search(
+            r"/(?:auth|permissions?|roles?|security|migrations?)(?:[./_]|$)", path, re.I
+        ):
+            return True
+        if path.startswith(("frontend/src/", "frontend/H5/")) and path != "frontend/H5/VERSION":
+            if path.split("/")[2] not in {"business", "customers", "finance", "operations", "settings", "workbench"}:
+                return True
+        if path.startswith("tests/fixtures/") and not path.endswith((".ts", ".tsx", ".js", ".jsx")):
+            return True
+        if path.startswith(FRONTEND_PATHS):
             continue
         if path.startswith("tests/backend/"):
             # 夹具和辅助模块可能被多组引用，不能当作可单独执行的测试。
             if not (REPO / path).is_file() or not Path(path).match("test_*.py"):
                 return True
             continue
-        if path in NON_STRUCTURAL_FILES:
+        if path in NON_STRUCTURAL_FILES or path.startswith("docs/") or path in {"AGENTS.md", "README.md", "tests/README.md"}:
             continue
-        if path.startswith("backend/") and not _groups_for_source_path(path):
+        # 发布计划可传入依赖目录。实际资金写入源码始终按高风险处理。
+        if path.startswith("backend/app/finance/cashflow/writes/") and not path.endswith("/"):
+            return True
+        if path.startswith("backend/app/") and path.split("/")[2] not in {
+            "business", "customers", "finance", "operations", "settings", "workbench", "trade",
+        }:
+            return True
+        if not path.startswith(("backend/app/", "desktop/")) or not _groups_for_source_path(path):
+            return True
+        if not ((REPO / path).is_dir() if path.endswith("/") else (REPO / path).is_file()):
             return True
     return False
 
@@ -674,7 +699,8 @@ def groups_for_changes(paths: list[str]) -> list[str]:
                     "把它登记进对应域组后再跑；本次不再退化成跑全量。"
                 )
             continue
-        selected |= _groups_for_source_path(path)
+        if not path.startswith("docs/"):
+            selected |= _groups_for_source_path(path)
     return [name for name in GROUPS if name in selected]
 
 
@@ -770,8 +796,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="执行按业务域 / 模块 / 测试类型 / 跨模块拆分的后端回归"
     )
+    ci = bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
     parser.add_argument(
-        "group",
+        "group", nargs="?", default="ci" if ci else "smoke",
         choices=[*GROUPS, "changed", "all", "ci", "lint", "cross", "fe", *MODULES, "ut", "it", "e2e"],
         help="回归分组：业务域名=板块档；A-F/SYS=模块档；ut/it/e2e=类型档；"
              "cross=跨模块流程；ci/all=全量；fe=前端全量(四档)；lint=静态检查；"
@@ -844,14 +871,14 @@ def main() -> int:
             except (OSError, ValueError) as exc:
                 parser.error(f"无法读取 --changed-paths-file：{exc}")
             source = "--changed-paths-file 注入"
-        elif args.changed_paths:
-            paths_changed = [x.strip() for x in args.changed_paths.split(",") if x.strip()]
+        elif args.changed_paths is not None:
+            paths_changed = args.changed_paths.split(",")
             source = "--changed-paths 注入"
         else:
             paths_changed = changed_paths()
             source = "git status --short"
         frontend_changed = any(x.startswith("frontend/") for x in paths_changed)
-        if is_structural_change(paths_changed):
+        if (ci and not paths_changed) or is_structural_change(paths_changed):
             # 启发式选测看不懂的改动一律全量，绝不靠猜压缩范围。
             selected: list[str] = []
             paths = all_paths()
@@ -865,13 +892,14 @@ def main() -> int:
             selected = groups_for_changes([
                 path for path in paths_changed if not path.startswith("tests/backend/")
             ])
-            is_ci = bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
-            if changed_tests and not selected and not is_ci:
+            if changed_tests and not selected:
                 paths = changed_tests
-                label = f"changed（本地测试文件；来源={source}）"
+                label = f"changed（仅变更测试文件；来源={source}）"
+            elif paths_changed and all(path.startswith(FRONTEND_PATHS) for path in paths_changed):
+                paths = []
+                label = f"changed（纯前端，跳过后端；来源={source}）"
             else:
-                # CI 和源码变更保留横切守卫；没有后端业务变更时仍运行冒烟。
-                selected = ["smoke", "unit", *selected]
+                selected = ["smoke", *selected]
                 paths = unique_paths(selected)
                 paths.extend(path for path in changed_tests if path not in paths)
                 label = f"changed（{', '.join(selected)}；来源={source}）"
@@ -881,16 +909,17 @@ def main() -> int:
                 print("frontend: npm run check + npm run test:fast")
             print("\n".join(paths))
             return 0
-        runner, test_env = pytest_runtime()
-        print(f"=== 执行 {label}：{len(paths)} 个后端文件，Python: {runner} ===", flush=True)
-        result = subprocess.run(
-            [runner, "scripts/ephemeral_test_db.py", "test", "--", runner, "-m", "pytest", "-q", *pytest_parallel_args, *[_pytest_arg(x) for x in paths]],
-            cwd=ROOT,
-            env=test_env,
-            check=False,
-        )
-        if result.returncode:
-            return result.returncode
+        if paths:
+            runner, test_env = pytest_runtime()
+            print(f"=== 执行 {label}：{len(paths)} 个后端文件，Python: {runner} ===", flush=True)
+            result = subprocess.run(
+                [runner, "scripts/ephemeral_test_db.py", "test", "--", runner, "-m", "pytest", "-q", *pytest_parallel_args, *[_pytest_arg(x) for x in paths]],
+                cwd=ROOT,
+                env=test_env,
+                check=False,
+            )
+            if result.returncode:
+                return result.returncode
         if frontend_changed and not args.backend_only:
             fe_root = ROOT.parent / "frontend"
             check_result = subprocess.run(["npm", "run", "check"], cwd=fe_root, check=False)

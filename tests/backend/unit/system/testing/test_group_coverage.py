@@ -635,6 +635,31 @@ def test_ci_and_shared_accounting_changes_require_full_regression(path):
     assert rr.is_structural_change([path])
 
 
+def test_backend_daily_default_and_frontend_skip(monkeypatch, capsys):
+    """日常默认只运行核心冒烟，纯页面改动不能用空列表启动 pytest。"""
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(rr.sys, "argv", ["run_regression.py", "--list"])
+    assert rr.main() == 0
+    assert capsys.readouterr().out.splitlines()[1:] == rr.GROUPS["smoke"]
+    monkeypatch.setattr(rr, "pytest_runtime", lambda: pytest.fail("纯前端不应启动 pytest"))
+    monkeypatch.setattr(rr.sys, "argv", ["run_regression.py", "changed", "--backend-only",
+                                        "--changed-paths", "frontend/src/finance/FinancePage.tsx"])
+    assert rr.main() == 0
+    assert "跳过后端" in capsys.readouterr().out
+
+
+def test_backend_mixed_unknown_or_critical_changes_run_full(monkeypatch, capsys):
+    """已知业务路径不能掩盖权限、迁移、接口契约或未知变更。"""
+    source = "backend/app/customers/_filters.py"
+    ordinary = _list_changed_tests(monkeypatch, capsys, [source])
+    assert ordinary[1:] == rr.unique_paths(["smoke", "parties"])
+    for risk in ("backend/alembic/versions/new.py", "backend/app/settings/auth/router.py",
+                 "backend/app/finance/cashflow/writes/create.py", "frontend/src/shared/api/customers.api.ts",
+                 "backend/app/customers/deleted.py", "unknown/new.py", "frontend/src/unmapped/view.tsx"):
+        assert _list_changed_tests(monkeypatch, capsys, [source, risk])[1:] == rr.all_paths(), risk
+
+
 def test_changed_paths_includes_renamed_and_untracked_test_files(tmp_path, monkeypatch):
     def git(*args):
         return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True)
@@ -744,14 +769,16 @@ def test_changed_backend_test_keeps_shared_guards_in_ci(monkeypatch, capsys):
     monkeypatch.setenv("CI", "true")
     target = "tests/backend/integration/finance/shared/test_finance_api.py"
     selected = _list_changed_tests(monkeypatch, capsys, [target])
-    assert target in selected
-    assert "tests/backend/unit/system/testing/test_group_coverage.py" in selected
-    assert "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py" not in selected
+    assert [path for path in selected if path.startswith("tests/backend/")] == [target]
+    shared = _list_changed_tests(monkeypatch, capsys, [target, "tests/backend/conftest.py"])
+    assert set(rr.all_paths()).issubset(shared)
 
 
 def test_changed_backend_source_and_other_domain_test_keep_both_scopes(monkeypatch, capsys):
     target = "tests/backend/integration/finance/shared/test_finance_api.py"
     selected = _list_changed_tests(monkeypatch, capsys, ["backend/app/business/orders/creation/create.py", target])
+    assert set(rr.GROUPS["smoke"]).issubset(selected)
+    assert "tests/backend/unit/system/testing/test_group_coverage.py" not in selected
     assert "tests/backend/integration/business/orders/test_orders.py" in selected
     assert target in selected
     assert "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py" not in selected
@@ -764,8 +791,8 @@ def test_changed_backend_source_and_other_domain_test_keep_both_scopes(monkeypat
 ])
 def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypatch, capsys, path):
     selected = _list_changed_tests(monkeypatch, capsys, [path])
-    assert "tests/backend/unit/system/testing/test_group_coverage.py" in selected
-    assert "tests/backend/integration/finance/shared/test_finance_api.py" not in selected
+    assert not any(item.startswith("tests/backend/") for item in selected)
+    assert "跳过后端" in selected[0]
 
 
 def test_finder_changes_select_model_configuration_and_search_regressions():

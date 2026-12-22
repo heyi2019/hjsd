@@ -1,6 +1,6 @@
-/** 仅供本地列表 UI 选测。发布、全局样式及无法追踪的变更仍走全量。 */
+/** 按 TypeScript 反向依赖选择页面与组件测试。无法追踪时交由调用方回退全量。 */
 import { existsSync, readFileSync } from "node:fs";
-import { relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 
 const cardSuite = "tests/frontend/module/shared/ui/ListPanelCard.test.tsx";
@@ -36,7 +36,10 @@ function reverseImports(root) {
         if (!target || !ts.isStringLiteralLike(target)) throw new Error("无法静态分析动态导入：" + file);
       }
       if (target && ts.isStringLiteralLike(target) && /^(?:\.|@\/|@h5\/|@fixtures\/)/.test(target.text)) {
-        const path = ts.resolveModuleName(target.text, file, options, ts.sys, cache).resolvedModule?.resolvedFileName;
+        const specifier = target.text;
+        const path = specifier.endsWith(".css")
+          ? resolve(dirname(file), specifier.replace(/^@h5\//, frontend + "/H5/").replace(/^@\//, frontend + "/src/"))
+          : ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule?.resolvedFileName;
         if (!path && !target.text.endsWith("?raw") && !/\.(css|svg|png|webp|jpg)(\?|$)/.test(target.text)) {
           throw new Error(`无法解析 ${file} 的依赖 ${target.text}`);
         }
@@ -52,27 +55,39 @@ function reverseImports(root) {
   return parents;
 }
 
-export function sharedUiImpact(root, changes) {
+export function sharedUiImpact(root, changes, sources = new Set()) {
   const entries = new Set();
   for (const rel of changes) {
     if (!listSources.has(rel) || !existsSync(resolve(root, "frontend", rel))) return null;
     entries.add(resolve(root, "frontend", rel));
   }
-  const suites = new Set([cardSuite, atomSuite]);
+  for (const rel of sources) {
+    const path = resolve(root, "frontend", rel);
+    if (!existsSync(path) || !/\.(tsx?|css)$/.test(rel) || rel.endsWith(".d.ts")) return null;
+    entries.add(path);
+  }
+  const suites = new Set(changes.size ? [cardSuite, atomSuite] : []);
+  // 订单收支入账后出现在资金明细，两个页面通过后端流水关联。
+  if ([...sources].some(path => path.startsWith("src/finance/cashflow/"))) {
+    suites.add("tests/frontend/module/finance/cashflow/FinancePage.cashflow.test.tsx");
+  }
   if ([...suites].some(file => !existsSync(resolve(root, file)))) return null;
   const parents = reverseImports(root);
   for (const entry of entries) {
     const queue = new Set([entry]);
     let hasPageTest = false;
+    let hasTest = false;
     for (const file of queue) {
       const name = relative(root, file).split(sep).join("/");
       if (/^tests\/frontend\/.*\.(test|spec)\.tsx?$/.test(name)) {
         suites.add(name);
+        hasTest = true;
         if (/^tests\/frontend\/module\/(business|customers|finance|operations|settings|workbench)\//.test(name)) hasPageTest = true;
       }
       for (const parent of parents.get(file) ?? []) queue.add(parent);
     }
-    if (!hasPageTest) return null;
+    const rel = relative(resolve(root, "frontend"), entry).split(sep).join("/");
+    if (!hasTest || ((changes.has(rel) || /\.css$|Page\.tsx$/.test(rel)) && !hasPageTest)) return null;
   }
   return suites;
 }

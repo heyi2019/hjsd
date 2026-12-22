@@ -1566,6 +1566,7 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     assert plan['severity'] == 'P0' and plan['mode'] == 'selected'
     assert plan['impact_scope'] == 'module'
     assert 'backend/app/finance/payroll/' in observed and 'backend/app/finance/cashflow/' in observed
+    assert 'frontend/src/shared/api/payrollImport.api.ts' not in observed
     assert 'frontend/src/settings/order-import/' in plan['frontend_paths']
     assert not any(path.startswith('frontend/src/shared/') for path in plan['frontend_paths'])
     assert 'tests/e2e/finance/other-integration.spec.ts' in plan['e2e_paths']
@@ -1804,6 +1805,8 @@ def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(chang
     assert ('后端选测' in titles) == (changed_side == 'backend')
     assert {'后端静态检查', '导入分层', '共享层检查', '迁移基线', '前端类型检查', '前端生产构建', '浏览器 E2E'} <= titles
     assert '线上结构恢复演练' in module.required_gates(plan)
+    contract = {**plan, 'frontend_paths': ['backend/app/customers/router.py']}
+    assert '前端选测' in {title for title, _, _ in module.gate_commands(contract)}
     # 声明实际跨端消费者后，两个实现各自的测试必须恢复。
     plan['backend_paths'] = ['backend/app/customers/_filters.py']
     plan['frontend_paths'] = ['frontend/src/customers/']

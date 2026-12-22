@@ -1,5 +1,5 @@
 /**
- * 按变更自动选区域：读 git 工作区变更，只跑被改动区域的用例。
+ * 按变更选测组件与页面，目录级发布计划保留区域映射。
  * 与后端 `run_regression.py changed`（按 git 变更自动选分组）语义对齐，补齐前端缺口。
  *
  * 三档测试体系（2026-11-02 何一裁决）：
@@ -10,7 +10,7 @@
  * 用法：
  *   node scripts/testing/test-changed.mjs                # 按 git 变更自动跑对应区域
  *   node scripts/testing/test-changed.mjs --list         # 只打印将执行的命令，不跑
- *   node scripts/testing/test-changed.mjs --ci           # 无可定位的前端变更时跑 quick
+ *   node scripts/testing/test-changed.mjs --ci           # 纯后端逻辑跳过，接口或未知范围全量
  *   node scripts/testing/test-changed.mjs -- --reporter=dot   # 「--」之后原样透传 vitest
  *
  * CI（frontend-gate）通过 TEST_CHANGED_PATHS 注入本次 commit diff 作为变更源：
@@ -18,7 +18,7 @@
  * 本地发布通过 TEST_CHANGED_PATHS_FILE 传入完整的 UTF-8 JSON 路径数组。
  *
  * 选档规则（2026-11-04 起测试家在仓库根 tests/frontend/）：
- *   - 变更落在 `frontend/src/<domain>/` → 跑该 domain 对应的区域（tests/frontend/<kind>/<区域>）
+ *   - 变更落在 `frontend/src/<domain>/` → 按反向导入追踪测试，显式目录按区域
  *   - 变更落在 `tests/frontend/**`       → 已存在的测试文件只跑该文件；删除或非测试文件变更跑所在区域
  *   - 变更落在 `tests/fixtures|config/`  → 夹具/配置影响全部用例，运行完整前端测试
  *   - 本地已登记的列表组件 → 共享用例和依赖该组件的测试；其他公共层、壳层和 CI 共享变更 → 完整前端测试
@@ -31,6 +31,7 @@
  *
  * 约束：禁裸 npx（项目纪律），直接调用本地 node_modules/.bin/vitest。
  */
+import { smokeTests } from "./test-layers.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -90,9 +91,11 @@ const BOOT_TEST = "tests/frontend/unit/shared/ServiceWorker.test.ts";
 const GLOBAL_DOMAINS = new Set(["app", "shared"]);
 
 const raw = process.argv.slice(2);
+const daily = raw[0] === "--daily";
+if (daily) raw.shift();
 const sep = raw.indexOf("--");
 const head = sep >= 0 ? raw.slice(0, sep) : raw;
-const passthrough = sep >= 0 ? raw.slice(sep + 1) : [];
+const passthrough = daily ? raw.filter(arg => !["--list", "-l"].includes(arg)) : sep >= 0 ? raw.slice(sep + 1) : [];
 const listOnly = head.includes("--list") || head.includes("-l");
 const ci = head.includes("--ci") || process.env.CI === "true";
 const unknownFlags = head.filter((arg) => !["--list", "-l", "--ci", "--help"].includes(arg));
@@ -100,18 +103,18 @@ const unknownFlags = head.filter((arg) => !["--list", "-l", "--ci", "--help"].in
 if (head.includes("--help")) {
   console.log(
     [
-      "用法：node scripts/testing/test-changed.mjs [--list] [--ci] [-- <额外 vitest 参数>]",
+      "用法：node scripts/testing/test-changed.mjs [--daily] [--list] [--ci] [-- <额外 vitest 参数>]",
       "",
-      "按 git 工作区变更自动选择测试文件或区域（tests/frontend/<kind>/<区域>）。",
+      "--daily 运行核心冒烟，缺省按 git 工作区变更自动选择测试文件或区域。",
       "可通过 TEST_CHANGED_PATHS_FILE 指定 UTF-8 JSON 路径数组文件，或通过 TEST_CHANGED_PATHS 指定逗号分隔的路径。",
       "本地列表组件按依赖选测，其他共享层、全局配置及 CI 共享改动运行完整前端测试。",
-      "--ci 在无可定位的前端变更时运行 quick 测试。",
+      "--ci 在无业务变更时运行 quick 测试。",
     ].join("\n"),
   );
   process.exit(0);
 }
 
-if (unknownFlags.length > 0) {
+if (!daily && unknownFlags.length > 0) {
   console.error(`未知参数：${unknownFlags.join(", ")}（本脚本不接受手填区域，请用 test:panel）`);
   process.exit(1);
 }
@@ -146,31 +149,31 @@ function changedPaths() {
       .map((path) => path.trim())
       .filter(Boolean);
   }
-  const out = execFileSync(
-    "git",
-    ["-C", REPO, "status", "--short", "--untracked-files=all"],
-    { encoding: "utf8" },
-  );
-  return out
-    .split("\n")
-    .filter((line) => line.trim().length > 3)
-    .map((line) => line.slice(3).trim())
-    .flatMap((path) => path.split(" -> "))
-    .map((path) => path.replace(/^"|"$/g, ""));
+  const out = execFileSync("git", ["-C", REPO, "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    { encoding: "utf8" });
+  const entries = out.split("\0");
+  const paths = [];
+  for (let i = 0; i < entries.length; i++) {
+    const item = entries[i];
+    if (!item) continue;
+    paths.push(item.slice(3));
+    if (/[RC]/.test(item.slice(0, 2))) paths.push(entries[++i]);
+  }
+  return paths;
 }
 
 /** 仓库根相对路径（tests/… 与 frontend/… 同一坐标系）。 */
 let repoChanges;
 try {
-  repoChanges = changedPaths().filter((path) =>
-    path.startsWith("frontend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
+  repoChanges = daily ? [] : changedPaths().filter((path) =>
+    path.startsWith("frontend/") || path.startsWith("backend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
   );
 } catch (error) {
   console.error(`无法读取变更路径：${error.message}`);
   process.exit(1);
 }
 
-if (repoChanges.length === 0 && !ci) {
+if (repoChanges.length === 0 && !ci && !daily) {
   console.log("未发现前端/测试变更，无需跑前端测试。");
   process.exit(0);
 }
@@ -178,9 +181,24 @@ if (repoChanges.length === 0 && !ci) {
 const regions = new Set();
 const changedTests = new Set();
 const sharedChanges = new Set();
+const sources = new Set();
+let needsSmoke = daily;
+let checkStyles = false;
 let globalReason = null;
 
 for (const path of repoChanges) {
+  if (path.split("/").includes("..")) {
+    globalReason = "路径范围无效";
+    break;
+  }
+  if (path.startsWith("backend/")) {
+    if (!/^backend\/app\/(business|customers|finance|operations|settings|workbench)\//.test(path)
+        || /\/(auth|users|roles?|permissions?|routers?|schemas?|api)\/|\/[^/]*(router|schema|contract|permission|openapi|_api)[^/]*\.py$|\/api\.py$/i.test(path)) {
+      globalReason = path + "（后端接口契约或全站依赖）";
+      break;
+    }
+    continue;
+  }
   if (isWorkspaceDependencyChange(path)) {
     globalReason = `${path}（工作区依赖变更）`;
     break;
@@ -198,12 +216,14 @@ for (const path of repoChanges) {
   if (!inFrontend && path.startsWith("tests/frontend/")) {
     const parts = path.split("/"); // tests / frontend / <kind> / <区域> / file
     const region = parts[3];
-    if (region && KINDS.includes(parts[2])) {
-      if (/\.(?:test|spec)\.(?:ts|tsx)$/.test(path) && existsSync(resolve(REPO, path))) {
-        changedTests.add(path);
-      } else {
-        regions.add(region);
-      }
+    if (!region || !KINDS.includes(parts[2]) || !existsSync(resolve(REPO, "tests/frontend", parts[2], region))) {
+      globalReason = path + "（无法确定测试归属）";
+      break;
+    }
+    if (/\.(?:test|spec)\.(?:ts|tsx)$/.test(path) && existsSync(resolve(REPO, path))) {
+      changedTests.add(path);
+    } else {
+      regions.add(region);
     }
     continue;
   }
@@ -219,23 +239,23 @@ for (const path of repoChanges) {
     changedTests.add(BOOT_TEST);
     continue;
   }
-  if (STRUCTURAL.has(rel)) {
+  if (STRUCTURAL.has(rel) || rel.startsWith("scripts/testing/")) {
     globalReason = `${rel}（分层/构建配置变更）`;
     break;
   }
-  if (!rel.startsWith("src/") && !rel.startsWith("H5/")) continue;
-  if (rel.startsWith("src/settings/auth/")) {
-    globalReason = "src/settings/auth/（登录认证影响全站）";
+  if (rel === "H5/VERSION") continue;
+  if (rel.endsWith(".css")) checkStyles = true;
+  if (!rel.startsWith("src/") && !rel.startsWith("H5/")) {
+    globalReason = rel + "（未登记的前端入口）";
     break;
   }
-  if (rel.startsWith("src/settings/users/")) {
-    regions.add("business");
-    regions.add("finance");
-    regions.add("settings");
-    continue;
+  if (/\/(?:auth|users|roles?|permissions?|security)(?:[./_]|$)/i.test(rel)
+      || /^(?:src|H5)\/(?:business\/shared\/forms|finance\/shared)\//.test(rel)) {
+    globalReason = rel + "（登录、权限或共享表单）";
+    break;
   }
   const domain = rel.split("/")[1];
-  if (!domain) continue;
+  if (!domain) { globalReason = "无法定位前端模块"; break; }
   if (domain === "shared" && !ci) {
     sharedChanges.add(rel);
     continue;
@@ -249,18 +269,39 @@ for (const path of repoChanges) {
     globalReason = `src/${domain}/（未登记区域的 src 目录，按区域选测会漏）`;
     break;
   }
-  for (const name of Array.isArray(region) ? region : [region]) regions.add(name);
+  if (rel.endsWith("/") && !existsSync(resolve(FRONTEND, rel))) {
+    globalReason = rel + "（目录不存在）";
+    break;
+  }
+  if (rel.endsWith("/")) {
+    for (const name of Array.isArray(region) ? region : [region]) regions.add(name);
+    needsSmoke = true;
+  } else {
+    sources.add(rel);
+    if (/(?:Page|Panel)\.tsx$/.test(rel)) needsSmoke = true;
+  }
 }
 
-if (!globalReason && sharedChanges.size) {
+if (!globalReason && (sharedChanges.size || sources.size)) {
   try {
     const { sharedUiImpact } = await import("./shared-ui-impact.mjs");
-    const suites = sharedUiImpact(REPO, sharedChanges);
-    if (!suites) globalReason = "公共变更无法限定到已验证的列表依赖";
+    const suites = sharedUiImpact(REPO, sharedChanges, sources);
+    if (!suites) globalReason = "无法追踪到可靠的页面或组件测试";
     else for (const suite of suites) changedTests.add(suite);
   } catch (error) {
     globalReason = `公共组件依赖解析失败：${error.message}`;
   }
+}
+
+if (needsSmoke && !globalReason) {
+  for (const file of smokeTests) {
+    if (!existsSync(resolve(REPO, file))) throw new Error("缺少核心冒烟文件 " + file);
+    changedTests.add(file);
+  }
+}
+if (checkStyles) {
+  if (listOnly) console.log("将执行：npm run guard");
+  else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "guard"], { cwd: FRONTEND, stdio: "inherit" });
 }
 
 /** 区域 → 实际要跑的目录（unit/module 两层，存在才跑）。 */
@@ -304,7 +345,7 @@ const runNpm = (script, label, reason) => {
 
 if (globalReason) {
   runNpm("test:full:all", "完整前端测试", globalReason);
-} else if (ci && regions.size === 0 && changedTests.size === 0) {
+} else if (ci && !repoChanges.some(path => path.startsWith("backend/")) && regions.size === 0 && changedTests.size === 0) {
   runNpm("test:quick", "quick 测试", "无可定位的前端变更");
 } else if (regions.size === 0 && changedTests.size === 0) {
   console.log(
@@ -318,7 +359,7 @@ if (globalReason) {
     !regionTargets.some((directory) => file.startsWith(`${directory}/`)),
   );
   const targets = [...regionTargets, ...testTargets];
-  const args = ["run", ...targets, ...passthrough];
+  const args = ["run", ...(daily ? ["--project=quick"] : []), ...targets, ...passthrough];
   console.log(`按变更选中测试：${targets.join(" ")}`);
   if (listOnly) {
     console.log(`\n将执行：${bin} ${args.join(" ")}`);

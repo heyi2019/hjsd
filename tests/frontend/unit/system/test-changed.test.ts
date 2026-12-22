@@ -20,7 +20,7 @@ async function selected(paths: string, ...args: string[]): Promise<string> {
   return stdout;
 }
 
-describe.concurrent("前端变更选测", () => {
+describe("前端变更选测", () => {
   it("从 JSON 读取完整变更路径，保留分隔字符并选择大清单末尾的业务板块", async () => {
     const folder = mkdtempSync(path.join(tmpdir(), "frontend-changed-paths-"));
     try {
@@ -78,8 +78,13 @@ describe.concurrent("前端变更选测", () => {
     }
   });
 
-  it("只有后端变更时，前端门禁选择 quick 测试", async () => {
-    expect(await selected("backend/app/main.py", "--ci")).toContain("npm run test:quick");
+  it("纯后端逻辑跳过前端测试，接口契约变更回退全量", async () => {
+    for (const args of [[], ["--ci"]]) {
+      expect(await selected("backend/app/customers/_filters.py", ...args)).toContain("无需跑板块测试");
+      for (const path of ["backend/app/main.py", "backend/app/customers/router.py", "backend/app/customers/schemas.py"]) {
+        expect(await selected(path, ...args)).toContain("test:full:all");
+      }
+    }
   });
 
   it("仅修改测试文件时，只运行这些文件，包括 CI 选测", async () => {
@@ -107,25 +112,38 @@ describe.concurrent("前端变更选测", () => {
   it("资金收支变更同时覆盖使用它的业务和资金测试", async () => {
     const output = await selected("frontend/src/finance/cashflow/CashflowModal.tsx");
     expect(output).toContain("tests/frontend/module/business");
-    expect(output).toContain("tests/frontend/module/finance");
+    expect(output).toContain("tests/frontend/module/finance/cashflow/FinancePage.cashflow.test.tsx");
+    expect(output).not.toMatch(/tests\/frontend\/module\/(business|finance)(?:\s|$)/m);
   });
+
+  it("日常入口复用登录、会话和工作台，样式执行守卫及对应页面测试", async () => {
+    const { stdout } = await execFileAsync(process.execPath, ["scripts/testing/test-changed.mjs", "--daily", "--list"], { cwd: frontend });
+    for (const name of ["LoginPage.test.tsx", "session.test.tsx", "WorkbenchPage.test.tsx"]) expect(stdout).toContain(name);
+    expect(stdout).not.toContain("test:quick");
+    const style = await selected("frontend/src/finance/FinancePage.css");
+    expect(style).toContain("npm run guard");
+    expect(style).toContain("finance/FinancePage.test.tsx");
+    expect(style).not.toContain("auth/LoginPage.test.tsx");
+  }, 30000);
 
   it("登录认证影响全站，按全量前端测试选取", async () => {
     expect(await selected("frontend/src/settings/auth/LoginPage.tsx")).toContain("npm run test:full:all");
   });
 
-  it("用户设置变更覆盖设置和使用用户信息的业务测试", async () => {
-    const output = await selected("frontend/src/settings/users/UsersPanel.tsx");
-    expect(output).toContain("tests/frontend/module/settings");
-    expect(output).toContain("tests/frontend/module/business");
-    expect(output).toContain("tests/frontend/module/finance");
+  it("登录和用户权限变更即使混合普通页面也要全量", async () => {
+    for (const path of ["src/settings/users/UsersPanel.tsx", "H5/settings/users/Team.tsx",
+      "H5/settings/auth/Login.tsx", "src/shared/state/session.tsx", "src/settings/roles/Role.tsx"]) {
+      expect(await selected("frontend/src/finance/FinancePage.tsx,frontend/" + path)).toContain("test:full:all");
+    }
   });
 
   it.each([
     ["frontend/src/operations/reports/DataCenterPanel.tsx", "tests/frontend/module/operations"],
     ["frontend/src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.tsx", "tests/frontend/module/settings"],
   ])("%s 选择对应业务区域", async (changed, expected) => {
-    expect(await selected(changed)).toContain(expected);
+    const output = await selected(changed);
+    expect(output).toContain(expected);
+    expect(output).toContain("auth/LoginPage.test.tsx");
   });
 
   it.each([

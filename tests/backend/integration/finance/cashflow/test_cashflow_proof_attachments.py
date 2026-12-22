@@ -57,7 +57,7 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db):
         )
     ).all()
     assert len(rows) == 2
-    assert all("收支凭证" in row.file_name for row in rows)
+    assert all("支付凭证" in row.file_name for row in rows)
 
 
 def test_create_cashflow_without_user_rejects_proofs(seeded_db):

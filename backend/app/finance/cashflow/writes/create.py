@@ -214,7 +214,7 @@ def _write_flow_proofs(
             session,
             entity_type="cashflow",
             entity_id=flow.flow_no,
-            file_name=f"收支凭证-{index}",
+            file_name=f"支付凭证-{index}",
             content_type="application/octet-stream",
             content_base64=proof,
             user=user,

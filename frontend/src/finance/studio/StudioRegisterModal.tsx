@@ -123,7 +123,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           <Input.TextArea rows={2} />
         </CfgItem>
         <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
-        {!editTarget && <EvidenceImagesField name="proof_images" title="收支凭证" wideUpload ocrAmountField="amount" />}
+        {!editTarget && <EvidenceImagesField name="proof_images" title="支付凭证" wideUpload ocrAmountField="amount" />}
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix="studio-expense" afterFields={inlineSubmit} />
         </FieldConfigBoundary>

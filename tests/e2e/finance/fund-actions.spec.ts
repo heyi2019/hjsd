@@ -94,6 +94,7 @@ async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
   const pool = (await get("/pools")).find((item: { is_default: boolean }) => item.is_default);
   const start = await balance(pool.id, "登记前");
   const dialog = await quickEntry(page, info, "工作室收支", "正在加载登记资料…");
+  await expect(dialog.locator("strong").filter({ hasText: /^支付凭证$/ })).toBeVisible();
   await dialog.locator(".ant-segmented-item").filter({ hasText: "收入" }).click();
   await choose(dialog, "科目", category);
   const post = button(dialog, "登记入账");
@@ -186,6 +187,7 @@ async function orderProofs(page: Page, request: APIRequestContext, info: TestInf
     }
     const dialog = page.getByRole("dialog", { name: new RegExp(action) });
     const rebate = action === "返点";
+    if (!rebate) await expect(dialog.locator("strong").filter({ hasText: /^支付凭证$/ })).toBeVisible();
     const amount = rebate ? "10.00" : "23.50";
     await dialog.getByLabel(rebate ? "返点金额" : "金额", { exact: true }).fill(amount);
     if (!rebate) await dialog.getByLabel("收支备注").fill("手续费");

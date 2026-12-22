@@ -14,8 +14,8 @@ from app.core.security import (
     PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, PERM_REPORT_READ,
     PERM_ORDER_TYPE_MANAGE, PERM_TRANSFER_POST, CurrentUser,
     PERM_RECONCILIATION_READ, PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE,
+    STUDIO_CAPITAL,
 )
-from app.finance.attributes import STUDIO_CAPITAL
 from app.domain.foundation import GameCatalogEntry
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment

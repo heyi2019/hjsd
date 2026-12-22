@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from app.core.errors import Validation
+from app.core.security import STUDIO_CAPITAL
 from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
 from app.domain.enums import AccountingAttribute
 
@@ -55,9 +56,6 @@ STUDIO_EXPENSE_ATTRIBUTE = AccountingAttribute.OPERATING_EXPENSE.value
 STUDIO_INCOME_ATTRIBUTE = AccountingAttribute.SELF_REVENUE.value
 
 
-STUDIO_CAPITAL = {"投资款": ("IN", "studio.invest"), "利润提取": ("OUT", "studio.withdraw")}
-
-
 def normalize_cashflow_category(value: str) -> str:
     """字典编码保留小写；系统科目继续使用大写编码。"""
     value = value.strip()
@@ -93,6 +91,7 @@ __all__ = [
     "MANUAL_EXCLUDED_CATEGORIES",
     "STUDIO_EXPENSE_ATTRIBUTE",
     "STUDIO_INCOME_ATTRIBUTE",
+    "STUDIO_CAPITAL",
     "assert_order_cost_attribute",
     "accounting_attribute_for_manual_cashflow",
 ]

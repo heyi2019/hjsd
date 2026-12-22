@@ -22,6 +22,9 @@ ROLE_ADMIN = "ADMIN"
 ROLE_SUPER_ADMIN = "CUSTOM_SUPER_ADMIN"
 ADMIN_ROLES = frozenset({ROLE_ADMIN, ROLE_SUPER_ADMIN})
 CAPITAL_PERMISSIONS = frozenset({"studio.invest", "studio.withdraw"})
+# 工作室资本收支科目 -> (方向, 所需权限)：settings 附件访问与 finance 写入共用，
+# 下沉到 core 避免 settings -> finance 反向依赖。
+STUDIO_CAPITAL = {"投资款": ("IN", "studio.invest"), "利润提取": ("OUT", "studio.withdraw")}
 ROLE_OPERATOR = "OPERATOR"
 ROLE_FINANCE = "FINANCE"
 ROLE_AUDITOR = "AUDITOR"
@@ -531,5 +534,6 @@ __all__ = [
     "OWNER_SCOPES",
     "PERM_FINANCE_ORDER_EVENT_POST",
     "PERM_REPORT_EXPORT",
+    "STUDIO_CAPITAL",
     "user_from_payload",
 ]

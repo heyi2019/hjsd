@@ -38,11 +38,11 @@ import { lazyPage } from "../../shared/reload/moduleRecovery";
 import { AiSettingsPanel } from "../ai_configuration/AiSettingsPanel";
 import { VersionHistoryPanel } from "../version_history/VersionHistoryPanel";
 
-const OrderImportPanel = lazyPage(() => import("../order-import/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
+const OrderImportPanel = lazyPage(() => import("../imports/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
 
-const StudioImportPanel = lazyPage(() => import("../order-import/StudioImportPanel").then(m => ({ default: m.StudioImportPanel })));
+const StudioImportPanel = lazyPage(() => import("../imports/StudioImportPanel").then(m => ({ default: m.StudioImportPanel })));
 
-const PayrollImportPanel = lazyPage(() => import("../order-import/PayrollImportPanel").then(m => ({ default: m.PayrollImportPanel })));
+const PayrollImportPanel = lazyPage(() => import("../imports/PayrollImportPanel").then(m => ({ default: m.PayrollImportPanel })));
 
 function ImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
   const { can, dataOwnerKey } = useSession();

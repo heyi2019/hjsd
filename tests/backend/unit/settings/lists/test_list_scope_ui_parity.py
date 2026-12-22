@@ -54,7 +54,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "STUDIO_CASHFLOW": "finance/studio/StudioExpensePanel.tsx",
     "USERS": "settings/users/UsersPanel.tsx",
     "GAME_TYPES": "settings/config_center/business_categories/games/GameTypeSettingsPanel.tsx",
-    "ORDER_IMPORT_HISTORY": "settings/order-import/OrderImportPanel.tsx",
+    "ORDER_IMPORT_HISTORY": "settings/imports/OrderImportPanel.tsx",
     "PAYROLL": "finance/payroll/PayrollPanel.tsx",
     "WECHAT_CONVERSATIONS": ("customers/wechat/WechatPanel.tsx", "customers/wechat/conversations/WechatConversationColumns.tsx"),
     "WEIBO_PRODUCTS": "workbench/weibo_publisher/SharedProducts.tsx",

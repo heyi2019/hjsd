@@ -1558,7 +1558,7 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     paths = ['backend/app/finance/payroll/importing.py', 'backend/app/finance/studio_import/service.py',
-             'frontend/src/shared/api/payrollImport.api.ts', 'frontend/src/settings/order-import/PayrollImportPanel.tsx']
+             'frontend/src/shared/api/payrollImport.api.ts', 'frontend/src/settings/imports/PayrollImportPanel.tsx']
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: paths)
     observed = []
     monkeypatch.setattr(module, 'backend_selection_understood', lambda values: observed.extend(values) or True)
@@ -1567,7 +1567,7 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     assert plan['impact_scope'] == 'module'
     assert 'backend/app/finance/payroll/' in observed and 'backend/app/finance/cashflow/' in observed
     assert 'frontend/src/shared/api/payrollImport.api.ts' not in observed
-    assert 'frontend/src/settings/order-import/' in plan['frontend_paths']
+    assert 'frontend/src/settings/imports/' in plan['frontend_paths']
     assert not any(path.startswith('frontend/src/shared/') for path in plan['frontend_paths'])
     assert 'tests/e2e/finance/other-integration.spec.ts' in plan['e2e_paths']
     assert 'tests/e2e/settings/modal-settings.spec.ts' in plan['e2e_paths']
@@ -1626,12 +1626,12 @@ def test_resource_api_scope_traces_ast_consumers_and_rejects_global_or_unknown(t
     target = tmp_path / 'frontend/src/shared/api/sample.api.ts'
     target.parent.mkdir(parents=True)
     target.write_text('export const value = 1;')
-    consumer = tmp_path / 'frontend/src/settings/order-import/Sample.tsx'
+    consumer = tmp_path / 'frontend/src/settings/imports/Sample.tsx'
     consumer.parent.mkdir(parents=True)
     consumer.write_text('import {value} from "@/shared/api/sample.api"; export const x = value;')
     def resolve():
         return json.loads(subprocess.check_output(['node', str(script), str(tmp_path), 'frontend/src/shared/api/sample.api.ts'], text=True))
-    assert resolve() == {'domains': ['settings'], 'consumers': ['frontend/src/settings/order-import/Sample.tsx']}
+    assert resolve() == {'domains': ['settings'], 'consumers': ['frontend/src/settings/imports/Sample.tsx']}
     other = tmp_path / 'frontend/src/finance/Sample.tsx'
     other.parent.mkdir(parents=True)
     other.write_text('export {value} from "@/shared/api/sample.api";')

@@ -515,7 +515,7 @@ def test_import_field_contract_matches_frontend_editor_and_finance_fields():
 
     # 前后端各自打包，直接校验编辑器实际支持的字段与服务端下载模板一致。
     root = Path(__file__).resolve().parents[6]
-    source = (root / "frontend/src/settings/order-import/OrderImportTemplate.tsx").read_text()
+    source = (root / "frontend/src/settings/imports/OrderImportTemplate.tsx").read_text()
     labels = re.findall(r'"([^"\n]+)"', source.split("const labels = [", 1)[1].split("];", 1)[0])
     assert labels == [label for _, label in MAIN_FIELDS]
     assert len(labels) == len(set(labels))

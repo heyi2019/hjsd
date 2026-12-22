@@ -511,7 +511,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         backend_paths.append('backend/app/finance/cashflow/writes/')
     frontend_paths = [path for path in material if path not in api_paths and path not in impact.IMPORT_APIS]
     if scoped & impact.IMPORT_APIS:
-        frontend_paths.append('frontend/src/settings/order-import/')
+        frontend_paths.append('frontend/src/settings/imports/')
     frontend_paths.extend(f'frontend/src/{domain}/' for domain in api_scope['domains'])
     if finance_paths:
         frontend_paths.extend(f'frontend/src/{domain}/' for domain in ('finance', 'business', 'operations'))

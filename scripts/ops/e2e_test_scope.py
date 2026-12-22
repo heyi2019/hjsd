@@ -62,7 +62,7 @@ MODAL_SOURCES = (
     )),
     (MODAL_SETTINGS, (
         "frontend/src/settings/SettingsPage", "frontend/src/settings/configCatalog", "frontend/src/settings/users/",
-        "frontend/src/settings/config_center/", "frontend/H5/settings/config_center/", "frontend/src/settings/order-import/",
+        "frontend/src/settings/config_center/", "frontend/H5/settings/config_center/", "frontend/src/settings/imports/",
         "frontend/src/settings/lists/", "frontend/src/settings/business_dictionary/", "frontend/src/settings/auth/",
         "frontend/H5/settings/auth/", "backend/app/settings/users/", "backend/app/settings/auth/",
         "backend/app/settings/lists/", "backend/app/settings/options/", "backend/app/business/orders/importing/",

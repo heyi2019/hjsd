@@ -1,3 +1,4 @@
+/** 统一导入工作区：订单、工作室运营与历史工资导入共用本目录，由 panelRegistry 的 ImportWorkspace 按页签装载。 */
 import { ListPagination } from "@/shared/ui/ListPagination";
 import { useMemo, useState } from "react";
 import { useListViewColumns } from "@/shared/lib/listColumns";

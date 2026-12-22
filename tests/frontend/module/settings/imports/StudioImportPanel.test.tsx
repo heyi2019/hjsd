@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
-import { StudioImportPanel } from "@/settings/order-import/StudioImportPanel";
+import { StudioImportPanel } from "@/settings/imports/StudioImportPanel";
 import { studioImportApi } from "@/shared/api/studioImport.api";
 vi.mock("@/shared/api/studioImport.api", () => ({ studioImportApi: { preview: vi.fn(), execute: vi.fn(), template: vi.fn() } }));
 const row = { row: 2, occurred_on: "2026-12-19", direction: "IN", pool_name: "账户", category: "其他收入", amount: "10.00", note: null };

@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 
 it("历史工资入口独立预检并导入工资明细", async () => {
-  const { PayrollImportPanel } = await import("@/settings/order-import/PayrollImportPanel");
+  const { PayrollImportPanel } = await import("@/settings/imports/PayrollImportPanel");
   const { payrollImportApi } = await import("@/shared/api/payrollImport.api");
   vi.mocked(payrollImportApi.preview).mockResolvedValue({ rows: [{ row: 2, month: "2026-09-16", employee: "yy001 · 何一", project: "1 · 历史工资", amount: "100.00", note: null }], errors: [] });
   vi.mocked(payrollImportApi.execute).mockResolvedValue({ count: 1 });

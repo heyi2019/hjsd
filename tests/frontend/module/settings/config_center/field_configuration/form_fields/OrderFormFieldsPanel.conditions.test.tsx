@@ -96,6 +96,8 @@ describe("OrderFormFieldsPanel 条件必填", () => {
 
   it.each([
     ["HS", "业务凭证", "business_proof_images"],
+    ["HS", "支付凭证", "proof_images"],
+    ["TH", "支付凭证", "proof_images"],
     ["REFUND", "支付凭证", "proof_images"],
     ["STUDIOEXP", "支付凭证", "proof_images"],
     ["SALEREC", "关联买家", "sale_customer_link"],

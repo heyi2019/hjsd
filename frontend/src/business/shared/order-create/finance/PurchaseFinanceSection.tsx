@@ -9,6 +9,7 @@ import { H5CreateContext } from "../../../../shared/ui/modals/BusinessRegistrati
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { fieldLabel } from "../../../../shared/forms/configurable-field/rules";
 import { sectionLabel, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
+import { EvidenceImagesField } from "../../forms/EvidenceImagesField";
 import { FinancePrimaryCard } from "./FinancePrimaryCard";
 import { FinanceTotal } from "./FinanceTotal";
 
@@ -53,6 +54,8 @@ export function PurchaseFinanceSection(props: {
           <Select placeholder="请选择资金账户" options={props.pools.map((pool) => ({ value: pool.id, label: pool.name }))} />
         </CfgItem>
       </FinancePrimaryCard>
+      {config.proof_images?.is_active && !config.proof_images.is_custom &&
+        <EvidenceImagesField key={props.amountName} name="proof_images" title="支付凭证" wideUpload ocrAmountField={props.amountName} />}
       {props.financeExtras}
       {!headerSummary && <FinanceTotal amount={totalCost} />}
     </BusinessRegistrationSection>

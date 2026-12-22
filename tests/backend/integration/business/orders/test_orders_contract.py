@@ -702,3 +702,51 @@ def test_sell_completes_non_installment_orders(seeded_db, order_type):
     )
 
     assert order.status == OrderStatus.COMPLETED.value
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH"])
+def test_purchase_payment_proof_links_only_buy_flow(seeded_client, seeded_db, headers, order_type, tmp_path, monkeypatch):
+    """回收和提号的支付凭证只关联初始买入流水，独立于订单和附加支出。"""
+    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    image = BytesIO()
+    Image.new("RGB", (2, 2)).save(image, "PNG")
+    encoded = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
+    buy = {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()}
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "initial_buy": buy,
+               "account_snapshot": {"game_account": f"payment-{order_type}"}}
+
+    def submit(**extra):
+        return seeded_client.post("/api/orders", json={**payload, **extra},
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+
+    assert submit(proof_images=[encoded]).status_code == 422
+    field = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": order_type, "field_key": "proof_images", "label": "支付凭证",
+        "required": True, "section": "FINANCE",
+    })
+    assert field.status_code in (200, 201) and not field.json()["is_custom"], field.text
+    missing = submit(form_extra={"proof_images": "fake"})
+    assert missing.status_code == 422 and "支付凭证" in missing.text
+    assert submit(initial_buy=None, proof_images=[encoded]).status_code == 422
+    failed = seeded_db.begin_nested()
+    assert submit(proof_images=[encoded, "ZmFrZQ=="]).status_code == 422
+    failed.rollback()
+    assert not list(tmp_path.iterdir())
+    created = submit(proof_images=[encoded], initial_costs=[{**buy, "amount": "10"}])
+    assert created.status_code == 201, created.text
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == created.json()["id"])).all()
+    assert len(flows) == 2
+
+    def files(kind, number):
+        return seeded_client.get("/api/attachments", headers=headers, params={
+            "entity_type": kind, "entity_id": number,
+        }).json()["items"]
+
+    assert not files("order", created.json()["order_no"])
+    for flow in flows:
+        attachments = files("cashflow", flow.flow_no)
+        if flow.category == "BUY":
+            assert [item["file_name"] for item in attachments] == ["支付凭证-1.png"]
+            assert seeded_client.get(f"/api/attachments/{attachments[0]['id']}/download", headers=headers).content == image.getvalue()
+        else:
+            assert not attachments

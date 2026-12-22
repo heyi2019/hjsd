@@ -27,6 +27,9 @@ export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, 
     ...(config.business_proof_images?.is_active && !config.business_proof_images.is_custom
       && Array.isArray(values.business_proof_images) && values.business_proof_images.length
       ? { business_proof_images: values.business_proof_images as string[] } : {}),
+    ...((isRecovery || isTh) && config.proof_images?.is_active && !config.proof_images.is_custom
+      && Array.isArray(values.proof_images) && values.proof_images.length
+      ? { proof_images: values.proof_images as string[] } : {}),
     confirm_repurchase: false,
     note: buildOrderNote(values, { isRecovery, isTh, isDg }),
     customer_input: customer,

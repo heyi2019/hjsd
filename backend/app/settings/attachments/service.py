@@ -17,7 +17,7 @@ from app.shared.audit import record_audit
 from app.shared.games.game_knowledge import CATALOG_IMAGE
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.time import now_second
-from app.core.security import CurrentUser, PERM_ORDER_CREATE
+from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST
 from app.core.settings import get_settings
 from app.domain.attachments import Attachment
 from app.domain.trade_models.order import Order
@@ -144,7 +144,13 @@ def create_attachment(
             if target.order is None or target.order.id != locked.id:
                 raise Conflict("附件关联对象已变化，请刷新后重试")
     if creation_proof:
-        if target.entity_type != "order" or not (user.is_admin or user.has(PERM_ORDER_CREATE)):
+        flow = target.cashflow
+        buy_proof = (
+            target.entity_type == "cashflow" and target.order is not None and flow is not None
+            and flow.source_type == "ORDER_EVENT" and flow.category == "BUY" and flow.direction == "OUT"
+            and flow.deleted_at is None and (user.is_admin or user.has_any((PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST)))
+        )
+        if (target.entity_type != "order" and not buy_proof) or not (user.is_admin or user.has(PERM_ORDER_CREATE)):
             raise PermissionDenied("无权登记建单凭证")
     else:
         assert_permission(user, target, write=True)

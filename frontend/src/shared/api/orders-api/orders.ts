@@ -12,7 +12,7 @@ import type { AccountExecutionDetail } from "../types/account-execution";
 // 网关按整个 JSON 请求体计算，编辑时还包含并发校验的原值。
 function encodeOrderBody(payload: object, ...profiles: unknown[]) {
   const hasVideo = profiles.some(profile => profile && typeof profile === "object" &&
-    ["secondary_images", "wallet_realname_images", "business_proof_images"].some(field => {
+    ["secondary_images", "wallet_realname_images", "business_proof_images", "proof_images"].some(field => {
       const files = (profile as Record<string, unknown>)[field];
       return Array.isArray(files) && files.some(src => typeof src === "string" && src.startsWith("data:video/"));
     }));
@@ -162,6 +162,7 @@ export const ordersApi = {
     { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   create: async (payload: {
     business_proof_images?: string[];
+    proof_images?: string[];
     order_type: string;
     trade_date: string;
     account_snapshot?: {

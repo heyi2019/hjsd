@@ -46,6 +46,18 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
     if payload.counterparty_input is not None:
         counterparty_id = resolve_counterparty(db, payload.counterparty_input, user, update_contacts=True)
         counterparty_roles.append((counterparty_id, payload.counterparty_input.role))
+    payment_proofs = payload.proof_images or []
+    if payment_proofs and payload.initial_buy is None:
+        raise Validation("支付凭证必须关联初始买号支出")
+    if normalized_order_type in IN_STOCK_ORDER_TYPES:
+        payment_field = db.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == normalized_order_type, OrderFormField.field_key == "proof_images",
+            OrderFormField.is_custom.is_(False), OrderFormField.is_active.is_(True),
+        ))
+        if payment_proofs and not payment_field:
+            raise Validation("当前表单未启用支付凭证")
+        if payment_field and payment_field.required and not payment_proofs:
+            raise Validation(f"请上传{payment_field.label}", details={"field_key": "proof_images"})
     payment_pool_id = None
     if payload.initial_buy is not None:
         payment_pool_id = payload.initial_buy.pool_id
@@ -127,7 +139,7 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         user=user,
     )
     if payload.initial_buy is not None:
-        post_event(
+        _, buy_flow = post_event(
             db,
             order.id,
             event_type="BUY",
@@ -139,6 +151,15 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
             note=payload.initial_buy.note,
             user=user,
         )
+        if payment_proofs:
+            if buy_flow is None:
+                raise Validation("支付凭证必须关联初始买号支出")
+            for index, proof in enumerate(payment_proofs, 1):
+                create_attachment(
+                    db, entity_type="cashflow", entity_id=buy_flow.flow_no, user=user,
+                    file_name=f"支付凭证-{index}", content_type="application/octet-stream", content_base64=proof,
+                    creation_proof=True, allow_duplicate=True,
+                )
     post_initial_costs(db, order, payload.initial_costs, actor=actor_name(user), user=user)
     for index, proof in enumerate(proofs, 1):
         create_attachment(

@@ -31,6 +31,7 @@ class OrderCreate(BaseModel):
     order_type: str = Field(min_length=2, max_length=10, description="HS / TH / DG")
     trade_date: date
     account_snapshot: OrderAccountSnapshot | None = None
+    proof_images: list[str] | None = None
     business_proof_images: list[str] | None = Field(default=None, max_length=3)
     account_id: int | None = None
     # 建单判重：同一游戏账号+游戏类型已有「已售出」记录时，后端返回
@@ -55,6 +56,8 @@ class OrderCreate(BaseModel):
     @model_serializer(mode="wrap")
     def serialize_create(self, handler):
         data = handler(self)
+        if not self.proof_images:
+            data.pop("proof_images", None)
         if not self.business_proof_images:
             data.pop("business_proof_images", None)
         if self.customer_note is None:

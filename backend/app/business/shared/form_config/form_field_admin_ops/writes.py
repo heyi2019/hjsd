@@ -131,7 +131,7 @@ def create_order_form_field(
     proof = code in {"HS", "TH", "DG"} and key == "business_proof_images"
     sale_link = code in {"SALEREC", "SALETH", "SALEDG"} and key == "sale_customer_link"
     binding = code == "INSTDELIVER" and key in {"bound_phone", "bound_phone_owner"}
-    payment_proof = code in {"REFUND", "STUDIOEXP"} and key == "proof_images"
+    payment_proof = code in {"HS", "TH", "REFUND", "STUDIOEXP"} and key == "proof_images"
     preset = proof or payment_proof or sale_link or binding
     if preset and (field_type != "TEXT" or input_rules or normalized_condition):
         raise Validation("请通过表单的专用入口添加预置字段")
@@ -261,7 +261,7 @@ def update_order_form_field(
             definition.required_when = None
     if required_when is not _UNSET:
         if (required_when and not definition.is_custom and definition.field_key == "proof_images"
-                and definition.order_type_code in {"REFUND", "STUDIOEXP"}):
+                and definition.order_type_code in {"HS", "TH", "REFUND", "STUDIOEXP"}):
             raise Validation("支付凭证仅支持必填或选填")
         if isinstance(required_when, dict) and required_when.get("second") and not definition.is_custom:
             raise Validation("组合条件仅适用于建单自定义字段")

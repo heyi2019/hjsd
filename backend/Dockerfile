@@ -3,6 +3,12 @@ FROM python:3.12-slim-bookworm AS runtime-deps
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 TZ=Asia/Shanghai \
     WEIBO_PROFILE_DIR=/app/data/weibo-publisher
+# 本地 OCR 依赖（凭证识别，图片不出内网）：tesseract 引擎 + 简体中文语言包。
+# 与 Playwright 的 --with-deps 共用 bookworm apt 源，统一在构建阶段联网安装。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-chi-sim \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY backend/requirements.lock.txt .
 RUN pip install --no-compile -r requirements.lock.txt \
     && find /usr/local/lib/python3.12/site-packages -name '*.pyc' -delete

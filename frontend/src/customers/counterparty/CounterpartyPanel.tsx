@@ -32,6 +32,13 @@ import { partyStatusConfirmation } from "../shared/partyStatus";
 import { CounterpartyMergeModal } from "./CounterpartyMergeModal";
 import { CounterpartyFormModals } from "./CounterpartyFormModals";
 
+// 加载期静态兜底：与后端 CounterpartyStatus 枚举及 StatusTag 的 PARTY_LABELS 一致。
+const PARTY_STATUS_FALLBACK = [
+  { value: "ACTIVE", label: "正常" },
+  { value: "DISABLED", label: "已拉黑" },
+  { value: "MERGED", label: "已合并" },
+];
+
 type CounterpartyPanelProps = { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CounterpartyPanel(props: CounterpartyPanelProps) {
   const routed = useInRouterContext();
@@ -40,8 +47,9 @@ export function CounterpartyPanel(props: CounterpartyPanelProps) {
 function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("counterparties");
   const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
+  // 合作方类型是动态 ID 字典，加载期保持 null 以禁用新建按钮，不臆造静态选项。
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
-  const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
+  const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS") ?? PARTY_STATUS_FALLBACK;
   const { statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
     rows, total, counts, countsError, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
   const { creatorOptions, creatorLabels } = useCreatorOptions();

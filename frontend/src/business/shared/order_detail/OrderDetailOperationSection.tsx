@@ -141,7 +141,8 @@ export function OrderDetailOperationSection({
 }) {
   const mobile = useH5Viewport();
   const expanded = useContext(DesktopOrderDetailContext);
-  const platformOptions = useOptionSet("INTERMEDIARY_PLATFORM");
+  // 中介平台是动态 ID 字典，加载期空兜底；编辑态由调用方控制禁用。
+  const platformOptions = useOptionSet("INTERMEDIARY_PLATFORM") ?? [];
   const platformOptionValues = useMemo(
     () => editing ? createOperationPlatformOptions(platformOptions ?? []) : null,
     [editing, platformOptions],

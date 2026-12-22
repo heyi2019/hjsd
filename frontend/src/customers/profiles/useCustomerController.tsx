@@ -14,6 +14,13 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { collectExtras } from "../shared/customer-form-extra";
 import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
 
+// 加载期静态兜底：与后端 CustomerStatus 枚举及 PARTY_LABELS 一致。
+const CUSTOMER_STATUS_FALLBACK = [
+  { value: "ACTIVE", label: "正常" },
+  { value: "DISABLED", label: "已拉黑" },
+  { value: "MERGED", label: "已合并" },
+];
+
 export function useCustomerController({ active = true, focusId, load, onStatusChanged }: {
   active?: boolean;
   focusId?: number;
@@ -30,7 +37,7 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
   const [mergeTarget, setMergeTarget] = useState<Customer | null>(null);
   const write = useAsyncAction();
   const { creatorOptions, creatorLabels } = useCreatorOptions();
-  const customerStatusOptions = useOptionSet("CUSTOMER_STATUS");
+  const customerStatusOptions = useOptionSet("CUSTOMER_STATUS") ?? CUSTOMER_STATUS_FALLBACK;
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const { can } = useSession();

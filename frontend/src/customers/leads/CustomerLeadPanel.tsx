@@ -34,6 +34,8 @@ import { useCustomerLeadActions } from "./useCustomerLeadActions";
 import { CustomerField } from "../../shared/forms/party-input/CustomerField";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
+// 加载期静态兜底：与下方 openStatusLabel 的「待跟进」默认文案一致。
+const LEAD_STATUS_FALLBACK = [{ value: "OPEN", label: "待跟进" }];
 
 type CustomerLeadPanelProps = { active?: boolean; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
@@ -47,7 +49,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const canActOnLead = can("lead.convert") || can("lead.close") || can("lead.update");
   const leadTypes = useOptionSetResource("LEAD_TYPE", active);
   const leadTypesReady = Boolean(leadTypes.options?.some((option) => !option.disabled));
-  const leadStatuses = useOptionSet("LEAD_STATUS");
+  const leadStatuses = useOptionSet("LEAD_STATUS") ?? LEAD_STATUS_FALLBACK;
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     keyword, setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);

@@ -25,7 +25,7 @@ const reminderIcons = new Map([
 const historicalReminder = (kind?: string | null) => reminderIcons.has(kind ?? "");
 
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
-  const display = new Map(useOptionSet("BUSINESS_OVERVIEW_REMINDERS")?.map(({ value, label }) => [value, label]));
+  const display = new Map((useOptionSet("BUSINESS_OVERVIEW_REMINDERS") ?? []).map(({ value, label }) => [value, label]));
   const inboxTitle = display.get("inbox_title") || "我的消息";
   const [h5Open, setH5Open] = useState(false);
   const { gameLabel } = useGameReferences();

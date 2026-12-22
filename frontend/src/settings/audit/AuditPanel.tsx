@@ -149,7 +149,7 @@ export function AuditPanel() {
     }, entityKeyword ? 200 : 0);
     return () => { active = false; window.clearTimeout(timer); };
   }, [entityType, entityKeyword, entityIdsAttempt, objectNames]);
-  const display = new Map(useOptionSet("BUSINESS_OVERVIEW_REMINDERS")?.map(({ value, label }) => [value, label]));
+  const display = new Map((useOptionSet("BUSINESS_OVERVIEW_REMINDERS") ?? []).map(({ value, label }) => [value, label]));
   const withCode = (key: string, label: string, code?: string | null) =>
     display.get(key) === "1" && code && code !== label ? `${label}（${code}）` : label;
   const entityTypeLabels = useOptionSetWithHistory("ENTITY_TYPE");

@@ -24,6 +24,12 @@ import { useOrderFormFieldToggle } from "./useOrderFormFieldToggle";
 import { useOrderFormSections } from "./useOrderFormSections";
 import { useFieldReferenceNames } from "./useFieldReferenceNames";
 
+const LEAD_TYPE_FALLBACK: Array<{ value: string; label: string; disabled?: boolean }> = [
+  { value: "FIND_ACCOUNT", label: "找号" },
+  { value: "SELL_ACCOUNT", label: "卖号" },
+  { value: "SPECIFIC_SEARCH", label: "指定搜索" },
+];
+
 /** 组合字段列表、编辑器和板块配置。 */
 export function useOrderFormFieldsPanelController({
   initialScope,
@@ -62,7 +68,8 @@ export function useOrderFormFieldsPanelController({
   const fieldType = Form.useWatch("field_type", form);
   const editorSection = Form.useWatch("section", form);
   const needsOptions = OPTION_FIELD_TYPES.includes(fieldType as string);
-  const leadTypeOptions = useOptionSet("LEAD_TYPE");
+  // 加载期静态兜底：与后端 LeadType 枚举及前端 REQUEST_TYPE_LABEL 一致。
+  const leadTypeOptions = useOptionSet("LEAD_TYPE") ?? LEAD_TYPE_FALLBACK;
   const managedOptionField = isManagedOptionField(activeType, editingField?.field_key ?? "");
   // 系统统一术语字段（如资金账户）：名称必须全站一致，配置中心只读展示、不可改名。
   const fixedLabelField = FIXED_LABEL_FIELD_KEYS.includes(editingField?.field_key ?? "");

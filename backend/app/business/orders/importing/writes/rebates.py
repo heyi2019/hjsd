@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-import re
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -81,7 +80,10 @@ def import_rebates(
         if order is None:
             raise Validation("返点的订单不存在或未导入", details={"sheet": sheet, "row": row_number})
         number = row.get("返点单号", "").strip().upper()
-        if not re.fullmatch(re.escape(order_no) + r"-RB\d{2,}", number):
+        prefix = f"{order_no}-RB"
+        suffix = number[len(prefix):] if number.startswith(prefix) else ""
+        # 与 r"^<order_no>-RB\d{2,}$" 等价，避免逐行构造正则（isdecimal 与 \d 均匹配 Unicode 十进制数字）。
+        if len(suffix) < 2 or not suffix.isdecimal():
             raise Validation("返点单号须与订单号对应", details={"sheet": sheet, "row": row_number})
         if number in seen:
             raise Validation("文件中返点单号重复", details={"sheet": sheet, "row": row_number})

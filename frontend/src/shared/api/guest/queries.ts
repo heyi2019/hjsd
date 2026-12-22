@@ -53,9 +53,14 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
     e.date >= (q.trade_date_from || q.date_from || "") && e.date <= (q.trade_date_to || q.date_to || "9999-12-31"));
   const filtered = scope.filter(e => (!q.order_type || e.type.code === q.order_type)
     && (!q.inventory_type || e.type.business_type === q.inventory_type));
-  const counts = (inventory: boolean) => Object.fromEntries(types.map(t => [
-    inventory ? t.business_type : t.code, scope.filter(e => e.type === t && (!inventory || !e.soldOn)).length,
-  ]));
+  // 一次遍历按类型累加，避免 types × scope 嵌套扫描；键顺序与覆盖规则保持原样。
+  const counts = (inventory: boolean) => {
+    const byType = new Map(types.map(t => [t, 0]));
+    for (const e of scope) {
+      if (!inventory || !e.soldOn) byType.set(e.type, (byType.get(e.type) ?? 0) + 1);
+    }
+    return Object.fromEntries(types.map(t => [inventory ? t.business_type : t.code, byType.get(t) ?? 0]));
+  };
   if (String(q.sort_desc) === "false") filtered.reverse();
   const stock = filtered.filter(e => !e.soldOn);
   const total = filtered.length, active = stock.length + filtered.filter(e => e.pending).length;

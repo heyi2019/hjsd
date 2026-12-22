@@ -32,9 +32,18 @@ def _inventory(session, ids, dimension):
         bucket = next(label for end, label in [(7, "0–7 天"), (30, "8–30 天"), (60, "31–60 天"),
                                                (90, "61–90 天"), (10**9, "90 天以上")] if days <= end)
         groups[(game or "未填写") if dimension == "stock" else bucket].append((days, amounts.get(order_id, ZERO)))
-    rows = [dict(key=name, name=name, count=len(values), cost=sum((v for _, v in values), ZERO),
-                 days=to_money(sum(d for d, _ in values) / Decimal(len(values))),
-                 overdue=sum(d > 30 for d, _ in values)) for name, values in groups.items()]
+    # 单次遍历累加成本、库龄与逾期数，替代对同一分组的三次求和。
+    rows = []
+    for name, values in groups.items():
+        cost = ZERO
+        days = 0
+        overdue = 0
+        for d, v in values:
+            cost += v
+            days += d
+            overdue += d > 30
+        rows.append(dict(key=name, name=name, count=len(values), cost=cost,
+                         days=to_money(Decimal(days) / Decimal(len(values))), overdue=overdue))
     return sorted(rows, key=lambda row: -row["cost"] if dimension == "stock" else row["days"])
 
 

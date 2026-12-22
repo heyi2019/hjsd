@@ -69,8 +69,14 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=event.id,
                      actor=actor, before={"amount": str(changed[event.id])}, after={"amount": str(event.amount)})
     receipts = commission_receipts(db, transactions.values()) if order.order_type == "DG" else {}
+    # 一次遍历按原交易分组退款，避免每笔原交易都线性扫描全部事件（O(T×E) → O(T+E)）。
+    refunds_by_original: dict[int, list[OrderEvent]] = {}
+    for event in events:
+        if event.event_type == "CANCEL" and event.offset_event_id is not None:
+            refunds_by_original.setdefault(event.offset_event_id, []).append(event)
+    max_transaction_id = max(transactions, default=0)
     for original in transactions.values():
-        refunds = [e for e in events if e.offset_event_id == original.id and e.event_type == "CANCEL"]
+        refunds = refunds_by_original.get(original.id, [])
         if not refunds or (original.id not in previous_amounts and not any(e.id in changed for e in refunds)):
             continue
         old = sum(changed.get(e.id, e.amount) for e in refunds)
@@ -80,7 +86,7 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         limit = receipts.get(original.id, original.amount)
         if total > limit:
             raise Validation("累计退款不能超过原交易金额")
-        later = any(e.id > original.id for e in transactions.values())
+        later = original.id < max_transaction_id
         if original.event_type == "BUY":
             delta += old - total
         previous = previous_amounts.get(original.id, limit)

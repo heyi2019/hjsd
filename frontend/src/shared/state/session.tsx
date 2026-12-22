@@ -460,6 +460,7 @@ export function SessionProvider({
     setUsername(loggedIn.username);
     setEmployeeCode(loggedIn.employee_code ?? null);
     setDisplayName(loggedIn.display_name ?? null);
+    resetTeamScope();
     setTeamScope(loadTeamScope(loggedIn));
     setTeamIds(loggedIn.team_ids ?? []);
     setOwnerScope(loggedIn.owner_scope ?? (loggedIn.role.toLowerCase() === "admin" ? "ALL" : "SELF"));

@@ -17,6 +17,7 @@ import hmac
 from dataclasses import replace
 
 from fastapi import Depends, Header, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -33,7 +34,7 @@ from app.core.tokens import credential_stamp, decode_token
 from app.settings.auth.team_grants import restrict_team_grants
 from app.settings.auth.team_context import select_team
 from app.shared.team_scope import bind_team, current_team, reset_scope
-from app.domain.users import CustomRole, RevokedToken, User
+from app.domain.users import CustomRole, RevokedToken, Team, User
 
 
 def role_for_delegation_check(account: User, db: Session, *, lock_grants: bool = False) -> CurrentUser:
@@ -60,6 +61,17 @@ def current_for_account(account: User, db: Session, *, lock_grants: bool = False
     return restrict_team_grants(current, db, lock=lock_grants)
 
 
+def session_team(user: CurrentUser, db: Session, *, lock: bool = False) -> CurrentUser:
+    """只给未分组的登录身份补充测试团队，不改变员工档案或角色。"""
+    if user.team_ids:
+        return user
+    query = select(Team.id).where(Team.code == "team_02", Team.name == "测试", Team.is_active.is_(True))
+    key = db.scalar(query.with_for_update(read=True) if lock else query)
+    if key is None:
+        return user
+    return restrict_team_grants(replace(user, team_ids=frozenset({key})), db, lock=lock)
+
+
 def get_current_user(
     request: Request,
     authorization: str | None = Header(default=None, alias="Authorization"),
@@ -68,13 +80,14 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> CurrentUser:
     reset_scope(db)
-    user = _resolve_identity(request, authorization, x_dev_user, settings, db)
+    identity = _resolve_identity(request, authorization, x_dev_user, settings, db)
+    user = session_team(identity, db, lock=request.method in {"POST", "PUT", "PATCH", "DELETE"})
     path = request.url.path.removeprefix(settings.api_prefix)
     organization = path.startswith(("/teams", "/roles", "/users")) and path != "/users/options"
     if path not in {"/auth/me", "/auth/change-password", "/auth/change-username"}:
         select_team(db, user, request.headers.get("x-team-id"), organization=organization,
                     development_alias=bool(not authorization and settings.is_development and x_dev_user))
-    elif len(user.team_ids) == 1:
+    elif len(identity.team_ids) == 1:
         bind_team(db, next(iter(user.team_ids)), organization=user.is_admin)
     return replace(user, active_team_id=current_team(db))
 

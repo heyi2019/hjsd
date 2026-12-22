@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext } from "@playwright/test";
 
 const api = process.env.ERP_E2E_API_BASE!;
 const headers = { "X-Dev-User": "admin" };
@@ -18,18 +18,4 @@ export async function defaultWorkspace(request: APIRequestContext): Promise<Work
   const team = await created.json();
   expect(team.code).toBe("team_01");
   return team;
-}
-
-/** 其他规格创建了多个工作室时，选择和开发账号 API 相同的工作室。 */
-export async function handleWorkspaceChoice(page: Page, request: APIRequestContext) {
-  const chooser = page.locator(".team-entry");
-  await page.addLocatorHandler(chooser, async () => {
-    const target = page.url();
-    const team = await defaultWorkspace(request);
-    await Promise.all([
-      page.waitForEvent("load"),
-      chooser.getByText(team.name, { exact: true }).click(),
-    ]);
-    if (page.url() !== target) await page.goto(target);
-  });
 }

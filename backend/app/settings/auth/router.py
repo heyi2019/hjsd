@@ -20,7 +20,7 @@ from app.settings.auth.schemas import (
     ReleaseAcknowledgement, ReleasePlatform, ReleaseStatus, UsernameChange,
 )
 from app.shared.team_scope import reset_scope
-from app.settings.auth.session import current_for_account, get_current_user, require_permissions
+from app.settings.auth.session import current_for_account, get_current_user, require_permissions, session_team
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -53,10 +53,11 @@ def _team_choices(db: Session, user: CurrentUser) -> list[dict]:
 
 
 def _login_result(user: User, db: Session, *, collector: bool = False) -> LoginOut:
-    current = current_for_account(user, db)
+    current = session_team(current_for_account(user, db), db)
     if collector:
         select_team(db, current, None)
     public = public_user(user)
+    public["team_ids"] = sorted(current.team_ids)
     public["team_choices"] = _team_choices(db, current)
     public["permissions"] = sorted(current.permissions)
     role = db.get(CustomRole, user.role)

@@ -1,10 +1,9 @@
-import { defaultWorkspace, handleWorkspaceChoice } from "../support/default-workspace";
+import { defaultWorkspace } from "../support/default-workspace";
 import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { importWorkbook } from "../support/import-workbook";
 import { api, workflow } from "../support/modal-workflows";
 
-test.beforeEach(async ({ page, request }) => handleWorkspaceChoice(page, request));
 
 async function references(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, settings, call, btn, dialog, send } = workflow(page, request, info);

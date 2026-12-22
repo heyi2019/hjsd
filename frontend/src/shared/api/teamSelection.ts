@@ -17,7 +17,8 @@ type TeamProfile = { id: number; team_ids?: number[]; team_choices?: TeamChoice[
 export function resolveTeamScope(user: TeamProfile) {
   const teams = user.team_choices ?? [];
   const saved = sessionStorage.getItem(storageKey);
-  const selected = teams.length === 1 ? teams[0] : teams.find(team => saved === user.id + "/" + team.id);
+  const assigned = teams.find(team => user.team_ids?.includes(team.id));
+  const selected = teams.find(team => saved === user.id + "/" + team.id) ?? assigned ?? teams[0];
   return { userId: user.id, teams, selected };
 }
 

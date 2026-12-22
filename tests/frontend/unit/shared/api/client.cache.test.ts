@@ -610,3 +610,22 @@ it("同账号切换团队后缓存隔离且读取携带当前团队", async () =
     clearApiCache();
   }
 });
+
+it("多工作室默认进入首个授权项，仅沿用本账号仍有效的选择", async () => {
+  const { loadTeamScope, requestTeamId, resetTeamScope } = await import("@/shared/api/teamSelection");
+  const profile = { id: 7, team_choices: [{ id: 3, name: "主工作室" }, { id: 8, name: "测试" }] };
+  resetTeamScope();
+  try {
+    expect(loadTeamScope({ ...profile, team_ids: [8] }).selected?.id).toBe(8);
+    expect(loadTeamScope(profile).selected?.id).toBe(3);
+    expect(requestTeamId()).toBe(3);
+    sessionStorage.setItem("erp.activeTeam", "7/8");
+    expect(loadTeamScope(profile).selected?.id).toBe(8);
+    expect(loadTeamScope({ ...profile, id: 9 }).selected?.id).toBe(3);
+    expect(loadTeamScope({ ...profile, team_choices: profile.team_choices.slice(0, 1) }).selected?.id).toBe(3);
+    loadTeamScope({ id: 7, team_choices: [] });
+    expect(requestTeamId()).toBeUndefined();
+  } finally {
+    resetTeamScope();
+  }
+});

@@ -567,3 +567,35 @@ def test_team_public_guest_manager_admin_and_revoke(tmp_path, monkeypatch):
     assert send(2, enabled=True, revision=two["revision"]).status_code == 403
     assert send(2, enabled=False, revision=two["revision"]).status_code == 200
     assert not allowed(two["code"])
+
+
+def test_unassigned_login_uses_test_workspace_until_assigned(client: TestClient):
+    """未归队临时进入测试工作室，改为正式归属后旧令牌立即按新范围执行。"""
+    admin = {"X-Dev-User": "admin"}
+    main = client.post("/api/teams", headers=admin, json={"name": "宜游轩"}).json()
+    trial = client.post("/api/teams", headers=admin, json={"name": "测试", "enabled_modules": ["customers"]}).json()
+    assert trial["code"] == "team_02"
+    user = _create_user(client, username="trial-user", role="OPERATOR")
+    assert not user["team_ids"]
+    login = client.post("/api/auth/login", json={"username": "trial-user", "password": "password123"}).json()
+    assert login["user"]["team_ids"] == [trial["id"]]
+    assert login["user"]["team_choices"] == [{"id": trial["id"], "name": "测试"}]
+    assert "order.read" not in login["user"]["permissions"]
+    changed = client.post("/api/auth/change-password", headers={"Authorization": "Bearer " + login["access_token"]},
+                          json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": "Bearer " + changed.json()["access_token"]}
+    assert client.get("/api/auth/me", headers=auth).json()["team_ids"] == [trial["id"]]
+    assert client.get("/api/customers", headers=auth).status_code == 200
+    assert client.get("/api/customers", headers={**auth, "X-Team-Id": str(main["id"])}).status_code == 403
+    url = f"/api/users/{user['id']}"
+    for team in (trial, main):
+        changed = client.patch(url, headers=admin, json={"team_ids": [team["id"]]})
+        assert changed.status_code == 200, changed.text
+        assert client.get("/api/auth/me", headers=auth).json()["team_ids"] == [team["id"]]
+        assert client.get("/api/customers", headers=auth).status_code == 200
+    assert client.get("/api/customers", headers={**auth, "X-Team-Id": str(trial["id"])}).status_code == 403
+    assert client.patch(url, headers=admin, json={"team_ids": []}).status_code == 200
+    disabled = client.patch(f"/api/teams/{trial['id']}", headers=admin, json={"is_active": False})
+    assert disabled.status_code == 200, disabled.text
+    assert client.get("/api/customers", headers=auth).status_code == 403

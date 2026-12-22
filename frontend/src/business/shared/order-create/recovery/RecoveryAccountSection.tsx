@@ -71,10 +71,10 @@ export function RecoveryAccountSection(props: {
   // 钱包实名选「已注销」时才留注销佐证图。
   const showWalletRealnameImages = selectedWalletRealname === "Y";
   const secondaryProof = showSecondaryImages && (
-    <EvidenceImagesField name={fieldNames.secondaryImages} title={cards ? "二次凭证" : "二次图片或录屏"} />
+    <EvidenceImagesField name={fieldNames.secondaryImages} title="二次凭证" compactUpload={!mobile && !cards} />
   );
   const walletProof = showWalletRealnameImages && (
-    <EvidenceImagesField name={fieldNames.walletRealnameImages} title={cards ? "钱包实名凭证" : "钱包实名图片或录屏"} />
+    <EvidenceImagesField name={fieldNames.walletRealnameImages} title="钱包凭证" compactUpload={!mobile && !cards} />
   );
   const gameOptions = useMemo(
     () => (props.gameTypes ?? []).map(item => ({ value: item.value, label: item.name })),

@@ -131,6 +131,11 @@
     column-gap: normal;
     padding: 0;
     & > .fund-proof-field { grid-column: auto; }
+    @container (max-width: 759px) {
+      & > .fund-proof-field { grid-column: 1 / -1; }
+    }
+  }
+  :root .desktop-form-dialog.order-create-modal :is(.primary-amount-fields, .account-evidence-field) {
     & .purchase-proof {
       display: grid;
       grid-template-columns: minmax(0, min(96px, 42%)) minmax(0, 1fr);
@@ -150,8 +155,7 @@
     }
     & .purchase-proof > :is(.fund-proof-result, [role="alert"]) { grid-column: 1 / -1; }
     & .purchase-preview-zoom { position: absolute; bottom: 5px; left: 5px; }
-    @container (max-width: 759px) {
-      & > .fund-proof-field { grid-column: 1 / -1; }
-    }
   }
 }
+
+:root .desktop-form-dialog.order-create-modal .account-evidence-field { grid-column: auto; }

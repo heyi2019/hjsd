@@ -209,7 +209,7 @@ async function restricted(page: Page, request: APIRequestContext, info: TestInfo
   const { tag, mobile, call, go, btn, click, tab, dialog, shot, choose, send } = workflow(page, request, info);
   const team = await defaultWorkspace(request);
   const name = tag + "受限";
-  const permissions = ["customer.read", "counterparty.read", "lead.close"];
+  const permissions = ["customer.read", "counterparty.read", "lead.read", "lead.close"];
   const role = await call("/roles", { name, permissions });
   const rolePath = "/roles/" + role.code;
   await go(mobile ? "settings/roles" : "settings");

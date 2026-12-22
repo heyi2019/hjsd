@@ -77,7 +77,7 @@ def dependency_paths(paths: list[str]) -> list[str]:
     return result
 
 
-LOCAL_FINANCE_PREFIXES = ('backend/app/finance/deposits/', 'backend/app/finance/rebate/',
+LOCAL_FINANCE_PREFIXES = ('backend/app/finance/deposits/', 'backend/app/finance/rebates/',
                           'backend/app/finance/reconciliation/', 'backend/app/finance/payroll/')
 CROSS_FINANCE_PREFIXES = ('backend/app/finance/payroll/writes', 'backend/app/finance/payroll/order_locks',
                          'backend/app/finance/payroll/commission_orders')

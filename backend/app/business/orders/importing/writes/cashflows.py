@@ -46,23 +46,13 @@ class PreparedCashflow(NamedTuple):
     reason: str
 
 
-def import_cashflows(
-    session: Session, tables: dict[str, ImportTable], records: list[dict[str, str]],
-    actions: dict[str, str], user: CurrentUser, *, deferred_events: set[str] | None = None,
-) -> tuple[int, int, list[dict[str, str]]]:
-    if not user.has(PERM_ORDER_EVENT_POST):
-        raise PermissionDenied("当前角色无权登记订单资金明细")
-    deferred_events = deferred_events or set()
-    rows = detail_records(tables, records, actions, section="cashflows", label="资金明细")
-    order_numbers = sorted({item[2].get("订单号", "").strip().upper() for item in rows})
-    orders = {order.order_no: order for order in session.scalars(select(Order).where(
-        Order.order_no.in_(order_numbers)
-    ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)).all()}
+def _prepare_cashflow_rows(
+    session: Session, rows: list[tuple[str, int, dict[str, str]]], user: CurrentUser,
+    orders: dict[str, Order], seen: set[str], entry_sources: dict[str, str | None],
+    pools_by_code: dict[str, Pool | None], operators_by_name: dict[str, list[int] | None],
+) -> list[PreparedCashflow]:
+    """逐行校验资金明细并解析为待落库对象。"""
     prepared: list[PreparedCashflow] = []
-    seen: set[str] = set()
-    entry_sources: dict[str, str | None] = {}
-    pools_by_code: dict[str, Pool | None] = {}
-    operators_by_name: dict[str, list[int] | None] = {}
     for sheet, row_number, row in rows:
         details = {"sheet": sheet, "row": row_number}
         order_no = row.get("订单号", "").strip().upper()
@@ -114,7 +104,11 @@ def import_cashflows(
             note=row.get("备注", "").strip() or None, source=source, source_id=source_id,
             operators=operators, created_at=created_at, reason=row.get("冲销原因", "").strip(),
         ))
+    return prepared
 
+
+def _lock_cashflow_sequences(session: Session, prepared: list[PreparedCashflow]) -> dict[str, Cashflow]:
+    """按资金账户 → 编号锁序推进序列，并复查现有流水。"""
     # 保持订单 → 资金账户 → 编号的锁序，避免与普通资金操作互相等待。
     for pool_id in sorted({item.pool.id for item in prepared}):
         assert_pool_usable(session, pool_id)
@@ -133,12 +127,16 @@ def import_cashflows(
         sequence.current_value = max(sequence.current_value, max(grouped[key]))
     session.flush()
     # 发号器和导入持有同一序列锁；等待之后再次确认编号未被并发占用。
-    existing_by_no = {flow.flow_no: flow for flow in session.scalars(select(Cashflow).where(
+    return {flow.flow_no: flow for flow in session.scalars(select(Cashflow).where(
         Cashflow.flow_no.in_([item.number for item in prepared])
     ).with_for_update().execution_options(populate_existing=True)).all()}
-    created = matched = 0
-    renumbered: list[dict[str, str]] = []
-    claimed: set[int] = set()
+
+
+def _load_cashflow_event_context(
+    session: Session, prepared: list[PreparedCashflow], deferred_events: set[str],
+    order_ids: list[int],
+) -> tuple[dict[str, OrderEvent], dict[int, str], dict[tuple[int, str], list[Cashflow]]]:
+    """校验延迟资金的事件合计，并预载来源事件与已有流水。"""
     sources = {item.source_id for item in prepared if item.source == "ORDER_EVENT"}
     events = {event.event_no: event for event in session.scalars(select(OrderEvent).where(
         OrderEvent.event_no.in_(sources), OrderEvent.is_posted.is_(True),
@@ -162,78 +160,135 @@ def import_cashflows(
     matched_sources = sources.difference(deferred_events)
     if matched_sources:
         for flow in session.scalars(select(Cashflow).where(
-            Cashflow.order_id.in_([order.id for order in orders.values()]),
+            Cashflow.order_id.in_(order_ids),
             Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id.in_(matched_sources),
         ).order_by(Cashflow.id).with_for_update().execution_options(populate_existing=True)):
             by_source.setdefault((flow.order_id, flow.source_id), []).append(flow)
-    for details, order, pool, number, direction, category, attribute, amount, occurred, note, source, source_id, operators, created_at, reason in prepared:
-        existing = existing_by_no.get(number)
-        if source == "ORDER_EVENT":
-            event = events.get(source_id)
-            if event is None or event.order_id != order.id:
-                raise Validation("关联业务事件不存在，请先导入来源事件", details=details)
-            if source_id in deferred_events:
-                expected_direction = {"BUY": "OUT", "SELL": "IN"}.get(event.event_type)
-                if event.event_type == "CANCEL":
-                    offset_type = offset_types.get(event.offset_event_id)
-                    if offset_type is None:
-                        raise Validation("退款事件缺少关联交易", details=details)
-                    expected_direction = cancellation_direction_for_offset_type(offset_type)
-                    if occurred != event.occurred_on or pool.id != event.pool_id:
-                        raise Validation("退款资金明细须与退款事件日期和资金账户一致", details=details)
-                expected_attribute = accounting_attribute_for_order_event(order.order_type, event.event_type)
-                if category != event.event_type or direction != expected_direction or attribute != expected_attribute:
-                    raise Validation("资金明细类别、方向或核算属性与来源事件不一致", details=details)
-                if amount <= 0:
-                    raise Validation("拆分资金明细金额必须大于零", details=details)
-                added = create_cashflow(session, pool_id=pool.id, occurred_on=occurred, direction=direction,
-                                        category=category, accounting_attribute=attribute, amount=amount, order_id=order.id,
-                                        source_type=source, source_id=source_id, note=note, actor=user.username,
-                                        user=user, form_extra_scope=None, operator_user_ids=operators)
-                if added.flow_no != number:
-                    renumbered.append({"source": number, "current": added.flow_no})
-                claimed.add(added.id)
-                created += 1
-                continue
-            if existing is not None and (existing.order_id != order.id or existing.source_type != source or existing.source_id != source_id):
-                raise Validation("流水号与已有记录冲突", details=details)
-            candidates = by_source.get((order.id, source_id), ())
-            candidates = [flow for flow in candidates if flow.id not in claimed and user.can_see_pool(flow.pool_id)
-                          and flow.pool_id == pool.id and flow.direction == direction and flow.category == category
-                          and flow.accounting_attribute == attribute and flow.amount == amount and flow.occurred_on == occurred
-                          and (note is None or flow.note == note)
-                          and (operators is None or flow.operator_user_ids == operators)]
-            exact = next((flow for flow in candidates if flow.flow_no == number), None)
-            chosen = exact or (candidates[0] if len(candidates) == 1 else None)
-            if chosen is None:
-                raise Validation("来源事件与资金明细无法唯一对应，请核对后再导入", details=details)
-            rebate_time = (event.posted_at or event.created_at).replace(year=occurred.year, month=occurred.month, day=occurred.day)
-            if created_at is not None and category == "REBATE" and rebate_time != created_at:
-                raise Validation("返点流水时间与返点记录不一致", details=details)
-            claimed.add(chosen.id)
-            if chosen.flow_no != number:
-                renumbered.append({"source": number, "current": chosen.flow_no})
-            matched += 1
-            continue
-        if existing is not None:
-            if (not user.can_see_pool(existing.pool_id) or existing.order_id != order.id or existing.pool_id != pool.id
-                    or existing.source_type != "MANUAL" or existing.direction != direction or existing.category != category
-                    or existing.accounting_attribute != attribute or existing.amount != amount or existing.occurred_on != occurred
-                    or (note is not None and existing.note != note)
-                    or (operators is not None and existing.operator_user_ids != operators)
-                    or (created_at is not None and existing.created_at.replace(year=occurred.year, month=occurred.month, day=occurred.day) != created_at)):
-                raise Validation("已有流水与文件内容不一致，请通过原业务核对", details=details)
-            if entry_sources[number] is not None and existing.entry_source != entry_sources[number]:
-                raise Validation("已有流水登记入口与文件不一致", details=details)
-            matched += 1
-            continue
+    return events, offset_types, by_source
+
+
+def _apply_order_event_cashflow(
+    session: Session, item: PreparedCashflow, user: CurrentUser,
+    existing: Cashflow | None, events: dict[str, OrderEvent], offset_types: dict[int, str],
+    by_source: dict[tuple[int, str], list[Cashflow]], deferred_events: set[str],
+    claimed: set[int], renumbered: list[dict[str, str]],
+) -> tuple[int, int]:
+    """处理来源订单事件的资金明细，返回 (created, matched) 增量。"""
+    details, order, pool = item.details, item.order, item.pool
+    number, direction, category, attribute, amount, occurred = (
+        item.number, item.direction, item.category, item.attribute, item.amount, item.occurred,
+    )
+    event = events.get(item.source_id)
+    if event is None or event.order_id != order.id:
+        raise Validation("关联业务事件不存在，请先导入来源事件", details=details)
+    if item.source_id in deferred_events:
+        expected_direction = {"BUY": "OUT", "SELL": "IN"}.get(event.event_type)
+        if event.event_type == "CANCEL":
+            offset_type = offset_types.get(event.offset_event_id)
+            if offset_type is None:
+                raise Validation("退款事件缺少关联交易", details=details)
+            expected_direction = cancellation_direction_for_offset_type(offset_type)
+            if occurred != event.occurred_on or pool.id != event.pool_id:
+                raise Validation("退款资金明细须与退款事件日期和资金账户一致", details=details)
+        expected_attribute = accounting_attribute_for_order_event(order.order_type, event.event_type)
+        if category != event.event_type or direction != expected_direction or attribute != expected_attribute:
+            raise Validation("资金明细类别、方向或核算属性与来源事件不一致", details=details)
+        if amount <= 0:
+            raise Validation("拆分资金明细金额必须大于零", details=details)
         added = create_cashflow(session, pool_id=pool.id, occurred_on=occurred, direction=direction,
-                        category=category, accounting_attribute=attribute, amount=amount, order_id=order.id,
-                        source_type="MANUAL", note=note, actor=user.username, user=user,
-                        form_extra_scope="REFUND", imported_flow_no=number, operator_user_ids=operators,
-                        entry_source=entry_sources[number])
-        if created_at is not None:
-            added.created_at = created_at
-            session.flush()
-        created += 1
+                                category=category, accounting_attribute=attribute, amount=amount, order_id=order.id,
+                                source_type=item.source, source_id=item.source_id, note=item.note, actor=user.username,
+                                user=user, form_extra_scope=None, operator_user_ids=item.operators)
+        if added.flow_no != number:
+            renumbered.append({"source": number, "current": added.flow_no})
+        claimed.add(added.id)
+        return 1, 0
+    if existing is not None and (existing.order_id != order.id or existing.source_type != item.source or existing.source_id != item.source_id):
+        raise Validation("流水号与已有记录冲突", details=details)
+    candidates = by_source.get((order.id, item.source_id), ())
+    candidates = [flow for flow in candidates if flow.id not in claimed and user.can_see_pool(flow.pool_id)
+                  and flow.pool_id == pool.id and flow.direction == direction and flow.category == category
+                  and flow.accounting_attribute == attribute and flow.amount == amount and flow.occurred_on == occurred
+                  and (item.note is None or flow.note == item.note)
+                  and (item.operators is None or flow.operator_user_ids == item.operators)]
+    exact = next((flow for flow in candidates if flow.flow_no == number), None)
+    chosen = exact or (candidates[0] if len(candidates) == 1 else None)
+    if chosen is None:
+        raise Validation("来源事件与资金明细无法唯一对应，请核对后再导入", details=details)
+    rebate_time = (event.posted_at or event.created_at).replace(year=occurred.year, month=occurred.month, day=occurred.day)
+    if item.created_at is not None and category == "REBATE" and rebate_time != item.created_at:
+        raise Validation("返点流水时间与返点记录不一致", details=details)
+    claimed.add(chosen.id)
+    if chosen.flow_no != number:
+        renumbered.append({"source": number, "current": chosen.flow_no})
+    return 0, 1
+
+
+def _apply_manual_cashflow(
+    session: Session, item: PreparedCashflow, user: CurrentUser,
+    existing: Cashflow | None, entry_sources: dict[str, str | None],
+) -> tuple[int, int]:
+    """处理手工资金明细，返回 (created, matched) 增量。"""
+    details, order, pool = item.details, item.order, item.pool
+    if existing is not None:
+        if (not user.can_see_pool(existing.pool_id) or existing.order_id != order.id or existing.pool_id != pool.id
+                or existing.source_type != "MANUAL" or existing.direction != item.direction or existing.category != item.category
+                or existing.accounting_attribute != item.attribute or existing.amount != item.amount or existing.occurred_on != item.occurred
+                or (item.note is not None and existing.note != item.note)
+                or (item.operators is not None and existing.operator_user_ids != item.operators)
+                or (item.created_at is not None and existing.created_at.replace(year=item.occurred.year, month=item.occurred.month, day=item.occurred.day) != item.created_at)):
+            raise Validation("已有流水与文件内容不一致，请通过原业务核对", details=details)
+        if entry_sources[item.number] is not None and existing.entry_source != entry_sources[item.number]:
+            raise Validation("已有流水登记入口与文件不一致", details=details)
+        return 0, 1
+    added = create_cashflow(session, pool_id=pool.id, occurred_on=item.occurred, direction=item.direction,
+                    category=item.category, accounting_attribute=item.attribute, amount=item.amount, order_id=order.id,
+                    source_type="MANUAL", note=item.note, actor=user.username, user=user,
+                    form_extra_scope="REFUND", imported_flow_no=item.number, operator_user_ids=item.operators,
+                    entry_source=entry_sources[item.number])
+    if item.created_at is not None:
+        added.created_at = item.created_at
+        session.flush()
+    return 1, 0
+
+
+def import_cashflows(
+    session: Session, tables: dict[str, ImportTable], records: list[dict[str, str]],
+    actions: dict[str, str], user: CurrentUser, *, deferred_events: set[str] | None = None,
+) -> tuple[int, int, list[dict[str, str]]]:
+    if not user.has(PERM_ORDER_EVENT_POST):
+        raise PermissionDenied("当前角色无权登记订单资金明细")
+    deferred_events = deferred_events or set()
+    rows = detail_records(tables, records, actions, section="cashflows", label="资金明细")
+    order_numbers = sorted({item[2].get("订单号", "").strip().upper() for item in rows})
+    orders = {order.order_no: order for order in session.scalars(select(Order).where(
+        Order.order_no.in_(order_numbers)
+    ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)).all()}
+    seen: set[str] = set()
+    entry_sources: dict[str, str | None] = {}
+    pools_by_code: dict[str, Pool | None] = {}
+    operators_by_name: dict[str, list[int] | None] = {}
+    prepared = _prepare_cashflow_rows(
+        session, rows, user, orders, seen, entry_sources, pools_by_code, operators_by_name,
+    )
+    existing_by_no = _lock_cashflow_sequences(session, prepared)
+    events, offset_types, by_source = _load_cashflow_event_context(
+        session, prepared, deferred_events, [order.id for order in orders.values()],
+    )
+    created = matched = 0
+    renumbered: list[dict[str, str]] = []
+    claimed: set[int] = set()
+    for item in prepared:
+        existing = existing_by_no.get(item.number)
+        if item.source == "ORDER_EVENT":
+            created_delta, matched_delta = _apply_order_event_cashflow(
+                session, item, user, existing, events, offset_types, by_source,
+                deferred_events, claimed, renumbered,
+            )
+        else:
+            created_delta, matched_delta = _apply_manual_cashflow(
+                session, item, user, existing, entry_sources,
+            )
+        created += created_delta
+        matched += matched_delta
     return created, matched, renumbered

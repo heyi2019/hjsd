@@ -1,3 +1,4 @@
+/** AI 找号训练目录（样本、批量评估、相似样本、学习库）的主面板。 */
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useTrainingPagination } from "./useTrainingPagination";

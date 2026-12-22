@@ -1,3 +1,4 @@
+/** AI 搜问配置目录主面板；与 ai_configuration（通用模型设置）分工。 */
 import { Alert, Card, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";

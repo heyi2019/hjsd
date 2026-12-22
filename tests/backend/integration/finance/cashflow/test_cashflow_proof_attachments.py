@@ -1,4 +1,4 @@
-"""资金流水凭证写入：创建时附的凭证图随流水同事务落附件表，按 flow_no 关联。"""
+"""PROOF-01 资金流水凭证写入：创建时附的凭证图随流水同事务落附件表，按 flow_no 关联。"""
 from __future__ import annotations
 
 import base64

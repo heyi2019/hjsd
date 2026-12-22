@@ -1,3 +1,4 @@
+/** 通用 AI 模型与设置目录（含 artwork 子目录）的主配置面板；与 ai_acquisition（微信获客）、ai_search_configuration（AI 搜问）、ai_training（训练样本）分工。 */
 import { AiModelRow } from "./AiModelRow";
 import { Alert, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";

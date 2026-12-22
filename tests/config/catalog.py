@@ -196,6 +196,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_ai_finder_training.py": "A01",
     "test_profit_notifications.py": "A01",
     "test_overview.py": "A01",
+    "test_day_schedule.py": "A01",
     "test_contract_message_visibility.py": "A01",
     "test_overdue_notifications.py": "A01",
     "test_profit_notifications_settings.py": "A01",

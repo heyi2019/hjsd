@@ -1,3 +1,4 @@
+/** 微信获客 AI 设置目录（采集会话、自动分析、识别与线索规则、用量）的自动分析面板。 */
 import { ErrorBanner, HelpHint, PermissionButton } from "@/shared/ui";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Space, Switch, Typography } from "antd";

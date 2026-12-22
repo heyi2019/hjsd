@@ -66,7 +66,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const summaryStatus = retrying || loading ? "loading" : summaryFailed ? "unavailable" : summary ? "ready" : "loading";
   const expenses = expenseHistory ?? expenseItems;
   const incomes = incomeHistory ?? incomeItems;
-  const categories = useMemo(() => studioCategories(expenses, incomes), [expenses, incomes]);
+  const categories = useMemo(() => studioCategories(expenses, incomes, false), [expenses, incomes]);
 
   const { can } = useSession();
   const columns: ColumnsType<Cashflow> = [

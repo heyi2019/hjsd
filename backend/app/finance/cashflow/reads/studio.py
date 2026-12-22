@@ -106,13 +106,13 @@ def studio_capital_filter(flow):
                     _capital_category_filter(flow)))
 
 
-def _distribution_reversal(*, payroll_only: bool = False):
+def _studio_operating_scope():
     original = aliased(Cashflow)
-    excluded = original.entry_source == "PAYROLL" if payroll_only else studio_capital_filter(original)
-    return and_(
+    distribution_reversal = and_(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-        select(original.id).where(original.flow_no == Cashflow.source_id, excluded).exists(),
+        select(original.id).where(original.flow_no == Cashflow.source_id, studio_capital_filter(original)).exists(),
     )
+    return and_(_studio_scope(), ~studio_capital_filter(Cashflow), ~distribution_reversal)
 
 
 def studio_totals_by_date(
@@ -126,11 +126,7 @@ def studio_totals_by_date(
             Order, Order.id == Cashflow.order_id
         ),
         session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user,
-    ).where(
-        _studio_scope(),
-        # 出资和分配只影响资金，历史冲销按原流水归类。
-        ~studio_capital_filter(Cashflow), ~_distribution_reversal(),
-    ).group_by(Cashflow.occurred_on, direction)
+    ).where(_studio_operating_scope()).group_by(Cashflow.occurred_on, direction)
     totals: dict[date, tuple[Decimal, Decimal]] = {}
     for occurred_on, kind, value in session.execute(stmt):
         income, expense = totals.get(occurred_on, (Decimal("0.00"), Decimal("0.00")))
@@ -181,8 +177,7 @@ def studio_summary(
                 "count_out": 0,
             }
 
-    conditions = [_studio_scope(), Cashflow.entry_source.is_distinct_from("PAYROLL"),
-                  ~_distribution_reversal(payroll_only=True)]
+    conditions = [_studio_operating_scope()]
     if category is not None:
         # 冲销行的科目固定为 REVERSAL，按原流水科目筛选才能正确抵消金额。
         original = aliased(Cashflow)

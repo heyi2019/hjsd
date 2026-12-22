@@ -1,7 +1,10 @@
+import { captureUiResponses } from "../support/ui-mock";
 import { checkSelectPosition } from "../support/h5-modal-select";
 import { test, expect, type Locator, type Page, type TestInfo, type APIRequestContext } from "@playwright/test";
 import { createModalOrders } from "./modal-orders";
 import { contractActions, ledgerActions, openBusinessAction, stockActions, type Action } from "./modal-navigation";
+
+test.beforeEach(captureUiResponses);
 
 /** 测实际标签和输入框的矩形。帮助文字、错误信息和多行备注不计入输入框高度。 */
 async function checkLayout(dialog: Locator, action: Action) {

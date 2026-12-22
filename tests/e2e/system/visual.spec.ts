@@ -1,7 +1,10 @@
+import { captureUiResponses } from "../support/ui-mock";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayPeriods, defaultDaySchedule } from "../../../frontend/src/shared/lib/daySchedule";
+
+test.beforeEach(captureUiResponses);
 
 async function expectToolbarAction(button: Locator, desktop = false) {
   await expect(button).toHaveCSS("background-image", "none");

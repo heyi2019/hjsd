@@ -1,9 +1,12 @@
+import { captureUiResponses } from "../support/ui-mock";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import { createModalOrders } from "../business/modal-orders";
 import { openBusinessAction, type Action } from "../business/modal-navigation";
 import { defaultWorkspace } from "../support/default-workspace";
 import { workflow } from "../support/modal-workflows";
 import { checkModalSelects, checkSelectPosition } from "../support/h5-modal-select";
+
+test.beforeEach(captureUiResponses);
 
 test.use({ viewport: { width: 390, height: 730 }, isMobile: true, hasTouch: true });
 

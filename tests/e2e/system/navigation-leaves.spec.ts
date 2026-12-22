@@ -1,5 +1,8 @@
+import { captureUiResponses } from "../support/ui-mock";
 import { expect, test, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
+
+test.beforeEach(captureUiResponses);
 
 /**
  * 全叶子走查：覆盖业务、客户、资金、经营和设置的一级导航及二级 Tab，

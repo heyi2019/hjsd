@@ -84,14 +84,8 @@ def get_customer_activity_summary(
     return summary
 
 
-def get_customer_detail(
-    session: Session, customer_id: int, user: CurrentUser | None = None
-) -> dict[str, Any]:
-    """返回客户详情页四个页签所需的聚合数据（CUS-01-03）。
-
-    订单、分期金额和逾期数均从业务事实表实时汇总；这里不保存任何手工汇总值。
-    """
-    customer = get_customer(session, customer_id, user)
+def _load_customer_orders(session: Session, customer: Any, user: CurrentUser | None):
+    """按角色行聚合客户订单，并记录已售订单集合供利润权限过滤。"""
     role_stmt = select(
         OrderCustomerRole.role,
         Order.id,
@@ -110,7 +104,6 @@ def get_customer_detail(
     role_rows = session.execute(
         role_stmt.order_by(Order.trade_date.desc(), Order.id.desc())
     ).all()
-
     business_by_order: dict[int, dict[str, Any]] = {}
     sold_ids: set[int] = set()
     for role, order_id, order_no, order_type, status, trade_date, owner_id, sale_date in role_rows:
@@ -130,9 +123,13 @@ def get_customer_detail(
         )
         if role not in item["roles"]:
             item["roles"].append(role)
+    return list(business_by_order.values()), sold_ids
 
-    orders = list(business_by_order.values())
-    order_ids = list(business_by_order)
+
+def _load_installment_items(
+    session: Session, order_ids: list[int], orders: list[dict[str, Any]],
+):
+    """汇总分期应收、已收、剩余与逾期期数，并生成明细行。"""
     installments = list(
         session.scalars(
             select(Installment)
@@ -184,7 +181,10 @@ def get_customer_detail(
                 "first_due_on": item.first_due_on,
             }
         )
+    return installment_items, paid_total, receivable_total, remaining_total, overdue_period_count
 
+
+def _load_audit_items(session: Session, customer: Any) -> list[dict[str, Any]]:
     audit_rows = session.scalars(
         select(AuditLog)
         .where(
@@ -193,7 +193,7 @@ def get_customer_detail(
         )
         .order_by(AuditLog.id.desc())
     ).all()
-    audit_items = [
+    return [
         {
             "id": row.id,
             "action": row.action,
@@ -208,36 +208,65 @@ def get_customer_detail(
         }
         for row in audit_rows
     ]
-    last_trade_date = max(
-        (item["trade_date"] for item in orders), default=None
-    )
+
+
+def _attach_order_profits(
+    session: Session, orders: list[dict[str, Any]], sold_ids: set[int], user: CurrentUser | None,
+) -> tuple[Decimal, Any]:
+    """按金额可见范围附订单利润，并返回累计利润与受限标记。"""
     restricted = restricted_amount_ids(session, sold_ids, user)
     visible = sold_ids - restricted
     profits = order_cashflow_profit_by_order(session, order_ids=visible)
     for item in orders:
         item["profit"] = to_money(profits.get(item["order_id"], Decimal("0.00"))) if item["order_id"] in visible else None
-    cumulative_profit = sum(profits.values(), Decimal("0.00"))
+    return sum(profits.values(), Decimal("0.00")), restricted
+
+
+def _build_overview(
+    orders: list[dict[str, Any]], cumulative_profit: Decimal, restricted: bool,
+    paid_total: Decimal, receivable_total: Decimal, remaining_total: Decimal, overdue_period_count: int,
+) -> dict[str, Any]:
     return {
-        "overview": {
-            "order_count": len(orders),
-            "active_order_count": sum(
-                item["status"]
-                in {OrderStatus.ACTIVE.value, OrderStatus.INSTALLMENT.value}
-                for item in orders
-            ),
-            "completed_order_count": sum(
-                item["status"] == OrderStatus.COMPLETED.value for item in orders
-            ),
-            "cancelled_order_count": sum(
-                item["status"] == OrderStatus.CANCELLED.value for item in orders
-            ),
-            "last_trade_date": last_trade_date,
-            "cumulative_profit": None if restricted else to_money(cumulative_profit),
-            "installment_paid_total": paid_total,
-            "installment_receivable_total": receivable_total,
-            "installment_remaining_total": remaining_total,
-            "overdue_period_count": overdue_period_count,
-        },
+        "order_count": len(orders),
+        "active_order_count": sum(
+            item["status"] in {OrderStatus.ACTIVE.value, OrderStatus.INSTALLMENT.value}
+            for item in orders
+        ),
+        "completed_order_count": sum(
+            item["status"] == OrderStatus.COMPLETED.value for item in orders
+        ),
+        "cancelled_order_count": sum(
+            item["status"] == OrderStatus.CANCELLED.value for item in orders
+        ),
+        "last_trade_date": max((item["trade_date"] for item in orders), default=None),
+        "cumulative_profit": None if restricted else to_money(cumulative_profit),
+        "installment_paid_total": paid_total,
+        "installment_receivable_total": receivable_total,
+        "installment_remaining_total": remaining_total,
+        "overdue_period_count": overdue_period_count,
+    }
+
+
+def get_customer_detail(
+    session: Session, customer_id: int, user: CurrentUser | None = None
+) -> dict[str, Any]:
+    """返回客户详情页四个页签所需的聚合数据（CUS-01-03）。
+
+    订单、分期金额和逾期数均从业务事实表实时汇总；这里不保存任何手工汇总值。
+    """
+    customer = get_customer(session, customer_id, user)
+    orders, sold_ids = _load_customer_orders(session, customer, user)
+    order_ids = list(dict.fromkeys(item["order_id"] for item in orders))
+    installment_items, paid_total, receivable_total, remaining_total, overdue_period_count = _load_installment_items(
+        session, order_ids, orders,
+    )
+    audit_items = _load_audit_items(session, customer)
+    cumulative_profit, restricted = _attach_order_profits(session, orders, sold_ids, user)
+    return {
+        "overview": _build_overview(
+            orders, cumulative_profit, restricted, paid_total, receivable_total,
+            remaining_total, overdue_period_count,
+        ),
         "business": orders,
         "installments": installment_items,
         "audit": audit_items,

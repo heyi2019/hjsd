@@ -1,4 +1,4 @@
-import { CloseOutlined, CloudUploadOutlined, EyeOutlined, InfoCircleOutlined, PlayCircleOutlined, PlusOutlined } from "@ant-design/icons";
+import { CloseOutlined, CloudUploadOutlined, EyeOutlined, InfoCircleOutlined, PlayCircleOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { ConfigProvider, Image, Tooltip, Typography, Upload } from "antd";
 import { ProofAmountSuggestions } from "./ProofAmountSuggestions";
 import type { UploadFile } from "antd/es/upload/interface";
@@ -33,6 +33,7 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [readError, setReadError] = useState<{ message: string; retryable: boolean } | null>(null);
   const { componentDisabled } = ConfigProvider.useConfig();
+  const purchase = Boolean(ocrAmountField && wideUpload && !cards);
   const wide = !ocrAmountField && wideUpload && !cards && !fileList.length;
   const beginRead = useFileReadSignal(null);
 
@@ -83,7 +84,7 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
     {ocrAmountField && <div className="fund-proof-heading">
       <strong>{namePrefix}</strong>
       <Tooltip title={VIDEO_HINTS.join("，")} trigger={["click", "hover", "focus"]}>
-        <button type="button" aria-label="凭证上传说明"><InfoCircleOutlined /></button>
+        <button type="button" aria-label="凭证上传说明">{purchase ? <QuestionCircleOutlined /> : <InfoCircleOutlined />}</button>
       </Tooltip>
     </div>}
     <Upload
@@ -104,6 +105,7 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
             onClick={() => file.url && (isEvidenceVideo(file.url) ? setVideo(file.url) : setPreview(file.url))}>
             {!file.url ? "读取中" : isEvidenceVideo(file.url) ? <><PlayCircleOutlined /> 播放视频</>
               : <img src={file.url} alt={"查看" + file.name} />}
+            {purchase && file.url && !isEvidenceVideo(file.url) && <EyeOutlined className="purchase-preview-zoom" aria-hidden />}
           </button>
           <button type="button" className="fund-proof-remove" disabled={componentDisabled}
             aria-label={"移除" + file.name} onClick={actions.remove}><CloseOutlined /></button>
@@ -119,7 +121,7 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
       }}
       onChange={handleChange}
     >
-      {ocrAmountField ? <div className="fund-proof-add"><PlusOutlined />添加凭证</div> : wide ? <div className="order-create-upload">
+      {ocrAmountField ? <div className="fund-proof-add">{purchase ? <><CloudUploadOutlined />上传图片或视频</> : <><PlusOutlined />添加凭证</>}</div> : wide ? <div className="order-create-upload">
         <CloudUploadOutlined aria-hidden />
         <div><strong>上传图片或录屏</strong><div>{EVIDENCE_HINTS.join("，")}</div></div>
       </div> : fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
@@ -139,7 +141,7 @@ function EvidenceUpload({ wideUpload, value, onChange, namePrefix, onReadStatus,
     </div> : null}
     </>
   );
-  return ocrAmountField ? <div className="fund-proof">{content}</div> : content;
+  return ocrAmountField ? <div className={purchase ? "fund-proof purchase-proof" : "fund-proof"}>{content}</div> : content;
 }
 
 export function EvidenceImagesField({ name, title, wideUpload, required = false, h5Submit, ocrAmountField }: {

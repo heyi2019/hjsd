@@ -120,3 +120,38 @@
     }
   }
 }
+
+@media (min-width: 641px) {
+  :root .desktop-form-dialog.order-create-modal .primary-amount-fields > .business-registration-group__fields:has(.purchase-proof) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    row-gap: var(--space-3);
+    column-gap: normal;
+    padding: 0;
+    & > .fund-proof-field { grid-column: auto; }
+    & .purchase-proof {
+      display: grid;
+      grid-template-columns: minmax(0, min(96px, 42%)) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-2);
+      padding: 0;
+      border: 0;
+    }
+    & .fund-proof-heading { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
+    & .fund-proof-heading strong { font: inherit; }
+    & .fund-proof-heading button { margin: 0; width: 22px; height: 22px; }
+    & .fund-proof-upload .ant-upload-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin: 0;
+      & > .ant-upload-select { grid-area: 1 / 1; }
+      & > :is(.ant-upload-select, .ant-upload-list-item-container) { height: auto !important; aspect-ratio: 1; }
+    }
+    & .purchase-proof > :is(.fund-proof-result, [role="alert"]) { grid-column: 1 / -1; }
+    & .purchase-preview-zoom { position: absolute; bottom: 5px; left: 5px; }
+    @container (max-width: 759px) {
+      & > .fund-proof-field { grid-column: 1 / -1; }
+    }
+  }
+}

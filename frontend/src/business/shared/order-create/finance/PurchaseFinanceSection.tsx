@@ -33,6 +33,9 @@ export function PurchaseFinanceSection(props: {
   const totalCost = sumMoney([amount, ...(expenseItems ?? []).map((item) => item.amount)]);
   const resolvedAmountLabel = fieldLabel(config, props.amountName, props.amountLabel);
 
+  const paymentProof = config.proof_images?.is_active && !config.proof_images.is_custom &&
+    <EvidenceImagesField key={props.amountName} name="proof_images" title="支付凭证" wideUpload ocrAmountField={props.amountName} />;
+
   return (
     <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} h5Icon={<WalletOutlined />}
       description={props.description} action={headerSummary ? (
@@ -53,9 +56,9 @@ export function PurchaseFinanceSection(props: {
         <CfgItem alwaysActive alwaysRequired fixedLabel="资金账户" name="payment_pool_id" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select placeholder="请选择资金账户" options={props.pools.map((pool) => ({ value: pool.id, label: pool.name }))} />
         </CfgItem>
+        {!mobileCreate && paymentProof}
       </FinancePrimaryCard>
-      {config.proof_images?.is_active && !config.proof_images.is_custom &&
-        <EvidenceImagesField key={props.amountName} name="proof_images" title="支付凭证" wideUpload ocrAmountField={props.amountName} />}
+      {mobileCreate && paymentProof}
       {props.financeExtras}
       {!headerSummary && <FinanceTotal amount={totalCost} />}
     </BusinessRegistrationSection>

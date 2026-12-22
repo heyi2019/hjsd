@@ -716,7 +716,7 @@ it("图片读取期间阻止提交，读取完成后携带图片", async () => {
       <button type="submit">提交测试订单</button>
     </Form>,
   );
-  await screen.findByText("图片或录屏");
+  await screen.findByText("上传图片或视频");
   await ui.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File(["x"], "test.png", { type: "image/png" }));
   await waitFor(() => expect(read).toHaveBeenCalled());
   await ui.click(screen.getByText("提交测试订单"));
@@ -727,7 +727,7 @@ it("图片读取期间阻止提交，读取完成后携带图片", async () => {
   await waitFor(() => expect(finish.mock.calls[0][0].secondary_images).toEqual(["data:image/png;base64,eA=="]));
   read.mockRejectedValueOnce(new Error("读取失败"));
   await ui.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File(["y"], "failed.png", { type: "image/png" }));
-  const imageField = screen.getByText("二次图片或录屏（选填）").closest(".ant-form-item")!;
+  const imageField = screen.getByText("二次凭证", { selector: "label" }).closest(".ant-form-item")!;
   expect(await within(imageField as HTMLElement).findByRole("alert")).toHaveTextContent("图片读取失败，请移除或重新选择");
   read.mockRestore();
 });

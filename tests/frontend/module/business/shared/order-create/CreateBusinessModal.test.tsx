@@ -543,7 +543,7 @@ it("提号新建合作方后保留联系方式", async () => {
         await ui.click(await screen.findByText(choice, { selector: ".ant-select-item-option-content" }));
       }
       const secondary = screen.getByRole("button", { name: "二次凭证" });
-      const wallet = screen.getByRole("button", { name: "钱包实名凭证" });
+      const wallet = screen.getByRole("button", { name: "钱包凭证" });
       expect(secondary).toHaveAttribute("aria-expanded", "true");
       expect(wallet).toHaveAttribute("aria-expanded", "true");
       expect(screen.getAllByText("图片或录屏")).toHaveLength(2);
@@ -628,8 +628,8 @@ it("提号新建合作方后保留联系方式", async () => {
       await ui.click(await screen.findByText("已注销", { selector: ".ant-select-item-option-content" }));
       await ui.click(toggle("游戏账号信息"));
       expect(screen.getByLabelText("换绑手机号")).toBeVisible();
-      expect(toggle("钱包实名凭证")).toBeVisible();
-      await ui.click(toggle("钱包实名凭证"));
+      expect(toggle("钱包凭证")).toBeVisible();
+      await ui.click(toggle("钱包凭证"));
       expect(screen.getAllByText("最多 3 个文件")[0]).not.toBeVisible();
       expect(screen.getAllByText("最多 3 个文件")[1]).toBeVisible();
       if (pickup) {

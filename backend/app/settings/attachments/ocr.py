@@ -22,9 +22,9 @@ _MAX_BYTES = 14 * 1024 * 1024
 
 # 金额候选：带货币符号/「元」优先，纯数字（允许千分位与两位小数）兜底。
 _MONEY_PATTERN = re.compile(
-    r"(?:[¥￥]\s*)?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{1,2})(?:\s*元)?"
+    r"(?<![\d.,])(?P<currency>[¥￥]\s*)?(?P<number>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"
+    r"(?![\d.,])(?P<unit>\s*元)?"
 )
-_SYMBOL_HINT = re.compile(r"[¥￥元]")
 
 
 @dataclass(frozen=True)
@@ -87,12 +87,13 @@ def _extract_amounts(text: str) -> tuple[str, ...]:
     plain: list[str] = []
     for line in text.splitlines():
         for match in _MONEY_PATTERN.finditer(line):
-            raw = match.group(1).replace(",", "")
-            if not re.fullmatch(r"\d+\.\d{1,2}", raw):
+            raw = match["number"].replace(",", "")
+            explicit = match["currency"] or match["unit"]
+            if not explicit and "." not in raw:
                 continue
-            value = raw if "." in raw else f"{raw}.00"
-            window = line[max(0, match.start() - 2):match.end() + 2]
-            (marked if _SYMBOL_HINT.search(window) else plain).append(value)
+            whole, _, fraction = raw.partition(".")
+            value = f"{whole.lstrip('0') or '0'}.{fraction.ljust(2, '0')}"
+            (marked if explicit else plain).append(value)
     ordered: list[str] = []
     for value in marked + plain:
         if value not in ordered:
@@ -103,5 +104,9 @@ def _extract_amounts(text: str) -> tuple[str, ...]:
 def recognize_amount(image: str) -> OcrResult:
     """识别凭证图片中的金额，返回文本与金额候选（归一化到两位小数）。"""
     data = decode_data_url(image)
-    text = _run_tesseract(_preprocess(data)).strip()
+    try:
+        prepared = _preprocess(data)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise Validation("凭证图片无法读取，请更换图片", details={"field": "image"}) from exc
+    text = _run_tesseract(prepared).strip()
     return OcrResult(text=text, amounts=_extract_amounts(text))

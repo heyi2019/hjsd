@@ -1,45 +1,118 @@
-/* 资金凭证上传：对齐建单「业务凭证」右下角的宽卡片样式。
-   资金弹窗的凭证嵌在 group 容器内，不走建单 .business-registration-form > .account-secondary-images
-   选择器，故用专用 class 复刻同一视觉。 */
-.fund-proof-field {
+/* 资金表单已有分组，凭证占一整行，保留原表单标签供辅助技术读取。 */
+.business-registration-form .fund-proof-field {
   margin: 0;
+  grid-column: 1 / -1;
+  min-width: 0;
+
+  & .ant-form-item-row { display: block !important; position: relative; min-width: 0; }
+  & .ant-form-item-label { position: absolute; inset: 0 auto auto 0; height: 1px; clip-path: inset(50%); pointer-events: none; }
+  & .ant-form-item-control { width: 100%; max-width: 100%; }
 }
 
-.fund-proof-field .ant-form-item-label {
-  width: auto !important;
-  padding: 0 !important;
-  text-align: start;
-}
-
-.fund-proof-field .ant-form-item-label label {
-  height: auto;
-  font: var(--font-card-title) !important;
-  color: var(--color-text-primary) !important;
-}
-
-.fund-proof-field .ant-form-item-label label::after {
-  display: none;
-}
-
-.ant-upload-wrapper.fund-proof-upload .ant-upload.ant-upload-select {
+.fund-proof {
   width: 100%;
-  height: auto;
-  margin: 0;
-  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container));
-  border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
-}
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-primary);
 
-.ant-upload-wrapper.fund-proof-upload .ant-upload.ant-upload-select:hover {
-  border-color: var(--color-primary);
-}
-
-.fund-proof-field .order-create-upload {
-  display: flex;
-  align-items: center;
-  text-align: start;
-  min-height: 82px;
-  gap: var(--space-px14);
-  padding: var(--space-2);
-  color: var(--color-text-secondary);
-  font: var(--font-caption-2);
+  & button {
+    font: inherit;
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    padding: 0;
+  }
+  & button:disabled { cursor: default; }
+  & button:focus-visible { outline: 2px solid var(--color-primary); }
+  & .fund-proof-heading, & .fund-proof-amounts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: var(--color-text-secondary);
+  }
+  & strong { font: var(--font-card-title); color: var(--color-text-primary); }
+  & .fund-proof-heading button {
+    margin-inline-start: auto;
+    width: 32px;
+    height: 32px;
+    font-size: 1.15em;
+  }
+  & .fund-proof-upload .ant-upload-list {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 98px));
+    gap: 14px !important;
+    margin: 12px 0 4px;
+    &::before, &::after { display: none !important; }
+    & > :is(.ant-upload-list-item-container, .ant-upload-select) {
+      width: 100% !important;
+      height: auto !important;
+      aspect-ratio: 1;
+      min-width: 0;
+      margin: 0 !important;
+      border-radius: 11px;
+    }
+    & > .ant-upload-select {
+      background: color-mix(in srgb, var(--color-primary) 4%, transparent);
+      border: 1px dashed color-mix(in srgb, var(--color-primary) 52%, transparent);
+    }
+  }
+  & .fund-proof-add {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    color: var(--color-primary);
+    font: var(--font-caption-2);
+    & .anticon { font-size: 1.6em; }
+  }
+  & .fund-proof-tile { position: relative; width: 100%; height: 100%; }
+  & .fund-proof-preview {
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--color-border);
+    border-radius: 11px;
+    overflow: hidden;
+    & img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  }
+  & .fund-proof-remove {
+    position: absolute;
+    inset: -9px -9px auto auto;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    color: white;
+    font-size: .78em;
+    & .anticon {
+      background: #586578;
+      border: 2px solid var(--color-surface);
+      border-radius: 50%;
+      padding: 4px;
+    }
+  }
+  & .fund-proof-result {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-secondary);
+  }
+  & .fund-proof-amounts button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    overflow-wrap: anywhere;
+    &[aria-pressed="true"], &:hover:not(:disabled) {
+      color: var(--color-primary);
+      background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+      border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+    }
+  }
 }

@@ -54,9 +54,12 @@ export async function capture(dialog: Locator, submit: Locator, path: string) {
         const last = modal.querySelector(".calibration-preview")
           ?? [...modal.querySelectorAll<HTMLElement>(".ant-form-item-row")].filter(row => row.offsetHeight).at(-1);
         const rect = modal.getBoundingClientRect();
+        // 上传后内容可能恰好填满视口，无滚动条时也允许贴顶，但末尾不得留大块空白。
+        const fitsExactly = Math.abs(rect.top) <= 1 && body.scrollHeight === body.clientHeight
+          && Math.abs(body.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom) <= 32;
         return Boolean(last && modal.closest(".h5-sheet-adaptive")
           && Math.abs(rect.bottom - innerHeight) <= 1
-          && (body.scrollHeight > body.clientHeight + 1 ? Math.abs(rect.top) <= 1 : rect.top > 1)
+          && (body.scrollHeight > body.clientHeight + 1 ? Math.abs(rect.top) <= 1 : rect.top > 1 || fitsExactly)
           && body.scrollWidth <= body.clientWidth + 1
           && Math.abs(button.getBoundingClientRect().top - last.getBoundingClientRect().bottom - 12) <= 1);
       }), { message: scope + " 贴底显示，主按钮跟随最后一行" }).toBe(true);

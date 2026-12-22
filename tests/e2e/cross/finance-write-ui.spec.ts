@@ -134,7 +134,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await expect(page.getByRole("row").filter({ hasText: note })).toHaveCount(1);
 
     await page.getByRole("tab", { name: "工作室运营" }).click();
-    const originalRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: flow.flow_no, exact: true }) });
+    const originalRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`^${flow.flow_no}(?: 凭证)?$`) }) });
     await expect(originalRow).toBeVisible();
     await originalRow.getByRole("button", { name: "删除" }).click();
     const deleteDialog = page.getByRole("dialog", { name: "删除工作室收支" });

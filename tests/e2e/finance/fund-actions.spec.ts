@@ -1,6 +1,6 @@
 import { defaultWorkspace } from "../support/default-workspace";
 import { checkModalSelects } from "../support/h5-modal-select";
-import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { orderParticipant } from "../support/order-participant";
 import { admin, base, button, capture, checks, choose, rowAction, submit, tab } from "./fund-checks";
@@ -37,6 +37,56 @@ async function quickEntry(page: Page, info: TestInfo, label: string, status: str
   return dialog;
 }
 
+async function proofImage(page: Page, value: string) {
+  const data = await page.evaluate(value => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 640;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 640, 640);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#128561";
+    ctx.font = "bold 60px sans-serif";
+    ctx.fillText("支付成功", 320, 170);
+    ctx.fillStyle = "#1c2638";
+    ctx.font = "bold 98px Arial";
+    ctx.fillText("¥" + value, 320, 310);
+    ctx.fillStyle = "#e8edf4";
+    for (const y of [400, 450, 500]) ctx.fillRect(105, y, 430, 16);
+    return canvas.toDataURL().split(",")[1];
+  }, value);
+  return { name: "receipt-" + value + ".png", mimeType: "image/png", buffer: Buffer.from(data, "base64") };
+}
+
+async function attachProof(dialog: Locator, amount: string) {
+  await dialog.locator(".fund-proof-upload input[type=file]").setInputFiles(await proofImage(dialog.page(), amount));
+  await expect(dialog.getByRole("button", { name: "使用 ¥" + amount, exact: true })).toBeVisible({ timeout: 25000 });
+}
+
+async function reviewProof(panel: Locator, key: string, count = 1) {
+  const page = panel.page();
+  if (page.viewportSize()!.width <= 640 && /^(SR|ZC)\d+$/.test(key)) {
+    const search = panel.getByLabel("流水搜索");
+    const result = page.waitForResponse(r => r.url().includes("/cashflows?") && r.url().includes(key));
+    await search.fill(key);
+    await search.press("Enter");
+    await result;
+    const row = panel.getByRole("row").filter({ has: page.locator(".h5-record") });
+    await expect(row).toHaveCount(1);
+    await button(row, "展开详情").tap();
+    await button(row.filter({ hasText: key }), /^凭\s*证$/).click();
+  } else {
+    await rowAction(panel, key, /^凭\s*证$/);
+  }
+  const gallery = page.getByRole("dialog", { name: /业务凭证/ });
+  const previews = gallery.locator("img.proof-gallery__thumb");
+  await expect(previews).toHaveCount(count);
+  await expect.poll(() => previews.evaluateAll(nodes => nodes.every(node => (node as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await gallery.getByRole("button", { name: /关闭|Close/ }).first().click();
+  await expect(gallery).toBeHidden();
+}
+
 async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
   const { get, create, balance, audit } = checks(request, info);
   const category = "活动收入" + Date.now().toString().slice(-5);
@@ -49,14 +99,46 @@ async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
   const post = button(dialog, "登记入账");
   await post.click();
   await expect(dialog.locator(".ant-form-item-has-error").first()).toBeVisible();
-  await dialog.getByLabel("金额", { exact: true }).fill("23.50");
+  const amount = dialog.getByLabel("金额", { exact: true });
+  const input = dialog.locator(".fund-proof-upload input[type=file]");
+  await amount.fill("23.50");
+  await input.setInputFiles([await proofImage(page, "23.50"), await proofImage(page, "88.66")]);
+  await expect(dialog.getByRole("button", { name: "使用 ¥88.66" })).toBeVisible({ timeout: 25000 });
+  await expect(dialog.getByRole("button", { name: "使用 ¥23.50" })).toBeVisible({ timeout: 25000 });
+  await expect(amount).toHaveValue("23.50");
+  const selected = dialog.getByRole("button", { name: "使用 ¥23.50" });
+  const other = dialog.getByRole("button", { name: "使用 ¥88.66" });
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await other.click();
+  await expect(amount).toHaveValue("88.66");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await selected.click();
+  await expect(amount).toHaveValue("23.50");
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  const tiles = dialog.locator(".fund-proof-tile, .fund-proof-upload .ant-upload-select");
+  await expect(tiles).toHaveCount(3);
+  await expect.poll(() => tiles.evaluateAll(nodes => {
+    const tops = nodes.map(node => node.getBoundingClientRect().top);
+    return Math.max(...tops) - Math.min(...tops);
+  })).toBeLessThanOrEqual(1);
   await capture(dialog, post, info.outputPath("工作室登记.png"));
+  await input.setInputFiles(await proofImage(page, "32.00"));
+  await expect(dialog.getByText("添加凭证")).toBeVisible();
+  await input.setInputFiles(await proofImage(page, "50.00"));
+  await expect(dialog.getByRole("button", { name: "使用 ¥50.00" })).toBeVisible({ timeout: 25000 });
+  await expect(dialog.locator(".fund-proof-tile")).toHaveCount(4);
+  await expect(dialog.getByText("添加凭证")).toBeVisible();
+  await expect(amount).toHaveValue("23.50");
+  await dialog.getByRole("button", { name: "使用合计 ¥194.16" }).click();
+  await expect(amount).toHaveValue("194.16");
+  await capture(dialog, post, info.outputPath("追加凭证.png"));
   const flow = await submitWithoutReceipt(page, "/api/cashflows", post);
-  expect(flow).toMatchObject({ ledger_type: "STUDIO", direction: "IN", amount: "23.50" });
+  expect(flow).toMatchObject({ ledger_type: "STUDIO", direction: "IN", amount: "194.16" });
   await expect(dialog).toBeHidden();
-  await balance(pool.id, "收入入账", start + 2350);
+  await balance(pool.id, "收入入账", start + 19416);
   await page.goto("/#/funds");
   const panel = await tab(page, "工作室运营");
+  await reviewProof(panel, category, 4);
   await rowAction(panel, category, /^编\s*辑$/);
   await dialog.getByLabel("金额", { exact: true }).fill("24.80");
   await checkModalSelects(dialog, 3, "inspect");
@@ -78,6 +160,50 @@ async function studio(page: Page, request: APIRequestContext, info: TestInfo) {
   await expect(panel.getByText(flow.flow_no, { exact: true })).toHaveCount(0);
   await balance(pool.id, "删除后", start);
   await audit(flow.flow_no, "CASHFLOW_CREATE", "CASHFLOW_UPDATE", "CASHFLOW_DELETE");
+}
+
+async function orderProofs(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { get, create } = checks(request, info);
+  const day = (await get("/finance/overview")).period.as_of;
+  const pool = (await get("/pools")).find((item: { is_default: boolean }) => item.is_default);
+  const account = "proof-" + crypto.randomUUID().slice(0, 8);
+  const order = await create("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), trade_date: day,
+    account_snapshot: { game_account: account, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
+    initial_buy: { amount: "100", pool_id: pool.id, occurred_on: day },
+    form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+  });
+  const mobile = page.viewportSize()!.width <= 640;
+  for (const action of ["资金收支", "返点"]) {
+    await page.goto("/#/business/inventory");
+    await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
+    if (mobile) {
+      await page.getByRole("button", { name: new RegExp(order.order_no) }).first().click();
+      await page.locator(".inventory-h5-detail").getByRole("button", { name: "操作", exact: true }).click();
+      await page.getByRole("menuitem", { name: action }).click();
+    } else {
+      await page.getByRole("row").filter({ hasText: account }).first().getByRole("button", { name: action, exact: true }).click();
+    }
+    const dialog = page.getByRole("dialog", { name: new RegExp(action) });
+    const rebate = action === "返点";
+    const amount = rebate ? "10.00" : "23.50";
+    await dialog.getByLabel(rebate ? "返点金额" : "金额", { exact: true }).fill(amount);
+    if (!rebate) await dialog.getByLabel("收支备注").fill("手续费");
+    await attachProof(dialog, amount);
+    const post = rebate ? button(dialog, "确认登记")
+      : dialog.locator(mobile ? ".h5-form-submit" : ".registration-actions .ant-btn-primary");
+    const response = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(rebate ? "/rebates" : "/cashflows"));
+    await post.click();
+    const saved = await response;
+    expect(saved.status(), await saved.text()).toBe(201);
+    await page.goto("/#/funds");
+    const flows = (await get("/cashflows?order_id=" + order.id)).items.filter((flow: { amount: string }) => flow.amount === amount);
+    expect(flows).toHaveLength(1);
+    await reviewProof(await tab(page, "资金明细"), flows[0].flow_no);
+  }
+  await create("/orders/" + order.id + "/events", {
+    event_type: "SELL", amount: "115", pool_id: pool.id, occurred_on: day, operator_user_ids: [1],
+  });
 }
 
 async function stockDeposit(page: Page, request: APIRequestContext, info: TestInfo) {
@@ -140,6 +266,7 @@ async function deposits(page: Page, request: APIRequestContext, info: TestInfo) 
   await search.fill(party.counterparty_no);
   await page.getByTitle(party.counterparty_no + " · " + party.display_name, { exact: true }).click();
   await dialog.getByLabel("占用金额").fill("37");
+  await attachProof(dialog, "37.00");
   const post = button(dialog, /^(确认占用|提\s*交)$/);
   await capture(dialog, post, info.outputPath("押金占用.png"));
   const deposit = await submitWithoutReceipt(page, "/api/deposits", post);
@@ -158,6 +285,7 @@ async function deposits(page: Page, request: APIRequestContext, info: TestInfo) 
   await balance(pool.id, "更正占用", start - 4000);
   await rowAction(panel, tag, /^释\s*放$/);
   await dialog.getByLabel("释放金额").fill("32");
+  await attachProof(dialog, "32.00");
   await checkModalSelects(dialog, 1, "inspect");
   const release = button(dialog, "确认释放");
   await capture(dialog, release, info.outputPath("押金释放.png"));
@@ -167,6 +295,7 @@ async function deposits(page: Page, request: APIRequestContext, info: TestInfo) 
   await balance(pool.id, "部分释放", start - 800);
   await rowAction(panel, tag, /登记损失/);
   await dialog.getByLabel("损失金额").fill("8");
+  await attachProof(dialog, "8.00");
   await dialog.getByLabel("费用分类").fill("押金扣减");
   await dialog.getByLabel("损失原因").fill("平台扣减剩余押金");
   await checkModalSelects(dialog, 1, "inspect");
@@ -178,6 +307,11 @@ async function deposits(page: Page, request: APIRequestContext, info: TestInfo) 
   const current = (await get("/deposits/page")).items.find((item: { id: number }) => item.id === deposit.id);
   expect(current).toMatchObject({ paid_amount: "40.00", returned_amount: "32.00", lost_amount: "8.00", remaining_amount: "0.00" });
   await audit(deposit.id, "DEPOSIT_CREATE", "DEPOSIT_UPDATE", "DEPOSIT_RELEASE", "DEPOSIT_LOSS");
+  const flows = (await get("/cashflows?pool_id=" + pool.id)).items.filter(
+    (flow: { source_type: string; source_id: string }) => flow.source_type === "DEPOSIT" && flow.source_id === String(deposit.id));
+  expect(flows).toHaveLength(3);
+  const details = await tab(page, "资金明细");
+  for (const flow of flows) await reviewProof(details, flow.flow_no);
 }
 
 async function reconciliation(page: Page, request: APIRequestContext, info: TestInfo) {
@@ -192,11 +326,13 @@ async function reconciliation(page: Page, request: APIRequestContext, info: Test
     await button(panel, "新增对账").click();
     await choose(dialog, "资金账户", name);
     await dialog.getByLabel("账面余额").fill("50");
+    await attachProof(dialog, "50.00");
     await expect(dialog.locator(".reconciliation-modal__difference strong")).toHaveText("50.00");
     await dialog.getByLabel("差异原因").fill("期初实盘差异");
     const entry = await submit(dialog, /提交对账/, "/reconciliations", 201, info.outputPath("资金对账.png"));
     const path = "/reconciliations/" + entry.id;
     expect(entry.status).toBe("OPEN");
+    await reviewProof(panel, name);
     await balance(pool.id, "仅登记差异", 0);
     if (!convert) {
       await rowAction(panel, name, /^核\s*销$/);
@@ -282,11 +418,20 @@ async function transferAndSalary(page: Page, request: APIRequestContext, info: T
   const dialog = page.getByRole("dialog");
   await choose(dialog, "转出资金账户", source.name);
   await choose(dialog, "转入资金账户", target.name);
-  await dialog.getByLabel("划转金额").fill(String(amount));
+  await dialog.locator(".fund-proof-upload input[type=file]").setInputFiles(await proofImage(page, amount.toFixed(2)));
+  await expect(dialog.getByText("已填入识别金额，请核对后提交")).toBeVisible({ timeout: 25000 });
+  await expect(dialog.getByLabel("划转金额")).toHaveValue(amount.toFixed(2));
+  await dialog.locator(".fund-proof-upload input[type=file]").setInputFiles(await proofImage(page, amount.toFixed(2)));
+  await expect(dialog.getByLabel("划转金额")).toHaveValue((amount * 2).toFixed(2));
+  await dialog.locator(".fund-proof-remove").last().click();
+  await expect(dialog.getByLabel("划转金额")).toHaveValue(amount.toFixed(2));
   const post = button(dialog, "确认划转");
   await capture(dialog, post, info.outputPath("资金划转.png"));
   const transfer = await submitWithoutReceipt(page, "/api/transfers", post);
   expect(transfer.cashflows).toHaveLength(2);
+  for (const flow of transfer.cashflows) {
+    expect((await get("/attachments?entity_type=cashflow&entity_id=" + flow.flow_no)).items).toHaveLength(1);
+  }
   await expect(dialog).toBeHidden();
   await balance(source.id, "划出后", before - amount * 100);
   await balance(target.id, "划入后", initial + amount * 100);
@@ -493,6 +638,9 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
 
 test.describe("PC 资金中心", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+  test("PC 订单资金收支与返点凭证按流水回看", async ({ page, request }, info) => {
+    await orderProofs(page, request, info);
+  });
   test("PC 工作室快捷登记失败重试、入账、编辑和删除核对余额与审计", async ({ page, request }, info) => {
     await studio(page, request, info);
   });
@@ -519,6 +667,9 @@ test.describe("PC 资金中心", () => {
 test.describe("H5 资金中心", () => {
   // WebKit 的 Service Worker 会绕过用于模拟资料加载失败和回执丢失的路由。
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  test("H5 订单资金收支与返点凭证按流水回看", async ({ page, request }, info) => {
+    await orderProofs(page, request, info);
+  });
   test("H5 工作室快捷登记失败重试、入账、编辑和删除核对余额与审计", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await studio(page, request, info);
   });

@@ -48,7 +48,7 @@ class DepositCreate(RequestModel):
     note: str | None = None
     form_extra: dict[str, Any] | None = None
     # 录入时附的凭证图（data URL），挂到押金派生流水；不进入幂等摘要。
-    proof_images: list[str] | None = Field(default=None, max_length=3)
+    proof_images: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def serialize_deposit(self, handler):
@@ -81,7 +81,7 @@ class DepositReturn(RequestModel):
     released_on: date
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     form_extra: dict[str, Any] | None = None
-    proof_images: list[str] | None = Field(default=None, max_length=3)
+    proof_images: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def serialize_return(self, handler):
@@ -98,7 +98,7 @@ class DepositLoss(RequestModel):
     reason: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     form_extra: dict[str, Any] | None = None
-    proof_images: list[str] | None = Field(default=None, max_length=3)
+    proof_images: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def serialize_loss(self, handler):

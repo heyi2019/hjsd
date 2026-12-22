@@ -20,7 +20,7 @@ class ReconciliationCreate(RequestModel):
     note: str | None = None
     form_extra: dict[str, Any] | None = None
     # 录入时附的凭证图（data URL），挂到对账记录；对账校准不产生收支流水。
-    proof_images: list[str] | None = Field(default=None, max_length=3)
+    proof_images: list[str] | None = None
 
 
 class ReconciliationPreview(BaseModel):

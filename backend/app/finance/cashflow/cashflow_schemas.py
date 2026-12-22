@@ -89,7 +89,7 @@ class CashflowCreate(RequestModel):
     # 表单字段配置体系（STUDIOEXP 作用域）：自定义字段值落 Cashflow.form_extra。
     form_extra: dict[str, Any] | None = None
     # 录入时附的凭证图（data URL），随流水同事务写入附件；不进入幂等摘要。
-    proof_images: list[str] | None = Field(default=None, max_length=3)
+    proof_images: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def serialize_cashflow(self, handler):

@@ -1,3 +1,4 @@
+import { ProofGallery } from "../shared/ProofGallery";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useMemo } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
@@ -69,7 +70,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
 
   const { can } = useSession();
   const columns: ColumnsType<Cashflow> = [
-    { title: "流水号", dataIndex: "flow_no" },
+    { title: "流水号", dataIndex: "flow_no", render: (number: string) =>
+      <span>{number} <ProofGallery entityType="cashflow" entityId={number} permission="cashflow.read.studio" /></span> },
     { title: "日期", dataIndex: "occurred_on" },
     {
       title: "资金账户",

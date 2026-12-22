@@ -127,7 +127,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     { title: "流水号", dataIndex: "flow_no",
       render: (v: string, row) => <span className="cashflow-flow-no-cell">
         <span>{v}</span>
-        <ProofGallery entityType="cashflow" entityId={row.flow_no} permission="finance.detail.read" />
+        <ProofGallery entityType="cashflow" entityId={row.flow_no} permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />
       </span> },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at",

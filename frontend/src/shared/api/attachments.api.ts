@@ -14,6 +14,6 @@ export const attachmentsApi = {
       responseType: "blob", bypassCache: true,
     } as CacheAwareRequestConfig).then((r) => r.data),
   /** 本地 OCR 识别凭证图金额，供录入时辅助回填/校对。 */
-  recognizeAmount: (image: string) =>
-    api.post<{ text: string; amounts: string[] }>("/attachments/ocr", { image }).then((r) => r.data),
+  recognizeAmount: (image: string, signal?: AbortSignal) =>
+    api.post<{ text: string; amounts: string[] }>("/attachments/ocr", { image }, { signal }).then((r) => r.data),
 };

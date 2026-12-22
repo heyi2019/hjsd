@@ -20,12 +20,14 @@ def test_extract_amounts_prefers_marked_and_dedupes():
 
 
 def test_extract_amounts_ignores_integer_without_decimal():
-    assert ocr._extract_amounts("合计 999 元") == ()
+    assert ocr._extract_amounts("合计 999 元") == ("999.00",)
+    assert ocr._extract_amounts("订单 12345，¥1,230，￥55 元，55.00") == ("1230.00", "55.00")
+    assert ocr._extract_amounts("2026.12.22 金额 1.2345") == ()
     assert ocr._extract_amounts("订单号 12345 金额 12.50") == ("12.50",)
 
 
 def test_extract_amounts_normalizes_two_decimals():
-    assert ocr._extract_amounts("¥1.5 元") == ("1.5",)
+    assert ocr._extract_amounts("¥1.5 元") == ("1.50",)
 
 
 def test_decode_data_url_strips_prefix():
@@ -43,6 +45,8 @@ def test_decode_data_url_rejects_video():
 def test_decode_data_url_rejects_invalid_base64():
     with pytest.raises(Validation):
         ocr.decode_data_url("!!!not-base64!!!")
+    with pytest.raises(Validation, match="无法读取"):
+        ocr.recognize_amount("data:image/png;base64,YWJj")
 
 
 def test_recognize_amount_end_to_end():

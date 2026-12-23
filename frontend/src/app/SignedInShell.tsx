@@ -20,7 +20,7 @@ import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
-import { prefetchAllPages, prefetchOnIntent } from "./pagePrefetch";
+import { prefetchAllPages, prefetchOnIntent, prefetchPage } from "./pagePrefetch";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { VersionUpdateNotice } from "./version_update/VersionUpdateNotice";
@@ -150,6 +150,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 data-nav-key={key}
                 className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
                 onClick={() => navigateTo(key)}
+                onPointerDown={event => { if (event.pointerType === "touch") void prefetchPage(key); }}
                 onMouseEnter={() => prefetchOnIntent(key, can)}
                 onFocus={() => prefetchOnIntent(key, can)}
                 aria-label={label}

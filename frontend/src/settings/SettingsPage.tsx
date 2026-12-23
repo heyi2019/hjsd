@@ -13,7 +13,8 @@ import { useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../shared/state/session";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
-import { PANEL_REGISTRY } from "./panels/panelRegistry";
+import { preloadLabel } from "../shared/ui/preloadLabel";
+import { PANEL_REGISTRY, preloadOrderImport } from "./panels/panelRegistry";
 import { H5Settings } from "@h5/settings/H5Settings";
 import { ConfigCenterPanel } from "./config_center/ConfigCenterPanel";
 import "./SettingsPage.css";
@@ -34,12 +35,12 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
       (item): item is NonNullable<typeof item> =>
         !!item && (!item.permission || can(item.permission)) && (!item.anyPermission || item.anyPermission.some(p => can(p))),
     )
-    .map((item) => ({ key: item.key, label: item.label, render: () => renderTab(item.key) }));
+    .map((item) => ({ key: item.key, label: item.label, preload: item.key === "order-import" ? preloadOrderImport : undefined, render: () => renderTab(item.key) }));
 
   // 「配置中心」为容器页签，置于「业务字典」之后。
   const items = [
     ...standaloneTabs.filter((t) => t.key === "business-dictionary"),
-    { key: "config-center", label: "配置中心", render: () => <ConfigCenterPanel /> },
+    { key: "config-center", label: "配置中心", preload: undefined, render: () => <ConfigCenterPanel /> },
     ...standaloneTabs.filter((t) => t.key !== "business-dictionary"),
   ];
 
@@ -52,8 +53,9 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
         more={{ placement: "bottomRight", trigger: ["click"] }}
         activeKey={activeTab}
         onChange={setActiveTab}
-        items={items.map(({ render, ...item }) => ({
+        items={items.map(({ render, preload, ...item }) => ({
           ...item,
+          label: preloadLabel(item.label, preload),
           // 隐藏 Tab 不挂载，避免打开设置页时提前请求所有管理数据。
           children: activeTab === item.key ? <>
             {(["game-knowledge", "ai-configuration", "organization", "roles"].includes(item.key)) &&

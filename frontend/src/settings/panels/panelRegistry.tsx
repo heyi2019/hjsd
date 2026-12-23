@@ -1,3 +1,4 @@
+import { preloadLabel } from "@/shared/ui/preloadLabel";
 /** 配置项 key → 面板挂载函数 的单一注册表（第一性原理：消除 ConfigCenterPanel 内 switch 的重复映射）。
  *
  * 为什么不放进 configCatalog.ts：
@@ -34,23 +35,25 @@ import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/bus
 import { CompanyProfitSettingsPanel } from "../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
 import { AuditPanel } from "../audit/AuditPanel";
 import { useSession } from "../../shared/state/session";
-import { lazyPage } from "../../shared/reload/moduleRecovery";
+import { preloadablePage } from "../../shared/reload/moduleRecovery";
 import { AiSettingsPanel } from "../ai_configuration/AiSettingsPanel";
 import { VersionHistoryPanel } from "../version_history/VersionHistoryPanel";
 
-const OrderImportPanel = lazyPage(() => import("../imports/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
+const OrderImportPanel = preloadablePage(() => import("../imports/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
 
-const StudioImportPanel = lazyPage(() => import("../imports/StudioImportPanel").then(m => ({ default: m.StudioImportPanel })));
+const StudioImportPanel = preloadablePage(() => import("../imports/StudioImportPanel").then(m => ({ default: m.StudioImportPanel })));
 
-const PayrollImportPanel = lazyPage(() => import("../imports/PayrollImportPanel").then(m => ({ default: m.PayrollImportPanel })));
+const PayrollImportPanel = preloadablePage(() => import("../imports/PayrollImportPanel").then(m => ({ default: m.PayrollImportPanel })));
+
+export const preloadOrderImport = OrderImportPanel.preload;
 
 function ImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
   const { can, dataOwnerKey } = useSession();
   return <Suspense fallback={<div role="status">正在打开…</div>}>
     {templateOnly ? <OrderImportPanel templateOnly /> : <Tabs key={dataOwnerKey} items={[
-      { key: "orders", label: "订单导入", children: <OrderImportPanel /> },
-      ...(can("studio.create") ? [{ key: "studio", label: "工作室运营导入", children: <StudioImportPanel /> }] : []),
-      ...(can("payroll.read") && can("payroll.read.all") && can("payroll.manage") ? [{ key: "payroll", label: "历史工资导入", children: <PayrollImportPanel /> }] : []),
+      { key: "orders", label: preloadLabel("订单导入", OrderImportPanel.preload), children: <OrderImportPanel /> },
+      ...(can("studio.create") ? [{ key: "studio", label: preloadLabel("工作室运营导入", StudioImportPanel.preload), children: <StudioImportPanel /> }] : []),
+      ...(can("payroll.read") && can("payroll.read.all") && can("payroll.manage") ? [{ key: "payroll", label: preloadLabel("历史工资导入", PayrollImportPanel.preload), children: <PayrollImportPanel /> }] : []),
     ]} />}
   </Suspense>;
 }

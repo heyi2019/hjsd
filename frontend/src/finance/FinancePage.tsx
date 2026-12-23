@@ -1,3 +1,4 @@
+import { preloadLabel } from "@/shared/ui/preloadLabel";
 /** 资金中心：总览 / 资金明细 / 工作室运营 / 工资发放 / 押金 / 对账。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
 import "@h5/shared/ui/H5ReportLayout.css";
@@ -15,7 +16,7 @@ import { OverviewTab } from "./overview/OverviewTab";
 import { CashflowTab } from "./cashflow/CashflowTab";
 import { DepositSection } from "./deposits/DepositSection";
 import { ReconciliationTab } from "./reconciliation/ReconciliationTab";
-import { lazyPage } from "../shared/reload/moduleRecovery";
+import { preloadablePage } from "../shared/reload/moduleRecovery";
 import { visibleFundsTabs } from "../app/navigation";
 import { useSession } from "../shared/state/session";
 import { DepositModal } from "./deposits/DepositModal";
@@ -23,7 +24,7 @@ import { LossModal, ReleaseModal } from "./deposits/DepositSettlementModals";
 import { TransferModal } from "./overview/TransferModal";
 import { ReconciliationModal } from "./reconciliation/modals/ReconciliationModal";
 import { ResolveReconciliationModal } from "./reconciliation/modals/ResolveReconciliationModal";
-const PayrollPanel = lazyPage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
+const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
 export function FinancePage({ active = true, initialFundsTab, initialCashflowKeyword }: {
   active?: boolean;
@@ -67,7 +68,7 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
             children: <CashflowTab ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
           },
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
-          ...(can("payroll.read") ? [{ key: "payroll", label: "工资发放", children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+          ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} />
           </Suspense> }] : []),
           { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} /> },

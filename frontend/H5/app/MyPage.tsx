@@ -6,6 +6,7 @@ import { DEV_ROLES, useSession } from "@/shared/state/session";
 import { H5Menu, H5MenuIcon, H5NavLink } from "@h5/shared/ui/H5Menu";
 import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import "./MyPage.css";
+import { prefetchOnIntent } from "@/app/pagePrefetch";
 import { canAccessOperations, navigation } from "@/app/navigation";
 import h5Version from "@h5/VERSION?raw";
 
@@ -32,7 +33,7 @@ function ProfileHome() {
       <TeamSwitcher mobile />
       <H5Menu label="个人与业务入口">
         {can("account.self") && <H5NavLink code="account" to="/me/account">{accountTitles.account}</H5NavLink>}
-        {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} to={`/${entry.key}`}>
+        {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} preload={() => prefetchOnIntent(entry.key, can)} to={`/${entry.key}`}>
           {entry.label}
         </H5NavLink>)}
       </H5Menu>

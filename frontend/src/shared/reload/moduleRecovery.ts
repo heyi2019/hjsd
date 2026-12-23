@@ -1,5 +1,5 @@
 import { waitForConnection } from "./connectionRecovery";
-import { lazy } from "react";
+import { lazy, type ComponentType } from "react";
 import { isSafariScriptMimeError } from "../lib/safariCompatibility";
 import { moduleRetryDelay } from "./recoveryPolicy";
 
@@ -32,3 +32,20 @@ export async function loadPageModule<T>(load: () => Promise<T>): Promise<T> {
 }
 
 export const lazyPage: typeof lazy = (load) => lazy(() => loadPageModule(load));
+
+// 预取与 React.lazy 共用同一份模块 Promise。失败时清空，允许恢复逻辑重试。
+export function sharedLoader<T>(load: () => Promise<T>) {
+  let task: Promise<T> | undefined;
+  return () => task ??= load().catch(error => {
+    task = undefined;
+    throw error;
+  });
+}
+
+/** 页签预热失败时留给正常渲染重试，不在悬停时触发页面恢复。 */
+export function preloadablePage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  const shared = sharedLoader(load);
+  return Object.assign(lazyPage(shared), {
+    preload: () => shared().then(() => undefined, () => undefined),
+  });
+}

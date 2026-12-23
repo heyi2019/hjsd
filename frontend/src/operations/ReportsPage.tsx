@@ -1,3 +1,4 @@
+import { preloadLabel } from "@/shared/ui/preloadLabel";
 import { canAccessInvestment } from "@/app/navigation";
 import { useSession } from "@/shared/state/session";
 /** 经营中心：经营损益 / 分润对账 / 数据中心（RPT-01）。
@@ -17,15 +18,15 @@ import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
-import { lazyPage } from "../shared/reload/moduleRecovery";
+import { preloadablePage } from "../shared/reload/moduleRecovery";
 
-const Investment = lazyPage(() => import("./reports/profit/InvestmentReport"));
-const Commission = lazyPage(() => import("./reports/commission/CommissionReport").then(module => ({ default: module.Commission })));
-const OrderProfit = lazyPage(() => import("./reports/profit/OrderProfitReport").then(module => ({ default: module.OrderProfit })));
-const OperatingPnl = lazyPage(() => import("./reports/profit/OperatingPnlReport").then(module => ({ default: module.OperatingPnl })));
-const BusinessPnl = lazyPage(() => import("./reports/profit/BusinessPnlReport").then(module => ({ default: module.BusinessPnl })));
-const AnalysisReport = lazyPage(() => import("./reports/AnalysisReport").then(module => ({ default: module.AnalysisReport })));
-const DailyCenter = lazyPage(() => import("./reports/daily/DailyCenter").then(module => ({ default: module.DailyCenter })));
+const Investment = preloadablePage(() => import("./reports/profit/InvestmentReport"));
+const Commission = preloadablePage(() => import("./reports/commission/CommissionReport").then(module => ({ default: module.Commission })));
+const OrderProfit = preloadablePage(() => import("./reports/profit/OrderProfitReport").then(module => ({ default: module.OrderProfit })));
+const OperatingPnl = preloadablePage(() => import("./reports/profit/OperatingPnlReport").then(module => ({ default: module.OperatingPnl })));
+const BusinessPnl = preloadablePage(() => import("./reports/profit/BusinessPnlReport").then(module => ({ default: module.BusinessPnl })));
+const AnalysisReport = preloadablePage(() => import("./reports/AnalysisReport").then(module => ({ default: module.AnalysisReport })));
+const DailyCenter = preloadablePage(() => import("./reports/daily/DailyCenter").then(module => ({ default: module.DailyCenter })));
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
   const mobile = useH5Viewport();
@@ -61,12 +62,12 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const allGroups = [
     { key: "overview", label: "经营总览", tabs: [
       { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onNavigate={onNavigate} range={reportRange} /> },
-      { key: "daily", label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
-      { key: "pnl", label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
+      { key: "daily", preload: DailyCenter.preload, label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
+      { key: "pnl", preload: OperatingPnl.preload, label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
     ] },
     { key: "business", label: "业务分析", tabs: [
-      { key: "business-pnl", label: "业务类型", render: () => <BusinessPnl range={reportRange} /> },
-      { key: "profit", label: "订单利润", render: () => <OrderProfit range={reportRange} /> },
+      { key: "business-pnl", preload: BusinessPnl.preload, label: "业务类型", render: () => <BusinessPnl range={reportRange} /> },
+      { key: "profit", preload: OrderProfit.preload, label: "订单利润", render: () => <OrderProfit range={reportRange} /> },
       { key: "customer", label: "客户分析" },
       { key: "game", label: "游戏分析" },
       { key: "channel", label: "渠道分析" },
@@ -80,10 +81,10 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     { key: "people", label: "人员业绩", tabs: [
       { key: "ranking", label: "人员排名" },
       { key: "performance", label: "业绩明细" },
-      { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
+      { key: "commission", preload: Commission.preload, label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     ] },
     { key: "investment", label: "投资与收益", tabs: [
-      { key: "investment", label: "投资与收益", render: () => <Investment range={reportRange} /> },
+      { key: "investment", preload: Investment.preload, label: "投资与收益", render: () => <Investment range={reportRange} /> },
     ] },
   ] as const;
   const groups = allGroups.map(group => ({
@@ -95,7 +96,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       const required = tab.key === "pnl" ? "report.pnl.read" : tab.key === "profit" ? "report.profit.read"
         : group.key === "people" ? "report.performance.read" : "report.read";
       return financial && can(required);
-    }),
+    }).map(tab => ({ ...tab, warm: "preload" in tab ? tab.preload : "render" in tab ? undefined : AnalysisReport.preload })),
   })).filter(group => group.tabs.length);
   const current = groups.find(group => group.tabs.some(tab => tab.key === requestedTab)) ?? groups[0];
   if (!current) return null;
@@ -122,11 +123,11 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       <Tabs className="ui-center-tabs" activeKey={current.key}
         onChange={key => setActiveTab(groups.find(group => group.key === key)!.tabs[0].key)}
         items={groups.map(group => ({
-          key: group.key, label: group.label,
+          key: group.key, label: preloadLabel(group.label, group.tabs[0].warm),
           children: current.key === group.key && (group.key === "investment" ? reportContent :
             <Tabs className="report-subtabs" activeKey={activeTab} onChange={setActiveTab}
-              items={current.tabs.map(({ key, label }) => ({
-                key, label,
+              items={current.tabs.map(({ key, label, warm }) => ({
+                key, label: preloadLabel(label, warm),
                 children: key === activeTab && reportContent,
               }))} />
           ),

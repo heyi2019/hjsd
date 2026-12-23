@@ -1,5 +1,6 @@
 import { captureApiSession } from "../shared/api/client";
-import { businessTabs, pageLoaders } from "./pageLoaders";
+import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
+import { pageLoaders } from "./pageLoaders";
 
 type Can = (permission: string) => boolean;
 type Loader = () => Promise<unknown>;
@@ -9,11 +10,12 @@ function warm(load: Loader) {
   return load().catch(() => undefined);
 }
 
-async function prefetchPage(key: string) {
-  if (!Object.prototype.hasOwnProperty.call(pageLoaders, key)) return;
+export function prefetchPage(key: string) {
+  if (!Object.prototype.hasOwnProperty.call(pageLoaders, key)) return Promise.resolve();
   const page = warm(pageLoaders[key as keyof typeof pageLoaders]);
-  if (key === "business") await Promise.all(Object.values(businessTabs).map(warm));
-  await page;
+  if (key !== "business") return page;
+  // 队列等待二级模块完成，避免与后续中心争抢带宽。
+  return Promise.all([page, InventoryPanel.preload(), OrdersLedgerPanel.preload(), InstallmentsPanel.preload()]);
 }
 
 function prepareList(scope: string) {
@@ -35,29 +37,40 @@ export function prefetchEntry(pathname: string, search: string, can: Can) {
   const [page, tab] = pathname.split("/").filter(Boolean);
   if (page === "settings") {
     void warm(pageLoaders.settings);
-  } else if (page === "customers" && !tab && can("customer.read")) {
-    void warm(pageLoaders.customers);
-    prepareList("CUSTOMER");
+  } else if (page === "operations") {
+    void warm(pageLoaders.operations);
+  } else if (page === "funds" || page === "customers") {
+    void prefetchPage(page);
+    prepareCenterList(page, can, tab);
   } else if (page === "business") {
     if (tab === "ledger" && can("order.read")) {
       void warm(pageLoaders.business);
-      void warm(businessTabs.ledger);
+      OrdersLedgerPanel.preload();
       prepareList("LEDGER");
     } else if (tab === "collections" && can("installment.read")) {
       void warm(pageLoaders.business);
-      void warm(businessTabs.collections);
+      InstallmentsPanel.preload();
       prepareList("INSTALLMENT");
     } else if (/^\/business(?:\/inventory)?\/?$/.test(pathname) && can("inventory.read")) {
       void warm(pageLoaders.business);
-      void warm(businessTabs.inventory);
+      InventoryPanel.preload();
       if (!search) prepareInventory();
     }
   }
 }
 
+// 只读取列表配置，沿用共享配置缓存，不猜测筛选条件或提前查询业务明细。
+function prepareCenterList(key: string, can: Can, tab?: string) {
+  if (key === "customers") {
+    if (tab === "counterparties" && can("counterparty.read")) prepareList("COUNTERPARTY");
+    else if ((!tab || tab === "profiles") && can("customer.read")) prepareList("CUSTOMER");
+  } else if (key === "funds" && can("finance.overview.read")) prepareList("FUND_POOLS");
+}
+
 export function prefetchOnIntent(key: string, can: Can) {
   void prefetchPage(key);
   if (key === "business" && can("inventory.read")) prepareInventory();
+  else prepareCenterList(key, can);
 }
 
 /** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */

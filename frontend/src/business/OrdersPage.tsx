@@ -2,7 +2,8 @@ import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { FieldTimeOutlined } from "@ant-design/icons";
 import "@h5/business/H5Business.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
-import { lazyPage } from "../shared/reload/moduleRecovery";
+import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "./businessPanels";
+import { preloadLabel } from "../shared/ui/preloadLabel";
 import { Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -17,12 +18,6 @@ import { useOrdersPageController } from "./orders/useOrdersPageController";
 import type { InitialLedgerFilters } from "./orders/ledger/useLedgerList";
 import type { BusinessCenterEntryTab, BusinessCenterTab } from "./businessCenter";
 
-const InventoryPanel = lazyPage(() => import("./inventory/InventoryPanel")
-  .then(({ InventoryPanel }) => ({ default: InventoryPanel })));
-const OrdersLedgerPanel = lazyPage(() => import("./orders/ledger/OrdersLedgerPanel")
-  .then(({ OrdersLedgerPanel }) => ({ default: OrdersLedgerPanel })));
-const InstallmentsPanel = lazyPage(() => import("./installments/InstallmentsPanel")
-  .then(({ InstallmentsPanel }) => ({ default: InstallmentsPanel })));
 const loadingTab = <div className="page-loading" role="status" aria-busy="true">正在打开…</div>;
 
 export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, onAllocationExit, initialInstallmentStatus, initialInventoryAgeGtDays, initialInventoryKeyword, active = true, onNavigate }: {
@@ -106,7 +101,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
         items={[
           {
             key: "inventory",
-            label: "库存中心",
+            label: preloadLabel("库存中心", InventoryPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
                 <InventoryPanel active={active} refreshKey={inventoryRefreshKey} initialAgeGtDays={initialInventoryAgeGtDays} initialKeyword={initialInventoryKeyword} onNavigate={onNavigate} createAction={createOrderAction} />
@@ -115,7 +110,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
           },
           {
             key: "ledger",
-            label: "订单台账",
+            label: preloadLabel("订单台账", OrdersLedgerPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
                 <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} mobile={mobile} active={active} />
@@ -124,7 +119,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
           },
           {
             key: "collections",
-            label: "分期与回款",
+            label: preloadLabel("分期与回款", InstallmentsPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
                 <InstallmentsPanel active={active} refreshKey={installmentRefreshKey} initialStatus={initialInstallmentStatus} />

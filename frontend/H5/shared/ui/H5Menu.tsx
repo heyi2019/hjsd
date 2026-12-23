@@ -69,9 +69,9 @@ export function H5MenuIcon({ code }: { code: string }) {
   return <Icon aria-hidden className="h5-menu-icon" data-tint={tint} />;
 }
 
-export function H5NavLink({ to, code, children }: { to: string; code: string; children: ReactNode }) {
+export function H5NavLink({ to, code, children, preload }: { preload?: () => void; to: string; code: string; children: ReactNode }) {
   const { pathname } = useLocation();
-  return <Link className="h5-page-menu__link" to={to} state={h5ParentState(pathname)}>
+  return <Link className="h5-page-menu__link" to={to} onPointerDown={preload} onFocus={preload} state={h5ParentState(pathname)}>
     <H5MenuIcon code={code} />
     <span className="h5-menu-label">{children}</span>
     <RightOutlined className="h5-menu-arrow" aria-hidden />

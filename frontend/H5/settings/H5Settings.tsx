@@ -10,6 +10,7 @@ import "./H5Settings.css";
 interface TabItem {
   key: string;
   label: string;
+  preload?: () => void;
   render: () => React.ReactElement;
 }
 
@@ -36,8 +37,8 @@ function SettingsMenu({ items }: { items: TabItem[] }) {
         <section key={title}>
           <h3>{title}</h3>
           <div className="h5-settings-home__links">
-            {links.map(({ key, label }) => (
-              <H5NavLink key={key} code={key} to={`/settings/${key}`}>{label}</H5NavLink>
+            {links.map(({ key, label, preload }) => (
+              <H5NavLink key={key} code={key} preload={preload} to={`/settings/${key}`}>{label}</H5NavLink>
             ))}
           </div>
         </section>

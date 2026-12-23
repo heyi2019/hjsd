@@ -1,4 +1,4 @@
-import { captureApiSession } from "../shared/api/client";
+import { prefetchEntry } from "./pagePrefetch";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
 import { DayScheduleContext, useSystemDaySchedule } from "../shared/state/daySchedule";
@@ -32,33 +32,7 @@ export function AppShell() {
   useEffect(() => {
     if (!signedIn || !firstPage.current) return;
     firstPage.current = false;
-    const current = captureApiSession();
-    const prepareList = (scope: string) => {
-      void import("../shared/lib/listColumns").then(module => {
-        if (current()) return module.readListDefaults(scope);
-      }).catch(() => undefined);
-    };
-    const [page, tab] = pathname.split("/").filter(Boolean);
-    if (page === "settings") {
-      void import("../settings/SettingsPage").catch(() => undefined);
-    } else if (page === "customers" && !tab && can("customer.read")) {
-      void import("../customers/CustomersPage").catch(() => undefined);
-      prepareList("CUSTOMER");
-    } else if (page === "business" && tab === "ledger" && can("order.read")) {
-      void import("../business/OrdersPage").catch(() => undefined);
-      void import("../business/orders/ledger/OrdersLedgerPanel").catch(() => undefined);
-      prepareList("LEDGER");
-    } else if (page === "business" && tab === "collections" && can("installment.read")) {
-      void import("../business/OrdersPage").catch(() => undefined);
-      void import("../business/installments/InstallmentsPanel").catch(() => undefined);
-      prepareList("INSTALLMENT");
-    }
-    if (search || !/^\/business(?:\/inventory)?\/?$/.test(pathname) || !can("inventory.read")) return;
-    void import("../business/OrdersPage").catch(() => undefined);
-    void import("../business/inventory/InventoryPanel").catch(() => undefined);
-    void import("../shared/prefetch/businessData").then(module => {
-      if (current()) return module.prefetchBusinessData(current);
-    }).catch(() => undefined);
+    prefetchEntry(pathname, search, can);
   }, [signedIn, pathname, search, can, dataOwnerKey]);
   const schedule = useSystemDaySchedule(signedIn ? dataOwnerKey : null);
   const { period } = useDayPeriod(signedIn || mobile, schedule);

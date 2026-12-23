@@ -7,7 +7,7 @@ import { build, loadEnv, preview, version } from "vite";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const inputs = [
   "src", "H5", "public", "index.html", "guest.html", "vite.config.ts", "tsconfig.json", "tsconfig.app.json",
-  "scripts/versionHistoryPlugin.ts", "scripts/testing/mock-build.mjs", "package.json", "../package.json",
+  "scripts/versionHistoryPlugin.ts", "scripts/loginStylesPlugin.ts", "scripts/bootAssetsPlugin.ts", "scripts/testing/mock-build.mjs", "package.json", "../package.json",
   "../package-lock.json", "../node_modules/.package-lock.json", "../patches", "../VERSION", "../docs/版本管理.md",
   "../desktop/workbench/weibo_publisher", ".env", ".env.local", ".env.e2e", ".env.e2e.local",
 ];

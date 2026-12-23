@@ -26,7 +26,7 @@ from ..funding_access import can_change_funding
 from .audit_refs import order_detail_audit_refs
 from .assembler import active_consignment_outputs, build_order_outputs
 from .derived import build_detail_view
-from .history import append_history
+from .history import append_history, history_labels
 from .events import DetailEventContext, _event_occurrence, load_event_context
 from .finance import build_finance_summary
 from .relations import DetailRelations, load_relations
@@ -40,6 +40,7 @@ class ExecutionPreloaded:
     accounts: dict[int, AccountOut]
     audits: dict[int, list[AuditLog]]
     names: dict[int, str]
+    labels: OperatorDisplay
 
 
 def load_order_execution_detail(
@@ -193,5 +194,8 @@ def assemble_order_execution_detail(
         ),
         audit=audit,
     )
-    append_history(result.detail_view.execution_rows, outputs[0], user, audit_rows, context, complete)
+    labels = preloaded.labels if preloaded is not None else history_labels(
+        db, audit_rows, complete and user.can_view_order_allocation(),
+    )
+    append_history(result.detail_view.execution_rows, outputs[0], user, audit_rows, context, complete, labels)
     return result

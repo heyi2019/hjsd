@@ -238,16 +238,26 @@ class TestAccountsApi:
 
         account = _account(seeded_db, "history-allocations")
         order = _buy(seeded_db, account)
-        for amount in ("25", "40", None):
+        from app.domain.users import User
+        employee = seeded_db.get(User, 1)
+        employee.display_name = "小轩"
+        for items in (
+            [{"user_id": 1, "amount": "0"}, {"user_id": 1, "amount": "0"}, {"user_id": None, "amount": "0"}],
+            [{"user_id": 1, "amount": "25.25"}, {"user_id": 1, "amount": "14.75"}, {"user_id": None, "amount": "-5"}],
+            [],
+        ):
             record_audit(seeded_db, action="PROFIT_ALLOCATION_SET", entity_type="order", entity_id=order.order_no,
-                         actor="pytest", after={"allocations": [{"user_id": 1, "amount": amount}] if amount else []})
+                         actor=employee.username, after={"allocations": items})
         seeded_db.commit()
         response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
         assert response.status_code == 200
         rows = [row for row in response.json()["detail_view"]["execution_rows"] if row["category"] == "ALLOCATION"]
         assert sorted(row["action"] for row in rows) == sorted(["设置分润", "修改分润", "取消分润"])
         change = next(row for row in rows if row["action"] == "修改分润")
-        assert "25元" in change["note"] and "40元" in change["note"]
+        assert all(row["operator"] == "小轩" for row in rows)
+        assert next(row for row in rows if row["action"] == "设置分润")["note"] == "小轩：0.00元、公司：0.00元"
+        assert change["note"] == "小轩：40.00元、公司：-5.00元"
+        assert next(row for row in rows if row["action"] == "取消分润")["note"] == "-"
         permissions = {PERM_AUDIT_READ, PERM_FINANCE_READ, "finance.detail.read", "order.read", "order.allocation.read"}
         for missing in (PERM_AUDIT_READ, "order.allocation.read"):
             user = CurrentUser(id=1, username="limited", permissions=frozenset(permissions - {missing}), pool_ids=frozenset({1}))

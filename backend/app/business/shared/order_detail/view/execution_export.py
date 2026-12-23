@@ -16,6 +16,7 @@ from app.business.inventory.schemas import AccountOut
 from .audit_refs import order_detail_audit_refs
 from .events import load_event_context
 from .relations import load_relations
+from .history import history_labels
 from .execution import ExecutionPreloaded, assemble_order_execution_detail, load_order_execution_detail
 from .execution_schemas import AccountExecutionDetailOut
 
@@ -116,6 +117,8 @@ def load_order_execution_details_for_export(
             preloaded = ExecutionPreloaded(
                 relations, context, noncash_totals_by_order(db, order_ids=ids),
                 account_outputs, audit_by_order, names,
+                history_labels(db, (log for logs in audit_by_order.values() for log in logs),
+                               user.can_view_order_allocation()),
             )
             results = []
             for validated in validated_rows:

@@ -1,8 +1,13 @@
 """把已授权的订单流水和审计补入操作明细，保持原业务事件的编辑关联。"""
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
 
+from sqlalchemy.orm import Session
+
+from app.core.money import to_money
 from app.core.security import CurrentUser
+from app.shared.operator_display import OperatorDisplay
 from app.domain.foundation import AuditLog
 
 from .events import DetailEventContext
@@ -53,11 +58,39 @@ def _diff(before: dict, after: dict, fields: dict[str, str]) -> str:
     )
 
 
-def _allocation_text(items: list) -> str:
-    return "、".join(
-        f"{'员工 #' + str(item['user_id']) if item.get('user_id') else '公司'} {item.get('amount', '-')}元（比例 {_value(item.get('rate'))}）"
-        for item in items if isinstance(item, dict)
-    ) or "未配置"
+def history_labels(db: Session, audits: Iterable[AuditLog], include_allocations: bool) -> OperatorDisplay:
+    def records():
+        for log in audits:
+            if log.action in _CONTRACT_ACTIONS or log.action in {
+                "ACCOUNT_UPDATE", "ORDER_UPDATE", "ORDER_CANCEL", "CASHFLOW_UPDATE",
+            }:
+                yield None, log.actor
+            elif include_allocations and log.action == "PROFIT_ALLOCATION_SET":
+                yield None, log.actor
+                for item in (log.after_json or {}).get("allocations") or []:
+                    if isinstance(item, dict) and isinstance(item.get("user_id"), int):
+                        yield [item["user_id"]], None
+    return OperatorDisplay.load(db, records())
+
+
+def _allocation_text(items: list, names: dict[int, str]) -> str:
+    # 一人可兼多个岗位。按人员编号合计，避免同名员工被合并。
+    totals: dict[int | None, Decimal | None] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        uid = item.get("user_id")
+        previous = totals.get(uid, Decimal("0.00"))
+        try:
+            totals[uid] = previous + to_money(item.get("amount")) if previous is not None else None
+        except ValueError:
+            totals[uid] = None
+    parts = []
+    for uid, total in totals.items():
+        name = "公司" if uid is None else names.get(uid, f"员工 #{uid}")
+        amount = f"{total:.2f}元" if total is not None else "—"
+        parts.append(f"{name}：{amount}")
+    return "、".join(parts) or "-"
 
 
 def _snapshots(audits: list[AuditLog], user: CurrentUser):
@@ -81,7 +114,7 @@ def _snapshots(audits: list[AuditLog], user: CurrentUser):
             yield group[-1], before, after
 
 
-def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: dict):
+def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: dict, names: dict[int, str]):
     previous = []
     for log, before, after in _snapshots(audits, user):
         if log.action == "ORDER_CANCEL" and log.entity_type == "order":
@@ -89,7 +122,7 @@ def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: d
         elif log.action == "PROFIT_ALLOCATION_SET" and user.can_view_order_allocation() and complete:
             current = after.get("allocations") or []
             action = "取消分润" if not current else "修改分润" if previous else "设置分润"
-            yield log, "ALLOCATION", action, f"{_allocation_text(previous)} → {_allocation_text(current)}"
+            yield log, "ALLOCATION", action, _allocation_text(current, names)
             previous = current
         elif log.entity_type == "installment" and log.action in _CONTRACT_ACTIONS:
             action = "确认回收" if after.get("action") == "CONFIRM_RECOVERY" else _CONTRACT_ACTIONS[log.action]
@@ -119,7 +152,7 @@ def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: d
 
 
 def append_history(rows: list[DetailExecutionRowOut], order: AccountExecutionOrderOut, user: CurrentUser,
-                   audits: list[AuditLog], context: DetailEventContext, complete: bool) -> None:
+                   audits: list[AuditLog], context: DetailEventContext, complete: bool, labels: OperatorDisplay) -> None:
     def add(key, category, action, at, actor, note, amount=None):
         rows.append(DetailExecutionRowOut(
             key=key, order_id=order.order_id, category=category, action=action, occurred_at=at,
@@ -178,7 +211,7 @@ def append_history(rows: list[DetailExecutionRowOut], order: AccountExecutionOrd
             grouped.update(numbers)
             action = "提前结清" if log.action == "INSTALLMENT_EARLY_SETTLE" else "取消分期退款"
             amount = sum((visible[number].amount for number in numbers), Decimal("0.00"))
-            add(f"audit-{log.id}", "INSTALLMENT", action, log.occurred_at, log.actor,
+            add(f"audit-{log.id}", "INSTALLMENT", action, log.occurred_at, labels.label(None, log.actor),
                 (log.after_json or {}).get("note") or log.reason or log.entity_id, amount)
     recorded = {row.key for row in rows}
     for flow in order.cashflows:
@@ -195,7 +228,7 @@ def append_history(rows: list[DetailExecutionRowOut], order: AccountExecutionOrd
         if flow.flow_no in down_payments:
             action = "分期首付"
         add(f"flow-{flow.flow_no}", category, action, flow.occurred_at, flow.operator, flow.note, flow.amount)
-    for log, category, action, note in _changes(audits, user, complete, flows):
+    for log, category, action, note in _changes(audits, user, complete, flows, labels.employees):
         if f"audit-{log.id}" not in recorded:
-            add(f"audit-{log.id}", category, action, log.occurred_at, log.actor, note)
+            add(f"audit-{log.id}", category, action, log.occurred_at, labels.label(None, log.actor), note)
     rows.sort(key=lambda row: row.occurred_at or datetime.min, reverse=True)

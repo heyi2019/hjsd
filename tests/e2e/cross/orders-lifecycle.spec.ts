@@ -456,7 +456,8 @@ test("电脑和手机在订单资金明细更正分期、退款和押金", async
     return response.json();
   };
   const pools = await (await request.get(base + "/pools", { headers: ADMIN })).json();
-  const pool_id = pools.find((p: { status: string }) => p.status === "ACTIVE").id;
+  const [firstPool, secondPool] = pools.filter((p: { status: string }) => p.status === "ACTIVE");
+  const pool_id = firstPool.id;
   const suffix = Date.now();
   const order = await post("/orders", {
     order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
@@ -490,6 +491,15 @@ test("电脑和手机在订单资金明细更正分期、退款和押金", async
       for (const [category, value] of Object.entries(amounts)) {
         const row = rows.find(item => item.category === category)!;
         const input = page.getByLabel(`编辑金额 ${row.flow_no}`, { exact: true });
+        const account = page.getByRole("combobox", { name: "编辑资金账户 " + row.flow_no, exact: true });
+        if (category === "BUY") {
+          await expect(account).toBeVisible();
+          await expect(account.locator("xpath=ancestor::td[1]")).toContainText((mobile ? secondPool : firstPool).name);
+          await account.locator("xpath=ancestor::td[1]").locator(".ant-select-selector").click({ timeout: 8000 });
+          await page.locator(".ui-select-pop:visible").getByRole("option", { name: (mobile ? firstPool : secondPool).name, exact: true }).click();
+        } else if (category !== "OTHER") {
+          await expect(account).toHaveCount(0);
+        }
         await expect(input).toHaveValue(mobile ? value : row.amount);
         await input.fill(mobile ? row.amount : value);
         if (amounts.BUY) {
@@ -503,6 +513,10 @@ test("电脑和手机在订单资金明细更正分期、退款和押金", async
       const after = await read();
       for (const [category, value] of Object.entries(amounts)) {
         const old = rows.find(item => item.category === category)!;
+        if (category === "BUY") {
+          const expectedPool = mobile ? firstPool : secondPool;
+          expect(after).toContainEqual(expect.objectContaining({ flow_no: old.flow_no, pool_id: expectedPool.id, pool_name: expectedPool.name }));
+        }
         if (amounts.BUY) {
           expect(after).toContainEqual(expect.objectContaining({ flow_no: old.flow_no, note: category + (mobile ? "手机" : "电脑") }));
         }

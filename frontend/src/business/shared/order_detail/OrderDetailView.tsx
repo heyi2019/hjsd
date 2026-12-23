@@ -1,3 +1,4 @@
+import type { Pool } from "@/shared/api/types/finance";
 import { LinkOutlined } from "@ant-design/icons";
 import { canEditCashflowAmount } from "./OrderDetail.shared";
 import { OrderProofFiles } from "./OrderProofFiles";
@@ -55,6 +56,7 @@ type OrderDetailViewProps = {
   onOrderExtraChange?: (orderId: number, key: string, value: unknown) => void;
   partyDrafts?: Record<number, PartyAddition[]>;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
+  pools?: Pool[];
   employees: OrderEmployeeOption[];
   operatorUsername?: string;
   extraForm?: FormInstance;
@@ -88,6 +90,7 @@ export function OrderDetailView({
   onOrderExtraChange,
   partyDrafts,
   onPartyEdit,
+  pools,
   employees,
   operatorUsername,
   executionRows,
@@ -151,6 +154,7 @@ export function OrderDetailView({
           orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
           onOrderExtraChange={meta.orderId == null ? undefined : (key, value) => onOrderExtraChange?.(meta.orderId!, key, value)}
           employees={employees}
+          pools={pools}
           editing
         />
         <OrderDetailPartySection

@@ -87,6 +87,7 @@ def _assemble_order_detail(
                     "entry_source": item.entry_source,
                     "accounting_attribute": item.accounting_attribute,
                     "pool_code": pool_codes.get(item.pool_id),
+                    "pool_name": data.pool_names.get(item.pool_id),
                     "note": item.note,
                     "operator": _selected_operator_label(item, operator_names) or "-",
                 }

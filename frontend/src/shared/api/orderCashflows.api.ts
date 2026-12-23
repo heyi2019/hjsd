@@ -6,6 +6,7 @@ import type { Cashflow } from "./types/finance";
 export type OrderCashflowDetail = {
   id: number;
   pool_id?: number;
+  pool_name?: string;
   flow_no: string;
   kind: "MANUAL" | "REBATE" | "OTHER";
   amount_only?: boolean;
@@ -26,7 +27,7 @@ export type OrderCashflowDetails = {
 };
 
 export type OrderCashflowSnapshot = Pick<OrderCashflowDetail, "amount" | "created_at" | "operator_user_ids" | "note" | "pool_id" | "direction">;
-export type OrderCashflowDetailUpdate = Omit<OrderCashflowSnapshot, "note" | "pool_id" | "direction"> & { note?: string; expected: OrderCashflowSnapshot };
+export type OrderCashflowDetailUpdate = Omit<OrderCashflowSnapshot, "note" | "pool_id" | "direction"> & { pool_id?: number; note?: string; expected: OrderCashflowSnapshot };
 
 export const orderCashflowsApi = {
   create: (orderId: number, data: Record<string, unknown>, key: string) =>

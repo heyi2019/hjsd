@@ -36,6 +36,7 @@ class DetailBatch:
     operator_names: dict[int, str] = field(default_factory=dict)
     receipts: dict = field(default_factory=dict)
     pool_codes: dict[int, str] = field(default_factory=dict)
+    pool_names: dict[int, str] = field(default_factory=dict)
 
 
 def load_detail_batch(db: Session, orders: Sequence[Order], user: CurrentUser) -> DetailBatch:
@@ -64,7 +65,10 @@ def load_detail_batch(db: Session, orders: Sequence[Order], user: CurrentUser) -
     pool_ids = {flow.pool_id for flows in data.cashflows.values() for flow in flows}
     if user.has(PERM_FINANCE_READ):
         pool_ids.update(event.pool_id for event in events if event.pool_id is not None and user.can_see_pool(event.pool_id))
-    data.pool_codes = dict(db.execute(select(Pool.id, Pool.code).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
+    if pool_ids:
+        for pool_id, code, name in db.execute(select(Pool.id, Pool.code, Pool.name).where(Pool.id.in_(pool_ids))):
+            data.pool_codes[pool_id] = code
+            data.pool_names[pool_id] = name
     installments = db.scalars(select(Installment).where(Installment.order_id.in_(ids)).order_by(Installment.id.desc())).all()
     for installment in installments:
         data.installments[installment.order_id].append(installment)

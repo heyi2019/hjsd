@@ -29,6 +29,7 @@ class OrderCashflowOut(BaseModel):
     reversal_reason: str | None = None
     flow_no: str
     pool_id: int
+    pool_name: str | None = None
     occurred_on: date
     category: str
     import_category: str | None = None

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.money import ZERO, to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.enums import Direction
+from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.orders.order_access import get_order
@@ -31,9 +32,12 @@ def detail_summary(items: list[dict]) -> dict:
 
 
 def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | None]]) -> list[dict]:
+    pool_ids = {flow.pool_id for flow, _ in rows}
+    names = dict(session.execute(select(Pool.id, Pool.name).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
     rebate_times = rebate_timestamps(session, [rebate for _, rebate in rows if rebate is not None])
     labels = OperatorDisplay.load(session, ((flow.operator_user_ids, flow.created_by) for flow, _ in rows))
     return [{
+        "pool_name": names[flow.pool_id],
         "id": flow.id, "pool_id": flow.pool_id, "flow_no": flow.flow_no, "kind": "REBATE" if rebate else "MANUAL" if flow.source_type == "MANUAL" else "OTHER",
         "category": "REVERSAL" if flow.source_type == "REVERSAL" else flow.category,
         "rebate_id": rebate.id if rebate else None,

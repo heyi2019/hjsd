@@ -110,6 +110,7 @@ export interface Order {
 }
 
 export interface OrderCashflow {
+  pool_name?: string | null;
   flow_no: string;
   pool_id: number;
   occurred_on: string;

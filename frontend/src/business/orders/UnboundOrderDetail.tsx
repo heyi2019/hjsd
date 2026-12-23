@@ -95,8 +95,9 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow, desktopSu
       { title: "备注", dataIndex: "note", render: (value: string | null) => value || "-" },
     ]} />
     <Typography.Text strong>资金明细</Typography.Text>
-    <DataTable<OrderCashflow> size="small" rowKey="flow_no" rows={order.cashflows ?? []} pageSize={10} total={order.cashflows?.length ?? 0} h5Summary={["flow_no", "direction", "amount", "occurred_on"]} columns={[
+    <DataTable<OrderCashflow> size="small" rowKey="flow_no" rows={order.cashflows ?? []} pageSize={10} total={order.cashflows?.length ?? 0} h5Summary={["flow_no", "direction", "amount", "pool_name", "occurred_on"]} columns={[
       { title: "流水号", dataIndex: "flow_no" },
+      { title: "资金账户", dataIndex: "pool_name", render: (name: string | null) => name || "-" },
       { title: "日期", dataIndex: "occurred_on" },
       { title: "方向", dataIndex: "direction", render: (value: string) => configurableLabel("FUND_FLOW_DIRECTION", value) },
       { title: "金额", dataIndex: "amount", align: "right", render: (value: string) => money(value) },

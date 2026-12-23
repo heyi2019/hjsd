@@ -11,7 +11,7 @@ import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 import { OrderPartyLink as OrderPendingPartyLink } from "./OrderPartyLink";
 
 type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
-  | "addOperationDraft" | "cancelInlineEdit" | "editingAccount" | "employeeError" | "employees"
+  | "addOperationDraft" | "cancelInlineEdit" | "editingAccount" | "employeeError" | "employees" | "pools"
   | "eventDrafts" | "inlineEditId" | "invEditExtraForm" | "ledgerOrderDetailLoading" | "ledgerOrderDetails" | "loadLedgerDetail"
   | "operationDrafts" | "orderDrafts" | "partyDrafts" | "poolError" | "refreshCachedLedgerDetail"
   | "removeOperationDraft" | "retryEmployees" | "retryPools" | "saveInline" | "savingAccount" | "saveError"
@@ -58,6 +58,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
       onOrderExtraChange={(orderId, key, value) => editor.updateOrderDraft(orderId, { form_extra: { [key]: value } })}
       partyDrafts={editor.partyDrafts}
       onPartyEdit={editor.updatePartyDraft}
+      pools={editor.pools}
       employees={editor.employees}
       operatorUsername={operatorUsername}
       extraForm={editor.invEditExtraForm}

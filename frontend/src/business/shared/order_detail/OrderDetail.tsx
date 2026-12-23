@@ -1,3 +1,4 @@
+import type { Pool } from "@/shared/api/types/finance";
 import { PARTY_ROLE_LABEL } from "@/shared/lib/labels";
 import { Spin, Typography } from "antd";
 import type { FormInstance } from "antd";
@@ -87,6 +88,7 @@ export function OrderDetail({
   onPartyEdit,
   onPartyClick,
   onCashflowChanged,
+  pools = [],
   employees = [],
   operatorUsername = currentDevUser(),
   extraForm,
@@ -117,6 +119,7 @@ export function OrderDetail({
   onOrderExtraChange?: (orderId: number, key: string, value: unknown) => void;
   partyDrafts?: Record<number, PartyAddition[]>;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
+  pools?: Pool[];
   employees?: EmployeeOption[];
   operatorUsername?: string;
   onPartyClick?: (party: OrderPartyLink) => void;
@@ -230,6 +233,7 @@ export function OrderDetail({
       onOrderExtraChange={onOrderExtraChange}
       partyDrafts={partyDrafts}
       onPartyEdit={onPartyEdit}
+      pools={pools}
       employees={employees}
       operatorUsername={operatorUsername}
       executionRows={executionRows}

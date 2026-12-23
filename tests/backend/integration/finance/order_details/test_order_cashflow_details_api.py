@@ -194,7 +194,10 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     seeded_db.commit()
     row = next(item for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
-    changed = {"amount": "35.50", "created_at": "2026-10-05T12:34:00", "operator_user_ids": [2], "expected": expected}
+    assert row["pool_name"] == seeded_db.get(Pool, row["pool_id"]).name
+    expected["pool_id"] = row["pool_id"]
+    target = _pool(seeded_db, "pool_02")
+    changed = {"pool_id": target.id, "amount": "35.50", "created_at": "2026-10-05T12:34:00", "operator_user_ids": [2], "expected": expected}
     if kind == "MANUAL":
         changed["note"] = "新备注"
     else:
@@ -204,6 +207,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers, json=changed)
     assert response.status_code == 200, response.text
     updated = response.json()
+    assert (updated["pool_id"], updated["pool_name"]) == (target.id, target.name)
     assert updated["amount"] == "35.50" and updated["created_at"] == "2026-10-05T12:34:00"
     assert updated["note"] == ("新备注" if kind == "MANUAL" else "")
     listed = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json()
@@ -217,6 +221,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     assert flow.occurred_on == datetime(2026, 10, 5).date()
     if rebate is not None:
         assert flow.note is None
+        assert seeded_db.get(OrderEvent, event.id).pool_id is None
         assert seeded_db.get(RebateRecord, rebate.id).amount == Decimal("35.50")
         assert seeded_db.get(OrderEvent, event.id).amount == Decimal("35.50")
         assert seeded_db.get(RebateRecord, rebate.id).collected_on == datetime(2026, 10, 5).date()
@@ -530,3 +535,22 @@ class TestOrderCashflowApi:
         assert listing.status_code == 200, listing.text
         rows = [row for row in listing.json()["items"] if row["order_id"] == order_id]
         assert rows and all("extra_values" not in row for row in rows)
+
+
+def test_order_cashflow_pool_edit_requires_snapshot_and_active_target(seeded_client, seeded_db, headers):
+    order_id = _active_order(seeded_db)
+    flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                           direction="OUT", category="OTHER", amount="25", note="测试账户", actor="pytest")
+    target = _pool(seeded_db, "pool_02")
+    target.status = "DISABLED"
+    seeded_db.commit()
+    url = f"/api/orders/{order_id}/cashflow-details"
+    row = next(item for item in seeded_client.get(url + "?scope=all", headers=headers).json() if item["id"] == flow.id)
+    values = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    for snapshot in [values, {**values, "pool_id": 1}]:
+        response = seeded_client.patch(f"{url}/{flow.id}", headers=headers,
+                                       json={**values, "pool_id": target.id, "expected": snapshot})
+        assert response.status_code == 422, response.text
+        assert ("刷新" if snapshot is values else "停用") in response.json()["message"]
+    seeded_db.refresh(flow)
+    assert flow.pool_id == 1

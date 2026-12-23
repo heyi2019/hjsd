@@ -12,7 +12,11 @@ import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { isMoneyString } from "../../shared/lib/money";
-import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, StatusTag, dateValueProps } from "../../shared/ui";
+import { poolsApi } from "../../shared/api/pools.api";
+import type { Pool } from "../../shared/api/types/finance";
+import { activePoolList } from "../../shared/lib/referenceOptions";
+import { useReferenceList } from "../../shared/hooks/useReferenceList";
+import { Select, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, StatusTag, dateValueProps } from "../../shared/ui";
 import { AmountCountSummary } from "@/finance/shared/AmountCountSummary";
 import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -45,7 +49,18 @@ function isCompleteSummary(summary: OrderCashflowDetails["summary"] | undefined)
     && [summary.total_in, summary.total_out].every(amount => isMoneyString(amount) && !amount.startsWith("-"));
 }
 
-type CashflowEditCells = Partial<Record<"amount" | "created_at" | "operator" | "note", ReactNode>>;
+export function CashflowPoolSelect({ row, pools, value, onChange, ...control }: {
+  row: OrderCashflowDetail; pools: Pool[]; value?: number; onChange?: (id: number) => void;
+}) {
+  const options = activePoolList(pools).map(pool => ({ value: pool.id, label: pool.name, disabled: false }));
+  if (row.pool_id != null && !options.some(option => option.value === row.pool_id)) {
+    options.unshift({ value: row.pool_id, label: row.pool_name || "原资金账户", disabled: true });
+  }
+  return <Select {...control} aria-label={`编辑资金账户 ${row.flow_no}`} value={value} onChange={onChange}
+    options={options} placeholder="选择资金账户" notFoundContent="暂无可用资金账户" />;
+}
+
+type CashflowEditCells = Partial<Record<"pool" | "amount" | "created_at" | "operator" | "note", ReactNode>>;
 
 type CashflowDetailsProps = {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
@@ -76,6 +91,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
   const [summaryStale, setSummaryStale] = useState(false);
   const rows = details?.items ?? [];
   const [target, setTarget] = useState<OrderCashflowDetail | null>(null);
+  const { items: pools, error: poolError } = useReferenceList("pools", poolsApi.list, Boolean(target?.pool_id));
   const currentTarget = useRef(target);
   currentTarget.current = target;
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -130,13 +146,14 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
   const save = async () => {
     if (!target || write.pending || editDisabled) return;
     const token = request.current();
-    let values: { amount: string; created_at: string; operator_user_ids?: number[]; note?: string };
+    let values: { pool_id?: number; amount: string; created_at: string; operator_user_ids?: number[]; note?: string };
     try { values = await form.validateFields(); } catch { return; }
     if (!request.isCurrent(token) || currentTarget.current !== target) return;
     await write.run(async () => {
       try {
         setError(null);
         const updated = await orderCashflowsApi.updateDetail(orderId, target.id, {
+          ...(values.pool_id != null && values.pool_id !== target.pool_id ? { pool_id: values.pool_id } : {}),
           amount: values.amount, created_at: values.created_at, operator_user_ids: values.operator_user_ids ?? [],
           ...(target.kind === "MANUAL" ? { note: values.note } : {}), expected: snapshot(target),
         });
@@ -189,6 +206,10 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       } },
     { title: "金额", dataIndex: "amount", width: desktopEntry ? 165 : 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : editCells.get(row.id)?.amount ?? <MoneyText value={value} yuan={showYuan} /> },
+    { title: "资金账户", dataIndex: "pool_name", width: 150, className: "order-cashflow-pool",
+      render: (name: string, row) => target?.id === row.id && row.pool_id != null
+        ? <Form.Item name="pool_id"><CashflowPoolSelect row={row} pools={pools} /></Form.Item>
+        : editCells.get(row.id)?.pool ?? (name || "-") },
     { title: "创建时间", dataIndex: "created_at", width: desktopEntry ? 220 : 165, className: "order-cashflow-time ui-table-date", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>
       : editCells.get(row.id)?.created_at ?? dayjs(value).format("YYYY-MM-DD HH:mm") },
@@ -197,7 +218,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     ...(noteLast ? [noteColumn] : []),
     { title: "操作", key: "actions", width: desktopEntry ? 140 : 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
       ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
-      : <Space><PermissionButton permission="order.event.post" type={desktopEntry ? "link" : "default"} size="small" disabled={editDisabled || write.pending || Boolean(target)} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
+      : <Space><PermissionButton permission="order.event.post" type={desktopEntry ? "link" : "default"} size="small" disabled={editDisabled || write.pending || Boolean(target)} onClick={() => { setError(null); form.setFieldsValue({ pool_id: row.pool_id, amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
   ];
 
   const loadFailed = !details && Boolean(error);
@@ -206,7 +227,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     ariaLabel: "资金明细表",
     columns: columns.filter((column) => column.key !== "actions" || (!orderEditor && canEdit && rows.some((row) => row.kind !== "OTHER"))),
     rows, rowKey: "id", loading, loadFailed,
-    scroll: { x: desktopEntry ? (target ? 1100 : 935) : 684 }, emptyText: loadFailed ? "资金明细加载失败" : "暂无资金明细",
+    scroll: { x: desktopEntry ? (target ? 1250 : 1085) : 834 }, emptyText: loadFailed ? "资金明细加载失败" : "暂无资金明细",
   };
   const title = scope === "manual" ? "资金收支明细" : "资金明细";
   const summary = details?.summary;
@@ -227,11 +248,12 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       </h3> : totals}
       {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
       <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
+      {target && poolError ? <Typography.Text type="danger" role="alert">资金账户加载失败，请取消后重试</Typography.Text> : null}
       {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
         disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
         {showDetailTable ? <H5DetailTable {...table} compact className="cashflow-details-table" />
           : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
-            h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}
+            h5Summary={["amount", "direction", "pool_name", "created_at", "operator", "note", "actions"]} />}
       </Form> : null}
     </section>
   </RegistrationHistory>;

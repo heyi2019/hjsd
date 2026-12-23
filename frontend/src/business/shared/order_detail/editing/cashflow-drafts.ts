@@ -4,6 +4,7 @@ import { hundredths } from "../../../../shared/lib/money";
 import { editedMoneyError } from "./amount-validation";
 
 export type CashflowChanges = {
+  pool_id?: number;
   amount?: string;
   occurred_at?: string;
   operator_user_ids?: number[];
@@ -19,6 +20,7 @@ export function buildManualCashflowEdits(
   return Object.values(drafts).flatMap(({ original, changes }) => {
     const { flow_no, pool_id, amount, created_at, operator_user_ids, note } = original;
     const patch: CashflowChanges = {};
+    if (changes.pool_id !== undefined && changes.pool_id !== pool_id) patch.pool_id = changes.pool_id;
     if (changes.amount !== undefined) {
       const error = editedMoneyError(changes.amount, true);
       if (error) throw new Error(error);

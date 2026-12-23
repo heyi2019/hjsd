@@ -4,6 +4,7 @@ import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OrderDetailFinanceSection } from "@/business/shared/order_detail/OrderDetailFinanceSection";
+import { poolsApi } from "@/shared/api/pools.api";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { renderLight } from "@fixtures/shared/render";
 
@@ -65,18 +66,30 @@ it("资金明细加载失败时合计显示不可用", async () => {
 });
 
 it("资金明细保存被拒绝时保留已读汇总和当前草稿", async () => {
-  const flow = { id: 1, flow_no: "ZC01", kind: "MANUAL" as const, rebate_id: null, note: "测试流水", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" };
+  vi.spyOn(poolsApi, "list").mockResolvedValue([
+    { id: 1, code: "A", name: "原账户", status: "ACTIVE" },
+    { id: 2, code: "B", name: "新账户", status: "ACTIVE" },
+    { id: 3, code: "C", name: "停用账户", status: "DISABLED" },
+  ]);
+  const flow = { id: 1, pool_id: 1, pool_name: "原账户", flow_no: "ZC01", kind: "MANUAL" as const, rebate_id: null, note: "测试流水", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" };
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([flow], { count_out: 1, total_out: "20.00" }));
   vi.spyOn(orderCashflowsApi, "updateDetail").mockRejectedValueOnce(new Error("暂时无法保存"))
     .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { code: "ORDER_STATUS_CONFLICT", message: "资金明细已被修改" } } });
   renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
   const row = within((await screen.findByText(flow.note)).closest("tr")!);
   await userEvent.click(row.getByRole("button", { name: "编辑" }));
+  await userEvent.click(row.getByRole("combobox", { name: "编辑资金账户 ZC01" }));
+  await userEvent.click(await screen.findByText("新账户"));
+  expect(screen.queryByText("停用账户")).toBeNull();
   const amount = row.getByLabelText("编辑金额");
   await userEvent.clear(amount);
   await userEvent.type(amount, "25.00");
   await userEvent.click(row.getByRole("button", { name: "保存" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("暂时无法保存");
+  expect(orderCashflowsApi.updateDetail).toHaveBeenCalledWith(1, 1, expect.objectContaining({
+    pool_id: 2, expected: expect.objectContaining({ pool_id: 1 }),
+  }));
+  expect(row.getByText("新账户")).toBeVisible();
   expect(amount).toHaveValue("25.00");
   const expense = screen.getByText("总支出").parentElement;
   expect(expense).toHaveTextContent("20.00");
@@ -158,11 +171,12 @@ it("编辑资金明细后重新读取服务端汇总，保留同时入账的其�
 
 it("没有手填备注时不把流水类别当作备注展示", async () => {
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([
-    { id: 1, flow_no: "SR01", kind: "REBATE", rebate_id: 1, category: "REBATE", note: "", direction: "IN", amount: "123.45", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
+    { id: 1, flow_no: "SR01", pool_id: 2, pool_name: "收款专户", kind: "REBATE", rebate_id: 1, category: "REBATE", note: "", direction: "IN", amount: "123.45", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
   ], { count_in: 1, total_in: "123.45" }));
   renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
   const table = await screen.findByRole("table", { name: "资金明细表" });
   const row = (await within(table).findByText("123.45")).closest("tr")!;
+  expect(within(row).getByText("收款专户")).toBeVisible();
   expect(within(row).queryByText("返点")).not.toBeInTheDocument();
   expect(within(row).getByText("—")).toHaveClass("ui-desktop-detail-empty");
   const outgoing = screen.getByText("总支出").parentElement!;

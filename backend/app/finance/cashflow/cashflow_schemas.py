@@ -135,6 +135,7 @@ class OrderCashflowDetailSnapshot(RequestModel):
 
 
 class OrderCashflowDetailUpdate(RequestModel):
+    pool_id: DatabaseId | None = None
     amount: Decimal
     created_at: datetime
     operator_user_ids: list[int] = Field(max_length=30)
@@ -145,6 +146,7 @@ class OrderCashflowDetailUpdate(RequestModel):
 class OrderCashflowDetailOut(BaseModel):
     id: int
     pool_id: int
+    pool_name: str
     flow_no: str
     amount_only: bool = False
     editable_details: bool = False

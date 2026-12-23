@@ -181,8 +181,9 @@
   }
 }
 .h5-detail-table.cashflow-details-table {
-  --h5-detail-table-min-width: 30rem;
-  &:has(.h5-table-actions) { --h5-detail-table-min-width: 36rem; }
+  --h5-detail-table-min-width: 39rem;
+  th.order-cashflow-pool { width: 10em; }
+  &:has(.h5-table-actions) { --h5-detail-table-min-width: 45rem; }
   th.order-cashflow-direction { width: 4em; }
   th.order-cashflow-amount { width: 7em; text-align: center !important; }
   th.order-cashflow-time { width: 12em; }
@@ -193,7 +194,7 @@
 
   /* 左右滑动时保留编辑控件的可用宽度，避免时间和操作人被相邻列遮挡。 */
   &:has(.ant-form-item) {
-    --h5-detail-table-min-width: 52rem;
+    --h5-detail-table-min-width: 62rem;
     th.order-cashflow-amount { width: 10em; }
     th.order-cashflow-time { width: 18em; }
     th.order-cashflow-operator { width: 15em; }

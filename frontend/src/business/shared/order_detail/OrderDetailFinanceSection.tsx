@@ -1,3 +1,4 @@
+import type { Pool } from "@/shared/api/types/finance";
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions, Input, Typography } from "antd";
 import { useMemo } from "react";
@@ -8,7 +9,7 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useSession } from "../../../shared/state/session";
 import { DateField } from "../../../shared/ui";
-import { CashflowDetails } from "../../../finance/cashflow/CashflowDetails";
+import { CashflowDetails, CashflowPoolSelect } from "../../../finance/cashflow/CashflowDetails";
 import { OrderDetailSection, canEditCashflowAmount, isEditableCashflowEvent, type OrderDetailMeta, type OrderEventDraft } from "./OrderDetail.shared";
 import { OrderDetailMoneyInput } from "./OrderDetailMoneyInput";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -28,6 +29,7 @@ export function OrderDetailFinanceSection({
   editing,
   orderDraft,
   onOrderExtraChange,
+  pools = [],
   employees = [],
   onCashflowChanged,
   onCashflowBusyChange,
@@ -43,6 +45,7 @@ export function OrderDetailFinanceSection({
   editing?: boolean;
   orderDraft?: OrderDraft;
   onOrderExtraChange?: (key: string, value: unknown) => void;
+  pools?: Pool[];
   employees?: EmployeeOption[];
   onCashflowChanged?: () => void | Promise<void>;
   onCashflowBusyChange?: (busy: boolean) => void;
@@ -73,7 +76,7 @@ export function OrderDetailFinanceSection({
     const action = event && eventDrafts?.[event.id];
     const changes = direct ? draft?.changes : action;
     const change = (patch: CashflowChanges) => {
-      if (direct || (separateNote && "note" in patch)) {
+      if (direct || "pool_id" in patch || (separateNote && "note" in patch)) {
         onOrderEdit(order.order_id, { manualCashflows: {
           ...orderDraft?.manualCashflows, [row.flow_no]: { original, changes: { ...draft?.changes, ...patch } },
         } });
@@ -83,7 +86,13 @@ export function OrderDetailFinanceSection({
     const invalidNote = Boolean(manual && draft && !note.trim());
     const time = changes?.occurred_at ?? event?.occurred_at ?? original.created_at;
     const lockedAmount = event && !canEditCashflowAmount(event, order);
+    const refunded = event && order.events.some(item => item.offset_event_id === event.id && item.event_type === "CANCEL" && item.is_posted && Number(item.amount) > 0);
+    const editablePool = details && !refunded && row.category !== "INSTALLMENT_PAYMENT" && row.category !== "CANCEL"
+      && can("order.event.post") && (manual || event || row.amount_only);
     return {
+      pool: editablePool && original.pool_id != null
+        ? <CashflowPoolSelect row={original} pools={pools} value={draft?.changes.pool_id ?? original.pool_id}
+            onChange={pool_id => change({ pool_id })} /> : undefined,
       amount: lockedAmount ? undefined : <OrderDetailMoneyInput label={`编辑金额 ${row.flow_no}`} positive
         value={changes?.amount ?? original.amount} onChange={amount => change({ amount })} />,
       created_at: !details ? undefined : <DateField aria-label={`编辑创建时间 ${row.flow_no}`} showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm"

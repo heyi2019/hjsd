@@ -778,7 +778,7 @@ describe("OrderDetail", () => {
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({
       ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
     }));
-    const buy = { id: 1, flow_no: "ZC00427", kind: "OTHER" as const, rebate_id: null, note: "买入", direction: "OUT",
+    const buy = { id: 1, flow_no: "ZC00427", pool_id: 1, pool_name: "经营账户", kind: "OTHER" as const, rebate_id: null, note: "买入", direction: "OUT",
       amount: "360.00", created_at: "2026-12-04T18:59:00", operator_user_ids: [], operator: "何一" };
     const fee = { ...buy, id: 2, flow_no: "ZC00428", note: "", amount: "15.00", amount_only: true, editable_details: true };
     const linked = ["INSTALLMENT_PAYMENT", "REFUND", "CANCEL", "DEPOSIT_HOLD", "DEPOSIT_RELEASE"].map((category, i) => ({
@@ -795,10 +795,13 @@ describe("OrderDetail", () => {
     renderLight(<OrderDetail row={account} detail={detail} contextOrderId={36} loading={false} editing={account}
       h5EditFooter={mobile} onOrderEdit={onOrderEdit} onEventEdit={onEventEdit} />, { user: "admin" });
     fireEvent.change(await screen.findByLabelText("编辑金额 ZC00427"), { target: { value: "350" } });
+    expect(screen.getByRole("combobox", { name: "编辑资金账户 ZC00427" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("编辑资金账户 ZC00439")).toBeNull();
     expect(screen.queryByLabelText("编辑金额 ZC00439")).toBeNull();
     expect(screen.queryByLabelText("编辑创建时间 ZC00439")).toBeNull();
     fireEvent.change(screen.getByLabelText("编辑金额 ZC00428"), { target: { value: "18.50" } });
     for (const original of linked) {
+      expect(screen.queryByLabelText("编辑资金账户 " + original.flow_no)).toBeNull();
       const input = screen.getByLabelText("编辑金额 " + original.flow_no);
       fireEvent.change(input, { target: { value: "12.34" } });
       expect(onOrderEdit).toHaveBeenCalledWith(36, {

@@ -111,7 +111,7 @@ export function prefetchAllPages(visible: string[]): (() => void) | undefined {
       const id = window.requestIdleCallback(run, { timeout: 3000 });
       cancelPending = () => window.cancelIdleCallback?.(id);
     } else {
-      const id = window.setTimeout(run, 3000);
+      const id = window.setTimeout(run, 250);
       cancelPending = () => window.clearTimeout(id);
     }
   }
@@ -122,8 +122,9 @@ export function prefetchAllPages(visible: string[]): (() => void) | undefined {
       if (!stopped) scheduleNext();
     });
   }
-  // 首屏等待网络时主线程也会空闲。先让当前页下载和取数，悬停预取仍立即执行。
-  const startupDelay = window.setTimeout(scheduleNext, 3000);
+  // 首屏优先，普通网络尽早利用空闲时间。慢速连接继续留出取数时间。
+  const delay = connection?.effectiveType === "3g" ? 3000 : 600;
+  const startupDelay = window.setTimeout(scheduleNext, delay);
   return () => {
     window.clearTimeout(startupDelay);
     stopped = true;

@@ -242,7 +242,7 @@ function DataTableView<T>(props: {
           locale={{ emptyText: tableState }}
         />
       </div>
-      {refreshing ? <div className="ui-table-refresh" role="status" aria-live="polite" aria-label="正在更新数据"><Spin size="small" /><span>正在更新数据…</span></div> : null}
+      {refreshing ? <div className="ui-table-refresh" role="status" aria-live="polite" aria-label="正在更新数据">正在更新数据…</div> : null}
     </div>
   );
 }

@@ -21,13 +21,20 @@
 .ui-datatable { position: relative; }
 .ui-table-refresh {
   position: absolute;
-  inset: 0;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-2);
   z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: var(--font-caption-2);
+  pointer-events: none;
+  /* 短请求不闪烁，刷新期间表格仍由 inert 保护。 */
+  animation: table-refresh-visible 0s 200ms backwards;
+}
+@keyframes table-refresh-visible {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .ui-table-wrap .ant-table-tbody > tr > td { font-variant-numeric: tabular-nums; }
 .ui-datatable__empty {

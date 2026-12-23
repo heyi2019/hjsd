@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { versionHistoryPlugin } from "./scripts/versionHistoryPlugin";
 
@@ -33,21 +34,35 @@ export default defineConfig(({ mode }) => {
   // （session.tsx:108 的 authenticated 默认 import.meta.env.DEV）。故 e2e 模式强制
   // define DEV 为 true，仅作用于 E2E 构建，不影响 development / production 构建。
   const define = mode === "e2e" ? { "import.meta.env.DEV": "true" } : {};
+  let recoveryAsset: string;
 
   return {
     plugins: [
-      {
+      mode !== "guest" && {
         name: "preload-boot-assets",
         apply: "build",
+        // 离线页仍使用 public 下的固定地址。在线入口随文件内容更新缓存键。
+        buildStart() {
+          const path = here("./public/boot-recovery.js");
+          this.addWatchFile(path);
+          recoveryAsset = this.emitFile({ type: "asset", name: "boot-recovery.js", source: readFileSync(path) });
+        },
+        generateBundle() {
+          recoveryAsset = this.getFileName(recoveryAsset);
+        },
         // 生产 CSP 只允许同源脚本。恢复监听仍先执行，入口和样式提前下载。
         transformIndexHtml(html) {
           const entry = html.match(/<script type="module" crossorigin src="(\/assets\/[^"]+\.js)"/)?.[1];
           const style = html.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)"/)?.[1];
           if (!entry || !style) return html;
-          return html.replace('<script src="/boot-recovery.js"></script>', (boot) => [
+          const boot = '<script src="/boot-recovery.js"></script>';
+          if (!html.includes(boot)) return html;
+          const dependencies = /<link rel="modulepreload" crossorigin href="\/assets\/[^"]+\.js">/g;
+          return html.replace(dependencies, "").replace(boot, () => [
             `<link rel="modulepreload" crossorigin href="${entry}" fetchpriority="high">`,
             `<link rel="preload" as="style" crossorigin href="${style}">`,
-            boot,
+            ...(html.match(dependencies) ?? []),
+            `<script src="/${recoveryAsset}" fetchpriority="high"></script>`,
           ].join("\n    "));
         },
       },

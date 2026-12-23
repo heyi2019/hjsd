@@ -42,8 +42,9 @@ for (const width of [1440, 390, 320]) {
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByLabel("科目").locator("xpath=ancestor::*[contains(@class,'ant-select-disabled')][1]")).toContainText(category);
       const fields = await dialog.locator(".ant-form-item:visible .ant-form-item-label label").allTextContents();
-      expect(fields.slice(0, 2)).toEqual(["资金账户", "支付凭证"]);
-      expect(fields.at(-1)).toBe("操作人");
+      expect(fields[0]).toBe("资金账户");
+      expect(fields.slice(-2)).toEqual(["操作人", "支付凭证"]);
+      await expect(dialog.locator(".fund-proof-upload")).toBeVisible();
       await dialog.locator(".ant-modal-close").click();
       await expect(dialog).toBeHidden();
     }

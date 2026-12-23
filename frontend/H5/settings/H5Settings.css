@@ -723,6 +723,15 @@
   overflow-wrap: anywhere;
 }
 
+@container (max-width: 320px) {
+  .h5-settings .order-form-fields__actions {
+    gap: var(--space-1);
+  }
+  .h5-settings .order-form-fields__actions .ant-btn {
+    padding-inline: var(--space-2);
+  }
+}
+
 .h5-settings .order-form-fields__toolbar > .ant-typography:has(+ .ant-segmented),
 .h5-settings .order-form-fields__toolbar > .ant-segmented {
   grid-column: 1 / -1;

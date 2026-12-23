@@ -71,15 +71,17 @@ export function OrderFormFieldsPanel({
       <div className="settings-subpanel order-form-fields__container">
         {common && <div className="settings-list-header">
           <Typography.Text strong>已配置字段</Typography.Text>
-          {operationPresets(activeType).filter(item => !controller.configuredKeys.has(item.key)).map(item => (
-            <PermissionButton key={item.key} permission="field-definition.manage" htmlType="button"
-              loading={saving} disabled={saving || rowsLoading || Boolean(rowsError) || editingId !== null || createOpen}
-              onClick={() => controller.addPreset(item.key, item.label)}>添加{item.label}</PermissionButton>
-          ))}
-          {!groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) &&
-            <PermissionGate permission="field-definition.manage">
-              <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={rowsLoading || Boolean(rowsError) || (!mobile && editingId !== null)} id={triggerId("create")} aria-label="新增自定义字段" onClick={() => setCreateOpen(true)}>新增</PermissionButton>
-            </PermissionGate>}
+          <div className="order-form-fields__actions">
+            {operationPresets(activeType).filter(item => !controller.configuredKeys.has(item.key)).map(item => (
+              <PermissionButton key={item.key} permission="field-definition.manage" htmlType="button"
+                loading={saving} disabled={saving || rowsLoading || Boolean(rowsError) || editingId !== null || createOpen}
+                onClick={() => controller.addPreset(item.key, item.label)}>添加{item.label}</PermissionButton>
+            ))}
+            {!groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) &&
+              <PermissionGate permission="field-definition.manage">
+                <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={rowsLoading || Boolean(rowsError) || (!mobile && editingId !== null)} id={triggerId("create")} aria-label="新增自定义字段" onClick={() => setCreateOpen(true)}>新增</PermissionButton>
+              </PermissionGate>}
+          </div>
         </div>}
         <div className="order-form-fields__toolbar">
           <Typography.Text strong>表单</Typography.Text>
@@ -100,7 +102,7 @@ export function OrderFormFieldsPanel({
             onChange={(value) => changeScope(String(value))}
           />
           {common && <>
-          <Typography.Text strong>板块筛选</Typography.Text>
+          <Typography.Text className="order-form-fields__section-label" strong>板块筛选</Typography.Text>
           <Select
             aria-label="字段板块筛选"
             value={sectionFilter}

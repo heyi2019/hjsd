@@ -6,84 +6,74 @@
   container-type: inline-size;
 }
 
-/* 筛选工具栏按“标签 + 控件”成组排布，避免 Space 的 flex-shrink 把中文标签压成竖排。 */
+.order-form-fields__container .settings-list-header {
+  flex-wrap: wrap;
+}
+
+.order-form-fields__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.order-form-fields__actions:empty {
+  display: none;
+}
+
 .order-form-fields__toolbar {
   display: grid;
-  grid-template-columns: auto minmax(220px, 1fr) auto minmax(190px, 1fr) auto minmax(180px, 1fr) auto minmax(140px, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-}
-
-.settings-desktop .order-form-fields__toolbar {
-  gap: var(--toolbar-gap);
-}
-.settings-desktop .order-form-fields__toolbar :is(.ant-select-selector, .ant-segmented) {
-  border-radius: var(--space-px9);
-}
-.settings-desktop .order-form-fields__toolbar .ant-select {
-  width: var(--toolbar-long);
-}
-.settings-desktop .order-form-fields__toolbar .ant-select.ui-control-width-140 {
-  width: var(--toolbar-select);
-}
-
-.order-form-fields__toolbar > * {
-  min-width: 0;
-}
-
-.order-form-fields__toolbar > .ant-typography {
-  white-space: nowrap;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
 }
 
 .order-form-fields__toolbar > .ant-checkbox-wrapper {
-  grid-column: span 2;
+  grid-column: 1 / -1;
   justify-self: start;
   white-space: nowrap;
 }
 
-.order-form-fields__toolbar .ant-segmented,
 .order-form-fields__toolbar .ant-select {
-  max-width: 100%;
-}
-
-.order-form-fields__toolbar .ant-segmented {
-  min-width: 190px;
-}
-
-.order-form-fields__toolbar .ant-segmented-group {
-  white-space: nowrap;
-}
-
-.order-form-fields__toolbar .ui-control-width-140,
-.order-form-fields__toolbar .ui-control-width-180,
-.order-form-fields__toolbar .ui-control-width-260 {
+  min-width: 0;
   width: 100%;
 }
 
-@media (max-width: 1500px) {
-  .order-form-fields__toolbar {
-    grid-template-columns: auto minmax(180px, 1fr) auto minmax(190px, 1fr);
+.order-form-fields__toolbar .ant-segmented-item {
+  flex: 1;
+}
+
+.settings-desktop .order-form-fields__toolbar :is(.ant-select-selector, .ant-segmented) {
+  border-radius: var(--space-px9);
+}
+
+/* 先选择表单，再筛选该表单的字段。列宽跟随配置面板，兼容侧栏展开。 */
+@container (min-width: 600px) {
+  .settings-desktop .order-form-fields__toolbar {
+    grid-template-columns: max-content minmax(150px, 220px) max-content minmax(165px, 210px);
+    gap: var(--toolbar-gap);
+  }
+
+  .settings-desktop .order-form-fields__section-label {
+    grid-column: 1;
   }
 }
 
-@media (max-width: 760px) {
-  .order-form-fields__toolbar {
-    grid-template-columns: auto minmax(0, 1fr);
+@container (min-width: 760px) {
+  .settings-desktop .order-form-fields__toolbar {
+    grid-template-columns: max-content 220px max-content 210px auto;
   }
 
-  .order-form-fields__toolbar .ant-segmented {
-    min-width: 0;
+  .settings-desktop .order-form-fields__toolbar > .ant-checkbox-wrapper {
+    grid-column: 5;
+    grid-row: 2;
+    margin-inline-start: var(--space-2);
   }
 }
 
-.order-form-fields__container .ant-table-wrapper,
-.order-form-fields__container .ui-table-wrap {
+.order-form-fields__container > .ant-segmented + .ui-table-wrap {
   margin-top: var(--space-3);
-}
-
-.settings-desktop .order-form-fields__container :is(.ant-table-wrapper, .ui-table-wrap) {
-  margin-top: var(--space-4);
 }
 
 .order-form-fields__create-container .ant-typography {

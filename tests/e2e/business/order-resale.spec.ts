@@ -59,8 +59,7 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
     await options.filter({ hasText: "投资款荷包" })[action]();
     await create.getByRole("button", { name: /增加支出/ })[action]();
     const expense = create.locator(".finance-expense-items__row");
-    await expect(expense.locator(".fund-proof-heading strong")).toHaveText("支出凭证");
-    await expect(expense.locator(".fund-proof-upload")).toBeVisible();
+    await expect(expense.locator(".fund-proof-upload")).toHaveCount(0);
     await expense.getByRole("button", { name: /删\s*除/ })[action]();
     await expect(expense).toHaveCount(0);
     payments.push(["OUT", "100.25"]);

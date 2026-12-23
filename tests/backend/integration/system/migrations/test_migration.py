@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0021"
+EXPECTED_HEAD = "0022"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -442,6 +442,7 @@ def test_active_migration_chain_is_single_current_baseline():
         "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py",
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
         "0019_weibo_products.py", "0020_weibo_and_team_profiles.py", "0021_payment_proof_fields.py",
+        "0022_remove_expense_proof.py",
     ]
 
 
@@ -1095,6 +1096,8 @@ def test_payment_proof_upgrade_preserves_team_configuration(migration_db):
     with engine.connect() as connection:
         assert connection.execute(text("SELECT required, is_active, section, sort_order FROM order_form_fields "
             "WHERE team_id IS NULL AND order_type_code='HS' AND field_key='proof_images'")).one() == (True, False, "FINANCE", 3060)
+        assert connection.scalar(text("SELECT count(*) FROM order_form_fields WHERE "
+                                      "field_key='expense_proof_images' AND NOT is_custom")) == 0
         for owner in ("team_id IS NULL", "team_id IS NOT NULL"):
             rows = connection.execute(text("SELECT field_key, section, sort_order, required, is_active FROM order_form_fields "
                 "WHERE order_type_code IN ('SALEREC','SALETH','SALEDG') AND field_key LIKE '%proof_images' AND " + owner)).all()

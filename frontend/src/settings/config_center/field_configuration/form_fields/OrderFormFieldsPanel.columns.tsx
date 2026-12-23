@@ -59,7 +59,7 @@ export function buildOrderFormFieldColumns(params: {
       render: (value: OrderFormField["section"]) => orderedSectionOptions.find((item) => item.value === value)?.label ?? "其他补充信息",
     },
     { title: "排序", dataIndex: "sort_order", width: 72 },
-    { title: "类型", dataIndex: "field_type", render: (v: string, row) => !row.is_custom && ["business_proof_images", "proof_images", "expense_proof_images"].includes(row.field_key) ? "图片或视频" : !row.is_custom && row.field_key === "sale_customer_link" ? "关联检查" : isManagedOptionField(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
+    { title: "类型", dataIndex: "field_type", render: (v: string, row) => !row.is_custom && ["business_proof_images", "proof_images"].includes(row.field_key) ? "图片或视频" : !row.is_custom && row.field_key === "sale_customer_link" ? "关联检查" : isManagedOptionField(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
     { title: "资金流向性质", dataIndex: "flow_direction", render: (value: OrderFormField["flow_direction"]) => FLOW_DIRECTION_OPTIONS.find((item) => item.value === value)?.label ?? "-" },
     {
       title: "必填",

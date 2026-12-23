@@ -53,9 +53,9 @@ def run_migrations_offline() -> None:
 def _check_unreleased_0017(connection) -> None:
     """开发库可能已标记同号旧版本，避免 upgrade head 跳过缺失的校准快照。"""
     migration = context.get_context()
-    if migration.opts.get("destination_rev") not in ("head", "heads", "0017", "0018", "0019", "0020", "0021"):
+    if migration.opts.get("destination_rev") not in ("head", "heads", "0017", "0018", "0019", "0020", "0021", "0022"):
         return
-    if migration.get_current_heads() not in (("0017",), ("0018",), ("0019",), ("0020",), ("0021",)):
+    if migration.get_current_heads() not in (("0017",), ("0018",), ("0019",), ("0020",), ("0021",), ("0022",)):
         return
     schema = inspect(connection)
     if migration.get_current_heads() == ("0021",) and not schema.has_table("weibo_commands"):

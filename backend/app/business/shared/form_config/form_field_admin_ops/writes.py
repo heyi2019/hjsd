@@ -260,7 +260,7 @@ def update_order_form_field(
             # 必填与条件必填互斥：设为必填即清除条件。
             definition.required_when = None
     if required_when is not _UNSET:
-        if required_when and not definition.is_custom and definition.field_key in {"proof_images", "expense_proof_images"}:
+        if required_when and not definition.is_custom and definition.field_key in {"proof_images"}:
             raise Validation("支付凭证仅支持必填或选填")
         if isinstance(required_when, dict) and required_when.get("second") and not definition.is_custom:
             raise Validation("组合条件仅适用于建单自定义字段")

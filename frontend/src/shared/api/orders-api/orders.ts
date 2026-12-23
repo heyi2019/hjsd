@@ -226,7 +226,6 @@ export const ordersApi = {
       note?: string;
     };
     initial_costs?: {
-      proof_images?: string[];
       amount: string;
       occurred_on: string;
       pool_id: number;
@@ -234,7 +233,7 @@ export const ordersApi = {
       note?: string;
     }[];
   }, key: string) => {
-    const body = encodeOrderBody(payload, payload.account_snapshot, payload, ...(payload.initial_costs ?? []));
+    const body = encodeOrderBody(payload, payload.account_snapshot, payload);
     return postWithConfirmation<Order>("/orders", body, key);
   },
   postEvent: (

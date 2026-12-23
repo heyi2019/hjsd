@@ -539,7 +539,7 @@ def test_finance_proof_presets_are_optional_last_and_switchable(seeded_db):
         rows = seeded_db.scalars(select(OrderFormField).where(
             OrderFormField.order_type_code == scope, OrderFormField.section == "FINANCE",
         ).order_by(OrderFormField.sort_order)).all()
-        expected = ["proof_images"] + (["expense_proof_images"] if scope in ("HS", "TH") else [])
+        expected = ["proof_images"]
         assert [row.field_key for row in rows[-len(expected):]] == expected, scope
         for row in rows[-len(expected):]:
             assert row.locked and row.is_active and not row.required and not row.is_custom
@@ -555,5 +555,5 @@ def test_finance_proof_presets_are_optional_last_and_switchable(seeded_db):
         OrderFormField.field_key.in_(["proof_images", "expense_proof_images"]),
         OrderFormField.order_type_code.in_(scopes),
     )).all()
-    assert len(proofs) == len(scopes) + 2
+    assert len(proofs) == len(scopes)
     assert all(row.required and not row.is_active for row in proofs)

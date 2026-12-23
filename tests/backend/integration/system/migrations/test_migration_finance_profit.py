@@ -27,7 +27,7 @@ from sqlalchemy import inspect, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0021"
+EXPECTED_HEAD = "0022"
 
 EXPECTED_TABLES = {
     "pools",
@@ -675,6 +675,8 @@ def test_legacy_0021_transition_preserves_custom_pool_order(migration_db):
     script = Path(BACKEND_DIR) / "scripts" / "maintenance" / "transition_unreleased_0021.py"
     assert script.exists(), "缺少旧开发库向合并版 0011 的安全过渡程序"
     engine, target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
     from sqlalchemy.orm import Session
     from datetime import date
     from app.finance.cashflow.writes.create import create_cashflow
@@ -720,6 +722,8 @@ def test_legacy_0021_transition_aborts_with_service_revenue(migration_db):
     script = Path(BACKEND_DIR) / "scripts" / "maintenance" / "transition_unreleased_0021.py"
     assert script.exists(), "缺少旧开发库安全过渡程序"
     engine, target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE cashflow DROP CONSTRAINT ck_cashflow_cashflow_accounting_attribute_valid"))
         connection.execute(text("ALTER TABLE weibo_commands RENAME TO unused_workbench_commands"))

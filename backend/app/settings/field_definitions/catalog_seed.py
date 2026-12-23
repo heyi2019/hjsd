@@ -290,12 +290,6 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
             session.add(OrderFormField(order_type_code=scope, field_key="proof_images", label=proof_labels.get(scope, "支付凭证"),
                 field_type="TEXT", required=False, is_active=True, locked=True, is_custom=False,
                 sort_order=max([baseline, *ranks]) + 10, section="FINANCE", created_by=actor, updated_by=actor))
-        if scope in ("HS", "TH") and (scope, "expense_proof_images") not in existing_fields:
-            ranks = [field.sort_order or 0 for (code, key), field in existing_fields.items()
-                     if code == scope and field.section == "FINANCE" and key != "proof_images"]
-            session.add(OrderFormField(order_type_code=scope, field_key="expense_proof_images", label="支出凭证",
-                field_type="TEXT", required=False, is_active=True, locked=True, is_custom=False,
-                sort_order=max([baseline, *ranks]) + 20, section="FINANCE", created_by=actor, updated_by=actor))
     for scope in ("INSTPAY", "INSTSETTLE"):
         if (scope, "pool_id") not in existing_fields:
             session.add(OrderFormField(order_type_code=scope, field_key="pool_id", label="本次收款账户",

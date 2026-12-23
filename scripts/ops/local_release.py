@@ -366,10 +366,20 @@ _STYLE = re.compile(
     r"|(gap|padding|margin|border-radius):\s*\d{1,2}px);\s*"
 )
 _TITLE = re.compile(r"(\s*<h[1-6]>)[\u4e00-\u9fff ，。]{1,40}(</h[1-6]>\s*)")
-def browser_filter(paths: list[str], core: bool) -> str:
+def browser_filter(paths: list[str], core: bool, visual_pages: list[str] | None = None,
+                   settings_actions: list[str] | None = None) -> str:
     # Playwright matches project, relative filename, title and tags in one pass.
     terms = ['@core'] if core else []
-    terms.extend(re.escape(str(PurePosixPath(path).relative_to('tests/e2e'))) for path in paths)
+    for path in paths:
+        spec = re.escape(str(PurePosixPath(path).relative_to('tests/e2e')))
+        # 仅过滤对应规格，未标记用例和独立 @core 分支继续执行。
+        if visual_pages and path == 'tests/e2e/system/visual.spec.ts':
+            pages = '|'.join(map(re.escape, visual_pages))
+            spec += rf'(?:(?!.* @v-)|.* @v-(?:{pages})(?=-|\s|$))'
+        if settings_actions and path == 'tests/e2e/settings/modal-settings.spec.ts':
+            actions = '|'.join(map(re.escape, settings_actions))
+            spec += rf'(?:(?!.* @s-)|.* @s-(?:{actions})(?=\s|$))'
+        terms.append(spec)
     if not terms:
         raise ValueError('缺少浏览器选测范围')
     return '|'.join(terms)
@@ -464,8 +474,10 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                 'tests/backend/unit/system/', 'tests/frontend/module/system/', 'tests/frontend/module/shared/', 'tests/frontend/unit/system/')
     critical_files = {'frontend/index.html', 'frontend/nginx.conf', 'frontend/public/manifest.json',
                       'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
+    shared_ui = {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
+                 and path.endswith(('.ts', '.tsx'))}
     for path in paths:
-        if path in scoped or path in registries:
+        if path in scoped or path in registries or path in shared_ui:
             continue
         if path in critical_files or path.startswith(critical):
             return fallback(f'P0 全站或关键基础设施变更：{path}')
@@ -483,6 +495,15 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
             parts = path.split('/')
             if len(parts) < 5 or parts[2] not in ('unit', 'module'):
                 return fallback('前端测试路径无法归类')
+    if shared_ui and commit is not None:
+        # 引用图读取当前工作树，不能用其他版本的引用关系为候选提交缩小范围。
+        inputs = ['frontend/src', 'frontend/H5', 'frontend/tsconfig.json', 'tests/frontend']
+        if (git('rev-parse', 'HEAD') != commit or
+                git('status', '--porcelain', '--untracked-files=all', '--', *inputs)):
+            return fallback('共享 UI 引用图与候选提交不一致')
+    ui_scope = impact.shared_ui_scope(ROOT, sorted(shared_ui))
+    if ui_scope is None:
+        return fallback('共享 UI 消费者或组件测试无法完整确认')
     ordinary = [path for path in paths if path not in {'VERSION', 'frontend/H5/VERSION'}
                 and not (path.startswith('docs/') and path.endswith(('.md', '.txt')))]
     cosmetic = all(presentation_only(base, commit, path) for path in ordinary)
@@ -510,6 +531,8 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if finance_paths:
         backend_paths.append('backend/app/finance/cashflow/writes/')
     frontend_paths = [path for path in material if path not in api_paths and path not in impact.IMPORT_APIS]
+    if shared_ui:
+        frontend_paths = [path for path in frontend_paths if path not in shared_ui] + ui_scope['tests']
     if scoped & impact.IMPORT_APIS:
         frontend_paths.append('frontend/src/settings/imports/')
     frontend_paths.extend(f'frontend/src/{domain}/' for domain in api_scope['domains'])
@@ -527,7 +550,11 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
             if domain not in domains:
                 return fallback(f'前端板块测试归属无法确认：{path}')
             frontend_paths.append(f'frontend/src/{domain}/')
-    if not browser_only and not backend_selection_understood(backend_paths):
+    # 已由前端引用图证明的 UI 文件无需交给后端分类；纯 UI 时保留路径供门禁判断跳过后端。
+    backend_inputs = [path for path in backend_paths if path not in shared_ui]
+    if shared_ui:
+        backend_paths = backend_inputs or sorted(shared_ui)
+    if not browser_only and (backend_inputs or not shared_ui) and not backend_selection_understood(backend_inputs):
         return fallback('后端测试归属无法确认')
     spec = importlib.util.spec_from_file_location('release_e2e_scope', Path(__file__).with_name('e2e_test_scope.py'))
     if spec is None or spec.loader is None:
@@ -538,7 +565,17 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         consumer_mode, consumer_specs = module.select([consumer], False)
         if consumer_mode != 'selected' or not consumer_specs:
             return fallback(f'资源 API 消费者缺少浏览器映射：{consumer}')
-    browser_material = [path for path in material if path not in scoped or path in finance_paths] + api_scope['consumers']
+    browser_material = [path for path in material if path not in shared_ui and (path not in scoped or path in finance_paths)]
+    browser_material.extend(api_scope['consumers'])
+    ui_specs = []
+    for consumer in ui_scope['consumers']:
+        if consumer == 'frontend/H5/app/MyPage.tsx':
+            ui_specs.extend((*module.AUTH_SPECS, module.NAVIGATION_SPEC, module.VISUAL_SPEC))
+            continue
+        consumer_mode, specs = module.select([consumer], False)
+        if consumer_mode != 'selected' or not specs:
+            return fallback(f'共享 UI 消费者缺少浏览器映射：{consumer}')
+        ui_specs.extend(specs)
     # 每个源码都须有映射，防止混合差异里已知路径掩盖未知路径。
     for path in browser_material:
         if path.startswith(('frontend/src/', 'frontend/H5/', 'backend/app/')) and not cosmetic:
@@ -547,8 +584,11 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
             if module.select([path], False)[0] != 'selected':
                 return fallback(f'缺少浏览器影响映射：{path}')
     e2e_mode, e2e_paths = module.select(browser_material, False)
-    if 'backend/app/customers/_filters.py' in material:
-        e2e_paths = list(dict.fromkeys([*e2e_paths, 'tests/e2e/customers/wechat-association.spec.ts']))
+    e2e_paths.extend(ui_specs)
+    customer_search = {'backend/app/customers/_filters.py', 'frontend/src/customers/shared/CustomerListSearch.tsx',
+                       'frontend/src/customers/leads/useLeadCustomerSearch.ts'}
+    if customer_search.intersection(material):
+        e2e_paths.append('tests/e2e/customers/wechat-association.spec.ts')
     if any(impact.import_source(path) for path in scoped):
         e2e_paths = list(dict.fromkeys([*e2e_paths, *impact.IMPORT_SPECS]))
     if e2e_mode == 'all':
@@ -563,10 +603,9 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                               'frontend/H5/business/installments/'))
              for path in material):
         return fallback('核心资金或订单操作变更')
-    elif all(path in {'backend/app/customers/_filters.py', 'frontend/src/customers/shared/CustomerListSearch.tsx',
-                      'frontend/src/customers/leads/useLeadCustomerSearch.ts'} for path in material):
+    elif set(material).issubset(customer_search):
         severity = 'P2'
-        extra = ('tests/e2e/customers/wechat-association.spec.ts',)
+        extra = ()
     else:
         severity = 'P0' if scoped else 'P1'
         extra = ()
@@ -583,11 +622,20 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if not e2e_paths and not core:
         return fallback('浏览器测试范围为空')
     e2e_mode = 'selected'
+    settings_actions = []
+    if module.MODAL_SETTINGS in e2e_paths:
+        settings_actions = module.settings_actions(material, ui_scope['consumers'])
+    visual_pages = []
+    if module.VISUAL_SPEC in e2e_paths:
+        visual_pages = module.visual_pages([p for p in material if p not in shared_ui] + ui_scope['consumers'])
     return {'mode': 'selected', 'severity': severity, 'base': base, 'paths': paths,
             'impact_scope': 'module',
+            **({'ui_consumers': ui_scope['consumers']} if shared_ui else {}),
             'backend_paths': sorted(set(backend_paths)), 'frontend_paths': sorted(set(frontend_paths)),
             'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths, 'e2e_core': core,
-            'e2e_grep': browser_filter(e2e_paths, core)}
+            **({'visual_pages': visual_pages} if visual_pages else {}),
+            **({'settings_actions': settings_actions} if settings_actions else {}),
+            'e2e_grep': browser_filter(e2e_paths, core, visual_pages, settings_actions)}
 
 
 def resume_context(production: dict) -> str:

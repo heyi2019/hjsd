@@ -1,6 +1,7 @@
 /** 按 TypeScript 反向依赖选择页面与组件测试。无法追踪时交由调用方回退全量。 */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const cardSuite = "tests/frontend/module/shared/ui/ListPanelCard.test.tsx";
@@ -29,7 +30,13 @@ function reverseImports(root) {
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
     if (source.parseDiagnostics.length) throw new Error("源码语法错误：" + file);
     function visit(node) {
+      if (ts.isCallExpression(node) && (node.expression.getText(source) === "import.meta.glob"
+          || node.expression.getText(source) === "require")) throw new Error("存在未追踪的模块加载：" + file);
       let target;
+      if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+        target = node.moduleReference.expression;
+      }
+      if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) target = node.argument.literal;
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) target = node.moduleSpecifier;
       if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
         target = node.arguments[0];
@@ -55,10 +62,77 @@ function reverseImports(root) {
   return parents;
 }
 
-export function sharedUiImpact(root, changes, sources = new Set()) {
+const businessFile = /^frontend\/(src|H5)\/(business|customers|finance|operations|settings|workbench)\//;
+const sensitive = /\/(auth|users|roles?|permissions?|security|PermissionButton|MoneyInput|TeamSwitcher)(?:[./_]|$)/i;
+
+// 导航容器是所有板块的共同上游。继续向上收集组件测试，但不把路由表中的兄弟页面算作消费者。
+export function sharedConsumers(root, paths, parents = reverseImports(root)) {
+  const files = new Set(), tests = new Set();
+  for (const path of paths) {
+    if (!/^frontend\/(src|H5)\/shared\/ui\/[\w/-]+\.tsx?$/.test(path) || path.endsWith(".d.ts")) return null;
+    const entry = resolve(root, path);
+    if (!existsSync(entry) || !lstatSync(entry).isFile()) return null;
+    const queue = new Set([entry]);
+    const direct = new Set();
+    for (const file of queue) {
+      const name = relative(root, file).split(sep).join("/");
+      if (name.startsWith("tests/")) continue;
+      if (sensitive.test(name)) return null;
+      if (name !== path && !/^frontend\/(src|H5)\/shared\/ui\//.test(name)) {
+        if (name !== "frontend/H5/app/MyPage.tsx" && !businessFile.test(name)) return null;
+        direct.add(file);
+        files.add(name);
+        continue;
+      }
+      for (const parent of parents.get(file) ?? []) queue.add(parent);
+    }
+    if (!direct.size) return null;
+    // 每个分支必须独立可达页面测试，避免某个消费者有测试而掩盖另一个未覆盖的分支。
+    for (const consumer of direct) {
+      const area = relative(resolve(root, "frontend"), consumer).split(sep)[1];
+      const domain = area === "app" ? "system" : area;
+      let covered = false;
+      const upstream = new Set([consumer]);
+      for (const file of upstream) {
+        const name = relative(root, file).split(sep).join("/");
+        if (name.startsWith("tests/frontend/module/" + domain + "/") && /\.(test|spec)\.tsx?$/.test(name)) covered = true;
+        // 追踪跨板块复用及二次封装，遇到应用外壳后只沿另一路收集测试。
+        if (area !== "app" && file !== consumer && (/^frontend\/(src|H5)\/app\//.test(name) || name === "frontend/src/main.tsx")) continue;
+        if (area !== "app" && businessFile.test(name)) {
+          if (sensitive.test(name)) return null;
+          if (name.split("/")[2] !== area || /Page\.tsx$/.test(name)) {
+            files.add(name);
+            direct.add(file);
+          }
+        }
+        for (const parent of parents.get(file) ?? []) upstream.add(parent);
+      }
+      if (!covered) return null;
+    }
+    const all = new Set([entry]);
+    for (const file of all) {
+      const name = relative(root, file).split(sep).join("/");
+      if (/^tests\/frontend\/.*\.(test|spec)\.tsx?$/.test(name)) tests.add(name);
+      for (const parent of parents.get(file) ?? []) all.add(parent);
+    }
+  }
+  return files.size && tests.size ? { consumers: [...files].sort(), tests: [...tests].sort() } : null;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.stdout.write(JSON.stringify(sharedConsumers(process.argv[2], process.argv.slice(3))));
+}
+
+export function sharedUiImpact(root, changes, sources = new Set(), strict = false) {
   const entries = new Set();
+  if ([...changes].some(rel => !/^(src|H5)\/shared\/ui\/[\w/-]+\.tsx?$/.test(rel) || !existsSync(resolve(root, "frontend", rel)))) return null;
+  const traced = [...changes].filter(rel => strict || !listSources.has(rel));
+  const parents = reverseImports(root);
+  const scope = traced.length ? sharedConsumers(root, traced.map(rel => "frontend/" + rel), parents) : null;
+  if (traced.length && !scope) return null;
   for (const rel of changes) {
-    if (!listSources.has(rel) || !existsSync(resolve(root, "frontend", rel))) return null;
+    if (traced.includes(rel)) continue;
+    if (!existsSync(resolve(root, "frontend", rel))) return null;
     entries.add(resolve(root, "frontend", rel));
   }
   for (const rel of sources) {
@@ -66,13 +140,13 @@ export function sharedUiImpact(root, changes, sources = new Set()) {
     if (!existsSync(path) || !/\.(tsx?|css)$/.test(rel) || rel.endsWith(".d.ts")) return null;
     entries.add(path);
   }
-  const suites = new Set(changes.size ? [cardSuite, atomSuite] : []);
+  const suites = new Set(scope?.tests);
+  if ([...changes].some(rel => listSources.has(rel))) suites.add(cardSuite).add(atomSuite);
   // 订单收支入账后出现在资金明细，两个页面通过后端流水关联。
   if ([...sources].some(path => path.startsWith("src/finance/cashflow/"))) {
     suites.add("tests/frontend/module/finance/cashflow/FinancePage.cashflow.test.tsx");
   }
   if ([...suites].some(file => !existsSync(resolve(root, file)))) return null;
-  const parents = reverseImports(root);
   for (const entry of entries) {
     const queue = new Set([entry]);
     let hasPageTest = false;

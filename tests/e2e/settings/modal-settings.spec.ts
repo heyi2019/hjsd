@@ -482,30 +482,30 @@ async function permissionMatrix(page: Page, request: APIRequestContext, info: Te
 
 test.describe("PC", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
-  test("PC 用户中心修改本人密码并校验旧会话失效", ({ page, request }, info) => account(page, request, info));
-  test("PC 版本更新展开说明后按端确认并回读", ({ page, request }, info) => version(page, request, info));
-  test("PC 独立权限分离台账和资金页签与只读分润", ({ page, request }, info) => independentGrants(page, request, info));
-  test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
-  test("PC 权限矩阵逐项勾选保存回读及单项撤权", ({ page, request }, info) => permissionMatrix(page, request, info));
-  test("PC 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
-  test("PC 业务字典资金账户与业务类型修改回读后恢复", ({ page, request }, info) => references(page, request, info));
-  test("PC 新增列表列后更改表单来源并保留列名", ({ page, request }, info) => columns(page, request, info));
-  test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
-  test("PC 授权岗位仅可改名和重置范围内用户密码", ({ page, request }, info) => delegatedUsers(page, request, info));
-  test("PC 编辑用户与重置密码后下次登录强制改密", ({ page, request }, info) => users(page, request, info));
+  test("PC 用户中心修改本人密码并校验旧会话失效", { tag: "@s-pc-account" }, ({ page, request }, info) => account(page, request, info));
+  test("PC 版本更新展开说明后按端确认并回读", { tag: "@s-pc-version" }, ({ page, request }, info) => version(page, request, info));
+  test("PC 独立权限分离台账和资金页签与只读分润", { tag: "@s-pc-grants" }, ({ page, request }, info) => independentGrants(page, request, info));
+  test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", { tag: "@s-pc-organization" }, ({ page, request }, info) => organizationGrants(page, request, info));
+  test("PC 权限矩阵逐项勾选保存回读及单项撤权", { tag: "@s-pc-matrix" }, ({ page, request }, info) => permissionMatrix(page, request, info));
+  test("PC 自定义角色分项授权后会话中撤权拦截保存", { tag: "@s-pc-revocation" }, ({ page, request }, info) => restricted(page, request, info));
+  test("PC 业务字典资金账户与业务类型修改回读后恢复", { tag: "@s-pc-dictionary" }, ({ page, request }, info) => references(page, request, info));
+  test("PC 新增列表列后更改表单来源并保留列名", { tag: "@s-pc-columns" }, ({ page, request }, info) => columns(page, request, info));
+  test("PC 修改导入行并重新预检后入库和撤回", { tag: ["@core", "@s-pc-import"] }, ({ page, request }, info) => imported(page, request, info));
+  test("PC 授权岗位仅可改名和重置范围内用户密码", { tag: "@s-pc-delegation" }, ({ page, request }, info) => delegatedUsers(page, request, info));
+  test("PC 编辑用户与重置密码后下次登录强制改密", { tag: "@s-pc-users" }, ({ page, request }, info) => users(page, request, info));
 });
 
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  test("H5 用户中心修改本人密码并校验旧会话失效", ({ page, request }, info) => account(page, request, info));
-  test("H5 版本更新展开说明后按端确认并回读", ({ page, request }, info) => version(page, request, info));
-  test("H5 独立权限分离台账和资金页签与只读分润", ({ page, request }, info) => independentGrants(page, request, info));
-  test("H5 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
-  test("H5 权限矩阵逐项勾选保存回读及单项撤权", ({ page, request }, info) => permissionMatrix(page, request, info));
-  test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
-  test("H5 业务字典资金账户与业务类型修改回读后恢复", ({ page, request }, info) => references(page, request, info));
-  test("H5 新增列表列后更改表单来源并保留列名", { tag: "@h5-select" }, ({ page, request }, info) => columns(page, request, info));
-  test("H5 修改导入行并重新预检后入库和撤回", { tag: "@h5-select" }, ({ page, request }, info) => imported(page, request, info));
-  test("H5 授权岗位仅可改名和重置范围内用户密码", ({ page, request }, info) => delegatedUsers(page, request, info));
-  test("H5 编辑用户与重置密码后下次登录强制改密", ({ page, request }, info) => users(page, request, info));
+  test("H5 用户中心修改本人密码并校验旧会话失效", { tag: "@s-h5-account" }, ({ page, request }, info) => account(page, request, info));
+  test("H5 版本更新展开说明后按端确认并回读", { tag: "@s-h5-version" }, ({ page, request }, info) => version(page, request, info));
+  test("H5 独立权限分离台账和资金页签与只读分润", { tag: "@s-h5-grants" }, ({ page, request }, info) => independentGrants(page, request, info));
+  test("H5 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", { tag: "@s-h5-organization" }, ({ page, request }, info) => organizationGrants(page, request, info));
+  test("H5 权限矩阵逐项勾选保存回读及单项撤权", { tag: "@s-h5-matrix" }, ({ page, request }, info) => permissionMatrix(page, request, info));
+  test("H5 自定义角色分项授权后会话中撤权拦截保存", { tag: "@s-h5-revocation" }, ({ page, request }, info) => restricted(page, request, info));
+  test("H5 业务字典资金账户与业务类型修改回读后恢复", { tag: "@s-h5-dictionary" }, ({ page, request }, info) => references(page, request, info));
+  test("H5 新增列表列后更改表单来源并保留列名", { tag: ["@h5-select", "@s-h5-columns"] }, ({ page, request }, info) => columns(page, request, info));
+  test("H5 修改导入行并重新预检后入库和撤回", { tag: ["@h5-select", "@s-h5-import"] }, ({ page, request }, info) => imported(page, request, info));
+  test("H5 授权岗位仅可改名和重置范围内用户密码", { tag: "@s-h5-delegation" }, ({ page, request }, info) => delegatedUsers(page, request, info));
+  test("H5 编辑用户与重置密码后下次登录强制改密", { tag: "@s-h5-users" }, ({ page, request }, info) => users(page, request, info));
 });

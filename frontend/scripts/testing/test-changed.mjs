@@ -109,7 +109,7 @@ if (head.includes("--help")) {
       "",
       "--daily 运行核心冒烟，缺省按 git 工作区变更自动选择测试文件或区域。",
       "可通过 TEST_CHANGED_PATHS_FILE 指定 UTF-8 JSON 路径数组文件，或通过 TEST_CHANGED_PATHS 指定逗号分隔的路径。",
-      "本地列表组件按依赖选测，其他共享层、全局配置及 CI 共享改动运行完整前端测试。",
+      "共享 UI 按引用关系选测，无法证明覆盖范围或涉及全局配置时执行完整前端测试。",
       "--ci 在无业务变更时运行 quick 测试。",
     ].join("\n"),
   );
@@ -258,7 +258,7 @@ for (const path of repoChanges) {
   }
   const domain = rel.split("/")[1];
   if (!domain) { globalReason = "无法定位前端模块"; break; }
-  if (domain === "shared" && !ci) {
+  if (domain === "shared" && (!ci || /^(src|H5)\/shared\/ui\//.test(rel))) {
     sharedChanges.add(rel);
     continue;
   }
@@ -287,7 +287,7 @@ for (const path of repoChanges) {
 if (!globalReason && (sharedChanges.size || sources.size)) {
   try {
     const { sharedUiImpact } = await import("./shared-ui-impact.mjs");
-    const suites = sharedUiImpact(REPO, sharedChanges, sources);
+    const suites = sharedUiImpact(REPO, sharedChanges, sources, ci);
     if (!suites) globalReason = "无法追踪到可靠的页面或组件测试";
     else for (const suite of suites) changedTests.add(suite);
   } catch (error) {

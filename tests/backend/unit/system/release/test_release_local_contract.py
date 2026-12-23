@@ -2054,3 +2054,129 @@ def test_release_increment_cli_preflight_and_locked_inventory(monkeypatch):
     import inspect
     source = inspect.getsource(server["apply"])
     assert source.index("fcntl.flock") < source.index('helpers["inventory_digest"]') < source.index("线上版本已变化")
+
+
+def test_shared_ui_release_selects_cross_platform_consumers_and_keeps_critical_gates():
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    menu = 'frontend/H5/shared/ui/H5Menu.tsx'
+
+    def plan(*paths):
+        return release['classify_test_paths']('b' * 40, None, [menu, *paths], browser_only=False)
+
+    selected = plan()
+    assert selected['mode'] == 'selected' and selected['e2e_core']
+    assert {'frontend/H5/app/MyPage.tsx', 'frontend/src/settings/SettingsPage.tsx'} <= set(selected['ui_consumers'])
+    assert {'tests/frontend/module/settings/SettingsPage.test.tsx',
+            'tests/frontend/module/system/AppShell.deep.test.tsx'} <= set(selected['frontend_paths'])
+    assert not any('/finance/' in file for file in selected['frontend_paths'])
+    assert len(selected['e2e_paths']) == len(set(selected['e2e_paths']))
+    gates = release['required_gates'](selected)
+    assert {'前端选测', '浏览器 E2E', '迁移基线'} <= set(gates)
+    assert not {'后端全量', '后端选测'}.intersection(gates)
+    search = 'frontend/src/customers/shared/CustomerListSearch.tsx'
+    mixed = plan(search)
+    assert mixed['backend_paths'] == [search]
+    assert set(selected['frontend_paths']) | {search} == set(mixed['frontend_paths'])
+    assert set(selected['e2e_paths']) | {'tests/e2e/customers/wechat-association.spec.ts'} <= set(mixed['e2e_paths'])
+    for critical in ('frontend/src/shared/api/auth.ts', 'backend/app/shared/orders/order_amounts.py',
+                     'frontend/src/shared/ui/Missing.tsx', 'frontend/src/finance/shared/Amount.tsx'):
+        assert plan(critical)['mode'] == 'full'
+
+
+def test_shared_ui_import_graph_requires_coverage_for_each_consumer(tmp_path):
+    import json
+    script = PROJECT_ROOT / 'frontend/scripts/testing/shared-ui-impact.mjs'
+    entry = 'frontend/H5/shared/ui/Widget.tsx'
+
+    def write(path, content):
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content)
+
+    def scope():
+        return json.loads(subprocess.check_output(['node', str(script), str(tmp_path), entry], text=True))
+
+    write('frontend/tsconfig.json', json.dumps({
+        'compilerOptions': {'baseUrl': '.', 'paths': {'@/*': ['src/*'], '@h5/*': ['H5/*']}, 'jsx': 'react-jsx'},
+        'include': ['src', 'H5', '../tests/frontend'],
+    }))
+    write(entry, 'export const Widget = 1;')
+    write('frontend/H5/shared/ui/bridge.ts', 'export * from "./Widget";')
+    page = 'frontend/src/customers/WidgetPage.tsx'
+    suite = 'tests/frontend/module/customers/WidgetPage.test.tsx'
+    write(page, 'export const load = () => import("@h5/shared/ui/bridge");')
+    write(suite, 'import "@/customers/WidgetPage";')
+    assert scope() == {'consumers': [page], 'tests': [suite]}
+    write('frontend/H5/settings/Other.tsx', 'import "../shared/ui/Widget";')
+    assert scope() is None
+
+
+def test_visual_page_filter_preserves_cross_page_cases_and_full_fallback():
+    import re
+    import runpy
+    scope = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'))
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    spec = scope['VISUAL_SPEC']
+    visual = 'chromium system/visual.spec.ts UI visual baseline '
+    paths = ['frontend/H5/settings/config_center/H5ConfigCenterPanel.tsx',
+             'frontend/src/business/inventory/InventoryPanel/useInventoryList.ts']
+    pages = scope['visual_pages'](paths)
+    assert pages == ['business-inventory', 'settings-config']
+    pattern = re.compile(release['browser_filter']([spec, scope['NAVIGATION_SPEC']], True, pages))
+    assert pattern.search(visual + '跨页面 @mock-ui @v-me @v-settings-config')
+    assert pattern.search(visual + '库存 @v-business-inventory @mock-ui')
+    assert pattern.search(visual + '未登记 @mock-ui')
+    assert pattern.search('chromium system/navigation-leaves.spec.ts 入口')
+    assert pattern.search('chromium cross/business-write.spec.ts 写入 @core')
+    assert not pattern.search(visual + '审计 @mock-ui @v-settings-audit')
+    assert not pattern.search(visual + '其他 @v-settings-configuration')
+    assert not pattern.search('chromium other.spec.ts @v-settings-config')
+    assert scope['visual_pages']([*paths, spec]) == []
+    assert scope['visual_pages']([*paths, 'backend/app/main.py']) == []
+    assert re.search(release['browser_filter']([spec], False, []), visual + '审计 @v-settings-audit')
+    assert re.search(release['browser_filter']([spec], False, ['settings']), visual + '审计 @v-settings-audit')
+    source = (PROJECT_ROOT / spec).read_text()
+    for domain, mapping in scope['VISUAL_PAGES'].items():
+        for folder, page in mapping.items():
+            tag = f'{domain}-{page}'
+            assert f'"@v-{tag}"' in source
+            assert scope['visual_pages']([f'frontend/src/{domain}/{folder}']) == [tag]
+
+
+def test_settings_modal_filter_tracks_entry_actions_without_reducing_permission_gates():
+    import re
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    scope = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'))
+    spec = scope['MODAL_SETTINGS']
+    actions = scope['settings_actions']
+    menu = 'frontend/H5/shared/ui/H5Menu.tsx'
+    fields = 'frontend/src/settings/config_center/field_configuration/list_columns/Columns.tsx'
+    pools = 'frontend/src/settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx'
+    assert actions([fields, pools], []) == ['h5-columns', 'h5-dictionary', 'pc-columns', 'pc-dictionary']
+    assert actions([fields, spec], []) == []
+    assert actions([menu], ['frontend/H5/settings/Unknown.tsx']) == []
+    assert actions([menu], []) == []
+    assert actions(['frontend/H5/settings/config_center/H5ConfigCenterPanel.tsx'], []) == [
+        'h5-columns', 'h5-dictionary', 'h5-grants']
+    for path in ['frontend/src/settings/users/RolesPanel.tsx', 'backend/app/settings/auth/session.py']:
+        assert release['classify_test_paths']('b' * 40, None, [menu, path], browser_only=True)['mode'] == 'full'
+
+    source = (PROJECT_ROOT / spec).read_text()
+    tags = re.findall(r'"@s-([^"]+)"', source)
+    assert len(tags) == len(set(tags))
+    assert {tag[3:] for tag in tags if tag.startswith('pc-')} == {tag[3:] for tag in tags if tag.startswith('h5-')}
+    selected = actions([menu], ['frontend/H5/app/MyPage.tsx', 'frontend/H5/settings/H5Settings.tsx'])
+    assert set(selected) <= set(tags)
+    pattern = re.compile(release['browser_filter']([spec, scope['ROLE_PERMISSIONS_SPEC']], True,
+                                                  settings_actions=selected))
+    title = 'chromium settings/modal-settings.spec.ts '
+    assert pattern.search(title + '未标记')
+    assert pattern.search(title + '导入 @core @s-pc-import')
+    assert pattern.search(title + '列表 @h5-select @s-h5-columns')
+    assert pattern.search(title + '组织 @s-h5-organization')
+    assert pattern.search(title + '只读 @s-h5-grants')
+    assert pattern.search('chromium settings/auth/role-permissions.spec.ts 全部角色')
+    for label in ['pc-organization', 'h5-version', 'h5-matrix', 'h5-revocation', 'h5-columns-other']:
+        assert not pattern.search(title + '操作 @s-' + label)

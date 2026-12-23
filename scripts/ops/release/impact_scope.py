@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import subprocess
 from pathlib import Path
 
@@ -98,12 +99,35 @@ def resource_api_scope(root: Path, paths: list[str]) -> dict | None:
     if not candidates:
         return {'paths': [], 'domains': [], 'consumers': []}
     try:
-        import json
         result = subprocess.run(['node', str(root / 'frontend/scripts/testing/business-api-impact.mjs'), str(root), *candidates],
                                 capture_output=True, text=True, check=True, timeout=30)
         scope = json.loads(result.stdout)
         if not isinstance(scope, dict) or not scope.get('domains') or not scope.get('consumers'):
             return None
         return {**scope, 'paths': candidates}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def shared_ui_scope(root: Path, paths: list[str]) -> dict | None:
+    """组件测试与浏览器规格使用同一份 TypeScript 引用图。任一文件缺少证据均不选测。"""
+    if not paths:
+        return {'consumers': [], 'tests': []}
+    try:
+        result = subprocess.run(
+            ['node', str(root / 'frontend/scripts/testing/shared-ui-impact.mjs'), str(root), *paths],
+            cwd=root, capture_output=True, text=True, check=True, timeout=30,
+        )
+        scope = json.loads(result.stdout)
+        if not isinstance(scope, dict):
+            return None
+        for key, prefix in [('consumers', 'frontend/'), ('tests', 'tests/frontend/')]:
+            files = scope.get(key)
+            if not isinstance(files, list) or not files or any(
+                not isinstance(file, str) or not file.startswith(prefix) or '..' in Path(file).parts
+                or not (root / file).is_file() or (root / file).is_symlink() for file in files
+            ):
+                return None
+        return scope
     except (OSError, ValueError, subprocess.SubprocessError):
         return None

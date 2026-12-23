@@ -62,6 +62,7 @@ MODAL_SOURCES = (
         "backend/app/business/orders/routers/order_events_router", "frontend/src/finance/deposits/", "frontend/H5/finance/deposits/", "backend/app/finance/deposits/",
     )),
     (MODAL_SETTINGS, (
+        "frontend/H5/settings/H5Settings.",
         "frontend/src/settings/SettingsPage", "frontend/src/settings/configCatalog", "frontend/src/settings/users/",
         "frontend/src/settings/config_center/", "frontend/H5/settings/config_center/", "frontend/src/settings/imports/",
         "frontend/src/settings/lists/", "frontend/src/settings/business_dictionary/", "frontend/src/settings/auth/",
@@ -281,6 +282,79 @@ SOURCE_FILES = {
     "frontend/src/settings/auth/LogoutButton.tsx": (*AUTH_SPECS, VISUAL_SPEC),
     "frontend/src/settings/auth/useLogoutToWorkbench.ts": (*AUTH_SPECS, VISUAL_SPEC),
 }
+
+
+# 文件级路由保留完整规格；仅在每个输入都能归属页面时细分视觉用例。
+VISUAL_PAGES = {
+    "settings": {"config_center": "config", "audit": "audit", "imports": "imports",
+                 "version_history": "version", "business_dictionary": "dictionary"},
+    "business": {"inventory": "inventory", "installments": "installments",
+                 "shared/order-create": "create", "orders/ledger": "orders"},
+    "workbench": {"artwork": "artwork", "notifications": "messages"},
+    "finance": {name: name for name in ("cashflow", "studio", "deposits", "payroll", "reconciliation", "overview")},
+    "operations": {"reports/profit": "profit", "reports/commission": "commission",
+                   "reports/daily": "daily", "reports/DataCenterPanel.tsx": "overview"},
+    "customers": {name: name for name in ("profiles", "counterparty", "leads")},
+}
+
+
+# 按 workflow.settings 的实际点击链路选取。角色矩阵和会话撤权直达角色页。
+H5_MENU_ACTIONS = ("grants", "organization", "dictionary", "columns", "import", "delegation", "users")
+SETTINGS_ACTIONS = {
+    "config_center/field_configuration/": ("columns",),
+    "config_center/business_categories/": ("dictionary",),
+    "config_center/business_rules/": ("grants",),
+    "config_center/preferences/": ("grants",),
+    "config_center/": ("dictionary", "columns", "grants"),
+    "business_dictionary/": ("dictionary",),
+    "lists/": ("columns",),
+    "imports/OrderImport": ("import",),
+    "imports/useOrderImport": ("import",),
+}
+
+
+def settings_actions(paths: list[str], consumers: list[str]) -> list[str]:
+    """仅收窄已核实的入口；混入未知来源或新增菜单消费者时保留完整规格。"""
+    actions = set()
+    for path in paths:
+        if path == "frontend/H5/shared/ui/H5Menu.tsx":
+            if not consumers or set(consumers) - {
+                "frontend/H5/app/MyPage.tsx", "frontend/H5/settings/H5Settings.tsx",
+                "frontend/H5/settings/config_center/H5ConfigCenterPanel.tsx",
+                "frontend/src/settings/SettingsPage.tsx",
+            }:
+                return []
+            actions.update("h5-" + key for key in (*H5_MENU_ACTIONS, "account"))
+        elif path == "frontend/H5/settings/H5Settings.css":
+            actions.update("h5-" + key for key in (*H5_MENU_ACTIONS, "matrix", "revocation"))
+        elif path.startswith(("frontend/src/settings/", "frontend/H5/settings/")):
+            relative = path.split("/", 3)[3]
+            keys = next((keys for prefix, keys in SETTINGS_ACTIONS.items() if relative.startswith(prefix)), ())
+            if not keys:
+                return []
+            platforms = ("h5",) if path.startswith("frontend/H5/") else ("pc", "h5")
+            actions.update(f"{platform}-{key}" for key in keys for platform in platforms)
+        else:
+            return []
+    return sorted(actions)
+
+
+def visual_pages(paths: list[str]) -> list[str]:
+    pages = set()
+    for path in paths:
+        if path == "frontend/H5/app/MyPage.tsx":
+            pages.add("me")
+            continue
+        parts = PurePosixPath(path).parts
+        if len(parts) < 4 or parts[0] != "frontend" or parts[1] not in ("src", "H5"):
+            return []
+        domain = parts[2]
+        if domain not in VISUAL_PAGES:
+            return []
+        mapping = VISUAL_PAGES[domain]
+        page = mapping.get("/".join(parts[3:5])) or mapping.get(parts[3])
+        pages.add(f"{domain}-{page}" if page else domain)
+    return sorted(pages)
 
 
 def select(paths: list[str], full: bool) -> tuple[str, list[str]]:

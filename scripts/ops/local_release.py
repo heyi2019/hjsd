@@ -1353,6 +1353,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                         raise SystemExit(128 + interrupted)
                     if lane in running or not titles:
                         continue
+                    # 全量发布默认错开 pytest 与 Vitest，两边的静态检查仍可并行。
+                    if stagger_full and titles[0] == "前端全量" and (lanes[0] or 0 in running):
+                        continue
                     title = titles.popleft()
                     cwd, args = by_title[title]
                     if title in reused:
@@ -1420,6 +1423,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             for sig, handler in previous_signals.items():
                 signal.signal(sig, handler)
 
+    stagger_full = preflight and mode == "full" and "HEIJIN_RELEASE_PARALLEL" not in os.environ
     parallel = os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not (plan and plan.get('resume'))
     succeeded = False
     try:

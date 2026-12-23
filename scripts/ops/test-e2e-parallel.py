@@ -105,6 +105,29 @@ def balance_specs(
     return [sorted(shard) for shard in shards]
 
 
+def schedule_specs(paths: list[str], weights: dict[str, float], count: int, limit: int) -> list[list[str]]:
+    """按同时可用的执行槽分配工作，再拆出排队的分片，不拆分单个规格。"""
+    original = balance_specs(paths, weights, count=count)
+    if limit <= 1 or limit >= count or count % limit == 0:
+        return original
+
+    def seconds(group):
+        return sum(weights.get(path, DEFAULT_SPEC_SECONDS) for path in group)
+
+    def finish_time(groups):
+        slots = [0.0] * limit
+        for group in groups:
+            slots[slots.index(min(slots))] += seconds(group)
+        return max(slots)
+
+    # 目前最多四片，非整除时只多一片。优先拆较短的一组，给第二次启动留时间。
+    lanes = sorted(balance_specs(paths, weights, count=limit), key=seconds)
+    split = next(group for group in lanes if len(group) > 1)
+    lanes.remove(split)
+    candidate = sorted(lanes + balance_specs(split, weights), key=seconds, reverse=True)
+    return candidate if finish_time(candidate) < finish_time(original) else original
+
+
 def concurrent_shards(count: int) -> int:
     """保留原分片、数据库及报告，仅限制同时运行的浏览器数量。"""
     limit = int(os.environ.get("HEIJIN_E2E_CONCURRENCY", count))
@@ -147,7 +170,8 @@ def main() -> int:
     if any(arg == option or arg.startswith(option + "=") for arg in sys.argv[1:] for option in reserved):
         raise ValueError("不得覆盖分片、报告或测试列表参数")
     weights = spec_weights(FRONTEND / "test-results/playwright-report.json", specs)
-    shards = balance_specs(specs, weights, count=count)
+    limit = concurrent_shards(count)
+    shards = schedule_specs(specs, weights, count, limit)
     print(f"E2E 调度：{count} 个独立分片；耗时来源：{'历史完整报告' if weights is not SPEC_SECONDS else '内置估算'}", flush=True)
     def stop(_signal, _frame):
         raise KeyboardInterrupt
@@ -169,7 +193,6 @@ def main() -> int:
         results_dir = FRONTEND / "test-results"
         results_dir.mkdir(parents=True, exist_ok=True)
         blobs = Path(tempfile.mkdtemp(prefix="e2e-merged-", dir=results_dir))
-        limit = concurrent_shards(count)
         print(f"E2E 并发上限：{limit}，总分片：{count}", flush=True)
         processes = []
         try:

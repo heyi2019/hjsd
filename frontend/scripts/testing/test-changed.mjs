@@ -46,6 +46,7 @@ const STRUCTURAL = new Set([
   "package.json",
   "vitest.config.ts",
   "vite.config.ts",
+  "scripts/loginStylesPlugin.ts",
   "tsconfig.json",
   "tsconfig.app.json",
   "tsconfig.node.json",

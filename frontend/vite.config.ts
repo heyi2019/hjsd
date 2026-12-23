@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { versionHistoryPlugin } from "./scripts/versionHistoryPlugin";
+import { loginStylesPlugin } from "./scripts/loginStylesPlugin";
 
 // 与 vitest.config.ts 保持同一套别名定义。两处分叉会让「测试能解析、构建不能」
 // 或反之，且症状是运行期才暴露。
@@ -38,6 +39,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      mode !== "guest" && loginStylesPlugin(here("./src/main.tsx")),
       mode !== "guest" && {
         name: "preload-boot-assets",
         apply: "build",

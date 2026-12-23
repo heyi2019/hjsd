@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { versionHistoryPlugin } from "./scripts/versionHistoryPlugin";
 
@@ -36,6 +37,16 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      {
+        name: "inline-boot-recovery",
+        apply: "build",
+        // 在入口和样式加载前注册错误监听，不等待额外的网络请求。
+        transformIndexHtml(html) {
+          const script = readFileSync(here("./public/boot-recovery.js"), "utf8");
+          if (/<\/script/i.test(script)) throw new Error("Unsafe boot recovery script");
+          return html.replace('<script src="/boot-recovery.js"></script>', () => `<script>${script}</script>`);
+        },
+      },
       mode === "guest" && {
         name: "guest-no-release-history",
         resolveId(id) { return id === "virtual:version-history" ? "\0guest-history" : null; },

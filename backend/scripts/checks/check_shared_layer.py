@@ -39,6 +39,7 @@ REGISTRY: dict[str, str] = {
     "options.fixed_option_codes": "固定 OptionSet 编码常量，business(公司分润)/settings(选项字典)/workbench(提醒) 共用",
     "forms.form_field_value": "单值校验纯函数，经 form_values/form_field_rules 间接服务多域",
     "forms.form_values": "form_extra 读写，business/customers/finance/operations/settings 共用",
+    "forms.payment_proof": "凭证输入与表单必填、启停校验，business 和 finance 共用",
     "games.game_catalog_names": "游戏资料皮肤价值匹配与 AI 作图目录索引共用的名称归一化",
     "games.game_terms": "游戏术语合并与释义，workbench 找号、作图和 customers 微信分析共用",
     "games.game_references": "游戏与渠道编码、历史名称映射，business/settings 共用",

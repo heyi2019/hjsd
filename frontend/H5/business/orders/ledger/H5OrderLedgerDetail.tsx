@@ -36,15 +36,37 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   const session = useRequestSession(orderId);
   const [attempt, setAttempt] = useState(0);
   const [direct, setDirect] = useState<{ id: number; order?: Order; error?: NormalizedError }>();
+  // 跨中心直达时列表与单行并行。仅在首次列表加载期间复用单行请求，
+  // 后续操作触发的刷新仍须在列表完成后重新核对状态和分润权限。
+  const initialRead = useRef<{ id: number; attempt: number; result: Promise<Order> }>();
+  const firstList = useRef(orders.length === 0);
   useEffect(() => {
-    if (!valid || listed || listLoading) return;
+    if (!valid || listed) {
+      firstList.current = false;
+      initialRead.current = undefined;
+      return;
+    }
+    if (listLoading && !firstList.current) return;
     // 页面外的单据也要在操作刷新列表后重读，状态和分润权限取同一台账投影。
     const token = session.start();
-    void ordersApi.ledgerRow(orderId).then((order) => {
+    const previous = initialRead.current;
+    const result = previous?.id === orderId && previous.attempt === attempt
+      ? previous.result : ordersApi.ledgerRow(orderId);
+    if (firstList.current) {
+      initialRead.current = { id: orderId, attempt, result };
+      if (!listLoading && previous) firstList.current = false;
+    }
+    if (!firstList.current) initialRead.current = undefined;
+    void result.then((order) => {
       if (!order || order.id !== orderId) throw new Error("返回的订单与当前订单不一致");
       if (session.isCurrent(token)) setDirect({ id: orderId, order });
     }).catch((cause) => {
       if (session.isCurrent(token)) setDirect({ id: orderId, error: normalizeError(cause) });
+    }).finally(() => {
+      if (!listLoading && session.isCurrent(token)) {
+        firstList.current = false;
+        initialRead.current = undefined;
+      }
     });
     return session.invalidate;
   }, [orderId, valid, orders, listed, listLoading, attempt, session]);

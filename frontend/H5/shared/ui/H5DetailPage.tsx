@@ -1,4 +1,4 @@
-import { Spin } from "antd";
+import { H5ListSkeleton } from "./H5ListSkeleton";
 import type { ComponentProps, ReactNode } from "react";
 import type { NormalizedError } from "@/shared/api/client";
 import { DataState } from "@/shared/ui/DataState";
@@ -21,7 +21,7 @@ export function H5DetailContent({ loading, loadingLabel, error, onRetry, emptyTe
   return <>
     {!loading && error && <ErrorBanner error={error} onRetry={onRetry} />}
     {ready ? children : <DataState className="h5-detail-state" loading={loading} loadingLabel={loadingLabel}
-      loadingContent={<><Spin size="small" />{loadingLabel}</>} emptyText={error ? null : emptyText} />}
+      loadingContent={<H5ListSkeleton rows={1} />} emptyText={error ? null : emptyText} />}
   </>;
 }
 

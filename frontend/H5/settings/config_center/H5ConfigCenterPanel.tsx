@@ -5,7 +5,7 @@ import { StatusTag } from "@/shared/ui";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import { SETTINGS_ITEMS } from "@/settings/configCatalog";
-import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
+import { PANEL_REGISTRY, preloadOrderImport } from "@/settings/panels/panelRegistry";
 import { filterConfigGroups, useConfigGroups } from "@/settings/config_center/useConfigGroups";
 import { H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
 import "@/settings/config_center/ConfigCenterPanel.css";
@@ -25,7 +25,7 @@ function H5GroupPage({ group, itemKey }: GroupProps) {
       <H5DrilldownPage title={group.label} parent={configPath} parentLabel="配置中心">
         <H5Menu label={group.label}>
           {group.items.map((entry) => (
-            <H5NavLink key={entry.key} code={entry.key} to={`${groupPath}/${entry.key}`}>
+            <H5NavLink key={entry.key} code={entry.key} preload={entry.key === "import-template" ? preloadOrderImport : undefined} to={`${groupPath}/${entry.key}`}>
               {entry.navLabel ?? entry.label}{entry.readOnly && <StatusTag status="DISABLED" label="只读" />}
             </H5NavLink>
           ))}
@@ -67,7 +67,7 @@ export function H5ConfigCenterPanel() {
         {!matches.length && <span role="status">未找到匹配的配置</span>}
         <H5Menu label="配置分组">
           {query.trim() ? matches.flatMap(group => group.items.map(item => (
-            <H5NavLink key={item.key} code={item.key} to={`${configPath}/${group.code.toLowerCase()}/${item.key}`}>{item.navLabel ?? item.label}</H5NavLink>
+            <H5NavLink key={item.key} code={item.key} preload={item.key === "import-template" ? preloadOrderImport : undefined} to={`${configPath}/${group.code.toLowerCase()}/${item.key}`}>{item.navLabel ?? item.label}</H5NavLink>
           ))) : groups.map((group) => (
             <H5NavLink key={group.code} code={group.code} to={`${configPath}/${group.code.toLowerCase()}`}>{group.label}</H5NavLink>
           ))}

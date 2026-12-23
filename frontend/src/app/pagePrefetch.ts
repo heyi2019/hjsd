@@ -51,10 +51,11 @@ export function prefetchEntry(pathname: string, search: string, can: Can) {
       void warm(pageLoaders.business);
       InstallmentsPanel.preload();
       prepareList("INSTALLMENT");
-    } else if (/^\/business(?:\/inventory)?\/?$/.test(pathname) && can("inventory.read")) {
+    } else if ((!tab || tab === "inventory") && can("inventory.read")) {
       void warm(pageLoaders.business);
       InventoryPanel.preload();
-      if (!search) prepareInventory();
+      if (!search && /^\/business(?:\/inventory)?\/?$/.test(pathname)) prepareInventory();
+      else prepareList("INVENTORY");
     }
   }
 }

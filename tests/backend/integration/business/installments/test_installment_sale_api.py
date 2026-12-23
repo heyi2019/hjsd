@@ -63,6 +63,26 @@ class TestInstallmentsApi:
             assert seeded_db.get(Account, account.id).status == "WAITING"
         assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id)) is None
 
+    def test_sale_without_down_payment_has_no_payment_attachment(self, seeded_client, seeded_db, headers):
+        account = _account(seeded_db, "zero-down-proof")
+        order = _order(seeded_db, order_type="HS", account_id=account.id)
+        _buy(seeded_db, order.id, "100")
+        seeded_db.add(OrderFormField(order_type_code="SALEREC", field_key="proof_images", label="支付凭证",
+                                     field_type="TEXT", required=True, section="FINANCE", is_custom=False))
+        seeded_db.commit()
+        payload = {"order_id": order.id, "principal": "200", "down_payment": "0", "periods": 1,
+                   "per_period": "200", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+                   "operator_user_ids": [1]}
+        def submit(**extra):
+            return seeded_client.post("/api/installments/stock-sale",
+                headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, **extra})
+
+        rejected = submit(proof_images=["invalid"])
+        assert rejected.status_code == 422 and "无收款流水" in rejected.text
+        response = submit()
+        assert response.status_code == 201, response.text
+        assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id, Cashflow.direction == "IN"))
+
     def test_stock_sale_automatic_down_payment_ignores_other_forms(self, seeded_client, seeded_db, headers):
         account = _account(seeded_db, "automatic-down-payment-fields")
         order = _order(seeded_db, order_type="HS", account_id=account.id)
@@ -89,7 +109,15 @@ class TestInstallmentsApi:
         ("HS", "SALEREC", False), ("TH", "SALETH", False), ("DG", "SALEDG", False),
         ("HS", "SALEREC", True), ("TH", "SALETH", True),
     ])
-    def test_stock_sale_uses_its_own_custom_fields(self, seeded_client, seeded_db, headers, order_type, scope, installment):
+    def test_stock_sale_uses_its_own_custom_fields(self, seeded_client, seeded_db, headers, order_type, scope, installment, tmp_path, monkeypatch):
+        import base64
+        from io import BytesIO
+        from PIL import Image
+
+        monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+        image = BytesIO()
+        Image.new("RGB", (2, 2)).save(image, "PNG")
+        proof = base64.b64encode(image.getvalue()).decode()
         from app.business.inventory.account_create import create_account
 
         inventory_type = {"HS": "RECOVERY", "TH": "PICKUP", "DG": "CONSIGNMENT"}[order_type]
@@ -136,10 +164,33 @@ class TestInstallmentsApi:
         assert forged.status_code == 422 and "关联售出客户" in forged.text
         assert not seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
         payload["customer_input"] = {"display_name": "售出客户", "role": "CONSIGNOR" if order_type == "DG" else "BUYER"}
+        seeded_db.add(OrderFormField(order_type_code=scope, field_key="proof_images", label="支付凭证",
+                                     field_type="TEXT", required=True, section="FINANCE", is_custom=False))
+        seeded_db.commit()
+        missing_proof = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            **payload, "form_extra": {"sale_receipt": "凭据A", "proof_images": "fake"},
+        })
+        assert missing_proof.status_code == 422 and "支付凭证" in missing_proof.text
+        seeded_db.add(OrderFormField(order_type_code=scope, field_key="business_proof_images", label="业务凭证",
+                                     field_type="TEXT", required=False, section="EXTRA", is_custom=False))
+        seeded_db.commit()
+        payload["proof_images"] = [proof]
+        payload["business_proof_images"] = [proof]
         created = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"sale_receipt": "凭据A"}})
         assert created.status_code == 201, created.text
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
         assert event.form_extra["sale_receipt"] == "凭据A"
+        assert "proof_images" not in event.form_extra
+        flow = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.direction == "IN")).one()
+        assert flow.amount == Decimal("50" if installment else "200")
+        files = seeded_client.get("/api/attachments", headers=headers, params={
+            "entity_type": "cashflow", "entity_id": flow.flow_no,
+        }).json()["items"]
+        assert len(files) == 1
+        business_files = seeded_client.get("/api/attachments", headers=headers, params={
+            "entity_type": "order", "entity_id": order.order_no,
+        }).json()["items"]
+        assert len(business_files) == 1
         assert seeded_db.get(Order, order.id).form_extra["sell_delivery_responsible_ids"] == [1]
         edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
             "events": [{"id": event.id, "expected_amount": str(event.amount), "amount": str(event.amount),

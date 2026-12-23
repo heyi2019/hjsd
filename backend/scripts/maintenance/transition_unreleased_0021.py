@@ -46,6 +46,8 @@ def main() -> None:
             if versions != ["0021"]:
                 raise RuntimeError("仅支持已真实升级至旧 0021 的开发库")
             schema = inspect(connection)
+            if schema.has_table("weibo_commands"):
+                raise RuntimeError("当前 0021 已包含团队工作台，禁止运行旧开发库过渡程序")
             required = {"payroll_settings", "payroll_projects", "payroll_statements", "payroll_items",
                         "payroll_order_locks", "payroll_payments", "payroll_adjustments", "payroll_period_policies"}
             if not required.issubset(schema.get_table_names()):

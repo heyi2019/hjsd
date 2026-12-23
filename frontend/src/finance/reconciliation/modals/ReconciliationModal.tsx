@@ -44,6 +44,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   const adjust = eligible && approved === key;
   return (
     <FundsActionModal h5FormCards
+      proofField={<EvidenceImagesField name="proof_images" title="对账凭证" wideUpload ocrAmountField="statement_balance" />}
       title={canRecord ? "新增资金对账" : "校准余额"} fieldCount={8} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={(values) => {
@@ -71,7 +72,6 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason ui-align-label-to-control" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>
       <CfgItem name="note" label="说明"><Input /></CfgItem>
-      <EvidenceImagesField name="proof_images" title="对账凭证" wideUpload ocrAmountField="statement_balance" />
     </FundsActionModal>
   );
 }

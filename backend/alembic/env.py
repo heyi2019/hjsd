@@ -53,11 +53,13 @@ def run_migrations_offline() -> None:
 def _check_unreleased_0017(connection) -> None:
     """开发库可能已标记同号旧版本，避免 upgrade head 跳过缺失的校准快照。"""
     migration = context.get_context()
-    if migration.opts.get("destination_rev") not in ("head", "heads", "0017", "0018", "0019", "0020"):
+    if migration.opts.get("destination_rev") not in ("head", "heads", "0017", "0018", "0019", "0020", "0021"):
         return
-    if migration.get_current_heads() not in (("0017",), ("0018",), ("0019",), ("0020",)):
+    if migration.get_current_heads() not in (("0017",), ("0018",), ("0019",), ("0020",), ("0021",)):
         return
     schema = inspect(connection)
+    if migration.get_current_heads() == ("0021",) and not schema.has_table("weibo_commands"):
+        raise RuntimeError("检测到旧开发库或不完整的 0021，请先备份并核对历史迁移，禁止直接升级")
     columns = {column["name"] for column in schema.get_columns("reconciliations")}
     if (not {"adjust_balance", "calibration_flow_ids"} <= columns
             or not schema.has_table("calibration_corrections")

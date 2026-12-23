@@ -124,11 +124,11 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
           {cancelRefundIntro(mobile)}
         </Typography.Paragraph>
       }
+      desktopProof={hasRefund && <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
       h5Proof={hasRefund ? submit => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} /> : undefined}
       testIdSuffix="installment-cancel"
     >
       {cancelTarget && <InstallmentRefundFields paidAmount={cancelTarget.paid_amount} />}
-      {hasRefund && !mobile && <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
       <CfgItem
         hidden name="cancelled_on"
         label="取消日期"

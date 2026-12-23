@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy import select
@@ -68,6 +69,7 @@ def settle_early(
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "CONFIRM_RECOVERY", entity="分期合约")
         installment.updated_by = actor
     else:
+        validate_payment_proof(session, "INSTSETTLE", proof_images)
         _merge_form_extra(
             session, installment, scope="INSTSETTLE", values=form_extra,
             context={"paid_on": paid_on, "pool_id": pool_id, "note": note, "operator_user_ids": operator_user_ids},

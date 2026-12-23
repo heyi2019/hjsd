@@ -1,6 +1,7 @@
+import { EvidenceImagesField } from "@/business/shared/forms/EvidenceImagesField";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { StopOutlined } from "@ant-design/icons";
-import { Input, Typography } from "antd";
+import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CancellationFields } from "@/business/shared/cancellation/CancellationFields";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -104,6 +105,8 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   const open = Boolean(cancelInstallmentTarget || (cancelOrderTarget && !hasSharedCancellation));
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
+  const amountKey = cancelInstallmentTarget || scope === "INVREFUND" ? "refund_amount" : "cancel_amount";
+  const refund = Form.useWatch(amountKey, cancelForm);
   const hasEvents = Boolean(cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length);
   const mobile = useH5Viewport();
   const customFieldCount = countCustomFields(fieldConfig.config);
@@ -186,6 +189,10 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请输入取消原因" }]}>
           <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
         </CfgItem>
+        {Number(refund) > 0 && (cancelInstallmentTarget || hasEvents) &&
+          <EvidenceImagesField name="proof_images" title={scope === "INVREFUND" ? "退回凭证" : "退款凭证"}
+            compactUpload={Boolean(cancelInstallmentTarget)} wideUpload={!cancelInstallmentTarget}
+            ocrAmountField={cancelInstallmentTarget ? undefined : amountKey} />}
         </CancellationFields>
         </FieldConfigBoundary>
       </BusinessRegistrationModal>

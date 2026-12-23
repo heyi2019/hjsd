@@ -1,5 +1,5 @@
 import { CloseOutlined, CloudUploadOutlined, EyeOutlined, InfoCircleOutlined, PlayCircleOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
-import { ConfigProvider, Image, Tooltip, Typography, Upload } from "antd";
+import { ConfigProvider, Form, Image, Tooltip, Typography, Upload } from "antd";
 import { ProofAmountSuggestions } from "./ProofAmountSuggestions";
 import type { UploadFile } from "antd/es/upload/interface";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -145,6 +145,21 @@ function EvidenceUpload({ compactUpload, wideUpload, value, onChange, namePrefix
   return ocrAmountField || compactUpload ? <div className={purchase || compactUpload ? "fund-proof purchase-proof" : "fund-proof"}>{content}</div> : content;
 }
 
+/** 每行持有独立的上传状态；Form.List 的索引随行移动，不能与主付款共用字段。 */
+export function ExpenseProofField({ index }: { index: number }) {
+  const status = useRef("");
+  const field = useFieldConfig().expense_proof_images;
+  if (!field?.is_active || field.is_custom) return null;
+  return <Form.Item name={[index, "proof_images"]} label={field.label}
+    className="account-secondary-images fund-proof-field finance-expense-proof"
+    rules={[
+      { validator: async () => { if (status.current) throw new Error(status.current); } },
+      ...(field.required ? [{ type: "array" as const, required: true, min: 1, message: "请上传" + field.label }] : []),
+    ]}>
+    <EvidenceUpload compactUpload namePrefix={field.label} onReadStatus={message => { status.current = message; }} />
+  </Form.Item>;
+}
+
 export function EvidenceImagesField({ name, title, compactUpload, wideUpload, required = false, h5Submit, ocrAmountField }: {
   name: string; title: string; compactUpload?: boolean; wideUpload?: boolean; required?: boolean; h5Submit?: ReactNode; ocrAmountField?: string;
 }) {
@@ -166,7 +181,7 @@ export function EvidenceImagesField({ name, title, compactUpload, wideUpload, re
         { validator: async () => { if (status.current) throw new Error(status.current); } },
         ...(required ? [{ required: true, type: "array" as const, min: 1, message: `请上传${title}` }] : []),
       ]}>
-      <EvidenceUpload compactUpload={compactUpload} wideUpload={wideUpload} namePrefix={ocrAmountField ? fieldLabel(config, name, title) : title} ocrAmountField={ocrAmountField} onReadStatus={(message) => { status.current = message; }} />
+      <EvidenceUpload compactUpload={compactUpload} wideUpload={wideUpload} namePrefix={fieldLabel(config, name, title)} ocrAmountField={ocrAmountField} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
   return proofCard && !ocrAmountField ? (

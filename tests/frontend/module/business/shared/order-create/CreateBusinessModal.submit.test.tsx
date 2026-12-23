@@ -634,7 +634,9 @@ it("viewer 无 order.create → 提交按钮不渲染（入口由页面层 Permi
 it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async () => {
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
       ...allFormFields().filter((field) => field.order_type_code === scope),
-      ...(scope === "HS" ? [{ id: 9003, order_type_code: scope, field_key: "proof_images", label: "支付凭证",
+      ...(scope === "HS" ? [{ id: 9004, order_type_code: scope, field_key: "expense_proof_images", label: "支出凭证",
+        field_type: "TEXT", required: true, is_active: true, is_custom: false, section: "FINANCE" },
+        { id: 9003, order_type_code: scope, field_key: "proof_images", label: "支付凭证",
         field_type: "TEXT", required: true, is_active: true, is_custom: false, section: "FINANCE" }, { id: 9002, order_type_code: scope, field_key: "business_proof_images", label: "业务凭证",
         field_type: "TEXT", required: true, is_active: true, is_custom: false, section: "EXTRA" }, { id: 9001, order_type_code: scope, field_key: "extra_receipt", input_rules: { confirm_on_create: true }, label: "自定义凭据",
         field_type: "TEXT", required: true, is_active: true, sort_order: 99, locked: false, is_custom: true,
@@ -660,6 +662,8 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     await ui.type(await screen.findByLabelText("自定义凭据"), "凭据A");
     await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
     await pickMainPool();
+    await ui.click(screen.getByRole("button", { name: /增加支出/ }));
+    await ui.type(screen.getByPlaceholderText("金额"), "12");
     // 交付信息
     await ui.type(screen.getByLabelText("手机号绑定人"), "张三");
     await ui.click(screen.getByLabelText("交易平台").closest(".ant-form-item")!.querySelector(".ant-select-selector") as Element);
@@ -673,6 +677,9 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     expect(await screen.findByText("业务凭证必填")).toBeVisible();
     expect(ordersApi.create).not.toHaveBeenCalled();
     expect(await screen.findByText("支付凭证必填")).toBeVisible();
+    expect(await screen.findByText("请上传支出凭证")).toBeVisible();
+    const expense = screen.getByText("支出凭证", { selector: "label" }).closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
+    await ui.upload(expense, new File(["cost"], "cost.png", { type: "image/png" }));
     const payment = screen.getByText("支付凭证", { selector: "label" }).closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
     await ui.upload(payment, new File(["pay"], "payment.png", { type: "image/png" }));
     await waitFor(() => expect(screen.queryByText("支付凭证必填")).not.toBeInTheDocument());
@@ -688,6 +695,7 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     await waitFor(() => expect(vi.mocked(ordersApi.create)).toHaveBeenCalled());
     const payload = vi.mocked(ordersApi.create).mock.calls[0][0] as Record<string, unknown>;
     expect(payload.proof_images).toEqual(["data:image/png;base64,cGF5"]);
+    expect(payload.initial_costs).toEqual([expect.objectContaining({ proof_images: ["data:image/png;base64,Y29zdA=="] })]);
     expect(payload.business_proof_images).toEqual(["data:image/png;base64,cG5n", "data:video/mp4;base64,eA=="]);
     const formExtra = (payload.form_extra ?? {}) as Record<string, unknown>;
     expect(formExtra.intermediary_platform).toBe("intermediary_platform_02");

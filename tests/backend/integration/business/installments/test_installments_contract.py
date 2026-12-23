@@ -878,7 +878,7 @@ def test_stale_installment_confirmation_cannot_change_the_next_period(seeded_cli
     assert seeded_client.post(f"{base}/payments", headers=key, json=payment).json() == first.json()
 
 
-@pytest.mark.parametrize("action", ["payments", "settle-early", "cancel"])
+@pytest.mark.parametrize("action", ["payments", "settle-early", "cancel", "order-cancel"])
 def test_installment_payment_proof_follows_actual_flow(seeded_db, seeded_client, headers, action):
     import base64
     from io import BytesIO
@@ -889,15 +889,30 @@ def test_installment_payment_proof_follows_actual_flow(seeded_db, seeded_client,
     payload = {"paid_on": TODAY.isoformat(), "pool_id": 2}
     if action == "payments":
         payload["amount"] = "10"
-    elif action == "cancel":
+    elif action in ("cancel", "order-cancel"):
         inst_pay(seeded_db, contract.id, amount=Decimal("30"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
         payload = {"cancelled_on": TODAY.isoformat(), "refund_amount": "10", "refund_pool_id": 2, "reason": "退款"}
+    from app.domain.trade_models.form_config import OrderFormField
+    scope = {"payments": "INSTPAY", "settle-early": "INSTSETTLE", "cancel": "INSTCANCEL", "order-cancel": "INVCANCEL"}[action]
+    field = OrderFormField(order_type_code=scope, field_key="proof_images", label="支付凭证",
+                           field_type="TEXT", required=True, is_custom=False)
+    seeded_db.add(field)
     seeded_db.commit()
     url = f"/api/installments/{contract.id}/{action}"
     keyed = {**headers, "Idempotency-Key": "installment-proof"}
     image = BytesIO()
     Image.new("RGB", (3, 3)).save(image, "PNG")
     encoded = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
+    missing = seeded_client.post(url, headers=keyed, json={**payload, "form_extra": {"proof_images": "fake"}})
+    assert missing.status_code == 422 and "支付凭证" in missing.text
+    seeded_db.rollback()
+    field.is_active = False
+    seeded_db.commit()
+    disabled = seeded_client.post(url, headers=keyed, json={**payload, "proof_images": [encoded]})
+    assert disabled.status_code == 422 and "未启用" in disabled.text
+    seeded_db.rollback()
+    field.is_active = True
+    seeded_db.commit()
     invalid = seeded_client.post(url, headers=keyed, json={**payload, "proof_images": [encoded, "ZmFrZQ=="]})
     assert invalid.status_code == 422, invalid.text
     # seeded_client 复用测试会话，在此执行生产 get_db 的失败请求回滚。
@@ -905,7 +920,7 @@ def test_installment_payment_proof_follows_actual_flow(seeded_db, seeded_client,
     for _ in range(2):
         response = seeded_client.post(url, headers=keyed, json={**payload, "proof_images": [encoded]})
         assert response.status_code == 200, response.text
-    category = "REFUND" if action == "cancel" else "INSTALLMENT_PAYMENT"
+    category = "REFUND" if action in ("cancel", "order-cancel") else "INSTALLMENT_PAYMENT"
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == category).order_by(Cashflow.id)).all()
     assert len(flows) == (2 if action == "settle-early" else 1)
     for index, flow in enumerate(flows):

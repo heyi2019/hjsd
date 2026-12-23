@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
@@ -46,6 +47,7 @@ def create_transfer(
     target = assert_pool_usable(session, target_pool_id)
     # 两条流水通过统一来源引用成对关联，流水号按收支方向进入全局序列。
     transfer_id = f"TRF-{uuid4().hex[:20].upper()}"
+    validate_payment_proof(session, "FUNDTRANSFER", proof_images)
     common = {
         "source_type": CashflowSourceType.TRANSFER.value,
         "source_id": transfer_id,

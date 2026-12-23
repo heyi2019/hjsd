@@ -13,13 +13,16 @@ from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.security import PERM_INSTALLMENT_PAY, PERM_INSTALLMENT_SETTLE, PERM_INSTALLMENT_CANCEL
+from app.core.security import PERM_ORDER_CANCEL, PERM_INVENTORY_CANCEL
 from app.shared.audit import record_audit
 from app.shared.games.game_knowledge import CATALOG_IMAGE
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.time import now_second
-from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST
+from app.core.security import CurrentUser, PERM_ORDER_SALE, PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST
 from app.core.settings import get_settings
 from app.domain.attachments import Attachment
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.enums import AuditAction
 from app.settings.attachments.access import assert_permission, assert_visible, load_target
@@ -118,6 +121,40 @@ def _has_visible_duplicate(session: Session, digest: str, user: CurrentUser) -> 
     return False
 
 
+def attach_order_payment(session: Session, flow: Cashflow | None, images: list[str] | None, user: CurrentUser) -> None:
+    if not images:
+        return
+    if flow is None:
+        raise Validation("支付凭证必须关联本次流水")
+    for index, image in enumerate(images, 1):
+        create_attachment(session, entity_type="cashflow", entity_id=flow.flow_no, user=user,
+                          file_name=f"支付凭证-{index}", content_type="application/octet-stream",
+                          content_base64=image, order_payment=True, validate_proof_media=True, allow_duplicate=True)
+
+
+def attach_sale_business_proofs(session: Session, order_id: int, proofs: list[str] | None, user: CurrentUser) -> None:
+    if not proofs:
+        return
+    order = session.get(Order, order_id)
+    if order is None:
+        raise NotFound("售出订单不存在")
+    for index, proof in enumerate(proofs, 1):
+        create_attachment(session, entity_type="order", entity_id=order.order_no, user=user,
+                          file_name=f"业务凭证-{index}", content_type="application/octet-stream",
+                          content_base64=proof, sale_proof=True, validate_proof_media=True, allow_duplicate=True)
+
+
+def attach_sale_proofs(session: Session, flow: Cashflow | None, proofs: list[str] | None, user: CurrentUser | None) -> None:
+    if not proofs:
+        return
+    if flow is None or user is None:
+        raise Validation("支付凭证必须关联售出收款流水")
+    for index, proof in enumerate(proofs, 1):
+        create_attachment(session, entity_type="cashflow", entity_id=flow.flow_no, user=user,
+                          file_name=f"支付凭证-{index}", content_type="application/octet-stream",
+                          content_base64=proof, sale_proof=True, validate_proof_media=True, allow_duplicate=True)
+
+
 def create_attachment(
     session: Session,
     *,
@@ -130,6 +167,9 @@ def create_attachment(
     user: CurrentUser,
     allow_duplicate: bool = False,
     creation_proof: bool = False,
+    sale_proof: bool = False,
+    order_payment: bool = False,
+    proof_scope: str | None = None,
     validate_proof_media: bool = False,
 ) -> Attachment:
     target = load_target(session, entity_type, entity_id)
@@ -143,7 +183,37 @@ def create_attachment(
             target = load_target(session, entity_type, entity_id)
             if target.order is None or target.order.id != locked.id:
                 raise Conflict("附件关联对象已变化，请刷新后重试")
-    if creation_proof:
+    if proof_scope is not None:
+        # 仅供本次业务事务的新流水使用，通用附件接口不接受这个参数。
+        flow = target.cashflow
+        required = {
+            "INSTPAY": ("INSTALLMENT", "INSTALLMENT_PAYMENT", PERM_INSTALLMENT_PAY),
+            "INSTSETTLE": ("INSTALLMENT", "INSTALLMENT_PAYMENT", PERM_INSTALLMENT_SETTLE),
+            "INSTCANCEL": ("INSTALLMENT", "REFUND", PERM_INSTALLMENT_CANCEL),
+            "INVCANCEL": ("INSTALLMENT", "REFUND", PERM_INSTALLMENT_CANCEL),
+            "INVREBATE": ("ORDER_EVENT", "REBATE", PERM_ORDER_EVENT_POST),
+        }.get(proof_scope)
+        if (not required or flow is None or target.order is None or flow.deleted_at is not None
+                or (flow.source_type, flow.category) != required[:2] or not (user.is_admin or user.has(required[2]))):
+            raise PermissionDenied("无权登记该操作的凭证")
+    elif order_payment:
+        flow = target.cashflow
+        if flow is None or target.order is None or flow.deleted_at is not None:
+            raise PermissionDenied("无权登记此流水凭证")
+        cost = flow.source_type == "ORDER" and flow.direction == "OUT" and user.has(PERM_ORDER_CREATE)
+        refund = (flow.source_type == "ORDER_EVENT" and flow.category == "CANCEL"
+                  and user.has(PERM_ORDER_EVENT_POST) and user.has_any((PERM_ORDER_CANCEL, PERM_INVENTORY_CANCEL)))
+        if not (user.is_admin or cost or refund):
+            raise PermissionDenied("无权登记此流水凭证")
+    elif sale_proof:
+        flow = target.cashflow
+        sale_flow = (flow is not None and flow.direction == "IN" and flow.deleted_at is None
+                     and (flow.source_type, flow.category) in {("ORDER_EVENT", "SELL"), ("INSTALLMENT", "INSTALLMENT_PAYMENT")})
+        allowed = user.is_admin or (user.has(PERM_ORDER_SALE)
+                                    and user.has_any((PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST)))
+        if not allowed or target.order is None or (target.entity_type != "order" and not sale_flow):
+            raise PermissionDenied("无权登记售出凭证")
+    elif creation_proof:
         flow = target.cashflow
         buy_proof = (
             target.entity_type == "cashflow" and target.order is not None and flow is not None

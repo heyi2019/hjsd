@@ -1,3 +1,4 @@
+import { ExpenseProofField } from "../../forms/EvidenceImagesField";
 import { Form, Input } from "antd";
 import { createPortal } from "react-dom";
 import { requiredMoneyRules } from "../../../../shared/lib/validators";
@@ -7,7 +8,7 @@ import "./FinanceExpenseItems.css";
 /**
  * 资金明细中的可选支出行。
  *
- * 主资金账户由业务费用卡片负责；这里仅维护 expense_items：金额和备注。
+ * 主资金账户由业务费用卡片负责；这里仅维护 expense_items：金额、备注和本笔支出凭证。
  * 这里不负责业务类型判断，避免费用字段散落在多个表单区块。
  */
 export function FinanceExpenseItems({ className, actionHost }: { className?: string; actionHost?: HTMLElement | null }) {
@@ -42,6 +43,7 @@ export function FinanceExpenseItems({ className, actionHost }: { className?: str
                 <PermissionButton permission="order.create" type="link" danger onClick={() => remove(field.name)}>
                   删除
                 </PermissionButton>
+                <ExpenseProofField index={field.name} />
               </div>
             ))}
           </AdaptiveFormGrid>;

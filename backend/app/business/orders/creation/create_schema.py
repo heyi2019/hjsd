@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from app.shared.forms.payment_proof import PaymentProofInput
 from app.core.schemas import DatabaseId
 from app.business.orders.account_snapshot_schema import OrderAccountSnapshot
 from app.business.orders.participant_schema import CounterpartyDraftInput, CounterpartyRoleInput, CustomerDraftInput, CustomerRoleInput
@@ -21,7 +22,7 @@ class InitialBuyCreate(InitialPaymentBase):
     portion: str = "PRINCIPAL"
 
 
-class InitialCostCreate(InitialPaymentBase):
+class InitialCostCreate(InitialPaymentBase, PaymentProofInput):
     flow_category: str | None = None
 
 

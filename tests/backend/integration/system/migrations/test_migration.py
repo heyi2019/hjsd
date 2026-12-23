@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0020"
+EXPECTED_HEAD = "0021"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -441,7 +441,7 @@ def test_active_migration_chain_is_single_current_baseline():
         "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py",
         "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py",
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
-        "0019_weibo_products.py", "0020_weibo_and_team_profiles.py",
+        "0019_weibo_products.py", "0020_weibo_and_team_profiles.py", "0021_payment_proof_fields.py",
     ]
 
 
@@ -509,6 +509,7 @@ def test_0020_bridge_preserves_legacy_weibo_and_is_repeatable(migration_db):
 
     engine, _target, _env = migration_db
     with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0020'"))
         connection.execute(text("DROP TABLE weibo_product_reads, weibo_products"))
         connection.execute(text("CREATE TABLE weibo_products (goods varchar(18) PRIMARY KEY, team_id integer REFERENCES teams(id), cost numeric(18,2))"))
         connection.execute(text("CREATE TABLE weibo_product_reads (goods varchar(18) REFERENCES weibo_products(goods), user_id integer REFERENCES users(id), team_id integer REFERENCES teams(id), alert_id varchar(36), PRIMARY KEY(goods, user_id))"))
@@ -530,6 +531,7 @@ def test_0020_bridge_conflict_rolls_back(migration_db):
 
     engine, _target, _env = migration_db
     with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0020'"))
         connection.execute(text("INSERT INTO teams (code, name, is_active) VALUES ('bridge_a', '甲', true), ('bridge_b', '乙', true)"))
         before = connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL"))
     with pytest.raises(RuntimeError, match="不唯一"):
@@ -545,6 +547,7 @@ def test_0020_bridge_orphan_read_rolls_back_schema_changes(migration_db):
 
     engine, _target, _env = migration_db
     with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0020'"))
         connection.execute(text("DROP TABLE weibo_product_reads, weibo_products"))
         connection.execute(text("CREATE TABLE weibo_products (goods varchar(18) PRIMARY KEY, team_id integer REFERENCES teams(id))"))
         connection.execute(text("CREATE TABLE weibo_product_reads (goods varchar(18), user_id integer, team_id integer REFERENCES teams(id), PRIMARY KEY(goods, user_id))"))
@@ -1078,3 +1081,30 @@ def test_local_batch_snapshot_repair_rejects_incompatible_existing_column(wechat
     with pytest.raises(ValueError):
         repair.ensure_schema(engine, apply=True, backup=backup)
     assert 'analysis_model' not in _column_names(engine, 'wechat_batch_analysis_items')
+
+def test_payment_proof_upgrade_preserves_team_configuration(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0020'"))
+        connection.execute(text("UPDATE order_form_fields SET required=true, sort_order=0, is_active=false "
+                                "WHERE order_type_code='HS' AND field_key='proof_images'"))
+        connection.execute(text("DELETE FROM order_form_fields WHERE order_type_code LIKE 'SALE%' AND field_key LIKE '%proof_images'"))
+        connection.execute(text("INSERT INTO teams (code, name, is_active) VALUES ('proof_team', '新团队', true)"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT required, is_active, section, sort_order FROM order_form_fields "
+            "WHERE team_id IS NULL AND order_type_code='HS' AND field_key='proof_images'")).one() == (True, False, "FINANCE", 3060)
+        for owner in ("team_id IS NULL", "team_id IS NOT NULL"):
+            rows = connection.execute(text("SELECT field_key, section, sort_order, required, is_active FROM order_form_fields "
+                "WHERE order_type_code IN ('SALEREC','SALETH','SALEDG') AND field_key LIKE '%proof_images' AND " + owner)).all()
+            assert len(rows) == 6
+            assert all(not row.required and row.is_active for row in rows)
+            assert sum(row.field_key == "proof_images" and row.section == "FINANCE" and row.sort_order == 2150 for row in rows) == 3
+
+        for scope in ("FUNDDEPOSIT", "FUNDRELEASE", "FUNDLOSS", "FUNDTRANSFER", "FUNDRECON", "FUNDPAYROLL",
+                      "INVREBATE", "INSTPAY", "INSTSETTLE", "INSTCANCEL", "INVCANCEL", "INVREFUND", "ORDERCANC"):
+            rows = connection.execute(text("SELECT field_key, required, is_active FROM order_form_fields "
+                "WHERE order_type_code=:scope AND section='FINANCE' AND team_id IS NULL ORDER BY sort_order DESC"),
+                {"scope": scope}).all()
+            assert rows[0] == ("proof_images", False, True), scope

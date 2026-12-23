@@ -1,3 +1,4 @@
+import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import dayjs from "dayjs";
@@ -79,7 +80,7 @@ export function useInventoryCancellation({
     voidForm.resetFields();
   }
 
-  async function submitVoid(values: { amount: string; pool_id: number; reason: string; form_extra?: Record<string, unknown> }) {
+  async function submitVoid(values: { proof_images?: string[]; amount: string; pool_id: number; reason: string; form_extra?: Record<string, unknown> }) {
     const target = voidTarget;
     if (!target) return;
     const session = actionRequest.current();
@@ -91,7 +92,7 @@ export function useInventoryCancellation({
         const payload = {
           amount: values.amount,
           occurred_on: unlistedAt.slice(0, 10),
-          ...(Number(values.amount) > 0 ? { pool_id: Number(values.pool_id) } : {}),
+          ...(Number(values.amount) > 0 ? { pool_id: Number(values.pool_id), ...proofImagesPayload(values) } : {}),
           portion: target.portion,
           ...(target.eventId != null && Number(values.amount) > 0 ? { offset_event_id: target.eventId } : {}),
           reason: values.reason.trim(),

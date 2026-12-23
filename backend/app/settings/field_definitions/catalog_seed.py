@@ -258,6 +258,44 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
     seed_business_responsible_fields(session, actor=actor, existing_fields=existing_fields)
     seed_system_form_fields(session, actor=actor, existing_fields=existing_fields)
     seed_allocation_override_fields(session, actor=actor, existing_fields=existing_fields)
+    for scope in ("HS", "TH", "DG", "SALEREC", "SALETH", "SALEDG"):
+        if (scope, "business_proof_images") not in existing_fields:
+            ranks = [field.sort_order or 0 for (code, _), field in existing_fields.items()
+                     if code == scope and field.section == "EXTRA"]
+            session.add(OrderFormField(order_type_code=scope, field_key="business_proof_images", label="业务凭证",
+                field_type="TEXT", required=False, is_active=True, locked=True, is_custom=False,
+                sort_order=max([0, *ranks]) + 10, section="EXTRA", created_by=actor, updated_by=actor))
+    proof_labels = {
+        "INVREBATE": "返点凭证",
+        "FUNDDEPOSIT": "押金凭证",
+        "FUNDRELEASE": "释放凭证",
+        "FUNDLOSS": "损失凭证",
+        "FUNDTRANSFER": "划转凭证",
+        "FUNDRECON": "对账凭证",
+        "INSTPAY": "支付凭证",
+        "INSTSETTLE": "支付凭证",
+        "INSTCANCEL": "支付凭证",
+        "INVCANCEL": "支付凭证",
+        "ORDERCANC": "退款凭证",
+        "INVREFUND": "退回凭证",
+        "FUNDPAYROLL": "发放凭证",
+    }
+    baselines = {"HS": 3050, "TH": 3060, "SALEREC": 2140, "SALETH": 2140, "SALEDG": 2140,
+                 "REFUND": 40, "STUDIOEXP": 60, "INSTPAY": 10, "INSTSETTLE": 10, "INSTCANCEL": 20, "INVCANCEL": 20}
+    for scope in sorted(baselines.keys() | proof_labels.keys()):
+        baseline = baselines.get(scope, 0)
+        if (scope, "proof_images") not in existing_fields:
+            ranks = [field.sort_order or 0 for (code, _), field in existing_fields.items()
+                     if code == scope and field.section == "FINANCE"]
+            session.add(OrderFormField(order_type_code=scope, field_key="proof_images", label=proof_labels.get(scope, "支付凭证"),
+                field_type="TEXT", required=False, is_active=True, locked=True, is_custom=False,
+                sort_order=max([baseline, *ranks]) + 10, section="FINANCE", created_by=actor, updated_by=actor))
+        if scope in ("HS", "TH") and (scope, "expense_proof_images") not in existing_fields:
+            ranks = [field.sort_order or 0 for (code, key), field in existing_fields.items()
+                     if code == scope and field.section == "FINANCE" and key != "proof_images"]
+            session.add(OrderFormField(order_type_code=scope, field_key="expense_proof_images", label="支出凭证",
+                field_type="TEXT", required=False, is_active=True, locked=True, is_custom=False,
+                sort_order=max([baseline, *ranks]) + 20, section="FINANCE", created_by=actor, updated_by=actor))
     for scope in ("INSTPAY", "INSTSETTLE"):
         if (scope, "pool_id") not in existing_fields:
             session.add(OrderFormField(order_type_code=scope, field_key="pool_id", label="本次收款账户",

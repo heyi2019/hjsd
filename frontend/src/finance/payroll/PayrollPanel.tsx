@@ -1,3 +1,6 @@
+import { EvidenceImagesField } from "@/business/shared/forms/EvidenceImagesField";
+import { proofImagesPayload } from "@/shared/lib/proofImages";
+import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import "@/shared/styles/ui-components/payroll.css";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { H5FinanceList, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
@@ -35,7 +38,7 @@ import { validatePayrollResources } from "./payrollResources";
 
 type Action = "item" | "payment" | "project" | "settings" | null;
 type PayrollDisplayRow = PayrollRow & { placeholder?: boolean };
-type Values = { user_id: number; project_id: number; amount: string; note?: string;
+type Values = { proof_images?: string[]; user_id: number; project_id: number; amount: string; note?: string;
   pool_id: number; occurred_on: Dayjs;
   name: string; kind: string; payday: number };
 const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
@@ -192,7 +195,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         form.setFields([{ name: "amount", errors: ["发放金额不能超过待发金额"] }]);
         return;
       }
-      return execute(() => payrollApi.pay(month, target.user_id, { expected_revision: target.revision, pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
+      return execute(() => payrollApi.pay(month, target.user_id, { ...proofImagesPayload(values), expected_revision: target.revision, pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
     }
     if (action === "project") return execute(() => projectEdit ? payrollApi.updateProject(projectEdit.id, values.name, projectEdit.active) : payrollApi.createProject(values.name, values.kind));
     if (action === "settings") return execute(() => payrollApi.saveSettings(values.payday));
@@ -410,6 +413,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       {action === "payment" && paymentAmount !== null && available !== null && paymentAmount > available ? <Alert type="warning" showIcon message="该账户可用余额不足，登记后余额可能为负。" /> : null}
       {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredPositiveMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
       {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea placeholder={desktopPayment ? "选填" : undefined} /></Form.Item>}
+      {action === "payment" && <FieldConfigScope scope="FUNDPAYROLL" active>
+        <EvidenceImagesField name="proof_images" title="发放凭证" wideUpload ocrAmountField="amount" />
+      </FieldConfigScope>}
       {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
       {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}
       </BusinessRegistrationSection>

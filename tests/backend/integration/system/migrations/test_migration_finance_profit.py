@@ -27,7 +27,7 @@ from sqlalchemy import inspect, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0020"
+EXPECTED_HEAD = "0021"
 
 EXPECTED_TABLES = {
     "pools",
@@ -679,6 +679,9 @@ def test_legacy_0021_transition_preserves_custom_pool_order(migration_db):
     from datetime import date
     from app.finance.cashflow.writes.create import create_cashflow
     from app.settings.field_definitions.pools import create_pool
+    blocked = subprocess.run([sys.executable, str(script), "--apply"], cwd=BACKEND_DIR,
+                             env={**os.environ, **env, "ERP_LEGACY_BRIDGE_URL": target}, capture_output=True, text=True)
+    assert blocked.returncode != 0 and "禁止运行旧开发库过渡程序" in blocked.stderr
     with Session(engine) as session:
         pool = create_pool(session, name="保留排序", actor="pytest").id
         flow = create_cashflow(session, pool_id=pool, occurred_on=date(2026, 1, 2),
@@ -686,7 +689,7 @@ def test_legacy_0021_transition_preserves_custom_pool_order(migration_db):
         flow_no = flow.flow_no
         session.commit()
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
+        connection.execute(text("ALTER TABLE weibo_commands RENAME TO unused_workbench_commands"))
         connection.execute(text("UPDATE pools SET sort_order=999 WHERE id=:id"), {"id": pool})
         options = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
         options.append({"value": "SERVICE_REVENUE", "label": "增值服务费收入"})
@@ -719,7 +722,7 @@ def test_legacy_0021_transition_aborts_with_service_revenue(migration_db):
     engine, target, env = migration_db
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE cashflow DROP CONSTRAINT ck_cashflow_cashflow_accounting_attribute_valid"))
-        connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
+        connection.execute(text("ALTER TABLE weibo_commands RENAME TO unused_workbench_commands"))
     with Session(engine) as session:
         pool = create_pool(session, name="旧流水", actor="pytest")
         session.add(Cashflow(flow_no="SR99999", pool_id=pool.id, occurred_on=date(2026, 1, 1),

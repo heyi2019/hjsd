@@ -68,6 +68,7 @@ interface FundsActionModalProps {
   desktopPolish?: { hint?: string };
   /** 位于默认操作人之后的字段，例如独占一行的说明。 */
   afterOperator?: ReactNode;
+  proofField?: ReactNode;
 }
 
 /** 资金登记共用弹窗，在表单外展示错误与字段配置状态，在表单内追加操作人和自定义字段。 */
@@ -99,6 +100,7 @@ export function FundsActionModal({
   compactActions = false,
   desktopPolish,
   afterOperator,
+  proofField,
 }: FundsActionModalProps) {
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
@@ -169,6 +171,7 @@ export function FundsActionModal({
       {children}
       {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
       {afterOperator}
+      {proofField}
       </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
       <CustomFieldSections testIdSuffix={scope.toLowerCase()} afterFields={inlineSubmit} />

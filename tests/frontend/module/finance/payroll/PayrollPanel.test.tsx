@@ -21,6 +21,15 @@ vi.mock("@/shared/api/reconciliations.api");
 vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 vi.mock("@/shared/api/payroll.api");
+vi.mock("@/shared/api/orders-api/order-form-fields", () => ({
+  orderFormFieldsApi: {
+    list: async (scope: string) => scope === "FUNDPAYROLL" ? [{
+      id: 901, order_type_code: scope, field_key: "proof_images", label: "发放凭证",
+      field_type: "TEXT", is_custom: false, is_active: true, required: false, section: "FINANCE",
+    }] : [],
+    listSectionLabels: async () => ({}),
+  },
+}));
 
 describe("工资发放权限", () => {
   it("仅有工资查看权限的角色可看到工资页签", async () => {
@@ -530,6 +539,7 @@ describe("工资发放", () => {
     const dialog = within(screen.getByRole("dialog", { name: "登记工资发放" }));
     expect(dialog.getByText("2026-10-16 至 2026-11-15")).toBeVisible();
     expect(dialog.getByText("待发金额")).toBeVisible();
+    expect((await dialog.findAllByText("发放凭证")).length).toBeGreaterThan(0);
     expect(dialog.getByText("仅登记发放，不自动转账")).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "付款账户" }));
     await user.click(await screen.findByText("工资账户"));

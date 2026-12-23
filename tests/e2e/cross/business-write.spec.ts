@@ -182,6 +182,12 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     expect(rejected.events.filter((event: { event_type: string }) => event.event_type === "CANCEL")).toHaveLength(0);
     await expect(row).toBeVisible();
     await cancel.getByLabel("退回金额").fill(scenario.refund);
+    const receipt = cancel.locator(".fund-proof-upload input[type=file]");
+    await expect(receipt).toHaveCount(scenario.refund === "0" ? 0 : 1);
+    if (scenario.refund !== "0") {
+      await receipt.setInputFiles({ name: "退回.png", mimeType: "image/png",
+        buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
+    }
     if (scenario.refund !== "0") {
       await cancel.getByLabel("收款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
       await page.getByTitle("利润荷包", { exact: true }).last().click();
@@ -211,6 +217,12 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     const detail = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
     expect(detail.status).toBe("CANCELLED");
     const after = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
+    if (scenario.refund !== "0") {
+      const refund = after.items.find((flow: { direction: string }) => flow.direction === "IN");
+      const files = await request.get(apiBase + "/attachments", { headers,
+        params: { entity_type: "cashflow", entity_id: refund.flow_no } });
+      expect((await files.json()).items).toHaveLength(1);
+    }
     expect(after.items.map((flow: { direction: string; amount: string }) => [flow.direction, flow.amount]).sort()).toEqual(
       scenario.refund === "0" ? [["OUT", "100.00"]] : [["IN", "40.00"], ["OUT", "100.00"]],
     );
@@ -437,17 +449,34 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   await expect(stockRow).toBeVisible();
   await stockRow.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出提号账号" });
+  const viewport = page.viewportSize()!;
+  for (const size of [{ width: 390, height: 844 }, viewport]) {
+    await page.setViewportSize(size);
+    await expect(sale.locator(".fund-proof-heading strong")).toHaveText("支付凭证");
+    await expect(sale.locator(".fund-proof-heading")).toBeVisible();
+    await expect(sale.getByText("业务凭证", { exact: true }).first()).toBeVisible();
+    await expect(sale.locator('input[type="file"]')).toHaveCount(2);
+  }
   await sale.getByRole("combobox", { name: /客户/ }).click();
   await sale.getByRole("combobox", { name: /客户/ }).fill(buyer);
   const buyerLoaded = page.waitForResponse((response) => response.url().endsWith(`/customers/${buyerRecord.id}`) && response.request().method() === "GET");
   await page.getByRole("option").filter({ hasText: buyerRecord.customer_no }).click();
   expect((await buyerLoaded).status()).toBe(200);
   await expect(sale.getByRole("status")).toHaveCount(0);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  for (const upload of await sale.locator('input[type="file"]').all()) {
+    await upload.setInputFiles({ name: "凭证.png", mimeType: "image/png", buffer: png });
+  }
   await sale.getByLabel("售出金额").fill("160");
   await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
   const saleResponse = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
   await sale.getByRole("button", { name: "确认售出" }).click();
-  expect((await saleResponse).status()).toBe(201);
+  const submitted = await saleResponse;
+  expect(submitted.status()).toBe(201);
+  expect(submitted.request().postDataJSON()).toMatchObject({
+    proof_images: [expect.stringContaining(png.toString("base64"))],
+    business_proof_images: [expect.stringContaining(png.toString("base64"))],
+  });
   await expect(sale).toBeHidden();
   await expect(stockRow).toHaveCount(0);
 
@@ -485,10 +514,14 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   expect((await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order!.id } })).json()).items).toHaveLength(2);
   expect((await (await request.get(`${apiBase}/orders/${order!.id}`, { headers })).json()).status).toBe("COMPLETED");
   await cancellation.getByLabel("退款金额").fill("60");
+  await cancellation.locator(".fund-proof-upload input[type=file]").setInputFiles({
+    name: "售出退款.png", mimeType: "image/png", buffer: png,
+  });
   const canceled = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/events`) && r.request().method() === "POST", { timeout: 15000 });
   await cancellation.getByRole("button", { name: "确认取消" }).click();
   const cancelledResponse = await canceled;
   expect(cancelledResponse.status()).toBe(201);
+  expect(cancelledResponse.request().postDataJSON().proof_images).toHaveLength(1);
   expect(Number((await cancelledResponse.json()).event.amount)).toBe(60);
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);

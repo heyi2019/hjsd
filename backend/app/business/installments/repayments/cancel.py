@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType
@@ -99,12 +100,13 @@ def cancel_installment(
         raise Validation("零元退款没有可关联凭证的流水")
     flow = None
     if refund_amount > 0:
+        validate_payment_proof(session, form_extra_scope, proof_images)
         flow = create_cashflow(
             session, pool_id=refund_pool_id, occurred_on=cancelled_on,
             direction="OUT", accounting_attribute="REFUND", category="REFUND",
             amount=refund_amount, order_id=order.id,
             source_type=CashflowSourceType.INSTALLMENT.value, source_id=installment.inst_no,
-            actor=actor, user=user, proof_images=proof_images,
+            actor=actor, user=user, proof_images=proof_images, proof_scope=form_extra_scope,
             operator_user_ids=operator_user_ids,
         )
     action = "CANCEL_SELL" if order.account_id is not None and order.order_type in IN_STOCK_ORDER_TYPES and order.status == "INSTALLMENT" else "CANCEL"

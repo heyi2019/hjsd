@@ -11,6 +11,7 @@ import { moneyRules } from "../../../shared/lib/validators";
 import { useFieldConfig } from "@/shared/forms/configurable-field/context";
 import { fieldLabel } from "@/shared/forms/configurable-field/rules";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
+import { EvidenceImagesField } from "../forms/EvidenceImagesField";
 import { InstallmentScheduleFields } from "../forms/InstallmentScheduleFields";
 
 export function SaleFinanceCard({
@@ -31,7 +32,17 @@ export function SaleFinanceCard({
   pools: Pool[];
 }) {
   const cards = useContext(H5FormCardsContext);
-  const recordLabel = fieldLabel(useFieldConfig(), "sale_amount", "售出金额（仅记录）");
+  const config = useFieldConfig();
+  const payment = config.proof_images;
+  const business = config.business_proof_images;
+  const full = paymentMethod === "FULL";
+  const hasReceipt = full ? compareMoney(String(saleAmount ?? ""), "0") !== 0
+    : compareMoney(String(downPayment ?? "0"), "0") === 1;
+  const proof = payment?.is_active && !payment.is_custom && hasReceipt && (
+    <EvidenceImagesField key={paymentMethod} name="proof_images" title="支付凭证" wideUpload
+      ocrAmountField={full ? "amount" : "down_payment"} />
+  );
+  const recordLabel = fieldLabel(config, "sale_amount", "售出金额（仅记录）");
   const compactRecordLabel = !cards && recordLabel === "售出金额（仅记录）";
   const showCommission = cards && isConsignment;
   const displayPlan = !cards && plan?.per_period_matches !== false ? plan : null;
@@ -88,8 +99,12 @@ export function SaleFinanceCard({
             </BusinessRegistrationGroup>}
           </div>
         )}
+        {!cards && proof}
       </AdaptiveFormGrid>
+      {cards && proof}
     </BusinessRegistrationSection>
+    {business?.is_active && !business.is_custom &&
+      <EvidenceImagesField name="business_proof_images" title="业务凭证" wideUpload={!cards} />}
     {cards && paymentMethod === "INSTALLMENT" && <H5SalePlan plan={plan} />}
   </>;
 }

@@ -1,6 +1,7 @@
 """分期售出、合约与首付款的事务编排。"""
 from sqlalchemy.orm import Session
 
+from app.settings.attachments.service import attach_sale_business_proofs
 from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
 from app.core.security import CurrentUser
@@ -20,6 +21,8 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
                        delivery_form_extra=payload.delivery_form_extra, user=user)
     field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)
     field_context.update({
+        "business_proof_images": len(payload.business_proof_images or []) or None,
+        "proof_images": len(payload.proof_images or []) or None,
         "pool_id": payload.pool_id, "down_payment": payload.down_payment, "service_fee": payload.service_fee,
         "periods": payload.periods, "per_period_service_fee": payload.per_period_service_fee,
         "per_period": payload.per_period, "note": payload.note,
@@ -44,5 +47,6 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
     if payload.down_payment > 0:
         inst_pay(db, item.id, amount=payload.down_payment, paid_on=payload.paid_on, period_no=0,
                  pool_id=payload.pool_id, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
-                 validate_form_fields=False, user=user)
+                 validate_form_fields=False, user=user, sale_proofs=payload.proof_images)
+    attach_sale_business_proofs(db, payload.order_id, payload.business_proof_images, user)
     return item

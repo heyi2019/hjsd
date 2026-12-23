@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.finance.write_revisions import check_deposit_revision
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
@@ -65,6 +66,7 @@ def return_deposit(
             details={"deposit_id": deposit.id, "outstanding": str(outstanding)},
         )
 
+    validate_payment_proof(session, "FUNDRELEASE", proof_images)
     checked_extra = validate_form_extra(
         session, order_type_code="FUNDRELEASE", values=form_extra,
         context={"amount": amount, "released_on": released_on, "operator_user_ids": operator_user_ids},
@@ -169,6 +171,7 @@ def lose_deposit(
             code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
             details={"deposit_id": deposit.id, "outstanding": str(outstanding)},
         )
+    validate_payment_proof(session, "FUNDLOSS", proof_images)
     checked_extra = validate_form_extra(
         session, order_type_code="FUNDLOSS", values=form_extra,
         context={"amount": amount, "lost_on": lost_on, "category": category,

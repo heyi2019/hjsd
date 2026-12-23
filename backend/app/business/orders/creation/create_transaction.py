@@ -2,6 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.actor import actor_name
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST
@@ -46,6 +47,8 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
     if payload.counterparty_input is not None:
         counterparty_id = resolve_counterparty(db, payload.counterparty_input, user, update_contacts=True)
         counterparty_roles.append((counterparty_id, payload.counterparty_input.role))
+    for cost in payload.initial_costs:
+        validate_payment_proof(db, normalized_order_type, cost.proof_images, key="expense_proof_images")
     payment_proofs = payload.proof_images or []
     if payment_proofs and payload.initial_buy is None:
         raise Validation("支付凭证必须关联初始买号支出")

@@ -46,6 +46,7 @@ export interface InstallmentActionModalProps {
   intro?: ReactNode;
   outro?: ReactNode;
   /** 换绑凭证在手机上独立成卡，最后一个分区承接提交按钮。 */
+  desktopProof?: ReactNode;
   h5Proof?: (submit: ReactNode) => ReactNode;
   testIdSuffix: string;
   employees: ContractTableController["employees"];
@@ -68,6 +69,7 @@ export function InstallmentActionModal({
   danger,
   intro,
   outro,
+  desktopProof,
   h5Proof,
   testIdSuffix,
   employees,
@@ -171,6 +173,7 @@ export function InstallmentActionModal({
         <BusinessRegistrationGroup>
           {children}
           <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
+          {!mobile && desktopProof}
         </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
       {mobile && showProof && h5Proof?.(sectionSubmit)}

@@ -316,7 +316,12 @@ def test_historical_period_salary_is_manual_and_posts_account_expense(seeded_cli
         overrides.pop(get_current_user)
 
 
-def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded_client, seeded_db, headers):
+def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded_client, seeded_db, headers, monkeypatch, tmp_path):
+    from app.domain.trade_models.form_config import OrderFormField
+    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    seeded_db.add(OrderFormField(order_type_code="FUNDPAYROLL", field_key="proof_images", label="发放凭证",
+                                 field_type="TEXT", section="FINANCE", required=True, is_custom=False))
+    seeded_db.commit()
     from sqlalchemy import select
     from app.domain.trade_models.cashflow import Cashflow
     for name, kind, amount in [("工资", "BONUS", "1000"), ("扣款", "DEDUCTION", "100")]:
@@ -324,11 +329,20 @@ def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded
         added = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/items", headers={**headers, "Idempotency-Key": str(uuid4())},
                                    json={"project_id": project["id"], "amount": amount})
         assert added.status_code == 201, added.text
-    paid = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
-                              headers={**headers, "Idempotency-Key": "deduction-income"},
-                              json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "900"})
+    url = "/api/payroll/periods/2026-11-16/employees/1/payments"
+    data = {"pool_id": 1, "occurred_on": "2026-12-01", "amount": "900"}
+    missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": "missing-proof"}, json=data)
+    assert missing.status_code == 422 and "发放凭证" in missing.text
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    paid = seeded_client.post(url, headers={**headers, "Idempotency-Key": "deduction-income"},
+                              json={**data, "proof_images": [png]})
     assert paid.status_code == 201, paid.text
     flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "PAYROLL")))
+    for flow in flows:
+        files = seeded_client.get("/api/attachments", headers=headers, params={
+            "entity_type": "cashflow", "entity_id": flow.flow_no,
+        }).json()["items"]
+        assert len(files) == (1 if flow.direction == "OUT" else 0)
     # 和内部划转按同一顺序分配出、入流水号，避免两个事务各持一条编号序列。
     assert [flow.direction for flow in sorted(flows, key=lambda x: x.id)] == ["OUT", "IN"]
     assert sorted((flow.direction, Decimal(flow.amount)) for flow in flows) == [("IN", Decimal("100")), ("OUT", Decimal("1000"))]

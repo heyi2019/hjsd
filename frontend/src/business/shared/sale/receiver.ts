@@ -25,10 +25,20 @@ interface CollectPaymentInput {
   draftDate: string;
 }
 
+function saleProofs(values: Record<string, unknown>, received: unknown) {
+  const payment = values.proof_images;
+  const business = values.business_proof_images;
+  return {
+    ...(Number(received) > 0 && Array.isArray(payment) && payment.length ? { proof_images: payment as string[] } : {}),
+    ...(Array.isArray(business) && business.length ? { business_proof_images: business as string[] } : {}),
+  };
+}
+
 /** 全款收款：登记 SELL 事件，金额作为 PROFIT 份额入账。 */
 export async function collectFullPayment(input: CollectPaymentInput): Promise<void> {
   const { sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey, draftDate } = input;
   await ordersApi.stockSale(sourceOrderId, {
+    ...saleProofs(values, values.amount),
     amount: values.amount as string,
     occurred_on: draftDate,
     pool_id: values.pool_id as number,
@@ -54,6 +64,7 @@ export async function collectInstallmentPayment(input: Omit<CollectPaymentInput,
   );
   const firstDueOn = schedule[0]?.due_on ?? draftDate;
   await installmentsApi.stockSale({
+    ...saleProofs(values, values.down_payment),
     order_id: sourceOrderId,
     adjust_final_period: true,
     // 提号账号进入库存后，分期售出统一按库存分期出售处理（代挂售出仅全款，不在本表单分期）。

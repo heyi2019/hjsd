@@ -25,6 +25,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
   </CfgItem>;
   return (
     <FundsActionModal h5FormCards
+      proofField={<EvidenceImagesField name="proof_images" title="划转凭证" wideUpload ocrAmountField="amount" />}
       title={mobile ? "划转" : "资金账户划转"} fieldCount={6}
       desktopPolish={{ hint: "划出与划入金额相同，资金总额不变。" }}
       afterOperator={!mobile && noteField}
@@ -45,7 +46,6 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
         placeholder={mobile ? "填写划转金额" : undefined} /></CfgItem>
       <CfgItem hidden name="occurred_on" label="划转日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       {mobile && noteField}
-      <EvidenceImagesField name="proof_images" title="划转凭证" wideUpload ocrAmountField="amount" />
     </FundsActionModal>
   );
 }

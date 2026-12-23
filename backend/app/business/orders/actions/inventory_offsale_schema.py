@@ -3,10 +3,11 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.shared.forms.payment_proof import PaymentProofInput
 from app.core.schemas import DatabaseId
 
 
-class InventoryOffsaleIn(BaseModel):
+class InventoryOffsaleIn(PaymentProofInput):
     model_config = ConfigDict(extra="forbid")
 
     reason: str = Field(min_length=1, max_length=500)

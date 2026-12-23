@@ -57,6 +57,12 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
     await create.locator(kind === "HS" ? "#recovery_price" : "#th_purchase_amount").fill("100.25");
     await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector")[action]();
     await options.filter({ hasText: "投资款荷包" })[action]();
+    await create.getByRole("button", { name: /增加支出/ })[action]();
+    const expense = create.locator(".finance-expense-items__row");
+    await expect(expense.locator(".fund-proof-heading strong")).toHaveText("支出凭证");
+    await expect(expense.locator(".fund-proof-upload")).toBeVisible();
+    await expense.getByRole("button", { name: /删\s*除/ })[action]();
+    await expect(expense).toHaveCount(0);
     payments.push(["OUT", "100.25"]);
   }
   const order: Order = await send(create.getByRole("button", { name: "创建订单" }), "/orders");
@@ -104,6 +110,7 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
     await selectParty(page, request, sale, "customer", (resale ? "新买家" : "买家") + suffix);
     const field = kind === "DG" ? sale.getByLabel("利润", { exact: true }) : sale.getByLabel("售出金额");
     await field.fill(amount);
+    await expect(sale.locator(".fund-proof-heading strong")).toHaveText("支付凭证");
     const button = sale.getByRole("button", { name: "确认售出" });
     const keys: Array<string | null> = [];
     if (!resale && kind === "TH") {
@@ -132,6 +139,13 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
   await expect(cancel.getByLabel("账号操作摘要")).toContainText(account);
   await cancel.getByLabel("取消原因").fill("客户退款回库");
   await cancel.getByLabel("退款金额").fill(plan.refund);
+  const upload = cancel.locator(".fund-proof-upload input[type=file]");
+  await expect(upload).toHaveCount(plan.refund === "0.00" ? 0 : 1);
+  if (plan.refund !== "0.00") {
+    await upload.setInputFiles({ name: "退款凭证.png", mimeType: "image/png",
+      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
+    await expect(cancel.getByRole("button", { name: "移除退款凭证.png" })).toBeVisible();
+  }
   await captureDialog(cancel, cancel.getByRole("button", { name: "确认取消" }), info.outputPath("refund.png"));
   await send(cancel.getByRole("button", { name: "确认取消" }), path + "/events");
   await expect(cancel).toBeHidden();

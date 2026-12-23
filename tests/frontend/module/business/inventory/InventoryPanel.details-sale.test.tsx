@@ -877,6 +877,13 @@ describe("库存售出三表单分支", () => {
       [PickupSaleModal, { ...accounts[0], inventory_type: "PICKUP" }, "SALETH"],
       [ConsignmentSaleModal, { ...accounts[0], inventory_type: "CONSIGNMENT" }, "SALEDG"],
     ] as const;
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
+      ...allFormFields().filter((field) => field.order_type_code === scope),
+      ...["proof_images", "business_proof_images"].map((field_key, i) => ({
+        ...allFormFields()[0], id: 9100 + i, order_type_code: scope, field_key, label: i ? "业务凭证" : "支付凭证",
+        is_custom: false, is_active: true, required: false, sort_order: 2150 + i,
+      })),
+    ]);
     for (const [Modal, account, scope] of cases) {
       vi.mocked(orderFormFieldsApi.list).mockClear();
       vi.mocked(orderFormFieldsApi.listSectionLabels).mockClear();
@@ -884,6 +891,8 @@ describe("库存售出三表单分支", () => {
       await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith(scope, true));
       expect(vi.mocked(orderFormFieldsApi.list).mock.calls.every(([code]) => code === scope)).toBe(true);
       expect(orderFormFieldsApi.listSectionLabels).toHaveBeenCalledWith(scope);
+      expect((await screen.findAllByText("支付凭证")).length).toBeGreaterThan(0);
+      expect(await screen.findByText("业务凭证")).toBeVisible();
       unmount();
     }
   });

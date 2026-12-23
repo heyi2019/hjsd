@@ -30,8 +30,7 @@ export function useOrderFormFieldSave({ scope, editingId, editingRevision, form,
       try {
         await orderFormFieldsApi.create({
           order_type_code: scope, field_key, field_type: "TEXT", label, required: false,
-          section: field_key === "proof_images" && ["HS", "TH"].includes(scope)
-            ? "FINANCE" : scope === "INSTDELIVER" ? "DELIVER" : "EXTRA",
+          section: scope === "INSTDELIVER" ? "DELIVER" : "EXTRA",
         });
         if (!session.isCurrent(token)) return;
         setError(null);

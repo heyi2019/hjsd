@@ -578,7 +578,9 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await selectParty(page, request, sale, "customer", buyer);
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
+  await expect(sale.locator(".fund-proof-heading")).toHaveCount(0);
   await sale.getByLabel("首付金额").fill("50");
+  await expect(sale.locator(".fund-proof-heading strong")).toHaveText("支付凭证");
   await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
   await sale.getByLabel("分期期数").fill("1");
   await sale.getByLabel("每期金额").fill("150");
@@ -625,11 +627,18 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(cancel.locator(".ant-form-item-explain-error").filter({ hasText: "请选择退款账户" }).first()).toBeVisible();
   await cancel.getByLabel("退款账户").click();
   await page.getByTitle("利润荷包", { exact: true }).last().click();
+  await expect(cancel.getByTitle("利润荷包", { exact: true })).toBeVisible();
+  await cancel.locator(".fund-proof-upload input[type=file]").setInputFiles({
+    name: "分期退款.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+  });
   await cancel.getByLabel("取消原因").fill("客户申请退款回库");
+  await expect(cancel.getByLabel("取消原因")).toHaveValue("客户申请退款回库");
   const cancelled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/order-cancel`) && r.request().method() === "POST");
   await cancel.getByRole("button", { name: "确认取消" }).click();
   const cancelResponse = await cancelled;
   expect(cancelResponse.status()).toBe(200);
+  expect(cancelResponse.request().postDataJSON().proof_images).toHaveLength(1);
   expect(Number((await cancelResponse.json()).refund_amount)).toBe(50);
   await expect(cancel).toBeHidden();
   const afterMenu = await openLedgerMenu(beforeCancel);

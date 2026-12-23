@@ -732,7 +732,12 @@ def test_purchase_payment_proof_links_only_buy_flow(seeded_client, seeded_db, he
     assert submit(proof_images=[encoded, "ZmFrZQ=="]).status_code == 422
     failed.rollback()
     assert not list(tmp_path.iterdir())
-    created = submit(proof_images=[encoded], initial_costs=[{**buy, "amount": "10"}])
+    seeded_db.add(OrderFormField(order_type_code=order_type, field_key="expense_proof_images", label="支出凭证",
+                                 field_type="TEXT", section="FINANCE", required=True, is_custom=False))
+    seeded_db.commit()
+    missing_cost = submit(proof_images=[encoded], initial_costs=[{**buy, "amount": "10"}])
+    assert missing_cost.status_code == 422 and "支出凭证" in missing_cost.text
+    created = submit(proof_images=[encoded], initial_costs=[{**buy, "amount": "10", "proof_images": [encoded, encoded]}])
     assert created.status_code == 201, created.text
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == created.json()["id"])).all()
     assert len(flows) == 2
@@ -749,4 +754,4 @@ def test_purchase_payment_proof_links_only_buy_flow(seeded_client, seeded_db, he
             assert [item["file_name"] for item in attachments] == ["支付凭证-1.png"]
             assert seeded_client.get(f"/api/attachments/{attachments[0]['id']}/download", headers=headers).content == image.getvalue()
         else:
-            assert not attachments
+            assert len(attachments) == 2

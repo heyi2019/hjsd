@@ -50,6 +50,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
   </CfgItem>;
   return (
     <FundsActionModal h5FormCards
+      proofField={!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" wideUpload ocrAmountField="amount" />}
       title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10} wrapClassName="deposit-modal"
       desktopPolish={polished ? {} : undefined} afterOperator={polished && noteField}
       open={depositOpen} onCancel={closeDeposit}
@@ -84,7 +85,6 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       </CfgItem>
       {!polished && expectedReleaseField}
       {!polished && noteField}
-      {!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" wideUpload ocrAmountField="amount" />}
     </FundsActionModal>
   );
 }

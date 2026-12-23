@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.input_validation import non_negative_amount
 from app.shared.audit import record_audit
 from app.finance.overview.balances import account_totals_query
@@ -230,6 +231,7 @@ def create_reconciliation(
         required=difference != 0,
         type_message="存在差异时必须填写差异原因",
     )
+    validate_payment_proof(session, "FUNDRECON", proof_images)
     item = Reconciliation(
         pool_id=pool.id,
         reconciled_on=reconciled_on,

@@ -125,3 +125,11 @@
     margin-left: 0;
   }
 }
+
+.finance-expense-items__row:has(.finance-expense-proof) {
+  flex-wrap: wrap;
+}
+.finance-expense-items__row .ant-form-item.finance-expense-proof {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+}

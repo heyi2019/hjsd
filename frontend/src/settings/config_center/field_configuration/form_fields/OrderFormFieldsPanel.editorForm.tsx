@@ -82,7 +82,7 @@ export function renderOrderFormFieldEditorForm(params: {
           <Input placeholder="页面显示名" disabled={fixedLabelField || editorDisabled} />
         </CfgItem>
         <CfgItem name="field_type" label="类型">
-          <Select options={editingField && !editingField.is_custom && ["business_proof_images", "proof_images"].includes(editingField.field_key) ? [{ label: "图片或视频", value: "TEXT" }] : editingField?.field_key === "sale_customer_link" && !editingField.is_custom ? [{ label: "关联检查", value: "TEXT" }] : editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
+          <Select options={editingField && !editingField.is_custom && ["business_proof_images", "proof_images", "expense_proof_images"].includes(editingField.field_key) ? [{ label: "图片或视频", value: "TEXT" }] : editingField?.field_key === "sale_customer_link" && !editingField.is_custom ? [{ label: "关联检查", value: "TEXT" }] : editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
         </CfgItem>
         {customOrder && <>
           <Form.Item name="confirm_on_create" label="建单前复核" valuePropName="checked" tooltip="有值时，在创建订单前显示该字段并要求确认。">
@@ -209,7 +209,7 @@ export function renderOrderFormFieldEditorForm(params: {
           <Select
             allowClear
             showSearch
-            disabled={Boolean(editingField?.required_locked || (editingField?.field_key === "proof_images" && !editingField.is_custom)) || editorDisabled}
+            disabled={Boolean(editingField?.required_locked || (editingField && ["proof_images", "expense_proof_images"].includes(editingField.field_key) && !editingField.is_custom)) || editorDisabled}
             optionFilterProp="label"
             placeholder="不启用"
             options={dependencyOptions}

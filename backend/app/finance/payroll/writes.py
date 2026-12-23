@@ -5,6 +5,7 @@ from datetime import date
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.core.time import now_second
@@ -151,7 +152,9 @@ def _assert_earlier_statements_settled(db: Session, user_id: int, start: date) -
 
 
 def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: date,
-        amount: Decimal, note: str | None, actor: str, user: CurrentUser, expected_revision: str | None = None) -> dict:
+        amount: Decimal, note: str | None, actor: str, user: CurrentUser, expected_revision: str | None = None,
+        proof_images: list[str] | None = None) -> dict:
+    validate_payment_proof(db, "FUNDPAYROLL", proof_images)
     _lock_employee_period(db, user_id, month, allow_locked_payment=True)
     start, end = period_bounds(db, month)
     _lock_month_orders(db, PAYROLL_START_DATE, end)
@@ -208,10 +211,11 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
     gross_amount = money + deduction
     flow = create_cashflow(db, pool_id=pool_id, occurred_on=occurred_on, direction="OUT",
                            ledger_type="STUDIO", category="工资", amount=gross_amount, actor=actor,
-                           entry_source="PAYROLL", payroll_generated=True, note=note, user=user) if gross_amount else None
+                           entry_source="PAYROLL", payroll_generated=True, note=note, user=user, proof_images=proof_images) if gross_amount else None
     deduction_flow = create_cashflow(db, pool_id=pool_id, occurred_on=occurred_on, direction="IN" if deduction > 0 else "OUT",
                                      ledger_type="STUDIO", category="工资扣款" if deduction > 0 else "工资扣款退回", amount=abs(deduction), actor=actor,
-                                     entry_source="PAYROLL", payroll_generated=True, note=note, user=user) if deduction else None
+                                     entry_source="PAYROLL", payroll_generated=True, note=note, user=user,
+                                     proof_images=None if gross_amount else proof_images) if deduction else None
     if flow is None:
         flow = deduction_flow
     payment = PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=money,

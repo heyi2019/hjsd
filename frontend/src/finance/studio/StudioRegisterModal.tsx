@@ -93,7 +93,6 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
             placeholder="选择资金账户"
           />
         </CfgItem>
-        {capital && proofField}
         <CfgItem hidden name="occurred_on" label="日期" rules={[{ required: true, message: "请输入日期" }]}>
           <DateField format="YYYY-MM-DD" />
         </CfgItem>
@@ -123,7 +122,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           <Input.TextArea rows={2} />
         </CfgItem>
         {!separateOperator && operatorField}
-        {!capital && proofField}
+        {proofField}
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix="studio-expense" afterFields={!separateOperator && inlineSubmit} />
         {separateOperator && <BusinessRegistrationSection title="经办信息" h5Submit={inlineSubmit}>

@@ -31,6 +31,9 @@ def set_order_form_field_active(
     # 核心字段(locked)走前端硬编码 Section 渲染，不读 is_active；
     # 若允许停用则界面仍渲染可填、与「停用=不出现」语义矛盾，故禁止停用。
     configurable_field = (definition.order_type_code in {"HS", "TH", "DG"} and definition.field_key in {"game_account", "game_password", "game_type", "channel_region", "business_responsible_ids"}) or (definition.order_type_code == "HS" and definition.field_key == "bound_phone_owner") or (definition.order_type_code == "TH" and definition.field_key == "supplier_nickname") or (definition.order_type_code in {"HS", "DG"} and definition.field_key == "customer_id") or (definition.order_type_code, definition.field_key) in {("HS", "customer_source"), ("DG", "dg_customer_source"), ("TH", "supplier_source")} or (definition.order_type_code in {"INSTDEFAULT", "INSTWAIVE", "INSTEXTEND", "INSTCANCEL"} and definition.field_key == "reason") or (definition.order_type_code, definition.field_key) in {("LEADCLOSE", "reason"), ("LEADCONVERT", "order_id"), ("LEAD", "customer_id"), ("LEAD", "request_type"), ("LEAD", "target")}
+    # 凭证由各录入页读取配置，锁定只保护字段不被删除。
+    if not definition.is_custom and definition.field_key in {"proof_images", "expense_proof_images", "business_proof_images"}:
+        configurable_field = True
     if not active and definition.locked and not configurable_field and (definition.order_type_code, definition.field_key) != ("SYSREMIND", "inventoryAgingDays"):
         raise Validation(
             f"核心字段「{definition.label}」已锁定，不可停用",

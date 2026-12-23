@@ -1,5 +1,7 @@
 """库存出库：取消平台上架并处理订单、账户和退款。"""
 from sqlalchemy import select
+from app.shared.forms.payment_proof import validate_payment_proof
+from app.settings.attachments.service import attach_order_payment
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
@@ -38,6 +40,8 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         "occurred_on": payload.occurred_on, "unlisted_at": payload.unlisted_at,
         "listing_id": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else None,
     }
+    if payload.proof_images and (form_scope != "INVREFUND" or not payload.amount):
+        raise Validation("无退回流水，不能上传凭证")
     checked_extra = validate_form_extra(
         db, order_type_code=form_scope, values=payload.form_extra, context=field_context,
     )
@@ -110,12 +114,14 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
     else:
         before = {"order_status": order.status, "account_status": account.status}
         if payload.amount > 0:
-            orders_post_event(db, order.id, event_type="CANCEL", amount=payload.amount,
+            validate_payment_proof(db, form_scope, payload.proof_images)
+            _, flow = orders_post_event(db, order.id, event_type="CANCEL", amount=payload.amount,
                 occurred_on=payload.occurred_on, actor=_actor(user), pool_id=payload.pool_id,
                 portion=payload.portion, offset_event_id=payload.offset_event_id, reason=payload.reason,
                 operator_user_ids=payload.operator_user_ids,
                 form_extra=checked_extra, form_extra_scope=form_scope, form_extra_context=field_context,
                 user=user)
+            attach_order_payment(db, flow, payload.proof_images, user)
         # 全额退回时 post_event 已推进状态，仍须记录本次明确取消入库的业务事实。
         if order.status != "CANCELLED":
             order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL", entity="订单")

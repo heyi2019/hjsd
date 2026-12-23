@@ -83,6 +83,7 @@ FORM_SCOPES: list[FormScope] = [
     # -- 资金 --
     FormScope("FUNDDEPOSIT", "押金占用", GROUP_FUND),
     FormScope("FUNDTRANSFER", "资金划转", GROUP_FUND),
+    FormScope("FUNDPAYROLL", "工资发放", GROUP_FUND),
     FormScope("FUNDRECON", "对账", GROUP_FUND),
     FormScope("FUNDCLEAR", "核销", GROUP_FUND),
     FormScope("FUNDRELEASE", "释放", GROUP_FUND),

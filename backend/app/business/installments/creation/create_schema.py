@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 from app.core.schemas import DatabaseId, RequestModel
+from app.business.orders.actions.stock_sale_schema import SaleProofInput
 from app.business.orders.participant_schema import CustomerDraftInput
 
 
@@ -54,7 +55,7 @@ class InstallmentCreate(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
-class StockSaleIn(InstallmentCreate):
+class StockSaleIn(InstallmentCreate, SaleProofInput):
     contract_type: Literal["STOCK_SALE"] = "STOCK_SALE"
     form_extra: dict[str, Any] | None = None
     paid_on: date

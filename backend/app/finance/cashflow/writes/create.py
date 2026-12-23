@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
@@ -155,6 +156,8 @@ def _validate_cashflow_extras(
         raise Validation("独立业务资金流水不支持扩展字段", details={"field": "form_extra"})
     # 仅手工新增表单可上传支付凭证，导入与工资流水不使用该控件。
     manual_proof = scope in {"REFUND", "STUDIOEXP"} and imported_flow_no is None and entry_source != "STUDIO_IMPORT"
+    if manual_proof and proof_images:
+        validate_payment_proof(session, scope, proof_images)
     checked_extra = (
         validate_form_extra(
             session, order_type_code=scope, values=form_extra,
@@ -194,6 +197,7 @@ def create_cashflow(
     entry_source: str | None = None,
     payroll_generated: bool = False,
     proof_images: list[str] | None = None,
+    proof_scope: str | None = None,
 ) -> Cashflow:
     """创建一笔独立现金流；独立录入直接入账，业务派生流水不走此入口。"""
     direction, label, accounting_attribute, requested_accounting_attribute, pool = _validate_cashflow_basics(
@@ -255,7 +259,7 @@ def create_cashflow(
             "amount": str(money),
         },
     )
-    _write_flow_proofs(session, flow, proof_images=proof_images, actor=actor, user=user)
+    _write_flow_proofs(session, flow, proof_images=proof_images, proof_scope=proof_scope, actor=actor, user=user)
     return flow
 
 
@@ -264,6 +268,7 @@ def _write_flow_proofs(
     flow: Cashflow,
     *,
     proof_images: list[str] | None,
+    proof_scope: str | None,
     actor: str,
     user: CurrentUser | None,
 ) -> None:
@@ -286,5 +291,6 @@ def _write_flow_proofs(
             content_base64=proof,
             user=user,
             validate_proof_media=True,
+            proof_scope=proof_scope,
             allow_duplicate=True,
         )

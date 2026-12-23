@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.business.orders.event_processing.events import post_event
 from app.core.errors import ErrorCode, NotFound, Validation
 from app.core.input_validation import positive_amount
@@ -84,6 +85,7 @@ def create_rebate(
         "source_order_id": source_order_id, "rebate_type": rebate_type, "amount": amount, "pool_id": pool.id,
         "collected_on": collected_on, "channel": channel, "note": note, "operator_user_ids": operator_ids,
     }
+    validate_payment_proof(session, "INVREBATE", proof_images)
     checked_extra = validate_form_extra(session, order_type_code="INVREBATE", values=form_extra, context=field_context)
     record = RebateRecord(
         rebate_no=rebate_no,
@@ -137,7 +139,7 @@ def create_rebate(
         form_extra_scope="INVREBATE",
         form_extra_context=field_context,
         user=user,
-        proof_images=proof_images,
+        proof_images=proof_images, proof_scope="INVREBATE",
     )
     record_audit(
         session,

@@ -1,6 +1,7 @@
 """全款售出事务编排。"""
 from sqlalchemy.orm import Session
 
+from app.settings.attachments.service import attach_sale_business_proofs, attach_sale_proofs
 from app.core.actor import actor_name as _actor
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
@@ -16,6 +17,8 @@ def execute_stock_sale(db: Session, order_id: int, payload: StockSaleIn, user: C
                        delivery_form_extra=payload.delivery_form_extra, user=user)
     field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)
     field_context.update({
+        "business_proof_images": len(payload.business_proof_images or []) or None,
+        "proof_images": len(payload.proof_images or []) or None,
         "sale_amount": payload.sale_amount,
         "bound_phone": payload.bound_phone if payload.bound_phone is not None else field_context["bound_phone"],
         "bound_phone_owner": payload.bound_phone_owner if payload.bound_phone_owner is not None else field_context["bound_phone_owner"],
@@ -29,4 +32,6 @@ def execute_stock_sale(db: Session, order_id: int, payload: StockSaleIn, user: C
         form_extra_context=field_context,
         user=user,
     )
+    attach_sale_proofs(db, flow, payload.proof_images, user)
+    attach_sale_business_proofs(db, order_id, payload.business_proof_images, user)
     return event, flow

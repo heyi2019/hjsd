@@ -1,3 +1,4 @@
+import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { buildCustomerDraft } from "../../forms/customerDraft";
 import { today } from "../../../../shared/lib/format";
 import { isConditionActive } from "../../../../shared/forms/configurable-field/rules";
@@ -141,9 +142,10 @@ export function buildCounterpartyInput(args: {
 function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boolean, businessDate: string) {
   if (!isRecovery && !isTh) return [];
   return [
-    ...((values.expense_items as Array<{ amount?: unknown; note?: unknown }> | undefined) ?? [])
+    ...((values.expense_items as Array<{ amount?: unknown; note?: unknown; proof_images?: string[] }> | undefined) ?? [])
       .filter((item) => Number(item.amount) > 0)
       .map((item) => ({
+        ...proofImagesPayload(item),
         amount: String(item.amount), occurred_on: businessDate,
         pool_id: values.payment_pool_id as number, flow_category: "OTHER",
         note: String(item.note ?? "") || undefined,

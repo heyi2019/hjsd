@@ -1,6 +1,7 @@
 """订单建档时的初始费用写入。"""
 from sqlalchemy.orm import Session
 
+from app.settings.attachments.service import attach_order_payment
 from app.business.collaboration import create_cashflow
 from app.core.money import to_money
 from app.core.security import CurrentUser
@@ -21,7 +22,7 @@ def post_initial_costs(
         # orders 不反向导入 finance，遵守后端分层契约。
         # 回收和提号分别使用各自的成本属性。
         initial_cost_attribute = COST_ATTRIBUTES_BY_ORDER_TYPE[order.order_type]
-        create_cashflow(
+        flow = create_cashflow(
             session,
             pool_id=cost.pool_id,
             occurred_on=cost.occurred_on,
@@ -40,3 +41,4 @@ def post_initial_costs(
         if account is not None:
             account.cost_amount = to_money(account.cost_amount) + to_money(cost.amount)
             account.updated_by = actor
+        attach_order_payment(session, flow, cost.proof_images, user)

@@ -1,4 +1,6 @@
 """订单事件登记及取消售出的事务编排。"""
+from app.shared.forms.payment_proof import validate_payment_proof
+from app.settings.attachments.service import attach_order_payment
 from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,6 +24,8 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
     """登记事件及状态变更，由调用方事务统一提交或回滚。"""
     order_id = order.id
     event_type = payload.event_type.strip().upper()
+    if payload.proof_images and (event_type != "CANCEL" or not payload.amount):
+        raise Validation("凭证仅支持有实际退款的取消操作")
     if "sale_cancel_finalized" in (payload.form_extra or {}):
         raise Validation("售出取消状态由系统确定")
     if event_type == "SELL" and (payload.sale_mode or "").strip().upper() == "INSTALLMENT":
@@ -60,6 +64,8 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
         if event_type == "CANCEL":
             offset = db.get(OrderEvent, payload.offset_event_id, populate_existing=True) if payload.offset_event_id else None
             form_scope = "INVREFUND" if offset is not None and offset.event_type == "BUY" else "ORDERCANC"
+            if payload.amount:
+                validate_payment_proof(db, form_scope, payload.proof_images)
         event, flow = orders_post_event(
             db,
             order_id,
@@ -83,6 +89,7 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
             allow_zero_sale_cancel=payload.finalize_sale_cancel,
             user=user,
         )
+    attach_order_payment(db, flow, payload.proof_images, user)
     if payload.finalize_sale_cancel:
         event.form_extra = {**(event.form_extra or {}), "sale_cancel_finalized": True}
     if payload.finalize_sale_cancel and order.status == "COMPLETED":

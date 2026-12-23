@@ -1,3 +1,4 @@
+import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import dayjs from "dayjs";
@@ -136,7 +137,7 @@ export function useOrderCancellation(params: {
     cancelForm.resetFields();
   };
 
-  const submitCancelTransaction = async (values: { cancelled_on: string; reason: string; offset_event_id?: number; amount?: string; cancel_amount?: string; refund_amount?: string; refund_pool_id?: number; pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
+  const submitCancelTransaction = async (values: { proof_images?: string[]; cancelled_on: string; reason: string; offset_event_id?: number; amount?: string; cancel_amount?: string; refund_amount?: string; refund_pool_id?: number; pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     if (cancelWrite.isPending()) return;
     const installment = cancelInstallmentTarget;
     const order = cancelOrderTarget;
@@ -159,7 +160,9 @@ export function useOrderCancellation(params: {
       try {
         if (installment) {
           if (!values.refund_amount) throw new Error("请填写实际退款金额");
-          const result = await installmentsApi.cancel(installment.id, { ...values, expected_revision: installment.revision, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
+          const { proof_images, ...refund } = values;
+          const result = await installmentsApi.cancel(installment.id, { ...refund,
+            ...(Number(values.refund_amount) > 0 ? proofImagesPayload({ proof_images }) : {}), expected_revision: installment.revision, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
           success(cancelRefundSuccess(result.refund_amount, result.account_status));
           complete();
         } else {
@@ -173,6 +176,7 @@ export function useOrderCancellation(params: {
             const draft = idempotency.get(session);
             await ordersApi.inventoryOffsale(order.id, {
               amount,
+              ...(Number(amount) > 0 ? proofImagesPayload(values) : {}),
               occurred_on: values.cancelled_on,
               unlisted_at: `${values.cancelled_on}T${dayjs(draft.startedAt).format("HH:mm")}`,
               ...(Number(amount) > 0 ? { pool_id: Number(values.pool_id), offset_event_id: selected?.event.id } : {}),
@@ -198,6 +202,7 @@ export function useOrderCancellation(params: {
               event_type: "CANCEL",
               finalize_sale_cancel: ["HS", "TH", "DG"].includes(order.order_type),
               amount,
+              ...(Number(amount) > 0 ? proofImagesPayload(values) : {}),
               occurred_on: values.cancelled_on,
               offset_event_id: selected.event.id,
               pool_id: compareMoney(amount, "0") === 0 ? undefined : Number(values.pool_id),

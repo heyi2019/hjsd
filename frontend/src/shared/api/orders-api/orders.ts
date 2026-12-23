@@ -104,7 +104,7 @@ export const ordersApi = {
   stockSale: (orderId: number, payload: {
     amount: string; occurred_on: string; pool_id: number; operator_user_ids?: number[];
     note?: string; bound_phone?: string; bound_phone_owner?: string; sale_amount?: string;
-    customer_input?: SaleCustomerInput; delivery_form_extra?: Record<string, unknown>; form_extra?: Record<string, unknown>;
+    proof_images?: string[]; business_proof_images?: string[]; customer_input?: SaleCustomerInput; delivery_form_extra?: Record<string, unknown>; form_extra?: Record<string, unknown>;
   }, key: string) => api.post<EventPostResult>(`/orders/${orderId}/stock-sale`, payload, idempotencyConfig(key)).then((r) => r.data),
   ledgerSummary: (params?: {
     mine?: boolean;
@@ -152,6 +152,7 @@ export const ordersApi = {
   cancel: (orderId: number, payload: { reason: string; form_extra?: Record<string, unknown> }) =>
     api.post<Order>(`/orders/${orderId}/cancel`, payload).then((r) => r.data),
   inventoryOffsale: (orderId: number, payload: {
+    proof_images?: string[];
     reason: string; occurred_on: string; unlisted_at: string; operator_user_ids?: number[];
     form_extra?: Record<string, unknown>; amount?: string; pool_id?: number; portion?: string; offset_event_id?: number;
   }, key: string) => api.post<{ ok: boolean }>(`/orders/${orderId}/inventory-offsale`, payload, idempotencyConfig(key)).then((r) => r.data),
@@ -225,6 +226,7 @@ export const ordersApi = {
       note?: string;
     };
     initial_costs?: {
+      proof_images?: string[];
       amount: string;
       occurred_on: string;
       pool_id: number;
@@ -232,13 +234,14 @@ export const ordersApi = {
       note?: string;
     }[];
   }, key: string) => {
-    const body = encodeOrderBody(payload, payload.account_snapshot, payload);
+    const body = encodeOrderBody(payload, payload.account_snapshot, payload, ...(payload.initial_costs ?? []));
     return postWithConfirmation<Order>("/orders", body, key);
   },
   postEvent: (
     orderId: number,
     payload: {
       event_type: string;
+      proof_images?: string[];
       finalize_sale_cancel?: boolean;
       sale_mode?: "FULL" | "INSTALLMENT";
       operation_type?: "IMAGE" | "DESCRIPTION" | "CONSIGNMENT" | "UNLIST";

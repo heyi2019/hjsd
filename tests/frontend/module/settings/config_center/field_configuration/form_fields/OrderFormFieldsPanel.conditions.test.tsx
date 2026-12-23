@@ -94,12 +94,18 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     );
   });
 
+  it("凭证默认列出且无需手动添加", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 94, field_key: "proof_images", label: "支付凭证", is_custom: false, section: "FINANCE", sort_order: 3060 }),
+      makeField({ id: 95, field_key: "business_proof_images", label: "业务凭证", is_custom: false, section: "EXTRA" }),
+    ]);
+    renderLight(<OrderFormFieldsPanel initialScope="HS" />, { user: "admin" });
+    expect(await screen.findByText("支付凭证")).toBeVisible();
+    expect(screen.getByText("业务凭证")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /添加(支付|业务)凭证/ })).toBeNull();
+  });
+
   it.each([
-    ["HS", "业务凭证", "business_proof_images"],
-    ["HS", "支付凭证", "proof_images"],
-    ["TH", "支付凭证", "proof_images"],
-    ["REFUND", "支付凭证", "proof_images"],
-    ["STUDIOEXP", "支付凭证", "proof_images"],
     ["SALEREC", "关联买家", "sale_customer_link"],
     ["SALETH", "关联买家", "sale_customer_link"],
     ["SALEDG", "关联委托方", "sale_customer_link"],

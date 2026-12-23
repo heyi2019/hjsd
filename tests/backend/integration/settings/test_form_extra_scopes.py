@@ -462,7 +462,12 @@ def test_sale_scopes_have_independent_field_sets(seeded_db):
         )
 
     # 三份字段集按各自界面差异化：回收/提号含分期与分笔，代挂只有佣金口径。
-    assert [count(code) for code in codes] == [28, 28, 21]
+    assert [count(code) for code in codes] == [30, 30, 23]
+    for code in codes:
+        proofs = seeded_db.scalars(select(OrderFormField).where(
+            OrderFormField.order_type_code == code, OrderFormField.field_key.in_(["proof_images", "business_proof_images"])
+        )).all()
+        assert len(proofs) == 2 and all(not row.required and row.is_active for row in proofs)
     assert count("SALE") == 0
     assert amount_of("SALEREC").label == "售出金额"
     assert amount_of("SALEDG").label == "利润"
@@ -518,3 +523,37 @@ def test_business_type_settings_seed_excludes_removed_creation_fields(seeded_db)
     seed_catalog(seeded_db, actor="pytest")
     fields_after = seeded_db.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
     assert {field.field_key for field in fields_after} == {"name", "is_zero_principal", "sort_order", "description"}
+
+
+def test_finance_proof_presets_are_optional_last_and_switchable(seeded_db):
+    """凭证逐表配置，停用不删除，重复初始化不能重置已有配置。"""
+    from app.business.shared.form_config.form_field_admin_ops.lifecycle import set_order_form_field_active
+    from app.business.shared.form_config.form_field_admin_ops.writes import update_order_form_field
+    from app.shared.forms.payment_proof import validate_payment_proof
+
+    seed_catalog(seeded_db)
+    scopes = {"HS", "TH", "SALEREC", "SALETH", "SALEDG", "STUDIOEXP", "REFUND",
+              "INVREBATE", "FUNDDEPOSIT", "FUNDRELEASE", "FUNDLOSS", "FUNDTRANSFER", "FUNDRECON",
+              "INSTPAY", "INSTSETTLE", "INSTCANCEL", "INVCANCEL", "INVREFUND", "ORDERCANC", "FUNDPAYROLL"}
+    for scope in scopes:
+        rows = seeded_db.scalars(select(OrderFormField).where(
+            OrderFormField.order_type_code == scope, OrderFormField.section == "FINANCE",
+        ).order_by(OrderFormField.sort_order)).all()
+        expected = ["proof_images"] + (["expense_proof_images"] if scope in ("HS", "TH") else [])
+        assert [row.field_key for row in rows[-len(expected):]] == expected, scope
+        for row in rows[-len(expected):]:
+            assert row.locked and row.is_active and not row.required and not row.is_custom
+            update_order_form_field(seeded_db, row.id, required=True, actor="pytest")
+            with pytest.raises(Validation, match="请上传"):
+                validate_payment_proof(seeded_db, scope, None, key=row.field_key)
+            set_order_form_field_active(seeded_db, row.id, False, actor="pytest")
+            validate_payment_proof(seeded_db, scope, None, key=row.field_key)
+            with pytest.raises(Validation, match="未启用"):
+                validate_payment_proof(seeded_db, scope, ["fake"], key=row.field_key)
+    seed_catalog(seeded_db)
+    proofs = seeded_db.scalars(select(OrderFormField).where(
+        OrderFormField.field_key.in_(["proof_images", "expense_proof_images"]),
+        OrderFormField.order_type_code.in_(scopes),
+    )).all()
+    assert len(proofs) == len(scopes) + 2
+    assert all(row.required and not row.is_active for row in proofs)

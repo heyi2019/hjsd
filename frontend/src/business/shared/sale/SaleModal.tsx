@@ -256,7 +256,10 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           },
         }),
         disabled: submitting,
-        onValuesChange: (changed) => { if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear(); },
+        onValuesChange: (changed) => {
+          if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear();
+          if ("payment_method" in changed) form.resetFields(["proof_images"]);
+        },
       }}
       renderContent={(registrationForm) => (
         <>

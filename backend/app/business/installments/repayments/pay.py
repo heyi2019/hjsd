@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
@@ -18,6 +19,7 @@ from app.core.money import to_money
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
+from app.settings.attachments.service import attach_sale_proofs
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -39,6 +41,7 @@ def pay(
     operator_user_ids: list[int] | None = None,
     validate_form_fields: bool = True,
     proof_images: list[str] | None = None,
+    sale_proofs: list[str] | None = None,
     user: CurrentUser | None = None,
 ) -> tuple[Installment, InstallmentSchedule]:
     """收款：直接登记收入资金明细，不创建订单业务事件。"""
@@ -48,6 +51,7 @@ def pay(
         raise NotFound("分期合约所属订单不存在", details={"order_id": installment.order_id})
     # 售出首付和提前结清内部生成的收款不对应单独的收款表单。
     if validate_form_fields:
+        validate_payment_proof(session, "INSTPAY", proof_images)
         _merge_form_extra(
             session, installment, scope="INSTPAY", values=form_extra,
             context={"amount": amount, "paid_on": paid_on, "period_no": period_no, "pool_id": pool_id,
@@ -111,9 +115,10 @@ def pay(
         order_id=order.id,
         note=note,
         form_extra_scope=None,
-        proof_images=proof_images,
+        proof_images=proof_images, proof_scope="INSTPAY" if validate_form_fields else "INSTSETTLE",
         user=user,
     )
+    attach_sale_proofs(session, flow, sale_proofs, user)
     schedule.received_amount = to_money(schedule.received_amount) + money
     schedule.received_on = paid_on
     was_overdue = schedule.status == ScheduleStatus.OVERDUE.value

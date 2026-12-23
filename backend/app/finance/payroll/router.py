@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.shared.forms.payment_proof import PaymentProofInput
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM, PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROLL_READ, CurrentUser
@@ -51,7 +52,7 @@ class SettlementIn(BaseModel):
     expected_revision: str | None = None
 
 
-class PaymentIn(SettlementIn):
+class PaymentIn(SettlementIn, PaymentProofInput):
     pool_id: int
     occurred_on: date
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)

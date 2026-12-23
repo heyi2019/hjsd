@@ -6,6 +6,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import Validation
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.enums import EventType, OrderType
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order
@@ -79,7 +81,25 @@ def _build_event_form_extra(
     scope = sale_scope if event_type == EventType.SELL.value and sale_scope else form_extra_scope
     context = dict(form_extra_context or {})
     selling = event_type == EventType.SELL.value and bool(sale_scope)
+    required_keys = ()
     if selling:
+        paid = context.get("down_payment" if sale_mode == "INSTALLMENT" else "amount")
+        required_keys = ("sale_customer_link", "business_proof_images")
+        if paid:
+            required_keys += ("proof_images",)
+        elif context.get("proof_images"):
+            raise Validation("无收款流水，不能上传支付凭证")
+        proof_keys = {"proof_images", "business_proof_images"}
+        uploaded = {key for key in proof_keys if context.get(key)}
+        if uploaded:
+            enabled = set(session.scalars(select(OrderFormField.field_key).where(
+                OrderFormField.order_type_code == scope, OrderFormField.field_key.in_(uploaded),
+                OrderFormField.is_active.is_(True), OrderFormField.is_custom.is_(False),
+            )))
+            if uploaded != enabled:
+                raise Validation("当前售出表单未启用所上传的凭证")
+        if form_extra and proof_keys.intersection(form_extra):
+            form_extra = {key: value for key, value in form_extra.items() if key not in proof_keys}
         role = "CONSIGNOR" if order.order_type == OrderType.DG.value else "BUYER"
         context["payment_method"] = sale_mode
         context["sale_customer_link"] = session.scalar(select(OrderCustomerRole.id).where(
@@ -88,7 +108,7 @@ def _build_event_form_extra(
     event_form_extra = (
         validate_form_extra(
             session, order_type_code=scope, values=form_extra,
-            context=context, required_preset_keys=("sale_customer_link",) if selling else (),
+            context=context, required_preset_keys=required_keys,
         )
         if scope else dict(form_extra or {})
     )

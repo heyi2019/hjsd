@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.shared.forms.payment_proof import validate_payment_proof
 from app.finance.write_revisions import check_deposit_revision
 from app.business.orders.participants import resolve_counterparty, resolve_customer_role
 from app.core.input_validation import positive_amount
@@ -164,6 +165,7 @@ def create_deposit(
                  "customer_id": customer_id, "source_order_id": source_order_id, "expected_release_on": expected_release_on, "note": note,
                  "operator_user_ids": operator_user_ids},
     )
+    validate_payment_proof(session, "FUNDDEPOSIT", proof_images)
     deposit = Deposit(
         pool_id=pool.id,
         ledger_type=normalized_ledger_type,

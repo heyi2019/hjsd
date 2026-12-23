@@ -89,17 +89,17 @@ async function reviewProof(panel: Locator, key: string, count = 1) {
 
 async function withRequiredProof(request: APIRequestContext, scope: "REFUND" | "STUDIOEXP", run: () => Promise<void>) {
   const url = base + "/order-form-fields";
-  const created = await request.post(url, { headers: admin, data: {
-    order_type_code: scope, field_key: "proof_images", label: "支付凭证", field_type: "TEXT", required: false,
-  } });
-  expect(created.ok(), await created.text()).toBeTruthy();
-  const field = url + "/" + (await created.json()).id;
+  const response = await request.get(url, { headers: admin, params: { order_type_code: scope } });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const preset = (await response.json()).find((item: { field_key: string }) => item.field_key === "proof_images");
+  expect(preset).toMatchObject({ is_custom: false, is_active: true, required: false, section: "FINANCE" });
+  const field = url + "/" + preset.id;
   try {
     const required = await request.patch(field, { headers: admin, data: { required: true } });
     expect(required.ok(), await required.text()).toBeTruthy();
     await run();
   } finally {
-    expect((await request.delete(field, { headers: admin })).status()).toBe(204);
+    expect((await request.patch(field, { headers: admin, data: { required: preset.required } })).ok()).toBeTruthy();
   }
 }
 
@@ -526,9 +526,11 @@ async function transferAndSalary(page: Page, request: APIRequestContext, info: T
   await rowAction(panel, paid.display_name, /登记发放/);
   await checkModalSelects(dialog, 1, "inspect");
   await choose(dialog, "付款账户", target.name);
+  await attachProof(dialog, "30.00");
   const sent = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/payments"));
   const payment = await submit(dialog, /^确\s*认(登记发放)?$/, path + paid.id + "/payments", 201, info.outputPath("工资发放.png"));
   const paymentRequest = await sent;
+  expect(paymentRequest.postDataJSON().proof_images).toHaveLength(1);
   const replay = await request.post(base + path + paid.id + "/payments", {
     headers: { ...admin, "Idempotency-Key": paymentRequest.headers()["idempotency-key"] },
     data: paymentRequest.postDataJSON(),

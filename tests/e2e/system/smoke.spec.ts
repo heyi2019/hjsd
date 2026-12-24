@@ -33,7 +33,7 @@ test("超级管理员可切换团队，普通管理员在电脑和手机只读�
   await page.route("**/api/auth/me", async route => {
     const response = await route.fetch();
     const user = await response.json();
-    await route.fulfill({ response, json: { ...user, role: adminOnly ? "ADMIN" : user.role, team_ids: [user.team_choices?.[0]?.id ?? 1], team_choices: [
+    await route.fulfill({ response, json: { ...user, employee_code: "yy001", role: adminOnly ? "ADMIN" : user.role, team_ids: [user.team_choices?.[0]?.id ?? 1], team_choices: [
       { id: 999999, name: "测试工作室" }, { id: user.team_choices?.[0]?.id ?? 1, name: "宜游轩" },
     ] } });
   });
@@ -47,9 +47,21 @@ test("超级管理员可切换团队，普通管理员在电脑和手机只读�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/me");
   await expect(page.getByRole("region", { name: "我的", exact: true }).getByRole("button", { name: "切换工作室，当前宜游轩" })).toBeVisible();
+  async function checkTeamPosition() {
+    const code = page.getByText("yy001", { exact: true });
+    const team = page.getByLabel("个人名片").getByText("宜游轩", { exact: true });
+    await expect(team).toBeVisible();
+    const left = (await code.boundingBox())!;
+    const right = (await team.boundingBox())!;
+    expect(right.x).toBeGreaterThan(left.x + left.width);
+    expect(Math.abs(right.y + right.height / 2 - left.y - left.height / 2)).toBeLessThan(4);
+    expect(right.x + right.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
+  await checkTeamPosition();
   adminOnly = true;
   await page.reload();
   await expect(page.getByLabel("当前团队，宜游轩")).toBeVisible();
+  await checkTeamPosition();
   await expect(switcher).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/#/workbench");

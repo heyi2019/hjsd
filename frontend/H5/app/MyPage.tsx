@@ -27,10 +27,12 @@ function ProfileHome() {
             <strong>{name}</strong>
             <span className="h5-profile__role">{roleLabel}</span>
           </div>
-          {employeeCode && <span className="h5-profile__employee-code">{employeeCode}</span>}
+          <div className="h5-profile__affiliation">
+            {employeeCode && <span className="h5-profile__employee-code">{employeeCode}</span>}
+            <TeamSwitcher mobile />
+          </div>
         </div>
       </div>
-      <TeamSwitcher mobile />
       <H5Menu label="个人与业务入口">
         {can("account.self") && <H5NavLink code="account" to="/me/account">{accountTitles.account}</H5NavLink>}
         {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} preload={() => prefetchOnIntent(entry.key, can)} to={`/${entry.key}`}>

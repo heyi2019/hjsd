@@ -101,10 +101,37 @@
   font: var(--font-nav-caption);
   text-shadow: none;
 }
-.h5-profile__employee-code {
+.h5-profile__affiliation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-half);
+  min-width: 0;
   color: var(--color-text-secondary);
   font: var(--font-body-s);
+
+  &:empty { display: none; }
+  & .anticon-shop { font-size: 0.85em; color: var(--color-text-tertiary); }
+  & .team-switcher__current { min-height: auto; }
+  & .ant-btn { width: auto; min-width: 0; padding-inline: var(--space-2); }
+  & .ant-space { min-width: 0; }
+  & .ant-space-item:has(.team-switcher__name) { min-width: 0; }
+  & .team-switcher__name.ant-typography { max-width: 100%; font: inherit; }
+}
+.h5-profile__employee-code {
+  flex-shrink: 0;
+  max-width: 45%;
   font-variant-numeric: tabular-nums;
+  &:not(:last-child) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-half);
+
+    &::after {
+      content: "";
+      height: 0.9em;
+      border-inline-end: var(--border-w) solid color-mix(in srgb, currentColor 30%, transparent);
+    }
+  }
 }
 
 .h5-profile--home {

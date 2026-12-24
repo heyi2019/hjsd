@@ -446,7 +446,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if any(any(ch in path for ch in '\r\n') for path in paths):
         return fallback('变更路径含换行符')
     if migration := next((path for path in paths if path.startswith('backend/alembic/')), None):
-        return fallback(f'数据库迁移变更：{migration}')
+        return fallback(f'P0 全站或关键基础设施变更：数据库迁移 {migration}')
     proof_ui = {path for path in paths if path in {
         stem + ext for stem in ('frontend/src/business/shared/forms/EvidenceImagesField',
                                 'frontend/src/finance/shared/ProofGallery') for ext in ('.tsx', '.css')

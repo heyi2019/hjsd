@@ -1,7 +1,7 @@
 """SYS-01-03 订单详情附件接口。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
@@ -39,6 +39,27 @@ def list_attachments(
         items=[schemas.AttachmentOut.model_validate(item) for item in items],
         total=len(items),
     )
+
+
+@router.get("/attachments/proofs", response_model=schemas.AttachmentListOut)
+def list_proofs(
+    entity_type: str,
+    entity_id: list[str] = Query(min_length=1, max_length=100),
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+) -> schemas.AttachmentListOut:
+    rows = service.list_proofs(db, entity_type, entity_id, user)
+    return schemas.AttachmentListOut(items=[schemas.AttachmentOut.model_validate(row) for row in rows], total=len(rows))
+
+
+@router.get("/attachments/{attachment_id}/thumbnail")
+def proof_thumbnail(
+    attachment_id: int,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+) -> Response:
+    item = service.get_attachment(db, attachment_id, user)
+    return Response(service.proof_thumbnail(item), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @router.post("/attachments", response_model=schemas.AttachmentOut, status_code=201)

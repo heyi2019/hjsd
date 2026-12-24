@@ -4803,3 +4803,52 @@ test("配置中心保存分端布局后刷新建单，PC 和 H5 各取本端设�
     }
   }
 });
+
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "H5 档案订单" : "PC 档案订单", () => {
+    test.use({ hasTouch: mobile, isMobile: mobile, viewport: { width: mobile ? 390 : 1440, height: 900 } });
+    test("从客户及合作方档案打开订单后返回原档案", {
+      tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-counterparty"],
+    }, async ({ page }) => {
+      const order = { order_id: 875, order_no: "HS0875", order_type: "HS", status: "COMPLETED",
+        trade_date: "2026-10-17", roles: ["BUYER"], profit: "40.00" };
+      const party = { display_name: "青岚", status: "ACTIVE", overview: { order_count: 1, cumulative_profit: "40.00" } };
+      await page.route("**/api/customers/20/detail", route => route.fulfill({ json: {
+        customer: { ...party, id: 20, customer_no: "CUS0020" }, overview: party.overview, business: [order],
+        installments: [{ ...order, id: 1, inst_no: "FQ0875", display_status: "SETTLED", paid_amount: "100.00",
+          remaining_amount: "0.00", overdue_periods: 0 }],
+      } }));
+      await page.route("**/api/counterparties/6", route => route.fulfill({ json: {
+        ...party, id: 6, counterparty_no: "CP0006", type: "PEER", orders: [{ ...order, roles: ["PEER"] }],
+      } }));
+      await page.route("**/api/orders/875/execution-detail?*", route => route.fulfill({ json: {
+        account: { id: 875, source_order_id: 875, game_account: "档案关联账号875" },
+        orders: [{ ...order, active_consignments: [], events: [] }],
+        detail_view: { operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [], execution_rows: [] },
+      } }));
+      await page.route("**/api/orders/875/cashflow-details?*", route => route.fulfill({ json: {
+        items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" },
+      } }));
+      for (const customer of [true, false]) {
+        const path = mobile ? (customer ? "profiles/20" : "counterparties/6") : "";
+        const query = customer ? "customer_id=20" : "counterparty_id=6";
+        await page.goto("/#/customers" + (mobile ? "/" + path : "?" + query));
+        const links = page.getByRole("button", { name: "HS0875", exact: true });
+        await expect(links.first()).toBeVisible();
+        if (mobile && customer) await page.getByRole("row").filter({ hasText: "FQ0875" }).getByRole("button", { name: "更多字段" }).tap();
+        await expect(links).toHaveCount(customer ? 2 : 1);
+        const url = page.url();
+        for (const link of await links.all()) {
+          if (mobile) await link.tap();
+          else await link.click();
+          const detail = page.getByRole("dialog", { name: "订单详情" });
+          await expect(detail).toContainText("档案关联账号875");
+          await detail.getByRole("button", { name: /关闭|Close/ }).first().click();
+          await expect(detail).toBeHidden();
+          await expect(link).toBeVisible();
+          expect(page.url()).toBe(url);
+        }
+      }
+    });
+  });
+}

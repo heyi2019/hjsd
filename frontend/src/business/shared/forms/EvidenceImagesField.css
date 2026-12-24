@@ -46,7 +46,7 @@
   }
   & .fund-proof-upload .ant-upload-list {
     display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 98px));
+    grid-template-columns: repeat(3, minmax(0, var(--proof-tile-size)));
     gap: 14px !important;
     margin: 12px 0 4px;
     &::before, &::after { display: none !important; }
@@ -72,7 +72,16 @@
     & .anticon { font-size: 1.6em; }
   }
   & .fund-proof-tile { position: relative; width: 100%; height: 100%; }
+  & .purchase-preview-zoom {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: white;
+    background: rgb(0 0 0 / 22%);
+  }
   & .fund-proof-preview {
+    position: relative;
     width: 100%;
     height: 100%;
     border: 1px solid var(--color-border);
@@ -155,7 +164,6 @@
       & > :is(.ant-upload-select, .ant-upload-list-item-container) { height: auto !important; aspect-ratio: 1; }
     }
     & .purchase-proof > :is(.fund-proof-result, [role="alert"]) { grid-column: 1 / -1; }
-    & .purchase-preview-zoom { position: absolute; bottom: 5px; left: 5px; }
   }
 }
 

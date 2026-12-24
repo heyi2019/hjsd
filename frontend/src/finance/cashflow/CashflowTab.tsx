@@ -1,7 +1,8 @@
 import { SwapOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { useSession } from "../../shared/state/session";
-import { useMemo } from "react";
+import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
+import { useMemo, useState } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
@@ -14,10 +15,10 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
 import { Typography } from "antd";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { DataTable, ErrorBanner, ExportButton, MoneyText } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } from "../../shared/ui";
 import { CashflowListSummary } from "../shared/CashflowListSummary";
 import { ProofGallery } from "../shared/ProofGallery";
 import { visibleColumnKeys, useListViewColumns } from "../../shared/lib/listColumns";
@@ -84,9 +85,19 @@ function CashflowOrderLink({ orderId, orderNo }: { orderId: number; orderNo: str
   return <Link to={`/business/ledger/${orderId}`} state={h5ParentState(location.pathname, `?${parentQuery}`)}>{orderNo}</Link>;
 }
 
+function CashflowOrderDetail({ orderId, onClose, onChanged }: {
+  orderId: number; onClose: () => void; onChanged: () => void;
+}) {
+  const navigate = useNavigate();
+  return <OrderDetailDialog orderId={orderId} onClose={onClose} onChanged={onChanged}
+    onPartyNavigate={(path) => { onClose(); navigate(path); }} />;
+}
+
 export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources; periodState: PeriodState }) {
   const mobile = useH5Viewport();
   const { can } = useSession();
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const canReadOrder = can("order.read");
   const {
     cashflowSortDesc, setCashflowSortDesc,
     cashflows, cashflowKeyword, setCashflowKeyword, pools, cashflowPoolId, setCashflowPoolId,
@@ -123,7 +134,15 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
     { title: "资金账户", key: "pool_name", render: (_v, row) => poolLabel(row) },
-    { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => v && mobile && row.order_id && can("order.read") ? <CashflowOrderLink orderId={row.order_id} orderNo={v} /> : v || "—" },
+    { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => {
+      const orderId = row.order_id;
+      if (!v || !orderId || !canReadOrder) return v || "—";
+      if (mobile) return <CashflowOrderLink orderId={orderId} orderNo={v} />;
+      return <PermissionButton permission="order.read" type="link" size="small" onClick={(event) => {
+        event.stopPropagation();
+        setDetailId(orderId);
+      }}>{v}</PermissionButton>;
+    } },
     { title: "流水号", dataIndex: "flow_no",
       render: (v: string, row) => <span className="cashflow-flow-no-cell">
         <span>{v}</span>
@@ -254,6 +273,8 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
         {table}
       </H5CashflowList> : table}
+      {detailId !== null && canReadOrder && <CashflowOrderDetail orderId={detailId}
+        onClose={() => setDetailId(null)} onChanged={() => void fetchCashflows()} />}
     </ListPanelCard>
   );
 }

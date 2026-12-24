@@ -95,7 +95,7 @@ export function reference(path: string, scope: string) {
     "order-types": types, "option-sets": { items: dictionaries }, "list-columns": [],
     "order-form-fields/device-layouts": {}, "order-form-fields/section-layouts": {}, "order-form-fields/section-labels": {},
     "order-form-fields/scopes": types.flatMap(t => [{ code: t.code, label: t.name }, { code: t.sale, label: t.name + "售出" }]),
-    "notifications/inbox": { items: [], next_cursor: null }, attachments: { items: [] },
+    "notifications/inbox": { items: [], next_cursor: null }, attachments: { items: [] }, "attachments/proofs": { items: [] },
   };
   return Object.prototype.hasOwnProperty.call(resources, path) ? resources[path] : undefined;
 }

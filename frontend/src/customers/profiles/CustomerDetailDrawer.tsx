@@ -1,3 +1,4 @@
+import { PartyOrderNumber } from "../shared/PartyOrderNumber";
 import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
@@ -135,7 +136,7 @@ export function CustomerDetailDrawer({
         rowKey="order_id"
         h5Summary={["order_no", "status", "roles", "profit", "trade_date"]}
         columns={[
-          { title: "订单", dataIndex: "order_no" },
+          { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} /> },
           ...(!inline ? [{ title: "业务", render: (_value: unknown, row: CustomerBusiness) => orderTypeLabel(row.order_type) }] : []),
           {
             title: "角色",
@@ -159,7 +160,7 @@ export function CustomerDetailDrawer({
         h5Summary={["inst_no", "display_status", "remaining_amount", "overdue_periods"]}
         columns={[
           { title: "合约", dataIndex: "inst_no" },
-          { title: "订单", dataIndex: "order_no" },
+          { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} /> },
           { title: "状态", dataIndex: "display_status", render: (status: string) => <StatusTag status={status} optionSet="INSTALLMENT_STATUS" /> },
           { title: "已收", align: "right", render: (_value, row) => <MoneyText value={row.paid_amount} yuan emptyText="—" /> },
           { title: "剩余", dataIndex: "remaining_amount", align: "right", render: (_value, row) => <MoneyText value={row.remaining_amount} yuan emptyText="—" /> },

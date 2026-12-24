@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, PermissionDenied, Validation
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import (
     PERM_DEPOSIT_LOSS, PERM_DEPOSIT_POST, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_UPDATE,
     PERM_FINANCE_ORDER_EVENT_POST, PERM_FINANCE_READ,
@@ -146,6 +147,33 @@ def assert_permission(user: CurrentUser, target: AttachmentTarget, *, write: boo
             allowed = allowed and user.has("installment.read")
     if not allowed:
         raise PermissionDenied("当前角色无权访问该附件", details={"entity_type": target.entity_type})
+
+
+def visible_proof_keys(session: Session, user: CurrentUser, kind: str, keys: set[str]) -> set[str]:
+    """批量应用附件读取权限、账户和订单归属范围，避免对每行分别查询。"""
+    if not keys:
+        return set()
+    targets: list[AttachmentTarget] = []
+    if kind == "cashflow":
+        query = select(Cashflow).where(Cashflow.flow_no.in_(keys))
+        scope = owner_scope_filter(Order.owner_id, user, session) if not user.is_admin else None
+        if scope is not None:
+            query = query.where(Cashflow.order_id.is_(None) | Cashflow.order_id.in_(select(Order.id).where(scope)))
+        targets = [AttachmentTarget(kind, flow.flow_no, pool_id=flow.pool_id, cashflow=flow)
+                   for flow in session.scalars(query)]
+    elif kind == "reconciliation":
+        ids = [int(key) for key in keys if key.isascii() and key.isdecimal() and len(key) <= 10 and int(key) <= MAX_DATABASE_ID]
+        targets = [AttachmentTarget(kind, str(row.id), pool_id=row.pool_id, reconciliation=row)
+                   for row in session.scalars(select(Reconciliation).where(Reconciliation.id.in_(ids)))]
+    visible = set()
+    for target in targets:
+        try:
+            assert_permission(user, target, write=False)
+            assert_visible(session, user, target)
+        except (NotFound, PermissionDenied):
+            continue
+        visible.add(target.entity_id)
+    return visible
 
 
 def assert_visible(session: Session, user: CurrentUser, target: AttachmentTarget) -> None:

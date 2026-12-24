@@ -75,16 +75,30 @@ async function reviewProof(panel: Locator, key: string, count = 1) {
     const row = panel.getByRole("row").filter({ has: page.locator(".h5-record") });
     await expect(row).toHaveCount(1);
     await button(row, "展开详情").tap();
-    await button(row.filter({ hasText: key }), /^凭\s*证$/).click();
-  } else {
-    await rowAction(panel, key, /^凭\s*证$/);
+  } else if (page.viewportSize()!.width <= 640) {
+    const record = panel.getByRole("row").filter({ hasText: key }).first();
+    await expect(record).toBeVisible();
+    const expand = button(record, "展开详情");
+    if (await expand.count()) await expand.tap();
   }
-  const gallery = page.getByRole("dialog", { name: /业务凭证/ });
-  const previews = gallery.locator("img.proof-gallery__thumb");
+  const row = panel.getByRole("row").filter({ hasText: key }).first();
+  const previews = row.locator("img.proof-gallery__thumb");
   await expect(previews).toHaveCount(count);
   await expect.poll(() => previews.evaluateAll(nodes => nodes.every(node => (node as HTMLImageElement).naturalWidth > 0))).toBe(true);
-  await gallery.getByRole("button", { name: /关闭|Close/ }).first().click();
-  await expect(gallery).toBeHidden();
+  const tile = row.getByRole("button", { name: "放大查看凭证1" });
+  await expect.poll(() => tile.evaluate(node => {
+    const square = node.getBoundingClientRect();
+    const eye = node.querySelector(".anticon-eye")!.getBoundingClientRect();
+    return Math.abs(square.width - square.height) < 0.5
+      && Math.abs(eye.x + eye.width / 2 - square.x - square.width / 2) < 0.5
+      && Math.abs(eye.y + eye.height / 2 - square.y - square.height / 2) < 0.5;
+  })).toBe(true);
+  await tile.click();
+  const image = page.locator(".ant-image-preview-img:visible");
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(196);
+  await page.locator(".ant-image-preview-close:visible").click();
+  await expect(image).toBeHidden();
 }
 
 async function withRequiredProof(request: APIRequestContext, scope: "REFUND" | "STUDIOEXP", run: () => Promise<void>) {
@@ -242,7 +256,19 @@ async function orderProofs(page: Page, request: APIRequestContext, info: TestInf
       await page.goto("/#/funds");
       const flows = (await get("/cashflows?order_id=" + order.id)).items.filter((flow: { amount: string }) => flow.amount === amount);
       expect(flows).toHaveLength(1);
-      await reviewProof(await tab(page, "资金明细"), flows[0].flow_no);
+      const details = await tab(page, "资金明细");
+      await reviewProof(details, flows[0].flow_no);
+      if (!mobile) {
+        const row = details.getByRole("row").filter({ hasText: flows[0].flow_no });
+        const link = row.getByRole("button", { name: order.order_no, exact: true });
+        await link.click();
+        const detail = page.getByRole("dialog", { name: "订单详情" });
+        await expect(detail).toContainText(account);
+        await expect(detail).toContainText(order.order_no);
+        await detail.getByRole("button", { name: /关闭|Close/ }).first().click();
+        await expect(detail).toBeHidden();
+        await expect(link).toBeVisible();
+      }
     }
     await create("/orders/" + order.id + "/events", {
       event_type: "SELL", amount: "115", pool_id: pool.id, occurred_on: day, operator_user_ids: [1],

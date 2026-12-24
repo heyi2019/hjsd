@@ -9,7 +9,7 @@ import tempfile
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -25,7 +25,7 @@ from app.domain.attachments import Attachment
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.enums import AuditAction
-from app.settings.attachments.access import assert_permission, assert_visible, load_target
+from app.settings.attachments.access import assert_permission, assert_visible, load_target, visible_proof_keys
 from app.settings.attachments.storage import track_file
 from app.settings.attachments.proof_video import proof_video_type
 
@@ -81,6 +81,33 @@ def _image_type(payload: bytes, label: str) -> str:
             return Image.MIME[image.format]
     except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
         raise Validation(f"请选择有效的 JPG、PNG 或 WebP {label}") from exc
+
+
+def list_proofs(session: Session, entity_type: str, identifiers: list[str], user: CurrentUser) -> list[Attachment]:
+    """先按页查有效附件，仅对有附件的实体核验与下载一致的权限。"""
+    if entity_type not in {"cashflow", "reconciliation"}:
+        raise Validation("仅支持流水和对账凭证")
+    rows = session.scalars(select(Attachment).where(
+        Attachment.entity_type == entity_type, Attachment.entity_id.in_(identifiers),
+        Attachment.deleted_at.is_(None),
+    ).order_by(Attachment.created_at, Attachment.id)).all()
+    visible = visible_proof_keys(session, user, entity_type, {row.entity_id for row in rows})
+    return [row for row in rows if row.entity_id in visible]
+
+
+def proof_thumbnail(item: Attachment) -> bytes:
+    if item.entity_type not in {"cashflow", "reconciliation"}:
+        raise Validation("仅支持流水和对账凭证")
+    try:
+        with Image.open(attachment_path(item), formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 40_000_000:
+                raise Validation("图片过大")
+            image.thumbnail((196, 196))
+            output = BytesIO()
+            ImageOps.exif_transpose(image).convert("RGB").save(output, "JPEG", quality=84)
+            return output.getvalue()
+    except (Image.DecompressionBombError, OSError, ValueError) as exc:
+        raise Validation("无法生成凭证缩略图") from exc
 
 
 def list_attachments(

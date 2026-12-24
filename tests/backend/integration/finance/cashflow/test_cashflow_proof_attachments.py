@@ -56,7 +56,17 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db):
             Attachment.deleted_at.is_(None),
         )
     ).all()
+    from dataclasses import replace
+    from app.settings.attachments.service import list_proofs, proof_thumbnail
+
     assert len(rows) == 2
+    viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read"})
+    keys = [flow.flow_no, "NOT_FOUND"]
+    proofs = list_proofs(seeded_db, "cashflow", keys, viewer)
+    assert {item.id for item in proofs} == {item.id for item in rows}
+    assert list_proofs(seeded_db, "cashflow", keys, _user()) == []
+    assert list_proofs(seeded_db, "cashflow", keys, replace(viewer, pool_ids=frozenset({2}))) == []
+    assert Image.open(io.BytesIO(proof_thumbnail(proofs[0]))).size == (40, 40)
     assert all("支付凭证" in row.file_name for row in rows)
 
 

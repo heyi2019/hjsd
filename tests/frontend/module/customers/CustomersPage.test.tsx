@@ -487,7 +487,7 @@ describe("CustomersPage：客户档案", () => {
     expect(orderCountCard.closest(".ui-stat")).toBeInTheDocument();
     expect(profitCard.closest(".ui-stat")).toBeInTheDocument();
     expect(screen.getByText("成单明细")).toBeInTheDocument();
-    expect(screen.getByText("TH-2026-0010")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "TH-2026-0010" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "成单明细", level: 3 })).toBeVisible();
     const orderRow = screen.getByText("TH-2026-0010").closest("tr")!;
     expect(within(orderRow).getByText("350.00").closest("td")).toHaveStyle({ textAlign: "right" });
@@ -862,7 +862,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     expect(within(drawer).getByText("250.00")).toBeInTheDocument();
     expect(within(drawer).getByText("档案登记人")).toBeInTheDocument();
     expect(within(drawer).getAllByText("关联订单").length).toBeGreaterThanOrEqual(2);
-    expect(within(drawer).getAllByText("HS-2026-0010").length).toBeGreaterThanOrEqual(2);
+    expect(within(drawer).getAllByRole("button", { name: "HS-2026-0010" })).toHaveLength(2);
     expect(within(drawer).getByText("分期收款")).toBeInTheDocument();
     expect(within(drawer).getByRole("cell", { name: "逾期" })).toBeVisible();
     expect(within(drawer).getByText("逾期 1 期")).toBeInTheDocument();

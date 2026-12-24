@@ -1,122 +1,94 @@
-import { EyeOutlined, FileTextOutlined } from "@ant-design/icons";
-import { Image, Spin, Typography } from "antd";
+import { EyeOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
+import { Image, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { FeatureModal } from "../../shared/ui/modals/FeatureModal";
-import "./ProofGallery.css";
 import { attachmentsApi } from "../../shared/api/attachments.api";
-import type { OrderAttachment as AttachmentFile } from "../../shared/api/types/order-events";
+import type { OrderAttachment } from "../../shared/api/types/order-events";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSession, type Permission } from "../../shared/state/session";
 import { ErrorBanner, PermissionButton } from "../../shared/ui";
+import "./ProofGallery.css";
 
-const VIDEO = /\.(mp4|mov|webm)$/i;
-
-/**
- * 资金凭证查看入口：图片直接以缩略图展示，缩略图上是 antd Image 自带的放大眼睛；
- * 视频以文件按钮播放/下载。按实体类型 + 编号查附件，供流水、对账等明细复用。
- */
-export function ProofGallery({
-  entityType,
-  entityId,
-  permission = "finance.detail.read",
-  label = "凭证",
-}: {
-  entityType: string;
+type GalleryProps = {
+  entityType: "cashflow" | "reconciliation";
   entityId: string;
-  permission?: Permission;
+  permission: Permission;
   label?: string;
-}) {
-  const [files, setFiles] = useState<AttachmentFile[] | null>(null);
-  const [open, setOpen] = useState(false);
-  const [videoUrl, setVideoUrl] = useState<string>();
-  const videoRef = useRef<string>();
-  const action = useAsyncAction();
-  const session = useRequestSession(`${entityType}:${entityId}`);
+};
+
+export function ProofGallery(props: GalleryProps) {
   const { can } = useSession();
-  const allowed = can(permission) || can("finance.read") || can("finance.detail.read");
-  const releaseVideo = () => {
-    if (videoRef.current) URL.revokeObjectURL(videoRef.current);
-    videoRef.current = undefined;
-  };
-  useEffect(() => releaseVideo, [entityId]);
-  useEffect(() => { setFiles(null); setOpen(false); }, [entityType, entityId]);
+  if (!can(props.permission)) return null;
+  return <ProofList key={props.entityType + ":" + props.entityId} {...props} />;
+}
 
-  const load = () => action.run(async () => {
-    const token = session.current();
-    const items = await attachmentsApi.list(entityType, entityId);
-    if (session.isCurrent(token)) setFiles(items);
-  });
+function ProofList({ entityType, entityId, permission, label = "凭证" }: GalleryProps) {
+  const [files, setFiles] = useState<OrderAttachment[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const session = useRequestSession(attempt);
+  useEffect(() => {
+    const token = session.start();
+    void attachmentsApi.proofs(entityType, entityId).then(items => {
+      if (session.isCurrent(token)) setFiles(items);
+    }).catch(() => { if (session.isCurrent(token)) setFailed(true); });
+  }, [entityType, entityId, attempt, session]);
+  if (failed) return <PermissionButton permission={permission} type="link" size="small" icon={<ReloadOutlined />}
+    onClick={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</PermissionButton>;
+  if (!files.length) return null;
+  return <span className="proof-gallery" onClick={event => event.stopPropagation()}>
+    {files.map((file, index) => <ProofTile key={file.id} file={file} label={label + (index + 1)} />)}
+  </span>;
+}
 
-  const openGallery = () => {
-    setOpen(true);
-    if (files === null) void load();
-  };
-
-  const play = (file: AttachmentFile) => action.run(async () => {
+function ProofTile({ file, label }: { file: OrderAttachment; label: string }) {
+  const video = /\.(mp4|mov|webm)$/i.test(file.file_name);
+  const tile = useRef<HTMLSpanElement>(null);
+  const [thumb, setThumb] = useState<string>();
+  const [preview, setPreview] = useState<string>();
+  const action = useAsyncAction();
+  const session = useRequestSession(file.id);
+  useEffect(() => {
+    if (video || !tile.current) return;
+    const { token, signal } = session.startRead();
+    let url: string | undefined;
+    const load = () => {
+      void attachmentsApi.thumbnail(file.id, signal).then(blob => {
+        if (!session.isCurrent(token)) return;
+        url = URL.createObjectURL(blob);
+        setThumb(url);
+      }).catch(() => { if (session.isCurrent(token)) setThumb(""); });
+    };
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer?.disconnect();
+        load();
+      }
+    }, { rootMargin: "120px" });
+    if (observer) observer.observe(tile.current);
+    else load();
+    return () => { observer?.disconnect(); if (url) URL.revokeObjectURL(url); };
+  }, [file.id, session, video]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const open = () => action.run(async () => {
     const token = session.current();
     const blob = await attachmentsApi.download(file.id);
     if (!session.isCurrent(token)) return;
-    releaseVideo();
-    const type = file.file_name.endsWith(".mov") ? "video/quicktime"
-      : file.file_name.endsWith(".webm") ? "video/webm" : "video/mp4";
-    const url = URL.createObjectURL(blob.slice(0, blob.size, type));
-    videoRef.current = url;
-    setVideoUrl(url);
+    setPreview(URL.createObjectURL(blob));
   });
-
-  if (!allowed) return null;
-  const images = (files ?? []).filter((file) => !VIDEO.test(file.file_name));
-  const videos = (files ?? []).filter((file) => VIDEO.test(file.file_name));
-
-  return (
-    <>
-      <PermissionButton
-        permission={permission}
-        type="link"
-        size="small"
-        icon={<EyeOutlined aria-hidden />}
-        loading={action.pending && files === null}
-        onClick={openGallery}
-      >{label}</PermissionButton>
-      <FeatureModal presentation="notice" open={open} footer={null} onCancel={() => { setOpen(false); setVideoUrl(undefined); }}
-        title={`业务凭证 · ${entityId}`} destroyOnClose>
-        <ErrorBanner error={action.error} />
-        {!files && !action.error ? <Spin /> : null}
-        {files?.length === 0 ? <Typography.Text type="secondary">暂无凭证</Typography.Text> : null}
-        <Image.PreviewGroup>
-          <div className="proof-gallery__grid">
-            {images.map((file) => <ImageThumb key={file.id} file={file} />)}
-          </div>
-        </Image.PreviewGroup>
-        {videos.map((file) => (
-          <div key={file.id} className="proof-gallery__video">
-            <PermissionButton permission={permission} type="link" size="small"
-              icon={<FileTextOutlined aria-hidden />} onClick={() => void play(file)}>{file.file_name}</PermissionButton>
-          </div>
-        ))}
-        {videoUrl ? <video controls playsInline src={videoUrl} className="proof-gallery__player" /> : null}
-      </FeatureModal>
-    </>
-  );
-}
-
-function ImageThumb({ file }: { file: AttachmentFile }) {
-  const [url, setUrl] = useState<string>();
-  const [error, setError] = useState(false);
-  const loaded = useRef(false);
-  useEffect(() => {
-    let revoked = false;
-    if (loaded.current) return;
-    loaded.current = true;
-    attachmentsApi.download(file.id).then((blob) => {
-      if (revoked) return;
-      setUrl(URL.createObjectURL(blob));
-    }).catch(() => { if (!revoked) setError(true); });
-    return () => { revoked = true; };
-  }, [file.id]);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  if (error) return <Typography.Text type="secondary">{file.file_name}（加载失败）</Typography.Text>;
-  if (!url) return <Spin />;
-  return <Image className="proof-gallery__thumb" src={url} alt={file.file_name} width={120} height={120} />;
+  return <span ref={tile} className="proof-gallery__tile">
+    <button type="button" className="proof-gallery__open"
+      aria-label={(video ? "播放" : "放大查看") + label} title={file.file_name}
+      disabled={action.pending} onClick={() => void open()}>
+      {thumb && <img className="proof-gallery__thumb" src={thumb} alt="" />}
+      <span className="proof-gallery__zoom">{action.pending ? <Spin size="small" /> : video
+        ? <PlayCircleOutlined /> : <EyeOutlined />}</span>
+    </button>
+    {action.error && <ErrorBanner error={action.error} />}
+    {preview && (video ? <FeatureModal presentation="notice" title={file.file_name} open footer={null}
+      onCancel={() => setPreview(undefined)}><video controls playsInline src={preview} className="proof-gallery__player" /></FeatureModal>
+      : <span hidden><Image src={preview} alt={label} preview={{ visible: true,
+        onVisibleChange: visible => { if (!visible) setPreview(undefined); } }} /></span>)}
+  </span>;
 }

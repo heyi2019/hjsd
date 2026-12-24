@@ -267,6 +267,7 @@ describe("FinancePage：资金流水", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     const row = (await screen.findByText("ZC00001")).closest("tr") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "HS0001" })).toBeNull();
     expect(screen.getAllByText("HS0001").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("总收入")).toBeInTheDocument();
     expect(screen.getByText("总支出")).toBeInTheDocument();

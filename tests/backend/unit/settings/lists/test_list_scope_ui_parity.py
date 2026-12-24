@@ -195,11 +195,25 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
     for declaration in _ARRAY_DECL.finditer(text, search_from):
         found: list[tuple[str, str | None]] = []
         try:
-            _collect_columns(_split_items(_array_body(text, declaration.end() - 1)), found)
+            items = _split_items(_array_body(text, declaration.end() - 1))
+            _collect_columns(items, found)
         except AssertionError as exc:
             errors.append(str(exc))
             continue
         if found:
+            if scope == "GAME_CATALOG":
+                # 仅 PC 读取列配置。单独核对 H5 词条状态，PC 的其他条件列仍须逐列匹配。
+                registry = get_scope(scope)
+                assert registry and registry.desktop_only
+                assert f'{marker}, !mobile)' in anchor_text
+                mobile_terms = [item for item in items if re.fullmatch(
+                    r'\.\.\.\(mobile\s*&&\s*kind\s*===\s*"term"\s*\?\s*\[.*\]\s*:\s*\[\]\s*\)', item, re.S
+                )]
+                mobile_columns: list[tuple[str, str | None]] = []
+                _collect_columns(mobile_terms, mobile_columns)
+                assert mobile_columns == [("status", "状态")]
+                found.clear()
+                _collect_columns([item for item in items if item not in mobile_terms], found)
             return found
     assert False, f"{columns_file} 里 {marker} 之后没找到可解析的列数组；最近一次解析错误：{errors[-1] if errors else '无'}"
 

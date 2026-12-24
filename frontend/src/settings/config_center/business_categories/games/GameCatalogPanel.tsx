@@ -7,7 +7,7 @@ import { assertPageResponse, isValidFacetCounts } from "@/shared/lib/pageRespons
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
 import { SearchField } from "@/shared/ui/SearchInput";
-import { EllipsisOutlined, ReadOutlined } from "@ant-design/icons";
+import { ReadOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -26,7 +26,18 @@ import "@/shared/ui/GameRecordEditor.css";
 
 const labels = { hero: "英雄", skin: "皮肤", item: "道具", term: "行业术语" };
 
-export function GameCatalogPanel({ game, close }: { game: { id: number; name: string; is_active: boolean }; close: () => void }) {
+const mobilePageSize = 12;
+
+// 只供本次打开的第一页消费，不跨抽屉缓存游戏资料。
+export function startMobileCatalog(game: number) {
+  const controller = new AbortController();
+  const request = gameCatalogApi.list(game, { kind: "hero", limit: mobilePageSize, offset: 0 }, controller.signal);
+  // 在抽屉挂载前也能接住拒绝，读取时仍由列表统一显示错误。
+  void request.catch(() => {});
+  return { request, controller };
+}
+
+export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnType<typeof startMobileCatalog>; game: { id: number; name: string; is_active: boolean }; close: () => void }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
   useOverlayFocusReturn(!mobile);
@@ -34,6 +45,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [imageEntry, setImageEntry] = useState<number>();
   const session = useRequestSession(game.id);
   const listSession = useRequestSession(game.id);
+  const firstRead = useRef(initial);
   const [suggest, setSuggest] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<CatalogEntry[]>([]);
@@ -41,7 +53,8 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [pageInfo, setPageInfo] = useState<Pick<CatalogPage, "counts" | "heroes" | "total">>();
   const legacyLoad = useRef<{ game: number; refresh: number }>();
   const [adding, setAdding] = useState(false);
-  const [transferOpen, setTransferOpen] = useState(false);
+  // 手机端首次展开才挂载导入导出区，收起后保留已选文件。
+  const [transferOpen, setTransferOpen] = useState<boolean | undefined>(mobile ? undefined : false);
   const [editing, setEditing] = useState<CatalogEntry>();
   const [name, setName] = useState("");
   const [aliases, setAliases] = useState("");
@@ -57,7 +70,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     return () => window.clearTimeout(timer);
   }, [query]);
   const { arrange, view: listView } = useListViewColumns("GAME_CATALOG", !mobile);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([game.id, kind, debouncedQuery]), mobile ? 12 : listView?.page_size ?? 12);
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([game.id, kind, debouncedQuery]), mobile ? mobilePageSize : listView?.page_size ?? 12);
   const correcting = usePageCorrection(page, pageSize, pageInfo?.total, next => onPageChange(next, pageSize), { includeMobile: true });
   const [error, setError] = useState<NormalizedError | null>(null);
   const [loadError, setLoadError] = useState<NormalizedError | null>(null);
@@ -81,9 +94,16 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     if (query.trim().toLowerCase() !== debouncedQuery) return;
     const { token, signal } = listSession.startRead();
     setLoading(true);
-    gameCatalogApi.list(game.id, { kind, limit: pageSize, offset: (page - 1) * pageSize,
+    const pending = firstRead.current;
+    firstRead.current = undefined;
+    const useInitial = pending && mobile && kind === "hero" && page === 1 && !debouncedQuery && !refresh;
+    if (useInitial) signal.addEventListener("abort", () => pending.controller.abort(), { once: true });
+    else pending?.controller.abort();
+    const read = useInitial ? pending.request : gameCatalogApi.list(game.id, {
+      kind, limit: pageSize, offset: (page - 1) * pageSize,
       ...(debouncedQuery ? { keyword: debouncedQuery } : {}),
-    }, signal).then(data => {
+    }, signal);
+    read.then(data => {
       if (!listSession.isCurrent(token)) return;
       if (Array.isArray(data)) {
         legacyLoad.current = { game: game.id, refresh };
@@ -104,7 +124,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     }).finally(() => {
       if (listSession.isCurrent(token)) setLoading(false);
     });
-  }, [game.id, listSession, refresh, kind, page, pageSize, query, debouncedQuery]);
+  }, [game.id, mobile, listSession, refresh, kind, page, pageSize, query, debouncedQuery]);
 
   function edit(row?: CatalogEntry) {
     setAdding(false);
@@ -201,6 +221,8 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     { key: "aliases", title: kind === "term" ? "别名" : "简称", render: (_, row) => row.aliases.join("、") || "—" },
     ...(kind !== "term" ? [{ key: "grade", title: mobile ? "稀有/等级" : "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
       [row.rarity, row.value_grade].filter(Boolean).join(" / ") || "—" }] : []),
+    ...(mobile && kind === "term" ? [{ key: "status", title: "状态", render: (_: unknown, row: CatalogEntry) =>
+      row.is_active === false ? "已停用" : "启用" }] : []),
     { key: mobile ? "edit" : "actions", title: "操作", render: (_, row) => <Space wrap>
       <PermissionButton permission="order-type.manage" id={triggerId(`edit-${row.id}`)} size={mobile ? undefined : "small"} disabled={actionsDisabled || (mobile && drafting)} onClick={() => edit(row)}>编辑</PermissionButton>
       {mobile && kind !== "term" && can("order-type.manage") && <Dropdown trigger={["click"]} menu={{
@@ -210,7 +232,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
             ? [{ key: "priority", label: "品质与展示优先级", onClick: () => setPriority(row) }] : []),
         ],
       }}>
-        <PermissionButton permission="order-type.manage" disabled={actionsDisabled || drafting} aria-label={fullName(row) + "更多操作"} icon={<EllipsisOutlined />} />
+        <PermissionButton permission="order-type.manage" disabled={actionsDisabled || drafting} aria-label={fullName(row) + "更多操作"}>更多</PermissionButton>
       </Dropdown>}
       {!mobile && kind !== "term" && <PermissionButton permission="order-type.manage" id={detailTrigger(`images-${row.id}`)} size={mobile ? undefined : "small"} disabled={actionsDisabled || drafting}
         aria-label={fullName(row) + "参考图"} onClick={() => setImageEntry(row.id)}>参考图 ({row.reference_images?.length ?? 0})</PermissionButton>}
@@ -266,7 +288,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const search = <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label={searchTitle} title={searchTitle} placeholder={kind === "term" ? "搜索标准词或别名" : mobile ? "搜名称、简称或属性" : "搜名称、简称、英雄或属性"}
         value={query} onChange={e => setQuery(e.target.value)} />;
   return <Drawer extra={mobile && !priority && !imageRow && !suggest && (
-    <PermissionButton permission="order-type.manage" type="text" disabled={saving} aria-expanded={transferOpen}
+    <PermissionButton permission="order-type.manage" type="text" disabled={saving} aria-expanded={!!transferOpen}
       onClick={() => setTransferOpen(open => !open)}>{transferOpen ? "收起" : "更多"}</PermissionButton>
   )} rootClassName={mobile ? undefined : "settings-overlay desktop-center"} open title={<OverlayTitle icon={<ReadOutlined />}>{game.name + "资料库"}</OverlayTitle>} width={960} onClose={() => { if (!saving) close(); }}
     afterOpenChange={open => {
@@ -290,7 +312,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     <div hidden={!!priority || !!imageRow || suggest}>
     <Space direction="vertical" className="game-catalog__body">
       <div ref={transfer} className="game-catalog__transfer" hidden={mobile && !transferOpen}>
-        <LibraryTransfer example={{ game: game.name, kind: "hero", name: "替换为英雄名", aliases: ["替换为别名"] }}
+        {(!mobile || transferOpen !== undefined) && <LibraryTransfer example={{ game: game.name, kind: "hero", name: "替换为英雄名", aliases: ["替换为别名"] }}
           key={game.id} title="游戏资料" target={{ game: game.id }} disabled={actionsDisabled || drafting}
           onPending={setSaving} reload={() => { setError(null); setLoading(true); setQuery(""); setRefresh(n => n + 1); }}
           read={async () => {
@@ -300,7 +322,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
               game: game.name, kind: r.kind, name: r.name, hero: r.hero_id ? owners.get(r.hero_id) : null,
               aliases: r.aliases, rarity: r.rarity, value_grade: r.value_grade, is_active: r.is_active,
             }));
-          }} />
+          }} />}
       </div>
       <Tabs tabBarGutter={mobile ? 12 : undefined} activeKey={kind} onChange={k => { setKind(k as CatalogKind); setQuery(""); edit(); }}
         items={Object.entries(labels).map(([key, label]) => ({
@@ -342,10 +364,11 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       {!mobile && search}
       {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading || correcting} rows={filtered}
         {...(pageInfo ? { controlledPaging: true as const, page, total: pageInfo.total, pageSize, onPageChange } : { controlledPaging: false as const, pageSize })}
-        pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
+        pagination={mobile ? { pageSize: mobilePageSize, showSizeChanger: false } : undefined}
         resetKey={JSON.stringify([kind, query])}
         emptyText={query.trim() && !error ? <FilteredListEmpty
           subject="资料" shortHint compact={mobile} clearLabel={mobile ? "清空搜索" : "清空筛选"} focusTarget={searchRef} onClear={() => setQuery("")} /> : "暂无" + labels[kind] + "资料"}
+        h5Summary={["name", "aliases"]}
         columns={arrange(columns)} />}
     </Space>
     </div>

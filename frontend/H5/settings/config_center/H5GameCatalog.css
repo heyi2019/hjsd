@@ -10,24 +10,27 @@
     border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
     border-radius: var(--radius-md);
   }
-  /* 仅按当前分页的可见内容排宽，避免短列均分剩余空间。 */
-  & .ui-datatable .ant-table-content > table:not(:has(.ant-table-placeholder)) {
-    width: max-content !important;
-    min-width: 0 !important;
+  & .ui-datatable--records .ant-table-thead { display: none; }
+  & .h5-record__summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    & dt { display: none; }
+    & [data-field-key="name"] { font-weight: 600; }
+    & [data-field-key="aliases"] dd {
+      color: var(--color-text-secondary);
+      font-size: var(--fs-caption-1);
+    }
   }
-  & .ui-datatable .ant-table-cell {
-    padding: var(--space-1) !important;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    max-width: 108px;
+  & .h5-record:has(.h5-record__toggle[aria-expanded="false"]) [data-field-key="aliases"] dd {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
-  & .ui-datatable .ant-table-cell:first-child {
-    max-width: 84px;
-  }
-  & .ui-datatable .ant-table-cell:has(.ant-btn) {
-    max-width: none;
-    white-space: nowrap;
-    & .ant-space { width: max-content; }
+  & .h5-record > .h5-record__fields:not(:first-child) {
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--h5-accent-soft);
   }
   & .ant-space-horizontal:has(input[type="file"]) {
     & > .ant-space-item:has(input[hidden]) { display: none; }

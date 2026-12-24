@@ -2,14 +2,14 @@ import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
-import { GameCatalogPanel } from "./GameCatalogPanel";
+import { GameCatalogPanel, startMobileCatalog } from "./GameCatalogPanel";
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { Checkbox, Form, Input, Space, Switch } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { gameTypesApi } from "../../../../shared/api/misc.api";
 import type { GameTypeOption } from "../../../../shared/api/types/org";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
@@ -26,7 +26,18 @@ function FocusLoadedEditor({ onReady }: { onReady: () => void }) {
 }
 
 export function GameTypeSettingsPanel() {
-  const [catalog, setCatalog] = useState<GameTypeOption>();
+  const [catalog, setCatalog] = useState<{ game: GameTypeOption; initial?: ReturnType<typeof startMobileCatalog> }>();
+  const openCatalog = useCallback((game: GameTypeOption, mobile: boolean) => {
+    setCatalog({ game, initial: mobile ? startMobileCatalog(game.id) : undefined });
+  }, []);
+  return <>
+    <GameTypeList openCatalog={openCatalog} />
+    {catalog && <GameCatalogPanel key={catalog.game.id} {...catalog} close={() => setCatalog(undefined)} />}
+  </>;
+}
+
+// 打开抽屉时保留游戏列表与编辑器，避免重新渲染每行的操作菜单。
+const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: (game: GameTypeOption, mobile: boolean) => void }) {
   const { can } = useSession();
   const { mobile, editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const focusLoadedEditor = useCallback(() => {
@@ -158,7 +169,7 @@ export function GameTypeSettingsPanel() {
       render: (_value, row) => (
         <PermissionGate permission="order-type.manage">
           <Space size={2}>
-            <PermissionButton permission="order-type.manage" size="small" disabled={busy || unavailable} aria-label={row.name + "资料库"} onClick={() => setCatalog(row)}>资料库</PermissionButton>
+            <PermissionButton permission="order-type.manage" size="small" disabled={busy || unavailable} aria-label={row.name + "资料库"} onClick={() => openCatalog(row, mobile)}>资料库</PermissionButton>
             <PermissionButton permission="order-type.manage" size="small" aria-label={`上移${row.name}`} disabled={busy || unavailable || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton>
             <PermissionButton permission="order-type.manage" size="small" aria-label={`下移${row.name}`} disabled={busy || unavailable || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton>
             <PermissionButton
@@ -206,7 +217,6 @@ export function GameTypeSettingsPanel() {
 
   return (
     <section className="game-type-settings-panel">
-      {catalog && <GameCatalogPanel key={catalog.id} game={catalog} close={() => setCatalog(undefined)} />}
       <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
       <ListCard className="game-type-settings__container" headingLevel={3} title="已配置游戏类型" extra={
           !editorOpen && <PermissionGate permission="order-type.manage">
@@ -268,4 +278,4 @@ export function GameTypeSettingsPanel() {
       </ListCard>
     </section>
   );
-}
+});

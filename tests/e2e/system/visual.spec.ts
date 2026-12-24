@@ -963,7 +963,7 @@ test.describe("UI visual baseline", () => {
       const heroes = ["李白", "王昭君", "韩信", "安琪拉", "诸葛亮", "赵云", "花木兰", "大乔", "孙悟空", "貂蝉", "瑶", "小乔", longHero];
       await page.route(/\/api\/game-types(?:\?|$)/, route => route.fulfill({ json: [game] }));
       await page.route(new RegExp(`/api/game-types/${game.id}/catalog(?:\\?.*)?$`), route => route.fulfill({ json: [
-        ...heroes.map((name, index) => ({ ...entry, id: index + 1, name, kind: "hero" })),
+        ...heroes.map((name, index) => ({ ...entry, id: index + 1, name, kind: "hero", aliases: index ? [] : ["青莲剑仙、千年之狐、敏锐之力、凤求凰".repeat(5)] })),
         { ...entry, id: 21, kind: "skin", name: "月下剑影", hero_id: 1, rarity: "限定", value_grade: "S" },
         { ...entry, id: 31, kind: "item", name: "皮肤体验卡", aliases: ["体验卡"] },
         { ...entry, id: 41, kind: "term", name: "全皮肤", aliases: ["全皮", "满皮"] },
@@ -988,27 +988,33 @@ test.describe("UI visual baseline", () => {
         const body = catalog.locator(".game-catalog__body");
         const hero = body.getByRole("tab", { name: /^英雄\s*\(/ });
         await expect(hero).toHaveCSS("color", "rgb(89, 229, 255)");
-        const firstHero = body.getByRole("cell", { name: "李白", exact: true });
+        const entryName = (name: string) => mobile
+          ? body.locator('[data-field-key="name"]').getByText(name, { exact: true })
+          : body.getByRole("cell", { name, exact: true });
+        const firstHero = entryName("李白");
         await expect(firstHero).toBeVisible();
-        const header = body.locator(".ant-table-thead th").first();
-        await expect(header).toHaveCSS("background-color", /color\(srgb/);
         if (mobile) {
-          const shortWidth = await firstHero.evaluate(node => node.getBoundingClientRect().width);
+          const row = body.getByRole("row").filter({ hasText: "李白" }).first();
+          const aliases = row.locator('[data-field-key="aliases"] dd');
+          await expect(aliases).toHaveCSS("-webkit-line-clamp", "2");
+          expect((await row.boundingBox())!.width).toBeGreaterThanOrEqual((await body.boundingBox())!.width - 6);
+          const collapsed = (await aliases.boundingBox())!.height;
+          await row.getByRole("button", { name: "更多字段" }).click();
+          await expect.poll(async () => (await aliases.boundingBox())!.height).toBeGreaterThan(collapsed);
+          await row.getByRole("button", { name: "收起字段" }).click();
           await body.locator(".ant-pagination-next").click();
-          const longCell = body.getByRole("cell", { name: longHero, exact: true });
-          await expect(longCell).toBeVisible();
-          const longWidth = await longCell.evaluate(node => node.getBoundingClientRect().width);
-          expect(longWidth).toBeGreaterThan(shortWidth);
-          expect(longWidth).toBeLessThanOrEqual(110);
+          await expect(entryName(longHero)).toBeVisible();
+          expect(await body.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
           await body.locator(".ant-pagination-prev").click();
           await expect(firstHero).toBeVisible();
-          await expect.poll(() => firstHero.evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(shortWidth, 3);
+        } else {
+          await expect(body.locator(".ant-table-thead th").first()).toHaveCSS("background-color", /color\(srgb/);
         }
         for (const [tab, name] of [[/^道具\s*\(/, "皮肤体验卡"], [/^行业术语\s*\(/, "全皮肤"], [/^皮肤\s*\(/, "月下剑影"]] as const) {
           const category = body.getByRole("tab", { name: tab });
           await category.click();
           await expect(category).toHaveCSS("color", "rgb(89, 229, 255)");
-          await expect(body.getByRole("cell", { name, exact: true })).toBeVisible();
+          await expect(entryName(name)).toBeVisible();
         }
         await page.screenshot({ path: testInfo.outputPath(`tech-black-catalog-list-${width}.png`), animations: "disabled" });
         const skin = body.getByRole("row").filter({ hasText: "月下剑影" });

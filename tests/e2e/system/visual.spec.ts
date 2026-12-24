@@ -1709,7 +1709,11 @@ test.describe("UI visual baseline", () => {
         await moreMenu.getByRole("option", { name: "审计记录", exact: true }).click();
         await expect(page.getByRole("tabpanel", { name: "审计记录", exact: true })).toBeVisible();
         await page.reload();
-        await page.getByRole("tab", { name: "配置中心", exact: true }).click();
+        await expect(page.getByRole("navigation", { name: "业务字典目录" })).toBeVisible();
+        await expect(page.locator(".settings-tabs > .ant-tabs-nav .ant-tabs-nav-more")).toBeVisible();
+        const config = page.getByRole("tab", { name: "配置中心", exact: true });
+        await config.click();
+        await expect(config).toHaveAttribute("aria-selected", "true");
         const groups = page.getByRole("navigation", { name: "配置中心导航" }).locator(".config-center__groups");
         await expect.poll(() => groups.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
         const lastConfig = page.getByTestId("center-nav-audit-display");
@@ -2512,7 +2516,7 @@ test.describe("UI visual baseline", () => {
         await expect(finance.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
         for (const [table, columns] of [
           [operations, ["动作", "内容", "时间", "操作人"]],
-          [finance, ["收支", "金额", "创建时间", "操作人", "收支备注", "操作"]],
+          [finance, ["收支", "金额", "资金账户", "创建时间", "操作人", "收支备注", "操作"]],
           [execution, ["操作分类", "动作", "平台", "动作时间", "操作人", "金额", "备注"]],
         ] as const) {
           await checkDetailTable(table, columns, viewport.width);

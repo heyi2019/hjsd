@@ -18,8 +18,10 @@ for (const width of [1440, 390, 320]) {
     await page.goto("/#/operations");
     const investment = page.getByRole("tab", { name: "投资与收益" });
     const people = page.getByRole("tab", { name: "人员业绩" });
-    await expect(people).toBeInViewport({ ratio: 1 });
-    await expect(investment).toBeInViewport({ ratio: 1 });
+    // Chromium 对完整可见的分数像素标签可能返回 0.99999988。
+    const fullyVisible = 1 - 1e-6;
+    await expect(people).toBeInViewport({ ratio: fullyVisible });
+    await expect(investment).toBeInViewport({ ratio: fullyVisible });
     const tabBox = (tab: typeof people) => tab.locator("..").boundingBox();
     const [left, right] = await Promise.all([tabBox(people), tabBox(investment)]);
     expect(right!.x).toBeGreaterThanOrEqual(left!.x + left!.width - 1);

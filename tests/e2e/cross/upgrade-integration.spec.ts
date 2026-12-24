@@ -338,7 +338,7 @@ test.describe("手机订单台账", () => {
               return label.right <= value.left && value.right <= field.getBoundingClientRect().right + 1;
             });
           })).toBe(true);
-          await expect(table.getByRole("columnheader")).toHaveText(["收支", "金额", "创建时间", "操作人", "收支备注"]);
+          await expect(table.getByRole("columnheader")).toHaveText(["收支", "金额", "资金账户", "创建时间", "操作人", "收支备注"]);
           await expect(record.getByRole("cell", { name: "4,650.00" })).toBeVisible();
           await expect(record.getByRole("cell", { name: note, exact: true })).toBeVisible();
           await expect(record.getByRole("cell", { name: "支出", exact: true })).toHaveCSS("white-space", "nowrap");
@@ -459,7 +459,7 @@ test.describe("手机订单台账", () => {
     const amount = editor.getByLabel(/编辑执行金额/).first();
     const finance = editor.getByRole("table", { name: "资金明细表" });
     const flowAmount = finance.getByLabel(/^编辑金额 /);
-    await expect(finance.getByRole("columnheader")).toHaveText(["收支", "金额", "创建时间", "操作人", "收支备注"]);
+    await expect(finance.getByRole("columnheader")).toHaveText(["收支", "金额", "资金账户", "创建时间", "操作人", "收支备注"]);
     await expect(flowAmount).toHaveValue("100.00");
     for (const money of [flowAmount, amount]) {
       const box = money.locator("..");

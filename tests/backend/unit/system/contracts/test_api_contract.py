@@ -12,6 +12,7 @@ NON_JSON_ROUTES = frozenset(
         ("GET", "/api/reports/{report_name}/export.csv"),
         ("GET", "/api/reports/analysis/{dimension}/export.csv"),
         ("GET", "/api/attachments/{attachment_id}/download"),
+        ("GET", "/api/attachments/{attachment_id}/thumbnail"),  # image/jpeg
         ("GET", "/api/wechat/messages/{message_id}/voice"),
         ("GET", "/api/wechat/messages/{message_id}/image"),
         ("GET", "/api/wechat/messages/{message_id}/voice/download"),

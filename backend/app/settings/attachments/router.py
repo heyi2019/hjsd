@@ -52,7 +52,11 @@ def list_proofs(
     return schemas.AttachmentListOut(items=[schemas.AttachmentOut.model_validate(row) for row in rows], total=len(rows))
 
 
-@router.get("/attachments/{attachment_id}/thumbnail")
+@router.get(
+    "/attachments/{attachment_id}/thumbnail",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}},
+)
 def proof_thumbnail(
     attachment_id: int,
     db: Session = Depends(get_db),

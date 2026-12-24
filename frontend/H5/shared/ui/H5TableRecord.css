@@ -241,6 +241,19 @@
   }
 }
 
+.h5-settings .list-columns-panel {
+  & .h5-record > .h5-record__controls {
+    display: contents;
+    & > .h5-record__fields { grid-area: 2 / 1 / 3 / -1; }
+    & > .h5-record__toggle { grid-area: 1 / 2; }
+  }
+  & .master-data-records .h5-record__actions .ant-space {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1) !important;
+  }
+}
+
 .ui-editable-records .h5-record__fields > div:has(.ant-form-item) {
   grid-column: 1 / -1;
 }

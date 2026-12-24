@@ -1,3 +1,4 @@
+import { useListColumnTouchSort } from "@h5/settings/config_center/useListColumnTouchSort";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
 /** 列表字段配置（设置页）：决定各列表**显示哪些列**、**列的先后顺序**与**固定列**，
@@ -63,10 +64,11 @@ export function ListColumnsPanel() {
   const currentScope = scopes.find(item => item.code === activeScope);
   const paginationOnly = currentScope?.columns.length === 0;
   const actionsDisabled = saving || loading || Boolean(loadError) || !currentScope;
+  const detail = useListColumnTouchSort(mobile && !actionsDisabled && can("field-definition.manage"), activeScope, controller);
   const columns: ColumnsType<ListColumnConfig> = [
     {
-      title: "顺序",
-      key: "position",
+      title: mobile ? "排序" : "顺序",
+      key: mobile ? "sort_order" : "position",
       width: 64,
       render: (_v, row) => rows.findIndex((item) => item.key === row.key) + 1,
     },
@@ -76,6 +78,7 @@ export function ListColumnsPanel() {
       render: (label: string, row) => (
         <Space size={4}>
           <span>{label}{activeScope === "RPT_COMMISSION" && row.key === "user_id" ? "（仅导出）" : ""}</span>
+          {mobile && !row.is_visible && <StatusTag status="DISABLED" label="已隐藏" />}
           {row.custom ? <StatusTag status="ACTIVE" label="自定义" /> : null}
         </Space>
       ),
@@ -90,6 +93,7 @@ export function ListColumnsPanel() {
     },
     {
       title: "显示",
+      hidden: mobile,
       dataIndex: "is_visible",
       width: 120,
       render: (visible: boolean) => (
@@ -259,10 +263,10 @@ export function ListColumnsPanel() {
       </PermissionGate>}
       {loadError && !rows.length ? null : paginationOnly ? <Typography.Text type="secondary">
         本专项各页签共用默认每页条数，未设置时每页显示 10 条。临时切换仅影响当前页签。
-      </Typography.Text> : <div className="list-columns__detail" data-testid="list-columns-detail">
+      </Typography.Text> : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
-          className="settings-summary-records"
-          h5Summary={["label", "key", "position", "is_visible"]}
+          className="master-data-records"
+          h5Summary={["label", "key", "sort_order"]}
           columns={showControls ? columns : columns.filter(column => column.key !== "actions")}
           rows={rows}
           rowKey="key"

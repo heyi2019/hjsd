@@ -2084,6 +2084,28 @@ def test_shared_ui_release_selects_cross_platform_consumers_and_keeps_critical_g
         assert plan(critical)['mode'] == 'full'
 
 
+def test_shared_ui_proof_selects_pages_and_preserves_migration_gate():
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    gallery = 'frontend/src/finance/shared/ProofGallery.css'
+    field = 'frontend/src/business/shared/forms/EvidenceImagesField'
+
+    def plan(*paths):
+        return release['classify_test_paths']('b' * 40, None, list(paths), browser_only=False)
+
+    style = plan(gallery)
+    assert style['mode'] == 'selected' and not style['e2e_core']
+    assert 'frontend/H5/finance/cashflow/H5Cashflow.tsx' in style['ui_consumers']
+    assert 'tests/e2e/finance/fund-actions.spec.ts' in style['e2e_paths']
+    assert '后端选测' not in release['required_gates'](style)
+    mixed = plan(gallery, field + '.tsx', field + '.css')
+    assert mixed['mode'] == 'selected' and mixed['e2e_core']
+    assert 'tests/frontend/module/business/orders/OrdersPage.cashflow.test.tsx' in mixed['frontend_paths']
+    assert set(style['e2e_paths']) <= set(mixed['e2e_paths'])
+    assert plan(gallery, 'backend/alembic/versions/0022.py')['mode'] == 'full'
+    assert plan(gallery, 'frontend/src/finance/shared/FundsActionModal.tsx')['mode'] == 'full'
+
+
 def test_shared_ui_import_graph_requires_coverage_for_each_consumer(tmp_path):
     import json
     script = PROJECT_ROOT / 'frontend/scripts/testing/shared-ui-impact.mjs'

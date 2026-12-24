@@ -2,6 +2,7 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import postcss from "postcss";
 import ts from "typescript";
 
 const cardSuite = "tests/frontend/module/shared/ui/ListPanelCard.test.tsx";
@@ -69,16 +70,33 @@ const sensitive = /\/(auth|users|roles?|permissions?|security|PermissionButton|M
 export function sharedConsumers(root, paths, parents = reverseImports(root)) {
   const files = new Set(), tests = new Set();
   for (const path of paths) {
-    if (!/^frontend\/(src|H5)\/shared\/ui\/[\w/-]+\.tsx?$/.test(path) || path.endsWith(".d.ts")) return null;
+    const proof = /^frontend\/src\/(business\/shared\/forms\/EvidenceImagesField|finance\/shared\/ProofGallery)\.(css|tsx)$/.test(path);
+    if ((!proof && !/^frontend\/(src|H5)\/shared\/ui\/[\w/-]+\.tsx?$/.test(path)) || path.endsWith(".d.ts")) return null;
     const entry = resolve(root, path);
     if (!existsSync(entry) || !lstatSync(entry).isFile()) return null;
+    const owner = entry.replace(/\.css$/, ".tsx");
     const queue = new Set([entry]);
+    if (proof && path.endsWith(".css")) {
+      // 仅允许凭证局部选择器。新增全局规则或额外样式依赖时回退。
+      const local = path.endsWith("ProofGallery.css") ? /^\.proof-gallery(?:__|\b)/ : /\.(fund-proof|purchase-proof|account-evidence-field)\b/;
+      const css = postcss.parse(readFileSync(entry, "utf8"));
+      let safe = true;
+      css.walkAtRules(rule => { if (!["media", "container"].includes(rule.name)) safe = false; });
+      css.walkRules(rule => {
+        let parent = rule.parent;
+        while (parent.type === "atrule") parent = parent.parent;
+        if (parent.type === "root" && !rule.selectors.every(selector => local.test(selector))) safe = false;
+      });
+      if (!safe) return null;
+      if (!parents.get(entry)?.has(owner)) return null;
+      queue.add(owner);
+    }
     const direct = new Set();
     for (const file of queue) {
       const name = relative(root, file).split(sep).join("/");
       if (name.startsWith("tests/")) continue;
       if (sensitive.test(name)) return null;
-      if (name !== path && !/^frontend\/(src|H5)\/shared\/ui\//.test(name)) {
+      if (name !== path && !(proof && file === owner) && !/^frontend\/(src|H5)\/shared\/ui\//.test(name)) {
         if (name !== "frontend/H5/app/MyPage.tsx" && !businessFile.test(name)) return null;
         direct.add(file);
         files.add(name);
@@ -96,6 +114,9 @@ export function sharedConsumers(root, paths, parents = reverseImports(root)) {
       for (const file of upstream) {
         const name = relative(root, file).split(sep).join("/");
         if (name.startsWith("tests/frontend/module/" + domain + "/") && /\.(test|spec)\.tsx?$/.test(name)) covered = true;
+        // 资金收支弹窗由订单和库存调用，其直接交互测试归属订单模块。
+        if (proof && consumer === resolve(root, "frontend/src/finance/cashflow/CashflowModal.tsx")
+            && name === "tests/frontend/module/business/orders/OrdersPage.cashflow.test.tsx") covered = true;
         // 追踪跨板块复用及二次封装，遇到应用外壳后只沿另一路收集测试。
         if (area !== "app" && file !== consumer && (/^frontend\/(src|H5)\/app\//.test(name) || name === "frontend/src/main.tsx")) continue;
         if (area !== "app" && businessFile.test(name)) {

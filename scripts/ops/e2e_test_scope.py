@@ -251,6 +251,8 @@ SOURCE_FILES = {
     "frontend/src/business/shared/order_detail/OrderDetailDialog.tsx": MOBILE_ORDER_DETAIL_SPECS,
     "frontend/src/business/shared/order_detail/OrderDetailDialog.css": MOBILE_ORDER_DETAIL_SPECS,
     "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx": (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts"),
+    "frontend/src/business/businessPanels.ts": (*ORDER_SPECS, *CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "frontend/src/business/inventory/InventoryPanel.tsx": (*ORDER_SPECS, *MOBILE_INVENTORY_SPECS),
     "frontend/src/business/OrdersPage.tsx": ORDER_SPECS,
     "frontend/src/business/shared/cancellation/InstallmentRefundFields.tsx": (*ORDER_SPECS, *CASHFLOW_SPECS),
     "frontend/src/business/installments/InstallmentsPanel.tsx": (VISUAL_SPEC,),

@@ -445,13 +445,19 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
 
     if any(any(ch in path for ch in '\r\n') for path in paths):
         return fallback('变更路径含换行符')
+    if migration := next((path for path in paths if path.startswith('backend/alembic/')), None):
+        return fallback(f'数据库迁移变更：{migration}')
+    proof_ui = {path for path in paths if path in {
+        stem + ext for stem in ('frontend/src/business/shared/forms/EvidenceImagesField',
+                                'frontend/src/finance/shared/ProofGallery') for ext in ('.tsx', '.css')
+    }}
     if any(path.startswith(('frontend/src/settings/users/', 'frontend/H5/settings/users/',
                             'frontend/H5/settings/auth/', 'frontend/src/shared/api/auth.',
                             'frontend/src/shared/api/users.', 'frontend/src/shared/api/roles.',
                             'frontend/src/shared/api/loginBackground.', 'frontend/src/business/shared/forms/',
                             'frontend/H5/business/shared/forms/', 'frontend/src/finance/shared/', 'frontend/H5/finance/shared/'))
            or re.search(r'/(?:permissions?|roles?)(?:[./_]|$)', path, re.I)
-           for path in paths):
+           for path in paths if path not in proof_ui):
         return fallback('登录、权限或公共组件变更')
     impact = release_impact_module()
     api_scope = impact.resource_api_scope(ROOT, paths)
@@ -474,7 +480,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                 'tests/backend/unit/system/', 'tests/frontend/module/system/', 'tests/frontend/module/shared/', 'tests/frontend/unit/system/')
     critical_files = {'frontend/index.html', 'frontend/nginx.conf', 'frontend/public/manifest.json',
                       'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
-    shared_ui = {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
+    shared_ui = proof_ui | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
                  and path.endswith(('.ts', '.tsx'))}
     for path in paths:
         if path in scoped or path in registries or path in shared_ui:
@@ -596,7 +602,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if cosmetic:
         severity = 'P3'
         extra = (module.VISUAL_SPEC,)
-    elif any(path not in finance_paths and path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
+    elif any(path not in proof_ui and path not in finance_paths and path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
                               'frontend/src/business/shared/operations/', 'frontend/H5/business/shared/operations/',
                               'frontend/src/business/shared/sale/', 'frontend/src/business/shared/rebate/',
                               'frontend/src/business/shared/cancellation/', 'frontend/src/business/installments/',

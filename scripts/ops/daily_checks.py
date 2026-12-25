@@ -12,6 +12,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 import local_release as release
 
@@ -60,14 +62,70 @@ def isolated_index(root: Path):
 class Output:
     def __init__(self, stream):
         self.console, self.stream = sys.stdout, stream
+        self.lock = threading.Lock()
 
     def write(self, data):
-        self.stream.write(data)
-        return self.console.write(data)
+        with self.lock:
+            self.stream.write(data)
+            return self.console.write(data)
 
     def flush(self):
-        self.stream.flush()
-        self.console.flush()
+        with self.lock:
+            self.stream.flush()
+            self.console.flush()
+
+
+def run_stages(commands, cache, env, fresh, check, passed):
+    """依赖先行，后端可与前端两项检查重叠，浏览器在两端都完成后启动。"""
+    background = None
+    parallel = env.get('HEIJIN_RELEASE_PARALLEL', '1') == '1'
+    if parallel:
+        scheduler = runpy.run_path(str(release.ROOT / 'scripts/ops/test-e2e-parallel.py'))
+        parallel = scheduler['concurrent_shards'](2) == 2
+
+    def finish_backend():
+        nonlocal background
+        if background is None:
+            return
+        process, command = background
+        code = process.wait()
+        release.finish_gate_output(process)
+        background = None
+        if code:
+            raise subprocess.CalledProcessError(code, command[2])
+        check()
+        passed.append(command)
+
+    try:
+        for command in commands:
+            title, cwd, args = command
+            if title == '前端生产构建':
+                continue
+            if title == '浏览器 E2E' or (background and background[0].poll() is not None):
+                finish_backend()
+            if not fresh and cache.lookup(title, cwd, args):
+                print(f'==> {title}（复用通过）')
+                continue
+            check()
+            cache.invalidate(title, cwd, args)
+            print(f'==> {title}', flush=True)
+            stage_env = env.copy()
+            if title == '后端选测':
+                stage_env.update(PYTHONPATH=os.pathsep.join((str(release.ROOT / 'dependencies/python313-runtime'),
+                                                            str(release.ROOT / 'backend'))),
+                                 PYTHON=release.PY313, BASELINE_DB='heijin_erp_drill_' + os.urandom(10).hex())
+                if parallel:
+                    print('日常专项：并行执行后端与前端检查', flush=True)
+                    background = release.start_parallel_gate(cwd, args, stage_env), command
+                    continue
+            release.run_serial_gate(cwd, args, stage_env)
+            check()
+            passed.append(command)
+        finish_backend()
+    finally:
+        if background:
+            release.stop_parallel_gates([background[0]])
+            release.finish_gate_output(background[0])
 
 
 def run(base: str, version: str, fresh: bool = False, preview: bool = False) -> None:
@@ -111,23 +169,9 @@ def run(base: str, version: str, fresh: bool = False, preview: bool = False) -> 
         with log.open('x', encoding='utf-8') as stream, redirect_stdout(Output(stream)):
             print(f'日常专项，基准: {base}；候选版本: {version}；提交: {tree}（临时树）')
             try:
-                for title, cwd, args in release.gate_commands(plan, selection_dir=batch):
-                    if title == '前端生产构建':
-                        continue
-                    check()
-                    if not fresh and cache.lookup(title, cwd, args):
-                        print(f'==> {title}（复用通过）')
-                        continue
-                    cache.invalidate(title, cwd, args)
-                    print(f'==> {title}', flush=True)
-                    stage_env = env.copy()
-                    if title == '后端选测':
-                        stage_env.update(PYTHONPATH=os.pathsep.join((str(root / 'dependencies/python313-runtime'),
-                                                                    str(root / 'backend'))),
-                                         PYTHON=release.PY313, BASELINE_DB='heijin_erp_drill_' + os.urandom(10).hex())
-                    release.run_serial_gate(cwd, args, stage_env)
-                    check()
-                    passed.append((title, cwd, args))
+                started = time.monotonic()
+                run_stages(release.gate_commands(plan, selection_dir=batch), cache, env, fresh, check, passed)
+                print(f'日常专项耗时：{time.monotonic() - started:.1f} 秒')
             finally:
                 check()
                 rows = ['# 日常专项检查（非发布包）', f'| ERP 版本 | `{version}` |', f'| 候选提交 | `{tree}` |',

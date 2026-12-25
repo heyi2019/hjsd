@@ -2454,3 +2454,67 @@ def test_preview_collects_parameterized_frontend_cases_without_running(tmp_path)
                                         dict(os.environ))
     source = (PROJECT_ROOT / spec).read_text()
     assert result['前端选测'] > source.count('it(') + source.count('it.each(')
+
+
+def test_queued_browser_shards_recheck_capacity_without_overriding_limits(monkeypatch):
+    import runpy
+    from types import SimpleNamespace
+    runner = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/test-e2e-parallel.py'))
+    wait = runner['wait_for_slot']
+    now = [0.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda delta: now.__setitem__(0, now[0] + delta))
+    monkeypatch.setitem(wait.__globals__, 'time', clock)
+    monkeypatch.setattr(runner['sys'], 'platform', 'darwin')
+    monkeypatch.setattr(runner['os'], 'cpu_count', lambda: 8)
+    monkeypatch.setattr(runner['os'], 'getloadavg', lambda: (2, 2, 2))
+    monkeypatch.setattr(runner['subprocess'], 'check_output', lambda *a, **kw: "Now drawing from 'AC Power'")
+    monkeypatch.setenv('HEIJIN_E2E_CONCURRENCY', '3')
+    running = SimpleNamespace(poll=lambda: None)
+    assert wait([running], 3, 1) == 2 and now[0] == 15
+    assert wait([running, running], 3, 2) == 3 and now[0] == 30
+    finishing = SimpleNamespace(poll=lambda: 0 if now[0] >= 50 else None)
+    monkeypatch.setenv('HEIJIN_E2E_CONCURRENCY', '1')
+    assert wait([finishing], 3, 1) == 1 and now[0] == 50
+    monkeypatch.setenv('HEIJIN_E2E_CONCURRENCY', '3')
+    monkeypatch.setattr(runner['subprocess'], 'check_output', lambda *a, **kw: 'Battery Power 9%')
+    assert wait([finishing], 3, 3) == 1
+
+
+@pytest.mark.parametrize('failure', ['', '后端选测', '前端选测'])
+def test_daily_parallel_checks_join_before_browser_and_stop_on_error(monkeypatch, failure):
+    import runpy
+    from types import SimpleNamespace
+    ops = PROJECT_ROOT / 'scripts/ops'
+    monkeypatch.syspath_prepend(str(ops))
+    daily = runpy.run_path(str(ops / 'daily_checks.py'))
+    events = []
+    release = daily['release']
+    monkeypatch.setattr(runpy, 'run_path', lambda *_: {'concurrent_shards': lambda _: 2})
+    cache = SimpleNamespace(lookup=lambda *_: None, invalidate=lambda *_: None)
+    def wait():
+        events.append('后端完成')
+        return int(failure == '后端选测')
+    def start(*_):
+        events.append('后端启动')
+        return SimpleNamespace(wait=wait, poll=lambda: None)
+    def serial(cwd, args, env):
+        events.append(args[0])
+        if failure == args[0]:
+            raise RuntimeError('模拟失败')
+    monkeypatch.setattr(release, 'start_parallel_gate', start)
+    monkeypatch.setattr(release, 'run_serial_gate', serial)
+    monkeypatch.setattr(release, 'finish_gate_output', lambda *_: None)
+    monkeypatch.setattr(release, 'stop_parallel_gates', lambda *_: events.append('后端清理'))
+    passed = []
+    commands = [(title, ops, [title]) for title in ['测试依赖', '后端选测', '前端类型检查', '前端选测', '浏览器 E2E']]
+    def execute():
+        daily['run_stages'](commands, cache, {}, False, lambda: None, passed)
+    if failure:
+        with pytest.raises((RuntimeError, daily['subprocess'].CalledProcessError)):
+            execute()
+        assert '浏览器 E2E' not in events and '后端选测' not in {row[0] for row in passed}
+        assert ('后端清理' in events) == (failure == '前端选测')
+    else:
+        execute()
+        assert events == ['测试依赖', '后端启动', '前端类型检查', '前端选测', '后端完成', '浏览器 E2E']
+        assert len(passed) == len(commands)

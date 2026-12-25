@@ -131,24 +131,56 @@ def schedule_specs(paths: list[str], weights: dict[str, float], count: int, limi
     return candidate if finish_time(candidate) < finish_time(original) else original
 
 
-def concurrent_shards(count: int) -> int:
+def capacity(count: int) -> tuple[int, str]:
     """保留原分片、数据库及报告，仅限制同时运行的浏览器数量。"""
     limit = int(os.environ.get("HEIJIN_E2E_CONCURRENCY", count))
     if not 1 <= limit <= 4:
         raise ValueError("浏览器并发数必须在 1 到 4 之间")
     cpus = os.cpu_count() or 2
     load = os.getloadavg()[0]
+    if limit == 1 or count == 1:
+        return 1, '显式串行或单分片'
     if load >= 2 * cpus:
-        return 1
+        return 1, f'一分钟负载 {load:.1f}，逻辑核 {cpus}'
     if sys.platform == "darwin":
         try:
             status = subprocess.check_output(["pmset", "-g", "batt"], text=True, timeout=3)
-            percent = int(status.split("%", 1)[0].split()[-1])
+            # 台式 Mac 没有电池，接电时 pmset 只返回电源类型。
+            if "%" not in status and "AC Power" in status and "Battery" not in status:
+                percent = 100
+            else:
+                percent = int(status.split("%", 1)[0].split()[-1])
+            if not 0 <= percent <= 100:
+                raise ValueError
             if percent <= 10 or (percent <= 25 and "Battery Power" in status):
-                return 1
+                return 1, f'低电量 {percent}%'
         except (OSError, subprocess.SubprocessError, IndexError, ValueError):
-            return 1
-    return min(limit, count, 2 if load >= cpus else count)
+            return 1, '电量状态不可确认'
+    return min(limit, count, 2 if load >= cpus else count), f'一分钟负载 {load:.1f}，逻辑核 {cpus}，配置上限 {limit}'
+
+
+def concurrent_shards(count: int) -> int:
+    return capacity(count)[0]
+
+
+def wait_for_slot(processes, count, limit):
+    """排队期间复查资源。每次最多增加一个槽位，降载不终止已启动的测试。"""
+    if not processes:
+        return limit
+    next_probe = time.monotonic() + 15
+    while True:
+        active = sum(proc.poll() is None for proc in processes)
+        now = time.monotonic()
+        if now >= next_probe or active < limit:
+            available, reason = capacity(count)
+            updated = min(available, limit + 1) if now >= next_probe else min(available, limit)
+            if updated != limit:
+                print(f'E2E 并发上限调整：{limit} → {updated}（{reason}）', flush=True)
+            limit = updated
+            next_probe = now + 15
+        if active < limit:
+            return limit
+        time.sleep(0.5)
 
 
 def stop_shards(processes: list[subprocess.Popen]) -> None:
@@ -208,7 +240,7 @@ def main() -> int:
     if groups:
         weights = {p: len(rows) * DEFAULT_SPEC_SECONDS if ':' in rows[0] else SPEC_SECONDS.get(p, DEFAULT_SPEC_SECONDS)
                    for p, rows in groups.items()}
-    limit = concurrent_shards(count)
+    limit, reason = capacity(count)
     shards = [specs] if count == 1 else schedule_specs(specs, weights, count, limit)
     print(f"E2E 调度：{count} 个独立分片；耗时来源：{'专项估算' if groups else '历史完整报告' if weights is not SPEC_SECONDS else '内置估算'}", flush=True)
     def stop(_signal, _frame):
@@ -236,12 +268,11 @@ def main() -> int:
             expected = evidence['collect'](sys.argv[2:], blobs / 'planned.json')
             verify_selection(groups, blobs / 'planned.json')
             print(f"专项清单：{len(expected)} 条，证据目录：{blobs}", flush=True)
-        print(f"E2E 并发上限：{limit}，总分片：{count}", flush=True)
+        print(f"E2E 并发上限：{limit}，总分片：{count}（{reason}）", flush=True)
         processes = []
         try:
             for index in range(count):
-                while sum(proc.poll() is None for proc in processes) >= limit:
-                    time.sleep(0.5)
+                limit = wait_for_slot(processes, count, limit)
                 test_list = work / f"specs-{index}.txt"
                 test_list.write_text("\n".join(shards[index]) + "\n", encoding="utf-8")
                 env = os.environ.copy()

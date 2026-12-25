@@ -127,3 +127,5 @@
   }
   .payroll-panel .payroll-projects .ui-section-heading { margin-top: 0; }
 }
+
+.payroll-panel .payroll-return { min-height: var(--ui-control-height); }

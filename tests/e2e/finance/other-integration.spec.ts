@@ -593,3 +593,108 @@ test.describe("资金构成明细", () => {
     }
   });
 });
+
+test.describe("工资待发员工", () => {
+  test.use({ hasTouch: true });
+  test("按剩余金额查看未发完员工并返回原工资期次", { tag: ["@mock-ui", "@v-finance-payroll"] }, async ({ page, context }, info) => {
+    await installUiMock({ context }, info);
+    const period = panels["payroll/periods/2026-11-16"];
+    const people = [
+      { user_name: "尚未发放员工", status: "UNPAID", paid: "0.00", remaining: "100.00" },
+      { user_name: "部分发放员工", status: "PARTIAL", paid: "99.99", remaining: "0.01" },
+      { user_name: "全部发完员工", status: "PAID", paid: "100.00", remaining: "0.00" },
+    ];
+    let settled = false;
+    await page.route("**/api/payroll/periods/*", route => route.fulfill({ json: { ...period,
+      summary: { ...period.summary, payable: "300.00", paid: settled ? "300.00" : "199.99", remaining: settled ? "0.00" : "100.01" },
+      items: people.map((person, i) => ({ user_id: i + 11, profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
+        gross: "100.00", result: "100.00", next_carry: "0.00", payable: "100.00", locked_at: "2026-12-14",
+        pending_orders: [], items: [], orders: [], payments: [], ...person, ...(settled && { remaining: "0.00", paid: "100.00", status: "PAID" }) })),
+    } }));
+    const client = await context.newCDPSession(page);
+    for (const [width, height, touch] of [[1440, 900, false], [641, 900, false], [640, 900, false], [390, 844, true], [844, 390, true]] as const) {
+      await client.send("Emulation.setTouchEmulationEnabled", { enabled: touch });
+      await page.setViewportSize({ width, height });
+      await page.goto("/#/funds");
+      await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), touch ? "black" : "light");
+      await page.reload();
+      await page.getByRole("tab", { name: "工资发放" }).click();
+      const panel = page.getByRole("tabpanel", { name: "工资发放" });
+      const trigger = panel.locator(".ui-stat[role=button]").filter({ hasText: "待发" });
+      await expect(trigger).toContainText("100.01");
+      if (touch) await trigger.tap(); else await trigger.click();
+      await expect(panel.getByText("待发员工 · 2 人")).toBeVisible();
+      await expect(panel.getByText("尚未发放员工", { exact: true })).toBeVisible();
+      await expect(panel.getByText("部分发放员工", { exact: true })).toBeVisible();
+      await expect(panel.getByText("全部发完员工", { exact: true })).toHaveCount(0);
+      const back = panel.getByRole("button", { name: "返回本期工资明细" });
+      expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+      if (touch) await back.tap(); else await back.click();
+      await expect(panel.getByText("全部发完员工", { exact: true })).toBeVisible();
+      await expect(panel.locator(".payroll-period")).toHaveText("2026-11-16 至 2026-12-15");
+    }
+    settled = true;
+    await page.reload();
+    await page.getByRole("tab", { name: "工资发放" }).click();
+    await page.locator(".ui-stat[role=button]").filter({ hasText: "待发" }).click();
+    await expect(page.getByText("该工资期次没有待发余额")).toBeVisible();
+  });
+});
+
+test.describe("资金明细筛选摘要", () => {
+  test.use({ hasTouch: true });
+  test("收起筛选后可单独移除条件并恢复配置业务期", { tag: ["@mock-ui", "@v-finance-cashflow"] }, async ({ page, context }, info) => {
+    await installUiMock({ context }, info);
+    await page.clock.setFixedTime(new Date("2026-03-05T12:00:00Z"));
+    await page.route("**/api/option-sets/BUSINESS_PERIOD", route => route.fulfill({ json: {
+      code: "BUSINESS_PERIOD", options: [{ value: "start_day", label: "31" }],
+    } }));
+    await page.route(/\/api\/cashflows(?:\?|$)/, route => {
+      const q = new URL(route.request().url()).searchParams;
+      const current = q.get("occurred_from") === "2026-02-28" && q.get("occurred_to") === "2026-03-30"
+        && !q.has("keyword") && !q.has("direction") && q.get("offset") === "0";
+      const items = current ? [{ id: 71, flow_no: "SR00871", occurred_on: "2026-03-01", pool_id: 1,
+        direction: "IN", category: "OTHER", amount: "1.00", ledger_type: "BUSINESS" }] : [];
+      return route.fulfill({ json: { items, total: items.length, total_in: current ? "1.00" : "0.00",
+        total_out: "0.00", count_in: items.length, count_out: 0 } });
+    });
+    const client = await context.newCDPSession(page);
+    for (const [width, height, touch] of [[1440, 900, false], [641, 900, false], [640, 900, false], [390, 844, true], [844, 390, true]] as const) {
+      await client.send("Emulation.setTouchEmulationEnabled", { enabled: touch });
+      await page.setViewportSize({ width, height });
+      await page.goto("/#/funds");
+      await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), touch ? "black" : "light");
+      await page.reload();
+      await page.getByRole("tab", { name: "资金明细" }).click();
+      const panel = page.getByRole("tabpanel", { name: "资金明细" });
+      const summary = panel.getByRole("group", { name: "当前筛选条件" });
+      const toggle = panel.getByRole("button", { name: /^筛选/ });
+      const mobile = width <= 640 || touch;
+      if (mobile) await toggle.click();
+      await panel.getByRole("button", { name: "上期", exact: true }).click();
+      await panel.getByRole("combobox", { name: "流水方向" }).click();
+      await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: "收入" }).click();
+      if (mobile) await toggle.click();
+      const keyword = "资金核对".repeat(8);
+      await panel.getByRole("searchbox", { name: "流水搜索" }).fill(keyword);
+      await expect(summary).toContainText("2026-01-31 至 2026-02-27");
+      await expect(summary).toContainText(keyword);
+      const remove = summary.getByRole("button", { name: "移除收支：收入" });
+      await expect(remove).toBeVisible();
+      expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+      const query = (validate: (q: URLSearchParams) => boolean) => page.waitForRequest(req => {
+        const url = new URL(req.url());
+        return url.pathname === "/api/cashflows" && validate(url.searchParams);
+      });
+      const cleared = query(q => !q.has("direction") && q.get("keyword") === keyword && q.get("occurred_from") === "2026-01-31");
+      if (touch) await remove.tap(); else await remove.click();
+      await cleared;
+      expect(await summary.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await summary.getByRole("button", { name: "恢复本期" }).click();
+      await expect(panel.locator('tr[data-row-key="71"]')).toBeVisible();
+      await expect(summary.getByRole("button", { name: /^移除/ })).toHaveCount(1);
+      await expect(summary).toContainText("2026-02-28 至 2026-03-30");
+      if (mobile) await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    }
+  });
+});

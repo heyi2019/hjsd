@@ -4,3 +4,28 @@
   align-items: center;
   gap: 4px;
 }
+
+.cashflow-active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  min-width: 0;
+}
+.cashflow-active-filters button {
+  min-height: var(--ui-control-height);
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.cashflow-active-filters .cashflow-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: start;
+}
+.cashflow-active-filters .cashflow-filter-chip > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

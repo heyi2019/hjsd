@@ -80,6 +80,19 @@ describe("FinancePage：资金流水", () => {
     await ui.click(screen.getByRole("combobox", { name: "流水中类别筛选" }));
     await ui.click(await screen.findByText("房租支出 / 转租收入"));
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ category: "rent" })));
+    const summary = within(screen.getByRole("group", { name: "当前筛选条件" }));
+    for (const [control, option] of [["流水资金账户", "经营主池"], ["流水账簿", "工作室运营"], ["流水核算属性", "工作室运营支出"]]) {
+      await ui.click(screen.getByRole("combobox", { name: control }));
+      await ui.click(await screen.findByText(option, { selector: ".ant-select-item-option-content" }));
+    }
+    for (const label of ["类别：房租支出 / 转租收入", "资金账户：经营主池", "账簿：工作室运营", "核算属性：工作室运营支出"]) {
+      await ui.click(summary.getByRole("button", { name: "移除" + label }));
+      expect(summary.queryByRole("button", { name: "移除" + label })).toBeNull();
+    }
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      pool_id: undefined, ledger_type: undefined, accounting_attribute: undefined, category: undefined,
+    })));
+
   });
 
   it("分期取消退款显示退款类别及来源", async () => {

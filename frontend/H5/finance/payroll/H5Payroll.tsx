@@ -11,13 +11,13 @@ import "./H5Payroll.css";
 
 const summaryKeys = ["user_name", "status", "payable", "remaining"];
 
-export function H5PayrollTotals({ summary }: { summary: PayrollMonth["summary"] }) {
+export function H5PayrollTotals({ summary, onRemaining }: { summary: PayrollMonth["summary"]; onRemaining: () => void }) {
   const { payable, paid, remaining, payment_due } = summary;
   return <div className="payroll-totals">
     <StatRow className={h5FinanceTotalsClass(payable, paid, remaining)} items={[
       { label: "应发", amount: payable, yuan: true },
       { label: "已发", amount: paid, yuan: true },
-      { label: "待发工资", amount: remaining, yuan: true, icon: payment_due &&
+      { label: "待发工资", amount: remaining, yuan: true, onClick: onRemaining, icon: payment_due &&
         <span className="payroll-due" role="status"><ClockCircleOutlined aria-hidden />已到发薪日</span> },
     ]} />
     <div className="payroll-art">

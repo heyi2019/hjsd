@@ -45,6 +45,7 @@ const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAI
 
 export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; fundsReady: boolean; reloadFunds: () => Promise<unknown> }) {
   const [month, setMonth] = useState("");
+  const [remainingOnly, setRemainingOnly] = useState(false);
   const monthRef = useRef("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [periodChanging, setPeriodChanging] = useState(false);
@@ -127,6 +128,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       const selected = await payrollApi.period(on, previous);
       if (!periodRequest.isCurrent(token)) return;
       if (monthRef.current !== selected.start) {
+        setRemainingOnly(false);
         request.invalidate();
         salaryNeedsReload.current = false;
         setSalary(null);
@@ -290,11 +292,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
   </>;
   const visibleColumns = arrange(showActions ? columns : columns.filter(column => column.key !== "actions"));
+  const rows = remainingOnly ? displayRows.filter(row => compareMoney(row.remaining, "0") === 1) : displayRows;
   const pageSize = listView?.page_size ?? 20;
-  const table = (!mobile || !error || displayRows.length > 0) && <DataTable<PayrollDisplayRow>
-    key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows}
-    loadFailed={Boolean(error)} emptyText={error ? "工资数据不可用，请点击重试" : undefined}
-    pageSize={pageSize} pagination={mobile ? h5FinancePagination(1, pageSize, displayRows.length) : undefined}
+  const table = (!mobile || !error || rows.length > 0) && <DataTable<PayrollDisplayRow>
+    key={month + ":" + remainingOnly} rowKey={row => String(row.user_id)} loading={loading} rows={rows}
+    loadFailed={Boolean(error)} emptyText={error ? "工资数据不可用，请点击重试" : remainingOnly ? "该工资期次没有待发余额" : undefined}
+    pageSize={pageSize} pagination={mobile ? h5FinancePagination(1, pageSize, rows.length) : undefined}
     {...(mobile ? h5PayrollLayout(visibleColumns, renderExpandedDetail) : {
       columns: visibleColumns, expandable: {
         expandedRowRender: (row, _index, _indent, isExpanded) => isExpanded && renderExpandedDetail(row),
@@ -315,7 +318,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     } : undefined} />
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
-    {mobile && summary && !loading && !error && <H5PayrollTotals summary={summary} />}
+    {mobile && summary && !loading && !error && <H5PayrollTotals summary={summary} onRemaining={() => setRemainingOnly(true)} />}
     {mobile && unknownOrders.length > 0 && <H5PayrollPending count={unknownOrders.length}>{pendingLinks}</H5PayrollPending>}
     {!mobile && unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={
       <H5Disclosure summary={<>查看 {unknownOrders.length} 笔待处理订单</>}>
@@ -326,10 +329,14 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
         { label: "应发", amount: summary.payable },
         { label: "已发", amount: summary.paid },
-        { label: "待发", amount: summary.remaining },
+        { label: "待发", amount: summary.remaining, onClick: () => setRemainingOnly(true) },
       ]} />}
+    {remainingOnly && <div className="finance-detail-context">
+      <strong>待发员工{salary && !loading && !error ? ` · ${rows.length} 人` : ""}</strong>
+      <button type="button" className="funds-detail-link payroll-return" onClick={() => setRemainingOnly(false)}>返回本期工资明细</button>
+    </div>}
     {mobile ? <H5FinanceList className="h5-payroll-list" title="工资明细" unit="人"
-      count={loading || !salary || error ? null : displayRows.length}
+      count={loading || !salary || error ? null : rows.length}
       extra={<HelpHint label="工资发放">{help}</HelpHint>}>
       {table}
     </H5FinanceList> : table}

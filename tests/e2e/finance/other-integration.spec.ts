@@ -574,7 +574,8 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
       statement_balance: "95", difference: "-5", status: kind === "open" ? "OPEN" : "RESOLVED",
       auto_matched: kind === "matched", adjust_balance: kind === "calibrated",
     }));
-    return route.fulfill({ json: { totals, items, total: state ? totals[state] : 37, limit: 10, offset: 0 } });
+    const scoped = new URL(route.request().url()).searchParams.get("pool_id") === "2";
+    return route.fulfill({ json: { totals: scoped ? { ...totals, open: 1 } : totals, open_difference: scoped ? "5.00" : "60.00", items, total: state ? (scoped && state === "open" ? 1 : totals[state]) : 37, limit: 10, offset: 0 } });
   });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -611,6 +612,87 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     }
     await page.getByRole("button", { name: "查看全部状态" }).click();
     await expect(page.getByText(/当前筛选：/)).toHaveCount(0);
+    const summary = page.getByLabel("当前范围未核销摘要");
+    await expect(summary).toContainText("60.00");
+    await page.locator(".account-check-panel .ant-collapse-header").filter({ hasText: "利润荷包" }).click();
+    await page.getByRole("button", { name: "查看此账户对账记录" }).click();
+    await expect(summary).toContainText("未核销 1 笔");
+    await summary.getByRole("button", { name: /5.00/ }).click();
+    await expect(page.getByText("当前筛选：未核销")).toBeVisible();
+  }
+});
+
+test("工作室科目对比按业务期间打开对应流水", { tag: ["@mock-ui", "@v-finance-studio"] }, async ({ page, context }, info) => {
+  await installUiMock({ context }, info);
+  const current = { from_date: "2026-02-28", to_date: "2026-03-30" };
+  const previous = { from_date: "2026-01-31", to_date: "2026-02-27" };
+  await page.route("**/api/cashflows/studio-comparison", route => route.fulfill({ json: {
+    current, previous, items: [{ category: "房租", direction: "OUT", current: "120.00", previous: "90.00", change: "30.00" }],
+  } }));
+  await page.route("**/api/cashflows/studio-summary?*", route => {
+    const q = new URL(route.request().url()).searchParams;
+    if (!q.has("effective_direction")) return route.fallback();
+    const items = [current, previous].map((period, i) => ({
+      id: i + 1, flow_no: i ? "ZC00771" : "ZC00772", occurred_on: period.from_date, amount: i ? "90.00" : "120.00",
+      pool_id: 1, category: "房租", direction: "OUT", source_type: "MANUAL",
+    })).filter(row => row.occurred_on >= q.get("occurred_from")! && row.occurred_on <= q.get("occurred_to")!);
+    if (items.length === 2) {
+      const base = items[0];
+      for (let i = 0; i < 10; i++) items.push({ ...base, id: 10 + i, flow_no: "ZC0800" + i,
+        amount: "1.00", source_type: i % 2 ? "REVERSAL" : "MANUAL" });
+    }
+    const offset = Number(q.get("offset") || 0);
+    return route.fulfill({ json: { count: items.length, items: items.slice(offset, offset + Number(q.get("limit"))) } });
+  });
+  await page.route(/\/api\/cashflows\?/, route => {
+    const number = new URL(route.request().url()).searchParams.get("flow_no");
+    if (!number) return route.fallback();
+    return route.fulfill({ json: { total: 1, items: [{ flow_no: number, pool_id: 1, amount: "120.00", direction: "OUT", note: "房租凭据核对", operator: "小林" }] } });
+  });
+  const browser = await context.newCDPSession(page);
+  for (const [width, height, touch, theme] of [[1440, 900, false, "light"], [641, 900, false, "light"],
+    [640, 900, false, "black"], [390, 844, true, "black"], [360, 800, true, "light"], [844, 390, true, "light"]] as const) {
+    await browser.send("Emulation.setTouchEmulationEnabled", { enabled: touch });
+    await page.setViewportSize({ width, height });
+    await page.goto("/#/funds?tab=studio-operations");
+    await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
+    await page.reload();
+    await page.getByRole("tab", { name: "工作室运营", exact: true }).click();
+    const panel = page.locator(".studio-comparison");
+    await expect(panel).toContainText("本期 2026-02-28 至 2026-03-30");
+    expect(await panel.evaluate(el => Math.round(el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom))).toBeGreaterThanOrEqual(16);
+    for (const metric of ["本期", "上期", "差额"]) {
+      const button = panel.getByRole("button", { name: "房租 · 支出 · " + metric, exact: true });
+      await expect(button).toBeVisible();
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+      const request = page.waitForRequest(r => r.url().includes("effective_direction="));
+      if (touch) {
+        await button.scrollIntoViewIfNeeded();
+        const box = (await button.boundingBox())!;
+        await browser.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+        await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      } else await button.click();
+      const q = new URL((await request).url()).searchParams;
+      expect([q.get("category"), q.get("effective_direction"), q.get("occurred_from"), q.get("occurred_to")]).toEqual(
+        ["房租", "OUT", metric === "本期" ? current.from_date : previous.from_date, metric === "上期" ? previous.to_date : current.to_date]);
+      const dialog = page.getByRole("dialog");
+      for (const [number, present] of [["ZC00772", metric !== "上期"], ["ZC00771", metric !== "本期"]] as const) {
+        if (present) await expect(dialog).toContainText(number);
+        else await expect(dialog).not.toContainText(number);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      if (metric === "差额") {
+        await expect(dialog.getByText("本期小计", { exact: false }).first()).toContainText("120.00");
+        await dialog.locator(".ant-pagination-next").click();
+        await expect(dialog.getByText("本期小计", { exact: false }).first()).toContainText("30.00");
+        await dialog.getByRole("button", { name: "ZC08008" }).click();
+        await expect(page.getByRole("dialog", { name: "流水详情" })).toContainText("房租凭据核对");
+        await page.getByRole("button", { name: "返回原记录" }).click();
+        await expect(dialog.getByRole("button", { name: "ZC08008" })).toBeVisible();
+      }
+      await dialog.getByRole("button", { name: "返回科目对比" }).click();
+      await expect(dialog).toBeHidden();
+    }
   }
 });
 
@@ -619,8 +701,18 @@ test.describe("资金构成明细", () => {
   test("总览在途和分期占用在桌面与触屏显示每单金额及合计", { tag: ["@mock-ui", "@v-finance-overview"] }, async ({ page, context }, info) => {
     await installUiMock({ context }, info);
     await page.route("**/api/finance/overview", route => route.fulfill({ json: {
-      ...workspace["finance/overview"], in_transit_cost: "123.45", installment_occupied: "500.00",
+      ...workspace["finance/overview"], in_transit_cost: "123.45", installment_occupied: "500.00", deposit_held: "123.45",
+      items: workspace["finance/overview"].items.map(row => ({ ...row, deposit_held: row.pool_id === 1 ? "23.45" : "100.00" })),
     } }));
+    await page.route("**/api/deposits/page*", route => {
+      const pool = new URL(route.request().url()).searchParams.get("pool_id");
+      const items = ["23.45", "100.00"].map((amount, i) => ({ id: i + 1, pool_id: i + 1, ledger_type: "BUSINESS", paid_amount: amount,
+        remaining_amount: amount, held_as_of_today: amount, returned_amount: "0.00", lost_amount: "0.00", status: "PAID", counterparty_no: "HZ0000" + (i + 1) }))
+        .filter(row => !pool || row.pool_id === Number(pool));
+      const amount = pool ? "23.45" : "123.45";
+      return route.fulfill({ json: { items, total: items.length, limit: 10, offset: 0,
+        totals: { held: amount, matched_held: amount, paid: amount, returned: "0", lost: "0" } } });
+    });
     await page.route("**/api/finance/overview/occupied-orders?*", route => {
       const transit = new URL(route.request().url()).searchParams.get("kind") === "transit";
       return route.fulfill({ json: transit
@@ -642,6 +734,22 @@ test.describe("资金构成明细", () => {
       await page.goto("/#/funds");
       await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), touch ? "black" : "light");
       await page.reload();
+      const drill = page.getByRole("button", { name: /押金占用/ }).filter({ has: page.locator(".ui-money") }).first();
+      await expect(drill).toContainText("123.45");
+      await drill.click();
+      await expect(page.getByText("当前明细合计")).toContainText("123.45");
+      await page.getByRole("button", { name: "返回总览" }).click();
+      await expect(page.locator(".funds-overview, .h5-overview-list").getByText("投资款荷包", { exact: true }).first()).toBeVisible();
+      const account = page.getByRole("button", { name: "查看投资款荷包押金占用" });
+      if (!await account.isVisible() && await page.locator(".h5-overview-list .h5-record__toggle").count()) {
+        await page.locator(".h5-overview-list .h5-record__toggle").first().click();
+      }
+      await expect(account).toContainText("23.45");
+      await account.click();
+      await expect(page.getByText("HZ00001", { exact: true })).toBeVisible();
+      await expect(page.getByText("HZ00002", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("当前明细合计")).toContainText("23.45");
+      await page.getByRole("button", { name: "返回总览" }).click();
       for (const [label, total, order] of [["在途成本", "123.45", "HS0020"], ["分期资金占用", "500.00", "TH0031"]]) {
         const entry = page.getByRole("button", { name: new RegExp(label) }).filter({ has: page.locator(".ui-money") }).first();
         await expect(entry).toBeVisible();
@@ -774,4 +882,46 @@ test.describe("资金明细筛选摘要", () => {
       if (mobile) await expect(toggle).toHaveAttribute("aria-expanded", "false");
     }
   });
+});
+
+test("游客模拟账本在桌面和手机按到期日与对账期间筛选", {
+  tag: ["@mock-ui", "@v-finance-deposits", "@v-finance-reconciliation"],
+}, async ({ page, context }, info) => {
+  await installUiMock({ context }, info);
+  const { createServer } = await import("vite");
+  const loader = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, appType: "custom" });
+  const { createGuestAdapter } = await loader.ssrLoadModule("/src/shared/api/guest/adapter.ts")
+    .finally(() => loader.close());
+  const { default: axios } = await import("axios");
+  const api = axios.create({ adapter: createGuestAdapter([]) });
+  const today = new Date().toLocaleDateString("sv-SE");
+  await api.post("/deposits", { amount: "26.40", expected_release_on: today });
+  await api.post("/deposits", { amount: "18.61" });
+  const { data: current } = await api.post("/reconciliations", { statement_balance: "0", reconciled_on: today });
+  await api.post("/reconciliations", { statement_balance: "7", reconciled_on: "2020-01-01" });
+  await page.route(/\/api\/(deposits\/page|reconciliations\/(page|internal-check))\b/, async route => {
+    const url = new URL(route.request().url());
+    const { data } = await api.get(url.pathname.slice(4), { params: Object.fromEntries(url.searchParams) });
+    await route.fulfill({ json: data });
+  });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/funds?tab=deposits");
+    await page.reload();
+    await page.getByRole("button", { name: /剩余占用/ }).click();
+    const sum = page.getByText("当前明细合计");
+    await expect(sum).toContainText("45.01");
+    await page.getByLabel("预计退回日").selectOption("today");
+    await expect(sum).toContainText("26.40");
+    await page.getByLabel("预计退回日").selectOption("missing");
+    await expect(sum).toContainText("18.61");
+    await page.getByRole("tab", { name: "对账", exact: true }).click();
+    await page.locator(".account-check-panel .ant-collapse-header").filter({ hasText: "模拟资金账户" }).click();
+    await page.getByRole("button", { name: "查看此账户对账记录" }).click();
+    const summary = page.getByLabel("当前范围未核销摘要");
+    await expect(summary).toContainText("未核销 1 笔");
+    expect((await summary.innerText()).replaceAll(",", "")).toContain(current.difference.replace(/^-/, ""));
+    await summary.getByRole("button").click();
+    await expect(page.getByText("当前筛选：未核销")).toBeVisible();
+  }
 });

@@ -1,4 +1,5 @@
 """资金流水查询、汇总和快照导出 API。"""
+from typing import Literal
 from datetime import date
 from decimal import Decimal
 from tempfile import SpooledTemporaryFile
@@ -17,7 +18,7 @@ from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CAS
 from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
+from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioComparisonOut, StudioSummaryOut
 from app.finance.attributes import normalize_cashflow_category
 from app.shared.team_scope import inherit_team
 from app.shared.scope import visible_pool_ids
@@ -25,6 +26,7 @@ from app.finance.cashflow.output import _cashflow_outputs
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
 from app.finance.cashflow.reads.page import cashflow_page
 from app.finance.cashflow.reads.studio import studio_summary as finance_studio_summary
+from app.finance.cashflow.reads.studio_comparison import studio_comparison
 from app.finance.cashflow.reads.totals import cashflow_totals
 from app.settings.auth.session import require_permissions
 from app.settings.lists.export import build_list_csv
@@ -57,8 +59,14 @@ def _cashflow_filters(values: dict) -> dict:
     return filters
 
 
+@router.get("/cashflows/studio-comparison", response_model=StudioComparisonOut)
+def compare_studio_categories(db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_STUDIO_READ)):
+    return studio_comparison(db, user=user)
+
+
 @router.get("/cashflows/studio-summary", response_model=StudioSummaryOut)
 def studio_summary(
+    effective_direction: Literal["IN", "OUT"] | None = None,
     pool_ids: str | None = Query(
         default=None,
         description="逗号分隔的资金账户 ID；不传则按当前用户可见池",
@@ -93,7 +101,8 @@ def studio_summary(
         pool_ids=parsed,
         occurred_from=occurred_from,
         occurred_to=occurred_to,
-        category=normalize_cashflow_category(category) if category else None,
+        category=category if effective_direction else normalize_cashflow_category(category) if category else None,
+        effective_direction=effective_direction,
         sort_desc=sort_desc,
         limit=limit,
         offset=offset,

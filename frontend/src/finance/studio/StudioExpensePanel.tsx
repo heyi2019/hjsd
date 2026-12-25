@@ -1,6 +1,6 @@
 import { ProofGallery } from "../shared/ProofGallery";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
@@ -41,6 +41,7 @@ import "./StudioExpensePanel.css";
 import { useStudioLedger } from "./useStudioLedger";
 import { useStudioActions } from "./useStudioActions";
 import { useStudioDeleteActions } from "./useStudioDeleteActions";
+import { StudioComparisonPanel } from "./StudioComparisonPanel";
 import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
@@ -53,7 +54,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const loadCategories = periodState.ready && (ctrl?.active ?? true);
   const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET, loadCategories);
   const incomeHistory = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET, loadCategories);
-  const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: reloadCurrent, refreshFunds: ctrl?.load });
+  const [comparisonRevision, setComparisonRevision] = useState(0);
+  const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: () => { setComparisonRevision(value => value + 1); return reloadCurrent(); }, refreshFunds: ctrl?.load });
   const { registerOpen, registerForm, write, openRegister, openEdit } = actions;
   const deleteActions = useStudioDeleteActions({ write, refreshAfterWrite: actions.refreshAfterWrite });
   const { deleteTarget, openDelete } = deleteActions;
@@ -147,7 +149,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   );
 
   return (
-    <>
+    <div className="ui-stack">
       <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营"
         filterClassName="studio-expense-filters" filterLayout="flex"
         activeFilterCount={Number(Boolean(category)) + Number(mobile && Boolean(periodState.period))}
@@ -184,11 +186,14 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         </H5CashflowList> : table}
       </ListPanelCard>
 
+      <StudioComparisonPanel active={loadCategories} revision={comparisonRevision} startDay={periodState.startDay}
+        label={categories.label} poolNames={poolNames} />
+
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}
       <StudioRegisterModal pools={pools} expenseItems={expenses} incomeItems={incomes} actions={actions} fundsReady={ctrl?.fundsReady} />
 
       <StudioDeleteModal pools={pools} actions={deleteActions} write={write} />
 
-    </>
+    </div>
   );
 }

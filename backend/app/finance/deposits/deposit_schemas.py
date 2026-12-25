@@ -168,6 +168,7 @@ class DepositOut(BaseModel):
 
 
 class DepositTotals(BaseModel):
+    matched_held: Decimal | None = None
     held: Decimal
     paid: Decimal
     returned: Decimal

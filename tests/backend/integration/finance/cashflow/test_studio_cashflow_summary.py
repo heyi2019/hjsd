@@ -831,3 +831,40 @@ def test_investment_permissions_are_independent(seeded_db, seeded_client, app, g
         assert result.status_code == (201 if grant == permission else 403), result.text
         confirmed = seeded_client.post("/api/cashflows/confirmation", json=body, headers=key)
         assert confirmed.status_code == (200 if grant == permission else 403), confirmed.text
+
+
+def test_studio_comparison_configured_period_matches_details(seeded_client, seeded_db, headers, monkeypatch):
+    from app.domain.options import OptionSet
+    from app.finance.cashflow.reads import studio_comparison
+
+    class ReportDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 3, 5)
+
+    monkeypatch.setattr(studio_comparison, "date", ReportDate)
+    config = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_PERIOD"))
+    if config is None:
+        config = OptionSet(code="BUSINESS_PERIOD", label="业务期间", created_by="pytest", updated_by="pytest")
+        seeded_db.add(config)
+    config.options = [{"value": "start_day", "label": "31"}]
+    monkeypatch.setitem(globals(), "TODAY", date(2026, 2, 27))
+    prior = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="25.10")
+    monkeypatch.setitem(globals(), "TODAY", date(2026, 2, 28))
+    current = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="70.20")
+    reversal = reverse_cashflow(seeded_db, prior.id, reversed_on=TODAY, actor="pytest", reason="历史更正")
+    _flow(seeded_db, direction="IN", attribute="SELF_REVENUE", amount="11", category="货款")
+    seeded_db.commit()
+    response = seeded_client.get("/api/cashflows/studio-comparison", headers=headers)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["current"] == {"from_date": "2026-02-28", "to_date": "2026-03-30"}
+    assert result["previous"] == {"from_date": "2026-01-31", "to_date": "2026-02-27"}
+    rows = {(r["category"], r["direction"]): r for r in result["items"]}
+    rent = rows["房租", "OUT"]
+    assert [Decimal(rent[k]) for k in ("current", "previous", "change")] == list(map(Decimal, ("45.10", "25.10", "20.00")))
+    assert Decimal(rows["货款", "IN"]["previous"]) == 0
+    details = _summary(seeded_client, headers, category="房租", effective_direction="OUT",
+                       occurred_from="2026-02-28", occurred_to="2026-03-30")
+    assert Decimal(details["expense"]) == Decimal(rent["current"])
+    assert {r["flow_no"] for r in details["items"]} == {current.flow_no, reversal.flow_no}

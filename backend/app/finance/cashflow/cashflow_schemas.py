@@ -44,6 +44,25 @@ class CashflowOut(BaseModel):
     operator_user_ids: list[int] | None = None
 
 
+class StudioPeriodOut(BaseModel):
+    from_date: date
+    to_date: date
+
+
+class StudioCategoryAmounts(BaseModel):
+    category: str
+    direction: Literal["IN", "OUT"]
+    current: Decimal
+    previous: Decimal
+    change: Decimal
+
+
+class StudioComparisonOut(BaseModel):
+    current: StudioPeriodOut
+    previous: StudioPeriodOut
+    items: list[StudioCategoryAmounts]
+
+
 class StudioSummaryOut(BaseModel):
     """工作室收支面板：明细与即时入账汇总一次取回。"""
 

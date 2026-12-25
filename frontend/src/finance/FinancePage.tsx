@@ -46,7 +46,7 @@ function RoutedFinancePage(props: FinancePageProps) {
   const routed = location.pathname === "/funds";
   const routeDetail = routed ? readCashflowDetail(query) : undefined;
   function changeRoute(tab: string, detail?: OverviewDetail) {
-    if (!routed || (!routeDetail && (!detail || detail.kind === "pending"))) return;
+    if (!routed || (!routeDetail && (!detail || detail.kind === "pending" || detail.kind === "deposits"))) return;
     writeCashflowDetail(query, detail);
     query.delete("keyword");
     if (tab === "overview") query.delete("tab");
@@ -102,8 +102,9 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
       {detail && activeTab === requestedTab && <div className="finance-detail-context">
         <button className="funds-detail-link" type="button" onClick={() => navigate("overview")}>返回总览</button>
         <span>{detail.kind === "account" ? `${ctrl.pools.find(pool => pool.id === detail.pool)?.name ?? "账户"} · 截至 ${detail.asOf}${account ? ` · 可用余额 ${account.available} 元 · 累计校准 ${account.adjustment ?? "0.00"} 元` : ""}`
+          : detail.kind === "deposits" ? (detail.pool ? (ctrl.pools.find(pool => pool.id === detail.pool)?.name ?? `账户 ${detail.pool}`) : "全部可见账户") + " · 押金剩余占用"
           : "start" in detail ? `${detail.start} 至 ${detail.asOf} · ${detail.kind === "inflow" ? "收入" : "支出"}（不含内部划转）` : `截至 ${detail.asOf} · 待核销记录`}</span>
-        <button className="funds-detail-link" type="button" onClick={() => navigate(activeTab)}>查看全部{detail.kind === "pending" ? "对账记录" : "流水"}</button>
+        <button className="funds-detail-link" type="button" onClick={() => navigate(activeTab)}>查看全部{detail.kind === "pending" ? "对账记录" : detail.kind === "deposits" ? "押金" : "流水"}</button>
       </div>}
       <Tabs
         className="ui-center-tabs"
@@ -115,6 +116,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
             key: "overview",
             label: "总览",
             children: <OverviewTab ctrl={ctrl}
+              onDeposit={period && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
               onAccount={period && allowed.includes("cashflows") ? pool => navigate("cashflows", { kind: "account", pool, asOf: period.as_of }) : undefined}
               onInflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
               onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined} />,
@@ -128,7 +130,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} />
           </Suspense> }] : []),
-          { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} /> },
+          { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
           { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
         ].filter(item => allowed.includes(item.key))}
       />

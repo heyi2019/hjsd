@@ -25,7 +25,7 @@ const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失登记（�
 const AMOUNT_COLUMN = { HOLD: "paid_amount", RETURN: "returned_amount", LOSS: "lost_amount", CANCEL: "returned_amount" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
 
-export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
+export function DepositSection({ ctrl, onLeave }: { onLeave?: () => void; ctrl: Pick<FinancePageController, "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
   const [linkTarget, setLinkTarget] = useState<Deposit | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
@@ -122,7 +122,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   ];
   const totals = depositsUnavailable ? undefined : ctrl.depositTotals;
   const stats = [
-    { label: "剩余占用", amount: totals?.held, onClick: () => ctrl.setOutstanding(!ctrl.outstanding) },
+    { label: "剩余占用", amount: totals?.held, onClick: onLeave ?? (() => ctrl.setOutstanding(!ctrl.outstanding)) },
     { label: "押金总额", amount: totals?.paid },
     { label: "已释放", amount: totals?.returned },
     { label: "已损失", amount: totals?.lost },
@@ -151,6 +151,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     >
       {ctrl.outstanding && <div className="finance-detail-context">
         <strong>仍有占用 · 截至今天</strong>
+        {totals?.matched_held != null && <span>当前明细合计 <MoneyText value={totals.matched_held} yuan strong /></span>}
         <select aria-label="预计退回日" value={ctrl.due} onChange={event => ctrl.setDue(event.target.value)}>
           <option value="">全部预计退回日</option><option value="overdue">已逾期</option><option value="today">今日到期</option>
           <option value="week">未来 7 天</option><option value="missing">未填日期</option>
@@ -159,7 +160,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
           <option value="due">预计退回日最早优先</option>
           <option value="date">占用时间最久优先</option><option value="amount">剩余金额最高优先</option>
         </select>
-        <button type="button" className="funds-detail-link" onClick={() => ctrl.setOutstanding(false)}>查看全部押金</button>
+        {!onLeave && <button type="button" className="funds-detail-link" onClick={() => ctrl.setOutstanding(false)}>查看全部押金</button>}
       </div>}
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       {mobile ? <H5FinanceList className="h5-deposit-list" title="押金明细" unit="笔"

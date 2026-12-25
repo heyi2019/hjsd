@@ -21,7 +21,7 @@ def list_reconciliations(
     limit: int,
     offset: int = 0,
 ) -> tuple[list[Reconciliation], int]:
-    items, total, _ = reconciliation_page(session, pool_id=pool_id, user=user, pending_as_of=pending_as_of,
+    items, total, _, _ = reconciliation_page(session, pool_id=pool_id, user=user, pending_as_of=pending_as_of,
                                            limit=limit, offset=offset)
     return items, total
 
@@ -35,7 +35,7 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
         (Reconciliation.status == ReconciliationStatus.OPEN.value, "open"),
         else_="resolved",
     )
-    scope = select(Reconciliation.id, Reconciliation.reconciled_on, kind.label("kind"))
+    scope = select(Reconciliation.id, Reconciliation.reconciled_on, Reconciliation.difference, kind.label("kind"))
     if visible is not None:
         scope = scope.where(Reconciliation.pool_id.in_(visible))
     if pending_as_of is not None:
@@ -46,7 +46,10 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
         scope = scope.where(Reconciliation.reconciled_on <= end)
     scope = scope.cte("visible_checks")
     keys = ("matched", "open", "resolved", "calibrated")
-    counts = select(*(func.count().filter(scope.c.kind == key).label(key) for key in keys)).subquery()
+    counts = select(
+        *(func.count().filter(scope.c.kind == key).label(key) for key in keys),
+        func.coalesce(func.sum(func.abs(scope.c.difference)).filter(scope.c.kind == "open"), 0).label("open_difference"),
+    ).subquery()
     page = select(scope.c.id)
     if state:
         page = page.where(scope.c.kind == state)
@@ -55,7 +58,7 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
                            .outerjoin(Reconciliation, Reconciliation.id == page.c.id)
                            .order_by(Reconciliation.reconciled_on.desc(), Reconciliation.id.desc())).all()
     totals = {key: rows[0]._mapping[key] for key in keys}
-    return [row[0] for row in rows if row[0] is not None], totals[state] if state else sum(totals.values()), totals
+    return [row[0] for row in rows if row[0] is not None], totals[state] if state else sum(totals.values()), totals, rows[0]._mapping["open_difference"]
 
 
 def list_balance_snapshots(

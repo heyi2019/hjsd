@@ -288,6 +288,11 @@
     "items": [],
     "unidentified_pending_orders": []
   },
+  "cashflows/studio-comparison": {
+    "current": { "from_date": "2026-12-16", "to_date": "2027-01-15" },
+    "previous": { "from_date": "2026-11-16", "to_date": "2026-12-15" },
+    "items": []
+  },
   "cashflows/studio-summary": {
     "items": [],
     "income": "0.00",

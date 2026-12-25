@@ -81,7 +81,7 @@ def page_reconciliations(
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
 ) -> ReconciliationPage:
-    items, total, totals = reconciliation_page(db, start=start, end=end, state=state, pending_as_of=pending_as_of, pool_id=pool_id, user=user, limit=limit, offset=offset)
+    items, total, totals, difference = reconciliation_page(db, start=start, end=end, state=state, pending_as_of=pending_as_of, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     history = correction_history(db, items)
@@ -89,7 +89,7 @@ def page_reconciliations(
         item, db, operation_operators=operators.get(str(item.id), []),
         creator_names=creators, corrections=history.get(item.id),
     ) for item in items]
-    return ReconciliationPage(totals=totals, items=rows, total=total, limit=limit, offset=offset)
+    return ReconciliationPage(open_difference=difference, totals=totals, items=rows, total=total, limit=limit, offset=offset)
 
 
 @router.get("/balance-snapshots", response_model=list[BalanceSnapshotOut])

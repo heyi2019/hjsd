@@ -51,6 +51,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "FUND_POOLS": "finance/overview/OverviewTab.tsx",
     "DEPOSITS": "finance/deposits/DepositSection.tsx",
     "RECONCILIATIONS": "finance/reconciliation/ReconciliationTab.tsx",
+    "STUDIO_COMPARISON": "finance/studio/StudioComparisonPanel.tsx",
     "STUDIO_CASHFLOW": "finance/studio/StudioExpensePanel.tsx",
     "USERS": "settings/users/UsersPanel.tsx",
     "GAME_TYPES": "settings/config_center/business_categories/games/GameTypeSettingsPanel.tsx",
@@ -165,6 +166,22 @@ def _collect_columns(items: list[str], found: list[tuple[str, str | None]]) -> N
         found.append((key.group(1), label.group(1) if label else None))
 
 
+def _analysis_metrics(source: str, name: str) -> list[tuple[str, str]]:
+    """按声明顺序展开报表指标数组，支持引用其他指标组。"""
+    declaration = re.search(rf"\bconst\s+{re.escape(name)}\s*=\s*\[", source)
+    assert declaration, f"找不到指标组 {name}"
+    columns = []
+    for item in _split_items(_array_body(source, declaration.end() - 1)):
+        spread = re.fullmatch(r"\.\.\.(\w+)", item)
+        if spread:
+            columns.extend(_analysis_metrics(source, spread[1]))
+        else:
+            metric = re.fullmatch(r'\[\s*"(\w+)"\s*,\s*"([^"]+)"\s*\]', item)
+            assert metric, f"{name} 包含无法解析的指标：{item}"
+            columns.append((metric[1], metric[2]))
+    return columns
+
+
 def panel_columns(scope: str) -> list[tuple[str, str | None]]:
     """按源码顺序返回该作用域在界面上的 [(列 key, 中文名)]。
 
@@ -180,11 +197,7 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
         description = re.search(rf'^  {dimension}: \["[^"]+", "([^"]+)", "[^"]+", (\w+Metrics)\]', anchor_text, re.M)
         assert description, f"缺少报表维度 {dimension}"
         heading, metrics = description.groups()
-        found = [("name", heading)]
-        for group in ([metrics] if metrics == "inventoryMetrics" else ["profitMetrics", metrics]):
-            body = _array_body(anchor_text, anchor_text.index(f"const {group} = [") + len(f"const {group} = "))
-            found.extend(re.findall(r'\["(\w+)", "([^"]+)"\]', body))
-        return found
+        return [("name", heading), *_analysis_metrics(anchor_text, metrics)]
     marker = f'useListViewColumns("{scope}"'
     anchor = anchor_text.find(marker)
     assert anchor >= 0, f"{anchor_file} 里没有 {marker}：作用域改名或面板换实现时要同步本测试"

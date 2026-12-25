@@ -89,6 +89,11 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
     assert (item["system_balance"], item["difference"], item["status"]) == ("1.00", "-1.00", "OPEN")
     pending = {"pending_as_of": today.isoformat()}
     assert seeded_client.get("/api/reconciliations/page", headers=headers, params=pending).json()["total"] == 1
+    for pool_id, day, amount in [(target.id, today, 1), (source.id, today, 0), (target.id, today - timedelta(days=1), 0)]:
+        scope = {"pool_id": pool_id, "start": day, "end": day, "offset": 10}
+        result = seeded_client.get("/api/reconciliations/page", headers=headers, params=scope).json()
+        assert result["items"] == [] and Decimal(result["open_difference"]) == amount
+        assert result["totals"]["open"] == amount
     resolved = seeded_client.post(
         f"/api/reconciliations/{item['id']}/resolve", headers=headers, json={"reason": "已核对"},
     )
@@ -105,6 +110,30 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
         assert page["items"] == [] and page["total"] == expected
         assert page["totals"] == {"matched": 0, "open": 0, "resolved": 1, "calibrated": 0}
 
+
+
+def test_open_difference_sums_absolute_values_within_account_period(seeded_client, seeded_db, headers):
+    today = date.today()
+    account = _pool(seeded_db, "pool_01")
+    other = _pool(seeded_db, "pool_02")
+    receipt = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "pool_id": account.id, "occurred_on": (today - timedelta(days=3)).isoformat(),
+        "direction": "IN", "category": "OTHER", "amount": "10.00",
+    })
+    assert receipt.status_code == 201, receipt.text
+    for pool, days, statement in [(account, 0, "18.03"), (account, 1, "7.98"),
+                                  (account, 2, "50.00"), (other, 0, "70.00")]:
+        day = today - timedelta(days=days)
+        response = seeded_client.post("/api/reconciliations", headers=headers, json={
+            "pool_id": pool.id, "reconciled_on": day.isoformat(), "statement_balance": statement, "reason": "范围核对",
+        })
+        assert response.status_code == 201, response.text
+    scope = {"pool_id": account.id, "start": today - timedelta(days=1), "end": today, "state": "open", "limit": 1}
+    for offset in (0, 1, 2):
+        page = seeded_client.get("/api/reconciliations/page", headers=headers, params={**scope, "offset": offset}).json()
+        assert page["total"] == page["totals"]["open"] == 2
+        assert Decimal(page["open_difference"]) == Decimal("10.05")
+        assert len(page["items"]) == (1 if offset < 2 else 0)
 
 
 class TestReconciliation:

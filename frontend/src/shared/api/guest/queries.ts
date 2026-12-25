@@ -1,7 +1,7 @@
 import { depositTotals, type finance } from "./finance";
 import { report } from "./reports";
 import { hundredths } from "../../lib/money";
-import { currentReportPeriod } from "../../lib/reportPeriod";
+import { previousReportPeriod, currentReportPeriod } from "../../lib/reportPeriod";
 import { formatHundredths as money, sumMoney } from "../../lib/money";
 import { type createLedger, execution, inventory, income } from "./ledger";
 import { games, pool, reference, types } from "./references";
@@ -27,18 +27,42 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       total_remaining: sumMoney(rows.map(r => r.remaining_receivable)) };
   }
   if (path === "deposits/page") {
-    const rows = book.deposits.filter(d => (!q.ledger_type || d.ledger_type === q.ledger_type) && (!q.status || d.status === q.status)
+    const rows = book.deposits.filter(d => (!q.pool_id || d.pool_id === Number(q.pool_id)) && (!q.ledger_type || d.ledger_type === q.ledger_type) && (!q.status || d.status === q.status)
       && d.paid_on >= (q.paid_from || "") && d.paid_on <= (q.paid_to || "9999-12-31"));
-    const available = String(q.outstanding_only) === "true" ? rows.filter(row => hundredths(row.remaining_amount)! > 0n)
-      .sort((a, b) => (String(q.by_amount) === "true" ? Number(hundredths(b.remaining_amount)! - hundredths(a.remaining_amount)!) : 0)
+    const end = new Date(book.today + "T12:00:00");
+    end.setDate(end.getDate() + 7);
+    const weekEnd = end.toLocaleDateString("sv-SE");
+    const matchesDue = (day?: string | null) => {
+      if (!q.due) return true;
+      if (!day) return q.due === "missing";
+      if (q.due === "today") return day === book.today;
+      if (q.due === "overdue") return day < book.today;
+      return q.due === "week" && day > book.today && day <= weekEnd;
+    };
+    const available = String(q.outstanding_only) === "true" ? rows.filter(row => book.heldToday(row) > 0n && matchesDue(row.expected_release_on))
+      .sort((a, b) => (String(q.by_due) === "true" ? (a.expected_release_on || "9999").localeCompare(b.expected_release_on || "9999") : 0)
+        || (String(q.by_amount) === "true" ? Number(book.heldToday(b) - book.heldToday(a)) : 0)
         || a.paid_on.localeCompare(b.paid_on) || a.id - b.id) : rows;
-    return { ...page(available.map(row => ({ ...row, held_as_of_today: row.remaining_amount }))), totals: depositTotals(rows) };
+    return { ...page(available.map(row => ({ ...row, held_as_of_today: money(book.heldToday(row)) }))), totals: { ...depositTotals(rows), held: money(rows.reduce((sum, row) => sum + book.heldToday(row), 0n)),
+      matched_held: String(q.outstanding_only) === "true" ? money(available.reduce((sum, row) => sum + book.heldToday(row), 0n)) : null } };
   }
   if (path.startsWith("reconciliations/")) {
     const { balance, incoming, outgoing, adjustment } = book.totals();
     const system_balance = money(balance);
     if (path === "reconciliations/preview") return { system_balance };
-    if (path === "reconciliations/page") return page(book.checks.filter(c => !q.status || q.status === c.status));
+    if (path === "reconciliations/page") {
+      const rows = book.checks.filter(c => (!q.pool_id || c.pool_id === Number(q.pool_id))
+        && c.reconciled_on >= (q.start || "") && c.reconciled_on <= (q.end || "9999-12-31") && (!q.status || q.status === c.status)
+        && (!q.pending_as_of || (c.status === "OPEN" && c.reconciled_on <= q.pending_as_of)));
+      const state = (c: typeof rows[number]) => c.adjust_balance ? "calibrated" : c.auto_matched ? "matched" : c.status === "OPEN" ? "open" : "resolved";
+      const totals = { calibrated: 0, matched: 0, open: 0, resolved: 0 };
+      for (const row of rows) totals[state(row)]++;
+      const difference = rows.filter(row => state(row) === "open").reduce((sum, row) => {
+        const amount = hundredths(row.difference)!;
+        return sum + (amount < 0n ? -amount : amount);
+      }, 0n);
+      return { open_difference: money(difference), ...page(rows.filter(row => !q.state || q.state === state(row))), totals };
+    }
     const row = book.checks.find(c => path === "reconciliations/" + c.id + "/calibration-preview");
     if (row) return { statement_balance: row.statement_balance, current_balance: system_balance,
       projected_balance: money(balance + hundredths(row.difference)!) };
@@ -121,6 +145,21 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
         income: money(incoming), expense: money(outgoing), cash_balance: available, available, deposit_held: money(deposit),
         transfer_in: "0.00", transfer_out: "0.00", adjustment: money(adjustment) }] };
   }
+  const operatingMovements = () => book.movements.filter(m => m.source_type === "MANUAL"
+    && !(m.direction === "IN" && m.category === "投资款") && !(m.direction === "OUT" && m.category === "利润提取"));
+  if (path === "cashflows/studio-comparison") {
+    const current = currentReportPeriod(), previous = previousReportPeriod();
+    const grouped = new Map<string, { category: string; direction: string; current: bigint; previous: bigint }>();
+    for (const row of operatingMovements()) {
+      if (row.occurred_on < previous.from || row.occurred_on > current.to) continue;
+      const key = JSON.stringify([row.direction, row.category]);
+      const group = grouped.get(key) ?? { category: row.category, direction: row.direction, current: 0n, previous: 0n };
+      group[row.occurred_on >= current.from ? "current" : "previous"] += hundredths(row.amount)!;
+      grouped.set(key, group);
+    }
+    return { current: { from_date: current.from, to_date: current.to }, previous: { from_date: previous.from, to_date: previous.to },
+      items: Array.from(grouped.values(), row => ({ ...row, current: money(row.current), previous: money(row.previous), change: money(row.current - row.previous) })) };
+  }
   if (path === "cashflows" || path === "cashflows/studio-summary") {
     const studio = path !== "cashflows";
     const business = studio ? [] : entries.flatMap(e => execution(e, order(e)).detail_view.finance_rows.map(row => {
@@ -134,7 +173,8 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
         source_type: "ORDER_EVENT", source_id: row.event_id, created_by: "guest", note: row.action, is_reversed: false,
       };
     }));
-    const rows = [...business, ...book.movements.filter(m => !studio || m.source_type === "MANUAL")].filter(row => matches([row.flow_no, row.order_no, row.note].join(" "))
+    const rows = [...business, ...(studio ? operatingMovements() : book.movements)].filter(row => matches([row.flow_no, row.order_no, row.note].join(" "))
+      && (!q.effective_direction || row.direction === q.effective_direction)
       && (!q.flow_no || row.flow_no === q.flow_no)
       && row.occurred_on >= (q.occurred_from || "") && row.occurred_on <= (q.occurred_to || "9999-12-31")
       && (["pool_id", "order_id", "ledger_type", "direction", "category", "accounting_attribute", "created_by"] as const)

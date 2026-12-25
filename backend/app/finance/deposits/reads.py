@@ -55,12 +55,13 @@ def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit:
     }
     if due:
         matched = matched.where(conditions[due])
-    total = session.scalar(select(func.count()).select_from(matched.subquery())) or 0
+    scope = matched.subquery()
+    total, amount = session.execute(select(func.count(), func.coalesce(func.sum(scope.c.held), 0)).select_from(scope)).one()
     ordering = (balances.c.held.desc(), Deposit.paid_on, Deposit.id) if by_amount else (Deposit.paid_on, Deposit.id)
     if by_due:
         ordering = (expected.asc().nulls_last(), Deposit.paid_on, Deposit.id)
     rows = session.execute(matched.order_by(*ordering).limit(limit).offset(offset)).all()
-    return [row.Deposit for row in rows], total, {row.Deposit.id: row.held for row in rows}
+    return [row.Deposit for row in rows], total, {row.Deposit.id: row.held for row in rows}, to_money(amount)
 
 
 def deposit_held_total(

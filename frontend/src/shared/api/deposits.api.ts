@@ -27,11 +27,11 @@ type DepositWrite = Partial<Deposit> & {
   customer_input?: DepositCustomerInput;
 };
 
-export type DepositTotals = { held: string; paid: string; returned: string; lost: string };
+export type DepositTotals = { matched_held?: string | null; held: string; paid: string; returned: string; lost: string };
 
 export const depositsApi = {
   linkCounterparty: (id: number, counterparty_id: number) => api.patch<Deposit>(`/deposits/${id}/counterparty`, { counterparty_id }).then((response) => response.data),
-  page: (params: { outstanding_only?: boolean; by_amount?: boolean; by_due?: boolean; due?: string; limit: number; offset: number }) =>
+  page: (params: { pool_id?: number; outstanding_only?: boolean; by_amount?: boolean; by_due?: boolean; due?: string; limit: number; offset: number }) =>
     api.get<{ items: Deposit[]; totals?: DepositTotals; total: number; limit: number; offset: number }>("/deposits/page", { params }).then((r) => r.data),
   create: (payload: DepositWrite, key: string) =>
     postWithConfirmation<Deposit>("/deposits", payload, key),

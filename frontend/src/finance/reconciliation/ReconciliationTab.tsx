@@ -2,7 +2,7 @@ import { usePoolIndex } from "../shared/usePoolIndex";
 import { ProofGallery } from "../shared/ProofGallery";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5FinanceList, h5FinancePagination, h5FinanceRecordLayout } from "@h5/finance/shared/H5FinanceReport";
-import { H5OpenReconciliations, H5ReconciliationDifference, H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
+import { H5ReconciliationDifference, H5ReconciliationHistory } from "@h5/finance/reconciliation/H5Reconciliation";
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useSession } from "../../shared/state/session";
@@ -100,7 +100,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
     },
   ];
   const columns = arrangeReconciliationColumns(reconciliationColumns).filter(column => column.key !== "actions" || can("reconciliation.correct") || can("reconciliation.calibrate") || can("reconciliation.resolve"));
-  const visible = mobile && visibleFieldKeys(columns);
+  const visible = visibleFieldKeys(columns);
   const { page, pageSize, total } = ctrl.reconciliationsPaging;
   const create = <ListActionButton permission={can("reconciliation.create") ? "reconciliation.create" : "reconciliation.calibrate"}
     disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>{can("reconciliation.create") ? "新增对账" : "校准余额"}</ListActionButton>;
@@ -114,6 +114,11 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
     pagination={reconciliationsError ? false : mobile ? h5FinancePagination(page, pageSize, total) : undefined}
     onPageChange={ctrl.setReconciliationsPage}
   />;
+  const openSummary = !pendingOnly && !reconciliationUnavailable && visible.has("difference") && visible.has("status") && ctrl.checkTotals?.difference != null &&
+        <div className={mobile ? "h5-reconciliation-open" : "finance-detail-context"} role="group" aria-label="当前范围未核销摘要">
+          <span>未核销 {ctrl.checkTotals.open} 笔 · 逐笔差额绝对值合计</span>
+          <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState("open")}><MoneyText value={ctrl.checkTotals.difference} yuan /></button>
+        </div>;
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
   const stateKeys = Object.keys(states) as (keyof typeof states)[];
   return (
@@ -124,7 +129,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
     }} />}
     <ListPanelCard className="reconciliation-panel" desktopLayout="summary" stats={pendingOnly ? <StatRow items={[
         { label: "待核销", kind: "count", amount: reconciliationUnavailable ? null : total },
-        { label: "逐笔差额绝对值合计", amount: ctrl.overview?.open_difference },
+        { label: "逐笔差额绝对值合计", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.difference },
       ]} /> : <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"], ["wallet", "green"]]}
         items={stateKeys.map(key => ({
           label: states[key], kind: "count", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.[key],
@@ -137,9 +142,9 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       {mobile ? <H5FinanceList className="h5-reconciliation-list" title={pendingOnly ? "待核销对账记录" : "资金对账"} unit="笔"
         count={reconciliationUnavailable ? null : total} extra={create}>
-        {!pendingOnly && visible && visible.has("difference") && visible.has("status") && <H5OpenReconciliations overview={ctrl.overview} />}
+        {openSummary}
         {table}
-      </H5FinanceList> : table}
+      </H5FinanceList> : <>{openSummary}{table}</>}
     </ListPanelCard>
     {conversion && <ConvertCalibrationModal key={conversion.id} row={conversion}
       onClose={() => setConversion(null)} load={ctrl.load} />}

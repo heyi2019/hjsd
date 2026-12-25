@@ -82,6 +82,7 @@ beforeEach(() => {
   vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 99, counterparty_no: "CP0016", display_name: "合作平台" }]);
   resolveMock(vi.mocked(depositRows), deposits);
   resolveMock(vi.mocked(cashflowsApi.list), cashflowPage(cashflows, { total_in: "800.00", total_out: "500.00" }));
+  vi.mocked(studioExpensesApi.comparison).mockResolvedValue({ current: { from_date: "2026-12-16", to_date: "2027-01-15" }, previous: { from_date: "2026-11-16", to_date: "2026-12-15" }, items: [] });
   vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([]));
   vi.mocked(reconciliationRows).mockResolvedValue([]);
   vi.mocked(employeesApi.list).mockResolvedValue([

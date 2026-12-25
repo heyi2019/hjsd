@@ -22,7 +22,7 @@ export function readCashflowDetail(query: URLSearchParams): OverviewDetail | und
 
 export function writeCashflowDetail(query: URLSearchParams, detail?: OverviewDetail) {
   for (const key of ["detail", "as_of", "from", "pool_id"]) query.delete(key);
-  if (!detail || detail.kind === "pending") return;
+  if (!detail || detail.kind === "pending" || detail.kind === "deposits") return;
   query.set("detail", detail.kind);
   query.set("as_of", detail.asOf);
   if (detail.kind === "account") query.set("pool_id", String(detail.pool));

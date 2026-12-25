@@ -84,6 +84,7 @@ beforeEach(() => {
   resolveMock(vi.mocked(depositRows), deposits);
   // 合计由服务端返回，桩里同步给出，避免卡片落回 0.00。
   resolveMock(vi.mocked(cashflowsApi.list), cashflowPage(cashflows, { total_in: "800.00", total_out: "1000.00" }));
+  vi.mocked(studioExpensesApi.comparison).mockResolvedValue({ current: { from_date: "2026-12-16", to_date: "2027-01-15" }, previous: { from_date: "2026-11-16", to_date: "2026-12-15" }, items: [] });
   vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([]));
   vi.mocked(reconciliationRows).mockResolvedValue([]);
   vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);

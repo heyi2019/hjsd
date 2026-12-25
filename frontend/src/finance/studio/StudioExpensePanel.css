@@ -392,3 +392,6 @@
     border-radius: var(--radius-control);
   }
 }
+
+.studio-comparison-periods { display: flex; flex-wrap: wrap; column-gap: var(--space-4); row-gap: var(--space-1); }
+.studio-comparison-amount, .studio-comparison-back { min-height: var(--ui-control-height); }

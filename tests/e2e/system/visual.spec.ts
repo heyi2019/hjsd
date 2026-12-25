@@ -2611,7 +2611,7 @@ test.describe("UI visual baseline", () => {
         ],
       } }));
       await page.route(/\/api\/reconciliations\/page(?:\?|$)/, (route) => route.fulfill({ json: {
-        total: 4, limit: 10, offset: 0, items: [
+        total: 4, limit: 10, offset: 0, open_difference: "20.00", totals: { open: 1, matched: 1, resolved: 1, calibrated: 1 }, items: [
           { id: 1, pool_id: 1, reconciled_on: "2026-12-04", system_balance: "100.00", statement_balance: "80.00",
             difference: "-20.00", status: "OPEN", account_label: "原账户名称含长文本", operator: "小林",
             operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-12-04T09:30:00" }] },
@@ -2635,8 +2635,7 @@ test.describe("UI visual baseline", () => {
       await expect(check.getByText(/ZC00041/)).toBeHidden();
       const list = panel.locator(".h5-reconciliation-list");
       await expect(list.locator(".h5-finance-heading")).toContainText(/4\s*笔/);
-      // 累计未核销来自资金总览，不能用本页一笔差额代替。
-      await expect(list).toContainText(/未核销\s*2\s*笔.*逐笔绝对值合计\s*¥35\.00/);
+      await expect(panel.getByLabel("当前范围未核销摘要")).toContainText(/未核销\s*1\s*笔.*逐笔差额绝对值合计\s*¥20\.00/);
       const records = list.locator(".h5-record");
       const open = records.filter({ hasText: "2026-12-04" });
       const summary = records.locator(".h5-record__summary");

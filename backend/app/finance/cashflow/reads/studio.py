@@ -80,6 +80,13 @@ def _effective_studio_values():
     return direction, amount
 
 
+def _effective_studio_category():
+    original = aliased(Cashflow)
+    original_category = select(original.category).where(original.flow_no == Cashflow.source_id).scalar_subquery()
+    return case((Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+                 func.coalesce(original_category, Cashflow.category)), else_=Cashflow.category)
+
+
 def _capital_category_filter(flow):
     return or_(and_(flow.direction == Direction.IN.value, flow.category == "投资款"),
                and_(flow.direction == Direction.OUT.value, flow.category == "利润提取"))
@@ -171,6 +178,7 @@ def studio_summary(
     occurred_from: date | None = None,
     occurred_to: date | None = None,
     category: str | None = None,
+    effective_direction: str | None = None,
     sort_desc: bool = True,
     limit: int = 200,
     offset: int = 0,
@@ -205,19 +213,11 @@ def studio_summary(
 
     conditions = [_studio_operating_scope()]
     if category is not None:
-        # 冲销行的科目固定为 REVERSAL，按原流水科目筛选才能正确抵消金额。
-        original = aliased(Cashflow)
-        original_matches = select(original.id).where(
-            original.flow_no == Cashflow.source_id,
-            original.category == category,
-        ).exists()
-        conditions.append(or_(
-            Cashflow.category == category,
-            and_(Cashflow.source_type == CashflowSourceType.REVERSAL.value, original_matches),
-        ))
-
-    # 工作室冲销按原收支方向抵减，资金明细仍按实际方向汇总。
+        effective_category = _effective_studio_category() == category
+        conditions.append(effective_category if effective_direction else or_(Cashflow.category == category, effective_category))
     direction, amount = _effective_studio_values()
+    if effective_direction is not None:
+        conditions.append(direction == effective_direction)
     return cashflow_page(
         session, sort_desc=sort_desc, limit=limit, offset=offset, conditions=conditions,
         sum_direction=direction, sum_amount=amount, pool_ids=selected_pool_ids,

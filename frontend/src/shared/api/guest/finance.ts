@@ -23,6 +23,12 @@ export function finance(entries: Entry[], today: string) {
       created_at: date + "T12:00:00", source_type: deposit ? category : "MANUAL", is_reversed: false,
       note: deposit ? "模拟押金" : "模拟工作室收支", order_no: "", order_id: null };
   }
+  function heldToday(row: Deposit) {
+    if (row.paid_on > today) return 0n;
+    return (row.action_history ?? []).reduce((held, action) =>
+      action.action !== "HOLD" && action.occurred_on > today ? held + amount(action.amount) : held,
+    amount(row.remaining_amount, true));
+  }
   function totals() {
     let incoming = 0n, outgoing = 0n, occupied = 0n, held = 0n;
     for (const e of entries) {
@@ -35,7 +41,7 @@ export function finance(entries: Entry[], today: string) {
       if (m.direction === "IN") incoming += amount(m.amount);
       else outgoing += amount(m.amount);
     }
-    const deposit = deposits.reduce((n, d) => n + amount(d.remaining_amount, true), 0n);
+    const deposit = deposits.reduce((n, d) => n + heldToday(d), 0n);
     const balance = 100000000n + incoming - outgoing + adjustment;
     return { incoming, outgoing, occupied, held, deposit, balance, adjustment };
   }
@@ -101,7 +107,7 @@ export function finance(entries: Entry[], today: string) {
       if (b.source_order_id) throw new Error("体验押金暂不关联订单");
       const row = { id: deposits.length + 1, pool_id: 1, ledger_type: b.ledger_type || "BUSINESS",
         paid_amount: money(value), remaining_amount: money(value), returned_amount: "0.00", lost_amount: "0.00",
-        paid_on: b.paid_on || today, status: "PAID", revision: "1", available_actions: ["RETURN", "LOSS"], operator: "体验访客" };
+        paid_on: b.paid_on || today, expected_release_on: b.expected_release_on || null, status: "PAID", revision: "1", available_actions: ["RETURN", "LOSS"], operator: "体验访客" };
       movements.unshift(movement("DEPOSIT_HOLD", -value, row.paid_on, row.ledger_type, row.id));
       deposits.unshift({ ...row, action_history: [{ action: "HOLD", amount: row.paid_amount, flow_no: movements[0].flow_no,
         occurred_on: row.paid_on, operator: "体验访客", operator_user_ids: [1] }] });
@@ -143,7 +149,7 @@ export function finance(entries: Entry[], today: string) {
       if (b.adjust_balance) adjustment += delta;
       const row = { id: checks.length + 1, pool_id: 1, reconciled_on: b.reconciled_on || today, account_label: pool.name,
         system_balance: money(balance), statement_balance: money(actual), difference: money(delta),
-        status: delta && !b.adjust_balance ? "OPEN" : "RESOLVED", adjust_balance: Boolean(b.adjust_balance), reason: b.reason };
+        auto_matched: !delta && !b.adjust_balance, status: delta && !b.adjust_balance ? "OPEN" : "RESOLVED", adjust_balance: Boolean(b.adjust_balance), reason: b.reason };
       checks.unshift(row);
       return row;
     }
@@ -183,7 +189,7 @@ export function finance(entries: Entry[], today: string) {
     movements.push(movement("OFFICE", -30000n, today, "STUDIO", 4));
 
   }
-  return { contracts, checks, deposits, movements, totals, write, updateRebate };
+  return { today, heldToday, contracts, checks, deposits, movements, totals, write, updateRebate };
 }
 
 export const depositTotals = (rows: Deposit[]) => ({

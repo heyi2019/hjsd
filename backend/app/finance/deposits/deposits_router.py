@@ -65,8 +65,9 @@ def page_deposits(
     user: CurrentUser = read_access,
 ) -> DepositPage:
     held = {}
+    matched_held = None
     if outstanding_only:
-        items, total, held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount, due=due, by_due=by_due)
+        items, total, held, matched_held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount, due=due, by_due=by_due)
     else:
         items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
@@ -87,7 +88,7 @@ def page_deposits(
         row.held_as_of_today = held.get(row.id)
         row.pool_name = pool_names.get(row.pool_id)
         row.source_order_no = order_numbers.get(row.source_order_id)
-    totals = DepositTotals(**deposit_summary(db, pool_id=pool_id, user=user))
+    totals = DepositTotals(matched_held=matched_held, **deposit_summary(db, pool_id=pool_id, user=user))
     return DepositPage(items=rows, total=total, limit=limit, offset=offset, totals=totals)
 
 

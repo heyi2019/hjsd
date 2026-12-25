@@ -21,7 +21,7 @@ const FLOW_DIRECTION_OPTIONS = [
   { value: "OUT", label: "支出" },
 ];
 
-export type OverviewDetail = { kind: "account"; pool: number; asOf: string } | { kind: "outflow" | "inflow"; start: string; asOf: string } | { kind: "pending"; asOf: string };
+export type OverviewDetail = { kind: "account"; pool: number; asOf: string } | { kind: "outflow" | "inflow"; start: string; asOf: string } | { kind: "deposits"; pool?: number; asOf: string } | { kind: "pending"; asOf: string };
 
 /** 资金流水查询域：筛选、服务端汇总、导出和列表状态集中在这里。 */
 export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string, detail?: OverviewDetail) {

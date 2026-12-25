@@ -19,13 +19,13 @@ import type { FinanceOverview, Pool } from "../../shared/api/types/finance";
 const transitHint = "在途成本不含押金收支，按当前在库订单已入账的累计支出减收入计算。";
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
 
-function FundsComposition({ overview, mobile = false }: { overview: FinanceOverview; mobile?: boolean }) {
+function FundsComposition({ overview, mobile = false, onDeposit }: { overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void }) {
   const [kind, setKind] = useState<OccupationKind>();
   const { available, deposit_held, in_transit_cost } = overview;
   const items = [
     { label: "可用余额", value: available },
     { label: "在途成本", value: in_transit_cost, hint: transitHint, onClick: () => setKind("transit") },
-    { label: "押金占用", value: deposit_held },
+    { label: "押金占用", value: deposit_held, onClick: onDeposit },
     { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。", onClick: () => setKind("installment") },
   ];
   const help = <HelpHint label="资金构成">
@@ -37,7 +37,7 @@ function FundsComposition({ overview, mobile = false }: { overview: FinanceOverv
   </>;
 }
 
-type OverviewActions = { onAccount?: (id: number) => void; onInflow?: () => void; onOutflow?: () => void; onPending?: () => void };
+type OverviewActions = { onDeposit?: (pool?: number) => void; onAccount?: (id: number) => void; onInflow?: () => void; onOutflow?: () => void; onPending?: () => void };
 
 function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPending }: OverviewActions & { overview: FinanceOverview; mobile?: boolean }) {
   const { period } = overview;
@@ -54,7 +54,7 @@ function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPendin
   return <DesktopFundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
 }
 
-export function OverviewTab({ ctrl, onAccount, ...periodActions }: OverviewActions & { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
+export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
   const { pools, balances, overview, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const { rows, canTransferBetweenPools } = useOverviewPools(pools);
   const noticeId = useId();
@@ -81,7 +81,10 @@ export function OverviewTab({ ctrl, onAccount, ...periodActions }: OverviewActio
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
     { title: "收入", key: "income", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.income) },
     { title: "支出", key: "expense", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.expense) },
-    { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.deposit_held) },
+    { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => onDeposit && balances[row.id]
+      ? <button type="button" className="funds-detail-link" aria-label={`查看${row.name}押金占用`}
+        onClick={event => { event.stopPropagation(); onDeposit(row.id); }}>{accountAmount(balances[row.id].deposit_held)}</button>
+      : accountAmount(balances[row.id]?.deposit_held) },
     { title: "可用余额", key: "available", align: "right", render: (_v, row, index) => <>
       {onAccount && balances[row.id] ? <button type="button" className="funds-detail-link" aria-label={`查看${row.name}账户明细`}
         onClick={event => { event.stopPropagation(); onAccount(row.id); }}>{accountAmount(balances[row.id].available, true)}</button>
@@ -114,7 +117,7 @@ export function OverviewTab({ ctrl, onAccount, ...periodActions }: OverviewActio
   const ready = fundsReady && !fundsError && overview;
   if (mobile) return <ListPanelCard title="总览" className="funds-overview" showH5Title>
     {ready ? <>
-      <FundsComposition overview={ready} mobile />
+      <FundsComposition overview={ready} onDeposit={onDeposit && (() => onDeposit())} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
     </> : <H5FundsCapital failed={Boolean(fundsError)} />}
     <H5FundsAccounts {...table} transferNotice={transferNotice} count={fundsReady ? pools.length : null}
@@ -123,7 +126,7 @@ export function OverviewTab({ ctrl, onAccount, ...periodActions }: OverviewActio
   return <div className="funds-dashboard">
     <h2 className="funds-screen-heading">总览</h2>
     {ready ? <div className="desktop-visuals">
-      <FundsComposition overview={ready} />
+      <FundsComposition overview={ready} onDeposit={onDeposit && (() => onDeposit())} />
       <PeriodSummary {...periodActions} overview={ready} />
     </div> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
       <StatRow className="finance-capital" items={[

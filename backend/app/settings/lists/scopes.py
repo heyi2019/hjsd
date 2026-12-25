@@ -360,6 +360,14 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         ),
     ),
     ListScope(
+        code="STUDIO_COMPARISON",
+        label="工作室科目收支对比",
+        columns=(
+            ListColumn("category", "科目"), ListColumn("direction", "收支"),
+            ListColumn("current", "本期"), ListColumn("previous", "上期"), ListColumn("change", "差额"),
+        ),
+    ),
+    ListScope(
         code="STUDIO_CASHFLOW",
         label="工作室运营",
         desktop_only=True,

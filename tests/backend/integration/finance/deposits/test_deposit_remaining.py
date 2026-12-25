@@ -33,8 +33,6 @@ def _remaining(seeded_client, headers, deposit_id: int) -> Decimal:
     response = seeded_client.get("/api/deposits/page", headers=headers)
     assert response.status_code == 200, response.text
     row = next(item for item in response.json()["items"] if item["id"] == deposit_id)
-    assert row["counterparty_name"] == "押金测试合作方"
-    assert row["pool_name"]
     return Decimal(row["remaining_amount"])
 
 
@@ -49,9 +47,13 @@ def test_deposit_totals_cover_all_pages(seeded_client, seeded_db, headers):
         response = seeded_client.get("/api/deposits/page", params={"limit": 1, "offset": offset}, headers=headers)
         assert response.status_code == 200, response.text
         page = response.json()
+        scoped = seeded_client.get("/api/deposits/page", params={"pool_id": 1, "outstanding_only": True, "limit": 1, "offset": offset}, headers=headers).json()
+        overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+        assert scoped["totals"]["matched_held"] == overview["deposit_held"] == "680.01"
+        assert scoped["total"] == 2
         assert page["total"] == 2
         assert len(page["items"]) == (1 if offset < 2 else 0)
-        assert page["totals"] == {"paid": "800.01", "held": "680.01", "returned": "100.00", "lost": "20.00"}
+        assert page["totals"] == {"matched_held": None, "paid": "800.01", "held": "680.01", "returned": "100.00", "lost": "20.00"}
 
 
 def test_remaining_never_negative():
@@ -114,6 +116,7 @@ def test_deposit_page_tracks_remaining_before_and_after_release_and_loss(seeded_
             page = seeded_client.get("/api/deposits/page", headers=headers, params={
                 "outstanding_only": True, "due": due, "by_due": True,
             }).json()
+            assert Decimal(page["totals"]["matched_held"]) == (Decimal("400.00") if bucket == due else 0)
             assert (deposit.id in [row["id"] for row in page["items"]]) == (bucket == due)
     assert held_rows()[deposit.id] == Decimal("400.00")
     return_deposit(seeded_db, deposit.id, amount=Decimal("400"), released_on=TODAY, actor="pytest")

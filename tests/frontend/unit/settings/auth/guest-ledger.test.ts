@@ -124,3 +124,28 @@ it("游客分期售出、结清、注资和提取利润按同一账本汇总", a
   expect((await api.get("/finance/overview")).data.available).toBe("1000550.01");
   expect((await api.get("/cashflows/studio-summary")).data.count).toBe(0);
 });
+
+it("游客按预计退回日和账户期间核对明细合计", async () => {
+  const api = open();
+  const day = (offset: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    return date.toLocaleDateString("sv-SE");
+  };
+  for (const [index, offset] of [-1, 0, 7, 8, null].entries()) {
+    await api.post("/deposits", { amount: String(index + 1), expected_release_on: offset == null ? null : day(offset) });
+  }
+  for (const [due, expected] of [["overdue", "1.00"], ["today", "2.00"], ["week", "3.00"], ["missing", "5.00"]]) {
+    const { data } = await api.get("/deposits/page", { params: { due, outstanding_only: true, pool_id: 1 } });
+    expect(data).toMatchObject({ total: 1, totals: { matched_held: expected }, items: [{ held_as_of_today: expected }] });
+  }
+  const sorted = await api.get("/deposits/page", { params: { outstanding_only: true, by_due: true, offset: 3 } });
+  expect(sorted.data.items.map((row: { id: number }) => row.id)).toEqual([4, 5]);
+  expect(sorted.data.totals.matched_held).toBe("15.00");
+  const rec = await api.post("/reconciliations", { statement_balance: "0.00", reconciled_on: day(0) });
+  for (const [pool_id, end, expected] of [[1, day(0), 1], [2, day(0), 0], [1, day(-1), 0]] as const) {
+    const { data } = await api.get("/reconciliations/page", { params: { pool_id, start: day(-2), end, state: "open", offset: 5 } });
+    expect(data).toMatchObject({ items: [], total: expected, totals: { open: expected },
+      open_difference: expected ? rec.data.difference.replace(/^-/, "") : "0.00" });
+  }
+});

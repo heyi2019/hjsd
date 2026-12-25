@@ -9,7 +9,7 @@ export const reconciliationsApi = {
   preview: (pool_id: number, reconciled_on: string) =>
     api.get<{ system_balance: string }>("/reconciliations/preview", { params: { pool_id, reconciled_on }, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   page: (params: { limit: number; offset: number; pending_as_of?: string; pool_id?: number; start?: string; end?: string; state?: CheckState }) =>
-    api.get<{ items: Reconciliation[]; totals?: Record<CheckState, number>; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
+    api.get<{ items: Reconciliation[]; open_difference?: string; totals?: Record<CheckState, number>; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
   create: (data: Record<string, unknown>) => api.post<Reconciliation>("/reconciliations", data).then(r => r.data),
   calibrationPreview: (id: number) =>
     api.get<CalibrationPreview>(`/reconciliations/${id}/calibration-preview`, { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),

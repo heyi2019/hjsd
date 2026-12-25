@@ -1,5 +1,5 @@
-import { CalendarOutlined, ExclamationCircleFilled } from "@ant-design/icons";
-import type { AccountCheckResult, FinanceOverview } from "@/shared/api/types/finance";
+import { CalendarOutlined } from "@ant-design/icons";
+import type { AccountCheckResult } from "@/shared/api/types/finance";
 import { formatDateTimeMinute, money } from "@/shared/lib/format";
 import { MoneyText, StatusTag } from "@/shared/ui";
 import { H5DetailTable } from "../../shared/ui/H5Detail/H5DetailTable";
@@ -32,14 +32,6 @@ export function H5AccountSummary({ row }: { row: Account }) {
 }
 
 /** 总览已按全部未核销记录逐笔取绝对值。翻页时保持同一累计值。 */
-export function H5OpenReconciliations({ overview }: { overview: FinanceOverview | null }) {
-  if (!overview?.open_count) return null;
-  return <div className="h5-reconciliation-open" role="group" aria-label="累计未核销对账差异">
-    <span><ExclamationCircleFilled aria-hidden />未核销 <strong>{overview.open_count} 笔</strong></span>
-    <span>逐笔绝对值合计<MoneyText value={overview.open_difference} yuan strong /></span>
-  </div>;
-}
-
 export function H5ReconciliationDifference({ value }: { value: string }) {
   const negative = typeof value === "string" && value.startsWith("-");
   return <span className="h5-difference">{negative && "-"}<MoneyText value={negative ? value.slice(1) : value} yuan /></span>;

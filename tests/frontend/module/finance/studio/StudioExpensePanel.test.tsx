@@ -75,6 +75,7 @@ beforeEach(() => {
   vi.mocked(orderFormFieldsApi.list).mockImplementation(async () => []);
   // 明细与三项汇总一次取回；「什么算工作室收支」的口径在 backend
   // tests/backend/integration/finance/cashflow/test_studio_cashflow_summary.py，这里只验展示。
+  vi.mocked(studioExpensesApi.comparison).mockResolvedValue({ current: { from_date: "2026-12-16", to_date: "2027-01-15" }, previous: { from_date: "2026-11-16", to_date: "2026-12-15" }, items: [] });
   vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary(expenseFlows as never, {
     expense: "3000.00",
     net: "-3000.00",

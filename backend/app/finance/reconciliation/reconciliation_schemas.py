@@ -135,4 +135,5 @@ class InternalCheck(BaseModel):
 
 
 class ReconciliationPage(PageOut[ReconciliationOut]):
+    open_difference: Decimal
     totals: dict[str, int]

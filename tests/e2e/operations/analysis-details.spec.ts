@@ -14,7 +14,7 @@ for (const width of [1440, 390, 320]) {
     const entry = { id: 1, number: "HS0301", day: "2026-10-04", days: 42, cost: "9876543.21", income: "30.00", profit: "-21.00" };
     await page.route("**/api/reports/analysis?*", route => {
       const person = new URL(route.request().url()).searchParams.get("dimension") === "performance";
-      return route.fulfill({ json: { total: 1, items: [{
+      return route.fulfill({ json: { total: 1, coverage: { orders: 1, profit: "-21", pending: 21, unconfigured: 21 }, items: [{
         key: person ? "7:HS" : "sample", name: person ? "小轩" : "sample", kind: person ? "HS" : null, count: 1,
         days: "42", overdue: 1, profit: "-21.00", income: "30.00", cost: "9876543.21", losses: 1, average: "-21.00", rate: "-70.00",
       }] } });
@@ -32,13 +32,20 @@ for (const width of [1440, 390, 320]) {
       const firstPage = Array.from({ length: 20 }, (_, i) => ({ ...entry, number: "HS" + (4100 + i), id: 4100 + i }));
       return route.fulfill({ json: stock ? [...firstPage, entry] : [entry] });
     });
-    await page.route("**/api/reports/performance-orders?*", route => route.fulfill({ json: { total: 1, items: [{
-      order_id: 1, order_no: entry.number, day: entry.day, rate: "30", staff_rate: "60", profit: "-42", performance: "-21",
-    }] } }));
-    await page.route(/\/api\/reports\/investment(?:\?|$)/, route => route.fulfill({ json: {
-      items: [{ month: new URL(route.request().url()).searchParams.get("from")?.slice(0, 7) ?? "2026-10", investment: "61.00", withdrawal: "15.00", operating_profit: "29.00" }],
-      total: { investment: "61.00", withdrawal: "15.00", operating_profit: "29.00" },
-    } }));
+    await page.route("**/api/reports/performance-orders?*", route => {
+      const params = new URL(route.request().url()).searchParams;
+      const record = { order_id: 1, order_no: entry.number, day: entry.day, rate: "30", staff_rate: "60", profit: "-42", performance: "-21" };
+      const first = Array.from({ length: 20 }, (_, index) => ({ ...record, order_id: 20 + index, order_no: "HS" + (4100 + index) }));
+      const assigned = params.get("view") === "assigned";
+      return route.fulfill({ json: { total: assigned ? 1 : 21, items: assigned || params.get("offset") === "20" ? [record] : first } });
+    });
+    let manyMonths = false;
+    await page.route(/\/api\/reports\/investment(?:\?|$)/, route => {
+      const from = new URL(route.request().url()).searchParams.get("from");
+      const item = { month: from?.slice(0, 7) ?? "2026-10", investment: "61.00", withdrawal: "15.00", operating_profit: "29.00" };
+      const earlier = Array.from({ length: 40 }, (_, index) => ({ ...item, month: new Date(Date.UTC(2019, index, 1)).toISOString().slice(0, 7) }));
+      return route.fulfill({ json: { items: from || !manyMonths ? [item] : [...earlier, item], total: item } });
+    });
     await page.route("**/api/reports/investment-flows?*", route => route.fulfill({ json: [
       { id: 1, pool_id: 1, pool_name: "工作室账户", number: "SR00061", day: entry.day, amount: "61.00" },
     ] }));
@@ -79,6 +86,18 @@ for (const width of [1440, 390, 320]) {
     expect([params.get("user_id"), params.get("order_type")]).toEqual(["7", "HS"]);
     await expect(page.getByRole("dialog")).toContainText(entry.number);
     await page.getByRole("dialog").locator(".ant-modal-close").click();
+    await tab("业绩排行榜");
+    for (const label of ["待调整单数", "未配置单数"]) {
+      await button(new RegExp(label)).locator(".ui-stat__value").click();
+      const dialog = page.getByRole("dialog");
+      await dialog.locator(".ant-pagination-next").click();
+      await button(entry.number).click();
+      await expect(page.getByRole("dialog", { name: "订单详情" })).toContainText("查账验收账号");
+      await page.getByRole("dialog", { name: "订单详情" }).locator(".ant-modal-close").click();
+      await expect(dialog.locator(".ant-pagination-item-active")).toHaveText("2");
+      await expect(button(entry.number)).toBeVisible();
+      await dialog.locator(".ant-modal-close").click();
+    }
     await tab("资金与库存");
     await tab("亏损分析");
     await button("-21.00").click();
@@ -117,6 +136,27 @@ for (const width of [1440, 390, 320]) {
     await button("29.00").click();
     await button("返回投资与收益").click();
     await expect(button("61.00")).toBeVisible();
+    manyMonths = true;
+    await page.reload();
+    await tab("投资与收益");
+    await button("全部").click();
+    const table = page.getByRole("tabpanel", { name: "投资与收益" });
+    await expect(table).toContainText("2022-04");
+    await table.locator(".ant-pagination-next:visible button").click();
+    await expect(table.locator(".ant-pagination-item-active:visible")).toHaveText("2");
+    const origin = button("29.00").first();
+    await page.route("**/api/reports/monthly-pnl?*", route => {
+      const month = new URL(route.request().url()).searchParams.get("from")!.slice(0, 7);
+      const row = { month, order_profit: "37.00", operating_profit: "29.00", net_profit: "29.00" };
+      return route.fulfill({ json: { items: [row], total: row } });
+    });
+    await origin.click();
+    await button("37.00").click();
+    await button("返回月度损益").click();
+    await expect(button("37.00")).toBeFocused();
+    await button("返回投资与收益").click();
+    await expect(table.locator(".ant-pagination-item-active:visible")).toHaveText("2");
+
   });
 }
 

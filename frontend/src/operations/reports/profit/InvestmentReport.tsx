@@ -1,7 +1,7 @@
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportDetailModal } from "../ReportDetailModal";
 import { MonthlyPnl } from "./MonthlyPnlReport";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { StudioQuickRegister } from "@/finance/studio/StudioQuickRegister";
 import { reportsApi } from "@/shared/api/reports.api";
@@ -39,13 +39,14 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("RPT_INVESTMENT");
   const { arrange } = useListViewColumns("RPT_INVESTMENT");
   const { can } = useSession();
+  const origin = useRef<HTMLElement | null>(null);
   type Field = "investment" | "operating_profit" | "withdrawal";
   const [detail, setDetail] = useState<{ month: string; field: Field } | null>(null);
   const money = (field: Field) => (value: string, row: InvestmentRow) => {
     const permission = field === "operating_profit" ? "report.pnl.read" : "cashflow.read.studio";
     const amount = <MoneyText value={value} tone={field === "operating_profit" ? "auto" : "plain"} />;
     if (!can(permission) || (field === "operating_profit" && !can("finance.read"))) return amount;
-    return <PermissionButton className="report-value-link" type="link" permission={permission} onClick={() => setDetail({ month: row.month, field })}>{amount}</PermissionButton>;
+    return <PermissionButton className="report-value-link" type="link" permission={permission} onClick={event => { origin.current = event.currentTarget; setDetail({ month: row.month, field }); }}>{amount}</PermissionButton>;
   };
   const columns: ColumnsType<InvestmentRow> = [
     { title: "月份", dataIndex: "month" },
@@ -55,13 +56,16 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
   ];
   const rows = data?.items ?? [];
   const period = detail ? reportMonthPeriod(detail.month, params) : params;
-  if (detail?.field === "operating_profit") return <MonthlyPnl range={{ params: period, picker: null, toolbarAction: <>
-    <PermissionButton permission="investment.read" type="link" onClick={() => setDetail(null)}>返回投资与收益</PermissionButton>
+  const child = detail?.field === "operating_profit" && can("report.pnl.read") && can("finance.read") && <MonthlyPnl onChanged={reload} range={{ params: period, picker: null, toolbarAction: <>
+    <PermissionButton permission="investment.read" type="link" onClick={() => {
+      setDetail(null);
+      requestAnimationFrame(() => origin.current?.focus());
+    }}>返回投资与收益</PermissionButton>
     <span>{period.from} 至 {period.to}</span>
   </> }} />;
   return (
     <div className="ui-stack">
-      <ListPanelCard desktopLayout="report" title="月度投资与收益" showH5Title periodControl={range.picker}
+      {child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" title="月度投资与收益" showH5Title periodControl={range.picker}
         sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
         createAction={actions}
@@ -75,8 +79,8 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
           resetKey={JSON.stringify([params.from, params.to, sortDesc])}
           h5Summary={["month", "investment", "operating_profit", "withdrawal"]}
           emptyText={<ReportEmpty message="所选区间无数据" range={range} />} />
-      </ListPanelCard>
-      {detail && <ReportDetailModal selection={{ direction: detail.field === "investment" ? "IN" : "OUT", title: (detail.field === "investment" ? "投资款" : "利润提取") + " · " + period.from + " 至 " + period.to }} period={period} onClose={() => setDetail(null)} />}
+      </ListPanelCard></div>
+      {detail && detail.field !== "operating_profit" && <ReportDetailModal selection={{ direction: detail.field === "investment" ? "IN" : "OUT", title: (detail.field === "investment" ? "投资款" : "利润提取") + " · " + period.from + " 至 " + period.to }} period={period} onClose={() => setDetail(null)} />}
     </div>
   );
 }

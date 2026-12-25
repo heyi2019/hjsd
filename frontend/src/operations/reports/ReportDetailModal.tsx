@@ -12,12 +12,12 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { type ReportRange, useReport } from "./shared";
 
 export type DetailSelection =
-  | { title: string; metric: MonthlyDetailMetric; total: string }
+  | { title: string; metric: MonthlyDetailMetric }
   | { title: string; direction: "IN" | "OUT" }
   | { title: string; dimension: AnalysisDimension; group: string; cycle?: boolean; overdue?: boolean };
 
-export function ReportDetailModal({ selection, period, onClose }: {
-  selection: DetailSelection; period: ReportRange["params"]; onClose: () => void;
+export function ReportDetailModal({ selection, period, onClose, monthlyAmount, onChanged }: {
+  selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; onChanged?: () => void;
 }) {
   const [record, setRecord] = useState<ReportDetailRow | null>(null);
   const { can } = useSession();
@@ -51,13 +51,13 @@ export function ReportDetailModal({ selection, period, onClose }: {
   ];
   return <><BusinessActionModal open={!record || !can(permission)} title={selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {monthly && data && <div><p>月报金额 <MoneyText value={selection.total} />　明细合计 <MoneyText value={data.total} /></p>
+    {monthly && data && <div><p>月报金额 <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} /></p>
       {Object.entries(data.by_source).map(([source, amount]) => <span key={source}>{CASHFLOW_CATEGORY_LABEL[source] ?? source} <MoneyText value={amount} />　</span>)}</div>}
     <DataTable<ReportDetailRow> columns={columns} rows={data?.items ?? []} rowKey={row => row.number} pageSize={20}
       h5Summary={columns.map(col => String(col.key))} loading={loading} loadFailed={!!error} />
   </BusinessActionModal>
     {record && can(permission) && (record.pool_id != null
       ? <CashflowRecordModal number={record.number} poolId={record.pool_id} poolName={record.pool_name ?? "—"} close={() => setRecord(null)} />
-      : <OrderDetailDialog orderId={record.id} onClose={() => setRecord(null)} onChanged={reload} />)}
+      : <OrderDetailDialog orderId={record.id} onClose={() => setRecord(null)} onChanged={() => { reload(); onChanged?.(); }} />)}
   </>;
 }

@@ -211,6 +211,26 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(await screen.findByRole("button", { name: "完成资金明细修改" }));
     expect(await screen.findByText("80.00")).toBeInTheDocument();
   });
+  it("核算支出原单修改后月报与已打开的明细同步更新", async () => {
+    const month = (amount: string) => reportResponse([{ month: "2026-11", recognized_expense: amount }], {});
+    const details = (amount: string) => ({
+      items: [{ id: 42, number: "HS0042", day: "2026-11-01", amount }], total: amount, by_source: {},
+    });
+    resolveMockOnce(vi.mocked(reportsApi.monthlyPnl), month("100"));
+    resolveMock(vi.mocked(reportsApi.monthlyPnl), month("120"));
+    resolveMockOnce(vi.mocked(reportsApi.monthlyDetails), details("100"));
+    resolveMock(vi.mocked(reportsApi.monthlyDetails), details("120"));
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
+    renderLight(<MonthlyPnl range={{ params: {}, picker: null }} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "100.00" }));
+    await ui.click(await screen.findByRole("button", { name: "HS0042" }));
+    await ui.click(await screen.findByRole("button", { name: "完成资金明细修改" }));
+    const order = (await screen.findByRole("button", { name: "完成资金明细修改" })).closest("[role=dialog]")!;
+    fireEvent.click(order.querySelector(".ant-modal-close")!);
+    const detail = await screen.findByRole("dialog", { name: /核算支出/ });
+    await waitFor(() => expect(detail.querySelector("p")).toHaveTextContent(/月报金额\s*120.00\s*明细合计\s*120.00/));
+    expect(screen.getByRole("button", { name: "120.00" })).toBeInTheDocument();
+  });
   it("点击分润对账订单号查看对应订单详情", async () => {
     resolveMock(vi.mocked(reportsApi.commission), commissionResponse([{
       order_id: 43, order_no: "HS0043", inventory_date: "2026-11-01", outbound_date: null,

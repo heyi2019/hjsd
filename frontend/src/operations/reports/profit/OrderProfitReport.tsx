@@ -20,7 +20,7 @@ import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
-export function OrderProfit({ range, teamId, orderType, game, channel, title, filterLabel }: { range: ReportRange; teamId?: number | null; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string }) {
+export function OrderProfit({ range, teamId, orderType, game, channel, title, filterLabel, onChanged }: { range: ReportRange; teamId?: number | null; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string; onChanged?: () => void }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
   const { picker } = range;
@@ -69,7 +69,7 @@ export function OrderProfit({ range, teamId, orderType, game, channel, title, fi
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
     >
 
-      {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
+      {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={() => { reload(); onChanged?.(); }} />}
       <DataTable<OrderProfitRow> loadFailed={Boolean(error)}
         className="order-profit-records"
         h5Summary={["order_no", "net_profit", "trade_date", "status"]}

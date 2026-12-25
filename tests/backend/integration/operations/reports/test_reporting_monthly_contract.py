@@ -192,6 +192,29 @@ def test_monthly_pool_scope_and_date_window_filters(seeded_db):
     assert oct_item["rebate_income"] == Decimal("0")
 
 class TestMonthlyPnl:
+    def test_original_order_edit_refreshes_monthly_expense_detail_and_export(self, seeded_db, seeded_client, headers):
+        order = _order(seeded_db)
+        buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=D, actor="pytest")
+        seeded_db.commit()
+        period = {"from": D.isoformat(), "to": D.isoformat()}
+        for cost in ("100.00", "120.00"):
+            if cost == "120.00":
+                edit = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+                    "events": [{"id": buy.id, "expected_amount": "100", "amount": cost}],
+                })
+                assert edit.status_code == 200, edit.text
+            def fetch(path, **params):
+                response = seeded_client.get(f"/api/reports/{path}", headers=headers, params={**period, **params})
+                assert response.status_code == 200, response.text
+                return response
+            month = fetch("monthly-pnl").json()["items"][0]
+            detail = fetch("monthly-details", metric="recognized_expense").json()
+            exported = next(csv.DictReader(io.StringIO(fetch("monthly-pnl/export.csv").text.lstrip("\ufeff"))))
+            assert cost == month["recognized_expense"] == detail["total"] == exported["核算支出"]
+            assert sum(Decimal(item["amount"]) for item in detail["items"]) == Decimal(cost)
+            assert Decimal(month["order_profit"]) == Decimal(exported["订单利润"]) == 160 - Decimal(cost)
+
     def test_studio_income_and_cost_are_included_once_and_cross_period_reversals_follow_their_dates(self, seeded_db, seeded_client, headers):
         order = _order(seeded_db)
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=D, actor="pytest")

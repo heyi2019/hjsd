@@ -148,5 +148,5 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       pagination={(total ?? 0) > 20 ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
   </ListPanelCard>{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
-    teamId={teamId} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={params} onClose={() => setDetail(null)} />}</>;
+    teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={params} onClose={() => setDetail(null)} />}</>;
 }

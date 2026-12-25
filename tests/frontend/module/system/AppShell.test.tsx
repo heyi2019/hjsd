@@ -290,7 +290,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
   it("资金中心账户加载时先显示表头", async () => {
     let finish!: (value: Awaited<ReturnType<typeof poolsApi.overview>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof poolsApi.overview>>>((resolve) => { finish = resolve; });
-    vi.mocked(poolsApi.overview).mockReturnValueOnce(pending);
+    vi.mocked(poolsApi.overview).mockImplementation(() => pending);
     await renderShell({ user: "admin", initialPath: "/funds" });
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalled(), { timeout: 15_000 });
     await waitFor(() => expect(screen.getByRole("columnheader", { name: "资金账户" })).toBeVisible(), { timeout: 15_000 });

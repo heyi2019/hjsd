@@ -302,6 +302,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "modal-workflows.spec.ts": "C01",          # 客户、合作方、需求、跟进与跨板块补关联
     "modal-settings.spec.ts": "SYS01",         # 配置、导入、账户管理与授权
     "modal-messages.spec.ts": "A01",           # 工作台消息、分润明细和找号
+    "customer-followup.spec.ts": "C01",
     "wechat-association.spec.ts": "C01",  # 微信会话关联客户及记录展示
     "profit-start-date.spec.ts": "F01",    # 分润起算日期的设置和保存
     "auth-login.spec.ts": "SYS01",            # 真后端账号密码登录、JWT、越权 401

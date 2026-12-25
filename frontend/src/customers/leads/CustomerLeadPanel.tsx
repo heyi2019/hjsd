@@ -14,6 +14,7 @@ import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
+import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
 import { Checkbox, Form, Input, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
@@ -51,7 +52,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const leadTypesReady = Boolean(leadTypes.options?.some((option) => !option.disabled));
   const leadStatuses = useOptionSet("LEAD_STATUS") ?? LEAD_STATUS_FALLBACK;
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
-  const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
+  const { openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     keyword, setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && (canActOnLead || can("lead.create")));
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
@@ -116,9 +117,11 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <PermissionButton permission="lead.convert" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
+  const filterOpen = (value: boolean) => { setOpenOnly(value); setPage(1); };
   const emptyText = <CustomerListEmpty subject="需求" unavailable={Boolean(error)}
-    filtered={Boolean(keyword.trim() || createdPeriod)}
+    filtered={Boolean(keyword.trim() || createdPeriod || openOnly)}
     onClear={!createdPeriod || onClearCreatedPeriod ? () => {
+      setOpenOnly(false);
       setSearchInput("");
       setKeyword("");
       onClearCreatedPeriod?.();
@@ -166,12 +169,15 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         </>
       }
       stats={
-        <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
+        <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", onClick: () => filterOpen(true), kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
+      {openOnly && <ListFilterResetButton label="清除待跟进筛选" onReset={() => filterOpen(false)} />}
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
         number={(row) => visibleKeys.has("lead_no") ? row.lead_no : ""}
-        status={visibleKeys.has("status") ? leadStatus : undefined} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
+        status={visibleKeys.has("status") ? leadStatus : undefined} description={row => visibleKeys.has("target") && row.target}
+        budget={row => visibleKeys.has("budget") ? row.budget : null}
+        hideMissingProfit profit={row => visibleKeys.has("status") && row.status === "CONVERTED" ? row.order_profit : null} profitLabel="订单利润" loading={loading}
         emptyText={emptyText} page={page} pageSize={pageSize} total={error ? 0 : total}
         onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>

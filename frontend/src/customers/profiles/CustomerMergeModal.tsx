@@ -25,9 +25,9 @@ export function CustomerMergeModal({
   onMerged: () => Promise<void>;
 }) {
   const mobile = useH5Viewport();
-  const findMergeCustomers = useCallback((keyword: string) => mobile
-    ? customersApi.options(keyword, false, true) : customersApi.options(keyword), [mobile]);
+  const findMergeCustomers = useCallback((keyword: string) => customersApi.options(keyword, false, true), []);
   const [mergeForm] = Form.useForm();
+  const selected = Form.useWatch("target_customer_id", mergeForm) as { value: number; label: string } | undefined;
   const session = useRequestSession(mergeTarget?.id ?? null);
   const { rows, error, loading, search, retry } = usePartyOptionSearch(findMergeCustomers, Boolean(mergeTarget), "客户选项数据不完整，请重新加载");
   const { selectSearch, resetSearchInput } = usePartySelectSearchInput(search);
@@ -48,7 +48,7 @@ export function CustomerMergeModal({
     if (!mergeTarget) return;
     await write.run(async () => {
       const token = session.start();
-      await customersApi.merge(mergeTarget.id, Number(values.target_customer_id), values.reason as string);
+      await customersApi.merge(mergeTarget.id, (values.target_customer_id as { value: number }).value, values.reason as string);
       if (!session.isCurrent(token)) return;
       appMessage.success("来源客户已合并，关联关系已迁移");
       cancel();
@@ -69,13 +69,13 @@ export function CustomerMergeModal({
       rules={[{ required: true }]}
     >
       <Select
-        showSearch
+        labelInValue showSearch
         loading={loading}
         placeholder="输入客户编号、姓名或联系方式搜索"
         filterOption={false}
         {...selectSearch}
-        optionRender={mobile ? ({ data }) => <H5PartyOption name={data.row.display_name}
-          number={data.row.customer_no} contactHint={data.row.contact_hint} /> : undefined}
+        optionRender={({ data }) => mobile ? <H5PartyOption name={data.row.display_name}
+          number={data.row.customer_no} contactHint={data.row.contact_hint} /> : [data.label, data.row.contact_hint].filter(Boolean).join(" · ")}
         options={rows
           .filter((row) => row.id !== mergeTarget?.id)
           .map((row) => ({ value: row.id, label: `${row.customer_no} ${row.display_name}`, row }))}
@@ -84,5 +84,6 @@ export function CustomerMergeModal({
     <Form.Item name="reason" label="合并原因" rules={[{ required: true }]}>
       <Input.TextArea rows={2} />
     </Form.Item>
+    {selected && mergeTarget && <p role="status">将 {mergeTarget.customer_no} {mergeTarget.display_name} 并入 {selected.label}，保留 {selected.label}。</p>}
   </PartyMergeDialog>;
 }

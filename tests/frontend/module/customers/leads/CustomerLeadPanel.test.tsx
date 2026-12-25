@@ -81,7 +81,7 @@ describe("客户需求双端权限", () => {
       expect(Boolean(screen.queryByRole("button", { name: mobile ? "新建" : "新增需求" }))).toBe(allowed);
       if (mobile) await ui.click(item.closest("button")!);
       const area = mobile ? (await screen.findByText("需求详情")).closest("section")! : item.closest("tr")!;
-      if (mobile) await screen.findByText("找一个号");
+      if (mobile) await within(await screen.findByRole("region", { name: "需求详情" })).findByText("找一个号");
       expect(Boolean(within(area).queryByRole("button", { name: "转单" }))).toBe(allowed);
       expect(Boolean(within(area).queryByRole("button", { name: "关闭" }))).toBe(allowed);
       view.unmount();
@@ -148,6 +148,22 @@ describe("客户中心工具栏搜索", () => {
     await ui.click(screen.getByRole("button", { name: "清空需求筛选条件" }));
     expect(await screen.findByText("LD-1")).toBeVisible();
   });
+  it("点击待跟进并清除时保留关键词和建档日期", async () => {
+    const period = { from: "2026-12-01", to: "2026-12-25" };
+    renderLight(<CustomerLeadPanel createdPeriod={period} />, { user: "admin" });
+    await screen.findByText("LD-1");
+    await ui.type(screen.getByRole("searchbox", { name: "搜索客户需求" }), "张三{enter}");
+    await ui.click(screen.getByRole("button", { name: /待跟进.*1/ }));
+    const filters = { keyword: "张三", created_from: period.from, created_to: period.to, offset: 0 };
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, status: "OPEN" })));
+    await ui.click(screen.getByRole("button", { name: "清除待跟进筛选" }));
+    await waitFor(() => {
+      const params = vi.mocked(leadsApi.page).mock.lastCall?.[0];
+      expect(params).toMatchObject(filters);
+      expect(params).not.toHaveProperty("status");
+    });
+  });
+
   it("手机需求区分待关联客户、待关联订单和已配置的待跟进状态，利润为零与未核算分别展示", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
@@ -158,15 +174,19 @@ describe("客户中心工具栏搜索", () => {
       { ...leads[0], customer_id: null, customer_display_name: "", pending_conversion: true, order_profit: null },
       { ...leads[0], id: 2, lead_no: "LD-2", pending_conversion: true },
       { ...leads[0], id: 3, lead_no: "LD-3", order_profit: "0.00" },
+      { ...leads[0], id: 4, lead_no: "LD-4", status: "CONVERTED", order_profit: "0.00" },
     ]));
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     const unlinked = await screen.findByRole("button", { name: /LD-1/ });
     expect(unlinked).not.toHaveTextContent(/null|undefined/);
     expect(unlinked).toHaveTextContent("待关联客户");
-    expect(unlinked).toHaveTextContent(/订单利润\s*—/);
+    expect(unlinked).not.toHaveTextContent("订单利润");
+    expect(unlinked).toHaveTextContent("找一个号");
+    expect(unlinked).toHaveTextContent(/预算\s*¥100.00/);
     expect(screen.getByRole("button", { name: /LD-2/ })).toHaveTextContent("待关联订单");
     const open = await screen.findByRole("button", { name: /跟进中.*LD-3|LD-3.*跟进中/ });
-    expect(open).toHaveTextContent(/订单利润\s*¥0\.00/);
+    expect(open).not.toHaveTextContent("订单利润");
+    expect(screen.getByRole("button", { name: /LD-4/ })).toHaveTextContent(/订单利润\s*¥0\.00/);
   });
 
   it("手机需求状态字典缺失时列表和详情都显示待跟进", async () => {
@@ -177,7 +197,7 @@ describe("客户中心工具栏搜索", () => {
     const row = await screen.findByRole("button", { name: /LD-1/ });
     expect(row).toHaveTextContent("待跟进");
     await ui.click(row);
-    const detail = (await screen.findByText("找一个号")).closest("section")!;
+    const detail = (await within(await screen.findByRole("region", { name: "需求详情" })).findByText("找一个号")).closest("section")!;
     expect(within(detail).getByText("待跟进")).toBeVisible();
   });
 
@@ -204,12 +224,12 @@ describe("客户中心工具栏搜索", () => {
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     await ui.click((await screen.findByText("LD-2")).closest("button")!);
-    await screen.findByText("卖个号");
+    await within(await screen.findByRole("region", { name: "需求详情" })).findByText("卖个号");
     expect(screen.queryByRole("button", { name: "转单" })).toBeNull();
     expect(screen.queryByRole("button", { name: "关闭" })).toBeNull();
     await ui.click(screen.getByRole("button", { name: "返回需求列表" }));
     await ui.click((await screen.findByText("LD-1")).closest("button")!);
-    await screen.findByText("找一个号");
+    await within(await screen.findByRole("region", { name: "需求详情" })).findByText("找一个号");
     expect(screen.getByRole("button", { name: "转单" })).toBeVisible();
     expect(screen.getByRole("button", { name: "关闭" })).toBeVisible();
   });

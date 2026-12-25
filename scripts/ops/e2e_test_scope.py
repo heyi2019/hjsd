@@ -134,6 +134,7 @@ H5_SELECT_SOURCES = BUSINESS_MODAL_SOURCES + (
 )
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
+CUSTOMER_FOLLOWUP_SPEC = "tests/e2e/customers/customer-followup.spec.ts"
 CUSTOMER_LIST_SPECS = (*WECHAT_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)
 CASHFLOW_SPECS = (*FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 REPORT_SPECS = (VISUAL_SPEC, NAVIGATION_SPEC)
@@ -251,7 +252,10 @@ SOURCE_FILES = {
     "frontend/src/customers/counterparty/CounterpartyDetailDrawer.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/shared/PartyExtraFields.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/counterparty/CounterpartyPanel.tsx": CUSTOMER_LIST_SPECS,
-    "frontend/src/customers/leads/CustomerLeadPanel.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/src/customers/leads/CustomerLeadPanel.tsx": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC),
+    "frontend/src/customers/leads/useCustomerLeadList.ts": (CUSTOMER_FOLLOWUP_SPEC,),
+    "frontend/src/customers/profiles/CustomerMergeModal.tsx": (CUSTOMER_FOLLOWUP_SPEC,),
+    "frontend/H5/customers/shared/H5PartyList.tsx": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC),
     "frontend/H5/customers/leads/H5LeadDetail.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/workbench/WorkbenchPage.tsx": (*WECHAT_SPECS, QUICK_REGISTER_SPEC),
     "frontend/src/business/shared/rebate/RebateDetails.tsx": ("tests/e2e/cross/inventory-rebate-nest.spec.ts",),

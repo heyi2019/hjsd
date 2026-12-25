@@ -122,7 +122,7 @@ describe("CustomersPage：行内动作", () => {
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
     it("合并客户可按名称搜索候选", async () => {
-      vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "李四" ? [customers[1]] : [{ ...customers[1], display_name: "旧候选" }]);
+      vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "李四" ? [{ ...customers[1], contact_hint: "尾号1234" }] : [{ ...customers[1], display_name: "旧候选" }]);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
       await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
@@ -133,7 +133,8 @@ describe("CustomersPage：行内动作", () => {
       await screen.findByText("CUS-0002 旧候选", { selector: ".ant-select-item-option-content" });
       fireEvent.change(input, { target: { value: "李四" } });
       expect(screen.queryByText("CUS-0002 旧候选", { selector: ".ant-select-item-option-content" })).toBeNull();
-      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+      await ui.click(await screen.findByText("CUS-0002 李四 · 尾号1234"));
+      expect(await within(modal).findByText(/将 CUS-0001 .* 并入 CUS-0002 李四，保留 CUS-0002 李四/)).toBeVisible();
     });
 
     it("合并候选搜索失败后可使用原搜索词重新加载", async () => {
@@ -150,7 +151,7 @@ describe("CustomersPage：行内动作", () => {
       await changeAndFlushMergeSearch(input, "李四");
       expect(await within(modal).findByText("候选加载失败")).toBeVisible();
       await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
-      await waitFor(() => expect(customersApi.options).toHaveBeenLastCalledWith("李四"));
+      await waitFor(() => expect(customersApi.options).toHaveBeenLastCalledWith("李四", false, true));
       await waitFor(() => expect(within(modal).queryByText("候选加载失败")).not.toBeInTheDocument());
       await ui.click(within(modal).getByLabelText("目标客户（需为有效客户）"));
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();

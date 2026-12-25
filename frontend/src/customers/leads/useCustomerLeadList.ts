@@ -20,6 +20,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const [keyword, setKeyword] = useState("");
   const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("LEAD");
   const [page, setPage] = useState(1);
+  const [openOnly, setOpenOnly] = useState(false);
   const listRequest = useRecoverableQuery(active);
   const summaryRequest = useRecoverableQuery(active);
   const mounted = useMountedRef();
@@ -30,7 +31,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     setLoading(true);
     const dates = createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     try {
-      const result = await leadsApi.page({ ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}), ...(sortDesc ? {} : { sort_desc: false }), limit: pageSize, offset: (page - 1) * pageSize });
+      const result = await leadsApi.page({ ...dates, ...(openOnly ? { status: "OPEN" } : {}), ...(keyword.trim() ? { keyword: keyword.trim() } : {}), ...(sortDesc ? {} : { sort_desc: false }), limit: pageSize, offset: (page - 1) * pageSize });
       if (!mounted.current || !listRequest.isCurrent(request)) return;
       assertPageResponse(result);
       if (!result.items.length && page > 1 && (page - 1) * pageSize >= result.total) {
@@ -46,7 +47,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     }
-  }, [keyword, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted]);
+  }, [keyword, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted]);
 
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
@@ -76,7 +77,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   });
 
   return {
-    rows, total, summary, loading, summaryLoading, error, summaryError,
+    openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError,
     searchInput, setSearchInput, keyword, setKeyword, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary,
   };

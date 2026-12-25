@@ -9,7 +9,7 @@ import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "@/shared/api/reports.api";
-import type { AnalysisDimension, MonthlyDetailMetric, ReportDetailRow } from "@/shared/api/types/reporting";
+import type { AnalysisDimension, StockGroup, MonthlyDetailMetric, ReportDetailRow } from "@/shared/api/types/reporting";
 import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { type ReportRange, useReport } from "./shared";
@@ -17,7 +17,7 @@ import { type ReportRange, useReport } from "./shared";
 export type DetailSelection =
   | { title: string; metric: MonthlyDetailMetric | "sold_cost" }
   | { title: string; direction: "IN" | "OUT" }
-  | { title: string; dimension: AnalysisDimension; group: string; month?: string; day?: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
+  | { title: string; dimension: AnalysisDimension; group: string; stockGroup?: StockGroup; month?: string; day?: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
 
 export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel = "月报金额", onChanged }: {
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
@@ -35,7 +35,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     if (monthly) return reportsApi.monthlyDetails({ ...period, metric: selection.metric });
     if (capital) return reportsApi.investmentFlows({ ...period, direction: selection.direction });
     if (selection.dimension === "stock" || selection.dimension === "age") return reportsApi.inventoryOrders({
-      ...period, dimension: selection.dimension, group: selection.group, overdue: selection.overdue,
+      ...period, dimension: selection.dimension, group: selection.group, overdue: selection.overdue, stock_group: selection.stockGroup,
     });
     const items = selection.dimension === "risk" && selection.day ? await reportsApi.lossOrders(selection.day) : await reportsApi.analysisOrders({ ...period, dimension: selection.dimension, group: selection.group,
         ...(selection.customerId ? { customer_id: selection.customerId } : {}), overdue: selection.overdue, cycle: selection.cycle, ...(selection.customerOrders ? { customer_orders: true } : {}) });

@@ -267,6 +267,7 @@ def test_in_transit_cost_excludes_order_deposit_across_reports(seeded_db):
     account = create_account(seeded_db, game_account="stock-deposit", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=today, account_id=account.id, actor="pytest")
+    account.channel_region = "stock-channel"
     account.inventory_entry_at = datetime.combine(today, datetime.min.time())
     events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="3000", occurred_on=today, actor="pytest")
     create_deposit(seeded_db, source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db),
@@ -277,12 +278,14 @@ def test_in_transit_cost_excludes_order_deposit_across_reports(seeded_db):
     assert day["inbound_occupied"] == Decimal("3000")
     center = data_center_summary(seeded_db, from_date=today, to_date=today)
     assert (center["in_transit_cost"], center["deposit_held"]) == (Decimal("3000"), Decimal("500"))
-    for dimension in ("stock", "age"):
-        from app.operations.reports.analysis import analysis_orders
-        row, = analysis_report(seeded_db, dimension, today, today, None)
-        detail, = analysis_orders(seeded_db, dimension, row["key"], today, today, None)
+    from app.operations.reports.analysis import analysis_orders
+    for dimension, stock_group in (("stock", "game"), ("stock", "channel"), ("age", "game")):
+        row, = analysis_report(seeded_db, dimension, today, today, None, stock_group=stock_group)
+        if stock_group == "channel":
+            assert row["key"] == "stock-channel"
+        detail, = analysis_orders(seeded_db, dimension, row["key"], today, today, None, stock_group=stock_group)
         assert (detail["id"], detail["cost"], detail["day"]) == (order.id, row["cost"], today)
-        assert analysis_orders(seeded_db, dimension, row["key"], today, today, None, overdue=True) == []
+        assert analysis_orders(seeded_db, dimension, row["key"], today, today, None, overdue=True, stock_group=stock_group) == []
         assert row["cost"] == Decimal("3000")
 
 

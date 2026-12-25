@@ -3,6 +3,7 @@ import { Segmented } from "antd";
 import { CycleTrendChart } from "./charts/CycleTrendChart";
 import { BuyerTrendChart } from "./charts/BuyerTrendChart";
 import { LossTrendChart } from "./charts/LossTrendChart";
+import { StockCostChart } from "./charts/StockCostChart";
 import { ReportBars } from "./charts/ReportBars";
 import { money as formatMoney } from "@/shared/lib/format";
 import { OrderProfit } from "./profit/OrderProfitReport";
@@ -186,6 +187,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       days={(!Array.isArray(data) && data?.loss_days) || []} inspect={(day, monthly) => setDetail({
         dimension: "risk", group: "", ...(monthly ? { month: day } : { day }), title: day + " · 亏损订单",
       })} /></div>}
+    {dimension === "stock" && <StockCostChart key={resetKey} period={params} inspect={setDetail} />}
     {dimension === "age" && !loading && !error && !!rows?.length && (mobile && rows.every(row => Number(row.count) === 0)
       ? <H5PeriodTrendEmpty label="库龄分布">所选范围暂无在库订单</H5PeriodTrendEmpty>
       : <ReportBars permission="inventory.read" title="库龄分布" selected={ageGroup}

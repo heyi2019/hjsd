@@ -21,17 +21,22 @@ from .._shared import ZERO, _month_key, analysis_group_value, _validate_date_ran
 Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance"]
 
 
-def _inventory_orders(session, dimension, from_date, to_date, user):
+StockGroup = Literal["game", "channel"]
+
+
+def _inventory_orders(session, dimension, from_date, to_date, user, *, stock_group: StockGroup = "game"):
     ids = report_stock_order_ids(session, date_from=from_date, date_to=to_date, user=user)
     amounts = {}
     for amount, order_id in session.execute(in_transit_cost_by_order_query().where(Cashflow.order_id.in_(ids))):
         amounts[order_id] = amount
     today = date.today()
-    for order_id, order_no, game, entry in session.execute(ids.with_only_columns(Order.id, Order.order_no, Account.game_type, Account.inventory_entry_at)):
+    group_column = Account.channel_region if stock_group == "channel" else Account.game_type
+    stmt = ids.with_only_columns(Order.id, Order.order_no, group_column, Account.inventory_entry_at)
+    for order_id, order_no, group, entry in session.execute(stmt):
         days = max(0, (today - entry.date()).days)
         bucket = next(label for end, label in [(7, "0–7 天"), (30, "8–30 天"), (60, "31–60 天"),
                                                (90, "61–90 天"), (10**9, "90 天以上")] if days <= end)
-        name = (game or "未填写") if dimension == "stock" else bucket
+        name = (group or "未填写") if dimension == "stock" else bucket
         yield name, dict(id=order_id, number=order_no, day=entry.date(), days=days, cost=amounts.get(order_id, ZERO))
 
 
@@ -114,12 +119,12 @@ def _recognized_orders(session, dimension, from_date, to_date, user):
         yield name, order, income, cost, profit, buyer_id
 
 
-def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None, loss_days=None, cycle_months=None, buyer_months=None):
+def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None, loss_days=None, cycle_months=None, buyer_months=None, stock_group: StockGroup = "game"):
     _validate_date_range(from_date, to_date)
     if dimension in ("ranking", "performance"):
         return personnel_performance(session, dimension == "performance", from_date, to_date, user, team_id=team_id, coverage=coverage)
     if dimension in ("stock", "age"):
-        return _inventory(_inventory_orders(session, dimension, from_date, to_date, user), dimension)
+        return _inventory(_inventory_orders(session, dimension, from_date, to_date, user, stock_group=stock_group), dimension)
     groups = {}
     buyer_ids = defaultdict(set)
     for name, order, income, cost, profit, buyer_id in _recognized_orders(session, dimension, from_date, to_date, user):
@@ -158,7 +163,7 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
     return sorted(groups.values(), key=lambda row: row["profit"], reverse=dimension != "risk")
 
 
-def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False, cycle=False, customer_orders=False, customer_id=None):
+def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False, cycle=False, customer_orders=False, customer_id=None, stock_group: StockGroup = "game"):
     _validate_date_range(from_date, to_date)
     if customer_id is not None:
         query = select(Customer.id).where(Customer.id == customer_id)
@@ -168,7 +173,7 @@ def analysis_orders(session, dimension, group, from_date, to_date, user, *, over
         if session.scalar(query) is None:
             return []
     if dimension in ("stock", "age"):
-        rows = [row for name, row in _inventory_orders(session, dimension, from_date, to_date, user)
+        rows = [row for name, row in _inventory_orders(session, dimension, from_date, to_date, user, stock_group=stock_group)
                 if name == group and (not overdue or row["days"] > 30)]
     elif cycle and dimension == "efficiency":
         stmt = select(Order.id, Order.order_no, Order.trade_date)

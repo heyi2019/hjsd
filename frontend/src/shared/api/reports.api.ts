@@ -3,7 +3,7 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { AuditLogRow } from "./types/ops";
-import type { MonthlyAmount, CycleMonth, LossDay, MonthlyDetailMetric, ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentReportData, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
+import type { StockGroup, MonthlyAmount, CycleMonth, LossDay, MonthlyDetailMetric, ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentReportData, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
@@ -37,6 +37,10 @@ export const reportsApi = {
     const query = { ...params, dimension };
     return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { buyer_months?: { month: string; count: number }[]; distinct_buyers?: number; cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
   },
+  stockGroups: (params: ReportPeriodParams & { stock_group: StockGroup }) => {
+    const query = { ...params, dimension: "stock" };
+    return getFreshReport<AnalysisRow[]>("/reports/analysis", query);
+  },
   monthlyDetails: (params: ReportPeriodParams & { metric: MonthlyDetailMetric | "sold_cost" }) =>
     getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/monthly-details", params),
   customerBuyers: (params: ReportPeriodParams & { group: string }) =>
@@ -44,7 +48,7 @@ export const reportsApi = {
   lossOrders: (day: string) => api.get<ReportDetailRow[]>("/reports/loss-orders", { params: { day } }).then(response => response.data),
   analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; customer_orders?: boolean; customer_id?: number; overdue?: boolean; cycle?: boolean }) =>
     getFreshReport<ReportDetailRow[]>("/reports/analysis-orders", params),
-  inventoryOrders: (params: ReportPeriodParams & { dimension: "stock" | "age"; group: string; overdue?: boolean }) => {
+  inventoryOrders: (params: ReportPeriodParams & { dimension: "stock" | "age"; group: string; overdue?: boolean; stock_group?: StockGroup }) => {
     const query = { ...params, include_total: true };
     return getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/analysis-orders", query);
   },

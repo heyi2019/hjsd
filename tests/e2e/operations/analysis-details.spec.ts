@@ -13,7 +13,14 @@ for (const width of [1440, 390, 320]) {
     } }));
     const entry = { id: 1, number: "HS0301", day: "2026-10-04", days: 42, cost: "9876543.21", income: "30.00", profit: "-21.00" };
     await page.route("**/api/reports/analysis?*", route => {
-      const dimension = new URL(route.request().url()).searchParams.get("dimension");
+      const params = new URL(route.request().url()).searchParams;
+      const dimension = params.get("dimension");
+      if (dimension === "stock" && params.has("stock_group") && !params.has("limit")) {
+        const names = params.get("stock_group") === "channel" ? ["渠道甲", "渠道乙"] : ["游戏甲", "游戏乙"];
+        return route.fulfill({ json: names.map((name, index) => ({
+          key: name, name, count: 1, cost: [entry.cost, "42.00"][index],
+        })) });
+      }
       if (dimension === "age") {
         const items = ["8–30 天", "61–90 天", "90 天以上"].map((name, index) => ({
           key: name, name, count: index ? 1 : 21, cost: ["9876543.21", "4167.21", "10350.00"][index], overdue: index ? 1 : 0,
@@ -64,7 +71,24 @@ for (const width of [1440, 390, 320]) {
     const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
     await tab("资金与库存");
     await tab("库存分析");
+    if (width <= 640 && !await button("全部").isVisible()) await button("筛选").click();
     await button("全部").click();
+    const stockChart = page.getByRole("region", { name: "在库资金占用" });
+    for (const [group, name] of [["game", "游戏甲"], ["channel", "渠道甲"]]) {
+      if (group === "channel") await stockChart.getByText("按渠道", { exact: true }).click();
+      const bars = stockChart.getByRole("button");
+      await expect(bars).toHaveCount(2);
+      await expect(bars.first()).toHaveText(new RegExp(name + ".*9,876,543.21 元"));
+      await expect(bars.last()).toContainText("42.00 元");
+      const detailRequest = page.waitForRequest(req => req.url().includes("/analysis-orders?"));
+      await bars.first().click();
+      const detailParams = new URL((await detailRequest).url()).searchParams;
+      expect([detailParams.get("dimension"), detailParams.get("stock_group"), detailParams.get("group")])
+        .toEqual(["stock", group, name]);
+      const dialog = page.getByRole("dialog", { name: name + " · 在库订单" });
+      await expect(dialog).toContainText("在库占用合计 9,876,543.21");
+      await dialog.locator(".ant-modal-close").click();
+    }
     for (const [label, overdue] of [["21", "false"], ["1", "true"]]) {
       const request = page.waitForRequest(req => req.url().includes("/analysis-orders?") && new URL(req.url()).searchParams.get("overdue") === overdue);
       const trigger = button(label);

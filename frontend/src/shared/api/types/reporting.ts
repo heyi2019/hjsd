@@ -146,6 +146,8 @@ export interface OrderProfitReport {
   items: OrderProfitRow[];
 }
 
+export type StockGroup = "game" | "channel";
+
 export type AnalysisDimension = "game" | "channel" | "customer" | "efficiency" | "stock" | "age" | "risk" | "ranking" | "performance";
 export type MonthlyDetailMetric = "recognized_income" | "recognized_expense" | "studio_other_income" | "studio_expense";
 

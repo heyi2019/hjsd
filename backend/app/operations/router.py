@@ -32,7 +32,7 @@ from app.shared.scope import owner_scope_filter
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import profit_csv_file, report_for_export, summary_csv_file
-from app.operations.reports.analysis import Dimension, customer_buyers, analysis_orders, analysis_csv, analysis_report
+from app.operations.reports.analysis import Dimension, StockGroup, analysis_csv, analysis_orders, analysis_report, customer_buyers
 from app.operations.reports.personnel_performance import performance_months, performance_orders
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_details import monthly_details
@@ -245,13 +245,14 @@ def analysis(
     limit: int | None = Query(default=None, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     team_id: int | None = Query(default=None, ge=1),
+    stock_group: StockGroup = "game",
 ):
     _check_analysis_grants(user, dimension, export=False)
     coverage = {} if dimension == "ranking" and limit is not None else None
     buyer_months = {} if dimension == "customer" and limit is not None else None
     cycle_months = {} if dimension == "efficiency" and limit is not None else None
     loss_days = {} if dimension == "risk" and limit is not None else None
-    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage, loss_days=loss_days, cycle_months=cycle_months, buyer_months=buyer_months)
+    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage, loss_days=loss_days, cycle_months=cycle_months, buyer_months=buyer_months, stock_group=stock_group)
     if limit is None:
         return rows
     page = dict(items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
@@ -297,13 +298,14 @@ def analysis_order_details(
     cycle: bool = False,
     customer_orders: bool = False,
     customer_id: int | None = Query(default=None, gt=0),
+    stock_group: StockGroup = "game",
 ):
     permission = "inventory.read" if dimension in ("stock", "age") else "report.profit.read"
     if not user.has(permission):
         raise PermissionDenied("当前角色无权查看该组明细")
     if customer_id is not None and (dimension != "customer" or not customer_orders or not user.has("customer.read")):
         raise PermissionDenied("当前角色无权查看该买家明细")
-    rows = analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle, customer_orders=customer_orders, customer_id=customer_id)
+    rows = analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle, customer_orders=customer_orders, customer_id=customer_id, stock_group=stock_group)
     if include_total and dimension in ("stock", "age"):
         return {"items": rows, "total": sum(row["cost"] for row in rows), "by_source": {}}
     return rows

@@ -18,32 +18,40 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "frontend"
 
-# 取自 2026-12-18 V1.7.1 完整浏览器报告，按规格累计用例执行秒数。
+# 取自 V1.7.15 完整浏览器报告，按规格累计用例执行秒数。
 # 跳过的规格保留基础估算，新规格也一律纳入分片。
 DEFAULT_SPEC_SECONDS = 15
 SPEC_SECONDS = {
-    "system/visual.spec.ts": 291,
-    "cross/h5-modal-select.spec.ts": 185,
-    "cross/upgrade-integration.spec.ts": 162,
-    "settings/modal-settings.spec.ts": 139,
-    "finance/fund-actions.spec.ts": 130,
-    "cross/business-write.spec.ts": 124,
-    "business/order-resale.spec.ts": 117,
-    "business/modal-footer.spec.ts": 104,
-    "cross/finance-write-ui.spec.ts": 94,
-    "finance/other-integration.spec.ts": 84,
-    "cross/modal-workflows.spec.ts": 62,
-    "settings/auth/role-permissions.spec.ts": 62,
-    "customers/wechat-association.spec.ts": 52,
-    "system/navigation-leaves.spec.ts": 36,
-    "cross/orders-lifecycle.spec.ts": 35,
-    "workbench/modal-messages.spec.ts": 14,
-    "cross/inventory-rebate-nest.spec.ts": 14,
-    "business/profit-allocation-access.spec.ts": 13,
-    "cross/integration.spec.ts": 9,
+    "system/visual.spec.ts": 300,
+    "finance/fund-actions.spec.ts": 173,
+    "workbench/weibo-publisher.spec.ts": 156,
+    "cross/h5-modal-select.spec.ts": 152,
+    "settings/modal-settings.spec.ts": 150,
+    "cross/upgrade-integration.spec.ts": 138,
+    "business/order-resale.spec.ts": 127,
+    "business/modal-footer.spec.ts": 117,
+    "cross/business-write.spec.ts": 96,
+    "cross/finance-write-ui.spec.ts": 96,
+    "finance/other-integration.spec.ts": 75,
+    "cross/modal-workflows.spec.ts": 72,
+    "settings/auth/role-permissions.spec.ts": 70,
+    "customers/wechat-association.spec.ts": 59,
+    "cross/orders-lifecycle.spec.ts": 37,
+    "system/navigation-leaves.spec.ts": 37,
+    "business/profit-allocation-access.spec.ts": 30,
+    "workbench/weibo-erp.spec.ts": 27,
+    "workbench/modal-messages.spec.ts": 17,
+    "cross/inventory-rebate-nest.spec.ts": 15,
+    "workbench/merchant-collection.spec.ts": 12,
+    "operations/investment.spec.ts": 10,
+    "cross/integration.spec.ts": 8,
     "system/fallback.spec.ts": 5,
+    "workbench/weibo-workbench.spec.ts": 4,
     "settings/auth/role-switch.spec.ts": 3,
+    "system/smoke.spec.ts": 3,
     "settings/profit-start-date.spec.ts": 2,
+    "workbench/weibo-chrome-reader.spec.ts": 1,
+    "settings/auth/auth-login.spec.ts": 1,
 }
 
 

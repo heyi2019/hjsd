@@ -8,10 +8,13 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 
@@ -24,15 +27,47 @@ def blocks(stream, size):
         yield data
 
 
+def _compress(source, length, output):
+    with gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=0, compresslevel=1) as member:
+        for data in blocks(source, length):
+            member.write(data)
+
+
+def _compress_at(fd, start, length, output):
+    # pread keeps background reads independent of the main tar stream.
+    class Reader:
+        def read(self, size):
+            nonlocal start
+            data = os.pread(fd, size, start)
+            start += len(data)
+            return data
+
+    _compress(Reader(), length, output)
+    output.seek(0)
+
+
 def pack(raw, destination: Path) -> list[int]:
-    """Keep tar headers and padding separate so timestamps and ordering cannot invalidate layer bytes."""
+    """Preserve member order and bytes while compressing independent large layers."""
     raw.seek(0)
     with tarfile.open(fileobj=raw, mode="r:") as archive:
         spans = [(item.offset_data, item.size) for item in archive if item.isfile() and item.size]
     end = raw.seek(0, os.SEEK_END)
     raw.seek(0)
     sizes = []
-    with destination.open("wb") as output:
+    # Stream the largest layer directly. Bound temporary files to two runners-up.
+    large = sorted(spans, key=lambda span: span[1], reverse=True)
+    pending = {}
+    with ExitStack() as stack, ThreadPoolExecutor(max_workers=2) as pool, destination.open("wb") as output:
+        if hasattr(os, "pread") and (os.cpu_count() or 1) >= 4:
+            for start, length in large[1:3]:
+                if length < 8 * 1024 * 1024:
+                    break
+                try:
+                    fd = raw.fileno()
+                except (AttributeError, OSError):
+                    break
+                temp = stack.enter_context(tempfile.TemporaryFile())
+                pending[start] = (pool.submit(_compress_at, fd, start, length, temp), temp)
         for start, size in [*spans, (end, 0)]:
             for length in (start - raw.tell(), size):
                 if not length:
@@ -40,9 +75,13 @@ def pack(raw, destination: Path) -> list[int]:
                 if length < 0:
                     raise ValueError("镜像归档偏移无效")
                 offset = output.tell()
-                with gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=0, compresslevel=1) as member:
-                    for data in blocks(raw, length):
-                        member.write(data)
+                if raw.tell() in pending:
+                    future, temp = pending.pop(raw.tell())
+                    future.result()
+                    shutil.copyfileobj(temp, output, 1024 * 1024)
+                    raw.seek(length, os.SEEK_CUR)
+                else:
+                    _compress(raw, length, output)
                 sizes.append(output.tell() - offset)
     return sizes
 

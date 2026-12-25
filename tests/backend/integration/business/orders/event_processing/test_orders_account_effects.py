@@ -54,7 +54,7 @@ class TestCancelOffsetDirection:
         cancel_b, _ = post_event(
             seeded_db, order_b.id, event_type="CANCEL", amount="10.00",
             occurred_on=D, actor="pytest", offset_event_id=sell_event.id,
-            reason="买家部分退款",
+            reason="买家部分退款", pool_id=2,
         )
 
         # 不存在的原事件在写入前拒绝。
@@ -68,6 +68,7 @@ class TestCancelOffsetDirection:
                 Cashflow.source_id == refund.event_no,
             )).one()
             assert (flow.direction, flow.amount) == (expected.value, amount)
+            assert flow.pool_id == refund.pool_id == (1 if refund is cancel_a else 2)
 
     def test_cancel_requires_reason_and_th_offset(self, seeded_db):
         hs = _order(seeded_db)
@@ -117,26 +118,26 @@ class TestCancelOffsetDirection:
                 occurred_on=D, actor="pytest", reason=123,
             )
 
-    def test_cancel_cannot_exceed_offset_remaining_or_change_pool(self, seeded_db):
+    def test_cancel_can_change_pool_within_offset_remaining(self, seeded_db):
         order = _order(seeded_db, order_type="TH")
         buy, _ = post_event(
             seeded_db, order.id, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest", pool_id=1,
         )
 
-        with pytest.raises(Validation) as wrong_pool:
-            post_event(
-                seeded_db, order.id, event_type="CANCEL", amount="10.00",
-                occurred_on=D, actor="pytest", offset_event_id=buy.id,
-                pool_id=2, reason="资金账户更正",
-            )
-        assert "资金账户" in str(wrong_pool.value)
-
-        post_event(
-            seeded_db, order.id, event_type="CANCEL", amount="60.00",
+        refund, flow = post_event(
+            seeded_db, order.id, event_type="CANCEL", amount="10.00",
             occurred_on=D, actor="pytest", offset_event_id=buy.id,
-            reason="部分退款",
+            pool_id=2, reason="实际退回另一账户",
         )
+        assert refund.pool_id == flow.pool_id == 2
+        assert buy.pool_id == 1
+        assert flow.direction == "IN"
+        default_refund, default_flow = post_event(
+            seeded_db, order.id, event_type="CANCEL", amount="60.00",
+            occurred_on=D, actor="pytest", offset_event_id=buy.id, reason="部分退款",
+        )
+        assert default_refund.pool_id == default_flow.pool_id == buy.pool_id
         assert order.status == OrderStatus.ACTIVE.value
         with pytest.raises(Validation) as over_cancel:
             post_event(

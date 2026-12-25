@@ -398,6 +398,19 @@ for (const mobile of [false, true]) {
       await detail.locator("summary").click();
       await expect(detail.getByRole("listitem")).toHaveText(/第 1 期.*200.00/);
     });
+    test("终止分期按退款金额显示账户、保留金额和确认动作", { tag: "@mock-ui" }, async ({ page }) => {
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      const dialog = await openBusinessAction(page, mobile, uiOrders, "终止分期并退款");
+      const amount = dialog.getByLabel(mobile ? "退款金额" : "实际退款金额", { exact: true });
+      await amount.fill("1.01");
+      await expect(dialog.getByLabel("退款账户", { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "确认退款 ¥1.01 并终止分期" })).toBeVisible();
+      await expect(dialog.getByText("退款金额不能超过已收款金额")).toBeVisible();
+      await amount.fill("0");
+      await expect(dialog.getByLabel("退款账户", { exact: true })).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: "确认终止分期" })).toBeVisible();
+      await expect(dialog.getByText(/本次退款 ¥0.00，保留在订单中 ¥0.00/)).toBeVisible();
+    });
     test("分期收款提示单期上限并校验超额", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       const dialog = await openBusinessAction(page, mobile, uiOrders, "登记收款");

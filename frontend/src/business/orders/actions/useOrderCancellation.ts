@@ -119,7 +119,7 @@ export function useOrderCancellation(params: {
           offset_event_id: first?.event.id,
           [nextScope === "INVREFUND" ? "refund_amount" : "cancel_amount"]: first?.remaining,
           amount: first?.remaining ?? "0.00",
-          pool_id: first?.event.pool_id ?? undefined,
+          pool_id: activePoolList(poolList).find(pool => pool.id === first?.event.pool_id)?.id,
           operator_user_ids: defaultEmployee ? [defaultEmployee.id] : undefined,
         });
         setCancelScope(nextScope);
@@ -177,9 +177,9 @@ export function useOrderCancellation(params: {
       try {
         if (installment) {
           if (!values.refund_amount) throw new Error("请填写实际退款金额");
-          const { proof_images, ...refund } = values;
+          const { proof_images, refund_pool_id, ...refund } = values;
           const result = await installmentsApi.cancel(installment.id, { ...refund,
-            ...(Number(values.refund_amount) > 0 ? proofImagesPayload({ proof_images }) : {}), expected_revision: installment.revision, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
+            ...(Number(values.refund_amount) > 0 ? { ...proofImagesPayload({ proof_images }), refund_pool_id } : {}), expected_revision: installment.revision, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
           success(cancelRefundSuccess(result.refund_amount, result.account_status));
           complete();
         } else {
@@ -229,7 +229,7 @@ export function useOrderCancellation(params: {
             }, idempotency.get(session).key);
             success(compareMoney(amount, "0") === 0 ? "取消售出成功，未发生退款，账号已回库" : cancelScope === "INVREFUND"
               ? `取消已登记：入账 ¥${money(result.event.amount)}，已进入公司钱包`
-              : `取消已登记：退款 ¥${money(result.event.amount)}，已按原资金账户退还客户`);
+              : `取消已登记：退款 ¥${money(result.event.amount)}，已从所选账户退还客户`);
           } else {
             await ordersApi.cancel(order.id, { reason: values.reason, form_extra: formExtra });
             success("交易已取消，无已登记款项需要退款");

@@ -52,7 +52,7 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
             raise Validation("退款缺少原交易")
         original = transactions[event.offset_event_id]
         assert_original_funding_consistent(db, original)
-        if (event.amount != originals[flow.flow_no] or flow.pool_id != original.pool_id or event.pool_id != flow.pool_id
+        if (event.amount != originals[flow.flow_no] or event.pool_id != flow.pool_id
                 or flow.direction != cancellation_direction_for_offset_type(original.event_type)
                 or flow.accounting_attribute != "REFUND"):
             raise Validation("退款与原交易的金额、方向或账户不一致")

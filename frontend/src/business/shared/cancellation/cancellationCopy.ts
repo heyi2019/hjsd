@@ -15,5 +15,10 @@ export function cancelRefundSuccess(
 
 /** 退款确认弹窗的说明文案。 */
 export function cancelRefundIntro(mobile = false): string {
-  return `填写${mobile ? "退款金额" : "实际退款金额"}并选择退款账户；有关联账号时，取消后账号回到库存。`;
+  return `填写${mobile ? "退款金额" : "实际退款金额"}，有退款时请选择退款账户；有关联账号时，取消后账号回到库存。`;
+}
+
+export function installmentCancelLabel(amount: unknown): string {
+  const value = String(amount ?? "");
+  return compareMoney(value, "0") === 1 ? `确认退款 ¥${money(value)} 并终止分期` : "确认终止分期";
 }

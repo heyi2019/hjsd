@@ -5,7 +5,7 @@ import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { DateField, MoneyInput, MoneyText, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
-import { cancelRefundIntro } from "@/business/shared/cancellation/cancellationCopy";
+import { cancelRefundIntro, installmentCancelLabel } from "@/business/shared/cancellation/cancellationCopy";
 import type { ContractTableController } from "../contracts/useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 
@@ -104,7 +104,8 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
 export function CancelModal({ controller }: { controller: ContractTableController }) {
   const mobile = useH5Viewport();
   const { cancelForm, cancelTarget, employees, setCancelTarget, submitCancel, write } = controller;
-  const hasRefund = compareMoney(String(Form.useWatch("refund_amount", cancelForm) ?? ""), "0") === 1;
+  const refund = Form.useWatch("refund_amount", cancelForm);
+  const hasRefund = compareMoney(String(refund ?? ""), "0") === 1;
   return (
     <InstallmentActionModal
       title={cancelTarget ? `退款登记 · ${cancelTarget.inst_no}` : "退款登记"}
@@ -117,7 +118,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       write={write}
       permission={controller.refundPostingPermission}
       danger
-      submitLabel="确认退款并终止分期"
+      submitLabel={installmentCancelLabel(refund)}
       employees={employees}
       employeeDirectory={controller}
       intro={

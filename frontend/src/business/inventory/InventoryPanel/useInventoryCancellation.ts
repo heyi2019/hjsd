@@ -65,7 +65,7 @@ export function useInventoryCancellation({
         const buy = findCancelableBuy(detail);
         setVoidTarget({ account, ...(buy ?? { orderId, amount: "0.00", portion: "PRINCIPAL" }) });
         voidForm.resetFields();
-        voidForm.setFieldsValue({ amount: buy?.amount ?? "0.00", pool_id: undefined, reason: undefined });
+        voidForm.setFieldsValue({ amount: buy?.amount ?? "0.00", pool_id: activePoolList(poolList).find(pool => pool.id === buy?.poolId)?.id, reason: undefined });
       });
     } catch (cause) {
       if (actionRequest.isCurrent(request)) setError(normalizeError(cause));

@@ -121,10 +121,10 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.type(within(modal).getByLabelText("实际退款金额"), "3000");
     await ui.click(within(modal).getByRole("combobox", { name: "退款账户" }));
     await ui.click(await screen.findByRole("option", { name: "投资款荷包" }));
-    fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
+    fireEvent.click(screen.getByRole("button", { name: "确认退款 ¥3,000.00 并终止分期" }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), expect.any(String), "ORDER"));
     expect(await within(modal).findByText("退款服务不可用")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
+    fireEvent.click(screen.getByRole("button", { name: "确认退款 ¥3,000.00 并终止分期" }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledTimes(2));
     // money() 走千分位格式化
     expect(message.success).toHaveBeenCalledWith(expect.stringContaining("退款已登记：¥3,000.00"));
@@ -138,10 +138,18 @@ describe("OrdersPage：操作与筛选分支", () => {
     await openRowMenu("HS-2026-0003", "终止分期");
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "无退款");
-    await ui.type(within(modal).getByLabelText("实际退款金额"), "0");
-    await clickModalOk(modal);
+    const amount = within(modal).getByLabelText("实际退款金额");
+    await ui.type(amount, "10.01");
+    expect(within(modal).getByText(/保留在订单中 ¥2989.99/)).toBeVisible();
+    await ui.click(within(modal).getByRole("combobox", { name: "退款账户" }));
+    await ui.click(await screen.findByRole("option", { name: "投资款荷包" }));
+    await ui.clear(amount);
+    await ui.type(amount, "0");
+    expect(within(modal).queryByLabelText("退款账户")).toBeNull();
+    await ui.click(within(modal).getByRole("button", { name: "确认终止分期" }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(
       11, expect.objectContaining({ refund_amount: "0" }), expect.any(String), "ORDER"));
+    expect(vi.mocked(installmentsApi.cancel).mock.calls[0][1]).not.toHaveProperty("refund_pool_id");
     expect(message.success).toHaveBeenCalledWith(expect.stringContaining("本次无退款流水"));
   });
 
@@ -158,7 +166,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.type(within(modal).getByLabelText("实际退款金额"), "3000");
     await ui.click(within(modal).getByRole("combobox", { name: "退款账户" }));
     await ui.click(await screen.findByRole("option", { name: "投资款荷包" }));
-    await ui.click(within(modal).getByRole("button", { name: /确认取消/ }));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款 ¥3,000.00 并终止分期" }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledTimes(1));
     try { expect(within(modal).getByLabelText("取消原因")).toBeDisabled(); }
     finally { await act(async () => { finish({} as never); await pending; }); }

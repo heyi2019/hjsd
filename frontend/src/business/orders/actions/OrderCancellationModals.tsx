@@ -9,7 +9,7 @@ import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } fr
 import { DateField, MoneyInput, Select, BusinessRegistrationModal, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
-import { cancelRefundIntro } from "@/business/shared/cancellation/cancellationCopy";
+import { cancelRefundIntro, installmentCancelLabel } from "@/business/shared/cancellation/cancellationCopy";
 import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
@@ -54,7 +54,6 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       amount={sharedCancellationEvent?.remaining ?? "0.00"}
       allowZeroRefund
       pools={cancelPools}
-      originalPoolId={sharedCancellationEvent?.event.pool_id}
       form={cancelForm}
       scope={cancelScope}
       submitting={cancelSubmitting}
@@ -107,6 +106,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const amountKey = cancelInstallmentTarget || scope === "INVREFUND" ? "refund_amount" : "cancel_amount";
   const refund = Form.useWatch(amountKey, cancelForm);
+  const submitLabel = cancelInstallmentTarget ? installmentCancelLabel(refund) : "确认取消";
   const hasEvents = Boolean(cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length);
   const mobile = useH5Viewport();
   const customFieldCount = countCustomFields(fieldConfig.config);
@@ -120,7 +120,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         open={open}
         confirmLoading={cancelSubmitting}
         onCancel={closeCancelTransaction}
-        okText="确认取消"
+        okText={submitLabel}
         okButtonProps={{ danger: true }}
         onOk={() => void cancelForm.submit()}
         formProps={{
@@ -147,7 +147,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         </Typography.Paragraph>
         <CancellationFields title="取消信息" testIdSuffix="order-cancel" customFieldCount={customFieldCount}
           permission={cancelInstallmentTarget ? "installment.cancel" : cancelScope === "INVREFUND" ? "inventory.cancel" : "order.cancel"}
-          submitText="确认取消" pending={cancelSubmitting}>
+          submitText={submitLabel} pending={cancelSubmitting}>
         {cancelInstallmentTarget && <InstallmentRefundFields paidAmount={cancelInstallmentTarget.paid_amount} />}
         {cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length > 0 ? (
           <div className="order-cancel-meta">

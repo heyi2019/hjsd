@@ -153,11 +153,11 @@ export function useContractActions(params: {
     await runAction(cancelTarget.inst_no, async (isCurrent, success) => {
         const result = await installmentsApi.cancel(cancelTarget.id, {
           expected_revision: cancelTarget.revision,
-          ...(compareMoney(String(values.refund_amount ?? ""), "0") === 1 ? proofImagesPayload(values) : {}),
+          ...(compareMoney(String(values.refund_amount ?? ""), "0") === 1
+            ? { refund_pool_id: values.refund_pool_id as number, ...proofImagesPayload(values) } : {}),
           cancelled_on: values.cancelled_on as string,
           reason: values.reason as string,
           refund_amount: values.refund_amount as string,
-          refund_pool_id: values.refund_pool_id as number | undefined,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, cancelDraft.get(actionSession.current()).key);

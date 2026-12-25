@@ -61,7 +61,6 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   title: string;
   amount: string;
   pools: Pool[];
-  originalPoolId?: number | null;
   employees?: EmployeeOption[];
   offsetEvents?: InventoryCancellationOffset[];
   /** 切换冲销流水时操作人重置到此默认值；未传则清空，由写路径兜底解析当前员工。 */
@@ -191,11 +190,6 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
               </CfgItem>
               {showPool && <CfgItem alwaysActive name="pool_id" label={accountLabel} fixedLabel={accountLabel} rules={[
                 { required: true, message: `请选择${accountLabel}` },
-                { validator: async (_, value) => {
-                  if (value != null && props.originalPoolId != null && Number(value) !== props.originalPoolId) {
-                    throw new Error("退款必须使用原交易的资金账户");
-                  }
-                } },
               ]}>
                 <Select placeholder={`请选择${accountLabel}`} options={props.pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent={`暂无可用${accountLabel}`} />
               </CfgItem>}

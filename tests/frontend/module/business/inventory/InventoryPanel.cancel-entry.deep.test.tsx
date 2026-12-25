@@ -71,13 +71,6 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.type(amount, "80");
     await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText("其他池", { selector: ".ant-select-item-option-content" }));
-    await ui.type(within(modal).getByLabelText("取消原因"), "取消");
-    await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
-    expect(await within(modal).findByText("退款必须使用原交易的资金账户")).toBeVisible();
-    expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
-    await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
-    await ui.clear(within(modal).getByLabelText("取消原因"));
     await ui.type(within(modal).getByLabelText("取消原因"), "   ");
     expect(within(modal).getByText(/剩余可退回/)).toBeInTheDocument();
     await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
@@ -89,7 +82,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
 
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
       21,
-      expect.objectContaining({ amount: "80", pool_id: 3, offset_event_id: 31 }),
+      expect.objectContaining({ amount: "80", pool_id: 4, offset_event_id: 31 }),
      expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 

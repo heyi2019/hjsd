@@ -827,7 +827,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       expect.objectContaining({ amount: "0.00", reason: "取消交易", form_extra: { receipt: "凭据A" } }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
-  it("售出后退款选错原账户时提示并阻止提交", async () => {
+  it("售出后退款默认原账户且可改选实际付款账户", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue([
       { id: 7, code: "A", name: "原收款账户", status: "ACTIVE" },
       { id: 8, code: "B", name: "其他账户", status: "ACTIVE" },
@@ -842,8 +842,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.click(await screen.findByText("其他账户", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("取消原因"), "退款回库");
     await clickModalOk(modal);
-    expect(await within(modal).findByText("退款必须使用原交易的资金账户")).toBeVisible();
-    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(1, expect.objectContaining({ pool_id: 8 }), expect.any(String)));
   });
 
   it("取消售出跨日重试沿用同一日期与幂等键", async () => {

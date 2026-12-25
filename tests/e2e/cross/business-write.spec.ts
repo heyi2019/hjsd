@@ -191,11 +191,6 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     if (scenario.refund !== "0") {
       await cancel.getByLabel("收款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
       await page.getByTitle("利润荷包", { exact: true }).last().click();
-      await cancel.getByRole("button", { name: "确认退款" }).click();
-      await expect(cancel.getByText("退款必须使用原交易的资金账户")).toBeVisible();
-      expect((await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(1);
-      await cancel.getByLabel("收款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
-      await page.getByTitle("投资款荷包", { exact: true }).last().click();
     }
     if (scenario.type === "回收") {
       const stale = await request.get(`${apiBase}/stocks/inventory/ledger`, { headers, params: { keyword: scenario.account, limit: 10, offset: 0, include_images: false } });
@@ -219,6 +214,7 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     const after = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
     if (scenario.refund !== "0") {
       const refund = after.items.find((flow: { direction: string }) => flow.direction === "IN");
+      expect(refund.pool_id).not.toBe(before.items[0].pool_id);
       const files = await request.get(apiBase + "/attachments", { headers,
         params: { entity_type: "cashflow", entity_id: refund.flow_no } });
       expect((await files.json()).items).toHaveLength(1);
@@ -715,10 +711,6 @@ test("重开买入日期早于历史买入时取消库存使用最后登记的�
   await row.getByRole("button", { name: "取消", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `取消入库登记 · ${order.order_no}` });
   await expect(dialog.getByLabel("退回金额")).toHaveValue("80.00", { timeout: 5000 });
-  await dialog.locator(".ant-select-selector").first().click({ timeout: 5000 });
-  const poolSelect = dialog.getByRole("combobox", { name: /收款账户/ });
-  await poolSelect.press("ArrowDown");
-  await poolSelect.press("Enter");
   await expect(dialog.getByTitle("利润荷包", { exact: true })).toBeVisible();
   await dialog.getByLabel("取消原因").fill("取消重开入库");
   const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST", { timeout: 10000 });

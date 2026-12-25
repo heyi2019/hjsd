@@ -33,20 +33,11 @@ class EventFunding:
 
 
 def _validate_refund(
-    session: Session, offset: OrderEvent, pool_id: int | None, money: Decimal, limit: Decimal,
+    session: Session, offset: OrderEvent, money: Decimal, limit: Decimal,
 ) -> bool:
     """核对退款账户与剩余可退金额，返回是否已全额退回。"""
     if money > 0:
         assert_original_funding_consistent(session, offset)
-    if pool_id is not None and pool_id != offset.pool_id:
-        raise Validation(
-            "退款必须使用原交易的资金账户",
-            details={
-                "offset_event_id": offset.id,
-                "offset_pool_id": offset.pool_id,
-                "pool_id": pool_id,
-            },
-        )
     already_cancelled = session.scalar(
         select(func.coalesce(func.sum(OrderEvent.amount), 0)).where(
             OrderEvent.offset_event_id == offset.id,
@@ -105,11 +96,13 @@ def resolve_event_funding(
         if order.order_type == "DG" and offset.event_type == "SELL":
             limit = (commission_receipts(session, [offset])[offset.id]
                      if imported_commission is None else imported_commission)
-        fully_refunded = _validate_refund(session, offset, pool_id, money, limit)
+        if money > 0 and user is not None and offset.pool_id is not None and not user.can_see_pool(offset.pool_id):
+            raise NotFound("资金账户不存在")
+        fully_refunded = _validate_refund(session, offset, money, limit)
         if money == 0:
             return EventFunding(amount=money, cancel_fully_consumed=fully_refunded)
         direction = cancellation_direction_for_offset_type(offset.event_type)
-        pool_id = offset.pool_id
+        pool_id = offset.pool_id if pool_id is None else pool_id
     else:
         direction = Direction.OUT.value if event_type == EventType.BUY.value else Direction.IN.value
 

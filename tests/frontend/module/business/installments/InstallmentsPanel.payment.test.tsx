@@ -423,7 +423,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.upload(modal.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["refund"], "退款.png", { type: "image/png" }));
       await within(modal).findByAltText("查看退款.png");
       await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
-      await ui.click(within(modal).getByRole("button", { name: /确认退款并终止分期/ }));
+      await ui.click(within(modal).getByRole("button", { name: "确认退款 ¥50.00 并终止分期" }));
       await waitFor(() => expect(vi.mocked(installmentsApi.cancel)).toHaveBeenCalledWith(
         1,
         expect.objectContaining({ reason: "客户取消", proof_images: [expect.stringMatching(/^data:image\/png;base64,/)], refund_amount: "50", refund_pool_id: 1, cancelled_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),

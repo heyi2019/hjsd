@@ -14,6 +14,7 @@ export interface MonthlyPnlRow {
   recognized_expense?: string;
   month: string;
   net_profit: string;
+  order_profit: string;
   sales_income: string;
   studio_other_income: string;
   studio_expense?: string;

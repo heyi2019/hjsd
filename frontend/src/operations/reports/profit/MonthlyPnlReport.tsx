@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { useSession } from "@/shared/state/session";
+import { OrderProfit } from "./OrderProfitReport";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { validMonthly } from "../reportValidation";
@@ -10,11 +14,13 @@ import type { MonthlyPnlReport, MonthlyPnlRow } from "../../../shared/api/types/
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../../shared/ui";
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
-import { ReportEmpty, type ReportRange, useReport } from "../shared";
+import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { ProfitTrendChart } from "./ProfitTrendChart";
 
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
+  const { can } = useSession();
+  const [month, setMonth] = useState<string | null>(null);
   const mobile = useH5Viewport();
   const { params, picker } = range;
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_MONTHLY_PNL");
@@ -32,7 +38,13 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     { title: "当期净利润", dataIndex: "net_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" strong /> },
     { title: "订单收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "工作室收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
+    { title: "订单支出", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
+    { title: "订单利润", dataIndex: "order_profit", align: "right", render: (v: string, row) => {
+      const amount = <MoneyText value={v} tone="auto" />;
+      return can("report.profit.read") && can("finance.read") && v != null
+        ? <PermissionButton className="report-value-link" permission="report.profit.read" type="link"
+            onClick={() => setMonth(row.month)}>{amount}</PermissionButton> : amount;
+    } },
     { title: "工作室支出", dataIndex: "studio_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "工作室净额", dataIndex: "studio_net", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" /> },
     { title: "其中：返点", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
@@ -43,6 +55,12 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       render: (v: string) => <MoneyText value={v} tone="auto" strong />,
     },
   ];
+  if (month && can("report.profit.read") && can("finance.read")) {
+    const period = reportMonthPeriod(month, params);
+    return <OrderProfit title={`订单利润 · ${period.from} 至 ${period.to}`} range={{ params: period, picker: null,
+      toolbarAction: <PermissionButton type="link" permission="report.pnl.read" onClick={() => setMonth(null)}>返回月度损益</PermissionButton>,
+    }} />;
+  }
   return (
     <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["chart", "teal"]] : ["wallet", "chart"]}
         items={[
@@ -63,7 +81,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       {data ? <ProfitTrendChart rows={data.items} /> : null}
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
         className="monthly-records"
-        h5Summary={["month", "operating_profit", "net_profit", "sales_income", "cost"]}
+        h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}

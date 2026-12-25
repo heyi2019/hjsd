@@ -1,4 +1,3 @@
-import dayjs from "dayjs";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportDetailModal } from "../ReportDetailModal";
 import { MonthlyPnl } from "./MonthlyPnlReport";
@@ -14,7 +13,7 @@ import { ListCard } from "@/shared/ui/ListCard";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { TimeOrderControl } from "@/shared/ui/TimeOrderControl";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { ReportEmpty, type ReportRange, useReport } from "../shared";
+import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 
 export default function InvestmentReport({ range }: { range: ReportRange }) {
   const { can } = useSession();
@@ -55,10 +54,7 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
     { title: "利润提取", dataIndex: "withdrawal", align: "right", render: money("withdrawal") },
   ];
   const rows = data?.items ?? [];
-  const monthStart = detail ? detail.month + "-01" : "";
-  const monthEnd = dayjs(monthStart).endOf("month").format("YYYY-MM-DD");
-  const period = { from: params.from && params.from > monthStart ? params.from : monthStart,
-    to: params.to && params.to < monthEnd ? params.to : monthEnd };
+  const period = detail ? reportMonthPeriod(detail.month, params) : params;
   if (detail?.field === "operating_profit") return <MonthlyPnl range={{ params: period, picker: null, toolbarAction: <>
     <PermissionButton permission="investment.read" type="link" onClick={() => setDetail(null)}>返回投资与收益</PermissionButton>
     <span>{period.from} 至 {period.to}</span>

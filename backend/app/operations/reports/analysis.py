@@ -6,7 +6,7 @@ from typing import Literal
 
 from sqlalchemy import func, select
 
-from app.business.inventory.inventory import in_stock_order_ids_query, in_transit_cost_by_order_query
+from app.business.inventory.inventory import report_stock_order_ids, in_transit_cost_by_order_query
 from app.core.money import to_money
 from app.domain.foundation import OrderTypeDef
 from app.domain.parties import OrderCustomerRole
@@ -14,7 +14,6 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from .personnel_performance import personnel_performance
-from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_filters import order_id_in
 from .._shared import ZERO, _validate_date_range, cashflow_totals_by_order, period_order_query
 
@@ -22,9 +21,7 @@ Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age",
 
 
 def _inventory_orders(session, dimension, from_date, to_date, user):
-    ids = in_stock_order_ids_query(session, date_from=from_date, date_to=to_date, user=user)
-    if user is not None:
-        ids = ids.where(complete_amount_scope(user))
+    ids = report_stock_order_ids(session, date_from=from_date, date_to=to_date, user=user)
     amounts = {}
     for amount, order_id in session.execute(in_transit_cost_by_order_query().where(Cashflow.order_id.in_(ids))):
         amounts[order_id] = amount

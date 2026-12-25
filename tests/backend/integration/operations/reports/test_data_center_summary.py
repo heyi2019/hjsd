@@ -143,6 +143,14 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
         "recognized_expense": "130.00",
     }
 
+    historical = {"from": "2000-01-01", "to": "2000-01-31"}
+    old = seeded_client.get("/api/reports/data-center", params=historical, headers=headers).json()
+    deposits = seeded_client.get("/api/deposits/page", params={"outstanding_only": True}, headers=headers).json()
+    assert Decimal(old["deposit_held"]) == sum(Decimal(row["held_as_of_today"]) for row in deposits["items"]) == 50
+    stocks = seeded_client.get("/api/reports/analysis", params={"dimension": "stock"}, headers=headers).json()
+    assert sum(Decimal(row["cost"]) for row in stocks) == Decimal(response.json()["in_transit_cost"])
+    assert Decimal(old["in_transit_cost"]) == 0
+
     installment_order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
     installment_order.status = "INSTALLMENT"
     create_order(seeded_db, order_type="TH", trade_date=date(2000, 1, 1), actor="pytest")

@@ -132,6 +132,15 @@ def test_report_export_matches_page_order(seeded_db, seeded_client, headers, rep
     assert response.status_code == 200, response.text
     rows = [row for row in csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))) if row["行类型"] == "明细"]
     if report_name == "monthly-pnl":
+        period = {"from": D, "to": D}
+        monthly = seeded_client.get("/api/reports/monthly-pnl", params=period, headers=headers).json()
+        detail = seeded_client.get("/api/reports/order-profit", params=period, headers=headers).json()
+        exported = seeded_client.get("/api/reports/monthly-pnl/export.csv", params=period, headers=headers)
+        assert exported.status_code == 200, exported.text
+        for record in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))):
+            amount = Decimal(record["订单利润"])
+            assert amount == Decimal(record["订单收入"]) - Decimal(record["订单支出"])
+            assert amount == Decimal(monthly["total"]["order_profit"]) == Decimal(detail["total"]["net_profit"]) == 120
         assert [row["月份"] for row in rows] == (["2026-10", "2026-09"] if descending else ["2026-09", "2026-10"])
     else:
         order_numbers = [order_no for order_no, _rows in groupby(row["订单号"] for row in rows)]

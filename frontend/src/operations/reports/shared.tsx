@@ -1,3 +1,4 @@
+import dayjs from "dayjs";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 经营中心各报表共用的取数壳、激活态上下文、统计周期类型与说明块。
  * 从 ReportsPage.tsx 拆出：报表本身分文件，壳留在这里避免每个报表重复 try/catch。 */
@@ -11,6 +12,13 @@ import type { BusinessPeriodPickerProps } from "@/shared/ui/BusinessPeriodPicker
 
 /** 报表视图共用的统计周期筛选：提升到父级，使各带区间筛选的报表在 Tab 切换（非挂载）后仍保留筛选条件。 */
 export type ReportRange = { params: { from?: string; to?: string }; picker: ReactElement<BusinessPeriodPickerProps> | null; toolbarAction?: ReactNode; showAll?: () => void };
+
+export function reportMonthPeriod(month: string, range: ReportRange["params"]) {
+  const first = month + "-01";
+  const last = dayjs(first).endOf("month").format("YYYY-MM-DD");
+  return { from: range.from && range.from > first ? range.from : first,
+    to: range.to && range.to < last ? range.to : last };
+}
 
 /** 报表无结果时提供直接扩展时间范围的操作；全时段本身没有更宽的日期范围。 */
 export function ReportEmpty({ message, range, clearPerson, clearTeam, personFocus, teamFocus }: {

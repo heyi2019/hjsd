@@ -117,6 +117,7 @@ class DepositActionOut(BaseModel):
 
 
 class DepositOut(BaseModel):
+    held_as_of_today: Decimal | None = None
     @computed_field  # type: ignore[prop-decorator]
     @property
     def revision(self) -> str:

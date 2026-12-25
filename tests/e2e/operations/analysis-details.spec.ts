@@ -88,3 +88,69 @@ for (const width of [1440, 390, 320]) {
     await expect(button("61.00")).toBeVisible();
   });
 }
+
+for (const width of [1440, 390, 320]) {
+  test(`月度利润、期内库存与今日押金按各自日期查账（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    if (width === 320) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    await page.route("**/api/auth/me", route => route.fulfill({ json: { ...workspace["auth/me"],
+      permissions: [...workspace["auth/me"].permissions, "report.pnl.read", "report.profit.read", "inventory.read", "deposit.read"],
+    } }));
+    const summary = { order_count: 3, active_order_count: 1, in_transit_cost: "327.00", deposit_held: "81.00",
+      operating_profit: "51.00", net_profit: "51.00", recognized_income: "100.00", recognized_expense: "49.00" };
+    await page.route("**/api/reports/data-center*", route => route.fulfill({ json: summary }));
+    await page.route("**/api/deposits/page?*", route => route.fulfill({ json: {
+      total: 1, items: [{ id: 1, ledger_type: "BUSINESS", paid_on: "2026-01-01", held_as_of_today: "81.00",
+        remaining_amount: "0.00", action_history: [{ action: "HOLD", flow_no: "ZC00081" }] }], totals: { held: "81.00" },
+    } }));
+    const values = { order_profit: "-12345.67", sales_income: "200.00", cost: "12545.67", operating_profit: "-12345.67",
+      studio_net: "0.00", net_profit: "-12345.67", recognized_income: "200.00", recognized_expense: "12545.67" };
+    await page.route("**/api/reports/monthly-pnl?*", route => {
+      const from = new URL(route.request().url()).searchParams.get("from")!;
+      return route.fulfill({ json: { total: values, items: [{ ...values, month: from.slice(0, 7) }] } });
+    });
+    await page.route("**/api/reports/order-profit?*", route => route.fulfill({ json: { count: 1,
+      total: { income: "200", cost: "12545.67", rebate: "0", net_profit: "-12345.67" },
+      items: [{ order_id: 1, order_no: "HS0399", income: "200", cost: "12545.67", rebate: "0", net_profit: "-12345.67" }],
+    } }));
+    await page.goto("/#/operations");
+    if (width === 320) await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const past = page.waitForResponse(r => r.url().includes("/reports/data-center?") &&
+      new URL(r.url()).searchParams.has("from"));
+    await page.getByRole("button", { name: "上期", exact: true }).click();
+    await past;
+    const deposit = page.getByRole("button", { name: /今日押金占用/ }).first();
+    const request = page.waitForRequest(r => r.url().includes("/deposits/page?"));
+    await deposit.locator(".ui-stat__value").click();
+    const depositParams = new URL((await request).url()).searchParams;
+    expect(depositParams.get("outstanding_only")).toBe("true");
+    expect(depositParams.has("from") || depositParams.has("paid_from")).toBe(false);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("ZC00081");
+    await expect(dialog).toContainText("81.00");
+    await dialog.locator(".ant-modal-close").click();
+    const inventory = page.waitForRequest(r => r.url().includes("/reports/analysis?") &&
+      new URL(r.url()).searchParams.get("dimension") === "stock");
+    await page.getByRole("button", { name: /期内入库仍在库成本/ }).first().locator(".ui-stat__value").click();
+    const stockParams = new URL((await inventory).url()).searchParams;
+    await expect(page.getByRole("tab", { name: "库存分析" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("tab", { name: "经营总览", exact: true }).click();
+    const monthly = page.waitForRequest(r => r.url().includes("/reports/monthly-pnl?"));
+    await page.getByRole("tab", { name: "经营损益", exact: true }).click();
+    const period = new URL((await monthly).url()).searchParams;
+    expect([stockParams.get("from"), stockParams.get("to")]).toEqual([period.get("from"), period.get("to")]);
+    const value = page.getByRole("button", { name: "-12,345.67", exact: true });
+    await expect(value).toBeVisible();
+    const detail = page.waitForRequest(r => r.url().includes("/reports/order-profit?"));
+    await value.click();
+    const selected = new URL((await detail).url()).searchParams;
+    const from = period.get("from")!;
+    const monthEnd = new Date(Date.UTC(+from.slice(0, 4), +from.slice(5, 7), 0)).toISOString().slice(0, 10);
+    expect([selected.get("from"), selected.get("to")]).toEqual([from, [monthEnd, period.get("to")!].sort()[0]]);
+    await expect(page.getByText("HS0399", { exact: true }).first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.getByRole("button", { name: "返回月度损益" }).click();
+    await expect(value).toBeVisible();
+  });
+}

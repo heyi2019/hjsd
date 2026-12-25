@@ -44,6 +44,7 @@ class MonthlyPnlItemOut(ReportModel):
     net_profit: Decimal
     recognized_income: Decimal
     recognized_expense: Decimal
+    order_profit: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
     studio_expense: Decimal
@@ -58,6 +59,7 @@ class MonthlyPnlTotalOut(ReportModel):
     net_profit: Decimal
     recognized_income: Decimal
     recognized_expense: Decimal
+    order_profit: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
     studio_expense: Decimal

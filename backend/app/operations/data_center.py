@@ -51,7 +51,7 @@ def data_center_summary(
         session, from_date=from_date, to_date=to_date, user=user, include_sold_cost=True,
     )
     monthly_total = pnl.total
-    account_sale_profit = monthly_total["sales_income"] - monthly_total["cost"]
+    account_sale_profit = monthly_total["order_profit"]
     studio_other_income = to_money(monthly_total["studio_other_income"])
     studio_cost = to_money(pnl.studio_cost)
 

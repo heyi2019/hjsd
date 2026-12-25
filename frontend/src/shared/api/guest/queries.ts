@@ -29,7 +29,10 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
   if (path === "deposits/page") {
     const rows = book.deposits.filter(d => (!q.ledger_type || d.ledger_type === q.ledger_type) && (!q.status || d.status === q.status)
       && d.paid_on >= (q.paid_from || "") && d.paid_on <= (q.paid_to || "9999-12-31"));
-    return { ...page(rows), totals: depositTotals(rows) };
+    const available = String(q.outstanding_only) === "true" ? rows.filter(row => hundredths(row.remaining_amount)! > 0n)
+      .sort((a, b) => (String(q.by_amount) === "true" ? Number(hundredths(b.remaining_amount)! - hundredths(a.remaining_amount)!) : 0)
+        || a.paid_on.localeCompare(b.paid_on) || a.id - b.id) : rows;
+    return { ...page(available.map(row => ({ ...row, held_as_of_today: row.remaining_amount }))), totals: depositTotals(rows) };
   }
   if (path.startsWith("reconciliations/")) {
     const { balance, incoming, outgoing, adjustment } = book.totals();

@@ -61,7 +61,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   };
   const allGroups = [
     { key: "overview", label: "经营总览", tabs: [
-      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onNavigate={onNavigate} range={reportRange} /> },
+      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onOpenStock={() => setActiveTab("stock")} onNavigate={onNavigate} range={reportRange} /> },
       { key: "daily", preload: DailyCenter.preload, label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
       { key: "pnl", preload: OperatingPnl.preload, label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
     ] },

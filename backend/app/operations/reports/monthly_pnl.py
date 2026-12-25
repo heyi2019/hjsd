@@ -179,6 +179,7 @@ def period_pnl(
     for month in sorted(months):
         income = revenue[month]
         month_cost = cost[month]
+        order_profit = income - month_cost
         studio_net = studio_income[month] - studio_expense[month]
         op = operating[month]
         rebate = rebate_income[month]
@@ -196,7 +197,8 @@ def period_pnl(
                 "rebate_income": rebate,
                 "studio_expense": studio_expense[month],
                 "studio_net": studio_net,
-                "operating_profit": income - month_cost + studio_net,
+                "order_profit": order_profit,
+                "operating_profit": order_profit + studio_net,
             }
         )
     return PeriodPnl(
@@ -206,6 +208,7 @@ def period_pnl(
             "net_profit": _sum_report_field(items, "net_profit"),
             "recognized_income": _sum_report_field(items, "recognized_income"),
             "recognized_expense": _sum_report_field(items, "recognized_expense"),
+            "order_profit": _sum_report_field(items, "order_profit"),
             "sales_income": _sum_report_field(items, "sales_income"),
             "studio_other_income": _sum_report_field(items, "studio_other_income"),
             "cost": _sum_report_field(items, "cost"),

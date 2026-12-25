@@ -7,7 +7,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
   const within = (date: string) => date >= (q.from || "") && date <= (q.to || "9999-12-31");
   const sold = entries.filter(e => e.soldOn && !e.pending && within(e.soldOn) && (!q.order_type || e.type.code === q.order_type));
   const inbound = entries.filter(e => within(e.date));
-  const stock = entries.filter(e => !e.soldOn);
+  const stock = inbound.filter(e => !e.soldOn);
   const sum = (rows: Entry[], field: (e: Entry) => bigint) => rows.reduce((n, e) => n + field(e), 0n);
   const cost = (e: Entry) => e.buy;
   function business(rows: Entry[]) {
@@ -39,7 +39,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     const inventory = dimension === "stock" || dimension === "age";
     const frequency = new Map<string, number>();
     for (const e of sold) frequency.set(e.buyer, (frequency.get(e.buyer) ?? 0) + 1);
-    for (const e of inventory ? stock.filter(row => within(row.date)) : sold) {
+    for (const e of inventory ? stock : sold) {
       if (dimension === "risk" && income(e) >= e.buy) continue;
       const key = dimension === "customer" ? (!e.buyer ? "未关联买家" : frequency.get(e.buyer) === 1 ? "期内单次购买" : "期内复购") : dimension === "game" || dimension === "stock" ? e.game
         : dimension === "channel" ? "模拟区服" : dimension === "age" ? "0-7天" : e.type.name;
@@ -81,7 +81,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     return { order_count: purchases.length, recognized_order_count: rows.length, inbound_order_count: purchases.length,
       inbound_occupied: money(sum(purchases, cost)), outbound_order_count: rows.length, outbound_profit: money(sales - costs),
       recognized_income: money(sales + other), recognized_expense: money(costs + expense), net_profit: net,
-      sales_income: money(sales), studio_other_income: money(other), studio_expense: money(expense), studio_net: money(other - expense), cost: money(costs), operating_expense: money(expense),
+      order_profit: money(sales - costs), sales_income: money(sales), studio_other_income: money(other), studio_expense: money(expense), studio_net: money(other - expense), cost: money(costs), operating_expense: money(expense),
       rebate_income: money(sum(rows, rebateTotal)), operating_profit: net,
       active_order_count: purchases.filter(e => !e.soldOn || e.pending).length, sold_cost: money(costs),
       in_transit_cost: money(sum(stock, cost) - sum(stock, income)), deposit_held: money(book.totals().deposit),

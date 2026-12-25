@@ -134,7 +134,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
     return stmt
 
 
-def deposit_totals_query(
+def deposit_amounts_query(
     pool_ids, *, as_of: date | None = None, breakdown: bool = False,
     ledger_types: tuple[str, ...] | None = None,
 ):
@@ -153,7 +153,7 @@ def deposit_totals_query(
                                   case((Deposit.lost_on > cutoff, Deposit.lost_amount), else_=0))
     outstanding = Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount + future_returns + future_losses
     per_deposit = (
-        select(Deposit.pool_id, outstanding.label("held"))
+        select(Deposit.id, Deposit.pool_id, outstanding.label("held"))
         .outerjoin(Cashflow, and_(
             Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
             Cashflow.source_id == cast(Deposit.id, String),
@@ -173,7 +173,11 @@ def deposit_totals_query(
     if ledger_types is not None:
         # 在按账户汇总前过滤原始押金，外层不再引入押金表。
         per_deposit = per_deposit.where(Deposit.ledger_type.in_(ledger_types))
-    deposits = per_deposit.subquery()
+    return per_deposit
+
+
+def deposit_totals_query(pool_ids, *, as_of: date | None = None, breakdown: bool = False, ledger_types=None):
+    deposits = deposit_amounts_query(pool_ids, as_of=as_of, breakdown=breakdown, ledger_types=ledger_types).subquery()
     columns = [deposits.c.pool_id, func.sum(deposits.c.held).label("held")]
     if breakdown:
         columns.extend(func.sum(deposits.c[key]).label(key) for key in ("paid", "returned", "lost"))

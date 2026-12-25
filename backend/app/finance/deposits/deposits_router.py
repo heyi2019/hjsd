@@ -28,7 +28,7 @@ from app.finance.deposits.lifecycle import (
     lose_deposit as finance_lose_deposit,
     return_deposit as finance_return_deposit,
 )
-from app.finance.deposits.reads import deposit_summary, list_deposits as finance_list_deposits
+from app.finance.deposits.reads import outstanding_deposits, deposit_summary, list_deposits as finance_list_deposits
 from app.finance.deposits.writes import (
     create_deposit as finance_create_deposit,
     delete_deposit as finance_delete_deposit,
@@ -51,13 +51,19 @@ loss_access = require_permissions(PERM_DEPOSIT_LOSS, "deposit.loss.studio", requ
 
 @router.get("/deposits/page", response_model=DepositPage)
 def page_deposits(
+    outstanding_only: bool = False,
+    by_amount: bool = False,
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
 ) -> DepositPage:
-    items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
+    held = {}
+    if outstanding_only:
+        items, total, held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount)
+    else:
+        items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
     histories = _deposit_action_histories(db, [item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
@@ -69,6 +75,8 @@ def page_deposits(
                      counterparty_numbers=counterparty_numbers, customer_numbers=customer_numbers, user=user)
         for item in items
     ]
+    for row in rows:
+        row.held_as_of_today = held.get(row.id)
     totals = DepositTotals(**deposit_summary(db, pool_id=pool_id, user=user))
     return DepositPage(items=rows, total=total, limit=limit, offset=offset, totals=totals)
 

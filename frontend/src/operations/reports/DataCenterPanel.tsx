@@ -4,7 +4,9 @@ import "@h5/operations/reports/data_center/H5DataCenter.css";
 import { validOverview } from "./reportValidation";
 import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
-import { useCallback } from "react";
+import { OutstandingDepositsModal } from "./OutstandingDepositsModal";
+import { useSession } from "@/shared/state/session";
+import { useCallback, useState } from "react";
 import { ProfitWaterfall } from "./profit/ProfitWaterfall";
 import { MetricRing } from "../../shared/ui/MetricCharts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -22,7 +24,10 @@ import {
   StatRow,
 } from "../../shared/ui";
 
-export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
+export function DataCenterPanel({ onNavigate, onOpenStock, range }: { onOpenStock?: () => void; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
+  const { can } = useSession();
+  const [showDeposits, setShowDeposits] = useState(false);
+  const canReadDeposits = can("deposit.read") || can("deposit.read.studio");
   const mobile = useH5Viewport();
   const from = range?.params.from;
   const to = range?.params.to;
@@ -77,6 +82,7 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
   const error = <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />;
   const content = (
     <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
+      {showDeposits && canReadDeposits && <OutstandingDepositsModal onClose={() => setShowDeposits(false)} />}
       {mobile && error}
       {mobile && range?.picker && <H5PeriodFilterBar periodControl={range.picker} />}
 
@@ -109,8 +115,8 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
         <StatRow illustrations={mobile ? undefined : ["wallet", "shield"]} items={[
-          { label: "期内入库仍在库成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
-          { label: "今日押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日的在押余额单独统计，不计入在途成本" },
+          { label: "期内入库仍在库成本", onClick: summary && can("inventory.read") ? onOpenStock : undefined, amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
+          { label: "今日押金占用", onClick: summary && canReadDeposits ? () => setShowDeposits(true) : undefined, amount: canReadDeposits ? summary?.deposit_held ?? "—" : "—", hint: "当前可见账簿和资金账户截至今日的在押余额，不受报表期间影响" },
         ]} />
       </section>
 

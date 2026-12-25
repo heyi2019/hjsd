@@ -64,6 +64,7 @@ export interface PoolBalanceTotals {
 }
 
 export interface Deposit {
+  held_as_of_today?: string | null;
   revision?: string;
   id: number;
   pool_id: number;

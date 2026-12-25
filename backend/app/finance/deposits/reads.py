@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import PERM_DEPOSIT_READ, PERM_DEPOSIT_READ_STUDIO, CurrentUser
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.overview.balances import deposit_totals_query
+from app.finance.overview.balances import deposit_amounts_query, deposit_totals_query
 from app.shared.scope import visible_pool_ids
 
 
@@ -40,6 +40,16 @@ def list_deposits(
     return items, total
 
 
+def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit: int, offset: int, by_amount: bool):
+    visible = visible_pool_ids(user, pool_id=pool_id)
+    balances = deposit_amounts_query(visible, ledger_types=_visible_ledgers(user)).subquery()
+    matched = select(Deposit, balances.c.held).join(balances, balances.c.id == Deposit.id).where(balances.c.held > 0)
+    total = session.scalar(select(func.count()).select_from(matched.subquery())) or 0
+    ordering = (balances.c.held.desc(), Deposit.paid_on, Deposit.id) if by_amount else (Deposit.paid_on, Deposit.id)
+    rows = session.execute(matched.order_by(*ordering).limit(limit).offset(offset)).all()
+    return [row.Deposit for row in rows], total, {row.Deposit.id: row.held for row in rows}
+
+
 def deposit_held_total(
     session: Session,
     pool_id: int | None = None,
@@ -50,7 +60,7 @@ def deposit_held_total(
     visible = visible_pool_ids(user, pool_id=pool_id)
     if visible == []:
         return Decimal("0.00")
-    totals = deposit_totals_query(visible).subquery()
+    totals = deposit_totals_query(visible, ledger_types=_visible_ledgers(user) if user is not None else None).subquery()
     return to_money(session.scalar(select(func.sum(totals.c.held))) or 0)
 
 

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, aliased, defer
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import PERM_FINANCE_READ, CurrentUser
+from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import visible_pool_ids
 from app.domain.enums import AccountingAttribute, CashflowSourceType
 from app.domain.trade_models.account import Account
@@ -258,6 +259,11 @@ def in_transit_cost_by_order_query(*, pool_ids=None):
     return _transit_cost_query(pool_ids).add_columns(Cashflow.order_id).group_by(Cashflow.order_id)
 
 
+def report_stock_order_ids(session, *, date_from, date_to, user):
+    ids = in_stock_order_ids_query(session, date_from=date_from, date_to=date_to, user=user)
+    return ids.where(complete_amount_scope(user)) if user is not None else ids
+
+
 def in_transit_cost_by_entry_date(
     session: Session,
     *,
@@ -266,7 +272,7 @@ def in_transit_cost_by_entry_date(
     user: CurrentUser | None = None,
 ) -> Decimal:
     """按入库日期汇总仍在库账号成本，不加载库存明细。"""
-    order_ids = in_stock_order_ids_query(session, date_from=date_from, date_to=date_to, user=user)
+    order_ids = report_stock_order_ids(session, date_from=date_from, date_to=date_to, user=user)
     return to_money(session.scalar(in_transit_cost_query(order_ids, pool_ids=_cost_pools(user))) or 0)
 
 

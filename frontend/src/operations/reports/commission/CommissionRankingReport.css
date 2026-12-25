@@ -1,3 +1,26 @@
+.commission-ranking-panel {
+  .commission-ranking-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .commission-ranking-legend {
+    color: var(--color-text-secondary);
+    font-size: var(--fs-footnote);
+  }
+  .commission-ranking-legend span::before {
+    display: inline-block;
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    margin-inline-end: 6px;
+  }
+  .commission-ranking-legend .commission-ranking-legend__negative::before { background: var(--color-success); }
+}
+
 .commission-ranking-chart {
   padding-inline-start: 2rem;
 }
@@ -48,28 +71,13 @@
     padding-block-end: var(--space-4);
     border-bottom: 1px solid var(--desk-line);
   }
-  .commission-ranking-heading,
-  .commission-ranking-legend {
+  .commission-ranking-heading {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--desk-filter-gap);
   }
-  .commission-ranking-legend {
-    margin-inline-start: auto;
-    color: var(--color-text-secondary);
-    font-size: var(--fs-footnote);
-  }
-  .commission-ranking-legend span::before {
-    display: inline-block;
-    content: "";
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--color-primary);
-    margin-inline-end: 6px;
-  }
-  .commission-ranking-legend .commission-ranking-legend__negative::before { background: var(--color-success); }
+  .commission-ranking-legend { margin-inline-start: auto; }
   .commission-ranking-chart {
     list-style: none;
     margin: var(--space-3) 0 0;

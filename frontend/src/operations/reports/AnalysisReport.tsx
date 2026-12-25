@@ -57,7 +57,8 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const { picker } = range;
   const params = teamId ? { ...range.params, team_id: teamId } : range.params;
   const resetKey = JSON.stringify([dimension, params]);
-  const { page, pageSize, onPageChange } = useFilterPagination(resetKey, 20);
+  const { arrange, view } = useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`);
+  const { page, pageSize, onPageChange } = useFilterPagination(resetKey, view?.page_size ?? 20);
   const [selection, setSelection] = useState<PerformanceSelection | null>(null);
   const [buyerGroup, setBuyerGroup] = useState<{ group: string; month?: string } | null>(null);
   const [profitGroup, setProfitGroup] = useState<AnalysisRow | null>(null);
@@ -79,7 +80,6 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const { gameLabel, channelLabel } = useGameReferences();
   const [defaultTitle, heading, help, metrics] = descriptions[dimension];
   const title = titleOverride ?? defaultTitle;
-  const { arrange } = useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`, !mobile);
   const inventory = dimension === "stock" || dimension === "age";
   const label = (row: AnalysisRow) => {
     if (dimension === "stock" || dimension === "game") return gameLabel(row.name);
@@ -147,12 +147,12 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
     return <OrderProfit onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
       range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setProfitGroup(null)}>返回{title}</PermissionButton> }} />;
   }
-  return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title={Boolean(titleOverride) || inventory} help={mobile ? undefined : help}
-    titleExtra={!mobile && data && <span className="desk-count">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
+  return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title help={mobile ? undefined : help}
+    titleExtra={total !== undefined && <span className="muted">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
     primaryControl={inventory ? <><span>入库日期</span>{mobile && <HelpHint label={title}>{help}</HelpHint>}</>
       : mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
-    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={mobile ? params : { ...params, desktop_columns: true }} />}
+    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
     stats={coverage && !error && <StatRow items={[
       { label: "已归属订单数", amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
       { label: teamId ? "团队已归属业绩" : "已归属订单利润", amount: coverage.profit, kind: "money" },
@@ -194,7 +194,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
           }
         },
       }) : undefined}
-      h5Summary={columns.map(col => String(col.key))} resetKey={resetKey}
+      h5Summary={arrange(columns).map(col => String(col.key))} resetKey={resetKey}
       controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
       pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />

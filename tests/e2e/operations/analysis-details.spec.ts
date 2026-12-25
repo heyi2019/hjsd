@@ -480,8 +480,9 @@ test("亏损分析与两张人员业绩报表按端显示配置列", { tag: "@mo
       await page.getByRole("tab", { name: report.group, exact: true }).click();
       await page.getByRole("tab", { name: report.tab, exact: true }).click();
       const table = page.locator(".analysis-records--" + report.id);
+      await expect(page.getByText(report.id === "ranking" ? "共 1 人" : "共 1 项", { exact: true })).toBeVisible();
       if (width <= 640) {
-        await expect(table.locator(".h5-record__summary dt")).toHaveText(report.labels);
+        await expect(table.locator(".h5-record__summary dt")).toHaveText(report.labels.filter((_, i) => report.fields[i] !== "average").reverse());
       } else {
         await expect(table.locator("thead th")).toHaveText(report.labels.filter((_, i) => report.fields[i] !== "average").reverse());
       }

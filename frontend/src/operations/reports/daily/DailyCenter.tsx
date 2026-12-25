@@ -35,8 +35,8 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const showPerformance = can("report.performance.read") && can("finance.read");
   const day = rankingDay && (!range.params.from || rankingDay >= range.params.from) && (!range.params.to || rankingDay <= range.params.to) ? rankingDay : null;
   const clearRankingDay = () => setRankingDay(null);
-  const dailyRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} onSelect={clearRankingDay} /> };
-  const rankingRange: ReportRange = day ? { ...range, params: { from: day, to: day }, picker: <BusinessPeriodPicker label="报表日期区间"
+  const dailyRange: ReportRange = { ...range, picker: <BusinessPeriodPicker showPresetsOutsideFilter label="报表日期区间" state={periodState} onSelect={clearRankingDay} /> };
+  const rankingRange: ReportRange = day ? { ...range, params: { from: day, to: day }, picker: <BusinessPeriodPicker showPresetsOutsideFilter label="报表日期区间"
     state={{ ...periodState, period: { from: day, to: day } }} onSelect={clearRankingDay} /> } : dailyRange;
   const teamFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
   const teamFilter = (dailyView: boolean) => <><ToolbarSelect ref={(activeTab === "daily") === dailyView ? teamFocus : undefined} aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}

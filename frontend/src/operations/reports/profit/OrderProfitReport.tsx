@@ -36,7 +36,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
   const mobile = useH5Viewport();
   const [localPeriod, setLocalPeriod] = useState(range.params);
   const period = isolatePeriod ? localPeriod : range.params;
-  const picker = isolatePeriod ? <BusinessPeriodPicker label="报表日期区间"
+  const picker = isolatePeriod ? <BusinessPeriodPicker showPresetsOutsideFilter label="报表日期区间"
     value={period.from && period.to ? [dayjs(period.from), dayjs(period.to)] : null}
     onChange={value => setLocalPeriod(value ? { from: value[0].format("YYYY-MM-DD"), to: value[1].format("YYYY-MM-DD") } : {})} /> : range.picker;
   const effectiveRange = isolatePeriod ? { ...range, params: period, showAll: () => setLocalPeriod({}) } : range;
@@ -85,8 +85,8 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
         ]}
       />} title={title ?? "订单利润明细"} periodControl={picker}
       primaryControl={mobile ? <>{title && <strong>{title}</strong>}{range.toolbarAction}
-        <span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>
         {keyword && <span className="muted h5-order-profit-keyword">订单号 {keyword}</span>}</> : range.toolbarAction}
+      periodSuffix={<span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
       filters={<SearchInput aria-label="订单号搜索" placeholder="输入完整或部分订单号" maxLength={64} value={draft}
         onSearch={value => setKeyword(value.trim())} onChange={event => {
           setDraft(event.target.value);

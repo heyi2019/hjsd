@@ -96,7 +96,8 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
       showH5Title
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       periodControl={showPicker ? picker : null}
-      primaryControl={<>{range.toolbarAction}{mobile && <span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}</>}
+      primaryControl={range.toolbarAction}
+      periodSuffix={<span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
       collapseDesktopFilters
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}

@@ -8,6 +8,7 @@ export type ListFilterOptions = {
   primaryControl?: ReactNode;
   filterAfterPrimary?: boolean;
   periodControl?: ReactElement<BusinessPeriodPickerProps> | null;
+  periodSuffix?: ReactNode;
   filters?: ReactNode;
   shortcuts?: ReactNode;
   sortAction?: ReactNode;
@@ -18,7 +19,7 @@ export type ListFilterOptions = {
   collapseDesktopFilters?: boolean;
 };
 
-export function ListFilterBar({ primaryControl, filterAfterPrimary, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
+export function ListFilterBar({ primaryControl, filterAfterPrimary, periodControl, periodSuffix, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
   mobile: boolean;
   mobileAction?: ReactNode;
   expanded: boolean;
@@ -40,7 +41,8 @@ export function ListFilterBar({ primaryControl, filterAfterPrimary, periodContro
 
   const collapsible = Boolean(periodControl || filters || shortcuts || sortAction || exportAction);
   const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
-  const controls = <>{!collapsible && primaryControl}{presets}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
+  const showPresets = periodControl?.props.showPresetsOutsideFilter;
+  const controls = <>{!collapsible && <>{primaryControl}{periodSuffix}</>}{!showPresets && presets}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
   const bar = filterLayout === "flex"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;
@@ -48,7 +50,9 @@ export function ListFilterBar({ primaryControl, filterAfterPrimary, periodContro
 
   return <>
     <div className="ui-h5-list-query">
-      {primaryControl}
+      {showPresets && primaryControl && <div className="ui-h5-period-primary">{primaryControl}</div>}
+      {showPresets && (periodSuffix ? <div className="ui-h5-period-presets">{presets}{periodSuffix}</div> : presets)}
+      {!showPresets && <>{primaryControl}{periodSuffix}</>}
       {toggle}
       {mobileAction}
     </div>

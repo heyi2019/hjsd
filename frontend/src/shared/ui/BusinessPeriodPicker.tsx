@@ -11,6 +11,7 @@ export type BusinessPeriodPickerProps = {
   label?: string;
   className?: string;
   placeholder?: [string, string];
+  showPresetsOutsideFilter?: boolean;
   part?: "range" | "presets";
 } & (
   | { state: PeriodState; onSelect?: () => void }

@@ -651,10 +651,15 @@ for (const width of [1440, 390, 320]) {
     } }));
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "每日经营", exact: true }).click();
+    const details = page.getByRole("region", { name: "每日经营明细" });
+    await expect(details.getByRole("heading", { level: 3 })).toHaveText("明细");
+    await expect(details.getByRole("button", { name: "每日经营明细说明" })).toBeVisible();
     await page.getByRole("button", { name: day, exact: true }).click();
     const ranking = page.getByRole("region", { name: "分润排行榜" });
     await expect(ranking).toContainText("全部人员：待调整 2 单");
     const card = ranking.locator("xpath=ancestor::div[contains(concat(' ',normalize-space(@class),' '),' ant-card ')][1]");
+    await expect(card.getByRole("heading", { name: /^分润排行榜/ })).toHaveCount(1);
+    await expect(ranking.getByRole("heading", { name: `分润排行榜 · ${day}` })).toBeVisible();
     await card.getByRole("button", { name: /^筛选/ }).click();
     await card.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "人员筛选" }) }).locator(".ant-select-selector").click();
     await page.locator(".ant-select-item-option-content").filter({ hasText: "核对员工" }).click();

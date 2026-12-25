@@ -818,7 +818,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
     expect(screen.getByRole("button", { name: "近30日趋势说明" })).toBeInTheDocument();
     const help = screen.getByRole("button", { name: "每日经营明细说明" });
-    expect(help.closest("h3")).toHaveTextContent("每日经营明细");
+    expect(help.closest("h3")).toHaveTextContent("明细");
     const description = "入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。";
     expect(screen.queryByText(description)).not.toBeInTheDocument();
     await ui.hover(help);

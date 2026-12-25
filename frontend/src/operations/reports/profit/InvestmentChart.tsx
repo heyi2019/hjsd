@@ -16,7 +16,7 @@ export function InvestmentChart({ rows, inspect }: {
   const months = [...rows].sort((a, b) => a.month.localeCompare(b.month));
   const max = Math.max(0, ...months.flatMap(row => series.map(({ key }) => Math.abs(Number(row[key])))));
   return <section className="daily-trend" aria-label="月度投资款与利润提取">
-    <h3>月度投资款与利润提取</h3>
+    <h3>月度走势</h3>
     {max === 0 ? <p className="muted">期间无投资款或利润提取</p> : <><div className="investment-chart__legend"><span>投资款</span><span>利润提取</span></div>
     <div className="investment-chart__months">{months.map(row => <div key={row.month}>
       <div className="investment-chart__pair">{series.map(({ key, label }) => {

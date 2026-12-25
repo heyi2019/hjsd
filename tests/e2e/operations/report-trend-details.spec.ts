@@ -188,6 +188,9 @@ for (const width of [1440, 641, 640, 390, 360]) {
     await page.getByRole("button", { name: "全部", exact: true }).click();
     await tab("投资与收益");
     const chart = page.getByRole("region", { name: "月度投资款与利润提取" });
+    await expect(chart.getByRole("heading", { name: "月度走势", exact: true })).toBeVisible();
+    await expect(chart.getByText("投资款", { exact: true })).toBeVisible();
+    await expect(chart.getByText("利润提取", { exact: true })).toBeVisible();
     const bar = chart.getByRole("button", { name: "2026-10 利润提取 25.00 元" });
     const flows = page.waitForRequest(r => r.url().includes("/investment-flows?"));
     await expect(chart.getByRole("button")).toHaveCount(1);

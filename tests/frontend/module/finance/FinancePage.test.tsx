@@ -60,7 +60,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
-    expect(within(panel).getByRole("heading", { level: 2, name: "总览" })).toBeVisible();
+    expect(within(panel).queryByRole("heading", { name: "总览", exact: true })).not.toBeInTheDocument();
     expect(within(panel).getByRole("img", { name: /^资金构成，/ })).toBeVisible();
     expect(within(panel).getByText("分期资金占用", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("0.00");
     const record = name.closest(".h5-record") as HTMLElement;
@@ -202,7 +202,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     expect(await screen.findByRole("cell", { name: "账户12" })).toBeInTheDocument();
     const overview = screen.getByRole("tabpanel", { name: "总览" });
-    expect(within(overview).getByRole("heading", { level: 2, name: "总览" })).toBeInTheDocument();
+    expect(within(overview).queryByRole("heading", { name: "总览", exact: true })).not.toBeInTheDocument();
     const ring = within(overview).getByRole("region", { name: "资金构成" });
     expect(ring).toHaveTextContent("10,000.00");
     expect(within(overview).getByText("在途成本", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("3,000.00");

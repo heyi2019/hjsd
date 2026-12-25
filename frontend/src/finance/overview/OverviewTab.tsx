@@ -116,7 +116,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
     划转
   </ListActionButton>;
   const ready = fundsReady && !fundsError && overview;
-  if (mobile) return <ListPanelCard title="总览" className="funds-overview" showH5Title>
+  if (mobile) return <ListPanelCard title="总览" className="funds-overview">
     {ready ? <>
       <FundsComposition overview={ready} onDeposit={onDeposit && (() => onDeposit())} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
@@ -126,7 +126,6 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
       help={<HelpHint label="资金账户">{accountHelp}</HelpHint>} transfer={transfer} />
   </ListPanelCard>;
   return <div className="funds-dashboard">
-    <h2 className="funds-screen-heading">总览</h2>
     {ready ? <div className="desktop-visuals">
       <FundsComposition overview={ready} onDeposit={onDeposit && (() => onDeposit())} />
       <PeriodSummary {...periodActions} overview={ready} />

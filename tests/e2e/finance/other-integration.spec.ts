@@ -528,6 +528,9 @@ test("总览的账户余额与本期收支在两端打开对应流水", {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/#/funds");
     if (width === 390) await page.reload();
+    const panel = page.getByRole("tabpanel", { name: "总览", exact: true });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "总览", exact: true })).toHaveCount(0);
     for (const [button, endpoint, expected] of [
       ["查看投资款荷包账户明细", "cashflows", { pool_id: "1", occurred_to: "2026-12-23", balance_flows: "true" }],
       [/^流入/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "IN", exclude_transfers: "true" }],

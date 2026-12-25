@@ -216,17 +216,6 @@
 .desktop-visuals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,355px),1fr)); gap: 16px; margin-bottom: 16px; }
 .desktop-center .visual-panel { padding: 18px 20px; min-width: 0; }
 .visual-panel h3 { margin-bottom: 16px !important; }
-.visual-bars { display: grid; gap: 14px; max-height: 292px; overflow: auto; }
-.visual-bar { display: grid; grid-template-columns: minmax(72px,1fr) minmax(36px,2fr) max-content; gap: 12px; align-items: center; }
-@supports (grid-template-columns: subgrid) {
-  .finance-desktop .visual-bars { grid-template-columns: minmax(72px,1fr) minmax(36px,2fr) max-content; column-gap: 12px; }
-  .finance-desktop .visual-bar { grid-column: 1 / -1; grid-template-columns: subgrid; }
-  .finance-desktop .visual-bar .ui-money { text-align: right; }
-}
-.visual-bar > span:first-child { overflow-wrap: anywhere; }
-.visual-bar__track { height: 12px; background: var(--visual-chart-track, var(--desk-fill)); border-radius: 5px; }
-.visual-bar__track svg { display: block; width: 100%; height: 100%; border-radius: inherit; }
-
 .desktop-center .desk-count { margin-inline-start: 12px; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; }
 .desktop-center .party-name { display: flex; gap: 12px; align-items: center; }
 .desktop-center .party-name > div { display: grid; gap: 2px; }
@@ -292,47 +281,12 @@
   font-size: var(--fs-subheadline);
 }
 
-.metric-composition { container-type: inline-size; display: flex; flex-direction: column; gap: 0; }
-.visual-ring { flex: 1; display: flex; align-items: center; gap: 5%; font-variant-numeric: tabular-nums; }
-.visual-ring__dial { width: min(44%, 190px); position: relative; flex: none; }
-.visual-ring__dial > svg { width: 100%; display: block; }
-.visual-ring__center {
-  position: absolute;
-  inset: 16%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  color: var(--color-text-secondary);
-}
-.visual-ring__center strong {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  font-size: var(--fs-title-2);
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-.visual-ring__center[data-length="medium"] strong { font-size: var(--fs-callout); }
-.visual-ring__center[data-length="long"] strong { font-size: var(--fs-14); }
-.metric-composition > p.muted { margin-top: 10px; }
-.visual-ring__legend { flex: 1; min-width: 0; display: grid; gap: 14px; }
-.visual-ring__legend > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.visual-ring__legend b { margin-left: auto; font-weight: 600; }
-.visual-ring__share { width: 6ch; text-align: right; color: var(--color-text-secondary); }
-@container (max-width: 400px) {
-  .visual-ring { flex-direction: column; gap: 14px; }
-  .visual-ring__dial { width: min(100%, 180px); }
-  .visual-ring__legend { width: 100%; flex: none; }
-}
-
 :root[data-theme="dark"] .desktop-center .visual-panel {
   --desk-blue: var(--chart-1);
   --desk-mint: var(--chart-3);
   --desk-amber: var(--chart-5);
   --desk-accent: var(--chart-4);
   --desk-line: var(--color-border);
-  --visual-chart-track: color-mix(in srgb, var(--color-text-secondary) 18%, var(--color-antd-bg-container));
 }
 
 /* 科技黑用冷黑承托数据，蓝青反光集中在卡边和图形。 */
@@ -370,24 +324,11 @@
   --desk-blue: var(--tech-blue);
   --desk-mint: var(--tech-cyan);
   --desk-line: var(--tech-line);
-  --visual-chart-track: color-mix(in srgb, var(--tech-blue) 17%, var(--tech-panel));
   background: var(--tech-panel-light), var(--tech-panel);
   box-shadow: var(--desk-shadow);
 }
-:root[data-dark-surface="black"] .desktop-center :is(.visual-ring__dial > svg, .visual-bar__track svg) {
-  filter: drop-shadow(0 0 var(--space-1) var(--tech-glow));
-}
-.desktop-center .visual-panel :is(.visual-bar, .visual-ring__legend > div, .report-columns__labels > div):is(:hover, :focus-visible) {
+.desktop-center .visual-panel .report-columns__labels > div:is(:hover, :focus-visible) {
   background: var(--desk-fill);
   border-radius: 6px;
 }
 .desktop-center .visual-panel [tabindex="0"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.desktop-center .visual-ring__legend b { max-width: 100%; overflow-wrap: anywhere; }
-.desktop-center .visual-ring__center strong { text-wrap: balance; }
-.desktop-center .visual-bar .ui-money { white-space: normal; overflow-wrap: anywhere; }
-.desktop-center .visual-bars { container-type: inline-size; }
-@container (width < 330px) {
-  .desktop-center .visual-bars .visual-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 6px; }
-  .desktop-center .visual-bar__track { grid-column: 1 / -1; grid-row: 2; }
-  .desktop-center .visual-bar .ui-money { text-align: end; }
-}

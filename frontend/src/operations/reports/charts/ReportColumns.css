@@ -40,33 +40,6 @@
   max-width: calc(100% + 6px);
   white-space: normal;
 }
-.report-data-center .metric-composition .ui-entry-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 14px;
-}
-.report-data-center .metric-composition .ui-entry-card {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-height: 36px;
-  padding: 6px;
-  color: var(--color-primary-text);
-  background: var(--desk-fill);
-  border: 1px solid transparent;
-  box-shadow: none;
-}
-.report-data-center .metric-composition .ui-entry-card::after { content: "›"; }
-.report-data-center .metric-composition .ui-entry-card:hover { border-color: var(--color-primary); }
-.operations-desktop .report-data-center .metric-composition .ui-entry-card :is(.ui-entry-card__value,.ui-entry-card__title) {
-  font-size: var(--fs-subheadline);
-  color: inherit;
-}
-
 .operations-desktop .report-series { flex-wrap: wrap; row-gap: 4px; }
 .operations-desktop .report-columns { position: relative; }
 .operations-desktop .report-columns__zero {

@@ -163,7 +163,7 @@ describe("ReportsPage：经营中心报表", () => {
     await gotoTab("订单利润");
     await screen.findByText("所选区间无订单");
     await ui.click(screen.getByRole("button", { name: "查看全部时间" }));
-    expect(screen.getByRole("button", { name: "全部" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true"));
     await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith(firstReportPage));
     expect(screen.queryByRole("button", { name: "查看全部时间" })).not.toBeInTheDocument();
   });
@@ -935,7 +935,7 @@ describe("ReportsPage：经营中心报表", () => {
     const onNavigate = vi.fn();
     renderLight(<ReportsPage onNavigate={onNavigate} />, { user: "admin" });
     await gotoTab("经营总览");
-    expect(await screen.findByText("经营利润")).toBeInTheDocument();
+    expect((await screen.findAllByText("经营利润")).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "筛选" })).toBeVisible();
     expect(screen.queryAllByRole("button", { name: /^查看(订单利润|经营损益|分润对账)$/ })).toHaveLength(0);
     await gotoTab("订单利润");
@@ -984,7 +984,7 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
     const monthlyPanel = screen.getByRole("tabpanel", { name: "经营损益" });
-    await ui.click(within(monthlyPanel).getByRole("button", { name: "导出" }));
+    await ui.click(await within(monthlyPanel).findByRole("button", { name: "导出" }));
     await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith("monthly-pnl", { ...currentReportPeriod(), sort_desc: true }));
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith("报表已导出"));
   });

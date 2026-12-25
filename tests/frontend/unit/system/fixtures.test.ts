@@ -74,6 +74,8 @@ describe("测试夹具隔离", () => {
       in_transit_cost: "0.00",
       deposit_held: "0.00",
       studio_cost: "0.00",
+      operating_expense: "0.00",
+      operating_profit: "0.00",
       account_sale_profit: "0.00",
       studio_other_income: "0.00",
       profit: "80.00",

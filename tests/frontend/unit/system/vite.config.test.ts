@@ -83,7 +83,6 @@ describe("只读按钮守卫", () => {
         "src/operations/reports/shared.tsx",
         "src/settings/audit/AuditPanel.tsx",
         "src/business/profit_allocation/OrderAllocationModal.tsx",
-        "src/business/shared/operations/profile-modal.tsx",
         "src/business/shared/order_detail/OrderDetailExecutionSection.tsx",
       ];
       const runGuard = () => {

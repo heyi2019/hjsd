@@ -54,7 +54,7 @@ it("电脑设置可查看 ERP 和 H5 版本记录", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   renderLight(<SettingsPage />, { user: "employee" });
   await ui.click(screen.getByRole("tab", { name: "版本记录" }));
-  const current = screen.getByRole("region", { name: "当前版本" });
+  const current = await screen.findByRole("region", { name: "当前版本" });
   expect(current).toHaveTextContent(`V${projectVersion.trim()}`);
   expect(current).toHaveTextContent(`V${h5Version.trim()}`);
   expect(screen.getByRole("heading", { name: "发布记录" })).toBeInTheDocument();
@@ -94,7 +94,7 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
     : url?.endsWith("/configuration") ? { revision: 0, mode: "CLOUD", providers: { "https://api.openai.com/v1": "OpenAI" }, models: [] } : [] }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "配置中心" }));
-  expect(screen.getByRole("heading", { name: "配置中心", level: 2 })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "配置中心", level: 2 })).toBeInTheDocument();
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
   expect(screen.getByRole("heading", { name: "AI 配置", level: 2 })).toBeInTheDocument();
   expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
@@ -544,14 +544,14 @@ it("游戏知识库与四类专项训练按入口加载，保留样图和排版�
   });
   renderLight(<MemoryRouter><SettingsPage /></MemoryRouter>, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "游戏知识库" }));
-  expect(screen.getByRole("tab", { name: "游戏管理" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "游戏管理" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "价值管理" })).toBeVisible();
   expect(api.get).not.toHaveBeenCalledWith("/ai-training/finder", expect.anything());
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
   await ui.click(screen.getByRole("tab", { name: "专项训练" }));
   for (const name of ["找号", "作图", "描述", "获客"]) {
     await ui.click(screen.getByRole("tab", { name: name + "训练" }));
-    expect(await screen.findByRole("heading", { name: name + "专项样本" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: new RegExp(name + "专项样本") })).toBeVisible();
     if (name === "作图" || name === "描述") {
       await ui.click(screen.getByRole("tab", { name: name === "作图" ? "样图学习库" : "描述学习库" }));
       expect(screen.getByRole("link", { name: /学习库/ })).toHaveAttribute("href",

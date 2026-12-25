@@ -9,6 +9,11 @@ export interface InvestmentRow {
   withdrawal: string;
 }
 
+export interface InvestmentReportData {
+  items: InvestmentRow[];
+  total: Omit<InvestmentRow, "month"> & { net_profit: string };
+}
+
 export interface MonthlyPnlRow {
   recognized_income?: string;
   recognized_expense?: string;

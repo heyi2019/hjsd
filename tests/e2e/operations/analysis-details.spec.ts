@@ -52,7 +52,7 @@ for (const width of [1440, 390, 320]) {
       const from = new URL(route.request().url()).searchParams.get("from");
       const item = { month: from?.slice(0, 7) ?? "2026-10", investment: "61.00", withdrawal: "15.00", operating_profit: "29.00" };
       const earlier = Array.from({ length: 40 }, (_, index) => ({ ...item, month: new Date(Date.UTC(2019, index, 1)).toISOString().slice(0, 7) }));
-      return route.fulfill({ json: { items: from || !manyMonths ? [item] : [...earlier, item], total: item } });
+      return route.fulfill({ json: { items: from || !manyMonths ? [item] : [...earlier, item], total: { ...item, net_profit: "24.50" } } });
     });
     await page.route("**/api/reports/investment-flows?*", route => route.fulfill({ json: { total: "61.00", by_source: {}, items: [
       { id: 1, pool_id: 1, pool_name: "工作室账户", number: "SR00061", day: entry.day, amount: "61.00" },
@@ -162,6 +162,7 @@ for (const width of [1440, 390, 320]) {
     await expect(page.getByRole("dialog")).toContainText("2026-08-23");
     await page.getByRole("dialog").locator(".ant-modal-close").click();
     await tab("投资与收益");
+    await expect(page.locator(".ui-stat").filter({ has: page.getByText("净利润", { exact: true }) })).toContainText("24.50");
     const flows = page.waitForRequest(req => req.url().includes("/investment-flows?"));
     await button("61.00").click();
     const period = new URL((await flows).url()).searchParams;
@@ -344,7 +345,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
         }
         await page.getByRole("dialog").locator(".ant-modal-close").click();
       }
-      const deposit = page.getByRole("button", { name: /今日押金占用/ }).first();
+      const deposit = page.locator(".ui-stat[role=button]").filter({ has: page.getByText("押金占用", { exact: true }) }).first();
       const request = page.waitForRequest(r => r.url().includes("/deposits/page?"));
       await deposit.locator(".ui-stat__value").click();
       const depositParams = new URL((await request).url()).searchParams;
@@ -376,13 +377,13 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       await dialog.locator(".ant-modal-close").click();
       const inventory = page.waitForRequest(r => r.url().includes("/reports/analysis?") &&
         new URL(r.url()).searchParams.get("dimension") === "stock");
-      await page.getByRole("button", { name: /期内入库仍在库成本/ }).first().locator(".ui-stat__value").click();
+      await page.locator(".ui-stat[role=button]").filter({ has: page.getByText("在库成本", { exact: true }) }).first().locator(".ui-stat__value").click();
       const stockParams = new URL((await inventory).url()).searchParams;
       await expect(page.getByRole("tab", { name: "库存分析" })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("tab", { name: "经营总览", exact: true }).click();
       const monthly = page.waitForRequest(r => r.url().includes("/reports/monthly-pnl?"));
-      await page.getByRole("button", { name: /净利润.*12,345.67/ }).click();
+      await page.getByRole("region", { name: "期间经营" }).getByRole("button", { name: /经营利润.*12,345.67/ }).first().click();
       const period = new URL((await monthly).url()).searchParams;
       expect([stockParams.get("from"), stockParams.get("to")]).toEqual([period.get("from"), period.get("to")]);
       const totals = page.locator(".ui-stat").filter({ has: page.getByText("当期净利润", { exact: true }) });

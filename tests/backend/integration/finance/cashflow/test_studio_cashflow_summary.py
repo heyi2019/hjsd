@@ -763,7 +763,7 @@ def test_studio_investment_increases_cash_without_operating_income(seeded_db):
     assert pool_balance(seeded_db, pool.id)["cash_balance"] == Decimal("98800")
     from app.operations.reports.investment import investment_report
     report = investment_report(seeded_db, from_date=TODAY, to_date=TODAY, user=user)
-    assert report["total"] == {"investment": Decimal("100000"), "withdrawal": Decimal("1200"), "operating_profit": 0}
+    assert report["total"] == {"investment": Decimal("100000"), "withdrawal": Decimal("1200"), "operating_profit": 0, "net_profit": 0}
     assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY) == before
 
 

@@ -119,7 +119,7 @@ it("游客分期售出、结清、注资和提取利润按同一账本汇总", a
     await api.post("/cashflows", { ledger_type: "STUDIO", direction, category, amount });
   }
   expect((await api.get("/reports/investment")).data.total).toEqual({
-    operating_profit: "80.01", investment: "500.00", withdrawal: "30.00",
+    operating_profit: "80.01", net_profit: "80.01", investment: "500.00", withdrawal: "30.00",
   });
   expect((await api.get("/finance/overview")).data.available).toBe("1000550.01");
   expect((await api.get("/cashflows/studio-summary")).data.count).toBe(0);

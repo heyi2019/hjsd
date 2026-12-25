@@ -181,7 +181,8 @@ export function report(path: string, q: Record<string, string | undefined>, entr
         m.direction === direction && m.occurred_on.startsWith(prefix) ? n + amount(m.amount) : n, 0n));
       return { investment: total("IN"), withdrawal: total("OUT"), operating_profit: results(prefix).operating_profit };
     }
-    return { items: months.map(month => ({ month, ...investment(month) })), total: investment("") };
+    return { items: months.map(month => ({ month, ...investment(month) })),
+      total: { ...investment(""), net_profit: results("").net_profit } };
   }
   if (path === "reports/data-center") return results("");
   if (path === "reports/daily-pnl") return { items: dates.map(date => ({ date, ...results(date) })) };

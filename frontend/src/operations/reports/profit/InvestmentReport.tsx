@@ -71,9 +71,10 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
         notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
         createAction={actions}
         stats={<StatRow items={[
-          { label: "区间投资款", amount: data?.total.investment ?? "-" },
-          { label: "区间经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto" },
-          { label: "区间利润提取", amount: data?.total.withdrawal ?? "-" },
+          { label: "投资款", amount: data?.total.investment ?? "-" },
+          { label: "经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto" },
+          { label: "净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
+          { label: "利润提取", amount: data?.total.withdrawal ?? "-" },
         ]} />}>
         {data && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows}
           inspect={can("cashflow.read.studio") ? (month, field) => setDetail({ month, field }) : undefined} />}

@@ -21,4 +21,5 @@ def investment_report(session, *, from_date, to_date, user):
         field = "investment" if direction == Direction.IN.value else "withdrawal"
         row(_month_key(occurred_on))[field] += amount
     items = [months[key] for key in sorted(months)]
-    return {"items": items, "total": {key: _sum_report_field(items, key) for key in fields}}
+    total = {key: _sum_report_field(items, key) for key in fields}
+    return {"items": items, "total": {**total, "net_profit": pnl["total"]["net_profit"]}}

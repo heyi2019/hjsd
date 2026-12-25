@@ -51,9 +51,13 @@ class InvestmentRow(InvestmentAmounts):
     month: str
 
 
+class InvestmentTotals(InvestmentAmounts):
+    net_profit: Decimal
+
+
 class InvestmentOut(ReportModel):
     items: list[InvestmentRow]
-    total: InvestmentAmounts
+    total: InvestmentTotals
 
 
 class MonthlyPnlItemOut(ReportModel):

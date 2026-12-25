@@ -112,7 +112,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const costEntry = <div>{summary && canReadCosts
     ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => openDetail("sold_cost")}>{costCaption}</PermissionButton>
     : costCaption} <HelpHint label="期间售出成本">按所选期间查售出账号成本，订单利润已包含相应支出。</HelpHint></div>;
-  const NetAmount = openPnl ? "button" : "div";
+  const ProfitAmount = openPnl ? "button" : "div";
   const flows = [
     { label: "核算收入", amount: summary?.recognized_income ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_income") : undefined },
     { label: "核算支出", amount: summary?.recognized_expense ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_expense") : undefined },
@@ -128,18 +128,18 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       {mobile && range?.picker && <H5PeriodFilterBar periodControl={range.picker} />}
 
       <section className="ui-stack" aria-label="期间经营"
-        data-wide-net={mobile && money(summary?.net_profit).length > 10 ? "" : undefined}>
-        <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；计入符合条件的独立收支和非现金项目，排除押金、内部划转和资本收支。</HelpHint></h3>
+        data-wide-net={mobile && money(summary?.operating_profit).length > 10 ? "" : undefined}>
+        <h3>期间经营<HelpHint label="期间经营">经营利润 = 订单利润 + 工作室收入 − 工作室支出。核算收入和核算支出按各自口径统计。</HelpHint></h3>
         {mobile ? <>
-          <NetAmount className="h5-data-center__net" onClick={openPnl}>
-            <span>净利润</span>
-            <MoneyText value={summary?.net_profit} tone="auto" emptyText="—" />
-          </NetAmount>
+          <ProfitAmount className="h5-data-center__net" onClick={openPnl}>
+            <span>经营利润</span>
+            <MoneyText value={summary?.operating_profit} tone="auto" emptyText="—" />
+          </ProfitAmount>
           <StatRow className="h5-data-center__flows" items={flows} />
           {orderLinks}
         </> : <>
           <StatRow illustrations={["wallet", "coins", "chart"]} items={[
-            ...flows, { label: "净利润", amount: summary?.net_profit ?? "—", onClick: openPnl, tone: "auto" },
+            ...flows, { label: "经营利润", amount: summary?.operating_profit ?? "—", onClick: openPnl, tone: "auto" },
           ]} />
           {orderLinks}
           <ProfitWaterfall summary={summary} actions={actions} />
@@ -150,8 +150,8 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
         <StatRow illustrations={mobile ? undefined : ["wallet", "shield"]} items={[
-          { label: "期内入库仍在库成本", onClick: summary && can("inventory.read") ? onOpenStock : undefined, amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
-          { label: "今日押金占用", onClick: summary && canReadDeposits ? () => setShowDeposits(true) : undefined, amount: canReadDeposits ? summary?.deposit_held ?? "—" : "—", hint: "当前可见账簿和资金账户截至今日的在押余额，不受报表期间影响" },
+          { label: "在库成本", onClick: summary && can("inventory.read") ? onOpenStock : undefined, amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
+          { label: "押金占用", onClick: summary && canReadDeposits ? () => setShowDeposits(true) : undefined, amount: canReadDeposits ? summary?.deposit_held ?? "—" : "—", hint: "当前可见账簿和资金账户截至今日的在押余额，不受报表期间影响" },
         ]} />
       </section>
 

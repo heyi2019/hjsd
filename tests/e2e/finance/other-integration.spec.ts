@@ -507,6 +507,12 @@ test("总览的账户余额与本期收支在两端打开对应流水", {
   tag: ["@mock-ui", "@v-finance-overview", "@v-finance-cashflow", "@v-finance-reconciliation"],
 }, async ({ page, context }, info) => {
   await installUiMock({ context }, info);
+  const overview = workspace["finance/overview"];
+  await page.route("**/api/finance/overview", route => route.fulfill({ json: { ...overview, period: {
+    ...overview.period, inflow: "12.00", outflow: "12.00", daily: Array.from({ length: 8 }, (_, i) => ({
+      day: "2026-12-" + (16 + i), inflow: i === 5 ? "12.00" : "0.00", outflow: i === 5 ? "12.00" : "0.00",
+    })),
+  } } }));
   await page.route(/\/api\/cashflows(?:\?|$)/, route => {
     const income = new URL(route.request().url()).searchParams.get("direction") === "IN";
     return route.fulfill({ json: {
@@ -526,7 +532,13 @@ test("总览的账户余额与本期收支在两端打开对应流水", {
       ["查看投资款荷包账户明细", "cashflows", { pool_id: "1", occurred_to: "2026-12-23", balance_flows: "true" }],
       [/本期流入/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "IN", exclude_transfers: "true" }],
       [/本期流出/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "OUT", exclude_transfers: "true" }],
+      ["流入 12.00 元", "cashflows", { occurred_from: "2026-12-21", occurred_to: "2026-12-21", direction: "IN", exclude_transfers: "true" }],
+      ["流出 12.00 元", "cashflows", { occurred_from: "2026-12-21", occurred_to: "2026-12-21", direction: "OUT", exclude_transfers: "true" }],
+      ["累计待核销对账差异", "reconciliations/page", { pending_as_of: "2026-12-23" }],
     ] as const) {
+      if (typeof button === "string" && button.endsWith(" 元")) {
+        await page.getByRole("button", { name: "2026-12-21 收支" }).click();
+      }
       const request = page.waitForRequest(req => new URL(req.url()).pathname === "/api/" + endpoint);
       await page.getByRole("button", { name: button }).first().click();
       const params = new URL((await request).url()).searchParams;
@@ -675,12 +687,12 @@ test("工作室科目对比按业务期间打开对应流水", { tag: ["@mock-ui
     await expect(panel).toContainText("本期 2026-02-28 至 2026-03-30");
     expect(await panel.evaluate(el => Math.round(el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom))).toBeGreaterThanOrEqual(16);
     for (const metric of ["本期", "上期", "差额"]) {
-      const button = panel.getByRole("button", { name: "房租 · 支出 · " + metric, exact: true });
+      const button = panel.getByRole("button", { name: (metric === "差额" ? "" : "图表 · ") + "房租 · 支出 · " + metric, exact: true });
       await expect(button).toBeVisible();
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(36);
       const request = page.waitForRequest(r => r.url().includes("effective_direction="));
       if (touch) {
-        await button.scrollIntoViewIfNeeded();
+        await button.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
         const box = (await button.boundingBox())!;
         await browser.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
         await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

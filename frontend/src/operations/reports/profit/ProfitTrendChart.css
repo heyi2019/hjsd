@@ -1,3 +1,4 @@
 .profit-trend__line--gap {
   stroke-dasharray: 4 4;
 }
+.profit-trend > .ant-segmented + .monthly-cashflow { margin-block-start: var(--space-3); }

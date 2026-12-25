@@ -1,3 +1,4 @@
+import { DailyFundsTrend } from "./DailyFundsTrend";
 import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverview";
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
 import { OccupiedOrdersModal, type OccupationKind } from "./OccupiedOrdersModal";
@@ -37,7 +38,7 @@ function FundsComposition({ overview, mobile = false, onDeposit }: { overview: F
   </>;
 }
 
-type OverviewActions = { onDeposit?: (pool?: number) => void; onAccount?: (id: number) => void; onInflow?: () => void; onOutflow?: () => void; onPending?: () => void };
+type OverviewActions = { onDay?: (day: string, direction: "inflow" | "outflow") => void; onDeposit?: (pool?: number) => void; onAccount?: (id: number) => void; onInflow?: () => void; onOutflow?: () => void; onPending?: () => void };
 
 function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPending }: OverviewActions & { overview: FinanceOverview; mobile?: boolean }) {
   const { period } = overview;
@@ -119,6 +120,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
     {ready ? <>
       <FundsComposition overview={ready} onDeposit={onDeposit && (() => onDeposit())} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
+      <DailyFundsTrend period={ready.period} onOpen={periodActions.onDay} />
     </> : <H5FundsCapital failed={Boolean(fundsError)} />}
     <H5FundsAccounts {...table} transferNotice={transferNotice} count={fundsReady ? pools.length : null}
       help={<HelpHint label="资金账户">{accountHelp}</HelpHint>} transfer={transfer} />
@@ -137,6 +139,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
         { label: "分期资金占用", amount: unavailable },
       ]} />
     </div>}
+    {ready && <DailyFundsTrend period={ready.period} onOpen={periodActions.onDay} />}
     <section aria-label="资金账户">
       <ListPanelCard title="资金账户" help={accountHelp} className="funds-overview" headingLevel={3} notices={transferNotice}
         titleExtra={fundsReady && <span className="desk-count">{pools.length} 个</span>} createAction={transfer}>

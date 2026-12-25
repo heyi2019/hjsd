@@ -34,6 +34,7 @@ export interface FinanceOverviewItem extends PoolBalance {
 
 export interface FinanceOverview {
   period: {
+    daily?: { day: string; inflow: string; outflow: string }[];
     start: string;
     end: string;
     as_of: string;

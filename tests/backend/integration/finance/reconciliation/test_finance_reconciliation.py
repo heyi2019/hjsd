@@ -95,6 +95,10 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
         "direction": "IN", "exclude_transfers": True, "balance_flows": True,
         "occurred_from": period["start"], "occurred_to": period["as_of"],
     }).json()
+    assert period["daily"][0]["day"] == period["start"]
+    assert period["daily"][-1] == {"day": today.isoformat(), "inflow": "10.00", "outflow": "0.00"}
+    for key in ("inflow", "outflow"):
+        assert sum(Decimal(row[key]) for row in period["daily"]) == Decimal(period[key])
     assert inflow["total_in"] == period["inflow"] == "10.00"
     assert [r["flow_no"] for r in inflow["items"]] == [receipt.json()["flow_no"]]
     outflow = {**account, "direction": "OUT", "exclude_transfers": True}

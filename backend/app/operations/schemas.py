@@ -205,7 +205,14 @@ class FinanceOverviewPoolOut(BaseModel):
     available: Decimal
 
 
+class DailyFundsOut(BaseModel):
+    day: date
+    inflow: Decimal
+    outflow: Decimal
+
+
 class FinancePeriodOut(BaseModel):
+    daily: list[DailyFundsOut]
     start: date
     end: date
     as_of: date

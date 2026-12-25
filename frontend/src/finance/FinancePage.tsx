@@ -118,6 +118,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
             children: <OverviewTab ctrl={ctrl}
               onDeposit={period && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
               onAccount={period && allowed.includes("cashflows") ? pool => navigate("cashflows", { kind: "account", pool, asOf: period.as_of }) : undefined}
+              onDay={allowed.includes("cashflows") ? (day, kind) => navigate("cashflows", { kind, start: day, asOf: day }) : undefined}
               onInflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
               onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined} />,
           },

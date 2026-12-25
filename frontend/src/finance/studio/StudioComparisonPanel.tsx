@@ -48,10 +48,12 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
     return () => request.invalidate();
   }, [active, revision, startDay, request, reload]);
 
-  const amountCell = (key: Metric, row: StudioCategoryAmounts) => {
+  const [direction, setDirection] = useState<"IN" | "OUT">("OUT");
+  const [expanded, setExpanded] = useState(false);
+  const amountCell = (key: Metric, row: StudioCategoryAmounts, chart = false) => {
     const name = label(row.category, row.direction) ?? row.category;
     const title = name + " · " + (row.direction === "IN" ? "收入" : "支出") + " · " + periods[key];
-    return <button type="button" className="funds-detail-link studio-comparison-amount" aria-label={title}
+    return <button type="button" className="funds-detail-link studio-comparison-amount" aria-label={chart ? "图表 · " + title : title} title={title + " " + row[key] + " 元"}
       disabled={loading || !data} onClick={() => data && setSelection({
         amounts: row, category: row.category, direction: row.direction, title, both: key === "change", currentStart: data.current.from_date,
         range: key === "change" ? { from_date: data.previous.from_date, to_date: data.current.to_date } : data[key],
@@ -66,12 +68,30 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
     { title: "差额", key: "change", align: "right", render: (_, row) => amountCell("change", row) },
   ];
   const visible = arrange(columns);
+  const chartRows = (data?.items ?? []).filter(row => row.direction === direction).sort((a, b) => Math.abs(Number(b.change)) - Math.abs(Number(a.change)));
+  const maximum = Math.max(1, ...chartRows.flatMap(row => [Math.abs(Number(row.current)), Math.abs(Number(row.previous))]));
+  const chartVisible = ["category", "direction", "current", "previous"].every(key => visible.some(column => column.key === key));
   return <ListPanelCard title="科目收支对比" className="studio-comparison" showH5Title>
     {data && !error && <div className="studio-comparison-periods muted">
       <span>本期 {data.current.from_date} 至 {data.current.to_date}</span>
       <span>上期 {data.previous.from_date} 至 {data.previous.to_date}</span>
     </div>}
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
+    {data && !error && chartVisible && <section className="studio-compare-chart" aria-label="科目收支对比图">
+      <div className="studio-chart-switch">{(["OUT", "IN"] as const).map(key => <button type="button" key={key}
+        className="funds-detail-link" aria-pressed={direction === key} onClick={() => { setDirection(key); setExpanded(false); }}>
+        {key === "IN" ? "收入" : "支出"}</button>)}</div>
+      {(expanded ? chartRows : chartRows.slice(0, 5)).map(row => <div key={row.category}>
+        <strong>{label(row.category, direction) ?? row.category}</strong>
+        {(["current", "previous"] as const).map(key => <div key={key} className="studio-chart-line">
+          <span>{periods[key]}</span><svg className="studio-chart-track" aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none">
+            <rect width={Math.abs(Number(row[key])) / maximum * 100} height="10" /></svg>{amountCell(key, row, true)}
+        </div>)}
+      </div>)}
+      {!chartRows.length && <span className="muted">两个业务期间暂无{direction === "IN" ? "收入" : "支出"}科目</span>}
+      {chartRows.length > 5 && <button type="button" className="funds-detail-link" onClick={() => setExpanded(!expanded)}>
+        {expanded ? "收起" : "查看全部科目"}</button>}
+    </section>}
     <DataTable columns={visible} rows={error || !visible.length ? [] : data?.items ?? []} rowKey={row => JSON.stringify([row.direction, row.category])}
       h5Summary={visible.map(column => String(column.key))} pagination={false}
       loading={loading || (!data && !error)} loadFailed={!!error} emptyText={visible.length ? "这两个业务期间暂无工作室运营收支" : "当前没有可显示的列"} />

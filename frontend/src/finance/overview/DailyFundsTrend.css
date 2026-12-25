@@ -1,0 +1,11 @@
+.daily-funds-trend { display: grid; gap: var(--space-3); min-width: 0; }
+.daily-funds-scroll { overflow-x: auto; }
+.daily-funds-bars { display: flex; }
+.daily-funds-bars button { flex: 1 0 36px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.daily-funds-bars button[aria-pressed=true] { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+.daily-funds-bars svg { display: block; }
+.daily-funds-bars rect { fill: var(--color-primary); }
+.daily-funds-bars rect:nth-of-type(2) { fill: #30a896; }
+.daily-funds-bars line { stroke: currentColor; vector-effect: non-scaling-stroke; }
+.daily-funds-values { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.daily-funds-values button { min-height: var(--ui-control-height); }

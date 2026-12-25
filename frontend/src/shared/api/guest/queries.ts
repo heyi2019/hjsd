@@ -126,19 +126,32 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
     const period = currentReportPeriod();
     const { balance, incoming, outgoing, deposit, occupied, adjustment, held: inventoryCost } = book.totals();
     const asOf = new Date().toLocaleDateString("sv-SE");
-    const inPeriod = (date: string) => date >= period.from && date <= asOf;
-    const periodOut = entries.reduce((sum, entry) => sum + (inPeriod(entry.date) ? entry.buy : 0n), 0n)
-      + book.movements.reduce((sum, row) => sum + (row.direction === "OUT" && inPeriod(row.occurred_on) ? hundredths(row.amount)! : 0n), 0n);
-    const periodIn = entries.flatMap(e => execution(e, order(e)).detail_view.finance_rows
-      .filter(row => row.direction === "收入" && inPeriod(row.occurred_at?.slice(0, 10) || e.date)))
-      .reduce((sum, row) => sum + hundredths(row.amount)!, 0n)
-      + book.movements.reduce((sum, row) => sum + (row.direction === "IN" && inPeriod(row.occurred_on) ? hundredths(row.amount)! : 0n), 0n);
+    const dates = new Map<string, { inflow: bigint; outflow: bigint }>();
+    for (const day = new Date(period.from); day.toISOString().slice(0, 10) <= asOf; day.setUTCDate(day.getUTCDate() + 1)) {
+      dates.set(day.toISOString().slice(0, 10), { inflow: 0n, outflow: 0n });
+    }
+    function add(day: string, key: "inflow" | "outflow", amount: bigint) {
+      const bucket = dates.get(day);
+      if (bucket) bucket[key] += amount;
+    }
+    for (const entry of entries) {
+      add(entry.date, "outflow", entry.buy);
+      for (const row of execution(entry, order(entry)).detail_view.finance_rows) {
+        if (row.direction === "收入") add(row.occurred_at?.slice(0, 10) || entry.date, "inflow", hundredths(row.amount)!);
+      }
+    }
+    for (const row of book.movements) {
+      if (row.source_type !== "TRANSFER") add(row.occurred_on, row.direction === "IN" ? "inflow" : "outflow", hundredths(row.amount)!);
+    }
+    const daily = Array.from(dates, ([day, row]) => ({ day, inflow: money(row.inflow), outflow: money(row.outflow) }));
+    const periodIn = Array.from(dates.values()).reduce((sum, row) => sum + row.inflow, 0n);
+    const periodOut = Array.from(dates.values()).reduce((sum, row) => sum + row.outflow, 0n);
     const opening = balance - periodIn + periodOut - adjustment;
     const available = money(balance);
     const open = book.checks.filter(c => c.status === "OPEN" && c.reconciled_on <= asOf);
     return { available, in_transit_cost: money(inventoryCost), installment_occupied: money(occupied), deposit_held: money(deposit),
       total_funds: money(balance + deposit + occupied + inventoryCost),
-      open_count: open.length, open_difference: sumMoney(open.map(c => c.difference.replace(/^-/, ""))), period: { start: period.from, end: period.to, as_of: asOf,
+      open_count: open.length, open_difference: sumMoney(open.map(c => c.difference.replace(/^-/, ""))), period: { daily, start: period.from, end: period.to, as_of: asOf,
         opening: money(opening), inflow: money(periodIn), outflow: money(periodOut), net: money(periodIn - periodOut),
         transfer_in: "0.00", transfer_out: "0.00", adjustment: money(adjustment) },
       items: [{ pool_id: 1, pool_code: pool.code, pool_name: pool.name, status: "ACTIVE", is_default: true, note: null,

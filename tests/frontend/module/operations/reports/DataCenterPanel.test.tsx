@@ -51,7 +51,7 @@ describe("DataCenterPanel：经营指标", () => {
     const waterfall = screen.getByRole("region", { name: "经营利润构成" });
     expect(waterfall).toHaveTextContent("工作室收入 +20.00 元");
     expect(waterfall).toHaveTextContent("工作室支出 −30.00 元");
-    expect(waterfall.querySelectorAll("rect")).toHaveLength(4);
+    expect(waterfall.querySelectorAll("rect > title")).toHaveLength(4);
     expect(screen.queryByRole("region", { name: "期间订单" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /订单总数.*2/ })).toBeVisible();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });

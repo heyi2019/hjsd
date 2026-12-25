@@ -220,10 +220,10 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       await page.setViewportSize({ width, height: width === 844 ? 390 : 850 });
       if (width === 320 || width === 720) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
       await page.route("**/api/auth/me", route => route.fulfill({ json: { ...workspace["auth/me"],
-        permissions: [...workspace["auth/me"].permissions, "report.pnl.read", "report.profit.read", "inventory.read", "deposit.read"],
+        permissions: [...workspace["auth/me"].permissions, "report.pnl.read", "report.profit.read", "inventory.read", "deposit.read", "cashflow.read.studio"],
       } }));
       const summary = { order_count: 3, active_order_count: 1, in_transit_cost: "327.00", deposit_held: "81.00",
-        sold_cost: "301.00", operating_profit: "-12345.67", net_profit: "-12345.67", recognized_income: "200.00", recognized_expense: "12545.67" };
+        account_sale_profit: "-12345.67", studio_other_income: "10.00", studio_cost: "10.00", sold_cost: "301.00", operating_profit: "-12345.67", net_profit: "-12345.67", recognized_income: "200.00", recognized_expense: "12545.67" };
       await page.route("**/api/reports/data-center*", route => route.fulfill({ json: summary }));
       await page.route("**/api/deposits/page?*", route => route.fulfill({ json: {
         total: 1, items: [{ id: 1, ledger_type: "BUSINESS", paid_on: "2026-01-01", held_as_of_today: "81.00",
@@ -231,7 +231,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
           remaining_amount: "0.00", action_history: [{ action: "HOLD", flow_no: "ZC00081" }] }], totals: { held: "81.00" },
       } }));
       const values = { order_profit: "-12345.67", sales_income: "200.00", cost: "12545.67", operating_profit: "-12345.67",
-        studio_net: "0.00", net_profit: "-12345.67", recognized_income: "200.00", recognized_expense: "12545.67" };
+        studio_net: "0.00", studio_other_income: "10.00", studio_expense: "10.00", net_profit: "-12345.67", recognized_income: "200.00", recognized_expense: "12545.67" };
       await page.route("**/api/reports/monthly-pnl?*", route => {
         const from = new URL(route.request().url()).searchParams.get("from")!;
         const to = new URL(route.request().url()).searchParams.get("to")!;
@@ -281,6 +281,40 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
           items: cost ? [row] : [row, ...Array.from({ length: 20 }, (_, i) => ({ ...row, number: number + "-" + (i + 1) })),
             { ...row, number: "其他单据", source: "其他", amount: remainder }] } });
       });
+      const composition = page.getByRole("region", { name: "经营利润构成" });
+      for (const [label, endpoint] of [
+        ["工作室收入", "metric=studio_other_income"], ["工作室支出", "metric=studio_expense"],
+        ["订单利润", "/reports/order-profit?"], ["经营利润", "/reports/monthly-pnl?"],
+      ]) {
+        const next = page.waitForRequest(r => r.url().includes(endpoint));
+        await composition.getByRole("button", { name: new RegExp("^" + label + " ") }).click();
+        const filter = new URL((await next).url()).searchParams;
+        expect([filter.get("from"), filter.get("to")]).toEqual([activePeriod.get("from"), activePeriod.get("to")]);
+        if (label.startsWith("工作室")) await page.getByRole("dialog").locator(".ant-modal-close").click();
+        else {
+          if (label === "经营利润") {
+            await page.getByRole("region", { name: "经营利润趋势" }).getByText("工作室净额", { exact: true }).click();
+            const trend = page.getByRole("region", { name: "工作室净额趋势" });
+            const figure = trend.getByRole("img", { name: "工作室净额趋势" });
+            const start = activePeriod.get("from")!, end = activePeriod.get("to")!;
+            for (const [key, day] of [["Home", start], ["End", end]]) {
+              await figure.press(key);
+              await figure.press("Enter");
+              const parts = trend.getByRole("region", { name: "工作室净额构成" });
+              const request = page.waitForRequest(r => r.url().includes("metric=studio_expense"));
+              await parts.getByText("工作室支出").getByRole("button").click();
+              const dates = new URL((await request).url()).searchParams;
+              const first = day.slice(0, 7) + "-01";
+              const last = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).toISOString().slice(0, 10);
+              expect([dates.get("from"), dates.get("to")]).toEqual([first < start ? start : first, last > end ? end : last]);
+              await page.getByRole("dialog").locator(".ant-modal-close").click();
+              await expect(parts).toContainText(day.slice(0, 7));
+            }
+          }
+          await page.getByRole("button", { name: "返回经营总览" }).click();
+        }
+        await expect(composition).toBeVisible();
+      }
       for (const [name, metric, record] of [["售出成本", "sold_cost", "HS0399"], ["核算支出", "recognized_expense", "ZC01234"], ["核算收入", "recognized_income", "HS0123"]]) {
         const query = page.waitForRequest(r => r.url().includes("/reports/monthly-details?"));
         const entryButton = page.getByRole("button", { name: new RegExp(name) }).first();

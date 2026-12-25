@@ -130,7 +130,9 @@ for (const width of [1440, 641, 640, 390, 360]) {
       permissions: [...workspace["auth/me"].permissions, "finance.read", "report.profit.read", "investment.read", "cashflow.read.studio"],
     } }));
     await page.route("**/api/reports/analysis?*", r => r.fulfill({ json: { total: 1, items: [{ key: "HS", name: "HS", count: 4 }],
-      cycle_months: [{ month: "2026-10", count: 1, total_days: 12 }, { month: "2026-11", count: 3, total_days: 12 }] } }));
+      cycle_months: new URL(r.request().url()).searchParams.has("from")
+        ? [{ month: new URL(r.request().url()).searchParams.get("from")!.slice(0, 7), count: 2, total_days: 18 }]
+        : [{ month: "2026-10", count: 1, total_days: 12 }, { month: "2026-11", count: 3, total_days: 12 }] } }));
     await page.route("**/api/reports/analysis-orders?*", r => r.fulfill({ json: [{ id: 3, number: "HS0100", days: 12, trade_date: "2026-10-01", day: "2026-10-13" }] }));
     const row = { month: "2026-10", investment: "0.00", withdrawal: "25.00", operating_profit: "40.00" };
     await page.route(/\/api\/reports\/investment(?:\?|$)/, r => r.fulfill({ json: { items: [new URL(r.request().url()).searchParams.has("from") ? { ...row, withdrawal: "0.00" } : row], total: row } }));
@@ -149,6 +151,14 @@ for (const width of [1440, 641, 640, 390, 360]) {
     await expect(dialog).toContainText("HS0100");
     await dialog.locator(".ant-modal-close").click();
     await expect(cycle).toContainText("12.00 天 · 1 单");
+    await page.getByRole("button", { name: "本期", exact: true }).click();
+    await expect(cycle).toContainText("9.00 天 · 2 单");
+    await expect(cycle.getByRole("combobox")).toHaveCount(0);
+    await expect(cycle.getByRole("img")).toHaveCount(0);
+    await cycle.getByRole("button", { name: "查看当月订单" }).click();
+    await expect(dialog).toContainText("HS0100");
+    await dialog.locator(".ant-modal-close").click();
+    await page.getByRole("button", { name: "全部", exact: true }).click();
     await tab("投资与收益");
     const chart = page.getByRole("region", { name: "月度投资款与利润提取" });
     const bar = chart.getByRole("button", { name: "2026-10 利润提取 25.00 元" });
@@ -179,7 +189,7 @@ for (const width of [1440, 641, 640, 390, 320]) {
       from = new URL(r.request().url()).searchParams.get("from")!;
       month = from.slice(0, 7);
       const row = { month, recognized_income: "120", recognized_expense: "40", net_profit: "80",
-        order_profit: "60", studio_other_income: "30", studio_expense: "10", operating_profit: "80" };
+        order_profit: "60", studio_other_income: "30", studio_expense: "10", studio_net: "20", operating_profit: "80" };
       return r.fulfill({ json: { items: [row], total: row } });
     });
     await page.route("**/api/reports/monthly-details?*", r => r.fulfill({ json: { items: [], total: "40", by_source: {} } }));
@@ -204,10 +214,23 @@ for (const width of [1440, 641, 640, 390, 320]) {
     await expect(parts).toContainText("核算收入");
     await net.getByText("经营利润", { exact: true }).click();
     await expect(page.getByRole("region", { name: "经营利润构成" })).toContainText("工作室支出");
+    await page.getByRole("region", { name: "经营利润趋势" }).getByText("工作室净额", { exact: true }).click();
+    const studio = page.getByRole("region", { name: "工作室净额趋势" });
+    await expect(studio).toContainText("20.00 元");
+    for (const [metric, amount] of [["studio_other_income", "30.00"], ["studio_expense", "10.00"]]) {
+      const request = page.waitForRequest(r => r.url().includes("metric=" + metric));
+      await studio.getByRole("button", { name: amount }).click();
+      const filter = new URL((await request).url()).searchParams;
+      expect([filter.get("from"), filter.get("to")]).toEqual([from, period.get("to")]);
+      await dialog.locator(".ant-modal-close").click();
+      await expect(studio).toContainText(month);
+    }
     await tab("业务分析");
     await tab("客户分析");
     const buyers = page.getByRole("region", { name: "月度成交买家数" });
-    await expect(buyers).toContainText("期间去重 2 人");
+    await expect(buyers).toContainText(month + " · 成交买家 2 人");
+    await expect(buyers.getByRole("combobox")).toHaveCount(0);
+    await expect(buyers.getByRole("img")).toHaveCount(0);
     const list = page.waitForRequest(r => r.url().includes("/customer-buyers?"));
     await buyers.getByRole("button", { name: "查看买家名单" }).click();
     const params = new URL((await list).url()).searchParams;

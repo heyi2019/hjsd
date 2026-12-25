@@ -4,7 +4,7 @@ import { sumMoney } from "../../../shared/lib/money";
 import { HelpHint, StatCard } from "../../../shared/ui";
 import { ReportColumns } from "../charts/ReportColumns";
 
-export function ProfitWaterfall({ summary }: { summary: DataCenterSummary | null }) {
+export function ProfitWaterfall({ summary, actions }: { actions: Record<string, (() => void) | undefined>; summary: DataCenterSummary | null }) {
   const order = summary?.account_sale_profit;
   const income = summary?.studio_other_income;
   const cost = summary?.studio_cost;
@@ -23,9 +23,9 @@ export function ProfitWaterfall({ summary }: { summary: DataCenterSummary | null
       const sign = (i === 1 || i === 2) && end !== start ? (end > start ? "+" : "−") : "";
       const amount = sign ? sign + money(value).replace(/^-/, "") : money(value);
       return {
-        key: label,
+        key: label, onClick: actions[label],
         bars: [{ start, end, color, description: label + " " + amount + " 元" }],
-        caption: <StatCard label={label} value={amount} />,
+        caption: <StatCard label={label} value={amount} onClick={actions[label]} />,
       };
     })} />}
   </section>;

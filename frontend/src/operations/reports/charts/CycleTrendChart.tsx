@@ -11,6 +11,10 @@ export function CycleTrendChart({ months, inspect }: { months: CycleMonth[]; ins
   const active = months.find(row => row.month === selected) ?? months[months.length - 1];
   const count = months.reduce((sum, row) => sum + row.count, 0);
   const days = months.reduce((sum, row) => sum + row.total_days, 0);
+  if (months.length === 1 && active) return <section className="daily-trend" aria-label="平均订单周期走势">
+    <div className="daily-trend__header"><span>{active.month} · 平均 {(active.total_days / active.count).toFixed(2)} 天 · {active.count} 单</span>
+      <PermissionButton aria-label="查看当月订单" type="link" permission="report.profit.read" onClick={() => inspect(active.month)}>查订单</PermissionButton></div>
+  </section>;
   return <section className="daily-trend" aria-label="平均订单周期走势">
     <div className="daily-trend__header"><h3>平均订单周期走势</h3>
       {count > 0 && <span>区间平均 {(days / count).toFixed(2)} 天 · {count} 单</span>}</div>

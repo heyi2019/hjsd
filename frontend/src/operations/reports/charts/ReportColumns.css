@@ -82,3 +82,5 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.report-columns__action { cursor: pointer; }

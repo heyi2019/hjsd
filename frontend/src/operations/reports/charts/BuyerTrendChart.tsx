@@ -10,6 +10,10 @@ export function BuyerTrendChart({ months, total, inspect }: {
   const { can } = useSession();
   const [selected, choose] = useState("");
   const active = months.find(point => point.month === selected) ?? months[months.length - 1];
+  if (months.length === 1 && active) return <section className="daily-trend" aria-label="月度成交买家数">
+    <div className="daily-trend__header"><span>{active.month} · 成交买家 {active.count} 人</span>
+      <PermissionButton aria-label="查看买家名单" type="link" permission="customer.read" onClick={() => inspect(active.month)}>查名单</PermissionButton></div>
+  </section>;
   return <section className="daily-trend" aria-label="月度成交买家数">
     <div className="daily-trend__header"><h3>月度成交买家数</h3><span>期间去重 {total} 人</span></div>
     {active ? <><ReportTrendChart monthly singlePointAction label="成交买家数走势" unit="人" selectedDate={active.month}

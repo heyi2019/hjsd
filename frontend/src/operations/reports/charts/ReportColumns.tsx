@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./ReportColumns.css";
 
 type Column = { start: number; end: number; color: string; description: string };
-type Group = { key: string; bars: Column[]; caption: ReactNode };
+type Group = { key: string; bars: Column[]; onClick?: () => void; caption: ReactNode };
 
 // 数值仅用于坐标，标签与提示保留接口原值。正负数据共用零线。
 export function ReportColumns({ groups, linked = false }: { groups: Group[]; linked?: boolean }) {
@@ -20,7 +20,8 @@ export function ReportColumns({ groups, linked = false }: { groups: Group[]; lin
       {[16, 60, 104, 148].map(level =>
         <line key={level} x2={width} y1={level} y2={level} stroke="var(--desk-line)" strokeDasharray="3 3" />)}
       <line x2={width} y1={y(0)} y2={y(0)} stroke="var(--color-text-tertiary)" />
-      {groups.map(({ key, bars }, index) => <g key={key}>
+      {groups.map(({ key, bars, onClick }, index) => <g key={key} onClick={onClick} className={onClick ? "report-columns__action" : undefined}>
+        {onClick && <rect x={index * 100} width={100} height={160} fill="transparent" />}
         {bars.map(({ start, end, color, description }, i) => {
           const x = index * 100 + (linked ? 29 : 24 + 28 * i);
           const height = Math.abs(y(start) - y(end));
@@ -37,7 +38,7 @@ export function ReportColumns({ groups, linked = false }: { groups: Group[]; lin
     <div className="report-columns__labels">
       {groups.map(group => <Tooltip key={group.key} trigger={["hover", "focus"]}
         title={group.bars.map(bar => <div key={bar.description}>{bar.description}</div>)}>
-        <div tabIndex={0}>{group.caption}</div>
+        <div tabIndex={group.onClick ? undefined : 0}>{group.caption}</div>
       </Tooltip>)}
     </div>
   </div>;

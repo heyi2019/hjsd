@@ -6,7 +6,9 @@ import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { OutstandingDepositsModal } from "./OutstandingDepositsModal";
 import { useSession } from "@/shared/state/session";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { OrderProfit } from "./profit/OrderProfitReport";
+import { MonthlyPnl } from "./profit/MonthlyPnlReport";
 import { ProfitWaterfall } from "./profit/ProfitWaterfall";
 import { ReportDetailModal } from "./ReportDetailModal";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -76,13 +78,36 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       />
     </EntryRow>
   );
-  const [detail, setDetail] = useState<{ title: string; metric: "sold_cost" | "recognized_income" | "recognized_expense" } | null>(null);
+  const [profitView, setProfitView] = useState<"orders" | "operating" | null>(null);
+  const [detail, setDetail] = useState<{ title: string; metric: "sold_cost" | "recognized_income" | "recognized_expense" | "studio_expense" | "studio_other_income" } | null>(null);
   const openPnl = summary && can("finance.read") && can("report.pnl.read") ? onOpenPnl : undefined;
-  const canReadCosts = can("report.pnl.read") && can("finance.read") && can("report.profit.read");
+  const canReadOrders = can("finance.read") && can("report.profit.read");
+  const canReadPnl = can("finance.read") && can("report.pnl.read");
+  const canReadCosts = canReadPnl && canReadOrders;
   const canReadRecognized = canReadCosts && can("cashflow.read") && can("cashflow.read.studio");
   const periodLabel = from || to ? (from ?? "最早") + " 至 " + (to ?? "今天") : "全部期间";
-  const labels = { sold_cost: "售出成本", recognized_income: "核算收入", recognized_expense: "核算支出" };
+  const labels = { studio_other_income: "工作室收入", studio_expense: "工作室支出", sold_cost: "售出成本", recognized_income: "核算收入", recognized_expense: "核算支出" };
   const openDetail = (metric: keyof typeof labels) => setDetail({ metric, title: labels[metric] + "明细 · " + periodLabel });
+  const canReadStudio = can("finance.read") && can("report.pnl.read") && can("cashflow.read.studio");
+  const origin = useRef<HTMLElement | null>(null);
+  const enterProfit = (view: "orders" | "operating") => {
+    origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setProfitView(view);
+  };
+  const actions = {
+    订单利润: summary && canReadOrders ? () => enterProfit("orders") : undefined,
+    工作室收入: summary && canReadStudio ? () => openDetail("studio_other_income") : undefined,
+    工作室支出: summary && canReadStudio ? () => openDetail("studio_expense") : undefined,
+    经营利润: summary && canReadPnl ? () => enterProfit("operating") : undefined,
+  };
+  const childRange = { params: reportParams ?? {}, picker: null, toolbarAction:
+    <PermissionButton type="link" permission="report.read" onClick={() => {
+      setProfitView(null);
+      requestAnimationFrame(() => origin.current?.focus());
+    }}>返回经营总览</PermissionButton> };
+  const child = profitView === "orders" && canReadOrders
+    ? <OrderProfit range={childRange} title={"订单利润 · " + periodLabel} onChanged={reload} />
+    : profitView === "operating" && canReadPnl && <MonthlyPnl range={childRange} initialMetric="operating_profit" onChanged={reload} />;
   const costCaption = <>期间售出成本 <MoneyText value={summary?.sold_cost} emptyText="—" /></>;
   const costEntry = <div>{summary && canReadCosts
     ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => openDetail("sold_cost")}>{costCaption}</PermissionButton>
@@ -96,8 +121,8 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const content = (
     <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
       {showDeposits && canReadDeposits && <OutstandingDepositsModal onClose={() => setShowDeposits(false)} />}
-      {detail && (detail.metric === "sold_cost" ? canReadCosts : canReadRecognized) && <ReportDetailModal selection={detail} period={reportParams ?? {}}
-        monthlyAmount={summary?.[detail.metric]}
+      {detail && (detail.metric === "sold_cost" ? canReadCosts : detail.metric.startsWith("studio_") ? canReadStudio : canReadRecognized) && <ReportDetailModal selection={detail} period={reportParams ?? {}}
+        monthlyAmount={summary?.[detail.metric === "studio_expense" ? "studio_cost" : detail.metric]}
         amountLabel={"期间" + labels[detail.metric]} onChanged={reload} onClose={() => setDetail(null)} />}
       {mobile && error}
       {mobile && range?.picker && <H5PeriodFilterBar periodControl={range.picker} />}
@@ -117,7 +142,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
             ...flows, { label: "净利润", amount: summary?.net_profit ?? "—", onClick: openPnl, tone: "auto" },
           ]} />
           {orderLinks}
-          <ProfitWaterfall summary={summary} />
+          <ProfitWaterfall summary={summary} actions={actions} />
           {costEntry}
         </>}
       </section>
@@ -133,20 +158,20 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       {mobile ? <section className="ui-stack" aria-label="经营利润构成">
         <h3>经营利润构成<HelpHint label="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
         <StatRow items={[
-          { label: "订单利润", amount: summary?.account_sale_profit ?? "—" },
-          { label: "工作室收入", amount: summary?.studio_other_income ?? "—" },
-          { label: "工作室支出", amount: summary?.studio_cost ?? "—" },
-          { label: "经营利润", amount: summary?.operating_profit ?? "—", tone: "auto" },
+          { label: "订单利润", onClick: actions.订单利润, amount: summary?.account_sale_profit ?? "—" },
+          { label: "工作室收入", onClick: actions.工作室收入, amount: summary?.studio_other_income ?? "—" },
+          { label: "工作室支出", onClick: actions.工作室支出, amount: summary?.studio_cost ?? "—" },
+          { label: "经营利润", onClick: actions.经营利润, amount: summary?.operating_profit ?? "—", tone: "auto" },
         ]} />
         {costEntry}
       </section> : null}
 
     </section>
   );
-  return mobile ? content : (
+  return <>{child}<div hidden={Boolean(child)}>{mobile ? content : (
     <ListPanelCard desktopLayout="summary" className="report-data-center" title="经营总览"
       notices={error} periodControl={range?.picker} collapseDesktopFilters>
       {content}
     </ListPanelCard>
-  );
+  )}</div></>;
 }

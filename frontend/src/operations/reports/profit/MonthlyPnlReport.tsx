@@ -19,7 +19,7 @@ import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../
 import { ReportExportButton } from "../ReportExportButton";
 import { ProfitTrendChart } from "./ProfitTrendChart";
 
-export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: ReportRange; showPicker?: boolean; onChanged?: () => void }) {
+export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged }: { range: ReportRange; showPicker?: boolean; initialMetric?: "operating_profit"; onChanged?: () => void }) {
   const { can } = useSession();
   const [month, setMonth] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ month: string; selection: { title: string; metric: MonthlyDetailMetric } } | null>(null);
@@ -95,7 +95,7 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >
 
-      <div hidden={!data?.items.length}><ProfitTrendChart key={JSON.stringify(params)} rows={data?.items ?? []}
+      <div hidden={!data?.items.length}><ProfitTrendChart initialMetric={initialMetric} key={JSON.stringify(params)} rows={data?.items ?? []}
         amount={(metric, label, row) => metric === "order_profit" ? orderAmount(row.order_profit, row) : row[metric] == null ? "—" : detailAmount(metric, label)(row[metric], row)} /></div>
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
         rowKey="month" className="monthly-records"

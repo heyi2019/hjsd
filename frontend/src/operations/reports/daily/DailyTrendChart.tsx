@@ -15,6 +15,8 @@ import "./DailyTrendChart.css";
 
 const metrics = [
   { key: "outbound_profit", label: "出库利润", money: true },
+  { key: "operating_profit", label: "经营利润", money: true },
+  { key: "net_profit", label: "净利润", money: true },
   { key: "inbound_order_count", label: "入库订单", money: false },
   { key: "inbound_occupied", label: "入库资金占用", money: true },
   { key: "outbound_order_count", label: "出库订单", money: false },

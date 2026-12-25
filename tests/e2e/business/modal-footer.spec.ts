@@ -335,6 +335,32 @@ for (const mobile of [false, true]) {
 for (const mobile of [false, true]) {
   test.describe(mobile ? "手机业务登记" : "桌面业务登记", () => {
     test.use({ hasTouch: mobile, isMobile: mobile });
+    test("核对期次减免余额、展期日期和结清明细", { tag: "@mock-ui" }, async ({ page }) => {
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      const waive = await openBusinessAction(page, mobile, uiOrders, "减免");
+      await waive.getByLabel("减免金额").fill("199.99");
+      await expect(waive.getByText(/减免后仍需收 ¥0.01/)).toBeVisible();
+      await waive.getByLabel("减免金额").fill("200.01");
+      await expect(waive.getByText("减免金额不能超过 ¥200.00")).toBeVisible();
+
+      await page.goto("about:blank");
+      const extend = await openBusinessAction(page, mobile, uiOrders, "展期");
+      const date = extend.getByLabel("新到期日");
+      await date.click();
+      await date.fill("2026-10-18");
+      await date.press("Enter");
+      await expect(extend.getByText("展期后仍逾期", { exact: true })).toBeVisible();
+      await date.click();
+      await expect(page.locator('td[title="2026-10-17"]:visible')).toHaveClass(/cell-disabled/);
+
+      await page.goto("about:blank");
+      const settle = await openBusinessAction(page, mobile, uiOrders, "提前结清");
+      await expect(settle.getByText(/共 1 期，逐期记入/)).toBeVisible();
+      const detail = settle.locator("details");
+      await expect(detail.getByRole("listitem")).toBeHidden();
+      await detail.locator("summary").click();
+      await expect(detail.getByRole("listitem")).toHaveText(/第 1 期.*200.00/);
+    });
     test("分期收款提示单期上限并校验超额", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       const dialog = await openBusinessAction(page, mobile, uiOrders, "登记收款");

@@ -132,13 +132,23 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
     });
 
     it("提前结清提交调用 settleEarly 并提示", async () => {
-      installmentListFixture.mockResolvedValue(withBackendActions([{ ...baseInstallment, revision: "snapshot-a", last_payment_pool_id: 2 }]));
+      const [first] = baseInstallment.schedules;
+      installmentListFixture.mockResolvedValue(withBackendActions([{ ...baseInstallment, revision: "snapshot-a", last_payment_pool_id: 2,
+        schedules: [
+          { ...first, period_no: 2, received_amount: "10.00", waived_amount: "20.00" },
+          { ...first, period_no: 1, received_amount: "100.00" },
+          { ...first, period_no: 0, due_amount: "30.00" },
+        ],
+      }]));
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
       await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /提前结清/ }));
       const modal = openModal("提前结清");
-      expect(within(modal).getByText(/本次收款金额/)).toBeVisible();
+      expect(within(modal).getByText(/本次收款金额/)).toHaveTextContent(/100.00.*共 2 期/);
+      await ui.click(within(modal).getByText("查看逐期收款明细"));
+      const entries = within(modal).getAllByRole("listitem");
+      expect(entries.map(entry => entry.textContent)).toEqual(["首付 · ¥30.00", "第 2 期 · ¥70.00"]);
       expect(await within(modal).findByText("收款账户乙")).toBeVisible();
       await ui.click(within(modal).getByRole("combobox", { name: "本次收款账户" }));
       await ui.click(await screen.findByText("默认账户", { selector: ".ant-select-item-option-content" }));
@@ -185,7 +195,11 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       const waiveBtn = await screen.findByRole("button", { name: /减免/ });
       await ui.click(waiveBtn);
       const modal = openModal("期次减免");
+      expect(within(modal).getByText("期次减免 · 首付")).toBeVisible();
       const amount = within(modal).getByLabelText("减免金额");
+      await ui.type(amount, "100.01");
+      expect(await within(modal).findByText("减免金额不能超过 ¥100.00")).toBeVisible();
+      await ui.clear(amount);
       await ui.type(amount, "0.00");
       await ui.type(within(modal).getByLabelText("减免原因"), "协商减免");
       await ui.click(within(modal).getByRole("button", { name: /确认减免/ }));
@@ -193,6 +207,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       expect(installmentsApi.waiveSchedule).not.toHaveBeenCalled();
       await ui.clear(amount);
       await ui.type(amount, "20.00");
+      expect(await within(modal).findByText(/减免后仍需收 ¥80.00/)).toBeVisible();
       await ui.clear(within(modal).getByLabelText("减免日期"));
       await ui.type(within(modal).getByLabelText("减免日期"), "2026-10-21");
       await ui.click(within(modal).getByRole("button", { name: /确认减免/ }));
@@ -213,6 +228,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       const extendBtn = await screen.findByRole("button", { name: /展期/ });
       await ui.click(extendBtn);
       const modal = openModal("期次展期");
+      expect(within(modal).getByText("期次展期 · 首付")).toBeVisible();
       await ui.clear(within(modal).getByLabelText("新到期日"));
       await ui.type(within(modal).getByLabelText("新到期日"), "2026-11-30");
       await ui.type(within(modal).getByLabelText("展期原因"), "客户申请");

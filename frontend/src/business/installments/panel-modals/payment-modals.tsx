@@ -1,13 +1,24 @@
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { PaymentPoolField } from "../../shared/PaymentPoolField";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { compareMoney, sumMoney } from "../../../shared/lib/money";
+import { today } from "../../../shared/lib/format";
+import type { Schedule } from "../../../shared/api/types/installments";
+import { compareMoney, hundredths, formatHundredths, sumMoney } from "../../../shared/lib/money";
 import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../contracts/useContractTableController";
 import { InstallmentActionModal } from "./_shared";
+
+function periodLabel(period: number) {
+  return period === 0 ? "首付" : `第 ${period} 期`;
+}
+
+function scheduleRemaining(schedule: Schedule) {
+  // 旧响应和演示数据可能尚未包含逐期余额。
+  return schedule.remaining_amount ?? sumMoney([schedule.due_amount, `-${schedule.received_amount}`, `-${schedule.waived_amount ?? "0"}`]);
+}
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
   const { employees, payForm, payTarget, setPayTarget, submitPay, write } = controller;
@@ -16,9 +27,8 @@ export function PayModal({ controller }: { controller: ContractTableController }
   const contractRemaining = payTarget?.remaining_receivable ?? "0.00";
   const schedules = compareMoney(contractRemaining, "0") === 1 ? payTarget?.schedules ?? [] : [];
   const periods = schedules.map(schedule => {
-    // 旧响应和演示数据可能尚未包含逐期余额。
-    const remaining = schedule.remaining_amount ?? sumMoney([schedule.due_amount, `-${schedule.received_amount}`, `-${schedule.waived_amount ?? "0"}`]);
-    const name = schedule.period_no === 0 ? "首付" : `第 ${schedule.period_no} 期`;
+    const remaining = scheduleRemaining(schedule);
+    const name = periodLabel(schedule.period_no);
     return { value: schedule.period_no, due: schedule.due_on, remaining, name,
       label: `${name} · ${schedule.due_on} · 剩余 ¥${remaining}` };
   }).filter(item => compareMoney(item.remaining, "0") === 1)
@@ -94,6 +104,10 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
   const recovered = controller.settleTarget?.status === "DEFAULTED";
   const { employees, settleForm, settleTarget, setSettleTarget, submitSettleEarly, write } =
     controller;
+  const unpaid = (settleTarget?.schedules ?? [])
+    .map(schedule => ({ period: schedule.period_no, amount: scheduleRemaining(schedule) }))
+    .filter(row => compareMoney(row.amount, "0") === 1)
+    .sort((a, b) => a.period - b.period);
   return (
     <InstallmentActionModal
       title={settleTarget ? `${recovered ? "确认追偿结清" : "提前结清"} · ${settleTarget.inst_no}` : "提前结清"}
@@ -110,13 +124,19 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : <>本次收款金额 ¥<MoneyText value={settleTarget?.remaining_receivable ?? "0.00"} />，逐期记入所选账户。</>}
+          {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : <>本次收款金额 ¥<MoneyText value={settleTarget?.remaining_receivable ?? "0.00"} />，共 {unpaid.length} 期，逐期记入所选账户。</>}
         </Typography.Paragraph>
       }
       desktopProof={!recovered && <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
       h5Proof={recovered ? undefined : submit => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} />}
       testIdSuffix="installment-settle"
     >
+      {!recovered && unpaid.length > 0 && (
+        <details key={settleTarget?.id}>
+          <summary>查看逐期收款明细</summary>
+          <ul>{unpaid.map(row => <li key={row.period}>{periodLabel(row.period)} · <MoneyText yuan value={row.amount} /></li>)}</ul>
+        </details>
+      )}
       {settleTarget && !recovered && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
       <CfgItem
         hidden name="paid_on"
@@ -136,9 +156,14 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
 
 export function WaiveModal({ controller }: { controller: ContractTableController }) {
   const { employees, waiveForm, waiveTarget, setWaiveTarget, submitWaive, write } = controller;
+  const maximum = waiveTarget ? scheduleRemaining(waiveTarget) : "0.00";
+  const entered = hundredths(String(Form.useWatch("amount", waiveForm) ?? ""));
+  const available = hundredths(maximum);
+  const after = entered !== null && available !== null && entered > 0n && entered <= available
+    ? formatHundredths(available - entered) : null;
   return (
     <InstallmentActionModal
-      title={waiveTarget ? `期次减免 · 第 ${waiveTarget.period_no} 期` : "期次减免"}
+      title={waiveTarget ? `期次减免 · ${periodLabel(waiveTarget.period_no)}` : "期次减免"}
       open={Boolean(waiveTarget)}
       onCancel={() => setWaiveTarget(null)}
       contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
@@ -157,7 +182,13 @@ export function WaiveModal({ controller }: { controller: ContractTableController
       }
       testIdSuffix="installment-waive"
     >
-      <CfgItem name="amount" label="减免金额" rules={requiredPositiveMoneyRules("减免金额")}>
+      <CfgItem name="amount" label="减免金额"
+        extra={`本期最多可减 ¥${maximum}${after === null ? "" : `，减免后仍需收 ¥${after}`}`}
+        rules={[...requiredPositiveMoneyRules("减免金额"), {
+          async validator(_, value) {
+            if (value && compareMoney(String(value), maximum) === 1) throw new Error(`减免金额不能超过 ¥${maximum}`);
+          },
+        }]}>
         <MoneyInput />
       </CfgItem>
       <CfgItem
@@ -178,11 +209,13 @@ export function WaiveModal({ controller }: { controller: ContractTableController
 
 export function ExtendModal({ controller }: { controller: ContractTableController }) {
   const { employees, extendForm, extendTarget, setExtendTarget, submitExtend, write } = controller;
+  const newDue = Form.useWatch("new_due_on", extendForm);
+  const originalDue = extendTarget?.due_on;
   return (
     <InstallmentActionModal
       title={
         extendTarget
-          ? `期次展期 · 第 ${extendTarget.period_no} 期`
+          ? `期次展期 · ${periodLabel(extendTarget.period_no)}`
           : "期次展期"
       }
       open={Boolean(extendTarget)}
@@ -206,11 +239,16 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       <CfgItem
         name="new_due_on"
         label="新到期日"
-        rules={[{ required: true, message: "请选择新到期日" }]}
+        extra={originalDue && newDue > originalDue && newDue < today() ? "展期后仍逾期" : undefined}
+        rules={[{ required: true, message: "请选择新到期日" }, {
+          async validator(_, value) {
+            if (originalDue && value && value <= originalDue) throw new Error("新到期日必须晚于原到期日");
+          },
+        }]}
         getValueFromEvent={dateValueFromEvent}
         getValueProps={dateValueProps}
       >
-        <DateField />
+        <DateField disabledDate={date => Boolean(originalDue && date.format("YYYY-MM-DD") <= originalDue)} />
       </CfgItem>
       <CfgItem name="reason" label="展期原因" rules={[{ required: true, message: "请填写展期原因" }]}>
         <Input.TextArea rows={2} />

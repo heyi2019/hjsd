@@ -232,9 +232,11 @@ export function OrderDetailView({
   return (
     <div className={mobile ? "order-detail order-detail--read" : detailClass}
       key={orderKey}>
-      {!mobile && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
+      {!mobile && !tabbed && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
       {!mobile && !tabbed ? <>{profile}{sections}</> : mobile ? <>{profile}<div className="h5-detail-group h5-order-sections">{sections}</div></> : <>
-        <Tabs className="order-detail-design__tabs" activeKey={desktopTab} onChange={setDesktopTab} items={[
+        <Tabs className="order-detail-design__tabs" activeKey={desktopTab} onChange={setDesktopTab}
+          tabBarExtraContent={meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
+          items={[
           { key: "finance", label: "订单收支" }, { key: "operations", label: "运营记录" },
           { key: "profile", label: "账号资料" }, { key: "delivery", label: "交付与参与方" },
         ]} />

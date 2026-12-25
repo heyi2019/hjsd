@@ -30,8 +30,8 @@ export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; 
   const permission = (["order.create", "order.event.post", "finance.read", "report.read"] as const).find(key => can(key));
   if (!permission) return null;
   const trigger = <PermissionButton permission={permission} type={inline ? "link" : "default"}
-    icon={inline ? <FileTextOutlined aria-hidden /> : undefined} loading={action.pending} onClick={load}>查看业务凭证</PermissionButton>;
-  const content = <Space wrap className={inline ? "h5-order-proof-files" : undefined}>
+    icon={<FileTextOutlined aria-hidden />} loading={action.pending} onClick={load}>查看业务凭证</PermissionButton>;
+  const content = <Space wrap className={inline ? "h5-order-proof-files" : "order-detail__proof-actions"}>
     {!inline && trigger}
     {files?.length === 0 && <span>暂无业务凭证</span>}
     {files?.map(file => <PermissionButton permission={permission} key={file.id} disabled={action.pending} onClick={() => action.run(async () => {

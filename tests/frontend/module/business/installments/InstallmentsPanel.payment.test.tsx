@@ -97,7 +97,10 @@ describe("InstallmentsPanel：动作与减免", () => {
       order_type: "HS",
       trade_date: "2026-10-01",
     },
-    schedules: [],
+    schedules: item.id === 1 ? [1, 2].map(period_no => ({
+      id: period_no, installment_id: 1, period_no, due_on: `2026-12-0${period_no}`,
+      due_amount: "50.00", received_amount: "0.00", status: "PENDING",
+    })) : [],
     dispositions: [],
     operation_operators: [],
   }));
@@ -313,6 +316,31 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       expect(screen.getByRole("button", { name: /登记回收/ })).toBeDisabled();
       expect(screen.queryByRole("button", { name: /登记出售/ })).toBeNull();
+    });
+
+    it("按到期日自动选期，切换期次按本期与合约余额的较小值复核金额", async () => {
+      const schedules = [0, 1, 2].map(period_no => ({
+        id: period_no + 1, installment_id: 1, period_no, due_on: period_no === 2 ? "2026-12-01" : "2026-12-02",
+        due_amount: "100.00", received_amount: "0.00", waived_amount: ["100.00", "0.00", "80.01"][period_no], status: "PENDING",
+      }));
+      installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], schedules, remaining_receivable: "70.25" }]));
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await ui.click(await screen.findByRole("button", { name: "登记收款" }));
+      const modal = within(await screen.findByRole("dialog", { name: /分期收款/ }));
+      expect(await modal.findByText("本次收第 2 期，最多可收 ¥19.99")).toBeVisible();
+      const amount = modal.getByLabelText("本次实收");
+      await ui.type(amount, "20");
+      expect(await modal.findByText("本次实收不能超过 ¥19.99")).toBeVisible();
+      await ui.click(modal.getByRole("combobox", { name: /期次/ }));
+      expect(screen.queryByText(/^首付 · /)).toBeNull();
+      await ui.click(await screen.findByText("第 1 期 · 2026-12-02 · 剩余 ¥100.00"));
+      expect(await modal.findByText("本次收第 1 期，最多可收 ¥70.25")).toBeVisible();
+      await waitFor(() => expect(modal.queryByText("本次实收不能超过 ¥19.99")).toBeNull());
+      await ui.clear(amount);
+      await ui.type(amount, "70.26");
+      expect(await modal.findByText("本次实收不能超过 ¥70.25")).toBeVisible();
+      await ui.click(modal.getByRole("button", { name: "确认收款" }));
+      expect(installmentsApi.pay).not.toHaveBeenCalled();
     });
 
     it("分期收款金额为零时显示提示并阻止请求", async () => {

@@ -174,11 +174,14 @@ export function OrderPlatformOffsaleModal(props: {
   const selectedRecord = displayRecords.find((record) => record.id === selectedListingId);
   const system = selectedMode === "SYSTEM";
   const title = system ? "出库" : "下架";
+  const objectLabel = system ? "出库对象" : "下架平台";
+  const platformName = selectedRecord?.platformLabel ?? selectedRecord?.platform;
   const icon = system ? <ExportOutlined aria-hidden /> : <StopOutlined aria-hidden />;
+  const confirmLabel = mobile && platformName ? `确认${title} · ${platformName}` : `确认${title}`;
   const submitButton = (
-    <PermissionButton permission="order.update" danger type="primary" aria-label={`确认${title}`}
+    <PermissionButton permission="order.update" danger type="primary" aria-label={confirmLabel}
       className={mobile ? "h5-form-submit" : undefined} loading={submitting} disabled={!configReady} onClick={() => form.submit()}>
-      确认{title}
+      {confirmLabel}
     </PermissionButton>
   );
   const platformHistory = (
@@ -198,7 +201,7 @@ export function OrderPlatformOffsaleModal(props: {
           { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => <>{row.platformLabel ?? value}{!mobile && row.id === selectedListingId && <span className="offsale-selected-badge">已选</span>}</> },
           { title: "上架时间", dataIndex: "listedAt" },
           { title: "操作人", dataIndex: "operator", render: (value?: string) => value || "-" },
-          { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{!mobile && row.id === selectedListingId ? "✓ 已选择" : row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
+          { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{row.id === selectedListingId ? "✓ 已选择" : row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
         ]}
       />
     </RegistrationHistory>
@@ -246,10 +249,10 @@ export function OrderPlatformOffsaleModal(props: {
       <BusinessRegistrationSection className="offsale-design-fields" title={`${title}信息`} h5Icon={icon}
         h5Submit={!customFieldCount && submitButton}>
         <BusinessRegistrationGroup className="offsale-fields">
-          <CfgItem name="listing_id" label={mobile ? "下架平台" : `${title}平台`} rules={[{ required: true, message: "请选择下架平台" }]}>
+          <CfgItem name="listing_id" label={objectLabel} fixedLabel={mobile ? objectLabel : undefined} rules={[{ required: true, message: `请选择${objectLabel}` }]}>
             <Select
-              aria-label="下架平台"
-              placeholder={mobile ? "请选择要下架的平台" : `请选择${title}平台`}
+              aria-label={mobile ? objectLabel : "下架平台"}
+              placeholder={`请选择${objectLabel}`}
               onChange={(value) => setSelectedMode(value === "SYSTEM" ? "SYSTEM" : "PLATFORM")}
               optionLabelProp="platformName"
               options={displayRecords.map((record) => ({
@@ -259,11 +262,11 @@ export function OrderPlatformOffsaleModal(props: {
               }))}
             />
           </CfgItem>
-          <CfgItem name="unlisted_at" label={mobile ? "下架时间" : `${title}时间`} rules={[{ required: true, message: "请选择下架时间" }]}>
-            <DateField aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
+          <CfgItem name="unlisted_at" label={`${title}时间`} fixedLabel={mobile ? `${title}时间` : undefined} rules={[{ required: true, message: `请选择${title}时间` }]}>
+            <DateField aria-label={mobile ? `${title}时间` : "下架时间"} showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
           </CfgItem>
-          <CfgItem name="reason" label={mobile ? "下架原因" : `${title}原因`} rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
-            <Input aria-label="下架原因" placeholder={system ? "请输入出库原因" : "请输入平台下架原因"} />
+          <CfgItem name="reason" label={`${title}原因`} fixedLabel={mobile ? `${title}原因` : undefined} rules={[{ required: true, whitespace: true, message: `请填写${title}原因` }]}>
+            <Input aria-label={mobile ? `${title}原因` : "下架原因"} placeholder={system ? "请输入出库原因" : "请输入平台下架原因"} />
           </CfgItem>
           <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
         </BusinessRegistrationGroup>

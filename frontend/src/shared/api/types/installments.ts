@@ -96,6 +96,7 @@ export interface Schedule {
   due_on: string;
   service_fee_rate?: string;
   due_amount: string;
+  remaining_amount?: string;
   received_amount: string;
   waived_amount?: string;
   status: string;

@@ -602,6 +602,7 @@ def test_schedule_actions_exclude_zero_and_partially_received_periods(seeded_cli
     response = seeded_client.get(f"/api/installments/{contract.id}/schedules", headers=headers)
     assert response.status_code == 200
     schedules = {row["period_no"]: row for row in response.json()}
+    assert [Decimal(schedules[i]["remaining_amount"]) for i in (0, 1, 2)] == [0, 150, 200]
     assert schedules[0]["available_actions"] == []  # 零首付无剩余应收
     assert schedules[1]["available_actions"] == []  # 已部分收款不能减免或展期
     assert set(schedules[2]["available_actions"]) == {"waive", "extend"}

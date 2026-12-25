@@ -331,3 +331,34 @@ for (const mobile of [false, true]) {
     });
   });
 }
+
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "手机业务登记" : "桌面业务登记", () => {
+    test.use({ hasTouch: mobile, isMobile: mobile });
+    test("分期收款提示单期上限并校验超额", { tag: "@mock-ui" }, async ({ page }) => {
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      const dialog = await openBusinessAction(page, mobile, uiOrders, "登记收款");
+      await expect(dialog.getByText("本次收第 1 期，最多可收 ¥200.00")).toBeVisible();
+      await dialog.getByLabel("本次实收").fill("200.01");
+      await expect(dialog.getByText("本次实收不能超过 ¥200.00")).toBeVisible();
+    });
+  });
+}
+
+test.describe("手机库存下架对象", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test("选中平台与本系统时同步更新字段和确认对象", { tag: "@mock-ui" }, async ({ page }) => {
+    const dialog = await openBusinessAction(page, true, uiOrders, "下架");
+    await dialog.getByRole("button", { name: "选择下架" }).first().click();
+    await expect(dialog.getByRole("button", { name: "✓ 已选择" })).toHaveCount(1);
+    await expect(dialog.getByRole("button", { name: "确认下架 · 千寻" })).toBeVisible();
+    await dialog.getByRole("button", { name: "选择出库" }).click();
+    await expect(dialog.getByRole("button", { name: "✓ 已选择" })).toHaveCount(1);
+    await expect(dialog.getByRole("combobox", { name: "出库对象" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "出库时间" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "出库原因" })).toBeVisible();
+    await dialog.getByRole("button", { name: /确认出库/ }).click();
+    await expect(dialog.getByText("请填写出库原因")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /确认出库/ })).toContainText("本系统");
+  });
+});

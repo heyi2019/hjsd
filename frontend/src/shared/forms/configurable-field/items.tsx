@@ -23,6 +23,7 @@ type ItemProps = {
   /** 后端固定要求的字段不允许被历史配置改成选填。 */
   alwaysRequired?: boolean;
   rules?: Rule[];
+  dependencies?: FormItemProps["dependencies"];
   valuePropName?: string;
   tooltip?: ReactNode;
   /** 固定展示名称：字段键与配置仍保留，避免历史配置的旧文案影响统一业务术语。 */
@@ -90,6 +91,7 @@ function ResolvedItem(props: ActiveFieldProps & { values?: Record<string, unknow
   return (
     <Form.Item
       name={props.name}
+      dependencies={props.dependencies}
       hidden={props.hidden}
       label={props.hideLabel ? undefined : label}
       rules={rules}

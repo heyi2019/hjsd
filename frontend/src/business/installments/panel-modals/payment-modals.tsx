@@ -1,7 +1,8 @@
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { PaymentPoolField } from "../../shared/PaymentPoolField";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { Input, Typography } from "antd";
+import { compareMoney, sumMoney } from "../../../shared/lib/money";
+import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
@@ -11,8 +12,32 @@ import { InstallmentActionModal } from "./_shared";
 export function PayModal({ controller }: { controller: ContractTableController }) {
   const { employees, payForm, payTarget, setPayTarget, submitPay, write } = controller;
   const mobile = useH5Viewport();
+  const period = Form.useWatch("period_no", payForm);
+  const contractRemaining = payTarget?.remaining_receivable ?? "0.00";
+  const schedules = compareMoney(contractRemaining, "0") === 1 ? payTarget?.schedules ?? [] : [];
+  const periods = schedules.map(schedule => {
+    // 旧响应和演示数据可能尚未包含逐期余额。
+    const remaining = schedule.remaining_amount ?? sumMoney([schedule.due_amount, `-${schedule.received_amount}`, `-${schedule.waived_amount ?? "0"}`]);
+    const name = schedule.period_no === 0 ? "首付" : `第 ${schedule.period_no} 期`;
+    return { value: schedule.period_no, due: schedule.due_on, remaining, name,
+      label: `${name} · ${schedule.due_on} · 剩余 ¥${remaining}` };
+  }).filter(item => compareMoney(item.remaining, "0") === 1)
+    .sort((a, b) => a.due.localeCompare(b.due) || a.value - b.value);
+  const selected = (value?: number) => value == null ? periods[0] : periods.find(item => item.value === value);
+  const limit = (value?: number) => {
+    const remaining = selected(value)?.remaining ?? "0.00";
+    return compareMoney(remaining, contractRemaining) === 1 ? contractRemaining : remaining;
+  };
+  const current = selected(period);
   const amountField = (
-    <CfgItem name="amount" label="本次实收" rules={requiredPositiveMoneyRules("本次实收")}>
+    <CfgItem name="amount" label="本次实收" dependencies={["period_no"]}
+      extra={current ? `本次收${current.name}，最多可收 ¥${limit(period)}` : "当前没有可收期次"}
+      rules={[...requiredPositiveMoneyRules("本次实收"), ({ getFieldValue }) => ({
+        async validator(_, value) {
+          const maximum = limit(getFieldValue("period_no"));
+          if (value && compareMoney(String(value), maximum) === 1) throw new Error(`本次实收不能超过 ¥${maximum}`);
+        },
+      })]}>
       <MoneyInput prefix={mobile ? undefined : "¥"} suffix={mobile ? undefined : ""}
         placeholder={mobile ? "请输入实收金额" : undefined} />
     </CfgItem>
@@ -48,10 +73,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
         <Select
           allowClear
           placeholder="留空按到期顺序收款"
-          options={(payTarget?.schedules ?? []).map((schedule) => ({
-            value: schedule.period_no,
-            label: schedule.period_no === 0 ? "首付" : `第 ${schedule.period_no} 期`,
-          }))}
+          options={periods}
         />
       </CfgItem>
 

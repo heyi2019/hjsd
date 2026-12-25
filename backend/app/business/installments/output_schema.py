@@ -56,6 +56,12 @@ class ScheduleOut(BaseModel):
     available_actions: list[str] = Field(default_factory=list)
 
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def remaining_amount(self) -> Decimal:
+        return max(Decimal("0.00"), self.due_amount - self.received_amount - self.waived_amount)
+
+
 class DispositionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -142,7 +148,7 @@ class InstallmentOut(BaseModel):
             return None
         ordered = sorted(self.schedules, key=lambda schedule: (schedule.due_on, schedule.period_no))
         for schedule in ordered:
-            remaining = schedule.due_amount - schedule.received_amount - schedule.waived_amount
+            remaining = schedule.remaining_amount
             if remaining > 0:
                 return NextPaymentOut(
                     period_no=schedule.period_no, due_on=schedule.due_on,

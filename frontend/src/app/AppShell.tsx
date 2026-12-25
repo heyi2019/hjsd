@@ -32,8 +32,8 @@ export function AppShell() {
   useEffect(() => {
     if (!signedIn || !firstPage.current) return;
     firstPage.current = false;
-    prefetchEntry(pathname, search, can);
-  }, [signedIn, pathname, search, can, dataOwnerKey]);
+    prefetchEntry(pathname, search, can, mobile);
+  }, [signedIn, pathname, search, can, dataOwnerKey, mobile]);
   const schedule = useSystemDaySchedule(signedIn ? dataOwnerKey : null);
   const { period } = useDayPeriod(signedIn || mobile, schedule);
   const image = useDayImage(period, signedIn ? schedule[period].image : undefined);

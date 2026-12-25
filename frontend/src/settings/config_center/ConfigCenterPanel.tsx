@@ -2,8 +2,8 @@ import { FormOutlined, AppstoreOutlined, SafetyCertificateOutlined, OrderedListO
 import { SearchField } from "@/shared/ui/SearchInput";
 import { StatusTag } from "@/shared/ui";
 import { useSession } from "../../shared/state/session";
-import { useState } from "react";
-import { PANEL_REGISTRY } from "../panels/panelRegistry";
+import { Suspense, useState } from "react";
+import { PANEL_REGISTRY, settingsPanelPreload } from "../panels/panelRegistry";
 import { filterConfigGroups, useConfigGroups } from "./useConfigGroups";
 import "./ConfigCenterPanel.css";
 
@@ -47,7 +47,8 @@ export function ConfigCenterPanel() {
                 {group.items.map((item) => (
                   <button key={item.key} type="button" data-testid={`center-nav-${item.key}`}
                     className={"config-center__item" + (selected === item.key ? " config-center__item--active" : "")}
-                    aria-pressed={selected === item.key} onClick={() => navigate(item.key)}>
+                    aria-pressed={selected === item.key} onMouseEnter={settingsPanelPreload(item.key)}
+                    onFocus={settingsPanelPreload(item.key)} onPointerDown={settingsPanelPreload(item.key)} onClick={() => navigate(item.key)}>
                     <span>{item.navLabel ?? item.label}</span>
                     {item.readOnly ? <StatusTag status="DISABLED" label="只读" /> : null}
                   </button>
@@ -58,12 +59,14 @@ export function ConfigCenterPanel() {
         </div>
       </nav>
       <section className="config-center__content" data-testid="center-content">
-        {Object.entries(drafts).map(([draft, key]) => items.some(item => item.key === key) && (
-          <div key={dataOwnerKey + draft} hidden={key !== selected}>
-            {PANEL_REGISTRY[key]?.(navigate)}
-          </div>
-        ))}
-        {current && !current.draftGroup && PANEL_REGISTRY[selected]?.(navigate)}
+        <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+          {Object.entries(drafts).map(([draft, key]) => items.some(item => item.key === key) && (
+            <div key={dataOwnerKey + draft} hidden={key !== selected}>
+              {PANEL_REGISTRY[key]?.(navigate)}
+            </div>
+          ))}
+          {current && !current.draftGroup && PANEL_REGISTRY[selected]?.(navigate)}
+        </Suspense>
       </section>
     </div>
   );

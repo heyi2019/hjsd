@@ -14,6 +14,12 @@ import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
+import { readListDefaults } from "../shared/lib/listColumns";
+import { preloadLabel } from "../shared/ui/preloadLabel";
+
+function customerTabLabel(label: string, scope: string) {
+  return preloadLabel(label, () => { void readListDefaults(scope).catch(() => undefined); });
+}
 
 export function CustomersPage(props: CustomersPageProps = {}) {
   const routed = useInRouterContext();
@@ -77,9 +83,9 @@ function CustomersPageContent({
         activeKey={activeTab}
         onChange={setActiveTab}
         items={[
-          { key: "customers", label: "客户档案", children: <CustomerPanel active={active && periodState.ready && activeTab === "customers"} waitingForPeriod={waitingForPeriod && activeTab === "customers"} focusId={focusedCustomerId} orderFilter={customerOrderFilter} onClearOrderFilter={onClearCustomerOrderFilter} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
-          { key: "counterparties", label: mobile ? "合作方" : "合作方（同行/供货方/平台）", children: <CounterpartyPanel active={active && periodState.ready && activeTab === "counterparties"} focusId={focusedCounterpartyId} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
-          { key: "leads", label: "客户需求池", children: <CustomerLeadPanel active={active && periodState.ready && activeTab === "leads"} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
+          { key: "customers", label: customerTabLabel("客户档案", "CUSTOMER"), children: <CustomerPanel active={active && periodState.ready && activeTab === "customers"} waitingForPeriod={waitingForPeriod && activeTab === "customers"} focusId={focusedCustomerId} orderFilter={customerOrderFilter} onClearOrderFilter={onClearCustomerOrderFilter} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
+          { key: "counterparties", label: customerTabLabel(mobile ? "合作方" : "合作方（同行/供货方/平台）", "COUNTERPARTY"), children: <CounterpartyPanel active={active && periodState.ready && activeTab === "counterparties"} focusId={focusedCounterpartyId} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
+          { key: "leads", label: customerTabLabel("客户需求池", "LEAD"), children: <CustomerLeadPanel active={active && periodState.ready && activeTab === "leads"} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
         ].filter(item => allowed.includes(item.key))}
       />
     </section>

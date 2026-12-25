@@ -19,9 +19,9 @@ import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 import { preloadablePage } from "../shared/reload/moduleRecovery";
+import { ReportCommission as Commission } from "./reportEntry";
 
 const Investment = preloadablePage(() => import("./reports/profit/InvestmentReport"));
-const Commission = preloadablePage(() => import("./reports/commission/CommissionReport").then(module => ({ default: module.Commission })));
 const OrderProfit = preloadablePage(() => import("./reports/profit/OrderProfitReport").then(module => ({ default: module.OrderProfit })));
 const OperatingPnl = preloadablePage(() => import("./reports/profit/OperatingPnlReport").then(module => ({ default: module.OperatingPnl })));
 const BusinessPnl = preloadablePage(() => import("./reports/profit/BusinessPnlReport").then(module => ({ default: module.BusinessPnl })));

@@ -12,40 +12,42 @@ import { preloadLabel } from "@/shared/ui/preloadLabel";
  * 注：账期锁定（period-locks）已由 dev 彻底移除，本注册表不含该项。 */
 import { Suspense, type ReactElement } from "react";
 import { Tabs } from "antd";
-import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
-import { GameKnowledgePanel } from "../config_center/business_categories/games/GameKnowledgePanel";
-import { GameTypeSettingsPanel } from "../config_center/business_categories/games/GameTypeSettingsPanel";
-import { IntermediaryPlatformSettingsPanel } from "../config_center/business_categories/intermediary/IntermediaryPlatformSettingsPanel";
-import { OrderTypesPanel } from "../config_center/business_categories/order_types/OrderTypesPanel";
-import { OrderFormFieldsPanel } from "../config_center/field_configuration/form_fields/OrderFormFieldsPanel";
-import { ListColumnsPanel } from "../config_center/field_configuration/list_columns/ListColumnsPanel";
-import { CounterpartyProfileSettingsPanel } from "../config_center/business_categories/counterparties/CounterpartyProfileSettingsPanel";
-import { OptionDictionarySection } from "../config_center/shared/OptionDictionarySection";
-import { CustomerProfileSettingsPanel } from "../config_center/business_categories/customers/CustomerProfileSettingsPanel";
-import { PoolsPanel } from "../config_center/business_categories/fund_accounts/PoolsPanel";
-import { SequencesPanel } from "../config_center/numbering/SequencesPanel";
-import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
-import { RolesPanel } from "../users/RolesPanel";
-import { AppearancePanel } from "../../app/AppearancePanel";
-import { WorkbenchPreferences } from "../config_center/preferences/WorkbenchPreferences";
-import { WorkbenchSchedulePanel } from "../config_center/preferences/WorkbenchSchedulePanel";
-import { ExportPreferences } from "../config_center/preferences/ExportPreferences";
-import { BusinessReminderSettingsPanel } from "../config_center/business_rules/reminders/BusinessReminderSettingsPanel";
-import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
-import { CompanyProfitSettingsPanel } from "../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
-import { AuditPanel } from "../audit/AuditPanel";
 import { useSession } from "../../shared/state/session";
 import { preloadablePage } from "../../shared/reload/moduleRecovery";
-import { AiSettingsPanel } from "../ai_configuration/AiSettingsPanel";
-import { VersionHistoryPanel } from "../version_history/VersionHistoryPanel";
+
+const BusinessDictionaryPanel = preloadablePage(() => import("../business_dictionary/BusinessDictionaryPanel").then(module => ({ default: module.BusinessDictionaryPanel })));
+const GameKnowledgePanel = preloadablePage(() => import("../config_center/business_categories/games/GameKnowledgePanel").then(module => ({ default: module.GameKnowledgePanel })));
+const GameTypeSettingsPanel = preloadablePage(() => import("../config_center/business_categories/games/GameTypeSettingsPanel").then(module => ({ default: module.GameTypeSettingsPanel })));
+const IntermediaryPlatformSettingsPanel = preloadablePage(() => import("../config_center/business_categories/intermediary/IntermediaryPlatformSettingsPanel").then(module => ({ default: module.IntermediaryPlatformSettingsPanel })));
+const OrderTypesPanel = preloadablePage(() => import("../config_center/business_categories/order_types/OrderTypesPanel").then(module => ({ default: module.OrderTypesPanel })));
+const OrderFormFieldsPanel = preloadablePage(() => import("../config_center/field_configuration/form_fields/OrderFormFieldsPanel").then(module => ({ default: module.OrderFormFieldsPanel })));
+const ListColumnsPanel = preloadablePage(() => import("../config_center/field_configuration/list_columns/ListColumnsPanel").then(module => ({ default: module.ListColumnsPanel })));
+const CounterpartyProfileSettingsPanel = preloadablePage(() => import("../config_center/business_categories/counterparties/CounterpartyProfileSettingsPanel").then(module => ({ default: module.CounterpartyProfileSettingsPanel })));
+const CustomerProfileSettingsPanel = preloadablePage(() => import("../config_center/business_categories/customers/CustomerProfileSettingsPanel").then(module => ({ default: module.CustomerProfileSettingsPanel })));
+const PoolsPanel = preloadablePage(() => import("../config_center/business_categories/fund_accounts/PoolsPanel").then(module => ({ default: module.PoolsPanel })));
+const SequencesPanel = preloadablePage(() => import("../config_center/numbering/SequencesPanel").then(module => ({ default: module.SequencesPanel })));
+const OrganizationSettingsPanel = preloadablePage(() => import("../users/OrganizationSettingsPanel").then(module => ({ default: module.OrganizationSettingsPanel })));
+const RolesPanel = preloadablePage(() => import("../users/RolesPanel").then(module => ({ default: module.RolesPanel })));
+const AppearancePanel = preloadablePage(() => import("../../app/AppearancePanel").then(module => ({ default: module.AppearancePanel })));
+const WorkbenchPreferences = preloadablePage(() => import("../config_center/preferences/WorkbenchPreferences").then(module => ({ default: module.WorkbenchPreferences })));
+const WorkbenchSchedulePanel = preloadablePage(() => import("../config_center/preferences/WorkbenchSchedulePanel").then(module => ({ default: module.WorkbenchSchedulePanel })));
+const ExportPreferences = preloadablePage(() => import("../config_center/preferences/ExportPreferences").then(module => ({ default: module.ExportPreferences })));
+const BusinessReminderSettingsPanel = preloadablePage(() => import("../config_center/business_rules/reminders/BusinessReminderSettingsPanel").then(module => ({ default: module.BusinessReminderSettingsPanel })));
+const BusinessPeriodSettingsPanel = preloadablePage(() => import("../config_center/business_rules/business_period/BusinessPeriodSettingsPanel").then(module => ({ default: module.BusinessPeriodSettingsPanel })));
+const CompanyProfitSettingsPanel = preloadablePage(() => import("../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel").then(module => ({ default: module.CompanyProfitSettingsPanel })));
+const AuditPanel = preloadablePage(() => import("../audit/AuditPanel").then(module => ({ default: module.AuditPanel })));
+const AiSettingsPanel = preloadablePage(() => import("../ai_configuration/AiSettingsPanel").then(module => ({ default: module.AiSettingsPanel })));
+const VersionHistoryPanel = preloadablePage(() => import("../version_history/VersionHistoryPanel").then(module => ({ default: module.VersionHistoryPanel })));
+
+const OptionDictionarySection = preloadablePage(() =>
+  import("../config_center/shared/OptionDictionarySection").then(module => ({ default: module.OptionDictionarySection })),
+);
 
 const OrderImportPanel = preloadablePage(() => import("../imports/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
 
 const StudioImportPanel = preloadablePage(() => import("../imports/StudioImportPanel").then(m => ({ default: m.StudioImportPanel })));
 
 const PayrollImportPanel = preloadablePage(() => import("../imports/PayrollImportPanel").then(m => ({ default: m.PayrollImportPanel })));
-
-export const preloadOrderImport = OrderImportPanel.preload;
 
 function ImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
   const { can, dataOwnerKey } = useSession();
@@ -106,3 +108,40 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "appearance": () => <AppearancePanel />,
   "version-history": (_, active) => <VersionHistoryPanel visible={active} />,
 };
+
+const panelPreloads = new Map<string, () => Promise<void>>([
+  ["game-knowledge", GameKnowledgePanel.preload],
+  ["ai-configuration", AiSettingsPanel.preload],
+  ["business-dictionary", BusinessDictionaryPanel.preload],
+  ["business-reminders", BusinessReminderSettingsPanel.preload],
+  ["inventory-alerts", BusinessReminderSettingsPanel.preload],
+  ["interface-copy", BusinessReminderSettingsPanel.preload],
+  ["automation", BusinessReminderSettingsPanel.preload],
+  ["audit-display", BusinessReminderSettingsPanel.preload],
+  ["workbench-layout", WorkbenchPreferences.preload],
+  ["workbench-schedule", WorkbenchSchedulePanel.preload],
+  ["export-template", ExportPreferences.preload],
+  ["business-period", BusinessPeriodSettingsPanel.preload],
+  ["company-profit", CompanyProfitSettingsPanel.preload],
+  ["order-types", OrderTypesPanel.preload],
+  ["form-fields", OrderFormFieldsPanel.preload],
+  ["list-columns", ListColumnsPanel.preload],
+  ["sequences", SequencesPanel.preload],
+  ["pools", PoolsPanel.preload],
+  ["game-types", GameTypeSettingsPanel.preload],
+  ["intermediary-platforms", IntermediaryPlatformSettingsPanel.preload],
+  ["customer-profile", CustomerProfileSettingsPanel.preload],
+  ["counterparty-profile", CounterpartyProfileSettingsPanel.preload],
+  ["studio-expense-items", OptionDictionarySection.preload],
+  ["organization", OrganizationSettingsPanel.preload],
+  ["roles", RolesPanel.preload],
+  ["audit", AuditPanel.preload],
+  ["appearance", AppearancePanel.preload],
+  ["version-history", VersionHistoryPanel.preload],
+  ["order-import", OrderImportPanel.preload],
+  ["import-template", OrderImportPanel.preload],
+]);
+
+export function settingsPanelPreload(key: string) {
+  return panelPreloads.get(key);
+}

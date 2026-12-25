@@ -1,5 +1,8 @@
 import { captureApiSession } from "../shared/api/client";
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
+import { ReportCommission } from "../operations/reportEntry";
+import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "../settings/configCatalog";
+import { visibleFundsTabs } from "./navigation";
 import { pageLoaders } from "./pageLoaders";
 
 type Can = (permission: string) => boolean;
@@ -33,15 +36,22 @@ function prepareInventory() {
 }
 
 /** 直达时只加载目标页签，不与其余业务模块争抢带宽。 */
-export function prefetchEntry(pathname: string, search: string, can: Can) {
+export function prefetchEntry(pathname: string, search: string, can: Can, mobile: boolean) {
   const [page, tab] = pathname.split("/").filter(Boolean);
+  const query = new URLSearchParams(search);
   if (page === "settings") {
     void warm(pageLoaders.settings);
+    prepareSettings(pathname, can, mobile);
   } else if (page === "operations") {
     void warm(pageLoaders.operations);
+    if (can("report.read") && ["commission", "my-earnings"].includes(query.get("tab") ?? "")) {
+      void ReportCommission.preload();
+    }
   } else if (page === "funds" || page === "customers") {
     void prefetchPage(page);
-    prepareCenterList(page, can, tab);
+    prepareCenterList(page, can, page === "funds" ? query.get("tab") ?? undefined : tab);
+    if (page === "funds" && can("finance.overview.read")) prepareFundsOverview();
+    if (page === "customers" && !tab && !search && can("customer.read")) prepareCustomerHome();
   } else if (page === "business") {
     if (tab === "ledger" && can("order.read")) {
       void warm(pageLoaders.business);
@@ -61,11 +71,48 @@ export function prefetchEntry(pathname: string, search: string, can: Can) {
 }
 
 // 只读取列表配置，沿用共享配置缓存，不猜测筛选条件或提前查询业务明细。
+function prepareSettings(pathname: string, can: Can, mobile: boolean) {
+  const [, tab, group, itemKey, extra] = pathname.split("/").filter(Boolean);
+  const config = mobile && tab === "config-center";
+  if (config) void warm(() => import("@h5/settings/config_center/H5ConfigCenterPanel"));
+
+  const key = config ? itemKey : mobile ? tab : "business-dictionary";
+  if (!key || extra || (!config && group)) return;
+  const item = SETTINGS_ITEMS.find(entry => entry.key === key);
+  if (!item || (config ? item.group.toLowerCase() !== group : !SETTINGS_TAB_ORDER.some(entry => entry === key))) return;
+  if ((item.permission && !can(item.permission)) || (item.anyPermission && !item.anyPermission.some(can))) return;
+  void import("../settings/panels/panelRegistry").then(({ settingsPanelPreload }) => settingsPanelPreload(key)?.())
+    .catch(() => undefined);
+}
+
+function prepareCustomerHome() {
+  const current = captureApiSession();
+  void import("../customers/profiles/customerHomePrefetch").then(module => module.prefetchCustomerHome(current))
+    .catch(() => undefined);
+}
+
+// 页签预热只读列表配置，沿用当前账号的共享缓存。
 function prepareCenterList(key: string, can: Can, tab?: string) {
   if (key === "customers") {
     if (tab === "counterparties" && can("counterparty.read")) prepareList("COUNTERPARTY");
+    else if (tab === "leads" && can("lead.read")) prepareList("LEAD");
     else if ((!tab || tab === "profiles") && can("customer.read")) prepareList("CUSTOMER");
-  } else if (key === "funds" && can("finance.overview.read")) prepareList("FUND_POOLS");
+  } else if (key === "funds") {
+    const tabs = visibleFundsTabs(can);
+    const target = tab && tabs.includes(tab) ? tab : tabs[0];
+    if (target === "cashflows") prepareList("CASHFLOW");
+    else if (target === "deposits") prepareList("DEPOSITS");
+    else if (target === "reconciliations") prepareList("RECONCILIATIONS");
+    else if (target === "overview") prepareList("FUND_POOLS");
+  }
+}
+
+function prepareFundsOverview() {
+  const current = captureApiSession();
+  // 总览保留强制刷新语义，只在直达时并行发起并复用在途请求。
+  void import("../shared/api/pools.api").then(({ poolsApi }) => {
+    if (current()) return poolsApi.overview();
+  }).catch(() => undefined);
 }
 
 export function prefetchOnIntent(key: string, can: Can) {

@@ -1,11 +1,17 @@
 import { useSession } from "@/shared/state/session";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
-import { TeamsPanel } from "@/settings/users/TeamsPanel";
-import { UsersPanel } from "@/settings/users/UsersPanel";
-import { H5ConfigCenterPanel } from "./config_center/H5ConfigCenterPanel";
+import { Suspense } from "react";
+import { preloadablePage } from "@/shared/reload/moduleRecovery";
 import { H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
 import "./H5Settings.css";
+
+const H5ConfigCenterPanel = preloadablePage(() => import("./config_center/H5ConfigCenterPanel").then(module => ({ default: module.H5ConfigCenterPanel })));
+export const preloadH5ConfigCenter = H5ConfigCenterPanel.preload;
+
+function SettingsContent({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>{children}</Suspense>;
+}
 
 interface TabItem {
   key: string;
@@ -13,6 +19,9 @@ interface TabItem {
   preload?: () => void;
   render: () => React.ReactElement;
 }
+
+const UsersPanel = preloadablePage(() => import("@/settings/users/UsersPanel").then(module => ({ default: module.UsersPanel })));
+const TeamsPanel = preloadablePage(() => import("@/settings/users/TeamsPanel").then(module => ({ default: module.TeamsPanel })));
 
 const organizationPath = "/settings/organization";
 const pages = [
@@ -60,26 +69,26 @@ export function H5Settings({ items }: { items: TabItem[] }) {
           <H5PageHeader title="设置" parent="/me" parentLabel="我的" />
           <SettingsMenu items={items} />
         </>} />
-        <Route path="/settings/config-center/*" element={<H5ConfigCenterPanel />} />
+        <Route path="/settings/config-center/*" element={<SettingsContent><H5ConfigCenterPanel /></SettingsContent>} />
         {items.filter((item) => item.key !== "config-center" && item !== organization).map((item) => (
           <Route key={item.key} path={`/settings/${item.key}`} element={<>
             <H5PageHeader title={item.label} parent="/settings" parentLabel="设置" />
-            {item.render()}
+            <SettingsContent>{item.render()}</SettingsContent>
           </>} />
         ))}
         {organization && <>
           <Route path={organizationPath} element={<>
             <H5PageHeader title={organization.label} parent="/settings" parentLabel="设置" />
             <H5Menu label={organization.label}>
-              {organizationPages.map(({ key, label }) => (
-                <H5NavLink key={key} code={key} to={`${organizationPath}/${key}`}>{label}</H5NavLink>
+              {organizationPages.map(({ key, label, Panel }) => (
+                <H5NavLink key={key} code={key} preload={Panel.preload} to={`${organizationPath}/${key}`}>{label}</H5NavLink>
               ))}
             </H5Menu>
           </>} />
           {organizationPages.map(({ key, label, Panel }) => (
             <Route key={key} path={`${organizationPath}/${key}`} element={<>
               <H5PageHeader title={label} parent={organizationPath} parentLabel={organization.label} />
-              <Panel />
+              <SettingsContent><Panel /></SettingsContent>
             </>} />
           ))}
         </>}

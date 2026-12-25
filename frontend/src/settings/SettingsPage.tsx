@@ -9,15 +9,17 @@
  * 注：账期锁定（period-locks）已由 dev 彻底移除（面板与注册表项均删除），
  * 故 SETTINGS_TAB_ORDER 不含该项。 */
 import { Tabs } from "antd";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../shared/state/session";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { preloadLabel } from "../shared/ui/preloadLabel";
-import { PANEL_REGISTRY, preloadOrderImport } from "./panels/panelRegistry";
-import { H5Settings } from "@h5/settings/H5Settings";
-import { ConfigCenterPanel } from "./config_center/ConfigCenterPanel";
+import { PANEL_REGISTRY, settingsPanelPreload } from "./panels/panelRegistry";
+import { H5Settings, preloadH5ConfigCenter } from "@h5/settings/H5Settings";
+import { preloadablePage } from "../shared/reload/moduleRecovery";
 import "./SettingsPage.css";
+
+const ConfigCenterPanel = preloadablePage(() => import("./config_center/ConfigCenterPanel").then(module => ({ default: module.ConfigCenterPanel })));
 
 /** 设置页顶部页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
@@ -35,12 +37,18 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
       (item): item is NonNullable<typeof item> =>
         !!item && (!item.permission || can(item.permission)) && (!item.anyPermission || item.anyPermission.some(p => can(p))),
     )
-    .map((item) => ({ key: item.key, label: item.label, preload: item.key === "order-import" ? preloadOrderImport : undefined, render: () => renderTab(item.key) }));
+    .map((item) => ({ key: item.key, label: item.label, preload: settingsPanelPreload(item.key), render: () => renderTab(item.key) }));
 
   // 「配置中心」为容器页签，置于「业务字典」之后。
   const items = [
     ...standaloneTabs.filter((t) => t.key === "business-dictionary"),
-    { key: "config-center", label: "配置中心", preload: undefined, render: () => <ConfigCenterPanel /> },
+    { key: "config-center", label: "配置中心", preload: () => {
+      if (mobile) void preloadH5ConfigCenter();
+      else {
+        void ConfigCenterPanel.preload();
+        void settingsPanelPreload("order-types")?.();
+      }
+    }, render: () => <ConfigCenterPanel /> },
     ...standaloneTabs.filter((t) => t.key !== "business-dictionary"),
   ];
 
@@ -60,7 +68,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
           children: activeTab === item.key ? <>
             {(["game-knowledge", "ai-configuration", "organization", "roles"].includes(item.key)) &&
               <h2 className="settings-page__section-title">{item.label}</h2>}
-            {render()}
+            <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>{render()}</Suspense>
           </> : null,
         }))}
       />

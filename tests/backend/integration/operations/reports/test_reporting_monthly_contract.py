@@ -500,6 +500,14 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     assert _month_item(report, '2026-10')['net_profit'] == Decimal('80')
     assert report['total']['net_profit'] == Decimal('80')
     assert report['total']['recognized_income'] == Decimal('180')
+    details = seeded_client.get("/api/reports/monthly-details", headers=headers, params={
+        "metric": "recognized_income", "from": EARLY, "to": D})
+    assert details.status_code == 200, details.text
+    payload = details.json()
+    assert Decimal(payload["total"]) == report["total"]["recognized_income"]
+    assert {row["number"]: Decimal(row["amount"]) for row in payload["items"]} == {
+        order.order_no: Decimal("160"), "test-other": Decimal("20")}
+
     assert report['total']['recognized_expense'] == Decimal('100')
     response = seeded_client.get('/api/reports/data-center', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
     assert response.status_code == 200, response.text

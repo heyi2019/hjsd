@@ -59,9 +59,12 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       if (dimension === "efficiency" && String(q.cycle) === "true") return group.map(e => ({
         id: e.id, number: e.no, trade_date: e.date, day: e.soldOn, days: cycleDays(e),
       })).sort((a, b) => b.days - a.days || b.id - a.id);
-      if (inventory) return group.filter(() => q.overdue !== "true").map(e => ({
+      if (inventory) {
+        const items = group.filter(() => q.overdue !== "true").map(e => ({
         id: e.id, number: e.no, day: e.date, days: 0, cost: money(cost(e) - income(e)),
-      }));
+        }));
+        return String(q.include_total) === "true" ? { items, total: money(items.reduce((n, row) => n + amount(row.cost), 0n)), by_source: {} } : items;
+      }
       return group.filter(e => !q.customer_id || Number(q.customer_id) === customers.get(e.buyer)).filter(e => (dimension === "customer" && String(q.customer_orders) === "true") || income(e) < cost(e)).map(e => ({
         id: e.id, number: e.no, day: e.soldOn, ...profit([e]), profit: money(income(e) - cost(e)),
       }));
@@ -84,12 +87,15 @@ export function report(path: string, q: Record<string, string | undefined>, entr
   }
   const studio = book.movements.filter(m => m.source_type === "MANUAL" && within(m.occurred_on));
   if (path === "reports/monthly-details") {
-    const direction = q.metric === "studio_other_income" ? "IN" : "OUT";
+    const direction = q.metric === "recognized_income" || q.metric === "studio_other_income" ? "IN" : "OUT";
     const items = [
-      ...(q.metric === "recognized_expense" ? sold.filter(e => cost(e)).map(e => ({
-        id: e.id, number: e.no, day: e.soldOn, amount: money(cost(e)), source: "订单支出",
+      ...(q.metric === "recognized_income" ? sold.filter(e => income(e)).map(e => ({
+        id: e.id, number: e.no, day: e.soldOn, amount: money(income(e)), source: "订单收入",
       })) : []),
-      ...studio.filter(m => m.direction === direction).map(m => ({
+      ...(q.metric === "recognized_expense" || q.metric === "sold_cost" ? sold.filter(e => cost(e)).map(e => ({
+        id: e.id, number: e.no, day: e.soldOn, amount: money(cost(e)), source: q.metric === "sold_cost" ? "售出成本" : "订单支出",
+      })) : []),
+      ...studio.filter(m => q.metric !== "sold_cost" && m.direction === direction).map(m => ({
         id: m.id, number: m.flow_no, day: m.occurred_on, amount: m.amount, source: m.category, pool_id: m.pool_id, pool_name: m.pool_name,
       })),
     ].sort((a, b) => b.day.localeCompare(a.day));

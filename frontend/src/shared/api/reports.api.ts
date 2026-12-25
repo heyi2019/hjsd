@@ -43,6 +43,10 @@ export const reportsApi = {
     getFreshReport<CustomerBuyer[]>("/reports/customer-buyers", params),
   analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; customer_orders?: boolean; customer_id?: number; overdue?: boolean; cycle?: boolean }) =>
     getFreshReport<ReportDetailRow[]>("/reports/analysis-orders", params),
+  inventoryOrders: (params: ReportPeriodParams & { dimension: "stock" | "age"; group: string; overdue?: boolean }) => {
+    const query = { ...params, include_total: true };
+    return getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/analysis-orders", query);
+  },
   investmentFlows: (params: ReportPeriodParams & { direction: "IN" | "OUT" }) => {
     const query = { ...params, include_total: true };
     return getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/investment-flows", query);

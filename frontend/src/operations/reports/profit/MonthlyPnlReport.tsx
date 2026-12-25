@@ -35,16 +35,17 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
   const sortedRows = [...(data?.items ?? [])].sort((a, b) => (sortDesc ? -1 : 1) * (a.month.localeCompare(b.month)));
   const { arrange: arrangeMonthlyPnl } = useListViewColumns("RPT_MONTHLY_PNL");
   const detailAmount = (metric: MonthlyDetailMetric, title: string) => (value: string, row: MonthlyPnlRow) => {
-    const permission = metric === "recognized_expense" ? "cashflow.read" : "cashflow.read.studio";
+    const recognized = metric === "recognized_income" || metric === "recognized_expense";
+    const permission = recognized ? "cashflow.read" : "cashflow.read.studio";
     const amount = <MoneyText value={value} />;
-    if (!can(permission) || (metric === "recognized_expense" && (!can("report.profit.read") || !can("cashflow.read.studio")))) return amount;
+    if (!can(permission) || (recognized && (!can("report.profit.read") || !can("cashflow.read.studio")))) return amount;
     const period = reportMonthPeriod(row.month, params);
     return <PermissionButton type="link" className="report-value-link" permission={permission} onClick={() =>
       setDetail({ month: row.month, selection: { metric, title: title + " · " + period.from + " 至 " + period.to } })}>{amount}</PermissionButton>;
   };
   const columns: ColumnsType<MonthlyPnlRow> = [
     { title: "月份", dataIndex: "month", width: 110 },
-    { title: "核算收入", dataIndex: "recognized_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "核算收入", dataIndex: "recognized_income", align: "right", render: detailAmount("recognized_income", "核算收入") },
     { title: "核算支出", dataIndex: "recognized_expense", align: "right", render: detailAmount("recognized_expense", "核算支出") },
     { title: "当期净利润", dataIndex: "net_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" strong /> },
     { title: "订单收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
@@ -96,7 +97,7 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
       {data ? <ProfitTrendChart rows={data.items} /> : null}
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
         rowKey="month" className="monthly-records"
-        h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost", "recognized_expense", "studio_other_income", "studio_expense"]}
+        h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost", "recognized_income", "recognized_expense", "studio_other_income", "studio_expense"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}

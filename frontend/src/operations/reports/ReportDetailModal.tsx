@@ -29,6 +29,9 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const { data, error, loading, reload } = useReport(async () => {
     if (monthly) return reportsApi.monthlyDetails({ ...period, metric: selection.metric });
     if (capital) return reportsApi.investmentFlows({ ...period, direction: selection.direction });
+    if (selection.dimension === "stock" || selection.dimension === "age") return reportsApi.inventoryOrders({
+      ...period, dimension: selection.dimension, group: selection.group, overdue: selection.overdue,
+    });
     const items = await reportsApi.analysisOrders({ ...period, dimension: selection.dimension, group: selection.group,
         ...(selection.customerId ? { customer_id: selection.customerId } : {}), overdue: selection.overdue, cycle: selection.cycle, ...(selection.customerOrders ? { customer_orders: true } : {}) });
     return { items, total: null, by_source: {} as Record<string, string> };
@@ -40,7 +43,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     title, key, dataIndex: key, align: "right" as const, render: (v: string) => <MoneyText value={v} />,
   });
   const recordPermission = (row: ReportDetailRow) => row.pool_id == null ? "order.read"
-    : monthly && selection.metric === "recognized_expense" ? "cashflow.read" : "cashflow.read.studio";
+    : monthly && (selection.metric === "recognized_income" || selection.metric === "recognized_expense") ? "cashflow.read" : "cashflow.read.studio";
   const permission = record ? recordPermission(record) : "order.read";
   const columns: ColumnsType<ReportDetailRow> = [
     ...(monthly ? [{ title: "来源", key: "source", dataIndex: "source", render: (value: string) => CASHFLOW_CATEGORY_LABEL[value] ?? value }] : []),
@@ -54,6 +57,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   ];
   return <><BusinessActionModal open={!record || !can(permission)} title={selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
+    {inventory && data && <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>}
     {capital && data && <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />
       {difference != null && difference !== 0n && <>　差额（报表减流水） <MoneyText value={formatHundredths(difference)} /></>}</p>}
     {monthly && data && <div><p>{amountLabel} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} /></p>

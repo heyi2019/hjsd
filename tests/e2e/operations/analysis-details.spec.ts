@@ -13,9 +13,10 @@ for (const width of [1440, 390, 320]) {
     } }));
     const entry = { id: 1, number: "HS0301", day: "2026-10-04", days: 42, cost: "9876543.21", income: "30.00", profit: "-21.00" };
     await page.route("**/api/reports/analysis?*", route => {
-      const person = new URL(route.request().url()).searchParams.get("dimension") === "performance";
+      const dimension = new URL(route.request().url()).searchParams.get("dimension");
+      const person = dimension === "performance";
       return route.fulfill({ json: { total: 1, coverage: { orders: 1, profit: "-21", pending: 21, unconfigured: 21 }, items: [{
-        key: person ? "7:HS" : "sample", name: person ? "小轩" : "sample", kind: person ? "HS" : null, count: 1,
+        key: person ? "7:HS" : "sample", name: person ? "小轩" : "sample", kind: person ? "HS" : null, count: dimension === "stock" || dimension === "age" ? 21 : 1,
         days: "42", overdue: 1, profit: "-21.00", income: "30.00", cost: "9876543.21", losses: 1, average: "-21.00", rate: "-70.00",
       }] } });
     });
@@ -28,9 +29,10 @@ for (const width of [1440, 390, 320]) {
       detail_view: { operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [], execution_rows: [] },
     } }));
     await page.route("**/api/reports/analysis-orders?*", route => {
-      const stock = new URL(route.request().url()).searchParams.get("dimension") === "stock";
+      const params = new URL(route.request().url()).searchParams;
+      const stock = ["stock", "age"].includes(params.get("dimension")!);
       const firstPage = Array.from({ length: 20 }, (_, i) => ({ ...entry, number: "HS" + (4100 + i), id: 4100 + i }));
-      return route.fulfill({ json: stock ? [...firstPage, entry] : [entry] });
+      return route.fulfill({ json: stock ? { total: entry.cost, by_source: {}, items: params.get("overdue") === "true" ? [entry] : [...firstPage.map(row => ({ ...row, cost: "0.00" })), entry] } : [entry] });
     });
     await page.route("**/api/reports/performance-orders?*", route => {
       const params = new URL(route.request().url()).searchParams;
@@ -57,7 +59,7 @@ for (const width of [1440, 390, 320]) {
     await tab("资金与库存");
     await tab("库存分析");
     await button("全部").click();
-    for (const [label, overdue] of [["9,876,543.21", "false"], ["1", "true"]]) {
+    for (const [label, overdue] of [["21", "false"], ["1", "true"]]) {
       const request = page.waitForRequest(req => req.url().includes("/analysis-orders?") && new URL(req.url()).searchParams.get("overdue") === overdue);
       const trigger = button(label);
       if (width <= 390) {
@@ -68,7 +70,9 @@ for (const width of [1440, 390, 320]) {
       }
       await trigger.click();
       expect(new URL((await request).url()).searchParams.get("group")).toBe("sample");
-      await page.getByRole("dialog").locator(".ant-pagination-next").click();
+      await expect(page.getByRole("dialog")).toContainText("在库数 " + (overdue === "true" ? 1 : 21) + " 单");
+      await expect(page.getByRole("dialog")).toContainText("在库占用合计 9,876,543.21");
+      if (overdue !== "true") await page.getByRole("dialog").locator(".ant-pagination-next").click();
       await expect(page.getByRole("dialog")).toContainText(entry.number);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await button(entry.number).click();
@@ -78,6 +82,10 @@ for (const width of [1440, 390, 320]) {
       await page.getByRole("dialog").locator(".ant-modal-close").click();
       await expect(trigger).toBeVisible();
     }
+    await tab("库龄分析");
+    await button("21").click();
+    await expect(page.getByRole("dialog")).toContainText("在库数 21 单");
+    await page.getByRole("dialog").locator(".ant-modal-close").click();
     await tab("人员业绩");
     await tab("业绩明细");
     const orders = page.waitForRequest(req => req.url().includes("/performance-orders?"));
@@ -206,15 +214,17 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       await expect(page.getByRole("button", { name: /订单总数.*3/ })).toBeVisible();
       await expect(page.getByRole("button", { name: /进行中.*1/ })).toBeVisible();
       await page.route("**/api/reports/monthly-details?*", route => {
-        const cost = new URL(route.request().url()).searchParams.get("metric") === "sold_cost";
-        const amount = cost ? "301.00" : "12545.67";
+        const metric = new URL(route.request().url()).searchParams.get("metric");
+        const cost = metric === "sold_cost";
+        const amount = cost ? "301.00" : metric === "recognized_income" ? "200.00" : "12545.67";
         return route.fulfill({ json: { total: amount, by_source: {}, items: [{
-          id: 1, number: cost ? "HS0399" : "ZC01234", amount, day: activePeriod.get("from"),
+          id: 1, number: cost ? "HS0399" : metric === "recognized_income" ? "SR01234" : "ZC01234", amount, day: activePeriod.get("from"),
         }] } });
       });
-      for (const [name, metric, record] of [["售出成本", "sold_cost", "HS0399"], ["核算支出", "recognized_expense", "ZC01234"]]) {
+      for (const [name, metric, record] of [["售出成本", "sold_cost", "HS0399"], ["核算支出", "recognized_expense", "ZC01234"], ["核算收入", "recognized_income", "SR01234"]]) {
         const query = page.waitForRequest(r => r.url().includes("/reports/monthly-details?"));
-        await page.getByRole("button", { name: new RegExp(name) }).first().locator(".ui-stat__value").click();
+        const entryButton = page.getByRole("button", { name: new RegExp(name) }).first();
+        await (metric === "sold_cost" ? entryButton : entryButton.locator(".ui-stat__value")).click();
         const params = new URL((await query).url()).searchParams;
         expect([params.get("metric"), params.get("from"), params.get("to")]).toEqual([metric, activePeriod.get("from"), activePeriod.get("to")]);
         await expect(page.getByRole("dialog")).toContainText(record);

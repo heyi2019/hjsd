@@ -93,7 +93,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         setDetail({ dimension, group: row.key, customerOrders: true, title: row.name + " · 已核算订单" })}>{content}</PermissionButton>;
     }
     const cycle = dimension === "efficiency" && key === "days";
-    const stock = inventory && (key === "cost" || key === "overdue" && !!row.overdue);
+    const stock = inventory && (key === "count" || key === "cost" || key === "overdue" && !!row.overdue);
     const loss = dimension === "risk" && (key === "count" || key === "profit") ||
       key === "losses" && !!row.losses && dimension !== "performance";
     const permission = stock ? "inventory.read" : "report.profit.read";

@@ -94,14 +94,14 @@ def monthly_pnl(
 
 
 @router.get("/reports/monthly-details", response_model=MonthlyDetailOut, response_model_exclude_none=True)
-def monthly_detail_rows(metric: Literal["sold_cost", "recognized_expense", "studio_other_income", "studio_expense"],
+def monthly_detail_rows(metric: Literal["sold_cost", "recognized_income", "recognized_expense", "studio_other_income", "studio_expense"],
                         db: Annotated[Session, Depends(get_db)],
                         user: CurrentUser = require_permissions("report.pnl.read", PERM_FINANCE_READ),
                         from_date: date | None = Query(default=None, alias="from"),
                         to_date: date | None = Query(default=None, alias="to")):
-    if metric == "recognized_expense":
+    if metric in ("recognized_income", "recognized_expense"):
         if not all(user.has(code) for code in ("cashflow.read", "cashflow.read.studio", "report.profit.read")):
-            raise PermissionDenied("查看核算支出明细需要业务流水、工作室流水和订单利润权限")
+            raise PermissionDenied("查看核算收支明细需要业务流水、工作室流水和订单利润权限")
     elif metric == "sold_cost":
         if not user.has("report.profit.read"):
             raise PermissionDenied("查看售出成本明细需要订单利润权限")
@@ -261,7 +261,7 @@ def customer_buyer_details(
     return customer_buyers(db, group, from_date, to_date, user)
 
 
-@router.get("/reports/analysis-orders", response_model=list[ReportDetailRow], response_model_exclude_none=True)
+@router.get("/reports/analysis-orders", response_model=list[ReportDetailRow] | MonthlyDetailOut, response_model_exclude_none=True)
 def analysis_order_details(
     dimension: Literal["stock", "age", "game", "channel", "customer", "risk", "efficiency"],
     group: str,
@@ -269,6 +269,7 @@ def analysis_order_details(
     user: CurrentUser = read_access,
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
+    include_total: bool = False,
     overdue: bool = False,
     cycle: bool = False,
     customer_orders: bool = False,
@@ -279,7 +280,10 @@ def analysis_order_details(
         raise PermissionDenied("当前角色无权查看该组明细")
     if customer_id is not None and (dimension != "customer" or not customer_orders or not user.has("customer.read")):
         raise PermissionDenied("当前角色无权查看该买家明细")
-    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle, customer_orders=customer_orders, customer_id=customer_id)
+    rows = analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle, customer_orders=customer_orders, customer_id=customer_id)
+    if include_total and dimension in ("stock", "age"):
+        return {"items": rows, "total": sum(row["cost"] for row in rows), "by_source": {}}
+    return rows
 
 
 @router.get("/reports/performance-orders", response_model=PageOut[PerformanceOrder])

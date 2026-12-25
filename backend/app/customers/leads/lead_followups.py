@@ -42,26 +42,25 @@ def _records():
     return select(AuditLog).where(AuditLog.entity_type == "lead_followup", AuditLog.action == ACTION)
 
 
-def _output(row):
+def followup_output(row):
     return {"id": row.id, "lead_id": int(row.entity_id), "created_by": row.after_json["employee"],
             "created_at": row.occurred_at.isoformat(), "note": row.after_json["note"],
             "next_followup_date": row.after_json["next_followup_date"]}
 
 
-def latest_for_customer(db, customer_id, user):
+def customer_followup_query(db, customer_id, user):
     stmt = _records().join(CustomerLead, cast(CustomerLead.id, String) == AuditLog.entity_id).where(
         CustomerLead.customer_id == customer_id)
     scope = owner_scope_filter(CustomerLead.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    row = db.scalar(stmt.order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()).limit(1))
-    return _output(row) if row else None
+    return stmt
 
 
 @router.get("/leads/{lead_id}/followups", response_model=list[LeadFollowupOut])
 def history(lead_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions("lead.read")):
     get_lead(db, lead_id, user)
-    return [_output(row) for row in db.scalars(_records().where(AuditLog.entity_id == str(lead_id))
+    return [followup_output(row) for row in db.scalars(_records().where(AuditLog.entity_id == str(lead_id))
                                                .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()))]
 
 
@@ -85,5 +84,24 @@ def add_followup(lead_id: int, payload: LeadFollowupInput, db: Session = Depends
                        before={"next_followup_date": previous.isoformat() if previous else None},
                        after={"note": payload.note, "employee": employee, "user_id": user.id,
                               "next_followup_date": lead.next_followup_date.isoformat() if lead.next_followup_date else None})
-    record.response = _output(row)
+    record.response = followup_output(row)
     return record.response
+
+
+class LeadScheduleInput(RequestModel):
+    next_followup_date: date
+    expected_revision: str
+
+
+@router.post("/leads/{lead_id}/schedule")
+def schedule_lead(lead_id: int, payload: LeadScheduleInput, db: Session = Depends(get_db),
+                  user: CurrentUser = require_permissions("lead.update")):
+    lead = get_lead(db, lead_id, user, for_update=True)
+    if lead.status != "OPEN" or lead.followup_user_id != user.id or lead.next_followup_date is not None:
+        raise Conflict("需求已不在本人的未排期待办中，请刷新列表")
+    check_revision(payload.expected_revision, _lead_output(db, lead).revision, "需求资料")
+    lead.next_followup_date = payload.next_followup_date
+    lead.updated_by = user.username
+    record_audit(db, action="LEAD_UPDATE", entity_type="lead", entity_id=lead.lead_no, actor=user.username,
+                 before={"next_followup_date": None}, after={"next_followup_date": payload.next_followup_date.isoformat()})
+    return _lead_output(db, lead)

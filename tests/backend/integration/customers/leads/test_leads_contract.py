@@ -898,6 +898,16 @@ def test_my_lead_todos_filter_assignment_due_date_and_status(seeded_client, seed
         seeded_db.get(CustomerLead, lead_id).status = status
     seeded_db.commit()
     assert ids("ALL") == [unassigned, undated]
+    row = seeded_client.get(f"/api/leads/{undated}", headers=headers).json()
+    schedule = {"next_followup_date": (today - timedelta(days=12)).isoformat(), "expected_revision": row["revision"]}
+    url = f"/api/leads/{undated}/schedule"
+    assert seeded_client.post(url, headers=headers, json=schedule).status_code == 200
+    assert seeded_client.post(url, headers=headers, json=schedule).status_code == 409
+    assert ids("UNDATED") == []
+    assert ids("OVERDUE") == [undated]
+    late = seeded_client.get("/api/leads/page", params={"todo": "OVERDUE", "customer_id": customer.id}, headers=headers).json()
+    assert late["items"][0]["overdue_days"] == 12
+    assert seeded_client.get(f"/api/leads/{undated}/followups", headers=headers).json() == []
 
 
 def test_followup_history_profile_reschedule_and_unassigned(seeded_client, seeded_db, headers):

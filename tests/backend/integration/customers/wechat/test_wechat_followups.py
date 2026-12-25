@@ -440,3 +440,26 @@ def test_team_wechat_read_follows_active_membership_on_existing_session(followup
     assert client.get(url + "/export", headers=auth).status_code == 403
     assert client.patch("/api/teams/" + str(team["id"]), headers=admin, json={"is_active": False}).status_code == 200
     assert client.get(url + "/messages", headers=auth).status_code == 403
+
+
+def test_customer_followup_pages_include_visible_lead_and_conversation(followup_context):
+    client, _, headers, cid, customer, other, _ = followup_context
+    lead = client.post("/api/leads", headers=headers, json={
+        "customer_id": customer, "request_type": "FIND_ACCOUNT", "target": "查看来源",
+    }).json()
+    result = client.post(f"/api/leads/{lead['id']}/followups", headers={**headers, "Idempotency-Key": "history-lead"},
+                         json={"expected_revision": lead["revision"], "note": "需求预算"})
+    assert result.status_code == 201, result.text
+    assert post_followup(client, headers, cid, "history-chat", customer_id=customer, expected_latest_id=None,
+                         note="微信回访", change_status=False).status_code == 201
+    assert post_followup(client, headers, cid, "other-chat", customer_id=other, expected_latest_id=None,
+                         note="另一个客户", change_status=False).status_code == 201
+    base = f"/api/wechat/customers/{customer}"
+    pages = [client.get(base + "/followups", headers=headers, params={"limit": 1, "offset": i}).json() for i in (0, 1)]
+    assert [page["total"] for page in pages] == [2, 2]
+    latest, earlier = [page["items"][0] for page in pages]
+    assert latest == client.get(base + "/latest-followup", headers=headers).json()
+    assert latest["created_at"] >= earlier["created_at"]
+    sources = {row["note"]: row for row in (latest, earlier)}
+    assert sources["需求预算"]["lead_id"] == lead["id"]
+    assert sources["微信回访"]["conversation_id"] == cid

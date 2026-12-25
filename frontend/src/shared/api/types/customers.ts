@@ -147,6 +147,7 @@ export type LeadTodo = "ALL" | "TODAY" | "OVERDUE" | "UNDATED" | "UNASSIGNED";
 export type LeadFollowup = { id: number; lead_id: number; created_by: string; created_at: string; note: string; next_followup_date: string | null };
 
 export interface Lead {
+  overdue_days?: number;
   followup_user_id?: number | null;
   followup_user_name?: string | null;
   next_followup_date?: string | null;

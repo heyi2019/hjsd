@@ -168,6 +168,7 @@ async function inspectLatestFollowup(page: Page, width: number) {
     const path = url.pathname.split("/api/wechat/")[1];
     const replies: Record<string, unknown> = {
       [`customers/${customer.id}/latest-followup`]: record,
+      [`customers/${customer.id}/followups`]: { items: [record], total: 1, limit: 10, offset: 0 },
       conversations: { items: [conversation], total: 1, offset: 0, limit: 1 },
       "recognition-settings": { voice_enabled: false, image_enabled: false },
       "analysis-settings": { auto_enabled: false }, "batch-analyses": { items: [] },
@@ -187,6 +188,7 @@ async function inspectLatestFollowup(page: Page, width: number) {
   const text = section.locator(".customer-followup-note");
   await expect(text).toHaveText(note);
   expect(await text.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth && el.getBoundingClientRect().height > 40)).toBe(true);
+  await section.getByRole("button", { name: "查看全部跟进" }).click();
   await section.getByRole("button", { name: "查看原会话" }).click();
   await expect(page.getByRole("dialog", { name: /原始交易群/ })).toBeVisible();
 }
@@ -275,6 +277,8 @@ for (const width of [1440, 390]) {
     await page.getByRole(width === 390 ? "button" : "link", { name: new RegExp(customer.customer_no) }).click();
     const latest = page.getByRole("region", { name: "最近一次人工跟进" });
     await expect(latest).toContainText(entry.note);
+    await page.route(`**/api/wechat/customers/${customer.id}/followups?**`, route => route.fulfill({ json: { items: [entry], total: 1, limit: 10, offset: 0 } }));
+    await latest.getByRole("button", { name: "查看全部跟进" }).click();
     await latest.getByRole("button", { name: "查看原需求" }).click();
     await expect(latest.getByRole("region", { name: "需求跟进记录" })).toContainText(entry.note);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -287,6 +291,12 @@ for (const width of [1440, 390]) {
     if (width === 390) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
     const lead = { ...uiContacts.lead, followup_user_id: null, next_followup_date: null };
     let claims = 0;
+    let scheduled = false;
+    await page.route(`**/api/leads/${lead.id}/schedule`, route => {
+      expect(route.request().postDataJSON()).toEqual({ expected_revision: "r1", next_followup_date: "2026-12-14" });
+      scheduled = true;
+      return route.fulfill({ json: lead });
+    });
     await page.route(`**/api/leads/${lead.id}/claim`, route => {
       expect(route.request().method()).toBe("POST");
       claims++;
@@ -297,7 +307,10 @@ for (const width of [1440, 390]) {
     } }));
     await page.route(/\/api\/leads\/page(?:\?|$)/, route => {
       const bucket = new URL(route.request().url()).searchParams.get("todo");
-      const items = bucket === "UNASSIGNED" && claims ? [] : [{ ...lead, followup_user_id: claims ? 1 : null }];
+      const items = (bucket === "UNASSIGNED" && claims) || (bucket === "UNDATED" && scheduled) ? [] : [{
+        ...lead, revision: "r1", followup_user_id: claims ? 1 : null,
+        next_followup_date: scheduled ? "2026-12-14" : null, overdue_days: scheduled ? 12 : 0,
+      }];
       return route.fulfill({ json: { items, total: items.length } });
     });
     await page.goto("/#/customers");
@@ -315,6 +328,15 @@ for (const width of [1440, 390]) {
     await dates.getByText("未排期", { exact: true }).click();
     await request;
     await expect(page.getByText(lead.lead_no, { exact: true }).first()).toBeVisible();
+    await page.getByRole("button", { name: "约日期" }).click();
+    const dialog = page.getByRole("dialog", { name: "约日期" });
+    await expect(dialog.getByLabel("跟进内容")).toHaveCount(0);
+    await dialog.getByLabel("下次跟进日期").fill("2026-12-14");
+    await dialog.getByRole("button", { name: "保存日期" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: "约日期" })).toBeHidden();
+    await dates.getByText("已逾期", { exact: true }).click();
+    await expect(page.getByText(/逾期 12 天/).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

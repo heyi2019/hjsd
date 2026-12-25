@@ -1,10 +1,10 @@
 """微信会话及关联客户的人工跟进记录。"""
 from app.customers.leads.lead_schemas import LeadFollowupOut
-from app.customers.leads.lead_followups import latest_for_customer
+from app.customers.leads.lead_followups import customer_followup_query, followup_output
 from app.customers.wechat.response_schemas import FollowupCreated, FollowupList, FollowupOutput
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -16,6 +16,8 @@ from app.customers.wechat.analysis.ai_common import _owner
 from app.customers.wechat.conversation_queries import visible_conversation_ids
 from app.customers.wechat.schemas import ConversationFilters
 from app.customers.wechat.service import get_conversation
+from app.core.schemas import PageOut
+from app.domain.foundation import AuditLog
 from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
 from app.domain.parties import Customer
@@ -99,23 +101,48 @@ def _status_options(db: Session, *, lock: bool = False) -> list[dict]:
     return row.options if row and isinstance(row.options, list) else []
 
 
+def _customer_history_keys(db, customer_id, user):
+    get_customer(db, customer_id, user)
+    sources = []
+    if user.has("lead.read"):
+        sources.append(customer_followup_query(db, customer_id, user).with_only_columns(
+            AuditLog.id.label("id"), AuditLog.occurred_at.label("at"), literal(1).label("is_lead"),
+            maintain_column_froms=True))
+    if user.has(PERM_WECHAT_READ):
+        visible = visible_conversation_ids(db, user, ConversationFilters())
+        sources.append(select(WechatFollowup.id.label("id"), WechatFollowup.created_at.label("at"),
+                              literal(0).label("is_lead")).where(WechatFollowup.customer_id == customer_id,
+                              WechatFollowup.conversation_id.in_(visible)))
+    if not sources:
+        raise PermissionDenied("缺少跟进记录查看权限")
+    return union_all(*sources).subquery()
+
+
+def _customer_history_page(db, keys, offset, limit):
+    page = db.execute(select(keys).order_by(keys.c.at.desc(), keys.c.is_lead.desc(), keys.c.id.desc())
+                      .offset(offset).limit(limit)).all()
+    records = {}
+    for source, model, output in ((1, AuditLog, followup_output), (0, WechatFollowup, _output)):
+        ids = [row.id for row in page if row.is_lead == source]
+        if ids:
+            records.update({(source, record.id): output(record) for record in
+                            db.scalars(select(model).where(model.id.in_(ids)))})
+    return [records[(row.is_lead, row.id)] for row in page]
+
+
 @router.get('/wechat/customers/{customer_id}/latest-followup', response_model=FollowupOutput | LeadFollowupOut | None)
 def latest_customer_followup(customer_id: int, db: Session = Depends(get_db),
                              user: CurrentUser = require_permissions(PERM_CUSTOMER_READ)):
-    if not user.has_any(("lead.read", PERM_WECHAT_READ)):
-        raise PermissionDenied("缺少跟进记录查看权限")
-    get_customer(db, customer_id, user)
-    lead = latest_for_customer(db, customer_id, user) if user.has("lead.read") else None
-    if not user.has(PERM_WECHAT_READ):
-        return lead
-    visible = visible_conversation_ids(db, user, ConversationFilters())
-    latest = db.scalar(select(WechatFollowup).where(
-        WechatFollowup.customer_id == customer_id,
-        WechatFollowup.conversation_id.in_(visible),
-    ).order_by(WechatFollowup.created_at.desc(), WechatFollowup.id.desc()).limit(1))
-    if lead and (not latest or lead["created_at"] >= latest.created_at.isoformat()):
-        return lead
-    return _output(latest) if latest else None
+    rows = _customer_history_page(db, _customer_history_keys(db, customer_id, user), 0, 1)
+    return rows[0] if rows else None
+
+
+@router.get('/wechat/customers/{customer_id}/followups', response_model=PageOut[FollowupOutput | LeadFollowupOut])
+def customer_followups(customer_id: int, limit: int = Query(10, ge=1, le=100), offset: int = Query(0, ge=0),
+                       db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_CUSTOMER_READ)):
+    keys = _customer_history_keys(db, customer_id, user)
+    return {"items": _customer_history_page(db, keys, offset, limit),
+            "total": db.scalar(select(func.count()).select_from(keys)), "limit": limit, "offset": offset}
 
 
 @router.get('/wechat/conversations/{conversation_id}/followups', response_model=FollowupList, response_model_exclude_unset=True)

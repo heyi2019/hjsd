@@ -12,6 +12,7 @@ export type WechatLeadRules = { revision: number; business_types: WechatBusiness
 export type WechatLeadAnalysis = { id: number; summary: string; business_types: WechatBusinessType[]; business_type_labels?: Record<string, string>; intention: WechatIntention; demand: string | null; follow_up: string | null; evidence_ids: number[]; analyzed_at: string; has_new_messages: boolean; has_updated_recognition?: boolean };
 export type WechatFollowupSummary = { id: number; customer_id: number | null; status_code: string | null; status_label: string | null; created_at: string };
 export type WechatFollowup = WechatFollowupSummary & { conversation_id: number; note: string | null; created_by: string };
+export type CustomerFollowup = WechatFollowup | import("./types/customers").LeadFollowup;
 export type WechatFollowupPage = PageResponse<WechatFollowup> & { latest_id: number | null; current_status_code: string | null; current_status_label: string | null };
 export type WechatFollowupInput = { customer_id: number | null; expected_latest_id: number | null; change_status: boolean; status_code?: string | null; note?: string | null };
 export type WechatFollowupState = "UNRECORDED" | "UNSET" | "SET";
@@ -68,7 +69,9 @@ export const wechatApi = {
   confirm: (id: number, summary: string, expected: string | null) => api.post<{ id: number; manual_summary: string; manual_confirmed_by: string; manual_confirmed_at: string }>(`/wechat/analyses/${id}/confirm`, { summary, expected_manual_summary: expected }).then((r) => r.data),
   message: (id: number, messageId: number) => api.get<WechatMessage>(`/wechat/conversations/${id}/messages/${messageId}`, { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   linkCustomers: (id: number, ids: number[], expectedIds: number[]) => api.put<WechatConversation>(`/wechat/conversations/${id}/customers`, { customer_ids: ids, expected_customer_ids: expectedIds }).then((r) => r.data),
-  latestCustomerFollowup: (id: number) => api.get<WechatFollowup | import("./types/customers").LeadFollowup | null>(`/wechat/customers/${id}/latest-followup`, { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
+  customerFollowups: (id: number, offset: number, limit: number) =>
+    api.get<PageResponse<CustomerFollowup>>(`/wechat/customers/${id}/followups`, { params: { offset, limit }, bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
+  latestCustomerFollowup: (id: number) => api.get<CustomerFollowup | null>(`/wechat/customers/${id}/latest-followup`, { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   followups: (id: number, params: PageParams & { customer_id?: number }) => api.get<WechatFollowupPage>(`/wechat/conversations/${id}/followups`, { params, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   createFollowup: (id: number, payload: WechatFollowupInput, key: string) => api.post<WechatFollowup & { latest_id: number }>(`/wechat/conversations/${id}/followups`, payload, idempotencyConfig(key)).then((r) => r.data),
 };

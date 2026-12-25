@@ -58,6 +58,7 @@ export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
 }
 function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreatedPeriod, createdPicker }: CustomerLeadPanelProps) {
   const { mobile, openH5, h5Id, parent } = useH5CustomerNavigation("leads");
+  const [scheduleOnly, setScheduleOnly] = useState(false);
   const [followup, setFollowup] = useState<Lead | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const { can } = useSession();
@@ -92,12 +93,18 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           setClaimingId(null);
         }
       })}>我来跟进</PermissionButton>;
+  const openFollowup = (row: Lead, schedule = false) => { setScheduleOnly(schedule); setFollowup(row); };
+  const scheduleButton = (row: Lead) => <PermissionButton permission="lead.update" size="small" className="lead-followup-action"
+    disabled={loading} onClick={() => openFollowup(row, true)}>约日期</PermissionButton>;
+  const dueDate = (row: Lead) => todo === "OVERDUE" && row.overdue_days
+    ? `${row.next_followup_date} · 逾期 ${row.overdue_days} 天` : row.next_followup_date;
   const dueLabel = (label: string, count?: number) => <span><span>{label}</span> {summaryLoading || summaryError || count == null ? "—" : count}</span>;
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2} wrap>
     <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" && (!row.customer_id || !row.request_type || !row.target) ? "补资料" : "编辑"}</PermissionButton>
     {todo === "UNASSIGNED" && claimButton(row)}
+    {todo === "UNDATED" && scheduleButton(row)}
     {row.status === "OPEN" && <>
-      <PermissionButton permission="lead.update" size="small" onClick={() => setFollowup(row)}>记跟进</PermissionButton>
+      <PermissionButton permission="lead.update" size="small" onClick={() => openFollowup(row)}>记跟进</PermissionButton>
       <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
         onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>
         {row.pending_conversion ? "补关联" : "转单"}
@@ -120,7 +127,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     { title: "目标", dataIndex: "target", className: "customer-lead-target" },
     { title: "状态", dataIndex: "status", render: (_, row) => leadStatus(row) },
     { title: "跟进人", dataIndex: "followup_user_name", render: value => value || "未指定" },
-    { title: "下次跟进日期", dataIndex: "next_followup_date", render: value => value || "未安排" },
+    { title: "下次跟进日期", dataIndex: "next_followup_date", render: (_, row) => dueDate(row) || "未安排" },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     { title: "操作", key: "actions", render: (_v, row) => leadActions(row) },
   ];
@@ -205,11 +212,12 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
         number={(row) => visibleKeys.has("lead_no") ? row.lead_no : ""}
         status={visibleKeys.has("status") ? leadStatus : undefined} description={row => visibleKeys.has("target") && row.target}
-        rowAction={todo && can("lead.update") && visibleKeys.has("actions") ? row => todo === "UNASSIGNED" ? claimButton(row) :
-          <PermissionButton permission="lead.update" className="lead-followup-action" size="small" disabled={loading} onClick={() => setFollowup(row)}>记跟进</PermissionButton> : undefined}
+        rowAction={todo && can("lead.update") && visibleKeys.has("actions") ? row => todo === "UNASSIGNED" ? claimButton(row) : <>
+          {todo === "UNDATED" && scheduleButton(row)}
+          <PermissionButton permission="lead.update" className="lead-followup-action" size="small" disabled={loading} onClick={() => openFollowup(row)}>记跟进</PermissionButton></> : undefined}
         followup={row => <>
           {visibleKeys.has("followup_user_name") && row.followup_user_name && <span>跟进人 {row.followup_user_name}</span>}
-          {visibleKeys.has("next_followup_date") && row.next_followup_date && <span>下次跟进 {row.next_followup_date}</span>}
+          {visibleKeys.has("next_followup_date") && row.next_followup_date && <span>下次跟进 {dueDate(row)}</span>}
         </>}
         budget={row => visibleKeys.has("budget") ? row.budget : null}
         hideMissingProfit profit={row => visibleKeys.has("status") && row.status === "CONVERTED" ? row.order_profit : null} profitLabel="订单利润" loading={loading}
@@ -246,7 +254,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     </ListPanelCard></div>
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
       status={leadStatus} actions={leadActions} />}
-    {followup && <LeadFollowupModal key={followup.id} lead={followup} onClose={() => setFollowup(null)} onSaved={() => {
+    {followup && <LeadFollowupModal key={followup.id} lead={followup} scheduleOnly={scheduleOnly} onClose={() => setFollowup(null)} onSaved={() => {
       setFollowup(null); setDetailRevision(value => value + 1); void load();
     }} />}
     {actions.createOpen && <LeadRegistrationModal actions={actions} employees={employees} employeesReady={employeesReady}

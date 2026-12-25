@@ -1,25 +1,44 @@
 import { CommentOutlined } from "@ant-design/icons";
-import { Descriptions, Spin, Typography } from "antd";
+import { Descriptions, Pagination, Space, Spin, Typography } from "antd";
 import { leadsApi } from "@/shared/api/customers.api";
 import { LeadDetailFields } from "../leads/LeadDetailFields";
 import { StatusTag } from "@/shared/ui";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { wechatApi } from "@/shared/api/wechat.api";
+import { wechatApi, type CustomerFollowup } from "@/shared/api/wechat.api";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { ErrorBanner, PermissionButton } from "@/shared/ui";
 import { usePartyDetail } from "../shared/usePartyDetail";
 
 export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: number; onOpen: (id: number) => void }) {
-  const mobile = useH5Viewport();
+  const [expanded, setExpanded] = useState(false);
+  const [page, setPage] = useState(1);
   const selection = useMemo(() => ({ id: customerId }), [customerId]);
-  const { detailData: row, detailError, detailLoading, loadDetail } = usePartyDetail(selection, wechatApi.latestCustomerFollowup);
+  const latest = usePartyDetail(expanded ? null : selection, wechatApi.latestCustomerFollowup);
+  const pageSize = 10;
+  const fetchHistory = useCallback((id: number) => wechatApi.customerFollowups(id, (page - 1) * pageSize, pageSize), [page]);
+  const pageSelection = useMemo(() => expanded ? { id: customerId, page } : null, [customerId, expanded, page]);
+  const history = usePartyDetail(pageSelection, fetchHistory);
+  const active = expanded ? history : latest;
+  const rows = expanded ? history.detailData?.items : latest.detailData ? [latest.detailData] : [];
+  return <section aria-label="最近一次人工跟进" className="ui-stack">
+    <Space wrap><h3 className="ui-title-spaced customer-detail__section-title"><CommentOutlined aria-hidden />{expanded ? "全部人工跟进" : "最近一次人工跟进"}</h3>
+      <PermissionButton permission="customer.read" type="link" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); setPage(1); }}>{expanded ? "收起全部跟进" : "查看全部跟进"}</PermissionButton>
+    </Space>
+    {active.detailLoading ? <Spin size="small" aria-label="正在加载跟进记录" /> : active.detailError
+      ? <ErrorBanner error={active.detailError} onRetry={active.loadDetail} /> : rows?.length ? rows.map(row =>
+        <FollowupRecord key={`${"lead_id" in row ? "lead" : "wechat"}-${row.id}`} row={row} onOpen={onOpen} />)
+      : <Typography.Text type="secondary">暂无人工跟进记录</Typography.Text>}
+    {expanded && history.detailData && (page > 1 || history.detailData.total > pageSize) &&
+      <Pagination size="small" current={page} pageSize={pageSize} total={history.detailData.total} showSizeChanger={false} onChange={setPage} />}
+  </section>;
+}
+
+function FollowupRecord({ row, onOpen }: { row: CustomerFollowup; onOpen: (id: number) => void }) {
+  const mobile = useH5Viewport();
   const [original, setOriginal] = useState<{ id: number } | null>(null);
   const source = usePartyDetail(original, leadsApi.get);
-  return <section aria-label="最近一次人工跟进">
-    <h3 className="ui-title-spaced customer-detail__section-title"><CommentOutlined aria-hidden />最近一次人工跟进</h3>
-    {detailLoading ? <Spin size="small" aria-label="正在加载跟进记录" /> : detailError
-      ? <ErrorBanner error={detailError} onRetry={loadDetail} /> : row ? <>
+  return <article>
         <Descriptions size="small" bordered={!mobile} column={mobile ? 1 : 2} colon={false}>
           <Descriptions.Item label="跟进时间">{formatDateTimeMinute(row.created_at)}</Descriptions.Item>
           <Descriptions.Item label="操作人">{row.created_by}</Descriptions.Item>
@@ -31,6 +50,5 @@ export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: num
           <ErrorBanner error={source.detailError} onRetry={source.loadDetail} />
           {source.detailData && <LeadDetailFields row={source.detailData} status={lead => <StatusTag optionSet="LEAD_STATUS" status={lead.status} />} />}
         </> : <PermissionButton permission="wechat.read" type="link" onClick={() => onOpen(row.conversation_id)}>查看原会话</PermissionButton>}
-      </> : <Typography.Text type="secondary">暂无人工跟进记录</Typography.Text>}
-  </section>;
+  </article>;
 }

@@ -118,6 +118,7 @@ class LeadSummaryOut(BaseModel):
 
 
 class LeadListOut(LeadOut):
+    overdue_days: int = 0
     order_profit: Decimal | None = None
 
 

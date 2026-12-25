@@ -1,6 +1,9 @@
 """客户需求池 API（CUS-02）。"""
 from __future__ import annotations
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from app.core.write_revision import check_revision
 from app.shared.idempotency import reserve_idempotency
 from fastapi import APIRouter, Header, Depends, Query
@@ -70,8 +73,11 @@ def list_leads_page(
         Order, Order.id == CustomerLead.converted_order_id
     ).where(CustomerLead.id.in_([item.id for item in items]), CustomerLead.status == "CONVERTED")
     profits = list_profits(db, links, user)
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
     return PageOut(
-        items=[LeadListOut(**row.model_dump(), order_profit=profits.get(row.id)) for row in _lead_outputs(db, items)],
+        items=[LeadListOut(**row.model_dump(), order_profit=profits.get(row.id),
+                           overdue_days=max(0, (today - row.next_followup_date).days)
+                           if row.status == "OPEN" and row.next_followup_date else 0) for row in _lead_outputs(db, items)],
         total=summary["total_count"],
         limit=limit,
         offset=offset,

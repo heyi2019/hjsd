@@ -71,6 +71,8 @@ export const counterpartiesApi = {
 };
 
 export const leadsApi = {
+  schedule: (id: number, date: string, revision?: string) =>
+    api.post<Lead>(`/leads/${id}/schedule`, { next_followup_date: date, expected_revision: revision }).then(r => r.data),
   claim: (id: number) => api.post<Lead>(`/leads/${id}/claim`).then(r => r.data),
   history: (id: number) => api.get<LeadFollowup[]>(`/leads/${id}/followups`).then(r => r.data),
   followup: (id: number, data: { note: string; expected_revision?: string; next_followup_date?: string | null }, key: string) =>

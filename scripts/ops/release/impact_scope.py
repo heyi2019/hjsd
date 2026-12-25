@@ -199,6 +199,8 @@ def shared_ui_scope(root: Path, paths: list[str]) -> dict | None:
 
 
 RELEASE_ENTRY = 'scripts/ops/local_release.py'
+IMAGE_LAYERS = 'scripts/ops/release/image_layers.py'
+IMAGE_TEST = 'tests/backend/unit/system/release/test_release_image_layers.py'
 SELECTION_TOOLS = {
     'scripts/ops/daily_checks.py', 'scripts/ops/release/gate_cache.py',
     RELEASE_ENTRY, 'scripts/ops/release/impact_scope.py', 'frontend/scripts/testing/e2e-case-impact.mjs',
@@ -250,19 +252,48 @@ def _release_contract(source: str) -> str:
     return ast.dump(tree)
 
 
+def _image_contract(source: str) -> str:
+    """仅忽略本地压缩函数体及并行压缩所需的标准库导入，保留传输和校验逻辑。"""
+    tree = ast.parse(source)
+    imports = {'import shutil', 'from concurrent.futures import ThreadPoolExecutor',
+               'from contextlib import ExitStack'}
+    retained = []
+    seen = set()
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and ast.unparse(node) in imports:
+            continue
+        if isinstance(node, ast.FunctionDef) and node.name in {'pack', '_compress', '_compress_at'}:
+            if node.name in seen or node.decorator_list or node.args.defaults or node.args.kwonlyargs:
+                raise ValueError('压缩函数声明异常')
+            seen.add(node.name)
+            if node.name != 'pack':
+                if ast.unparse(node.args) not in {'source, length, output', 'fd, start, length, output'} or node.returns:
+                    raise ValueError('压缩辅助函数签名变化')
+                continue
+            node.body = []
+        retained.append(node)
+    if 'pack' not in seen:
+        raise ValueError('缺少压缩入口')
+    tree.body = retained
+    return ast.dump(tree)
+
+
 def tooling_only(root: Path, base: str, commit: str | None, paths: list[str]) -> bool:
-    if not commit or not (SELECTION_TOOLS.intersection(paths) or any(p.startswith('tests/e2e/') for p in paths)):
+    if not commit or not (IMAGE_LAYERS in paths or SELECTION_TOOLS.intersection(paths) or any(p.startswith('tests/e2e/') for p in paths)):
         return False
     for path in paths:
         if path.startswith('docs/') and (path.endswith('.md') or path == 'docs/testing/测试用例库.csv'):
             continue
-        if (path not in SELECTION_TOOLS and path not in RULE_TESTS and path != FRONTEND_RULE_TEST
+        if (path not in SELECTION_TOOLS and path not in RULE_TESTS and path not in {FRONTEND_RULE_TEST, IMAGE_LAYERS, IMAGE_TEST}
                 and path != 'tests/e2e/support/modal-workflows.ts'
                 and not (path.startswith('tests/e2e/') and path.endswith('.spec.ts'))):
             return False
         if not (root / path).is_file() or (root / path).is_symlink():
             return False
     try:
+        if IMAGE_LAYERS in paths and _image_contract(_source(root, base, IMAGE_LAYERS)) != _image_contract(
+                _source(root, commit, IMAGE_LAYERS)):
+            return False
         if RELEASE_ENTRY in paths:
             return _release_contract(_source(root, base, RELEASE_ENTRY)) == _release_contract(
                 _source(root, commit, RELEASE_ENTRY))

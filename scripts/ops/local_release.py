@@ -471,6 +471,8 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                     return fallback(f'测试工具缺少浏览器映射：{path}')
                 specs.update(matches)
         rules = list(impact.RULE_TESTS)
+        if impact.IMAGE_LAYERS in paths or impact.IMAGE_TEST in paths:
+            rules.append(impact.IMAGE_TEST)
         if 'scripts/ops/test-e2e-parallel.py' in paths:
             rules.extend(impact.SHARD_TESTS)
         if not all((ROOT / path.split('::')[0]).is_file() for path in [*rules, impact.FRONTEND_RULE_TEST, *specs]):

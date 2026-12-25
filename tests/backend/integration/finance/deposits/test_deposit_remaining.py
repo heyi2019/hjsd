@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from integration.shared.deposit_test_data import deposit_counterparty
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -104,6 +104,15 @@ def test_deposit_page_tracks_remaining_before_and_after_release_and_loss(seeded_
         assert response.status_code == 200, response.text
         return {row["id"]: Decimal(row["held_as_of_today"]) for row in response.json()["items"]}
 
+    today = date.today()
+    for days, bucket in [(-1, "overdue"), (0, "today"), (1, "week"), (7, "week"), (8, None), (None, "missing")]:
+        deposit.expected_release_on = today + timedelta(days=days) if days is not None else None
+        seeded_db.commit()
+        for due in ("overdue", "today", "week", "missing"):
+            page = seeded_client.get("/api/deposits/page", headers=headers, params={
+                "outstanding_only": True, "due": due, "by_due": True,
+            }).json()
+            assert (deposit.id in [row["id"] for row in page["items"]]) == (bucket == due)
     assert held_rows()[deposit.id] == Decimal("400.00")
     return_deposit(seeded_db, deposit.id, amount=Decimal("400"), released_on=TODAY, actor="pytest")
     seeded_db.commit()

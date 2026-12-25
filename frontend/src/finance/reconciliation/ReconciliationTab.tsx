@@ -34,7 +34,7 @@ function reconciliationStatus(row: Reconciliation) {
   };
 }
 
-export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pick<FinancePageController, "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
+export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?: boolean; active: boolean; ctrl: Pick<FinancePageController, "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "checkAccount" | "setCheckAccount" | "checkState" | "checkTotals" | "setCheckState" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
   const [conversion, setConversion] = useState<Reconciliation | null>(null);
   const [correction, setCorrection] = useState<Reconciliation | null>(null);
@@ -114,21 +114,30 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
     pagination={reconciliationsError ? false : mobile ? h5FinancePagination(page, pageSize, total) : undefined}
     onPageChange={ctrl.setReconciliationsPage}
   />;
-  const pageCount = (test: (row: Reconciliation) => boolean) =>
-    reconciliationUnavailable || reconciliationsLoading ? null : String(reconciliations.filter(test).length);
+  const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
+  const stateKeys = Object.keys(states) as (keyof typeof states)[];
   return (
     <>
-    <AccountCheckPanel active={active} />
-    <ListPanelCard className="reconciliation-panel" desktopLayout="summary" stats={!mobile && <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"], ["wallet", "green"]]} items={[
-        { label: "已对平", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => Boolean(row.auto_matched)) },
-        { label: "未核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "OPEN") },
-        { label: "已核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "RESOLVED" && !row.auto_matched && !row.adjust_balance) },
-        { label: "已校准", kind: "count", hint: "当前分页中已将差额计入余额的记录。", amount: pageCount(row => Boolean(row.adjust_balance)) },
-      ]} />} title="资金对账" createAction={mobile ? undefined : create}>
+    {!pendingOnly && <AccountCheckPanel active={active} onAccount={account => {
+      ctrl.setCheckAccount(account);
+      document.querySelector(".reconciliation-panel")?.scrollIntoView({ block: "start" });
+    }} />}
+    <ListPanelCard className="reconciliation-panel" desktopLayout="summary" stats={pendingOnly ? <StatRow items={[
+        { label: "待核销", kind: "count", amount: reconciliationUnavailable ? null : total },
+        { label: "逐笔差额绝对值合计", amount: ctrl.overview?.open_difference },
+      ]} /> : <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"], ["wallet", "green"]]}
+        items={stateKeys.map(key => ({
+          label: states[key], kind: "count", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.[key],
+          onClick: () => ctrl.setCheckState(ctrl.checkState === key ? undefined : key),
+        }))} />} title={pendingOnly ? "待核销对账记录" : "资金对账"} createAction={mobile ? undefined : create}>
+      {ctrl.checkAccount && <div className="finance-detail-context"><strong>{ctrl.checkAccount.name} · {ctrl.checkAccount.start} 至 {ctrl.checkAccount.end}</strong>
+        <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckAccount(undefined)}>查看全部账户和日期</button></div>}
+      {ctrl.checkState && <div className="finance-detail-context"><strong>当前筛选：{states[ctrl.checkState]}</strong>
+        <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState(undefined)}>查看全部状态</button></div>}
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
-      {mobile ? <H5FinanceList className="h5-reconciliation-list" title="资金对账" unit="笔"
+      {mobile ? <H5FinanceList className="h5-reconciliation-list" title={pendingOnly ? "待核销对账记录" : "资金对账"} unit="笔"
         count={reconciliationUnavailable ? null : total} extra={create}>
-        {visible && visible.has("difference") && visible.has("status") && <H5OpenReconciliations overview={ctrl.overview} />}
+        {!pendingOnly && visible && visible.has("difference") && visible.has("status") && <H5OpenReconciliations overview={ctrl.overview} />}
         {table}
       </H5FinanceList> : table}
     </ListPanelCard>

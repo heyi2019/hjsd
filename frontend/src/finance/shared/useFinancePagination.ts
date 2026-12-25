@@ -1,5 +1,5 @@
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
@@ -58,6 +58,17 @@ export function useFinancePagination<T, S = never>(fetchPage: (params: PageReque
       if (isCurrent()) setLoading(false);
     }
   }, [fetchPage, mounted, request]);
+
+  const previousQuery = useRef(fetchPage);
+  useLayoutEffect(() => {
+    if (previousQuery.current === fetchPage) return;
+    previousQuery.current = fetchPage;
+    request.invalidate();
+    pagingRef.current = { ...pagingRef.current, page: 1 };
+    setPaging(pagingRef.current);
+    setReady(false);
+    if (active) void load();
+  }, [fetchPage, request, active, load]);
 
   const manualPage = useRef(false);
   useEffect(() => {

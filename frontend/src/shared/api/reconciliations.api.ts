@@ -2,12 +2,14 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { AccountCheckResult, CalibrationPreview, Reconciliation } from "./types/finance";
 
+export type CheckState = "matched" | "open" | "resolved" | "calibrated";
+
 export const reconciliationsApi = {
   internalCheck: () => api.get<AccountCheckResult>("/reconciliations/internal-check", { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   preview: (pool_id: number, reconciled_on: string) =>
     api.get<{ system_balance: string }>("/reconciliations/preview", { params: { pool_id, reconciled_on }, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  page: (params: { limit: number; offset: number }) =>
-    api.get<{ items: Reconciliation[]; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
+  page: (params: { limit: number; offset: number; pending_as_of?: string; pool_id?: number; start?: string; end?: string; state?: CheckState }) =>
+    api.get<{ items: Reconciliation[]; totals?: Record<CheckState, number>; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
   create: (data: Record<string, unknown>) => api.post<Reconciliation>("/reconciliations", data).then(r => r.data),
   calibrationPreview: (id: number) =>
     api.get<CalibrationPreview>(`/reconciliations/${id}/calibration-preview`, { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),

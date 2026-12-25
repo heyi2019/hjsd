@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from app.core.schemas import DatabaseId, RequestModel
+from app.core.schemas import DatabaseId, PageOut, RequestModel
 from app.finance.operation_schemas import DepositOperationOperatorOut
 
 
@@ -132,3 +132,7 @@ class InternalCheck(BaseModel):
     end: date
     as_of: date
     items: list[AccountCheck]
+
+
+class ReconciliationPage(PageOut[ReconciliationOut]):
+    totals: dict[str, int]

@@ -1,6 +1,7 @@
 """押金查询：列表与在押合计。"""
 from __future__ import annotations
 
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -40,12 +41,24 @@ def list_deposits(
     return items, total
 
 
-def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit: int, offset: int, by_amount: bool):
+def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit: int, offset: int, by_amount: bool, due=None, by_due=False):
     visible = visible_pool_ids(user, pool_id=pool_id)
     balances = deposit_amounts_query(visible, ledger_types=_visible_ledgers(user)).subquery()
     matched = select(Deposit, balances.c.held).join(balances, balances.c.id == Deposit.id).where(balances.c.held > 0)
+    today = date.today()
+    expected = Deposit.expected_release_on
+    conditions = {
+        "overdue": expected < today,
+        "today": expected == today,
+        "week": expected.between(today + timedelta(days=1), today + timedelta(days=7)),
+        "missing": expected.is_(None),
+    }
+    if due:
+        matched = matched.where(conditions[due])
     total = session.scalar(select(func.count()).select_from(matched.subquery())) or 0
     ordering = (balances.c.held.desc(), Deposit.paid_on, Deposit.id) if by_amount else (Deposit.paid_on, Deposit.id)
+    if by_due:
+        ordering = (expected.asc().nulls_last(), Deposit.paid_on, Deposit.id)
     rows = session.execute(matched.order_by(*ordering).limit(limit).offset(offset)).all()
     return [row.Deposit for row in rows], total, {row.Deposit.id: row.held for row in rows}
 

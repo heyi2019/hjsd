@@ -549,6 +549,71 @@ test("总览的账户余额与本期收支在两端打开对应流水", {
   }
 });
 
+test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
+  tag: ["@mock-ui", "@v-finance-deposits", "@v-finance-reconciliation"],
+}, async ({ page, context }, info) => {
+  await installUiMock({ context }, info);
+  await page.route(/\/api\/cashflows\?/, route => route.fulfill({ json: { total: 1, items: [{
+    flow_no: "SR00321", pool_id: 1, amount: "60.00", direction: "IN", category: "DEPOSIT_RELEASE", occurred_on: "2026-12-20",
+  }] } }));
+  const deposit = { id: 1, pool_id: 1, expected_release_on: "2020-01-01", action_history: [{
+    flow_no: "SR00321", action: "RETURN", amount: "60.00", occurred_on: "2026-12-20", operator_user_ids: [],
+  }], ledger_type: "BUSINESS", counterparty_id: 1, counterparty_no: "HZ00101",
+    paid_amount: "100.00", returned_amount: "60.00", lost_amount: "0.00", remaining_amount: "40.00", status: "PAID" };
+  await page.route(/\/api\/deposits\/page(?:\?|$)/, route => {
+    const onlyHeld = new URL(route.request().url()).searchParams.has("outstanding_only");
+    const items = onlyHeld ? [{ ...deposit, held_as_of_today: "40.00" }] : [deposit, { ...deposit, id: 2,
+      counterparty_no: "HZ00102", returned_amount: "100.00", remaining_amount: "0.00", status: "RELEASED" }];
+    return route.fulfill({ json: { items, total: items.length, totals: { paid: "200.00", held: "40.00", returned: "160.00", lost: "0.00" } } });
+  });
+  const totals = { matched: 21, open: 12, resolved: 3, calibrated: 1 };
+  await page.route(/\/api\/reconciliations\/page(?:\?|$)/, route => {
+    const state = new URL(route.request().url()).searchParams.get("state") as keyof typeof totals | null;
+    const items = (state ? [state] : Object.keys(totals)).map((kind, i) => ({
+      id: i + 1, pool_id: 1, account_label: "记录-" + kind, reconciled_on: "2026-12-20", system_balance: "100",
+      statement_balance: "95", difference: "-5", status: kind === "open" ? "OPEN" : "RESOLVED",
+      auto_matched: kind === "matched", adjust_balance: kind === "calibrated",
+    }));
+    return route.fulfill({ json: { totals, items, total: state ? totals[state] : 37, limit: 10, offset: 0 } });
+  });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/funds?tab=deposits");
+    await page.reload();
+    await expect(page.getByText("HZ00102", { exact: true })).toBeVisible();
+    const held = page.waitForRequest(r => r.url().includes("outstanding_only=true"));
+    await page.getByRole("button", { name: /剩余占用/ }).click();
+    await held;
+    await expect(page.getByText("仍有占用 · 截至今天")).toBeVisible();
+    await expect(page.getByText("HZ00101", { exact: true })).toBeVisible();
+    await expect(page.getByText("HZ00102", { exact: true })).toHaveCount(0);
+    const sorted = page.waitForRequest(r => r.url().includes("by_amount=true"));
+    await page.getByLabel("在押记录排序").selectOption("amount");
+    await sorted;
+    const due = page.waitForRequest(r => r.url().includes("due=overdue"));
+    await page.getByLabel("预计退回日").selectOption("overdue");
+    await due;
+    await expect(page.getByText("2020-01-01 · 已逾期")).toBeVisible();
+    if (width === 390) await page.locator(".finance-deposit-records .h5-record__toggle").first().click();
+    await page.getByRole("button", { name: "SR00321" }).click();
+    const detail = page.getByRole("dialog", { name: "流水详情" });
+    await expect(detail).toContainText("60.00");
+    await detail.getByRole("button", { name: "返回原记录" }).click();
+    await expect(page.getByLabel("预计退回日")).toHaveValue("overdue");
+    await page.getByRole("button", { name: "查看全部押金" }).click();
+    await page.getByRole("tab", { name: "对账", exact: true }).click();
+    for (const [state, label] of [["matched", "已对平"], ["open", "未核销"], ["resolved", "已核销"], ["calibrated", "已校准"]] as const) {
+      const selected = page.waitForRequest(r => r.url().includes("state=" + state));
+      await page.getByRole("button", { name: new RegExp(label + ".*" + totals[state]) }).click();
+      await selected;
+      await expect(page.getByText("当前筛选：" + label)).toBeVisible();
+      await expect(page.locator(".reconciliation-panel").getByText("（记录-" + state + "）", { exact: false })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "查看全部状态" }).click();
+    await expect(page.getByText(/当前筛选：/)).toHaveCount(0);
+  }
+});
+
 test.describe("资金构成明细", () => {
   test.use({ hasTouch: true });
   test("总览在途和分期占用在桌面与触屏显示每单金额及合计", { tag: ["@mock-ui", "@v-finance-overview"] }, async ({ page, context }, info) => {
@@ -559,9 +624,16 @@ test.describe("资金构成明细", () => {
     await page.route("**/api/finance/overview/occupied-orders?*", route => {
       const transit = new URL(route.request().url()).searchParams.get("kind") === "transit";
       return route.fulfill({ json: transit
-        ? { items: [{ order_id: 20, order_no: "HS0020", amount: "125.00" }, { order_id: 49, order_no: "DG0049", amount: "-1.55" }], total_amount: "123.45" }
+        ? { items: [...Array.from({ length: 10 }, (_, i) => ({
+          order_id: 100 + i, order_no: "HS0" + (100 + i), amount: i % 2 ? "-1.00" : "1.00",
+        })), { order_id: 20, order_no: "HS0020", amount: "125.00" }, { order_id: 49, order_no: "DG0049", amount: "-1.55" }], total_amount: "123.45" }
         : { items: [{ order_id: 31, order_no: "TH0031", amount: "500.00" }], total_amount: "500.00" } });
     });
+    await page.route("**/api/orders/20/execution-detail*", route => route.fulfill({ json: {
+      account: { id: 20, source_order_id: 20, game_account: "占用验收账号" },
+      orders: [{ order_id: 20, order_no: "HS0020", order_type: "HS", active_consignments: [], events: [] }],
+      detail_view: { operation_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [], execution_rows: [] },
+    } }));
     const client = await context.newCDPSession(page);
     for (const [width, height, touch] of [[1440, 900, false], [641, 900, false], [640, 900, false],
       [390, 844, true], [844, 390, true]] as const) {
@@ -580,9 +652,14 @@ test.describe("资金构成明细", () => {
         if (touch) await entry.tap();
         else await entry.click();
         const dialog = page.getByRole("dialog", { name: label + "明细" });
+        if (label === "在途成本") await dialog.locator(".ant-pagination-next").click();
         await expect(dialog).toContainText(order);
         await expect(dialog.locator("p")).toContainText(total);
         if (label === "在途成本") {
+          await dialog.getByRole("button", { name: order }).click();
+          const detail = page.getByRole("dialog", { name: "订单详情" });
+          await expect(detail).toContainText("占用验收账号");
+          await detail.locator(".ant-modal-close").click();
           await expect(dialog).toContainText("DG0049");
           await expect(dialog).toContainText("-1.55");
         }

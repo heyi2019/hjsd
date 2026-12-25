@@ -1,12 +1,19 @@
-import { reconciliationsApi } from "../../shared/api/reconciliations.api";
+import { useCallback, useState } from "react";
+import { reconciliationsApi, type CheckState } from "../../shared/api/reconciliations.api";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFinancePagination } from "../shared/useFinancePagination";
 
 /** 资金对账读取域：对账记录列表。 */
-export function useReconciliationResources(active = true) {
+export function useReconciliationResources(active = true, pendingAsOf?: string) {
   const { pageSize } = useListDefaults("RECONCILIATIONS");
-  const resource = useFinancePagination(reconciliationsApi.page, active, pageSize);
+  const [checkState, setCheckState] = useState<CheckState>();
+  const [checkAccount, setCheckAccount] = useState<{ id: number; name: string; start: string; end: string }>();
+  const scope = pendingAsOf ? undefined : checkAccount;
+  const fetchPage = useCallback((params: { limit: number; offset: number }) =>
+    reconciliationsApi.page({ ...params, pending_as_of: pendingAsOf, state: pendingAsOf ? undefined : checkState, pool_id: scope?.id, start: scope?.start, end: scope?.end }), [pendingAsOf, checkState, scope]);
+  const resource = useFinancePagination(fetchPage, active, pageSize);
   return {
+    checkAccount: scope, setCheckAccount, checkState: pendingAsOf ? undefined : checkState, setCheckState, checkTotals: resource.totals,
     reconciliations: resource.items,
     reconciliationsReady: resource.ready,
     reconciliationsLoading: resource.loading,

@@ -1,5 +1,5 @@
 """商户押金 API。"""
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
@@ -53,6 +53,8 @@ loss_access = require_permissions(PERM_DEPOSIT_LOSS, "deposit.loss.studio", requ
 def page_deposits(
     outstanding_only: bool = False,
     by_amount: bool = False,
+    by_due: bool = False,
+    due: Literal["overdue", "today", "week", "missing"] | None = None,
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -61,7 +63,7 @@ def page_deposits(
 ) -> DepositPage:
     held = {}
     if outstanding_only:
-        items, total, held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount)
+        items, total, held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount, due=due, by_due=by_due)
     else:
         items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])

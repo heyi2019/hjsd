@@ -1,14 +1,14 @@
 """资金对账和划转 API。"""
 from datetime import date
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Path, Query
 from sqlalchemy.orm import Session
 
 from app.shared.idempotency import reserve_idempotency, complete_idempotency, confirmed_response
 from app.core.database import get_db
-from app.core.schemas import MAX_DATABASE_ID, PageOut
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.errors import NotFound, PermissionDenied
 from app.core.security import (
     PERM_RECONCILIATION_CREATE,
@@ -26,11 +26,11 @@ from app.finance.reconciliation.internal_check import internal_check
 from app.finance.reconciliation.corrections import correct_calibration, correction_history
 from app.finance.reconciliation.calibrate import calibration_preview, convert_to_calibration
 from app.finance.reconciliation.reconciliation_schemas import CalibrationConfirm, CalibrationCorrectionCreate, CalibrationPreview
-from app.finance.reconciliation.reconciliation_schemas import InternalCheck, BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationPreview, ReconciliationResolve
+from app.finance.reconciliation.reconciliation_schemas import ReconciliationPage, InternalCheck, BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationPreview, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferOut, TransferRepair
 from app.finance.reconciliation.queries import (
     list_balance_snapshots as finance_list_balance_snapshots,
-    list_reconciliations as finance_list_reconciliations,
+    reconciliation_page,
 )
 from app.finance.reconciliation.create import _system_balance_as_of, create_reconciliation as finance_create_reconciliation
 from app.domain.foundation import Pool
@@ -69,15 +69,19 @@ def preview_reconciliation(
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     return ReconciliationPreview(system_balance=_system_balance_as_of(db, pool_id, reconciled_on))
 
-@router.get("/reconciliations/page", response_model=PageOut[ReconciliationOut])
+@router.get("/reconciliations/page", response_model=ReconciliationPage)
 def page_reconciliations(
+    start: date | None = None,
+    end: date | None = None,
+    state: Literal["matched", "open", "resolved", "calibrated"] | None = None,
+    pending_as_of: date | None = None,
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> PageOut[ReconciliationOut]:
-    items, total = finance_list_reconciliations(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
+) -> ReconciliationPage:
+    items, total, totals = reconciliation_page(db, start=start, end=end, state=state, pending_as_of=pending_as_of, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     history = correction_history(db, items)
@@ -85,7 +89,7 @@ def page_reconciliations(
         item, db, operation_operators=operators.get(str(item.id), []),
         creator_names=creators, corrections=history.get(item.id),
     ) for item in items]
-    return PageOut(items=rows, total=total, limit=limit, offset=offset)
+    return ReconciliationPage(totals=totals, items=rows, total=total, limit=limit, offset=offset)
 
 
 @router.get("/balance-snapshots", response_model=list[BalanceSnapshotOut])

@@ -404,7 +404,7 @@ describe("FinancePage：资金总览", () => {
     expect(within(row).getByText("¥0.00")).toBeVisible();
     await ui.click(within(row).getByRole("button", { name: "展开详情" }));
     expect(within(row).getByText("系统余额")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /新增对账|转为校准|更正余额|核销/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(新增对账|转为校准|更正余额|核销)$/ })).not.toBeInTheDocument();
     const collapse = within(row).getByRole("button", { name: "收起详情" });
     expect(collapse).toHaveAttribute("aria-expanded", "true");
     await ui.click(collapse);
@@ -724,7 +724,7 @@ describe("FinancePage：资金总览", () => {
     const checkTotals = () => {
       const stats = within(screen.getByText("押金总额").closest(".ui-stat-row") as HTMLElement);
       for (const amount of ["5,500.00", "3,300.00", "2,100.00", "100.00"]) expect(stats.getByText(amount)).toBeVisible();
-      expect(stats.queryByRole("button")).toBeNull();
+      expect(stats.getAllByRole("button")).toEqual([stats.getByRole("button", { name: /剩余占用/ })]);
     };
     checkTotals();
     const next = document.querySelector(".ant-pagination-next");

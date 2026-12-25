@@ -188,3 +188,7 @@
     & .ui-money { font-weight: 600; white-space: nowrap; }
   }
 }
+
+:root[data-h5-period] :is(.deposit-panel, .account-check-panel, .reconciliation-panel, .ant-modal) .funds-detail-link {
+  min-height: var(--ui-control-height);
+}

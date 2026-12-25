@@ -87,11 +87,24 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
     assert created.status_code == 201, created.text
     item = created.json()
     assert (item["system_balance"], item["difference"], item["status"]) == ("1.00", "-1.00", "OPEN")
+    pending = {"pending_as_of": today.isoformat()}
+    assert seeded_client.get("/api/reconciliations/page", headers=headers, params=pending).json()["total"] == 1
     resolved = seeded_client.post(
         f"/api/reconciliations/{item['id']}/resolve", headers=headers, json={"reason": "已核对"},
     )
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()["status"] == "RESOLVED"
+    assert seeded_client.get("/api/reconciliations/page", headers=headers, params=pending).json()["total"] == 0
+    for pool, day, expected in [(target, today, 1), (source, today, 0), (target, today - timedelta(days=1), 0)]:
+        page = seeded_client.get("/api/reconciliations/page", headers=headers, params={
+            "pool_id": pool.id, "start": day, "end": day, "state": "resolved", "offset": 10,
+        }).json()
+        assert page["items"] == [] and page["total"] == page["totals"]["resolved"] == expected
+    for state, expected in [("open", 0), ("resolved", 1)]:
+        page = seeded_client.get("/api/reconciliations/page", headers=headers, params={"state": state, "offset": 10}).json()
+        assert page["items"] == [] and page["total"] == expected
+        assert page["totals"] == {"matched": 0, "open": 0, "resolved": 1, "calibrated": 0}
+
 
 
 class TestReconciliation:

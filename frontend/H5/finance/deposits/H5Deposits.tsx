@@ -30,7 +30,7 @@ type HistoryRow = {
   date: string;
   operator: string;
   amount?: string;
-  flow?: string;
+  flow?: React.ReactNode;
 };
 
 export function H5DepositHistory({ rows }: { rows: HistoryRow[] }) {

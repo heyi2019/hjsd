@@ -11,7 +11,7 @@ import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 import { ordersApi } from "../../../../shared/api/orders-api/orders";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import type { BusinessOrderType } from "../../../../shared/api/types/orders";
-import { buildCreateOrderPayload, splitFormExtra } from "./submit-helpers";
+import { buildCreateOrderPayload, splitFormExtra, validatePartyContact } from "./submit-helpers";
 
 export type ReviewState = {
   lines: string[];
@@ -27,7 +27,7 @@ export type RepurchaseState = {
 };
 
 export function useCreateOrderSubmit({
-  form, config, configReady, choice, session, draft, write, orderType, isTh, isDg,
+  form, config, configReady, choice, session, draft, write, orderType, isDg,
   modalTitle, setLoadError, setReview, setRepurchasePrompt,
   repurchaseSession, submitErrorVisible, close, onCreated,
 }: {
@@ -39,7 +39,6 @@ export function useCreateOrderSubmit({
   draft: ReturnType<typeof useIdempotencyDraft>;
   write: ReturnType<typeof useAsyncAction>;
   orderType: BusinessOrderType;
-  isTh: boolean;
   isDg: boolean;
   modalTitle: string;
   setLoadError: Dispatch<SetStateAction<NormalizedError | null>>;
@@ -56,15 +55,12 @@ export function useCreateOrderSubmit({
     reviewed = false,
   ) => {
     if (!configReady || choice.needsChoice) return;
-    const prefix = isTh ? "supplier_" : isDg ? "dg_customer_" : "customer_";
-    const nicknameField = `${prefix}nickname`;
-    const contactFields = isDg
-      ? ["dg_customer_contact", "dg_customer_phone", "dg_customer_wechat", "dg_customer_qq"]
-      : [`${prefix}contact_name`, `${prefix}phone`, `${prefix}wechat`, `${prefix}qq`];
-    if (!String(!isTh ? (values.customer_mode === "new" ? (values.customer_input as { display_name?: string } | undefined)?.display_name : values.customer_selected_name) : values[nicknameField] ?? "").trim() && contactFields.some((key) => String(values[key] ?? "").trim())) {
-      const message = `已填写联系方式，请补充${isTh ? "供货方" : "客户"}昵称`;
+    const partyError = validatePartyContact(values, orderType);
+    if (partyError) {
+      const { field, message } = partyError;
       submitErrorVisible.current = true;
-      form.setFields([{ name: nicknameField, errors: [message] }]);
+      form.setFields([{ name: field, errors: [message] }]);
+      form.scrollToField(field, { focus: true });
       setLoadError({ code: "FORM_VALIDATION", message });
       return;
     }
@@ -140,5 +136,5 @@ export function useCreateOrderSubmit({
         setLoadError(normalized);
       }
     });
-  }, [configReady, choice, isTh, isDg, submitErrorVisible, form, setLoadError, session, setReview, config, write, draft, orderType, repurchaseSession, close, onCreated, modalTitle, setRepurchasePrompt]);
+  }, [configReady, choice, isDg, submitErrorVisible, form, setLoadError, session, setReview, config, write, draft, orderType, repurchaseSession, close, onCreated, modalTitle, setRepurchasePrompt]);
 }

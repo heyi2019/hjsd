@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 选项字典在加载时会注册浏览器 storage 事件监听器。
 import { describe, expect, it } from "vitest";
-import { buildCounterpartyInput, buildCreateOrderPayload, buildCustomerInput, buildOrderNote, resolveCustomerSource, splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
+import { buildCounterpartyInput, buildCreateOrderPayload, buildCustomerInput, buildOrderNote, resolveCustomerSource, splitFormExtra, validatePartyContact } from "@/business/shared/order-create/create/submit-helpers";
 import type { FieldConfigMap } from "@/shared/forms/configurable-field/context";
 
 const config: FieldConfigMap = {
@@ -41,6 +41,16 @@ describe("splitFormExtra", () => {
     const result = splitFormExtra({ form_extra: { optional_number: null } }, config);
     expect(result.orderFormExtra).toEqual({});
   });
+});
+
+it.each(["HS", "DG"] as const)("%s 填了联系方式时，错误定位到当前客户控件", (type) => {
+  const contact = { [type === "HS" ? "customer_phone" : "dg_customer_phone"]: "13900000000" };
+  expect(validatePartyContact(contact, type)?.field).toBe("customer_id");
+  expect(validatePartyContact({ ...contact, customer_mode: "new", customer_input: { display_name: " " } }, type)?.field)
+    .toEqual(["customer_input", "display_name"]);
+  expect(validatePartyContact({ ...contact, customer_id: 3, customer_selected_name: "客户甲" }, type)).toBeUndefined();
+  expect(validatePartyContact({ ...contact, customer_mode: "new", customer_input: { display_name: "客户乙" } }, type)).toBeUndefined();
+  expect(validatePartyContact({}, type)).toBeUndefined();
 });
 
 it("只有空白的选填昵称不生成参与方草稿", () => {

@@ -162,6 +162,29 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toHaveTextContent("供货方待关联");
   });
 
+  it("取消信息加载期间同单只读取一次，失败后可以重试", async () => {
+    let fail!: (reason: Error) => void;
+    const request = createLatestRequest();
+    const order = order1 as Order;
+    vi.mocked(ordersApi.get).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; })).mockResolvedValueOnce(order);
+    const notice = vi.spyOn(message, "open");
+    const { result } = renderHook(() => useOrderCancellation({ selectedOrder: order, setSelectedOrder: vi.fn(), load: vi.fn(),
+      refreshCachedLedgerDetail: vi.fn(), actionRequest: request }));
+    renderLight(<Form form={result.current.cancelForm} />);
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.openCancelTransaction(order);
+      void result.current.openCancelTransaction(order);
+    });
+    expect(notice).toHaveBeenCalledWith(expect.objectContaining({ content: `正在加载取消信息 · ${order.order_no}` }));
+    expect(ordersApi.get).toHaveBeenCalledTimes(1);
+    await act(async () => { fail(new Error("读取失败")); await first; });
+    expect(message.error).toHaveBeenCalledWith("读取失败");
+    await act(async () => result.current.openCancelTransaction(order));
+    expect(ordersApi.get).toHaveBeenCalledTimes(2);
+    expect(result.current.cancelOrderTarget?.id).toBe(order.id);
+  });
+
   it.each(["BUY", "SELL"] as const)("取消 %s 等待操作人期间关闭弹窗不会写入旧订单", async (eventType) => {
     let finish!: (value: Awaited<ReturnType<typeof client.currentUser>>) => void;
     vi.mocked(client.currentUser).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

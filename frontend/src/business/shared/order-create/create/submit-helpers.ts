@@ -9,6 +9,25 @@ import type { ordersApi } from "../../../../shared/api/orders-api/orders";
 /** 建单表单值。字段由后端表单配置驱动，故保持 Record 形态。 */
 type Values = Record<string, unknown>;
 
+export function validatePartyContact(values: Values, orderType: BusinessOrderType) {
+  const isTh = orderType === "TH";
+  const isDg = orderType === "DG";
+  const prefix = isTh ? "supplier_" : isDg ? "dg_customer_" : "customer_";
+  const nicknameField = `${prefix}nickname`;
+  const contactFields = isDg
+    ? ["dg_customer_contact", "dg_customer_phone", "dg_customer_wechat", "dg_customer_qq"]
+    : [`${prefix}contact_name`, `${prefix}phone`, `${prefix}wechat`, `${prefix}qq`];
+  const partyName = isTh ? values[nicknameField] : buildCustomerInput({ values, isRecovery: !isDg, isDg })?.display_name;
+  if (!String(partyName ?? "").trim() && contactFields.some((key) => String(values[key] ?? "").trim())) {
+    const party = isTh ? "counterparty" : "customer";
+    const creating = values[`${party}_mode`] === "new";
+    const field = creating ? [`${party}_input`, "display_name"] : `${party}_id`;
+    const label = isTh ? "供货方" : "客户";
+    const message = creating ? `已填写联系方式，请补充${label}名称` : `已填写联系方式，请选择${label}`;
+    return { field, message };
+  }
+}
+
 /** 将建单表单和字段配置转换为订单创建请求。 */
 export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, orderType: BusinessOrderType, businessDate = today()): Parameters<typeof ordersApi.create>[0] {
   const isRecovery = orderType === "HS";

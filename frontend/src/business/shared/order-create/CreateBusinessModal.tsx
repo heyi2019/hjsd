@@ -96,7 +96,7 @@ export function CreateBusinessModal(props: {
     props.onClose();
   }, [session, props.onClose]);
   const submit = useCreateOrderSubmit({
-    form, config, configReady, choice, session, draft, write, orderType, isTh, isDg,
+    form, config, configReady, choice, session, draft, write, orderType, isDg,
     modalTitle, setLoadError, setReview, setRepurchasePrompt,
     repurchaseSession, submitErrorVisible, close, onCreated: props.onCreated,
   });

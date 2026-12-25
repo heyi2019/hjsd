@@ -242,7 +242,7 @@ class TestMonthlyPnl:
         exported = seeded_client.get("/api/reports/monthly-pnl/export.csv", params=params, headers=headers)
         assert exported.status_code == 200, exported.text
         exported_rows = list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))
-        assert exported_rows[0]["工作室其他收入"] == "20.00"
+        assert exported_rows[0]["工作室收入"] == "20.00"
         assert exported_rows[0]["经营利润"] == "50.00"
 
     @pytest.mark.parametrize("ledger_type", ["BUSINESS", "STUDIO"])

@@ -172,8 +172,30 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     ], actor="pytest")
     ranking = seeded_client.get("/api/reports/commission", params={"all_people": "true", "limit": 1}, headers=headers).json()["people_summary"]
     assert [(person["user_id"], person["profit_base"]) for person in ranking] == [(8, "60.00"), (7, "48.00")]
+    for dimension in ("ranking", "performance"):
+        response = seeded_client.get("/api/reports/analysis", params={"dimension": dimension}, headers=headers)
+        assert response.status_code == 200, response.text
+        performance = response.json()
+        assert [(row["profit"], row["count"]) for row in performance] == [("100.00", 3), ("80.00", 3)]
+        assert all(row["kind"] == ("HS" if dimension == "performance" else None) for row in performance)
+    page = seeded_client.get("/api/reports/analysis", params={"dimension": "ranking", "limit": 1}, headers=headers)
+    assert page.status_code == 200, page.text
+    assert page.json()["coverage"] == {"orders": 3, "profit": "180.00", "pending": 0, "unconfigured": 0}
+    for dimension, captions in (
+        ("ranking", ["分润人员", "个人业绩", "参与订单数", "单均业绩"]),
+        ("performance", ["分润人员", "业务类型", "个人业绩", "参与订单数", "单均业绩", "分摊收入", "分摊支出", "亏损单数", "利润率（%）"]),
+        ("risk", ["亏损业务", "亏损单数", "亏损总额", "单均亏损"]),
+    ):
+        csv_response = seeded_client.get(f"/api/reports/analysis/{dimension}/export.csv", headers=headers)
+        assert csv_response.status_code == 200, csv_response.text
+        assert next(csv.reader(io.StringIO(csv_response.text.lstrip("\ufeff")))) == captions
     seeded_db.get(User, 8).team_ids = []
     seeded_db.flush()
+    team_performance = seeded_client.get("/api/reports/analysis", params={
+        "dimension": "ranking", "team_id": team.id, "from": EARLY.isoformat(), "to": EARLY.isoformat(),
+    }, headers=headers)
+    assert team_performance.status_code == 200, team_performance.text
+    assert [(r["key"], r["count"], r["profit"]) for r in team_performance.json()] == [("7", 1, "20.00")]
     team_ranking = seeded_client.get("/api/reports/commission", params={"all_people": "true", "limit": 1, "team_id": team.id}, headers=headers).json()["people_summary"]
     assert [(person["user_id"], person["profit_base"]) for person in team_ranking] == [(7, "48.00")]
     ascending = seeded_client.get("/api/reports/commission", params={**params, "offset": 0, "limit": 2, "sort_desc": "false"}, headers=headers)

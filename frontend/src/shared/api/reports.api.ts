@@ -6,7 +6,7 @@ import type { InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, 
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
-export type ReportExportParams = ReportPeriodParams & { desktop_columns?: boolean; mine?: boolean; all_people?: boolean; user_id?: number; sort_desc?: boolean };
+export type ReportExportParams = ReportPeriodParams & { team_id?: number; desktop_columns?: boolean; mine?: boolean; all_people?: boolean; user_id?: number; sort_desc?: boolean };
 
 function getFreshReport<T>(url: string, params?: ReportPeriodParams): Promise<T> {
   // 报表走共享 GET 缓存（SWR）：写操作会 clearApiCache，切回页面时缓存必已失效；
@@ -32,9 +32,9 @@ export const reportsApi = {
     getFreshReport<BusinessPnlReport>("/reports/business-pnl", params),
   dataCenter: (params?: { from?: string; to?: string }) =>
     getFreshReport<DataCenterSummary>("/reports/data-center", params),
-  analysis: (dimension: AnalysisDimension, params: ReportPeriodParams & ReportPageParams) => {
+  analysis: (dimension: AnalysisDimension, params: ReportPeriodParams & { team_id?: number } & ReportPageParams) => {
     const query = { ...params, dimension };
-    return getFreshReport<AnalysisRow[] | PageResponse<AnalysisRow>>("/reports/analysis", query);
+    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
   },
   orderProfit: (params?: ReportPeriodParams & ReportPageParams) =>
     getFreshReport<OrderProfitReport>("/reports/order-profit", params),

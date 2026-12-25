@@ -123,7 +123,6 @@ def test_profit_reports_reuse_sale_date_for_filter_and_result(seeded_db, report)
 def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_joins(seeded_db):
     """经营分析按维度关联账号或负责人，保留快照优先级、复购和亏损统计。"""
     from app.domain.parties import Customer, OrderCustomerRole
-    from app.domain.users import User
 
     buyer = Customer(customer_no="analysis-buyer", display_name="复购买家", owner_id=1)
     seeded_db.add(buyer)
@@ -139,9 +138,12 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
         order.account_snapshot = {"game_type": "old-game", "channel_region": ""}
         seeded_db.add(OrderCustomerRole(order_id=order.id, customer_id=buyer.id, role="BUYER"))
     seeded_db.flush()
-    owner = seeded_db.get(User, 1).display_name or "未填写"
+    coverage = {}
+    assert analysis_report(seeded_db, "ranking", TODAY, TODAY, None, coverage=coverage) == []
+    assert coverage == {"orders": 0, "profit": Decimal("0"), "pending": 0, "unconfigured": 2}
+    assert analysis_report(seeded_db, "performance", TODAY, TODAY, None) == []
     for dimension, label in (("game", "old-game"), ("channel", "current-channel"),
-                             ("customer", "期内复购"), ("ranking", owner), ("performance", owner), ("risk", "HS")):
+                             ("customer", "期内复购"), ("risk", "HS")):
         with count_selects(seeded_db) as queries:
             row, = analysis_report(seeded_db, dimension, TODAY, TODAY, None)
         assert row["name"] == label

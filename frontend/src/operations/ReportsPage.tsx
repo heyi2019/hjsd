@@ -76,7 +76,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "efficiency", label: "资金效率" },
       { key: "stock", label: "库存分析" },
       { key: "age", label: "库龄分析" },
-      { key: "risk", label: "风险分析" },
+      { key: "risk", label: "亏损分析" },
     ] },
     { key: "people", label: "人员业绩", tabs: [
       { key: "ranking", label: "人员排名" },

@@ -23,6 +23,7 @@ from app.business.profit_allocation.rule_distribution import distribution_for_ru
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
+from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
@@ -39,11 +40,13 @@ class _CommissionResult:
     pending: set[int]
     unconfigured: set[int]
     sale_dates: dict[int, date]
+    trade_dates: dict[int, date]
+    cashflows: dict[int, tuple[Decimal, Decimal, Decimal]]
 
 
 def _commission_query(
     session: Session, *, from_date: date | None, to_date: date | None, order_scope: CurrentUser | None,
-    person_id: int | None, order_id: int | None,
+    person_id: int | None, order_id: int | None, require_complete_amounts: bool,
 ):
     line = OrderProfitAllocation
     assigned = select(line.order_id)
@@ -51,12 +54,14 @@ def _commission_query(
         # 本人范围只限定候选订单。尾差必须在整单分配完成后再筛人员。
         assigned = assigned.where(line.user_id == person_id)
     stmt = select(
-        Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id,
+        Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id, Order.trade_date,
     ).where(Order.id.in_(assigned))
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
     # 分润按人员及订单归属授权，独立于整单资金报表。本人通知也沿用此范围。
     if order_scope is not None:
+        if require_complete_amounts:
+            stmt = stmt.where(complete_amount_scope(order_scope))
         scope = owner_scope_filter(Order.owner_id, order_scope, session)
         if scope is not None:
             stmt = stmt.where(scope)
@@ -69,7 +74,7 @@ def _commission_query(
     return (
         select(
             order.id, order.order_no, order.order_type, order.status, order.profit_rule_id,
-            order.sale_date, Installment.status, Account.inventory_entry_at, *AllocationLine.columns(),
+            order.sale_date, order.trade_date, Installment.status, Account.inventory_entry_at, *AllocationLine.columns(),
         )
         .join(line, line.order_id == order.id)
         .outerjoin(Installment, and_(
@@ -84,32 +89,36 @@ def _commission_query(
 def _commission_rows_and_bases(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False, order_id: int | None = None,
+    require_complete_amounts: bool = False,
 ) -> _CommissionResult:
     _validate_date_range(from_date, to_date)
     personal_scope = mine and user is not None
     order_scope = None if all_people or personal_scope else user
     stmt = _commission_query(
         session, from_date=from_date, to_date=to_date, order_scope=order_scope,
-        person_id=user.id if personal_scope else None, order_id=order_id,
+        person_id=user.id if personal_scope else None, order_id=order_id, require_complete_amounts=require_complete_amounts,
     )
     orders: dict[int, AllocationCandidate] = {}
     sale_dates: dict[int, date] = {}
+    trade_dates: dict[int, date] = {}
     entry_dates: dict[int, date] = {}
     allocations_by_order: dict[int, list[AllocationLine]] = defaultdict(list)
-    for oid, number, kind, status, rule_id, sold_on, contract, entered_at, *line in session.execute(stmt):
+    for oid, number, kind, status, rule_id, sold_on, trade_date, contract, entered_at, *line in session.execute(stmt):
         if oid not in orders:
             if allocation_block_reason(status, contract, final_with_profit=sold_on is not None) is not None:
                 continue
             orders[oid] = AllocationCandidate(oid, number, kind, status, rule_id)
             sale_dates[oid] = sold_on
+            trade_dates[oid] = trade_date
             if entered_at is not None:
                 entry_dates[oid] = entered_at.date()
         allocations_by_order[oid].append(AllocationLine(*line))
 
     # 订单全部收支与利润报表同源。亏损按入库日匹配规则，对账按售出日或最终取消日归期。
+    cashflows = cashflow_totals_by_order(session, order_ids=orders) if orders else {}
     per_order_profit = {
         oid: to_money_or_zero(income - expense)
-        for oid, (income, expense, _) in cashflow_totals_by_order(session, order_ids=orders).items()
+        for oid, (income, expense, _) in cashflows.items()
     } if orders else {}
     rules = rules_for_orders(
         session, orders.values(), sale_dates=sale_dates, profits=per_order_profit, entry_dates=entry_dates,
@@ -142,7 +151,7 @@ def _commission_rows_and_bases(
                 allocation.id, allocation.order_id, allocation.user_id, allocation.role,
                 allocation.allocation_type, rates[allocation.id], amounts[allocation.id],
             ), order))
-    return _CommissionResult(projected_rows, entry_dates, pending_order_ids, unconfigured_order_ids, sale_dates)
+    return _CommissionResult(projected_rows, entry_dates, pending_order_ids, unconfigured_order_ids, sale_dates, trade_dates, cashflows)
 
 
 def personal_commission_total(

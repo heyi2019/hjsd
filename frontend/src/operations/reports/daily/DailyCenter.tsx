@@ -12,6 +12,7 @@ import { ErrorBanner } from "../../../shared/ui";
 import { BusinessPeriodPicker } from "../../../shared/ui/BusinessPeriodPicker";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 import { CommissionRanking } from "../commission/CommissionRankingReport";
+import { AnalysisReport } from "../AnalysisReport";
 import { DailyPnl } from "./DailyPnlReport";
 import type { ReportRange } from "../shared";
 
@@ -26,14 +27,15 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const [rankingDay, setRankingDay] = useState<string | null>(null);
   const [teamId, setTeamId] = useState<number | null>(null);
   const periodState = useBusinessPeriod();
-  const { role, ownerScope, teamIds } = useSession();
+  const { role, ownerScope, teamIds, can } = useSession();
   const teams = useReferenceList("teams", teamsApi.list);
   const visibleTeams = teams.items.filter((team) => (role === "admin" || ownerScope === "ALL" || teamIds.includes(team.id)));
   const selectedTeam = teamId != null && visibleTeams.some((team) => team.id === teamId) ? teamId : null;
+  const showPerformance = can("report.performance.read") && can("finance.read");
   const day = rankingDay && (!range.params.from || rankingDay >= range.params.from) && (!range.params.to || rankingDay <= range.params.to) ? rankingDay : null;
   const clearRankingDay = () => setRankingDay(null);
   const dailyRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} onSelect={clearRankingDay} /> };
-  const rankingRange: ReportRange = day ? { ...range, picker: <BusinessPeriodPicker label="报表日期区间"
+  const rankingRange: ReportRange = day ? { ...range, params: { from: day, to: day }, picker: <BusinessPeriodPicker label="报表日期区间"
     state={{ ...periodState, period: { from: day, to: day } }} onSelect={clearRankingDay} /> } : dailyRange;
   const teamFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
   const teamFilter = <ToolbarSelect ref={teamFocus} aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
@@ -41,21 +43,27 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
     options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />;
   const mobileRange = (source: ReportRange, target: string, label: string) => mobile ? {
     ...source,
-    toolbarAction: <PermissionButton permission="report.read" className="h5-daily-switch" type="link" onClick={() => {
-      setRankingDay(null);
+    toolbarAction: <><PermissionButton permission="report.read" className="h5-daily-switch" type="link" onClick={() => {
+      if (target === "daily") setRankingDay(null);
       setActiveTab(target);
-    }}>{label}</PermissionButton>,
+    }}>{label}</PermissionButton>{showPerformance && <PermissionButton permission="report.performance.read" type="link"
+      onClick={() => setActiveTab(activeTab === "performance" ? "ranking" : "performance")}>
+      {activeTab === "performance" ? "分润排行" : "业绩排行"}</PermissionButton>}</>,
   } : source;
   const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
   const daily = activeTab === "daily" && <DailyPnl range={mobileRange(dailyRange, "ranking", "分润排行")}
     teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
   const ranking = activeTab === "ranking" && <CommissionRanking range={mobileRange(rankingRange, "daily", "返回明细")}
     teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
+  const performance = activeTab === "performance" && showPerformance && <AnalysisReport dimension="ranking"
+    titleOverride={day ? `业绩排行 · ${day}` : "业绩排行"} range={mobileRange(rankingRange, "daily", "返回明细")}
+    teamId={selectedTeam} teamFilter={teamFilter} />;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
-    {mobile ? daily || ranking : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+    {mobile ? daily || ranking || performance : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "daily", label: "每日明细", children: daily },
       { key: "ranking", label: "分润排行榜", children: ranking },
+      ...(showPerformance ? [{ key: "performance", label: "业绩排行", children: performance }] : []),
     ]} />}
   </div>;
 }

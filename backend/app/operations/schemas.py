@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from app.core.schemas import PageOut
 from pydantic import BaseModel, ConfigDict
 
 
@@ -34,6 +35,8 @@ class MonthlyPnlItemOut(ReportModel):
     recognized_expense: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
+    studio_expense: Decimal
+    studio_net: Decimal
     cost: Decimal
     operating_expense: Decimal
     rebate_income: Decimal
@@ -46,6 +49,8 @@ class MonthlyPnlTotalOut(ReportModel):
     recognized_expense: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
+    studio_expense: Decimal
+    studio_net: Decimal
     cost: Decimal
     operating_expense: Decimal
     rebate_income: Decimal
@@ -58,6 +63,7 @@ class MonthlyPnlOut(ReportModel):
 
 
 class DailyPnlItemOut(ReportModel):
+    operating_profit: Decimal
     date: date
     order_count: int
     recognized_order_count: int
@@ -195,6 +201,8 @@ class FinanceOverviewOut(BaseModel):
 
 
 class DataCenterOut(ReportModel):
+    operating_profit: Decimal
+    operating_expense: Decimal
     net_profit: Decimal
     recognized_income: Decimal
     recognized_expense: Decimal
@@ -259,3 +267,13 @@ class AnalysisRow(ReportModel):
     losses: int | None = None
     average: Decimal | None = None
     rate: Decimal | None = None
+
+class PerformanceCoverage(ReportModel):
+    orders: int
+    profit: Decimal
+    pending: int
+    unconfigured: int
+
+
+class PersonnelAnalysisPage(PageOut[AnalysisRow]):
+    coverage: PerformanceCoverage

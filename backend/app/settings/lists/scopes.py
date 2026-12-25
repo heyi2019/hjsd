@@ -47,6 +47,11 @@ _PROFIT_METRICS = (
 _MARGIN_METRICS = (*_PROFIT_METRICS, ListColumn("rate", "利润率"))
 _EFFICIENCY_METRICS = (*_PROFIT_METRICS, ListColumn("rate", "成本回报率"), ListColumn("days", "平均周期（天）"))
 
+_RANK_METRICS = (ListColumn("profit", "个人业绩"), ListColumn("count", "参与订单数"), ListColumn("average", "单均业绩"))
+_PERFORMANCE_METRICS = (*_RANK_METRICS, ListColumn("income", "分摊收入"), ListColumn("cost", "分摊支出"),
+                        ListColumn("losses", "亏损单数"), ListColumn("rate", "利润率"))
+_LOSS_METRICS = (ListColumn("count", "亏损单数"), ListColumn("profit", "亏损总额"), ListColumn("average", "单均亏损"))
+
 # 分析表共享指标定义，各维度独立保存列偏好。
 ANALYSIS_SCOPES = {
     dimension: ListScope(f"RPT_ANALYSIS_{dimension.upper()}", f"报表·{title}",
@@ -58,9 +63,9 @@ ANALYSIS_SCOPES = {
         ("efficiency", "资金效率", "业务类型", _EFFICIENCY_METRICS),
         ("stock", "库存分析", "游戏", _INVENTORY_METRICS),
         ("age", "库龄分析", "库龄", _INVENTORY_METRICS),
-        ("risk", "风险分析", "亏损业务", _MARGIN_METRICS),
-        ("ranking", "人员排名", "订单负责人", _MARGIN_METRICS),
-        ("performance", "业绩明细", "负责人 / 业务", _MARGIN_METRICS),
+        ("risk", "亏损分析", "亏损业务", _LOSS_METRICS),
+        ("ranking", "人员排名", "分润人员", _RANK_METRICS),
+        ("performance", "业绩明细", "分润人员 / 业务", _PERFORMANCE_METRICS),
     )
 }
 
@@ -270,9 +275,10 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("month", "月份"),
             ListColumn("net_profit", "当期净利润"),
             ListColumn("sales_income", "订单收入"),
-            ListColumn("studio_other_income", "工作室其他收入"),
+            ListColumn("studio_other_income", "工作室收入"),
             ListColumn("cost", "成本"),
-            ListColumn("operating_expense", "运营费用"),
+            ListColumn("studio_expense", "工作室支出"),
+            ListColumn("studio_net", "工作室净额"),
             ListColumn("rebate_income", "其中：返点"),
             ListColumn("operating_profit", "经营利润"),
         ),
@@ -287,7 +293,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("user_id", "人员 ID"),
             ListColumn("user_name", "分润人员"),
             ListColumn("profit_base", "分润金额"),
-            ListColumn("rate", "费率"),
+            ListColumn("rate", "分润比例"),
         ),
     ),
     *ANALYSIS_SCOPES.values(),
@@ -305,6 +311,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("new_lead_count", "新增需求数"),
             ListColumn("recognized_income", "核算收入"),
             ListColumn("recognized_expense", "核算支出"),
+            ListColumn("operating_profit", "经营利润"),
             ListColumn("net_profit", "净利润"),
         ),
     ),
@@ -315,9 +322,9 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("business_mode", "业务模式"),
             ListColumn("order_type", "业务类型", value_set="ORDER_BUSINESS"),
             ListColumn("order_count", "已核算订单数"),
-            ListColumn("main_income", "主营收入"),
+            ListColumn("main_income", "订单收入"),
             ListColumn("cost", "成本"),
-            ListColumn("main_profit", "主营毛利"),
+            ListColumn("main_profit", "订单利润"),
         ),
     ),
     ListScope(
@@ -331,7 +338,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("income", "收入"),
             ListColumn("cost", "成本"),
             ListColumn("rebate", "其中：返点"),
-            ListColumn("net_profit", "净利"),
+            ListColumn("net_profit", "订单利润"),
         ),
     ),
     ListScope(

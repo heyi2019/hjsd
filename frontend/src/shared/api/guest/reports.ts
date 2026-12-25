@@ -72,7 +72,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     return { order_count: purchases.length, recognized_order_count: rows.length, inbound_order_count: purchases.length,
       inbound_occupied: money(sum(purchases, cost)), outbound_order_count: rows.length, outbound_profit: money(sales - costs),
       recognized_income: money(sales + other), recognized_expense: money(costs + expense), net_profit: net,
-      sales_income: money(sales), studio_other_income: money(other), cost: money(costs), operating_expense: money(expense),
+      sales_income: money(sales), studio_other_income: money(other), studio_expense: money(expense), studio_net: money(other - expense), cost: money(costs), operating_expense: money(expense),
       rebate_income: money(sum(rows, rebateTotal)), operating_profit: net,
       active_order_count: purchases.filter(e => !e.soldOn || e.pending).length, sold_cost: money(costs),
       in_transit_cost: money(sum(stock, cost) - sum(stock, income)), deposit_held: money(book.totals().deposit),
@@ -90,13 +90,5 @@ export function report(path: string, q: Record<string, string | undefined>, entr
   }
   if (path === "reports/data-center") return results("");
   if (path === "reports/daily-pnl") return { items: dates.map(date => ({ date, ...results(date) })) };
-  if (path === "reports/investment") {
-    const capital = (prefix: string, category: string, direction: string) => money(studio.reduce((n, m) =>
-      m.category === category && m.direction === direction && m.occurred_on.startsWith(prefix) ? n + amount(m.amount) : n, 0n));
-    const amounts = (prefix: string) => ({ investment: capital(prefix, "投资款", "IN"),
-      withdrawal: capital(prefix, "利润提取", "OUT"), operating_profit: results(prefix).operating_profit });
-    const months = [...new Set(dates.map(date => date.slice(0, 7)))].sort();
-    return { items: months.map(month => ({ month, ...amounts(month) })), total: amounts("") };
-  }
   if (path === "reports/monthly-pnl") return { total: results(""), items: [...new Set(dates.map(d => d.slice(0, 7)))].map(month => ({ month, ...results(month) })) };
 }

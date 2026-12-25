@@ -42,7 +42,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary
 from app.operations.schemas import (
-    AnalysisRow,
+    AnalysisRow, PersonnelAnalysisPage,
     FinanceOverviewOut,
     BusinessPnlOut,
     CommissionOut,
@@ -179,7 +179,7 @@ def _check_analysis_grants(user: CurrentUser, dimension: str, *, export: bool) -
         raise PermissionDenied("当前角色无权查看或导出此分析")
 
 
-@router.get("/reports/analysis", response_model=list[AnalysisRow] | PageOut[AnalysisRow])
+@router.get("/reports/analysis", response_model=list[AnalysisRow] | PersonnelAnalysisPage | PageOut[AnalysisRow])
 def analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
@@ -188,12 +188,17 @@ def analysis(
     to_date: date | None = Query(default=None, alias="to"),
     limit: int | None = Query(default=None, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    team_id: int | None = Query(default=None, ge=1),
 ):
     _check_analysis_grants(user, dimension, export=False)
-    rows = analysis_report(db, dimension, from_date, to_date, user)
+    coverage = {} if dimension == "ranking" and limit is not None else None
+    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage)
     if limit is None:
         return rows
-    return PageOut[AnalysisRow](items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
+    page = dict(items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
+    if coverage is not None:
+        return PersonnelAnalysisPage(**page, coverage=coverage)
+    return PageOut[AnalysisRow](**page)
 
 
 @router.get("/reports/order-profit", response_model=OrderProfitOut)
@@ -218,9 +223,10 @@ def export_analysis(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     desktop_columns: bool = False,
+    team_id: int | None = Query(default=None, ge=1),
 ):
     _check_analysis_grants(user, dimension, export=True)
-    rows = analysis_report(db, dimension, from_date, to_date, user)
+    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id)
     csv_text = analysis_csv(db, dimension, rows, desktop_columns=desktop_columns)
     record_audit(db, action="REPORT_EXPORT", entity_type="report_export", entity_id=dimension,
                  actor=user.username, after={"report_name": dimension, "item_count": len(rows),

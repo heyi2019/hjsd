@@ -228,6 +228,7 @@ class TestReportsApiDateParams:
             order = create_order(seeded_db, order_type="HS", owner_id=uid, trade_date=D, actor="pytest")
             post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("20"), occurred_on=D, actor="pytest")
             post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal(amount), occurred_on=D, actor="pytest")
+            _set_equal_allocations(seeded_db, order)
         url = "/api/reports/analysis"
         params = {"dimension": "ranking", "from": D.isoformat(), "to": D.isoformat()}
         whole = seeded_client.get(url, params=params, headers=headers)

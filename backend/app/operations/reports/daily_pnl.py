@@ -89,6 +89,7 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
             "new_lead_count": leads.get(day, 0) if can_read_customers else None,
             "recognized_income": item.get("recognized_income", ZERO),
             "recognized_expense": item.get("recognized_expense", ZERO),
+            "operating_profit": item.get("operating_profit", ZERO),
             "net_profit": item.get("net_profit", ZERO),
         })
     return {"items": items}

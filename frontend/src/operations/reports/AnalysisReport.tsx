@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useFilterPagination } from "../../shared/hooks/useFilterPagination";
 import { usePageCorrection } from "../../shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -9,7 +9,7 @@ import type { AnalysisDimension, AnalysisRow } from "@/shared/api/types/reportin
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { ORDER_TYPE_LABEL } from "@/shared/lib/labels";
-import { DataTable, ErrorBanner, HelpHint, MoneyText } from "@/shared/ui";
+import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow } from "@/shared/ui";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { useSession } from "@/shared/state/session";
 import { ReportExportButton } from "./ReportExportButton";
@@ -21,6 +21,9 @@ const profitMetrics = [
 ] as const;
 const marginMetrics = [...profitMetrics, ["rate", "利润率"]] as const;
 const efficiencyMetrics = [...profitMetrics, ["rate", "成本回报率"], ["days", "平均周期（天）"]] as const;
+const rankingMetrics = [["profit", "个人业绩"], ["count", "参与订单数"], ["average", "单均业绩"]] as const;
+const performanceMetrics = [...rankingMetrics, ["income", "分摊收入"], ["cost", "分摊支出"], ["losses", "亏损单数"], ["rate", "利润率"]] as const;
+const lossMetrics = [["count", "亏损单数"], ["profit", "亏损总额"], ["average", "单均亏损"]] as const;
 const inventoryMetrics = [
   ["count", "在库数"], ["cost", "在库占用"], ["days", "平均库龄（天）"], ["overdue", "超过 30 天"],
 ] as const;
@@ -32,21 +35,23 @@ const descriptions = {
   efficiency: ["资金效率", "业务类型", "成本回报率为订单利润除以总支出。零本金业务及非正支出不计算。周期为交易至核算的天数。", efficiencyMetrics],
   stock: ["库存分析", "游戏", "仅统计所选期间入库且今天仍在库的订单。占用为已入账支出减收入。", inventoryMetrics],
   age: ["库龄分析", "库龄", "按今天距入库日的自然天数分组，仅统计所选期间入库且仍在库的订单。", inventoryMetrics],
-  risk: ["风险分析", "亏损业务", "仅统计所选期间已核算且利润为负的订单，亏损最多的业务排在前面。", marginMetrics],
-  ranking: ["人员排名", "订单负责人", "按负责人名下已核算的订单利润降序排名，个人分润请查看分润对账。", marginMetrics],
-  performance: ["业绩明细", "负责人 / 业务", "按订单负责人和业务类型拆分已核算订单，单均利润按订单数计算。", marginMetrics],
+  risk: ["亏损分析", "亏损业务", "仅统计所选期间已核算且利润为负的订单，亏损最多的业务排在前面，金额以负数显示。", lossMetrics],
+  ranking: ["人员排名", "分润人员", "按分润日期归期。个人业绩 = 整单利润 × 个人有效分润占比 ÷ 员工合计占比。仅统计已确认且有员工份额的订单。", rankingMetrics],
+  performance: ["业绩明细", "分润人员 / 业务", "按分润日期、人员和业务类型统计。收支与利润按员工之间的有效分润占比分摊，同一人每单计一次。", performanceMetrics],
 } as const;
 
-export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimension; range: ReportRange }) {
+export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOverride }: { dimension: AnalysisDimension; range: ReportRange; teamId?: number | null; teamFilter?: ReactNode; titleOverride?: string }) {
   const mobile = useH5Viewport();
   const { can } = useSession();
-  const { params, picker } = range;
+  const { picker } = range;
+  const params = teamId ? { ...range.params, team_id: teamId } : range.params;
   const resetKey = JSON.stringify([dimension, params]);
   const { page, pageSize, onPageChange } = useFilterPagination(resetKey, 20);
   const offset = (page - 1) * pageSize;
   const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
-    [dimension, params.from, params.to, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
+    [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
   const paged = !Array.isArray(data);
+  const coverage = dimension === "ranking" && !Array.isArray(data) ? data?.coverage : undefined;
   const rows = Array.isArray(data) ? data : data?.items;
   const resultTotal = Array.isArray(data) ? data.length : data?.total;
   const [lastTotal, setLastTotal] = useState<{ key: string; count: number }>();
@@ -56,7 +61,8 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
   const total = resultTotal ?? (lastTotal?.key === resetKey ? lastTotal.count : undefined);
   const correcting = usePageCorrection(page, pageSize, paged ? resultTotal : undefined, next => onPageChange(next, pageSize), { includeMobile: true });
   const { gameLabel, channelLabel } = useGameReferences();
-  const [title, heading, help, metrics] = descriptions[dimension];
+  const [defaultTitle, heading, help, metrics] = descriptions[dimension];
+  const title = titleOverride ?? defaultTitle;
   const { arrange } = useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`, !mobile);
   const inventory = dimension === "stock" || dimension === "age";
   const label = (row: AnalysisRow) => {
@@ -92,8 +98,16 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
   }
   return <ListPanelCard desktopLayout="report" title={title} help={mobile ? undefined : help}
     titleExtra={!mobile && data && <span className="desk-count">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
-    periodControl={picker} primaryControl={mobile ? <HelpHint label={title}>{help}</HelpHint> : undefined}
+    periodControl={picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
+    primaryControl={mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
+    stats={coverage && !error && <StatRow items={[
+      { label: "已归属订单数", amount: coverage.orders, kind: "count", hint: "同一订单按单去重" },
+      { label: teamId ? "团队已归属业绩" : "已归属订单利润", amount: coverage.profit, kind: "money" },
+      { label: "待调整单数", amount: coverage.pending, kind: "count" },
+      { label: "未配置单数", amount: coverage.unconfigured, kind: "count",
+        hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
+    ]} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
       h5Summary={columns.map(col => String(col.key))} resetKey={resetKey}

@@ -15,7 +15,7 @@ const summary = dataCenterSummary({
   sold_cost: "100.00",
   in_transit_cost: "70.00",
   deposit_held: "50.00",
-  studio_cost: "30.00",
+  operating_profit: "50.00", operating_expense: "30.00", studio_cost: "30.00",
   account_sale_profit: "60.00",
   studio_other_income: "20.00",
   profit: "50.00",
@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 describe("DataCenterPanel：经营指标", () => {
-  it("展示三类成本、利润构成和利润合计", async () => {
+  it("展示三类成本、经营利润构成和利润合计", async () => {
     let resolveDataCenter: (value: typeof summary) => void = () => undefined;
     vi.mocked(reportsApi.dataCenter).mockReturnValue(new Promise((resolve) => { resolveDataCenter = resolve; }));
     renderLight(<DataCenterPanel />, { user: "admin" });
@@ -38,36 +38,36 @@ describe("DataCenterPanel：经营指标", () => {
     await act(async () => { resolveDataCenter(summary); });
     expect(await screen.findByText("售出成本", { selector: ".ui-stat__label" })).toBeInTheDocument();
     expect(screen.getByText("售出成本").closest(".ui-stat")?.textContent).toContain("100.00");
-    expect(screen.getByText("在途成本").closest(".ui-stat")?.textContent).toContain("70.00");
-    expect(screen.getByText("押金占用").closest(".ui-stat")?.textContent).toContain("50.00");
-    expect(screen.getByText("工作室成本").closest(".ui-stat")?.textContent).toContain("30.00");
+    expect(screen.getByText("期内入库仍在库成本").closest(".ui-stat")?.textContent).toContain("70.00");
+    expect(screen.getByText("今日押金占用").closest(".ui-stat")?.textContent).toContain("50.00");
+    expect(screen.getByText("工作室支出").closest(".ui-stat")?.textContent).toContain("30.00");
     expect(screen.getByText("订单利润").closest(".ui-stat")?.textContent).toContain("60.00");
-    expect(screen.getByText("工作室其他收入").closest(".ui-stat")?.textContent).toContain("20.00");
+    expect(screen.getByText("工作室收入").closest(".ui-stat")?.textContent).toContain("20.00");
     expect(screen.getByText("经营利润").closest(".ui-stat")?.textContent).toContain("50.00");
     expect(screen.getByText("净利润").closest(".ui-stat")?.textContent).toContain("80.00");
     expect(screen.queryByText("可用余额合计")).not.toBeInTheDocument();
     expect(screen.queryByText("资金账户数量")).not.toBeInTheDocument();
     expect(screen.queryByText("资金账户概览")).not.toBeInTheDocument();
-    const waterfall = screen.getByRole("region", { name: "利润构成" });
-    expect(waterfall).toHaveTextContent("工作室其他收入 +20.00 元");
-    expect(waterfall).toHaveTextContent("工作室成本 −30.00 元");
+    const waterfall = screen.getByRole("region", { name: "经营利润构成" });
+    expect(waterfall).toHaveTextContent("工作室收入 +20.00 元");
+    expect(waterfall).toHaveTextContent("工作室支出 −30.00 元");
     expect(waterfall.querySelectorAll("rect")).toHaveLength(4);
     expect(screen.getByRole("region", { name: "期间订单" })).toHaveTextContent("进行中订单1 单50.0%");
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.hover(screen.getByRole("button", { name: "利润构成说明" }));
-    expect(await screen.findByText(/订单利润 \+ 工作室其他收入 − 工作室成本 = 经营利润/)).toBeVisible();
-    expect(screen.getByText(/净利润包含符合条件的其他独立收支/)).toBeVisible();
-    await ui.unhover(screen.getByRole("button", { name: "利润构成说明" }));
-    await ui.hover(screen.getByRole("button", { name: "押金占用说明" }));
+    await ui.hover(screen.getByRole("button", { name: "经营利润构成说明" }));
+    expect(await screen.findByText(/经营利润 = 订单利润 \+ 工作室净额/)).toBeVisible();
+    expect(screen.getByText(/工作室净额 = 工作室收入 − 工作室支出/)).toBeVisible();
+    await ui.unhover(screen.getByRole("button", { name: "经营利润构成说明" }));
+    await ui.hover(screen.getByRole("button", { name: "今日押金占用说明" }));
     expect(await screen.findByText(/在押余额单独统计，不计入在途成本/)).toBeVisible();
     const period = screen.getByRole("region", { name: "期间经营" });
     const position = screen.getByRole("region", { name: "库存与押金" });
     expect(within(period).getByText("净利润")).toBeInTheDocument();
     expect(within(period).getByText("核算收入").closest(".ui-stat")).toHaveTextContent("180.00");
     expect(within(period).getByText("核算支出").closest(".ui-stat")).toHaveTextContent("100.00");
-    expect(within(position).getByText("在途成本")).toBeInTheDocument();
-    await ui.unhover(screen.getByRole("button", { name: "押金占用说明" }));
-    await ui.hover(within(position).getByRole("button", { name: "在途成本说明" }));
+    expect(within(position).getByText("期内入库仍在库成本")).toBeInTheDocument();
+    await ui.unhover(screen.getByRole("button", { name: "今日押金占用说明" }));
+    await ui.hover(within(position).getByRole("button", { name: "期内入库仍在库成本说明" }));
     expect(await screen.findByText("所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支")).toBeVisible();
   });
 
@@ -86,13 +86,13 @@ describe("DataCenterPanel：经营指标", () => {
     expect(period).toHaveTextContent(/核算收入\s*180\.00/);
     expect(period).toHaveTextContent(/核算支出\s*100\.00/);
     const inventory = screen.getByRole("region", { name: "库存与押金" });
-    expect(inventory).toHaveTextContent(/在途成本\s*70\.00/);
+    expect(inventory).toHaveTextContent(/期内入库仍在库成本\s*70\.00/);
     expect(inventory).toHaveTextContent(/押金占用\s*50\.00/);
-    const composition = screen.getByRole("region", { name: "利润构成" });
+    const composition = screen.getByRole("region", { name: "经营利润构成" });
     expect(composition).toHaveTextContent(/售出成本\s*100\.00/);
-    expect(composition).toHaveTextContent(/工作室成本\s*30\.00/);
+    expect(composition).toHaveTextContent(/工作室支出\s*30\.00/);
     expect(composition).toHaveTextContent(/订单利润\s*60\.00/);
-    expect(composition).toHaveTextContent(/工作室其他收入\s*20\.00/);
+    expect(composition).toHaveTextContent(/工作室收入\s*20\.00/);
     expect(composition).toHaveTextContent(/利润\s*50\.00/);
 
     await ui.click(within(period).getByRole("button", { name: /订单总数.*2/ }));

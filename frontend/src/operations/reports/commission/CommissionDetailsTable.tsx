@@ -29,7 +29,7 @@ export function CommissionDetailsTable({ row, personName, showRole = false, clas
       if (row.needs_adjustment) return "待调整";
       return value == null ? "-" : <MoneyText value={value} />;
     } },
-    { title: "费率", dataIndex: "rate", width: 120, align: "right", render: (value: string) => row.needs_adjustment || row.allocation_unconfigured ? "—" : `${value}%` },
+    { title: "分润比例", dataIndex: "rate", width: 120, align: "right", render: (value: string) => row.needs_adjustment || row.allocation_unconfigured ? "—" : `${value}%` },
   ];
   return (
     <div className={className}>

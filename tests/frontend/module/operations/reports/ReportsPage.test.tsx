@@ -576,7 +576,7 @@ describe("ReportsPage：经营中心报表", () => {
       code: "RPT_COMMISSION", label: "分润对账", columns: [
         { key: "user_name", label: "分润人员", locked: false, is_visible: false, sort_order: 0 },
         { key: "profit_base", label: "分润基数", locked: false, is_visible: true, sort_order: 10 },
-        { key: "rate", label: "费率", locked: false, is_visible: false, sort_order: 20 },
+        { key: "rate", label: "分润比例", locked: false, is_visible: false, sort_order: 20 },
       ],
     }));
     await waitFor(() => expect(screen.queryByRole("columnheader", { name: "分润人员" })).not.toBeInTheDocument());
@@ -751,7 +751,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.getByRole("button", { name: "近30日趋势说明" })).toBeInTheDocument();
     const help = screen.getByRole("button", { name: "每日经营明细说明" });
     expect(help.closest("h3")).toHaveTextContent("每日经营明细");
-    const description = "入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。";
+    const description = "入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。";
     expect(screen.queryByText(description)).not.toBeInTheDocument();
     await ui.hover(help);
     expect(await screen.findByText(description)).toBeVisible();
@@ -923,9 +923,9 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     renderLight(<BusinessPnl range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("提号（TH）")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "订单分布" })).toHaveTextContent("提号3 单100.0%");
-    const comparison = screen.getByRole("region", { name: "主营收入与成本" });
+    const comparison = screen.getByRole("region", { name: "订单收入与成本" });
     expect(comparison.querySelectorAll("rect")).toHaveLength(2);
-    expect(comparison).toHaveTextContent("提号主营收入 800.00 元");
+    expect(comparison).toHaveTextContent("提号订单收入 800.00 元");
     expect(comparison).toHaveTextContent("提号成本 300.00 元");
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务类型" })).toBeInTheDocument();
@@ -957,7 +957,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(Array.from(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll("circle")).map((point) => point.getAttribute("cx"))).toEqual(["30", "165", "570"]);
     expect(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll(".profit-trend__line--gap")).toHaveLength(1);
     expect(screen.getAllByText("2,000.00").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("工作室其他收入")).toBeInTheDocument();
+    expect(screen.getByText("工作室收入")).toBeInTheDocument();
     expect(screen.getByText("75.00")).toBeInTheDocument();
     await gotoTab("业务分析");
     const analysisTabs = screen.getByRole("tab", { name: "业务类型" }).closest<HTMLElement>('[role="tablist"]')!;

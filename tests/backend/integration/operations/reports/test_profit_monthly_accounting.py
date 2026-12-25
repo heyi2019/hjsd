@@ -140,6 +140,17 @@ def test_monthly_standalone_operating_expense_still_counted(seeded_db):
     after = monthly_pnl_report(seeded_db)
     oct_item = next(r for r in after["items"] if r["month"] == "2026-10")
     assert oct_item["operating_expense"] == before_op + Decimal("250.00")
+    from app.operations.data_center import data_center_summary
+    from app.operations.reports.daily_pnl import daily_pnl_report
+
+    _flow(seeded_db, direction="IN", amount="80", category="OTHER")
+    period = dict(from_date=D, to_date=D, user=None)
+    month = monthly_pnl_report(seeded_db, **period)["total"]
+    day, = daily_pnl_report(seeded_db, **period)["items"]
+    overview = data_center_summary(seeded_db, **period)
+    for report in (month, day, overview):
+        assert report["operating_profit"] == Decimal("0.00")
+        assert report["net_profit"] == Decimal("-170.00")
 
 
 def test_monthly_loads_only_period_flows_and_cross_period_reversal_original(seeded_db):
@@ -206,6 +217,7 @@ def test_monthly_operating_cost_reversals_follow_original_expense(seeded_db):
     after = monthly_pnl_report(seeded_db, from_date=D, to_date=D)["total"]
     assert before["operating_expense"] == Decimal("30")
     assert after["operating_expense"] == Decimal("-30")
-    assert after["operating_profit"] == Decimal("30")
+    assert before["studio_net"] == after["studio_net"] == Decimal("0")
+    assert before["operating_profit"] == after["operating_profit"] == Decimal("0")
     assert before["net_profit"] == Decimal("-10")
     assert after["net_profit"] == Decimal("10")

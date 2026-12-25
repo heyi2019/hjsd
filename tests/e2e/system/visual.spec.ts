@@ -2371,7 +2371,7 @@ test.describe("UI visual baseline", () => {
             await expect(panel.getByText("100.00%", { exact: true })).toBeVisible();
             const detail = order.locator(".h5-detail-panel");
             const headings = detail.locator(".h5-record__summary dt");
-            await expect(headings).toHaveText(["分润人员", "分润金额", "费率"]);
+            await expect(headings).toHaveText(["分润人员", "分润金额", "分润比例"]);
             await expect.poll(() => detail.evaluate(node => {
               const box = node.getBoundingClientRect();
               const cells = Array.from(node.querySelectorAll("dt, dd"), cell => cell.getBoundingClientRect());
@@ -2822,7 +2822,7 @@ test.describe("UI visual baseline", () => {
       for (const [path, tab, stat] of [
         ["/#/funds", "资金明细", "总收入"],
         ["/#/funds", "工作室运营", "净额"],
-        ["/#/operations", "订单利润", "净利合计"],
+        ["/#/operations", "订单利润", "订单利润合计"],
         ["/#/operations", "分润对账", "分润合计"],
       ]) {
         await page.goto(path);

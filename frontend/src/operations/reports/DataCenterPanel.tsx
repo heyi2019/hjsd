@@ -1,4 +1,4 @@
-/** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
+/** 数据中心：订单、三类成本与经营利润构成总览；资金明细仍归资金中心负责。 */
 import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
 import "@h5/operations/reports/data_center/H5DataCenter.css";
 import { validOverview } from "./reportValidation";
@@ -82,7 +82,7 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
 
       <section className="ui-stack" aria-label="期间经营"
         data-wide-net={mobile && money(summary?.net_profit).length > 10 ? "" : undefined}>
-        <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</HelpHint></h3>
+        <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；计入符合条件的独立收支和非现金项目，排除押金、内部划转和资本收支。</HelpHint></h3>
         {mobile ? <>
           <div className="h5-data-center__net">
             <span>净利润</span>
@@ -109,19 +109,19 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
         <StatRow illustrations={mobile ? undefined : ["wallet", "shield"]} items={[
-          { label: "在途成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
-          { label: "押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日的在押余额单独统计，不计入在途成本" },
+          { label: "期内入库仍在库成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
+          { label: "今日押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日的在押余额单独统计，不计入在途成本" },
         ]} />
       </section>
 
-      {mobile ? <section className="ui-stack" aria-label="利润构成">
-        <h3>利润构成<HelpHint label="利润构成">订单利润 + 工作室其他收入 − 工作室成本 = 经营利润。净利润包含符合条件的其他独立收支，并排除押金和内部划转；与经营利润的统计范围不同。</HelpHint></h3>
+      {mobile ? <section className="ui-stack" aria-label="经营利润构成">
+        <h3>经营利润构成<HelpHint label="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
         <StatRow items={[
           { label: "售出成本", amount: summary?.sold_cost ?? "—" },
-          { label: "工作室成本", amount: summary?.studio_cost ?? "—" },
+          { label: "工作室支出", amount: summary?.studio_cost ?? "—" },
           { label: "订单利润", amount: summary?.account_sale_profit ?? "—" },
-          { label: "工作室其他收入", amount: summary?.studio_other_income ?? "—" },
-          { label: "利润", amount: summary?.profit ?? "—", tone: "auto" },
+          { label: "工作室收入", amount: summary?.studio_other_income ?? "—" },
+          { label: "经营利润", amount: summary?.operating_profit ?? "—", tone: "auto" },
         ]} />
       </section> : <StatRow items={[
         { label: "售出成本", amount: summary?.sold_cost ?? "—", hint: "辅助指标；订单利润已按订单全部收支计算，请勿重复扣减" },

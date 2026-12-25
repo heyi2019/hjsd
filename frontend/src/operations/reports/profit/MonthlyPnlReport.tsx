@@ -29,9 +29,10 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     { title: "月份", dataIndex: "month", width: 110 },
     { title: "当期净利润", dataIndex: "net_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" strong /> },
     { title: "订单收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "工作室其他收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "工作室收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
-    { title: "运营费用", dataIndex: "operating_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "工作室支出", dataIndex: "studio_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "工作室净额", dataIndex: "studio_net", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" /> },
     { title: "其中：返点", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
       title: "经营利润",
@@ -43,8 +44,8 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
   return (
     <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["chart", "teal"]] : ["wallet", "chart"]}
         items={[
-          { label: "订单收入", amount: data?.total.sales_income ?? "-" },
-          { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
+          { label: "经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto", hint: "经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。" },
+          { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto", hint: "核算收入 − 核算支出，排除押金、内部划转和资本收支" },
         ]}
       />}
       title="月度经营损益"
@@ -59,7 +60,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       {data ? <ProfitTrendChart rows={data.items} /> : null}
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
         className="monthly-records"
-        h5Summary={["month", "net_profit", "sales_income", "cost"]}
+        h5Summary={["month", "operating_profit", "net_profit", "sales_income", "cost"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}

@@ -13,7 +13,7 @@ from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.domain.users import User
+from .personnel_performance import personnel_performance
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_filters import order_id_in
 from .._shared import ZERO, _validate_date_range, cashflow_totals_by_order, period_order_query
@@ -57,21 +57,20 @@ def _buyer_groups(session, ids):
             for order_id, group in buyers.items()}
 
 
-def analysis_report(session, dimension: Dimension, from_date, to_date, user):
+def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None):
     _validate_date_range(from_date, to_date)
+    if dimension in ("ranking", "performance"):
+        return personnel_performance(session, dimension == "performance", from_date, to_date, user, team_id=team_id, coverage=coverage)
     if dimension in ("stock", "age"):
         ids = in_stock_order_ids_query(session, date_from=from_date, date_to=to_date, user=user)
         return _inventory(session, ids.where(complete_amount_scope(user)) if user is not None else ids, dimension)
     # 各维度只关联需要的资料。游戏和渠道优先使用订单快照，空值回退当前账号。
-    stmt = select(Order.id, Order.order_type, Order.trade_date, Order.owner_id)
+    stmt = select(Order.id, Order.order_type, Order.trade_date)
     if dimension in ("game", "channel"):
         field = "game_type" if dimension == "game" else "channel_region"
         snapshot = Order.account_snapshot[field].as_string()
         name = func.coalesce(func.nullif(snapshot, ""), getattr(Account, field))
         stmt = stmt.outerjoin(Account, Account.id == Order.account_id)
-    elif dimension in ("ranking", "performance"):
-        name = User.display_name
-        stmt = stmt.outerjoin(User, User.id == Order.owner_id)
     else:
         name = Order.order_type
     orders = session.execute(period_order_query(
@@ -87,10 +86,8 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user):
         if dimension == "risk" and profit >= ZERO:
             continue
         name = buyers.get(order.id, "未关联买家") if dimension == "customer" else order.group_name or "未填写"
-        key = str(order.owner_id) if dimension in ("ranking", "performance") else name
-        if dimension == "performance":
-            key += ":" + order.order_type
-        row = groups.setdefault(key, dict(key=key, name=name, kind=order.order_type if dimension == "performance" else None,
+        key = name
+        row = groups.setdefault(key, dict(key=key, name=name, kind=None,
                                           count=0, income=ZERO, cost=ZERO, profit=ZERO, losses=0, days=0))
         row["count"] += 1
         row["income"] += income
@@ -128,11 +125,11 @@ def analysis_csv(session, dimension: Dimension, rows, *, desktop_columns: bool =
     if dimension in ("risk", "efficiency", "performance"):
         labels["kind" if dimension == "performance" else "name"] = dict(
             session.execute(select(OrderTypeDef.code, OrderTypeDef.name)).all())
-    # 界面合并的负责人和业务类型在 CSV 中分列，显隐和顺序跟随同一配置。
+    # 界面合并的分润人员和业务类型在 CSV 中分列，显隐和顺序跟随同一配置。
     columns = []
     for key, caption in fields:
         if key == "name" and dimension == "performance":
-            columns.extend([("name", "订单负责人", True), ("kind", "业务类型", True)])
+            columns.extend([("name", "分润人员", True), ("kind", "业务类型", True)])
         else:
             columns.append((key, caption + "（%）" if key == "rate" else caption, True))
     return report_csv({"items": rows}, columns=columns, value_labels=labels, include_row_type=False)

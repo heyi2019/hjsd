@@ -5,7 +5,7 @@
 资金走向只有收入 / 支出两种：已入账返点属于收入，未收款坏账不重复计入支出。返点收益列是「其中返点」的展示项，
 已含在订单收入里，不重复加进经营利润；该列仅汇总有有效收入流水的返点记录，
 与利润明细同源。
-运营费用仍是期间调整项，独立成列。
+经营利润按订单利润加工作室净额汇总，净利润按核算收支计算。
 """
 
 from __future__ import annotations
@@ -159,10 +159,12 @@ def period_pnl(
     studio_totals = {} if owner_ids is not None else studio_totals_by_date(
         session, occurred_from=from_date, occurred_to=to_date, user=user,
     )
+    studio_expense: dict[str, Decimal] = defaultdict(lambda: ZERO)
     studio_cost = ZERO
     for occurred_on, (income, expense) in studio_totals.items():
         studio_cost += expense
         month = bucket_key(occurred_on)
+        studio_expense[month] += expense
         studio_income[month] += income
         operating[month] += expense
 
@@ -177,6 +179,7 @@ def period_pnl(
     for month in sorted(months):
         income = revenue[month]
         month_cost = cost[month]
+        studio_net = studio_income[month] - studio_expense[month]
         op = operating[month]
         rebate = rebate_income[month]
         items.append(
@@ -191,7 +194,9 @@ def period_pnl(
                 "operating_expense": op,
                 # 返点收入已计入 sales_income，此处只作其中项展示，不重复加回利润。
                 "rebate_income": rebate,
-                "operating_profit": income + studio_income[month] - month_cost - op,
+                "studio_expense": studio_expense[month],
+                "studio_net": studio_net,
+                "operating_profit": income - month_cost + studio_net,
             }
         )
     return PeriodPnl(
@@ -204,6 +209,8 @@ def period_pnl(
             "sales_income": _sum_report_field(items, "sales_income"),
             "studio_other_income": _sum_report_field(items, "studio_other_income"),
             "cost": _sum_report_field(items, "cost"),
+            "studio_expense": _sum_report_field(items, "studio_expense"),
+            "studio_net": _sum_report_field(items, "studio_net"),
             "operating_expense": _sum_report_field(items, "operating_expense"),
             "rebate_income": _sum_report_field(items, "rebate_income"),
             "operating_profit": _sum_report_field(items, "operating_profit"),

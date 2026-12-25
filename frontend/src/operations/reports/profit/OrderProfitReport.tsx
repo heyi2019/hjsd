@@ -43,7 +43,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "其中：返点", dataIndex: "rebate", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
-      title: "净利",
+      title: "订单利润",
       dataIndex: "net_profit",
       align: "right",
       render: (v: string) => <MoneyText value={v} tone="auto" strong />,
@@ -57,7 +57,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
           { label: "收入合计", amount: data?.total.income ?? "-" },
           { label: "成本合计", amount: data?.total.cost ?? "-" },
           { label: mobile ? "返点（其中项）" : "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
-          { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
+          { label: "订单利润合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />} title="订单利润明细" periodControl={picker}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}

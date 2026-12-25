@@ -27,8 +27,7 @@ def data_center_summary(
 
     订单规模按订单交易日期统计；订单利润按售出日期或代挂本系统下架日期统计；
     售出成本只统计当前已售账号，在途成本统计当前在库账号；押金占用统计可见资金账户的在押金额；
-    工作室收支沿用资金中心的已入账手工收支口径。利润合计为订单利润
-    加工作室其他收入，再减工作室成本。
+    经营利润取期间订单利润加工作室经营净额，净利润取核算收入减核算支出。
     """
     _validate_date_range(from_date, to_date)
     status_counts = order_status_counts(
@@ -63,9 +62,11 @@ def data_center_summary(
         "in_transit_cost": to_money(in_transit_cost),
         "deposit_held": deposit_held_total(session, user=user),
         "studio_cost": studio_cost,
+        "operating_expense": monthly_total["operating_expense"],
+        "operating_profit": monthly_total["operating_profit"],
         "account_sale_profit": to_money(account_sale_profit),
         "studio_other_income": studio_other_income,
-        "profit": to_money(account_sale_profit + studio_other_income - studio_cost),
+        "profit": monthly_total["operating_profit"],
         "net_profit": monthly_total["net_profit"],
         "recognized_income": monthly_total["recognized_income"],
         "recognized_expense": monthly_total["recognized_expense"],

@@ -31,6 +31,7 @@ export function ReportExportButton({ name, params, filename }: { name: string; f
       from,
       to,
       ...(params?.desktop_columns ? { desktop_columns: true } : {}),
+      ...(params?.team_id ? { team_id: params.team_id } : {}),
       ...(params?.mine ? { mine: true } : {}),
       ...(params?.all_people ? { all_people: true } : {}),
       ...(params?.user_id ? { user_id: params.user_id } : {}),

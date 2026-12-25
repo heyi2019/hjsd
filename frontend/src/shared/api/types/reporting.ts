@@ -14,6 +14,8 @@ export interface MonthlyPnlRow {
   net_profit: string;
   sales_income: string;
   studio_other_income: string;
+  studio_expense?: string;
+  studio_net?: string;
   cost: string;
   operating_expense: string;
   rebate_income: string;
@@ -28,6 +30,7 @@ export interface MonthlyPnlReport {
 }
 
 export interface DailyPnlRow {
+  operating_profit?: string;
   date: string;
   order_count: number;
   recognized_order_count: number;
@@ -93,6 +96,8 @@ export interface BusinessPnlReport {
 }
 
 export interface DataCenterSummary {
+  operating_profit?: string;
+  operating_expense?: string;
   net_profit: string;
   recognized_income?: string;
   recognized_expense?: string;

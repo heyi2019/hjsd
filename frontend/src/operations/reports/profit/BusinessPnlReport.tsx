@@ -40,10 +40,10 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       render: (v: string, row) => `${row.business_type ? BUSINESS_TYPE_LABEL[row.business_type] ?? row.business_type : ORDER_TYPE_LABEL[v] ?? v}（${v}）`,
     },
     { title: "已核算订单数", dataIndex: "order_count", align: "right", render: (v: number | undefined) => v ?? "—" },
-    { title: "主营收入", dataIndex: "main_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "订单收入", dataIndex: "main_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
-      title: "主营毛利",
+      title: "订单利润",
       dataIndex: "main_profit",
       align: "right",
       render: (v: string) => <MoneyText value={v} tone="auto" strong />,
@@ -55,9 +55,9 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         : ["list", "wallet", "coins", "chart"]}
         items={[
           { label: "已核算订单数", kind: "count", amount: data?.total.order_count == null ? "—" : String(data.total.order_count), hint: "按利润核算日期统计" },
-          { label: "主营收入", amount: data?.total.main_income ?? "-" },
+          { label: "订单收入", amount: data?.total.main_income ?? "-" },
           { label: "成本合计", amount: data?.total.cost ?? "-" },
-          { label: "主营利润", amount: data?.total.main_profit ?? "-", tone: "auto" },
+          { label: "订单利润合计", amount: data?.total.main_profit ?? "-", tone: "auto" },
         ]}
       />}
       title="业务级损益"

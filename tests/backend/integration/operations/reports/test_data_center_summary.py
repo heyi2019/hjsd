@@ -133,6 +133,8 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
         "in_transit_cost": "70.00",
         "deposit_held": "50.00",
         "studio_cost": "30.00",
+        "operating_expense": "30.00",
+        "operating_profit": "50.00",
         "account_sale_profit": "60.00",
         "studio_other_income": "20.00",
         "profit": "50.00",

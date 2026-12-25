@@ -514,9 +514,9 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("tab", { name: "库存中心" }));
     vi.mocked(ordersApi.listPage).mockClear();
     await ui.click(screen.getByRole("tab", { name: "订单台账" }));
-    expect(await screen.findByText("HS-PAGE1-0")).toBeVisible();
+    expect(await screen.findByText("HS-PAGE2")).toBeVisible();
     expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
-    expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, offset: 0 }), expect.any(AbortSignal));
+    expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, offset: 10 }), expect.any(AbortSignal));
   });
 
   it("进入订单台账立即加载列表和统计，输入关键词时合并请求", async () => {
@@ -602,7 +602,16 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.getByRole("radio", { name: "全部 2" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "回收 1" })).toBeInTheDocument();
 
-    await ui.type(screen.getByLabelText("搜索订单"), "TH-2026");
+    let finishSummary!: () => void;
+    vi.mocked(ordersApi.ledgerSummary).mockImplementationOnce(() => new Promise(resolve => {
+      finishSummary = () => resolve(orderLedgerSummary({ total_count: 1, type_total: 1, type_counts: { TH: 1 } }));
+    }));
+    fireEvent.change(screen.getByLabelText("搜索订单"), { target: { value: "TH-2026" } });
+    expect(screen.queryByText("统计更新中")).toBeNull();
+    expect(await screen.findByText("统计更新中")).toBeVisible();
+    expect(screen.getByText("订单总量").closest(".ui-stat")).toHaveTextContent("2");
+    await act(async () => finishSummary());
+    expect(screen.queryByText("统计更新中")).toBeNull();
     await waitFor(() => expect(screen.getByText("订单总量").closest(".ui-stat")).toHaveTextContent("1"));
     // 旧实现用原始 orders 计数，关键词筛选后仍显示「全部 2」，与订单总量 1 自相矛盾。
     expect(screen.getByRole("radio", { name: "全部 1" })).toBeInTheDocument();

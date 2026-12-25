@@ -22,7 +22,7 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
     const requestId = request.start();
     needsSummary.current = false;
     setSummaryLoading(true);
-    setLedgerSummary(null);
+    setSummaryError(null);
     try {
       const result = page ? (await page).summary : await ordersApi.ledgerSummary(queryFilters);
       if (!mounted.current || !request.isCurrent(requestId)) return;
@@ -49,8 +49,8 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
   useEffect(() => {
     needsSummary.current = true;
     combinedRead.current = null;
-    if (ready) {
-      setSummaryLoading(true);
+    if (!ready) {
+      setSummaryLoading(false);
       setLedgerSummary(null);
     }
     return request.invalidate;

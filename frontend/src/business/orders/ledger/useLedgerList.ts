@@ -141,17 +141,20 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   useEffect(() => {
     if (active) {
+      const hasEntryFilters = initialMine || initialStatus || initialKeyword !== undefined || (initialTradeDateFrom && initialTradeDateTo);
+      if (!hasEntryFilters) {
+        setInitializedQueryKey(initialQueryKey);
+        return;
+      }
       setMineOrders(initialMine);
       setOrderStatusFilter(initialStatus ?? "all");
       // 工作台和审计入口指定的条件同时用于列表与统计，避免叠加上次查询。
-      if (initialMine || initialStatus || initialKeyword !== undefined || (initialTradeDateFrom && initialTradeDateTo)) {
-        setKeyword(initialKeyword ?? "");
-        setOrderTypeFilter("all");
-        setBusinessModeFilter("all");
-        setGameTypeFilter("all");
-        setInventoryStatusFilter("all");
-        setAllocationStatus("all");
-      }
+      setKeyword(initialKeyword ?? "");
+      setOrderTypeFilter("all");
+      setBusinessModeFilter("all");
+      setGameTypeFilter("all");
+      setInventoryStatusFilter("all");
+      setAllocationStatus("all");
       setDateRange((previous) => {
         if (previous?.[0].format("YYYY-MM-DD") === initialTradeDateFrom && previous?.[1].format("YYYY-MM-DD") === initialTradeDateTo) return previous;
         return initialTradeDateFrom && initialTradeDateTo ? [dayjs(initialTradeDateFrom), dayjs(initialTradeDateTo)] : null;

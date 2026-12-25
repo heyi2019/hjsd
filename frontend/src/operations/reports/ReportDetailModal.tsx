@@ -1,3 +1,4 @@
+import "@h5/shared/ui/H5PeriodReport.css";
 import { formatHundredths, hundredths } from "@/shared/lib/money";
 import { useState } from "react";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
@@ -82,7 +83,9 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     <DataTable<ReportDetailRow> columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
       pagination={filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
         showSizeChanger: true, onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } } : undefined}
-      h5Summary={columns.map(col => String(col.key))} loading={loading} loadFailed={!!error} />
+      className="h5-paired-records" h5Summary={cycle ? ["number", "days", "trade_date", "day"] :
+        monthly || capital ? ["number", "amount", "day", "source"] :
+          inventory ? ["number", "cost", "day", "days"] : ["number", "profit", "day", "income", "cost"]} loading={loading} loadFailed={!!error} />
   </BusinessActionModal>
     {record && can(permission) && (record.pool_id != null
       ? <CashflowRecordModal number={record.number} poolId={record.pool_id} poolName={record.pool_name ?? "—"} close={() => setRecord(null)} />

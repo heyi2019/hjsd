@@ -1,3 +1,4 @@
+import "@h5/shared/ui/H5PeriodReport.css";
 import { ApiOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -82,7 +83,7 @@ export function WechatAiUsagePanel() {
     </>}
     {(data || loading) && <>
       <Typography.Text strong>按用途统计</Typography.Text>
-      <DataTable ariaLabel="按用途统计" rowKey="operation" loading={loading} rows={byOperation} pagination={false} h5Summary={["operation", "usage", "cost"]} columns={[
+      <DataTable ariaLabel="按用途统计" rowKey="operation" loading={loading} rows={byOperation} pagination={false} className="h5-paired-records" h5Summary={["operation", "cost", "calls", "usage"]} columns={[
         { title: "用途", key: "operation", render: (_, item) => labels[item.operation] ?? item.operation },
         { title: "调用次数", key: "calls", render: (_, item) => `${number(item.calls)} 次` },
         { title: "用量", key: "usage", render: (_, item) => item.operation === "VOICE" ? `${item.voice_duration_ms / 1000} 秒` : `${number(item.total_tokens)} Token` },

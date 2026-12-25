@@ -98,7 +98,7 @@
   & .ui-money { white-space: normal; font-variant-numeric: tabular-nums; }
 }
 
-/* 分润人员独占一行，姓名长短不改变下方入库、出库的列位置。 */
+/* 订单分润摘要的金额与日期沿用报表字号。 */
 .h5-reports .h5-commission-orders .commission-records {
   margin-block-start: var(--space-1);
   & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell { padding: var(--space-2) 0 !important; }
@@ -106,11 +106,7 @@
   & .h5-record:not(:where(.commission-detail-table *)) > .h5-record__summary:first-child {
     gap: var(--space-1) var(--space-2);
     align-items: baseline;
-    & > :is([data-field-key="order_no"], [data-field-key="profit_base"]) { grid-column: auto; }
-    & > [data-field-key="order_no"]:not(:has(~ [data-field-key="profit_base"])),
-    & > [data-field-key="profit_base"]:first-child { grid-column: 1 / -1; }
     & [data-field-key="profit_base"] .ui-money { font-size: var(--fs-subheadline); }
-    & > [data-field-key="user_name"] { grid-column: 1 / -1; }
     & :is([data-field-key="inventory_date"], [data-field-key="outbound_date"]) dd {
       font: var(--font-caption);
       font-variant-numeric: tabular-nums;

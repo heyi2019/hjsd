@@ -1,3 +1,4 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { useListFilterFocus } from "@/shared/ui/ListFilterFocus";
 import dayjs from "dayjs";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -22,8 +23,9 @@ export function reportMonthPeriod(month: string, range: ReportRange["params"]) {
 }
 
 /** 报表无结果时提供直接扩展时间范围的操作；全时段本身没有更宽的日期范围。 */
-export function ReportEmpty({ message, range, clearPerson, clearTeam, personFocus, teamFocus }: {
+export function ReportEmpty({ message, range, clearPerson, clearTeam, personFocus, teamFocus, compact }: {
   message: string;
+  compact?: boolean;
   range: ReportRange;
   clearPerson?: () => void;
   clearTeam?: () => void;
@@ -32,7 +34,7 @@ export function ReportEmpty({ message, range, clearPerson, clearTeam, personFocu
 }) {
   const focus = useListFilterFocus();
   return <div>
-    <div>{message}</div>
+    {compact ? <H5PeriodTrendEmpty>{message}</H5PeriodTrendEmpty> : <div>{message}</div>}
     {(range.params.from || range.params.to) && range.showAll &&
       <div><ListFilterResetButton label="查看全部时间" onReset={range.showAll} focusTarget={focus?.allPeriods} /></div>}
     {clearPerson && <div><ListFilterResetButton label="清空人员筛选" onReset={clearPerson} focusTarget={personFocus} /></div>}

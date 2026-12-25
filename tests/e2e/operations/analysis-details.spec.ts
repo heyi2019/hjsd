@@ -367,8 +367,12 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       const dialog = page.getByRole("dialog");
       await expect(dialog).toContainText("ZC00081");
       await expect(dialog).toContainText("81.00");
-      await expect(dialog).toContainText("买家甲");
       await expect(dialog).toContainText("合作方乙");
+      if (width <= 640 || width === 844) {
+        await expect(dialog.locator(".h5-record__summary [data-field-key=held_as_of_today]")).toHaveCSS("text-align", "end");
+        await dialog.getByRole("button", { name: "更多字段" }).click();
+      }
+      await expect(dialog).toContainText("买家甲");
       await page.route("**/api/cashflows?*", route => route.fulfill({ json: { total: 1, items: [
         { flow_no: "ZC00081", pool_id: 1, amount: "81", direction: "OUT", category: "DEPOSIT_HOLD" },
       ] } }));
@@ -410,6 +414,10 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
           { id: 1, number: "ZC01234", pool_id: 1, source: "已发放工资", day: "2026-10-01", amount: "12545.67" },
         ],
       } }));
+      if (width <= 640 || width === 844) {
+        await page.locator(".monthly-records .h5-record").filter({ has: value })
+          .getByRole("button", { name: "更多字段" }).click();
+      }
       await page.getByRole("button", { name: "12,545.67", exact: true }).click();
       await expect(page.getByRole("dialog")).toContainText("明细合计");
       await expect(page.getByRole("dialog")).toContainText("ZC01234");
@@ -628,6 +636,9 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       if (width <= 640) await expect(page.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "true");
     }
     await tab("客户分析");
+    const buyerEmpty = page.getByRole("region", { name: "月度成交买家数" }).getByText("期间没有可计入的成交买家");
+    await expect(buyerEmpty).toBeVisible();
+    if (width <= 640) await expect(buyerEmpty).toHaveClass("h5-period-empty");
     await expect(page.getByText("买家数", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("7", { exact: true }).first()).toBeVisible();
     await page.route("**/api/reports/customer-buyers?*", route => route.fulfill({ json: [

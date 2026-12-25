@@ -1,3 +1,4 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { Segmented } from "antd";
 import { CycleTrendChart } from "./charts/CycleTrendChart";
 import { BuyerTrendChart } from "./charts/BuyerTrendChart";
@@ -38,6 +39,15 @@ const lossMetrics = [["count", "亏损单数"], ["profit", "亏损总额"], ["av
 const inventoryMetrics = [
   ["count", "在库数"], ["cost", "在库占用"], ["days", "平均库龄（天）"], ["overdue", "超过 30 天"],
 ] as const;
+
+const compactSummary: Partial<Record<AnalysisDimension, readonly string[]>> = {
+  customer: ["name", "buyer_count", "count", "profit"],
+  game: ["name", "profit", "count", "rate"],
+  channel: ["name", "profit", "count", "rate"],
+  efficiency: ["name", "rate", "days", "profit"],
+  risk: ["name", "profit", "count", "average"],
+  performance: ["name", "profit", "count", "average"],
+};
 
 const descriptions = {
   game: ["游戏分析", "游戏", "按已核算订单的游戏分组，按利润从高到低排列。", marginMetrics],
@@ -176,7 +186,9 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       days={(!Array.isArray(data) && data?.loss_days) || []} inspect={(day, monthly) => setDetail({
         dimension: "risk", group: "", ...(monthly ? { month: day } : { day }), title: day + " · 亏损订单",
       })} /></div>}
-    {dimension === "age" && !!rows?.length && <ReportBars permission="inventory.read" title="库龄分布" selected={ageGroup}
+    {dimension === "age" && !loading && !error && !!rows?.length && (mobile && rows.every(row => Number(row.count) === 0)
+      ? <H5PeriodTrendEmpty label="库龄分布">所选范围暂无在库订单</H5PeriodTrendEmpty>
+      : <ReportBars permission="inventory.read" title="库龄分布" selected={ageGroup}
       control={<Segmented aria-label="库龄分布指标" value={ageMetric} onChange={setAgeMetric}
         options={[{ label: "占用金额", value: "cost" }, { label: "在库单数", value: "count" }]} />}
       rows={[...rows].sort((a, b) => parseInt(a.key, 10) - parseInt(b.key, 10)).map(row => ({
@@ -186,8 +198,8 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
           setAgeGroup(row.key);
           setDetail({ dimension, group: row.key, overdue: false, title: row.name + " · 在库订单" });
         } : undefined,
-      }))} />}
-    <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
+      }))} />)}
+    <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}${compactSummary[dimension] ? " h5-paired-records" : ""}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
       onRow={dimension === "ranking" && can("report.performance.read") ? row => ({
         tabIndex: 0, style: { cursor: "pointer" }, onClick: () => openPerson(row),
         onKeyDown: event => {
@@ -197,10 +209,10 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
           }
         },
       }) : undefined}
-      showH5NoColumns h5Summary={arrange(columns).map(col => String(col.key))} resetKey={resetKey}
+      showH5NoColumns h5Summary={compactSummary[dimension] ?? arrange(columns).map(col => String(col.key))} resetKey={resetKey}
       controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
       pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
-      emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
+      emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={dimension === "age" ? "所选范围暂无在库订单" : "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />
   </ListPanelCard></div>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup.group} period={buyerGroup.month ? reportMonthPeriod(buyerGroup.month, params) : params} onChanged={reload} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
     teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={"month" in detail && detail.month ? reportMonthPeriod(detail.month, params) : "day" in detail && detail.day ? { from: detail.day, to: detail.day } : params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
 }

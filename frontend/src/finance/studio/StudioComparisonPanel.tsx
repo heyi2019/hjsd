@@ -62,14 +62,18 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
       })}><MoneyText value={row[key]} /></button>;
   };
   const { arrange } = useListViewColumns("STUDIO_COMPARISON");
+  const mobile = useH5Viewport();
+  const showDirection = mobile && arrange([{ key: "direction" }]).length > 0;
   const columns: ColumnsType<StudioCategoryAmounts> = [
-    { title: "科目", key: "category", render: (_, row) => label(row.category, row.direction) ?? row.category },
+    { title: "科目", key: "category", render: (_, row) => {
+      const name = label(row.category, row.direction) ?? row.category;
+      return showDirection ? `${name} · ${row.direction === "IN" ? "收入" : "支出"}` : name;
+    } },
     { title: "收支", key: "direction", render: (_, row) => row.direction === "IN" ? "收入" : "支出" },
     { title: "本期", key: "current", align: "right", render: (_, row) => amountCell("current", row) },
     { title: "上期", key: "previous", align: "right", render: (_, row) => amountCell("previous", row) },
     { title: "差额", key: "change", align: "right", render: (_, row) => amountCell("change", row) },
   ];
-  const mobile = useH5Viewport();
   const visible = arrange(columns);
   const chartRows = (data?.items ?? []).filter(row => row.direction === direction).sort((a, b) => Math.abs(Number(b.change)) - Math.abs(Number(a.change)));
   const maximum = Math.max(1, ...chartRows.flatMap(row => [Math.abs(Number(row.current)), Math.abs(Number(row.previous))]));
@@ -97,7 +101,7 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
         {expanded ? "收起" : "查看全部科目"}</button>}
     </section>}
     <DataTable columns={visible} rows={error || !visible.length ? [] : data?.items ?? []} rowKey={row => JSON.stringify([row.direction, row.category])}
-      h5Summary={visible.map(column => String(column.key))} pagination={false}
+      className="h5-paired-records" h5Summary={["category", "change", "current", "previous"]} pagination={false}
       loading={loading || (!data && !error)} loadFailed={!!error} emptyText={visible.length ? "这两个业务期间暂无工作室运营收支" : "当前没有可显示的列"} />
     {selection && <StudioComparisonDetails selection={selection} poolNames={poolNames} onClose={() => setSelection(undefined)} />}
   </ListPanelCard>;

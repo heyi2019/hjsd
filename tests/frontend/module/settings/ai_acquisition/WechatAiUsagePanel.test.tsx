@@ -47,3 +47,20 @@ it("可以继续加载更早的调用明细并保留已显示记录", async () =
   expect(wechatApi.aiUsage).toHaveBeenLastCalledWith(2);
   expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument();
 });
+
+it("手机按用途统计按费用、次数和用量排列摘要，并保留待核对状态", async () => {
+  const media = window.matchMedia("");
+  vi.mocked(window.matchMedia).mockImplementationOnce(() => ({ ...media, matches: true }));
+  vi.mocked(wechatApi.aiUsage).mockResolvedValue({
+    price_version: "test",
+    by_operation: [{ operation: "SEGMENT", calls: 2, total_tokens: 15, voice_duration_ms: 0, estimated_yuan: "0.01", incomplete_calls: 1 }],
+    totals: { calls: 2, input_tokens: 10, output_tokens: 5, total_tokens: 15, cached_tokens: 0, voice_duration_ms: 0,
+      estimated_yuan: "0.01", unknown_calls: 1, unpriced_calls: 0 },
+    recent: [],
+  });
+  render(<WechatAiUsagePanel />);
+  const usage = await screen.findByRole("table", { name: "按用途统计" });
+  const fields = Array.from(usage.querySelectorAll(".h5-record__summary > div"));
+  expect(fields.map(field => field.getAttribute("data-field-key"))).toEqual(["operation", "cost", "calls", "usage"]);
+  expect(within(usage).getByText("· 1 次待核对")).toBeInTheDocument();
+});

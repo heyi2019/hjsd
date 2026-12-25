@@ -2,7 +2,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CommissionRankingOrdersModal } from "./CommissionRankingOrdersModal";
 import { RightOutlined } from "@ant-design/icons";
-import { Card, Empty, Skeleton, Tooltip } from "antd";
+import { Card, Skeleton, Tooltip } from "antd";
 import { useEffect, useMemo, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { CommissionReport } from "../../../shared/api/types/reporting";
@@ -116,8 +116,9 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
           {mobile ? <><span className="analysis-rank" data-rank={person.rank} aria-label={`第 ${person.rank} 名`}>{person.rank}</span>{row}</> : <Tooltip title={readout} trigger={["hover", "focus"]}>{row}</Tooltip>}
         </li>;
       })}
-    </ol> : !error && (mobile ? <ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
+    </ol> : !error && <ReportEmpty message={empty} compact={mobile}
+      range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam}
+      teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />}
     {personId === 0 && data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">{teamId == null ? "全部人员" : "当前团队全部人员"}：待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
     {selected && <CommissionRankingOrdersModal person={selected} from={period.from} to={period.to} teamId={teamId} teamName={teamName} onClose={() => setSelected(null)} onChanged={reload} />}

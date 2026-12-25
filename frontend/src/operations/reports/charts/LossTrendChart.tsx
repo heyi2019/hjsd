@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "@/shared/state/session";
 import { Segmented } from "antd";
 import { useState } from "react";
@@ -9,6 +11,7 @@ import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import { ReportTrendChart } from "./ReportTrendChart";
 
 export function LossTrendChart({ days, longPeriod, inspect }: { days: LossDay[]; longPeriod: boolean; inspect: (day: string, monthly: boolean) => void }) {
+  const mobile = useH5Viewport();
   const { can } = useSession();
   const [metric, setMetric] = useState<"profit" | "count">("profit");
   const [selected, setSelected] = useState("");
@@ -43,6 +46,6 @@ export function LossTrendChart({ days, longPeriod, inspect }: { days: LossDay[];
         options={points.map(row => ({ value: row.day, label: row.day }))} onChange={value => setSelected(String(value))} />
         <span>{money(day.profit)} 元 · {day.count} 单</span>
         <PermissionButton type="link" permission="report.profit.read" onClick={() => inspect(day.day, monthly)}>查看当{monthly ? "月" : "日"}亏损单</PermissionButton></div>
-      <small>仅展示有亏损订单的{monthly ? "月份" : "核算日"}</small></> : <p>所选期间无亏损订单</p>}
+      <small>仅展示有亏损订单的{monthly ? "月份" : "核算日"}</small></> : mobile ? <H5PeriodTrendEmpty>所选期间无亏损订单</H5PeriodTrendEmpty> : <p>所选期间无亏损订单</p>}
   </section>;
 }

@@ -139,9 +139,9 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     );
   };
   const records = <DataTable<CommissionOrderGroup> loadFailed={Boolean(error)}
-     h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
+     h5Summary={["order_no", "profit_base", "user_name", "outbound_date"]}
      h5Details={mobile ? renderDetails : undefined}
-     className="commission-records"
+     className="commission-records h5-paired-records"
      columns={arrangeCommission(columns)}
      rows={data?.order_groups ?? []}
      loading={loading || correctingPage}

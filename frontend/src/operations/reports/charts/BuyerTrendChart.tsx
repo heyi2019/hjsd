@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useState } from "react";
 import { useSession } from "@/shared/state/session";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
@@ -7,6 +9,7 @@ import { ReportTrendChart } from "./ReportTrendChart";
 export function BuyerTrendChart({ months, total, inspect }: {
   months: { month: string; count: number }[]; total: number; inspect: (month: string) => void;
 }) {
+  const mobile = useH5Viewport();
   const { can } = useSession();
   const [selected, choose] = useState("");
   const active = months.find(point => point.month === selected) ?? months[months.length - 1];
@@ -23,6 +26,6 @@ export function BuyerTrendChart({ months, total, inspect }: {
       <div className="daily-trend__header"><ToolbarSelect aria-label="成交月份" value={active.month} onChange={value => choose(String(value))}
         options={months.map(({ month }) => ({ label: month, value: month }))} />
         <span>{active.count} 人</span><PermissionButton type="link" permission="customer.read" onClick={() => inspect(active.month)}>查看买家名单</PermissionButton></div>
-    </> : <p>期间没有可计入的成交买家</p>}
+    </> : mobile ? <H5PeriodTrendEmpty>期间没有可计入的成交买家</H5PeriodTrendEmpty> : <p>期间没有可计入的成交买家</p>}
   </section>;
 }

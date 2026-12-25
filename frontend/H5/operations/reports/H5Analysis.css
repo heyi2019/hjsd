@@ -25,7 +25,7 @@
     }
     & > span:last-child { min-width: 0; overflow-wrap: anywhere; }
   }
-  & .h5-record > .h5-record__summary:first-child {
+  &:not(.h5-paired-records) .h5-record > .h5-record__summary:first-child {
     grid-template-columns: 50% 20% 30%;
     align-items: baseline;
     gap: var(--space-2) 0;

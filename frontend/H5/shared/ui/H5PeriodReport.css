@@ -50,3 +50,34 @@
     text-align: inherit;
   }
 }
+
+.ui-datatable--records.h5-paired-records .h5-record > .h5-record__summary:first-child {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+
+  & > div {
+    grid-column: auto;
+    display: flex;
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: start;
+    text-align: start;
+    gap: 0 var(--space-1);
+    overflow-wrap: anywhere;
+  }
+
+  & > div:nth-child(even) {
+    justify-content: end;
+    text-align: end;
+  }
+
+  & :is(dt, dd, button) { max-inline-size: 100%; }
+  & :is(.ant-btn-link, .funds-detail-link) {
+    min-height: var(--ui-control-height);
+    height: auto;
+    padding-inline: 0;
+    white-space: normal;
+    text-align: inherit;
+  }
+}

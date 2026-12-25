@@ -172,7 +172,7 @@ describe("ConfigCenterPanel", () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "合作方建档" }));
-    await ui.click(screen.getByRole("tab", { name: "供货方来源" }));
+    await ui.click(await screen.findByRole("tab", { name: "供货方来源" }));
     const row = (await screen.findAllByText("渠道甲"))[0].closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "停用" }));
     expect(optionSetsApi.update).not.toHaveBeenCalled();

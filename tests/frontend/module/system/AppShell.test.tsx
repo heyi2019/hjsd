@@ -293,7 +293,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     vi.mocked(poolsApi.overview).mockReturnValueOnce(pending);
     await renderShell({ user: "admin", initialPath: "/funds" });
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalled(), { timeout: 15_000 });
-    expect(await screen.findByRole("columnheader", { name: "资金账户" }, { timeout: 15_000 })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("columnheader", { name: "资金账户" })).toBeVisible(), { timeout: 15_000 });
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
     await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" }); await pending; });
   });

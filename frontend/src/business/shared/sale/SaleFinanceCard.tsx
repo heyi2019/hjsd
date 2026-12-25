@@ -22,6 +22,7 @@ export function SaleFinanceCard({
   perPeriod,
   plan,
   pools,
+  resolvePaymentChange,
 }: {
   isConsignment: boolean;
   paymentMethod: string;
@@ -30,6 +31,7 @@ export function SaleFinanceCard({
   perPeriod: unknown;
   plan: SaleInstallmentPlan | null;
   pools: Pool[];
+  resolvePaymentChange: (next: string) => string;
 }) {
   const cards = useContext(H5FormCardsContext);
   const config = useFieldConfig();
@@ -50,7 +52,7 @@ export function SaleFinanceCard({
     ? `最后一期：${displayPlan.last_period} 元`
     : undefined;
   const paymentChoice = !isConsignment && (
-    <CfgItem name="payment_method" label="付款方式" initialValue="FULL" className={cards ? undefined : "sale-payment-choice"}>
+    <CfgItem name="payment_method" getValueFromEvent={event => resolvePaymentChange(event.target.value)} label="付款方式" initialValue="FULL" className={cards ? undefined : "sale-payment-choice"}>
       <Radio.Group aria-label="付款方式" className={cards ? "h5-form-choice" : undefined} optionType="button" buttonStyle="solid" />
     </CfgItem>
   );

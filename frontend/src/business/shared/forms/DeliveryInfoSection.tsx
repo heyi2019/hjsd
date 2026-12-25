@@ -14,7 +14,7 @@ export function DeliveryInfoSection(props: {
   standalone?: boolean;
   showIntermediary?: boolean;
   employees?: EmployeeOption[];
-  showSaleOperator?: boolean;
+  sale?: boolean;
   active?: boolean;
   onDefault?: (name: string, value: string) => void;
 }) {
@@ -78,10 +78,10 @@ export function DeliveryInfoSection(props: {
             </CfgItem>
           ) : null}
           <CfgItem name="intermediary_type" label="中介类型" rules={[{ validator: (_rule, value) => value && (intermediaryTypeResource.options === null || (compensationEnabled && compensationTypeResource.options === null)) ? Promise.reject(new Error("中介类型字典不可用，请重新加载")) : Promise.resolve() }]}><Select options={intermediaryTypeOptions} disabled={componentDisabled || intermediaryTypeResource.options === null} placeholder="可选填" onChange={(value) => { if (!hasOptionBehavior(intermediaryTypeOptions, value, "COMPENSATION")) form.setFieldValue("compensation_type", undefined); }} /></CfgItem>
-          <CfgItem name="compensation_type" label="包赔类型" rules={compensationEnabled ? [{ required: true, message: "请选择包赔类型" }] : []}><Select options={compensationTypeOptions} disabled={componentDisabled || !compensationEnabled || compensationTypeResource.options === null} placeholder={compensationEnabled ? "请选择" : "选择包赔后可选"} /></CfgItem>
+          {(!props.sale || compensationEnabled) && <CfgItem name="compensation_type" alwaysRequired={props.sale && compensationEnabled} label="包赔类型" rules={compensationEnabled ? [{ required: true, message: "请选择包赔类型" }] : []}><Select options={compensationTypeOptions} disabled={componentDisabled || !compensationEnabled || compensationTypeResource.options === null} placeholder={compensationEnabled ? "请选择" : "选择包赔后可选"} /></CfgItem>}
         </> : null}
         <ResponsibleEmployeeSelect className="delivery-info-section__responsibles" name="delivery_responsible_ids" label="交付操作人" employees={props.employees ?? []} />
-        {props.showSaleOperator ? (
+        {props.sale ? (
           <ResponsibleEmployeeSelect name="operator_user_ids" label="售出操作人" employees={props.employees ?? []} />
         ) : null}
       </AdaptiveFormGrid>

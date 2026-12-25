@@ -7,7 +7,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Alert, Form } from "antd";
 import dayjs from "dayjs";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
 import { poolsApi } from "../../../shared/api/pools.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -25,6 +25,7 @@ import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/P
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { collectFullPayment, collectInstallmentPayment } from "./receiver";
+import { ConfirmDialog } from "../../../shared/ui/modals/ConfirmDialog";
 import { SaleFinanceCard } from "./SaleFinanceCard";
 import { useSaleInstallmentPlan } from "./useSaleInstallmentPlan";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
@@ -87,6 +88,9 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const [lookupError, setLookupError] = useState<{ message: string; code?: string } | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
   const accountKey = `${account?.id ?? "closed"}:${account?.source_order_id ?? "none"}`;
+  const [requestedMethod, setRequestedMethod] = useState<string | null>(null);
+  const phoneEdited = useRef(false);
+  const missingSource = Boolean(account && account.source_order_id == null);
   const choice = useParticipantChoice(accountKey);
   const write = useKeyedAsyncAction("sale", accountKey);
   const submitting = write.pending;
@@ -130,14 +134,16 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   useEffect(() => {
     if (!open || !props.account) return;
     form.resetFields();
+    phoneEdited.current = false;
+    setRequestedMethod(null);
     setError(null);
     resetPlan();
   }, [form, open, props.account?.id, props.account?.source_order_id, resetPlan]);
 
   useEffect(() => {
     if (!open || !props.account) return;
-    form.setFieldsValue({ bound_phone: props.account.bound_phone ?? undefined });
-  }, [form, open, props.account?.id, props.account?.bound_phone]);
+    if (!phoneEdited.current) form.setFieldValue("bound_phone", props.account.bound_phone ?? undefined);
+  }, [form, open, accountKey, props.account?.bound_phone]);
 
   const submit = async (values: Record<string, unknown>) => {
     const submittedAccount = props.account;
@@ -221,6 +227,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   };
 
   return (
+    <>
     <BusinessRegistrationModal
       h5FormCards
       title={title}
@@ -234,7 +241,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       cancelText="取消"
       cancelButtonProps={{ disabled: submitting }}
       footer={
-        <PermissionButton permission="order.sale" type="primary" loading={submitting} disabled={choice.needsChoice} onClick={() => form.submit()}>
+        <PermissionButton permission="order.sale" type="primary" loading={submitting} disabled={missingSource || choice.needsChoice} onClick={() => form.submit()}>
           确认售出
         </PermissionButton>
       }
@@ -258,11 +265,13 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         disabled: submitting,
         onValuesChange: (changed) => {
           if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear();
+          if ("bound_phone" in changed) phoneEdited.current = true;
           if ("payment_method" in changed) form.resetFields(["proof_images"]);
         },
       }}
       renderContent={(registrationForm) => (
         <>
+          {missingSource && <Alert type="warning" showIcon message="该库存账号未关联到入库订单，无法登记售出" />}
           <ErrorBanner error={error} />
           <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
@@ -278,8 +287,15 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     >
       <SaleCustomerNotice consignment={isConsignment} />
       <CustomerSection desktopCreate={!mobile} key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
-      <DeliveryInfoSection standalone={mobile} showIntermediary employees={employees} showSaleOperator active={open} />
+      <DeliveryInfoSection standalone={mobile} showIntermediary employees={employees} sale active={open} />
       <SaleFinanceCard
+        resolvePaymentChange={(next) => {
+          if (next !== paymentMethod && form.getFieldValue("proof_images")?.length) {
+            setRequestedMethod(next);
+            return paymentMethod;
+          }
+          return next;
+        }}
         isConsignment={isConsignment}
         paymentMethod={paymentMethod}
         saleAmount={saleAmount}
@@ -290,6 +306,17 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       />
       <CustomFieldSections testIdSuffix="inventory-sale" />
     </BusinessRegistrationModal>
+    <ConfirmDialog open={open && requestedMethod !== null} title="切换付款方式？"
+      description="切换后需重新上传支付凭证。" okText="确认切换" cancelText="保留当前方式" danger
+      onCancel={() => setRequestedMethod(null)}
+      onConfirm={async () => {
+        if (requestedMethod) {
+          form.resetFields(["proof_images"]);
+          form.setFieldValue("payment_method", requestedMethod);
+        }
+        setRequestedMethod(null);
+      }} />
+    </>
   );
 }
 

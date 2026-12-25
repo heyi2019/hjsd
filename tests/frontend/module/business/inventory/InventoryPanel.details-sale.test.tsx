@@ -610,7 +610,16 @@ describe("库存售出三表单分支", () => {
     expect(screen.getByText("交付操作人")).toBeInTheDocument();
     expect(screen.getByText("交易平台")).toBeInTheDocument();
     expect(screen.getByText("中介类型")).toBeInTheDocument();
-    expect(screen.getByText("包赔类型")).toBeInTheDocument();
+    expect(screen.queryByText("包赔类型")).not.toBeInTheDocument();
+    await saleUi.click(screen.getByLabelText("中介类型"));
+    await saleUi.click(await screen.findByText("包赔", { selector: ".ant-select-item-option-content" }));
+    const compensation = await screen.findByLabelText("包赔类型");
+    expect(compensation).toHaveAttribute("aria-required", "true");
+    await saleUi.click(compensation);
+    await saleUi.click(await screen.findByText("首保", { selector: ".ant-select-item-option-content" }));
+    await saleUi.click(screen.getByLabelText("中介类型"));
+    await saleUi.click(await screen.findByText("普中", { selector: ".ant-select-item-option-content" }));
+    expect(screen.queryByLabelText("包赔类型")).toBeNull();
     await waitFor(() => expect(screen.getByLabelText("交付操作人").closest(".ant-select")).toHaveTextContent("管理员"));
     await saleUi.click(screen.getByLabelText("交易平台"));
     await saleUi.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
@@ -859,7 +868,7 @@ describe("库存售出三表单分支", () => {
       [PickupSaleModal, { ...accounts[0], inventory_type: "PICKUP" }, "买家信息", true],
       [ConsignmentSaleModal, { ...accounts[0], inventory_type: "CONSIGNMENT" }, "委托方信息", false],
     ] as const;
-    const deliveryLabels = ["换绑手机号", "手机号绑定人", "交易平台", "中介类型", "包赔类型", "交付操作人", "售出操作人"];
+    const deliveryLabels = ["换绑手机号", "手机号绑定人", "交易平台", "中介类型", "交付操作人", "售出操作人"];
     for (const [Modal, account, buyerSection, supportsInstallment] of cases) {
       const { unmount } = renderLight(<Modal account={account} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
       await screen.findByText(buyerSection);
@@ -869,6 +878,23 @@ describe("库存售出三表单分支", () => {
       else expect(screen.queryByText("付款方式")).toBeNull();
       unmount();
     }
+  });
+
+  it("库存售出回填手机号时保留手工修改，缺少来源订单时禁用确认", async () => {
+    const account = { ...accounts[0], source_order_id: null, bound_phone: "13800000001" };
+    const modal = (target: Account) => <RecoverySaleModal account={target} onClose={vi.fn()} onCreated={vi.fn()} />;
+    const { rerender } = renderLight(modal(account), { user: "admin" });
+    expect(await screen.findByText("该库存账号未关联到入库订单，无法登记售出")).toBeVisible();
+    expect(screen.getByRole("button", { name: "确认售出" })).toBeDisabled();
+    const phone = await screen.findByLabelText("换绑手机号");
+    rerender(modal({ ...account, bound_phone: "13800000002" }));
+    await waitFor(() => expect(phone).toHaveValue("13800000002"));
+    fireEvent.change(phone, { target: { value: "" } });
+    rerender(modal({ ...account, bound_phone: "13800000003" }));
+    expect(phone).toHaveValue("");
+    rerender(modal({ ...account, id: account.id + 1, source_order_id: 21 }));
+    await waitFor(() => expect(screen.getByLabelText("换绑手机号")).toHaveValue(account.bound_phone));
+    expect(screen.getByRole("button", { name: "确认售出" })).toBeEnabled();
   });
 
   it("三类售出各取独立作用域配置，互不共用", async () => {
@@ -893,6 +919,21 @@ describe("库存售出三表单分支", () => {
       expect(orderFormFieldsApi.listSectionLabels).toHaveBeenCalledWith(scope);
       expect((await screen.findAllByText("支付凭证")).length).toBeGreaterThan(0);
       expect(await screen.findByText("业务凭证")).toBeVisible();
+      if (scope === "SALEREC") {
+        const file = new File(["image"], "收款.png", { type: "image/png" });
+        const dialog = screen.getByRole("dialog");
+        await ui.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, file);
+        await screen.findByAltText("查看收款.png");
+        await ui.click(screen.getByText("分期付款"));
+        await ui.click(await screen.findByRole("button", { name: "保留当前方式" }));
+        expect(screen.getByAltText("查看收款.png")).toBeVisible();
+        expect(screen.getByRole("radio", { name: "全款" })).toBeChecked();
+        await ui.click(screen.getByText("分期付款"));
+        await ui.click(await screen.findByRole("button", { name: "确认切换" }));
+        expect(screen.getByRole("radio", { name: "分期付款" })).toBeChecked();
+        await ui.click(screen.getByText("全款"));
+        expect(screen.queryByAltText("查看收款.png")).toBeNull();
+      }
       unmount();
     }
   });

@@ -1,3 +1,4 @@
+import { useBusinessSearch } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "../../../shared/reload/useActiveReload";
@@ -78,7 +79,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     { value: "all", label: "全部库存状态" },
     ...(["WAITING", "SOLD", "VOID"] as const).map((value) => ({ value, label: ACCOUNT_STATUS_LABEL[value] })),
   ];
-  const [keyword, setKeyword] = useState(initialKeyword ?? "");
+  const { keyword, setKeyword, shared } = useBusinessSearch(initialKeyword);
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
 
@@ -155,7 +156,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       setMineOrders(initialMine);
       setOrderStatusFilter(initialStatus ?? "all");
       // 工作台和审计入口指定的条件同时用于列表与统计，避免叠加上次查询。
-      setKeyword(initialKeyword ?? "");
+      if (!shared) setKeyword(initialKeyword ?? "");
       setOrderTypeFilter("all");
       setBusinessModeFilter("all");
       setGameTypeFilter("all");

@@ -12,13 +12,13 @@ from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
 from app.domain.enums import OrderStatus
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
-from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.amount_search import amount_keyword
 from app.shared.games.game_references import matching_game_references
+from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.orders.order_filters import latest_sale_operator_matches, scope_orders
 
 
@@ -137,22 +137,7 @@ def order_list_statement(
                 func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string()).in_(matching_games),
                 func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).in_(matching_channels),
                 Order.note.ilike(pattern, escape=escape),
-                exists(
-                    select(OrderCustomerRole.id)
-                    .join(Customer, Customer.id == OrderCustomerRole.customer_id)
-                    .where(
-                        OrderCustomerRole.order_id == Order.id,
-                        or_(Customer.display_name.ilike(pattern, escape=escape), Customer.source.ilike(pattern, escape=escape)),
-                    )
-                ),
-                exists(
-                    select(OrderCounterpartyRole.id)
-                    .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
-                    .where(
-                        OrderCounterpartyRole.order_id == Order.id,
-                        or_(Counterparty.display_name.ilike(pattern, escape=escape), Counterparty.source.ilike(pattern, escape=escape)),
-                    )
-                ),
+                *order_party_keyword_conditions(session, Order.id, keyword, user),
                 *([_order_price_matches(amount)] if amount is not None else []),
             )
         )

@@ -1,4 +1,5 @@
-import { useLocation } from "react-router-dom";
+import { BusinessSearch } from "./shared/businessSearch";
+import { MemoryRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { FieldTimeOutlined } from "@ant-design/icons";
 import "@h5/business/H5Business.css";
@@ -21,7 +22,7 @@ import type { BusinessCenterEntryTab, BusinessCenterTab } from "./businessCenter
 
 const loadingTab = <div className="page-loading" role="status" aria-busy="true">正在打开…</div>;
 
-export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, onAllocationExit, initialInstallmentStatus, initialInventoryAgeGtDays, initialInventoryKeyword, active = true, onNavigate }: {
+type OrdersPageProps = {
   initialTab?: BusinessCenterEntryTab;
   initialMine?: boolean;
   initialLedgerFilters?: InitialLedgerFilters;
@@ -33,7 +34,34 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   initialInventoryKeyword?: string;
   active?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
-} = {}) {
+};
+
+export function OrdersPage(props: OrdersPageProps = {}) {
+  const routed = useInRouterContext();
+  return routed ? <RoutedOrdersPage {...props} /> :
+    <MemoryRouter initialEntries={[`/business/${props.initialTab ?? "inventory"}`]}><RoutedOrdersPage {...props} /></MemoryRouter>;
+}
+
+function RoutedOrdersPage(props: OrdersPageProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const query = new URLSearchParams(location.search);
+  const keyword = query.get("search") ?? query.get("keyword") ?? props.initialInventoryKeyword ?? props.initialLedgerFilters?.keyword ?? "";
+  const setKeyword = (next: string) => {
+    if (props.active === false || !location.pathname.startsWith("/business") || next === keyword) return;
+    const params = new URLSearchParams(location.search);
+    if (next || params.has("keyword") || props.initialInventoryKeyword !== undefined || props.initialLedgerFilters?.keyword !== undefined) params.set("search", next);
+    else params.delete("search");
+    navigate({ pathname: location.pathname, search: params.toString() }, { replace: true, state: location.state });
+  };
+  return <BusinessSearch.Provider value={{ keyword, setKeyword }}>
+    <OrdersPageContent {...props} />
+  </BusinessSearch.Provider>;
+}
+
+function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId,
+  onAllocationExit, initialInstallmentStatus, initialInventoryAgeGtDays, initialInventoryKeyword, active = true, onNavigate }: OrdersPageProps) {
+  const navigate = useNavigate();
   const mobile = useH5Viewport();
   const location = useLocation();
   const fromOverview = new URLSearchParams(location.search).get("from_overview") === "1";
@@ -54,7 +82,9 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   const [markingOverdue, setMarkingOverdue] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
     setActiveTab(key);
-    if (mobile) onNavigate?.("business", key);
+    const query = new URLSearchParams(location.search);
+    const keyword = query.get("search") ?? query.get("keyword");
+    navigate({ pathname: `/business/${key}`, search: keyword ? new URLSearchParams({ search: keyword }).toString() : "" });
   };
   const markOverdue = async () => {
     setMarkingOverdue(true);

@@ -1,3 +1,4 @@
+import { useBusinessSearch } from "@/business/shared/businessSearch";
 import { periodLabel } from "./contracts/schedule";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { SearchInput } from "@/shared/ui/SearchInput";
@@ -50,16 +51,21 @@ function ContractTable({
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [detailContractId, setDetailContractId] = useState<number | null>(null);
-  const [searchText, setSearchText] = useState("");
-  const [keyword, setKeyword] = useState("");
+  const { keyword, setKeyword, shared } = useBusinessSearch();
+  const [searchText, setSearchText] = useState(keyword);
+  useEffect(() => {
+    if (shared) setSearchText(keyword);
+  }, [keyword, shared]);
   const [status, setStatus] = useState(initialStatus);
   const [appliedStatus, setAppliedStatus] = useState(initialStatus);
   useEffect(() => {
     setStatus(initialStatus);
     if (initialStatus !== undefined) {
       setDateRange(null);
-      setSearchText("");
-      setKeyword("");
+      if (!shared) {
+        setSearchText("");
+        setKeyword("");
+      }
     }
     setAppliedStatus(initialStatus);
   }, [initialStatus]);
@@ -235,7 +241,7 @@ function ContractTable({
       title: "回款进度", key: "progress", render: (_, row) => <ContractProgress contract={row} />,
     });
   }
-  const search = <SearchInput aria-label="搜索分期合约" placeholder="合约编号或订单编号" value={searchText}
+  const search = <SearchInput aria-label="搜索分期合约" placeholder="合约编号或订单编号" title="支持合约编号、订单编号，以及客户和合作方的名称或编号" value={searchText}
     onChange={(event) => {
       setSearchText(event.target.value);
       if (!event.target.value.trim()) setKeyword("");

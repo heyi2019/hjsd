@@ -1,3 +1,5 @@
+import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
+import { FinanceRecordScope } from "./shared/financeRecordScope";
 import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { readCashflowDetail, writeCashflowDetail } from "./overview/overviewDetailRoute";
 import type { OverviewDetail } from "./cashflow/useCashflowResources";
@@ -45,18 +47,35 @@ function RoutedFinancePage(props: FinancePageProps) {
   const query = new URLSearchParams(location.search);
   const routed = location.pathname === "/funds";
   const routeDetail = routed ? readCashflowDetail(query) : undefined;
+  const tab = routed ? query.get("tab") ?? "overview" : undefined;
+  const requestedId = Number(query.get("record_id"));
+  const recordId = (tab === "deposits" || tab === "reconciliations") && Number.isSafeInteger(requestedId) && requestedId > 0
+    ? requestedId : undefined;
+  const auditParent = routed && readH5Parent(location.state)?.startsWith("/settings");
+  const transferNo = tab === "cashflows" && /^TRF-[0-9A-F]{20}$/i.test(query.get("keyword") ?? "") ? query.get("keyword") : null;
   function changeRoute(tab: string, detail?: OverviewDetail) {
-    if (!routed || (!routeDetail && (!detail || detail.kind === "pending" || detail.kind === "deposits"))) return;
+    if (!routed) return;
     writeCashflowDetail(query, detail);
     query.delete("keyword");
+    query.delete("record_id");
     if (tab === "overview") query.delete("tab");
     else query.set("tab", tab);
     navigate({ pathname: location.pathname, search: query.toString() }, { replace: true, state: location.state });
   }
-  return <FinanceNavigation {...props} routeDetail={routeDetail} changeRoute={changeRoute} />;
+  return <FinanceRecordScope.Provider value={recordId}>
+    {(recordId || auditParent && transferNo) && <div className="finance-detail-context" role="group" aria-label="审计原记录">
+      <strong>{transferNo ? `划转 ${transferNo}` : `${tab === "deposits" ? "押金" : "对账"}记录 #${recordId}`}</strong>
+      <button type="button" className="funds-detail-link" onClick={() => {
+        if (auditParent) navigate(-1);
+        else changeRoute(tab!);
+      }}>{auditParent ? "返回审计记录" : "查看全部记录"}</button>
+    </div>}
+    <FinanceNavigation key={recordId ?? "funds"} {...props} routeTab={tab} routeDetail={routeDetail} changeRoute={changeRoute} />
+  </FinanceRecordScope.Provider>;
 }
 
 function FinanceNavigation(props: FinancePageProps & {
+  routeTab?: string;
   routeDetail?: OverviewDetail;
   changeRoute?: (tab: string, detail?: OverviewDetail) => void;
 }) {
@@ -73,8 +92,8 @@ function FinanceNavigation(props: FinancePageProps & {
     setSelected(tab);
     setDetail(target);
   }
-  const current = props.routeDetail ?? detail;
-  const tab = props.routeDetail ? "cashflows" : selected;
+  const current = props.routeTab === undefined ? detail : props.routeDetail;
+  const tab = props.routeTab ?? selected;
   return <FinanceContent key={current ? JSON.stringify(current) : "tabs"} {...props} selected={tab} detail={current} navigate={navigate} />;
 }
 

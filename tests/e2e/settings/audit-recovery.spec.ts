@@ -44,3 +44,49 @@ for (const width of [1440, 720, 641, 640, 390, 360]) {
     if (mobile) await expect(audit.getByRole("button", { name: "收起字段" })).toBeVisible();
   });
 }
+
+for (const width of [1440, 390]) {
+  for (const entity of ["counterparty", "deposit", "reconciliation", "transfer"] as const) {
+    test(`审计原记录按完整编号定位（${entity}，${width}）`, { tag: ["@mock-ui", "@v-settings-audit"] }, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const party = uiContacts.party;
+      const recordNo = { counterparty: party.counterparty_no, deposit: "17", reconciliation: "23", transfer: "TRF-AB012345678901234567" }[entity];
+      const path = { counterparty: `/api/counterparties/by-number/${recordNo}`, deposit: "/api/deposits/page", reconciliation: "/api/reconciliations/page", transfer: "/api/cashflows" }[entity];
+      const match = (url: URL) => url.pathname === path && (entity === "counterparty" ||
+        url.searchParams.get(entity === "transfer" ? "keyword" : "record_id") === recordNo);
+      await page.route(/\/api\/audit-logs(?:\?|$)/, route => route.fulfill({ json: { total: 1, items: [{
+        id: 1, entity_type: entity, entity_id: recordNo, action: "LEAD_CREATE", occurred_at: "2026-12-06T10:00:00",
+      }] } }));
+      const records = {
+        deposit: [{ id: 17, pool_id: 1, counterparty_no: "HB0017", ledger_type: "BUSINESS",
+          paid_amount: "40.00", returned_amount: "0.00", remaining_amount: "40.00", paid_on: "2026-12-06",
+          status: "HOLD", available_actions: [] }],
+        reconciliation: [{ id: 23, pool_id: 1, account_label: "审计对应对账账户", reconciled_on: "2026-12-06",
+          system_balance: "40.00", statement_balance: "39.00", difference: "-1.00", status: "OPEN" }],
+        transfer: [{ id: 31, pool_id: 1, flow_no: "ZC00031", occurred_on: "2026-12-06",
+          direction: "OUT", amount: "40.00", category: "TRANSFER", source_type: "TRANSFER", source_id: recordNo, ledger_type: "BUSINESS" }],
+      };
+      const rows = entity === "counterparty" ? [] : records[entity];
+      await page.route(url => match(url), route => route.fulfill({ json: entity === "counterparty" ? party : {
+        items: rows, total: rows.length, limit: 10, offset: 0, total_in: "0.00", total_out: "40.00",
+      } }));
+      await page.goto(width === 390 ? "/#/settings/audit" : "/#/settings");
+      if (width === 1440) await page.getByRole("tab", { name: "审计记录" }).click();
+      else await page.getByRole("button", { name: "更多字段", exact: true }).click();
+      const response = page.waitForResponse(res => match(new URL(res.url())));
+      await page.getByRole("link", { name: "去处理" }).click();
+      expect((await response).ok()).toBe(true);
+      const text = { counterparty: party.display_name, deposit: "HB0017", reconciliation: "审计对应对账账户", transfer: "ZC00031" }[entity];
+      const region = entity === "counterparty" && width === 1440 ? page.getByRole("dialog") :
+        entity === "reconciliation" ? page.locator(".reconciliation-panel") : page.locator("main");
+      await expect(region.getByText(text, { exact: true }).first()).toBeVisible();
+      if (entity === "counterparty" && width === 1440) {
+        await expect(page.getByRole("dialog", { name: /合作方档案/ })).toBeVisible();
+        await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
+      } else {
+        await page.getByRole("button", { name: "返回审计记录", exact: true }).click();
+      }
+      await expect(page.getByRole("link", { name: "去处理" })).toBeVisible();
+    });
+  }
+}

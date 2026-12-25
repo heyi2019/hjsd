@@ -1,3 +1,4 @@
+import { useBusinessSearch } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "../../../shared/reload/useActiveReload";
@@ -24,7 +25,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [inventoryOperatorIds, setInventoryOperatorIds] = useState<number[]>([]);
   const [ageGtDays, setAgeGtDays] = useState<number | undefined>(initialAgeGtDays);
   const [nonzeroTransitCost, setNonzeroTransitCost] = useState(false);
-  const [keyword, setKeyword] = useState(initialKeyword ?? "");
+  const { keyword, setKeyword, shared } = useBusinessSearch(initialKeyword);
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
@@ -161,11 +162,11 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     previousInitialAgeRef.current = initialAgeGtDays;
     previousInitialKeywordRef.current = initialKeyword;
     const hasEntryFilters = initialAgeGtDays !== undefined || initialKeyword !== undefined;
-    const needsReset = otherFilterCount > 0 || page !== 1 || ageGtDays !== initialAgeGtDays || keyword !== (initialKeyword ?? "");
+    const needsReset = otherFilterCount > 0 || page !== 1 || ageGtDays !== initialAgeGtDays || (!shared && keyword !== (initialKeyword ?? ""));
     if (reset && hasEntryFilters && needsReset) {
       if (otherFilterCount > 0) clearOtherFilters();
       setAgeGtDays(initialAgeGtDays);
-      setKeyword(initialKeyword ?? "");
+      if (!shared) setKeyword(initialKeyword ?? "");
       setPage(1);
       return loadSequence.invalidate;
     }

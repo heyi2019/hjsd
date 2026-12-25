@@ -68,6 +68,10 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
     assert transfer.status_code == 201, transfer.text
     assert {row["direction"] for row in transfer.json()["cashflows"]} == {"IN", "OUT"}
     legs = transfer.json()["cashflows"]
+    identifier = transfer.json()["transfer_id"]
+    exact = seeded_client.get("/api/cashflows", params={"keyword": identifier}, headers=headers)
+    assert exact.status_code == 200, exact.text
+    assert {row["flow_no"] for row in exact.json()["items"]} == {row["flow_no"] for row in legs}
     for current, peer in [legs, legs[::-1]]:
         row = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": current["flow_no"]}).json()["items"][0]
         assert row["transfer_pair_state"] == "paired"
@@ -111,6 +115,9 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
     assert created.status_code == 201, created.text
     item = created.json()
     assert (item["system_balance"], item["difference"], item["status"]) == ("1.00", "-1.00", "OPEN")
+    exact_check = seeded_client.get("/api/reconciliations/page", headers=headers, params={"record_id": item["id"]})
+    assert exact_check.status_code == 200, exact_check.text
+    assert [row["id"] for row in exact_check.json()["items"]] == [item["id"]]
     pending = {"pending_as_of": today.isoformat()}
     assert seeded_client.get("/api/reconciliations/page", headers=headers, params=pending).json()["total"] == 1
     for pool_id, day, amount in [(target.id, today, 1), (source.id, today, 0), (target.id, today - timedelta(days=1), 0)]:

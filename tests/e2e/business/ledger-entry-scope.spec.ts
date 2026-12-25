@@ -53,3 +53,39 @@ for (const width of [1440, 390]) {
     await expect(page.locator(".finance-detail-context")).toContainText("截至 2026-12-23");
   });
 }
+
+for (const width of [1440, 390]) {
+  test(`业务三页签共享搜索并保留刷新落点（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#/business/ledger");
+    const order = page.getByRole("searchbox", { name: "搜索订单" });
+    const request = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      return url.pathname === "/api/orders" && url.searchParams.get("keyword") === "CUS0099";
+    });
+    await order.fill("CUS0099");
+    await request;
+    await page.getByRole("tab", { name: "库存中心", exact: true }).click();
+    await expect(page.getByRole("searchbox", { name: "搜索库存账号" })).toHaveValue("CUS0099");
+    await page.getByRole("tab", { name: "分期与回款", exact: true }).click();
+    await expect(page.getByRole("searchbox", { name: "搜索分期合约" })).toHaveValue("CUS0099");
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "分期与回款", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("searchbox", { name: "搜索分期合约" })).toHaveValue("CUS0099");
+    await page.getByRole("tab", { name: "订单台账", exact: true }).click();
+    await expect(order).toHaveValue("CUS0099");
+    await page.reload();
+    await expect(order).toHaveValue("CUS0099");
+    await order.fill("HS0011");
+    await order.press("Enter");
+    if (width === 390) {
+      await page.locator(".orders-ledger-panel").getByRole("button").filter({ hasText: "HS0011" }).first().click();
+      await page.getByRole("button", { name: "返回订单列表" }).click();
+      await expect(order).toHaveValue("HS0011");
+    }
+    await page.goto("/#/funds");
+    await page.getByRole("tab", { name: "资金明细", exact: true }).click();
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "资金明细", exact: true })).toHaveAttribute("aria-selected", "true");
+  });
+}

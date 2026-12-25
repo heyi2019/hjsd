@@ -1,3 +1,4 @@
+import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { ReconciliationAgingChart } from "./ReconciliationAgingChart";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { usePoolIndex } from "../shared/usePoolIndex";
@@ -9,7 +10,7 @@ import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 资金对账 Tab：对账记录列表、创建与处理。 */
 import { Space } from "antd";
@@ -44,6 +45,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const { poolNames, activePoolIds } = usePoolIndex(pools);
   const { can } = useSession();
   const mobile = useH5Viewport();
+  const recordId = useContext(FinanceRecordScope);
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
   const { arrange: arrangeReconciliationColumns } = useListViewColumns("RECONCILIATIONS");
   const reconciliationColumns: ColumnsType<Reconciliation> = [
@@ -114,9 +116,10 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const table = <DataTable<Reconciliation>
     loadFailed={Boolean(reconciliationsError)}
     {...(mobile ? h5FinanceRecordLayout(columns, ["pool", "status", "difference", "reconciled_on"]) : { columns })}
+    h5DefaultOpen={row => row.id === recordId}
     rows={reconciliationUnavailable ? [] : reconciliations}
     controlledPaging page={page} pageSize={pageSize} total={reconciliationUnavailable ? 0 : total}
-    emptyText={reconciliationsError ? "资金对账数据不可用，请点击重新加载" : "暂无对账记录"}
+    emptyText={reconciliationsError ? "资金对账数据不可用，请点击重新加载" : recordId ? "未找到这条对账记录" : "暂无对账记录"}
     loading={reconciliationsLoading}
     pagination={reconciliationsError ? false : mobile ? h5FinancePagination(page, pageSize, total) : undefined}
     onPageChange={ctrl.setReconciliationsPage}

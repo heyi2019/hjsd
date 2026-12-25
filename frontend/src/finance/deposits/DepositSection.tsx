@@ -1,3 +1,4 @@
+import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { DepositAgingChart } from "./DepositAgingChart";
 import { today } from "@/shared/lib/format";
 import { CashflowRecordLink } from "../cashflow/CashflowRecordLink";
@@ -9,7 +10,7 @@ import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 押金占用区块：押金明细与占用/释放/没收操作。 */
 import { Space } from "antd";
@@ -34,6 +35,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   const { can } = useSession();
   const canLink = (can("deposit.link") || can("deposit.link.studio")) && can("counterparty.read");
   const mobile = useH5Viewport();
+  const recordId = useContext(FinanceRecordScope);
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns, isVisible } = useListViewColumns("DEPOSITS");
   const depositColumns: ColumnsType<Deposit> = [
@@ -145,10 +147,11 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
     loadFailed={Boolean(depositsError)}
     className="finance-deposit-records"
     {...(mobile ? h5FinanceRecordLayout(columns, ["counterparty", "remaining", "ledger_type", "status", "customer", "expected_release_on"]) : { columns })}
+    h5DefaultOpen={row => row.id === recordId}
     rows={depositsUnavailable ? [] : deposits}
     controlledPaging page={page} pageSize={pageSize} total={depositsUnavailable ? 0 : total}
     pagination={mobile ? h5FinancePagination(page, pageSize, total) : undefined}
-    emptyText={depositsError ? "押金数据不可用，请点击重新加载" : "暂无押金占用"}
+    emptyText={depositsError ? "押金数据不可用，请点击重新加载" : recordId ? "未找到这条押金记录" : "暂无押金占用"}
     loading={depositsLoading}
     onPageChange={ctrl.setDepositsPage}
   />;

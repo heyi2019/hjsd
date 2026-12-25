@@ -61,6 +61,7 @@ export const counterpartiesApi = {
     }).then((r) => r.data),
   create: (payload: Partial<Counterparty>) =>
     api.post<Counterparty>("/counterparties", payload).then((r) => r.data),
+  getByNumber: (number: string) => api.get<Counterparty>(`/counterparties/by-number/${encodeURIComponent(number)}`).then(r => r.data),
   get: (id: number, fresh = false) => api.get<Counterparty>(`/counterparties/${id}`, fresh ? { refreshCache: true } as CacheAwareRequestConfig : undefined).then((r) => r.data),
   patch: (id: number, payload: Partial<Counterparty> & { expected_revision?: string }) =>
     api.patch<Counterparty>(`/counterparties/${id}`, payload).then((r) => r.data),

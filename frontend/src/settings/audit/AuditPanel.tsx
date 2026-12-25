@@ -255,16 +255,20 @@ function AuditPanelContent() {
       width: 88,
       render: (_v, row) => {
         const target = recoveryTarget(row);
-        if (!target || (row.entity_type === "lead" && !can("lead.read"))) return <span>—</span>;
+        if (!target || (row.entity_type === "lead" && !can("lead.read"))
+          || (row.entity_type === "counterparty" && !can("counterparty.read"))
+          || (row.entity_type === "deposit" && !can("deposit.read") && !can("deposit.read.studio"))
+          || (row.entity_type === "reconciliation" && !can("reconciliation.read"))
+          || (row.entity_type === "transfer" && !can("cashflow.read"))) return <span>—</span>;
         const onFollow = (event: MouseEvent<HTMLAnchorElement>) => {
           if (!mobile || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           const auditReturn: AuditReturn = { owner: dataOwnerKey, rowId: row.id, page, pageSize,
             configItem, entityType, entityId, action, actor, fromDate, toDate };
           saveHistoryEntryState({ auditReturn });
         };
-        if (row.entity_type === "lead") {
+        if (["lead", "counterparty", "deposit", "reconciliation", "transfer"].includes(row.entity_type ?? "")) {
           return <Link to={target.href.slice(2)} state={h5ParentState(location.pathname, location.search)}
-            title="查看原始需求" onClick={onFollow}>{target.label}</Link>;
+            title="查看原记录" onClick={onFollow}>{target.label}</Link>;
         }
         return <a href={target.href} title="跳转到业务页处理（审计记录只读）" onClick={onFollow}>{target.label}</a>;
       },

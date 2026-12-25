@@ -460,3 +460,14 @@ class TestCounterpartyMerge:
         seeded_db.refresh(source)
         assert source.status == "ACTIVE" and source.merged_into_id is None
         assert not _audit_actions(seeded_db, AuditAction.COUNTERPARTY_MERGE)
+
+
+@pytest.mark.db
+def test_counterparty_by_number_returns_original_detail(seeded_client, seeded_db, headers):
+    party = create_counterparty(seeded_db, display_name="审计合作方", type="PEER", actor="pytest")
+    seeded_db.commit()
+    exact = seeded_client.get(f"{COUNTERPARTIES}/by-number/{party.counterparty_no}", headers=headers)
+    detail = seeded_client.get(f"{COUNTERPARTIES}/{party.id}", headers=headers)
+    assert exact.status_code == 200
+    assert exact.json() == detail.json()
+    assert seeded_client.get(f"{COUNTERPARTIES}/by-number/{party.counterparty_no[:-1]}", headers=headers).status_code == 404

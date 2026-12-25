@@ -9,12 +9,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Integer, Select, any_, case, cast, func, select
+from sqlalchemy import Integer, Select, any_, case, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
+from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
@@ -52,10 +53,11 @@ def _apply_installment_filters(
             # 内部 PENDING 查询保留“尚未收款”的存储状态，界面“还款中”使用 ACTIVE。
             stmt = stmt.where(Installment.status == status)
     if keyword and (term := keyword.strip()):
-        stmt = stmt.where(
-            Installment.inst_no.icontains(term, autoescape=True)
-            | Order.order_no.icontains(term, autoescape=True)
-        )
+        stmt = stmt.where(or_(
+            Installment.inst_no.icontains(term, autoescape=True),
+            Order.order_no.icontains(term, autoescape=True),
+            *order_party_keyword_conditions(session, Order.id, term, user),
+        ))
     if order_id:
         stmt = stmt.where(Installment.order_id == order_id)
     if contract_type:

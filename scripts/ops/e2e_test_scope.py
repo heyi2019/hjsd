@@ -134,6 +134,8 @@ H5_SELECT_SOURCES = BUSINESS_MODAL_SOURCES + (
     "frontend/src/settings/users/", "frontend/src/settings/config_center/business_categories/games/",
 )
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
+BUSINESS_SEARCH_SPEC = "tests/e2e/business/ledger-entry-scope.spec.ts"
+AUDIT_RECOVERY_SPEC = "tests/e2e/settings/audit-recovery.spec.ts"
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
 CUSTOMER_FOLLOWUP_SPEC = "tests/e2e/customers/customer-followup.spec.ts"
 CUSTOMER_LIST_SPECS = (*WECHAT_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)
@@ -288,7 +290,13 @@ SOURCE_FILES = {
     "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx": (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts"),
     "frontend/src/business/businessPanels.ts": (*ORDER_SPECS, *CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/src/business/inventory/InventoryPanel.tsx": (*ORDER_SPECS, *MOBILE_INVENTORY_SPECS),
-    "frontend/src/business/OrdersPage.tsx": ORDER_SPECS,
+    "frontend/src/business/OrdersPage.tsx": (*ORDER_SPECS, BUSINESS_SEARCH_SPEC),
+    "frontend/src/business/shared/businessSearch.ts": (BUSINESS_SEARCH_SPEC,),
+    "backend/app/shared/orders/party_search.py": (BUSINESS_SEARCH_SPEC,),
+    "frontend/src/finance/FinancePage.tsx": (*FINANCE_SPECS, BUSINESS_SEARCH_SPEC, AUDIT_RECOVERY_SPEC),
+    "frontend/src/finance/shared/financeRecordScope.ts": (AUDIT_RECOVERY_SPEC,),
+    "frontend/src/settings/audit/AuditPanel.tsx": (VISUAL_SPEC, AUDIT_RECOVERY_SPEC),
+    "frontend/src/settings/audit/auditHelpers.ts": (VISUAL_SPEC, AUDIT_RECOVERY_SPEC),
     "frontend/src/business/shared/cancellation/InstallmentRefundFields.tsx": (*ORDER_SPECS, *CASHFLOW_SPECS),
     "frontend/src/business/installments/InstallmentsPanel.tsx": (VISUAL_SPEC,),
     "frontend/src/business/installments/InstallmentsPanel.css": (VISUAL_SPEC,),

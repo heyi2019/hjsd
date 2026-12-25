@@ -64,7 +64,10 @@ export function recoveryTarget(row: AuditLogRow): { href: string; label: string 
   if (entityType === "account") {
     return { href: `/#/business/inventory?keyword=${encodeURIComponent(id)}`, label: "去处理" };
   }
-  if (["cashflow", "transfer", "rebate_record"].includes(entityType)) {
+  if (entityType === "transfer") {
+    return { href: `/#/funds?tab=cashflows&keyword=${encodeURIComponent(id)}`, label: "去处理" };
+  }
+  if (["cashflow", "rebate_record"].includes(entityType)) {
     // 直达资金明细并预填订单号/流水号搜索，免去手动切 tab、找流水。
     return { href: `/#/funds?tab=cashflows&keyword=${encodeURIComponent(orderNo)}`, label: "去处理" };
   }
@@ -73,15 +76,18 @@ export function recoveryTarget(row: AuditLogRow): { href: string; label: string 
     return { href: "/#/funds", label: "去处理" };
   }
   if (entityType === "deposit") {
-    return { href: "/#/funds?tab=deposits", label: "去处理" };
+    return { href: `/#/funds?tab=deposits&record_id=${encodeURIComponent(id)}`, label: "去处理" };
   }
   if (entityType === "reconciliation") {
-    return { href: "/#/funds?tab=reconciliations", label: "去处理" };
+    return { href: `/#/funds?tab=reconciliations&record_id=${encodeURIComponent(id)}`, label: "去处理" };
   }
   if (entityType === "lead") {
     return { href: `/#/customers/leads/by-number/${encodeURIComponent(id)}`, label: "去处理" };
   }
-  if (["customer", "counterparty"].includes(entityType)) {
+  if (entityType === "counterparty") {
+    return { href: `/#/customers/counterparties/by-number/${encodeURIComponent(id)}`, label: "去处理" };
+  }
+  if (entityType === "customer") {
     return { href: "/#/customers", label: "去处理" };
   }
   return null;

@@ -23,9 +23,9 @@ import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../.
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import "@h5/customers/shared/H5CustomerDetail.css";
 
-async function fetchDetail(id: number) {
-  const data = await counterpartiesApi.get(id);
-  if (!data || typeof data !== "object" || data.id !== id) throw new Error("合作方详情数据不完整，请重新加载");
+async function fetchDetail(id: number | string) {
+  const data = await (typeof id === "string" ? counterpartiesApi.getByNumber(id) : counterpartiesApi.get(id));
+  if (!data || (typeof id === "string" ? data.counterparty_no !== id : data.id !== id)) throw new Error("合作方详情数据不完整，请重新加载");
   return data;
 }
 
@@ -43,7 +43,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   parent?: string;
   onRequestMerge: (row: Counterparty) => void;
   onChangeStatus: (row: Counterparty) => Promise<void>;
-  selection: PartyDetailSelection<Counterparty> | null;
+  selection: PartyDetailSelection<Counterparty> | { id: string; row?: never } | null;
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   onClose: () => void;
@@ -51,6 +51,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
 }) {
   const mobile = useH5Viewport();
   const desktop = !mobile && !inline;
+  const readOnly = typeof selection?.id === "string";
   useOptionSetWithHistory("SUPPLIER_SOURCE");
   const { detailData, detailError, detailLoading, loadDetail, clearDetail } = usePartyDetail(selection, fetchDetail);
   const detailTarget = detailData ?? selection?.row;
@@ -122,8 +123,8 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   );
   if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
     loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条合作方"
-    title="合作方详情" parent={parent} parentLabel="合作方列表"
-    action={detailData && <H5PartyActions key={detailData.id} party={detailData}
+    title="合作方详情" parent={parent} parentLabel={parent.startsWith("/settings") ? "审计记录" : "合作方列表"}
+    action={!readOnly && detailData && <H5PartyActions key={detailData.id} party={detailData}
       onEdit={onRequestEdit} onMerge={onRequestMerge} onChangeStatus={onChangeStatus} />}>
     {content}
   </H5DetailPage> : null;
@@ -132,6 +133,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
       loadingLabel="正在加载合作方详情" loading={detailLoading} error={detailError}
       onRetry={() => void loadDetail()}
       party={detailData}
+      readOnly={readOnly}
       title={<OverlayTitle icon={<SolutionOutlined />}>{detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}</OverlayTitle>}
       open={selection !== null}
       onClose={() => { clearDetail(); onClose(); }}

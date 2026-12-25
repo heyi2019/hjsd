@@ -8,6 +8,8 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Any
+import re
+
 from sqlalchemy import Select, and_, case, func, or_
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
@@ -94,7 +96,9 @@ def _apply_cashflow_filters(
         stmt = stmt.where(Cashflow.category == category)
     if created_by is not None:
         stmt = stmt.where(Cashflow.created_by.in_(actor_names(session, [created_by])))
-    if keyword is not None and keyword.strip():
+    if keyword is not None and re.fullmatch(r"TRF-[0-9A-F]{20}", keyword.strip(), re.IGNORECASE):
+        stmt = stmt.where(Cashflow.source_type == CashflowSourceType.TRANSFER.value, Cashflow.source_id == keyword.strip().upper())
+    elif keyword is not None and keyword.strip():
         pattern, escape = like_contains(keyword.lower())
         amount = amount_keyword(keyword)
         note_match = func.lower(func.coalesce(Cashflow.note, "")).like(pattern, escape=escape)

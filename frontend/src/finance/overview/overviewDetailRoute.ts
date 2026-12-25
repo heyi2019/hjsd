@@ -8,9 +8,15 @@ function validDay(value: string | null): value is string {
 
 export function readCashflowDetail(query: URLSearchParams): OverviewDetail | undefined {
   const asOf = query.get("as_of");
-  if (query.get("tab") !== "cashflows" || !validDay(asOf)) return;
+  if (!validDay(asOf)) return;
+  const tab = query.get("tab");
+  const pool = Number(query.get("pool_id"));
+  if (tab === "deposits" && query.get("detail") === "deposits") {
+    return { kind: "deposits", pool: Number.isSafeInteger(pool) && pool > 0 ? pool : undefined, asOf };
+  }
+  if (tab === "reconciliations" && query.get("detail") === "pending") return { kind: "pending", asOf };
+  if (tab !== "cashflows") return;
   if (query.get("detail") === "account") {
-    const pool = Number(query.get("pool_id"));
     if (Number.isSafeInteger(pool) && pool > 0) return { kind: "account", pool, asOf };
   }
   const kind = query.get("detail");
@@ -22,9 +28,9 @@ export function readCashflowDetail(query: URLSearchParams): OverviewDetail | und
 
 export function writeCashflowDetail(query: URLSearchParams, detail?: OverviewDetail) {
   for (const key of ["detail", "as_of", "from", "pool_id"]) query.delete(key);
-  if (!detail || detail.kind === "pending" || detail.kind === "deposits") return;
+  if (!detail) return;
   query.set("detail", detail.kind);
   query.set("as_of", detail.asOf);
-  if (detail.kind === "account") query.set("pool_id", String(detail.pool));
-  else query.set("from", detail.start);
+  if ("pool" in detail && detail.pool) query.set("pool_id", String(detail.pool));
+  if ("start" in detail) query.set("from", detail.start);
 }

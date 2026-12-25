@@ -55,6 +55,7 @@ export function DesktopPartyDetails({ metrics, basic, secondary }: {
 
 type Props<T extends Party> = Pick<DrawerProps, "title" | "open" | "onClose" | "extra" | "children"> & {
   mobileWidth: string;
+  readOnly?: boolean;
   party: T | null | undefined;
   onEdit: (target: T) => void;
   loadingLabel: string;
@@ -63,7 +64,7 @@ type Props<T extends Party> = Pick<DrawerProps, "title" | "open" | "onClose" | "
   onRetry: () => void;
 };
 
-export function PartyDetailDrawer<T extends Party>({ party, title, mobileWidth, extra, onEdit, loadingLabel, loading, error, onRetry, children, ...props }: Props<T>) {
+export function PartyDetailDrawer<T extends Party>({ party, title, mobileWidth, readOnly = false, extra, onEdit, loadingLabel, loading, error, onRetry, children, ...props }: Props<T>) {
   const mobile = useH5Viewport();
   const restoreFocus = useOverlayFocusReturn(Boolean(props.open && !mobile));
   return <Drawer {...props} afterOpenChange={(open) => { if (!open && !mobile) restoreFocus(); }}
@@ -74,7 +75,7 @@ export function PartyDetailDrawer<T extends Party>({ party, title, mobileWidth, 
     destroyOnHidden
     extra={<>
       {!mobile && extra}
-      {party?.status === "ACTIVE" && (
+      {!readOnly && party?.status === "ACTIVE" && (
         <PermissionButton
           permission={"customer_no" in party ? "customer.update" : "counterparty.update"}
           type={mobile ? "default" : "primary"}

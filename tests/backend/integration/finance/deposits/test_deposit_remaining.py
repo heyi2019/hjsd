@@ -47,6 +47,11 @@ def test_deposit_totals_cover_all_pages(seeded_client, seeded_db, headers):
     second.paid_on = first.paid_on - timedelta(days=31)
     seeded_db.commit()
 
+    original = seeded_client.get("/api/deposits/page", params={"record_id": second.id}, headers=headers)
+    assert original.status_code == 200, original.text
+    assert original.json()["total"] == 1
+    assert [row["id"] for row in original.json()["items"]] == [second.id]
+
     for offset in (0, 1, 2):
         response = seeded_client.get("/api/deposits/page", params={"limit": 1, "offset": offset}, headers=headers)
         assert response.status_code == 200, response.text

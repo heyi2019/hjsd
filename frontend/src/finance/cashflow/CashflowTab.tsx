@@ -258,6 +258,9 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const table = (
     <DataTable<Cashflow>
       {...(mobile ? h5CashflowLayout(columns) : { columns })}
+      h5DefaultOpen={row => row.source_type === "TRANSFER"
+        && /^TRF-[0-9A-F]{20}$/i.test(cashflowKeyword.trim())
+        && row.source_id === cashflowKeyword.trim().toUpperCase()}
       expandable={canCopyFlowNo || canCopyOrderNo
         ? { rowExpandable: hasIdentifiers, expandedRowRender: renderIdentifiers } : undefined}
       rows={cashflowUnavailable ? [] : cashflows}

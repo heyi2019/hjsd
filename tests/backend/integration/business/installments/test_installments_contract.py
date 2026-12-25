@@ -929,3 +929,32 @@ def test_installment_payment_proof_follows_actual_flow(seeded_db, seeded_client,
         assert len(files) == (1 if index == 0 else 0)
         if files:
             assert seeded_client.get(f"/api/attachments/{files[0]['id']}/download", headers=headers).content == image.getvalue()
+
+
+def test_business_search_matches_party_names_and_numbers_on_all_three_lists(seeded_db, seeded_client, headers):
+    from app.customers.counterparty.counterparties import create_counterparty
+    from app.customers.profiles.customer_ops.writes import create_customer
+    from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
+
+    customer = create_customer(seeded_db, display_name="业务搜索客户", actor="pytest")
+    partner = create_counterparty(seeded_db, display_name="业务搜索合作方", type="PEER", actor="pytest")
+    stock = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "共享搜索库存").id)
+    _buy(seeded_db, stock.id)
+    financed = _order(seeded_db)
+    contract = _contract(seeded_db, financed.id)
+    for order in (stock, financed):
+        seeded_db.add(OrderCustomerRole(order_id=order.id, customer_id=customer.id, role="BUYER", team_id=order.team_id))
+        seeded_db.add(OrderCounterpartyRole(order_id=order.id, counterparty_id=partner.id, role="PEER", team_id=order.team_id))
+    seeded_db.commit()
+
+    for term in (customer.display_name, customer.customer_no, partner.display_name, partner.counterparty_no):
+        for path in ("/api/orders", "/api/stocks/inventory/ledger", "/api/installments"):
+            response = seeded_client.get(path, params={"keyword": term}, headers=headers)
+            assert response.status_code == 200, response.text
+            rows = response.json()["items"]
+            if path == "/api/installments":
+                assert {row["id"] for row in rows} == {contract.id}
+            elif path == "/api/orders":
+                assert {row["id"] for row in rows} == {stock.id, financed.id}
+            else:
+                assert {row["order"]["id"] for row in rows} == {stock.id}

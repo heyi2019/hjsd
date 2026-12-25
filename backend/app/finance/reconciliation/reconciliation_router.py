@@ -71,6 +71,7 @@ def preview_reconciliation(
 
 @router.get("/reconciliations/page", response_model=ReconciliationPage)
 def page_reconciliations(
+    record_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     start: date | None = None,
     end: date | None = None,
     state: Literal["matched", "open", "resolved", "calibrated"] | None = None,
@@ -82,7 +83,10 @@ def page_reconciliations(
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
 ) -> ReconciliationPage:
-    items, total, totals, difference, aging = reconciliation_page(db, start=start, end=end, state=state, age=age, pending_as_of=pending_as_of, pool_id=pool_id, user=user, limit=limit, offset=offset)
+    items, total, totals, difference, aging = reconciliation_page(
+        db, start=start, end=end, state=state, age=age, pending_as_of=pending_as_of,
+        pool_id=pool_id, record_id=record_id, user=user, limit=limit, offset=offset,
+    )
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     history = correction_history(db, items)

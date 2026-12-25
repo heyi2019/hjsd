@@ -13,11 +13,12 @@ from sqlalchemy.orm import Session
 from app.customers.list_profit import list_profits
 from app.customers.counterparty.counterparty_schemas import CounterpartyListOut, CounterpartyMergeRequest, CounterpartyPageOut
 from app.customers.counterparty.counterparty_merge import merge_counterparties
-from app.domain.parties import OrderCounterpartyRole
+from app.domain.parties import Counterparty, OrderCounterpartyRole
 from app.domain.trade_models.order import Order
 
 from app.core.actor import actor_name as _actor
 from app.core.database import get_db
+from app.core.errors import NotFound
 from app.core.security import (
     PERM_COUNTERPARTY_MANAGE, PERM_COUNTERPARTY_CREATE, PERM_COUNTERPARTY_UPDATE, PERM_COUNTERPARTY_MERGE,
     PERM_COUNTERPARTY_READ,
@@ -97,6 +98,18 @@ def counterparty_options(
         ) if include_contact_hint else CounterpartyPickerOptionOut.model_validate(item)
         for item in items
     ]
+
+
+@router.get("/counterparties/by-number/{counterparty_no}", response_model=CounterpartyOut)
+def get_counterparty_by_number(
+    counterparty_no: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = read_counterparties,
+) -> CounterpartyOut:
+    item_id = db.scalar(select(Counterparty.id).where(Counterparty.counterparty_no == counterparty_no))
+    if item_id is None:
+        raise NotFound("合作方不存在", details={"counterparty_no": counterparty_no})
+    return get_counterparty(item_id, db, user)
 
 
 @router.get("/counterparties/{counterparty_id}", response_model=CounterpartyOut)

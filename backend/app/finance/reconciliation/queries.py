@@ -26,7 +26,7 @@ def list_reconciliations(
     return items, total
 
 
-def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit: int, offset: int, state=None, start=None, end=None, age=None):
+def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit: int, offset: int, state=None, start=None, end=None, age=None, record_id: int | None = None):
     visible = visible_pool_ids(user, pool_id=pool_id)
     kind = case(
         (Reconciliation.adjust_balance, "calibrated"),
@@ -46,6 +46,8 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
     scope = select(Reconciliation.id, Reconciliation.reconciled_on, Reconciliation.difference,
                    kind.label("kind"), age_band.label("age"))
 
+    if record_id is not None:
+        scope = scope.where(Reconciliation.id == record_id)
     if visible is not None:
         scope = scope.where(Reconciliation.pool_id.in_(visible))
     if pending_as_of is not None:

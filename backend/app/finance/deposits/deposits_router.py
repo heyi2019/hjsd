@@ -54,6 +54,7 @@ loss_access = require_permissions(PERM_DEPOSIT_LOSS, "deposit.loss.studio", requ
 
 @router.get("/deposits/page", response_model=DepositPage)
 def page_deposits(
+    record_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     outstanding_only: bool = False,
     age: int | None = Query(default=None, ge=0, le=3),
     by_amount: bool = False,
@@ -67,10 +68,10 @@ def page_deposits(
 ) -> DepositPage:
     held = {}
     matched_held = None
-    if outstanding_only or age is not None:
+    if record_id is None and (outstanding_only or age is not None):
         items, total, held, matched_held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount, due=due, by_due=by_due, age=age)
     else:
-        items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
+        items, total = finance_list_deposits(db, pool_id=pool_id, record_id=record_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
     histories = _deposit_action_histories(db, [item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])

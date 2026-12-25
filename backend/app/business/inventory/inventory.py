@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, aliased, defer
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import PERM_FINANCE_READ, CurrentUser
+from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import visible_pool_ids
 from app.domain.enums import AccountingAttribute, CashflowSourceType
@@ -137,6 +138,7 @@ def inventory_ledger(
                     func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).ilike(pattern, escape=escape),
                     Order.account_snapshot["game_type_label"].as_string().ilike(pattern, escape=escape),
                     Order.account_snapshot["channel_region_label"].as_string().ilike(pattern, escape=escape),
+                    *order_party_keyword_conditions(session, Order.id, search_keyword, user),
                     game_type_expr.in_(matching_games),
                     func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).in_(matching_channels),
                 ]

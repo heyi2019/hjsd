@@ -1,3 +1,4 @@
+import { useH5Back } from "@h5/shared/ui/useH5Back";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useMemo, useState } from "react";
@@ -39,14 +40,17 @@ const PARTY_STATUS_FALLBACK = [
   { value: "MERGED", label: "已合并" },
 ];
 
-type CounterpartyPanelProps = { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
+type CounterpartyPanelProps = { active?: boolean; focusId?: number; counterpartyNo?: string; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CounterpartyPanel(props: CounterpartyPanelProps) {
   const routed = useInRouterContext();
   return routed ? <CounterpartyPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CounterpartyPanelContent {...props} /></MemoryRouter>;
 }
-function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
+function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("counterparties");
-  const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
+  const auditSelection = useMemo(() => counterpartyNo ? { id: counterpartyNo } : null, [counterpartyNo]);
+  const sourceParent = parent === "/customers" && auditSelection ? "/customers?tab=counterparties" : parent;
+  const closeAudit = useH5Back(sourceParent);
+  const h5Selection = useMemo(() => h5Id ? { id: h5Id } : mobile ? auditSelection : null, [h5Id, mobile, auditSelection]);
   // 合作方类型是动态 ID 字典，加载期保持 null 以禁用新建按钮，不臆造静态选项。
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS") ?? PARTY_STATUS_FALLBACK;
@@ -236,14 +240,14 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         onMerged={() => { setMergeSource(null); closeDetail(); returnToList(); void load(); }}
       />}
       <CounterpartyDetailDrawer
-        selection={h5Selection ?? detailSelection}
+        selection={h5Selection ?? auditSelection ?? detailSelection}
         inline={Boolean(h5Selection)}
         onRequestMerge={setMergeSource}
         onChangeStatus={changeStatus}
-        parent={parent}
+        parent={sourceParent}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
-        onClose={closeDetail}
+        onClose={auditSelection ? closeAudit : closeDetail}
         onRequestEdit={(target) => { if (!h5Selection) closeDetail(); setEditTarget(target); }}
       />
     </>

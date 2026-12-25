@@ -24,6 +24,7 @@ def list_deposits(
     session: Session,
     *,
     pool_id: int | None = None,
+    record_id: int | None = None,
     user: CurrentUser | None = None,
     limit: int,
     offset: int = 0,
@@ -32,6 +33,8 @@ def list_deposits(
     if visible == []:
         return [], 0
     stmt = select(Deposit)
+    if record_id is not None:
+        stmt = stmt.where(Deposit.id == record_id)
     if user is not None:
         stmt = stmt.where(Deposit.ledger_type.in_(_visible_ledgers(user)))
     if visible is not None:

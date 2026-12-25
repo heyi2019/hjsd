@@ -68,6 +68,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const { displayName, username, dataOwnerKey, can } = useSession();
   const customerDetailId = Number(customerDetail?.params.id);
   const hideH5Nav = mobile && (Boolean(toolTitle) || active === "operations" || active === "settings"
+    || (can("counterparty.read") && Boolean(matchPath("/customers/counterparties/by-number/:number", location.pathname)))
     || (can("lead.read") && Boolean(matchPath("/customers/leads/by-number/:leadNo", location.pathname)))
     || (Number.isSafeInteger(customerDetailId) && customerDetailId > 0)
     || (active === "me" && !matchPath("/me", location.pathname))

@@ -21,7 +21,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
     const rows = book.contracts.filter(({ e, data }) => (!q.order_id || e.id === Number(q.order_id))
       && (!q.contract_type || q.contract_type === data.contract_type) && (!q.status || q.status === data.status)
       && e.date >= (q.trade_date_from || "") && e.date <= (q.trade_date_to || "9999-12-31")
-      && matches([e.no, e.login, data.inst_no].join(" "))).map(({ data, e }) => ({ ...data, order: order(e) }));
+      && (matches(e.no) || matches(data.inst_no))).map(({ data, e }) => ({ ...data, order: order(e) }));
     return path === "installments" ? page(rows) : { total_count: rows.length, overdue_count: rows.filter(r => r.next_payment?.is_overdue).length,
       total_receivable: sumMoney(rows.map(r => r.total_receivable)), total_paid: sumMoney(rows.map(r => r.paid_amount)),
       total_remaining: sumMoney(rows.map(r => r.remaining_receivable)) };

@@ -175,8 +175,13 @@ def test_installment_export_uses_same_status_type_and_date_filters_as_list(seede
     second.status = "OVERDUE"
     seeded_db.get(Order, second.order_id).trade_date = date(2026, 10, 20)
     seeded_db.flush()
-    for descending, expected in (("true", [second.inst_no, matching.inst_no]), ("false", [matching.inst_no, second.inst_no])):
-        params = {**filters, "sort_desc": descending}
+    for extra_filters, expected in (
+        ({"sort_desc": "true"}, [second.inst_no, matching.inst_no]),
+        ({"sort_desc": "false"}, [matching.inst_no, second.inst_no]),
+        ({"keyword": matching.inst_no.lower()}, [matching.inst_no]),
+        ({"keyword": seeded_db.get(Order, second.order_id).order_no}, [second.inst_no]),
+    ):
+        params = {**filters, **extra_filters}
         csv_response = seeded_client.get("/api/installments/export.csv", params=params, headers=headers)
         csv_rows = list(csv.DictReader(csv_response.text.lstrip("\ufeff").splitlines()))
         assert [row["合约号"] for row in csv_rows] == expected

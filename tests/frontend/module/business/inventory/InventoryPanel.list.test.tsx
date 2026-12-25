@@ -236,8 +236,8 @@ describe("InventoryPanel：写入与长路径", () => {
 
   it("重新进入库存时先恢复第一页和默认库龄，再发一次请求", async () => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([], { total: 11 }) as never);
-    function ListProbe({ active }: { active: boolean }) {
-      const list = useInventoryList({ active, initialAgeGtDays: 30 });
+    function ListProbe({ active, reminder = true }: { active: boolean; reminder?: boolean }) {
+      const list = useInventoryList({ active, initialAgeGtDays: reminder ? 30 : undefined });
       return <><button onClick={() => { list.setAgeGtDays(7); list.setGameTypeFilter("旧游戏"); list.setNonzeroTransitCost(true); }}>选择库龄</button>
         <button onClick={() => list.setPage(2)}>第二页</button></>;
     }
@@ -246,6 +246,12 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "选择库龄" }));
     await ui.click(screen.getByRole("button", { name: "第二页" }));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 10 }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
+    view.rerender(<ListProbe active={false} />);
+    vi.mocked(stocksApi.inventoryLedger).mockClear();
+    view.rerender(<ListProbe active reminder={false} />);
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({
+      age_gt_days: 7, game_type: "旧游戏", nonzero_transit_cost: true, offset: 10,
+    }), expect.anything()));
     view.rerender(<ListProbe active={false} />);
     vi.mocked(stocksApi.inventoryLedger).mockClear();
     view.rerender(<ListProbe active />);

@@ -160,9 +160,10 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     wasActiveRef.current = true;
     previousInitialAgeRef.current = initialAgeGtDays;
     previousInitialKeywordRef.current = initialKeyword;
-    const clearForEntry = (initialAgeGtDays !== undefined || initialKeyword !== undefined) && otherFilterCount > 0;
-    if (reset && (clearForEntry || page !== 1 || ageGtDays !== initialAgeGtDays || keyword !== (initialKeyword ?? ""))) {
-      if (clearForEntry) clearOtherFilters();
+    const hasEntryFilters = initialAgeGtDays !== undefined || initialKeyword !== undefined;
+    const needsReset = otherFilterCount > 0 || page !== 1 || ageGtDays !== initialAgeGtDays || keyword !== (initialKeyword ?? "");
+    if (reset && hasEntryFilters && needsReset) {
+      if (otherFilterCount > 0) clearOtherFilters();
       setAgeGtDays(initialAgeGtDays);
       setKeyword(initialKeyword ?? "");
       setPage(1);

@@ -7,6 +7,7 @@ import type { SaleCustomerInput } from "./orders-api/orders";
 
 /** 分期列表与合计共用同一套筛选条件：改一处即两处同步，杜绝「列表按新条件、合计按旧条件」。 */
 export interface InstallmentListParams {
+  keyword?: string;
   status?: string;
   order_id?: number;
   contract_type?: string;

@@ -1,3 +1,4 @@
+import { SearchInput } from "@/shared/ui/SearchInput";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
@@ -46,11 +47,17 @@ function ContractTable({
   const mobile = useH5Viewport();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [detailContractId, setDetailContractId] = useState<number | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState(initialStatus);
   const [appliedStatus, setAppliedStatus] = useState(initialStatus);
   useEffect(() => {
     setStatus(initialStatus);
-    if (initialStatus !== undefined) setDateRange(null);
+    if (initialStatus !== undefined) {
+      setDateRange(null);
+      setSearchText("");
+      setKeyword("");
+    }
     setAppliedStatus(initialStatus);
   }, [initialStatus]);
   const controller = useContractTableController({
@@ -59,6 +66,7 @@ function ContractTable({
     // 工作台切入逾期合约时，等入口状态与日期同时就绪再查列表和合计。
     active: active && appliedStatus === initialStatus,
     status,
+    keyword,
     dateRange: dateRange ? [dateRange[0].format("YYYY-MM-DD"), dateRange[1].format("YYYY-MM-DD")] : null,
   });
   const {
@@ -207,6 +215,12 @@ function ContractTable({
       title: "回款进度", key: "progress", render: (_, row) => <ContractProgress contract={row} />,
     });
   }
+  const search = <SearchInput aria-label="搜索分期合约" placeholder="合约编号或订单编号" value={searchText}
+    onChange={(event) => {
+      setSearchText(event.target.value);
+      if (!event.target.value.trim()) setKeyword("");
+    }}
+    onSearch={(value) => setKeyword(value.trim())} />;
   const datePicker = <BusinessPeriodPicker
       label="分期日期区间"
       value={dateRange}
@@ -252,8 +266,8 @@ function ContractTable({
     total={pageTotal}
     controlledPaging
     loadFailed={Boolean(listError)}
-    emptyText={status || dateRange ? <FilteredListEmpty
-      subject="分期合约" clearLabel="清空分期筛选条件" onClear={() => { setStatus(undefined); setDateRange(null); setPage(1); }} /> : "暂无分期合约"}
+    emptyText={status || dateRange || keyword ? <FilteredListEmpty
+      subject="分期合约" clearLabel="清空分期筛选条件" onClear={() => { setStatus(undefined); setDateRange(null); setSearchText(""); setKeyword(""); setPage(1); }} /> : "暂无分期合约"}
     pagination={listError ? false : undefined}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
     expandable={{
@@ -268,11 +282,11 @@ function ContractTable({
 
       {mobile ? <ListPanelCard title="分期与回款" createAction={overdueAction}
         activeFilterCount={Number(Boolean(status))} filterClassName="business-ledger-filters"
-        periodControl={datePicker} sortAction={sort}
+        primaryControl={search} periodControl={datePicker} sortAction={sort}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
         : <DesktopLedger title="分期合约" className="contract-list" total={loading || listError ? undefined : pageTotal}
           metrics={stats}>
-          <DesktopToolbar criteria={datePicker} tools={<>{sort}{exportAction}</>} />
+          <DesktopToolbar criteria={<>{search}{datePicker}</>} tools={<>{sort}{exportAction}</>} />
           {filterTag}
           {table}
         </DesktopLedger>}

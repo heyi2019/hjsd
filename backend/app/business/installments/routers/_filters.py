@@ -7,6 +7,7 @@ from app.core.schemas import MAX_DATABASE_ID
 
 
 def installment_filters(
+    keyword: str | None = Query(default=None),
     status: str | None = Query(default=None),
     order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     contract_type: str | None = Query(default=None),
@@ -14,6 +15,6 @@ def installment_filters(
     trade_date_to: date | None = Query(default=None),
 ) -> dict:
     return {
-        "status": status, "order_id": order_id, "contract_type": contract_type,
+        "keyword": keyword, "status": status, "order_id": order_id, "contract_type": contract_type,
         "trade_date_from": trade_date_from, "trade_date_to": trade_date_to,
     }

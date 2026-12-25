@@ -29,6 +29,7 @@ def _apply_installment_filters(
     stmt: Select[Any],
     *,
     session: Session,
+    keyword: str | None = None,
     status: str | None = None,
     order_id: int | None = None,
     contract_type: str | None = None,
@@ -50,6 +51,11 @@ def _apply_installment_filters(
         else:
             # 内部 PENDING 查询保留“尚未收款”的存储状态，界面“还款中”使用 ACTIVE。
             stmt = stmt.where(Installment.status == status)
+    if keyword and (term := keyword.strip()):
+        stmt = stmt.where(
+            Installment.inst_no.icontains(term, autoescape=True)
+            | Order.order_no.icontains(term, autoescape=True)
+        )
     if order_id:
         stmt = stmt.where(Installment.order_id == order_id)
     if contract_type:
@@ -79,6 +85,7 @@ def last_payment_pools(session: Session, contract_numbers: list[str]) -> dict[st
 def list_installments(
     session: Session,
     *,
+    keyword: str | None = None,
     status: str | None = None,
     order_id: int | None = None,
     contract_type: str | None = None,
@@ -91,7 +98,7 @@ def list_installments(
 ) -> list[Installment]:
     stmt = _apply_installment_filters(
         select(Installment).join(Order, Order.id == Installment.order_id),
-        session=session,
+        session=session, keyword=keyword,
         status=status,
         order_id=order_id,
         contract_type=contract_type,
@@ -104,13 +111,13 @@ def list_installments(
 
 
 def count_installments(
-    session: Session, *, status: str | None = None, order_id: int | None = None,
+    session: Session, *, keyword: str | None = None, status: str | None = None, order_id: int | None = None,
     contract_type: str | None = None, trade_date_from: date | None = None,
     trade_date_to: date | None = None, user: CurrentUser | None = None,
 ) -> int:
     stmt = _apply_installment_filters(
         select(func.count(Installment.id)).join(Order, Order.id == Installment.order_id),
-        session=session, status=status, order_id=order_id, contract_type=contract_type,
+        session=session, keyword=keyword, status=status, order_id=order_id, contract_type=contract_type,
         trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=user,
     )
     return int(session.scalar(stmt) or 0)
@@ -211,6 +218,7 @@ def list_installment_export_details(
 def installment_totals(
     session: Session,
     *,
+    keyword: str | None = None,
     status: str | None = None,
     order_id: int | None = None,
     contract_type: str | None = None,
@@ -243,7 +251,7 @@ def installment_totals(
             func.count(Installment.id),
             func.count(Installment.id).filter(overdue_contract_condition(date.today())),
         ).join(Order, Order.id == Installment.order_id),
-        session=session,
+        session=session, keyword=keyword,
         status=status,
         order_id=order_id,
         contract_type=contract_type,

@@ -17,8 +17,8 @@ import { useContractModalState } from "./useContractModalState";
 import { buildContractColumns } from "./contractColumns";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 
-export function useContractTableController(params: { contractType: string; reloadKey: number; active?: boolean; dateRange?: [string, string] | null; status?: string }) {
-  const { contractType, reloadKey, active = true, dateRange, status } = params;
+export function useContractTableController(params: { contractType: string; reloadKey: number; active?: boolean; dateRange?: [string, string] | null; status?: string; keyword?: string }) {
+  const { contractType, reloadKey, active = true, dateRange, status, keyword } = params;
   // 上层每次渲染都会新建 [from, to] 数组，直接当 useCallback 依赖会每次变化 →
   // load 变 → useEffect 触发 → 无限重拉。这里只依赖两个原始字符串。
   const dateFrom = dateRange?.[0] ?? "";
@@ -51,16 +51,17 @@ export function useContractTableController(params: { contractType: string; reloa
   const listSeqRef = useRecoverableQuery(active);
   const totalsSeqRef = useRecoverableQuery(active);
   const mounted = useMountedRef();
+  const rangeParams = useMemo(() => ({
+    contract_type: contractType,
+    status: status || undefined,
+    keyword: keyword || undefined,
+    trade_date_from: dateFrom || undefined,
+    trade_date_to: dateTo || undefined,
+  }), [contractType, status, keyword, dateFrom, dateTo]);
   const loadList = useCallback(async () => {
     if (!mounted.current) return;
     const seq = listSeqRef.start();
     setLoading(true);
-    const rangeParams = {
-      contract_type: contractType,
-      status: status || undefined,
-      trade_date_from: dateFrom || undefined,
-      trade_date_to: dateTo || undefined,
-    };
     await installmentsApi.page({ ...rangeParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc })
         .then((result) => {
           if (!listSeqRef.isCurrent(seq)) return;
@@ -84,19 +85,13 @@ export function useContractTableController(params: { contractType: string; reloa
           setError(normalizeError(err));
         })
         .finally(() => { if (listSeqRef.isCurrent(seq)) setLoading(false); });
-  }, [contractType, dateFrom, dateTo, status, page, pageSize, sortDesc, mounted]);
+  }, [rangeParams, page, pageSize, sortDesc, mounted]);
 
   const loadTotals = useCallback(async () => {
     if (!mounted.current) return;
     const seq = totalsSeqRef.start();
     setTotalsLoading(true);
     setTotalsError(null);
-    const rangeParams = {
-      contract_type: contractType,
-      status: status || undefined,
-      trade_date_from: dateFrom || undefined,
-      trade_date_to: dateTo || undefined,
-    };
     await installmentsApi.totals(rangeParams)
       .then((summary) => {
         if (!summary || !isMoneyString(summary.total_receivable) || !isMoneyString(summary.total_paid)
@@ -113,7 +108,7 @@ export function useContractTableController(params: { contractType: string; reloa
         setTotalsError(normalizeError(err));
       })
       .finally(() => { if (totalsSeqRef.isCurrent(seq)) setTotalsLoading(false); });
-  }, [contractType, dateFrom, dateTo, status, mounted]);
+  }, [rangeParams, mounted]);
 
   const load = useCallback(async () => {
     await Promise.all([loadList(), loadTotals()]);
@@ -125,7 +120,7 @@ export function useContractTableController(params: { contractType: string; reloa
     if (current.active) await current.load();
   }, []);
 
-  const resetKey = JSON.stringify([contractType, dateFrom, dateTo, status, sortDesc]);
+  const resetKey = JSON.stringify([rangeParams, sortDesc]);
   const previousResetKey = useRef(resetKey);
   useEffect(() => {
     if (!active) return;
@@ -152,7 +147,7 @@ export function useContractTableController(params: { contractType: string; reloa
   } = useContractActions({
     modal, rows,
     load: reloadAfterAction, setExporting,
-    filters: { contract_type: contractType, status: status || undefined, trade_date_from: dateFrom || undefined, trade_date_to: dateTo || undefined, sort_desc: sortDesc },
+    filters: { ...rangeParams, sort_desc: sortDesc },
   });
 
   // 总应收 / 剩余应收都只采用后端下发值（含「不小于 0」的 clamp），前端不再自行推导。

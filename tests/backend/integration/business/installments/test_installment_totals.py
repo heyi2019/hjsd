@@ -99,6 +99,11 @@ def test_list_and_totals_follow_trade_date_and_status(seeded_client, seeded_db, 
     check({}, {early.id, late.id}, (2400, 400, 2000))
     check({"trade_date_from": D2.isoformat(), "trade_date_to": D2.isoformat()}, {late.id}, (1200, 300, 900))
     check({"status": "PENDING"}, {early.id, late.id}, (2400, 400, 2000))
+    from app.domain.trade_models.order import Order
+    order_no = seeded_db.get(Order, late.order_id).order_no
+    check({"keyword": order_no.lower()}, {late.id}, (1200, 300, 900))
+    check({"keyword": early.inst_no}, {early.id}, (1200, 100, 1100))
+    check({"keyword": "%"}, set(), (0, 0, 0))
     check({"order_id": early.order_id}, {early.id}, (1200, 100, 1100))
     check({"status": "SETTLED"}, set(), (0, 0, 0))
 

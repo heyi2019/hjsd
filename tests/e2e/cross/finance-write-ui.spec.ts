@@ -942,7 +942,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await row.getByRole("button", { name: "更多" }).click();
   await page.getByRole("button", { name: "登记违约" }).click();
   const defaultDialog = page.getByRole("dialog", { name: `登记违约 · ${installment.inst_no}` });
-  await expect(defaultDialog.getByText("登记后合约进入违约状态，可继续收款或登记回收，不可再交付。")).toBeVisible();
+  await expect(defaultDialog.getByText("违约期间可继续收款或登记回收。追偿收齐并确认结清后，可办理换绑交付。")).toBeVisible();
   await defaultDialog.getByLabel("违约原因").fill("客户逾期未付款");
   const marked = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/default`) && r.request().method() === "POST");
   await defaultDialog.getByRole("button", { name: "确认登记违约" }).click();
@@ -969,7 +969,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await row.getByRole("button", { name: "更多" }).click();
   await page.getByRole("button", { name: "登记回收" }).click();
   const recovery = page.getByRole("dialog", { name: `逾期回收 · ${installment.inst_no}` });
-  await expect(recovery.getByText("回收成本为账号估值，不产生现金流水；回收后生成新的库存订单。")).toBeVisible();
+  await expect(recovery.getByText("回收成本为账号估值，不产生现金流水。确认后原合约结案，生成新库存订单；回收估值不抵减坏账。")).toBeVisible();
   const flowsBeforeRecovery = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: original.id } })).json();
   await recovery.getByLabel("回收成本").fill("-1");
   await recovery.getByLabel("回收说明").fill("账号按估值回收");

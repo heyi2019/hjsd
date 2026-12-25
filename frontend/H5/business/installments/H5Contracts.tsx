@@ -20,9 +20,16 @@ import { H5CardButton, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5
 import { H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import "./H5Contracts.css";
 
-export function H5Contracts({ rows, columns, showProgress, contractActions: getContractActions, error, renderDetails, ...list }: H5CardListProps<Installment> & {
+export function H5RecoveryOrderLink({ orderId }: { orderId: number }) {
+  const location = useLocation();
+  return <Link to={generatePath(ORDER_LEDGER_DETAIL_PATH, { orderId: String(orderId) })}
+    state={h5ParentState(location.pathname, location.search)}>查看新库存订单</Link>;
+}
+
+export function H5Contracts({ rows, columns, showProgress, contractActions: getContractActions, error, renderDetails, recoveryNotice, ...list }: H5CardListProps<Installment> & {
   columns: ColumnsType<Installment>; contractActions: (row: Installment) => ContractAction[]; error: boolean;
   showProgress: boolean;
+  recoveryNotice?: { contractId: number; content: ReactNode } | null;
   renderDetails: (row: Installment) => ReactNode;
 }) {
   const { loading, onReload } = list;
@@ -77,6 +84,7 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
   const actionColumn = fields.find(field => columnKey(field) === "actions");
   const actions = details && actionColumn ? getContractActions(details).filter(action => can(action.permission)) : [];
   return <>
+    {selectedId === null && recoveryNotice?.content}
     <H5CardList {...list} rows={rows} label="分期合约列表" emptyText="暂无分期合约"
       errorText={error ? "分期合约数据不可用" : undefined}>
       {(row, index) => <H5CardButton className="contract-h5-row" key={row.id} loading={loading} onOpen={() => open(row.id)}
@@ -91,6 +99,7 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
     <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}
       aria-labelledby={titleId} closable={false} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
       rootClassName="h5-contract-drawer" destroyOnHidden>
+      {selectedId === recoveryNotice?.contractId && recoveryNotice?.content}
       <H5DetailContent loading={loading} loadingLabel="正在加载合约详情" emptyText="当前列表中未找到该合约"
         error={!details && error ? { message: "合约详情加载失败" } : null} onRetry={onReload}>
         {details && <div className="h5-detail-flow">

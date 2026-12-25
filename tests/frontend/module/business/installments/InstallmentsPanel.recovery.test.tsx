@@ -1,3 +1,4 @@
+import * as session from "@/shared/state/session";
 import { today } from "@/shared/lib/format";
 import { installmentListFixture, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -118,10 +119,20 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await screen.findByText("HS0001-INS01");
       await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /登记回收/ }));
+      vi.mocked(installmentsApi.recover).mockResolvedValueOnce({
+        id: 9, installment_id: 1, account_id: 2, action: "RECOVER", occurred_on: today(), related_order_id: 77, note: "逾期未付",
+      });
       const modal = openModal("逾期回收");
       expect(within(modal).getByLabelText("回收日期").closest(".ant-form-item")).toHaveClass("ant-form-item-hidden");
       await ui.type(within(modal).getByLabelText("回收成本"), "200");
-      await ui.type(within(modal).getByLabelText("回收说明"), "逾期未付");
+      expect(within(modal).getByText(/预计登记坏账/)).toHaveTextContent("¥150.00");
+      const explanation = within(modal).getByLabelText("回收说明");
+      await ui.type(explanation, "   ");
+      await ui.click(within(modal).getByRole("button", { name: "确认回收" }));
+      expect(await within(modal).findByText("请填写回收说明")).toBeVisible();
+      expect(installmentsApi.recover).not.toHaveBeenCalled();
+      expect(within(modal).getByLabelText("回收成本")).toHaveValue("200");
+      await ui.type(explanation, "逾期未付");
       await ui.click(within(modal).getByRole("button", { name: /确认回收/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.recover)).toHaveBeenCalledWith(
         1,
@@ -129,6 +140,31 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("逾期账号已登记回收");
+      vi.mocked(ordersApi.executionDetail).mockRejectedValueOnce(new Error("模拟详情未加载"));
+      vi.mocked(ordersApi.get).mockRejectedValueOnce(new Error("模拟详情未加载"));
+      await ui.click(await screen.findByRole("button", { name: "查看新库存订单" }));
+      await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(77, expect.objectContaining({ fresh: true })));
+    });
+
+    it.each([true, false])("合约回收记录按订单查看权限显示关联订单入口：%s", async (readOrder) => {
+      const useSession = session.useSession;
+      const spy = vi.spyOn(session, "useSession").mockImplementation(() => {
+        const current = useSession();
+        return { ...current, can: permission => permission === "order.read" ? readOrder : current.can(permission) };
+      });
+      try {
+        installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...baseInstallment, status: "CLOSED", dispositions: [
+          { id: 9, action: "RECOVER", occurred_on: today(), related_order_id: 77 },
+          { id: 10, action: "RECOVER", occurred_on: today(), related_order_id: null },
+        ] }]));
+        renderLight(<InstallmentsPanel />, { user: "admin" });
+        await screen.findByText("HS0001-INS01");
+        await ui.click(document.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+        expect(screen.getByText(/处置记录/)).toBeVisible();
+        expect(screen.queryAllByRole("button", { name: "查看新库存订单" })).toHaveLength(readOrder ? 1 : 0);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("提前结清提交调用 settleEarly 并提示", async () => {
@@ -175,7 +211,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
         1,
         { reason: "长期失联", form_extra: undefined, operator_user_ids: [1] },
       ));
-      expect(successSpy).toHaveBeenCalledWith("已登记违约，合约进入 DEFAULTED");
+      expect(successSpy).toHaveBeenCalledWith("合约状态已更新为“已违约”");
     });
 
     it("未逾期合约不允许登记违约", async () => {

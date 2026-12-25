@@ -1,3 +1,4 @@
+import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
@@ -9,7 +10,7 @@ import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
 import { ContractProgress } from "./contracts/ContractProgress";
 import { H5OrderDisclosure } from "@h5/business/shared/order_detail/H5OrderDisclosure";
-import { H5Contracts } from "@h5/business/installments/H5Contracts";
+import { H5Contracts, H5RecoveryOrderLink } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import "./InstallmentsPanel.css";
@@ -17,7 +18,7 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-import { Button, Dropdown, Space, Typography } from "antd";
+import { Alert, Button, Dropdown, Space, Typography } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
@@ -46,6 +47,7 @@ function ContractTable({
 }) {
   const mobile = useH5Viewport();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [detailContractId, setDetailContractId] = useState<number | null>(null);
   const [searchText, setSearchText] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -119,6 +121,15 @@ function ContractTable({
     const suffix = operation.new_due_on ? `，到期日${operation.new_due_on}` : "";
     return period ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（第${period}期${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
   };
+  const recoveryOrderLink = (orderId?: number | null) => {
+    if (!orderId || !Number.isSafeInteger(orderId) || orderId < 1 || !can("order.read")) return null;
+    return mobile ? <H5RecoveryOrderLink orderId={orderId} /> :
+      <PermissionButton permission="order.read" type="link" onClick={() => setDetailOrderId(orderId)}>查看新库存订单</PermissionButton>;
+  };
+  const receipt = controller.recoveryReceipt;
+  const recoveryNotice = receipt && can("order.read") ? { contractId: receipt.contractId, content:
+    <Alert key={receipt.orderId} type="success" message={`${receipt.contractNo} 已回收并结案`} action={recoveryOrderLink(receipt.orderId)}
+      closable onClose={() => controller.setRecoveryReceipt(null)} /> } : null;
   const renderDetails = (row: Installment) => {
     const operationOperators = row.operation_operators ?? [];
     const schedules = <DataTable<Schedule>
@@ -195,9 +206,10 @@ function ContractTable({
             </ExpandedDetailSection>)}
         {row.dispositions.length > 0 && (
           <Typography.Paragraph className="installment-detail__dispositions">
-            处置记录：{row.dispositions.map((item) =>
-              `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, INSTALLMENT_DISPOSITION_LABEL)}（${item.occurred_on}）`,
-            ).join("、")}
+            处置记录：{row.dispositions.map((item, index) => <span key={item.id}>
+              {index > 0 && "、"}{configurableLabel("INSTALLMENT_DISPOSITION", item.action, INSTALLMENT_DISPOSITION_LABEL)}（{item.occurred_on}）
+              {item.action === "RECOVER" && recoveryOrderLink(item.related_order_id)}
+            </span>)}
           </Typography.Paragraph>
         )}
       </div>
@@ -255,7 +267,7 @@ function ContractTable({
         },
       ]}
     />;
-  const table = mobile ? <H5Contracts rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
+  const table = mobile ? <H5Contracts recoveryNotice={recoveryNotice} rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
     page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
     onReload={() => load()}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
@@ -278,6 +290,7 @@ function ContractTable({
   />;
   return (
     <section className="ui-stack">
+      {!mobile && recoveryNotice?.content}
       <ErrorBanner error={error} onRetry={() => void load()} />
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void load()} />
@@ -323,6 +336,8 @@ function ContractTable({
           {renderDetails(contract)}
         </>;
       })()}</FeatureModal>}
+      {!mobile && active && can("order.read") && detailOrderId !== null && <OrderDetailDialog orderId={detailOrderId}
+        onClose={() => setDetailOrderId(null)} onChanged={load} />}
       <ContractModals controller={controller} />
     </section>
   );

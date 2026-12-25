@@ -141,7 +141,7 @@ export function useContractTableController(params: { contractType: string; reloa
   }, [active, loadTotals, reloadKey]);
 
   const {
-    exportCsv, submitPay, submitDeliver, openDeliver, submitRecover,
+    recoveryReceipt, setRecoveryReceipt, exportCsv, submitPay, submitDeliver, openDeliver, submitRecover,
     submitCancel, submitSettleEarly, submitDefault, submitWaive,
     submitExtend, updateOperationOperators, isOperatorUpdating, operatorError,
   } = useContractActions({
@@ -221,7 +221,7 @@ export function useContractTableController(params: { contractType: string; reloa
     load,
     exporting,
     setExporting,
-    exportCsv,
+    recoveryReceipt, setRecoveryReceipt, exportCsv,
     submitPay,
     submitDeliver,
     openDeliver,

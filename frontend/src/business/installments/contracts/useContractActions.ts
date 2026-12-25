@@ -21,6 +21,7 @@ export function useContractActions(params: {
   rows: Installment[];
 }) {
   const { modal, load, setExporting, filters, rows } = params;
+  const [recoveryReceipt, setRecoveryReceipt] = useState<{ contractId: number; contractNo: string; orderId: number } | null>(null);
   const payDraft = useIdempotencyDraft();
   const cancelDraft = useIdempotencyDraft();
   const settleDraft = useIdempotencyDraft();
@@ -127,15 +128,18 @@ export function useContractActions(params: {
   const submitRecover = async (values: Record<string, unknown>) => {
     if (!recoverTarget) return;
     await runAction(recoverTarget.inst_no, async (isCurrent, success) => {
-        await installmentsApi.recover(recoverTarget.id, {
+        const disposition = await installmentsApi.recover(recoverTarget.id, {
           recovery_cost: String(values.recovery_cost),
           occurred_on: values.occurred_on as string,
-          note: values.note as string,
+          note: String(values.note ?? "").trim(),
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, recoverDraft.get(actionSession.current()).key);
         success("逾期账号已登记回收");
         if (isCurrent()) {
+          const orderId = disposition?.related_order_id;
+          setRecoveryReceipt(orderId && Number.isSafeInteger(orderId) && orderId > 0
+            ? { contractId: recoverTarget.id, contractNo: recoverTarget.inst_no, orderId } : null);
           setRecoverTarget(null);
           recoverForm.resetFields();
         }
@@ -191,7 +195,7 @@ export function useContractActions(params: {
     if (!defaultTarget) return;
     await runAction(defaultTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.markDefault(defaultTarget.id, { reason: values.reason as string, operator_user_ids: values.operator_user_ids as number[] | undefined, form_extra: formExtraOrUndefined(values.form_extra) });
-        success("已登记违约，合约进入 DEFAULTED");
+        success("合约状态已更新为“已违约”");
         if (isCurrent()) {
           setDefaultTarget(null);
           defaultForm.resetFields();
@@ -258,7 +262,7 @@ export function useContractActions(params: {
   };
 
   return {
-    exportCsv,
+    recoveryReceipt, setRecoveryReceipt, exportCsv,
     submitPay,
     submitDeliver,
     openDeliver,

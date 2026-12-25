@@ -335,6 +335,25 @@ for (const mobile of [false, true]) {
 for (const mobile of [false, true]) {
   test.describe(mobile ? "手机业务登记" : "桌面业务登记", () => {
     test.use({ hasTouch: mobile, isMobile: mobile });
+    test("回收前核对坏账，回收后打开新库存订单", { tag: "@mock-ui" }, async ({ page }) => {
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      await page.route("**/api/installments/5/recover", route => route.fulfill({ json: {
+        id: 31, installment_id: 5, account_id: 48, action: "RECOVER", related_order_id: 12,
+        occurred_on: "2026-12-25", note: "协商回收",
+      } }));
+      const dialog = await openBusinessAction(page, mobile, uiOrders, "登记回收");
+      await dialog.getByLabel("回收成本").fill("80");
+      await expect(dialog.getByText(/预计登记坏账/)).toContainText("200.00");
+      await dialog.getByLabel("回收说明").fill("   ");
+      await dialog.getByRole("button", { name: "确认回收" }).click();
+      await expect(dialog.getByText("请填写回收说明")).toBeVisible();
+      await dialog.getByLabel("回收说明").fill("协商回收");
+      await dialog.getByRole("button", { name: "确认回收" }).click();
+      await expect(dialog).toBeHidden();
+      await page.getByRole(mobile ? "link" : "button", { name: "查看新库存订单" }).click();
+      if (mobile) await expect(page).toHaveURL(/#\/business\/ledger\/12$/);
+      else await expect(page.getByRole("dialog", { name: "订单详情" })).toBeVisible();
+    });
     test("核对期次减免余额、展期日期和结清明细", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       const waive = await openBusinessAction(page, mobile, uiOrders, "减免");

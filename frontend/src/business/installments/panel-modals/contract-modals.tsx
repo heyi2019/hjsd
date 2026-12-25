@@ -1,16 +1,17 @@
-import { compareMoney } from "@/shared/lib/money";
+import { compareMoney, sumMoney } from "@/shared/lib/money";
 import { Form, Input, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
-import { DateField, MoneyInput, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { DateField, MoneyInput, MoneyText, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { cancelRefundIntro } from "@/business/shared/cancellation/cancellationCopy";
 import type { ContractTableController } from "../contracts/useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 
 export function RecoverModal({ controller }: { controller: ContractTableController }) {
   const { employees, recoverForm, recoverTarget, setRecoverTarget, submitRecover, write } = controller;
+  const unpaid = recoverTarget ? sumMoney([recoverTarget.total_receivable, `-${recoverTarget.paid_amount}`]) : "0.00";
   return (
     <InstallmentActionModal
       title={recoverTarget ? `逾期回收 · ${recoverTarget.inst_no}` : "逾期回收"}
@@ -25,7 +26,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       submitLabel="确认回收"
       intro={
         <Typography.Paragraph type="secondary">
-          回收成本为账号估值，不产生现金流水；回收后生成新的库存订单。
+          回收成本为账号估值，不产生现金流水。确认后原合约结案，生成新库存订单；回收估值不抵减坏账。
         </Typography.Paragraph>
       }
       employees={employees}
@@ -41,10 +42,10 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       >
         <DateField />
       </CfgItem>
-      <CfgItem name="recovery_cost" label="回收成本" alwaysActive rules={[{ required: true, message: "请填写回收成本" }, { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" }]}>
+      <CfgItem name="recovery_cost" label="回收成本" extra={<span>预计登记坏账 <MoneyText yuan strong value={compareMoney(unpaid, "0") === 1 ? unpaid : "0.00"} /></span>} alwaysActive rules={[{ required: true, message: "请填写回收成本" }, { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" }]}>
         <MoneyInput placeholder="请输入回收成本" />
       </CfgItem>
-      <CfgItem name="note" label="回收说明" rules={[{ required: true }]}>
+      <CfgItem name="note" label="回收说明" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请填写回收说明" }]}>
         <Input.TextArea rows={2} />
       </CfgItem>
     </InstallmentActionModal>
@@ -164,7 +165,7 @@ export function DefaultModal({ controller }: { controller: ContractTableControll
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          登记后合约进入违约状态，可继续收款或登记回收，不可再交付。
+          违约期间可继续收款或登记回收。追偿收齐并确认结清后，可办理换绑交付。
         </Typography.Paragraph>
       }
       testIdSuffix="installment-default"

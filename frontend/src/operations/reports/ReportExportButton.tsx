@@ -32,6 +32,8 @@ export function ReportExportButton({ name, params, filename }: { name: string; f
       to,
       ...(params?.desktop_columns ? { desktop_columns: true } : {}),
       ...(params?.team_id ? { team_id: params.team_id } : {}),
+      ...(params?.order_type ? { order_type: params.order_type } : {}),
+      ...(params?.allocation_status ? { allocation_status: params.allocation_status } : {}),
       ...(params?.mine ? { mine: true } : {}),
       ...(params?.all_people ? { all_people: true } : {}),
       ...(params?.user_id ? { user_id: params.user_id } : {}),

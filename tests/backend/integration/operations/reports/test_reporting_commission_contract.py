@@ -161,6 +161,14 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     assert [group["order_id"] for group in result["order_groups"]] == [orders[1].id]
     assert result["total"] == {"order_count": 3, "profit_base": "54.00"}
     assert [(person["user_id"], person["order_count"], person["profit_base"]) for person in result["people_summary"]] == [(7, 3, "54.00")]
+    for status, expected in (("confirmed", 3), ("pending", 0), ("unconfigured", 0)):
+        query = {**params, "allocation_status": status}
+        filtered = seeded_client.get("/api/reports/commission", params=query, headers=headers)
+        assert filtered.json()["total"]["order_count"] == expected
+        exported = seeded_client.get("/api/reports/commission/export.csv", params=query, headers=headers)
+        assert exported.status_code == 200
+        for order in orders:
+            assert (order.order_no in exported.text) == bool(expected)
     assert result["pending_order_count"] == 0
     assert result["unconfigured_order_count"] == 0
     assert {person["user_id"] for person in result["people"]} == {7, 8}

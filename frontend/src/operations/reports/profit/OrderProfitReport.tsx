@@ -19,16 +19,16 @@ import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
-export function OrderProfit({ range, teamId, title }: { range: ReportRange; teamId?: number | null; title?: string }) {
+export function OrderProfit({ range, teamId, orderType, title }: { range: ReportRange; teamId?: number | null; orderType?: string; title?: string }) {
   const mobile = useH5Viewport();
   const { picker } = range;
-  const params = { ...range.params, ...(teamId != null ? { team_id: teamId } : {}) };
+  const params = { ...range.params, ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, sortDesc]), defaultPageSize);
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, sortDesc]), defaultPageSize);
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
-    [params.from, params.to, teamId, page, pageSize, sortDesc],
+    [params.from, params.to, teamId, orderType, page, pageSize, sortDesc],
     validOrderProfit,
   );
   const count = data?.count ?? data?.items.length ?? 0;
@@ -41,7 +41,7 @@ export function OrderProfit({ range, teamId, title }: { range: ReportRange; team
     { title: "核算日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },
     { title: "收入", dataIndex: "income", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "订单支出", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "其中：返点", dataIndex: "rebate", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
       title: "订单利润",
@@ -56,7 +56,7 @@ export function OrderProfit({ range, teamId, title }: { range: ReportRange; team
         : ["wallet", "coins", "coins", "chart"]}
         items={[
           { label: "收入合计", amount: data?.total.income ?? "-" },
-          { label: "成本合计", amount: data?.total.cost ?? "-" },
+          { label: "订单支出合计", amount: data?.total.cost ?? "-" },
           { label: mobile ? "返点（其中项）" : "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
           { label: "订单利润合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}

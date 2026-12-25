@@ -151,6 +151,7 @@ export interface ReportDetailRow {
 }
 
 export interface AnalysisRow {
+  buyer_count?: number | null;
   key: string;
   name: string;
   kind: string | null;

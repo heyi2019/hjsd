@@ -1,4 +1,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useState } from "react";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { OrderProfit } from "./OrderProfitReport";
 import { BusinessCharts } from "./BusinessCharts";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { validTotals } from "../reportValidation";
@@ -26,6 +29,10 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
   );
   const { pageSize } = useListDefaults("RPT_BUSINESS_PNL");
   const { arrange: arrangeBusinessPnl } = useListViewColumns("RPT_BUSINESS_PNL");
+  const [orderType, setOrderType] = useState<string | null>(null);
+  const canInspect = can("report.profit.read") && can("finance.read");
+  const drill = (row: BusinessPnlRow, value: React.ReactNode) => canInspect && row.order_count
+    ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => setOrderType(row.order_type)}>{value}</PermissionButton> : value;
   const columns: ColumnsType<BusinessPnlRow> = [
     {
       title: "业务模式",
@@ -39,16 +46,18 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       width: 120,
       render: (v: string, row) => `${row.business_type ? BUSINESS_TYPE_LABEL[row.business_type] ?? row.business_type : ORDER_TYPE_LABEL[v] ?? v}（${v}）`,
     },
-    { title: "已核算订单数", dataIndex: "order_count", align: "right", render: (v: number | undefined) => v ?? "—" },
+    { title: "已核算订单数", dataIndex: "order_count", align: "right", render: (v: number | undefined, row) => drill(row, v ?? "—") },
     { title: "订单收入", dataIndex: "main_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
+    { title: "订单支出", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
       title: "订单利润",
       dataIndex: "main_profit",
       align: "right",
-      render: (v: string) => <MoneyText value={v} tone="auto" strong />,
+      render: (v: string, row) => drill(row, <MoneyText value={v} tone="auto" strong />),
     },
   ];
+  if (orderType && canInspect) return <OrderProfit orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
+    range={{ ...range, toolbarAction: <PermissionButton permission="report.profit.read" type="link" onClick={() => setOrderType(null)}>返回业务级损益</PermissionButton> }} />;
   return (
     <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
         ? [["list", "blue"], ["wallet", "blue"], ["coins", "orange"], ["chart", "teal"]]
@@ -56,7 +65,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         items={[
           { label: "已核算订单数", kind: "count", amount: data?.total.order_count == null ? "—" : String(data.total.order_count), hint: "按利润核算日期统计" },
           { label: "订单收入", amount: data?.total.main_income ?? "-" },
-          { label: "成本合计", amount: data?.total.cost ?? "-" },
+          { label: "订单支出合计", amount: data?.total.cost ?? "-" },
           { label: "订单利润合计", amount: data?.total.main_profit ?? "-", tone: "auto" },
         ]}
       />}

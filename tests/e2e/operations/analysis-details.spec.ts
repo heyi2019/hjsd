@@ -154,3 +154,43 @@ for (const width of [1440, 390, 320]) {
     await expect(value).toBeVisible();
   });
 }
+
+for (const width of [1440, 390, 320]) {
+  test(`分润状态、业务利润和买家数（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    if (width === 320) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    await page.route("**/api/auth/me", route => route.fulfill({ json: { ...workspace["auth/me"],
+      permissions: [...workspace["auth/me"].permissions, "report.profit.read", "report.performance.read", "report.read"],
+    } }));
+    await page.route("**/api/reports/commission?*", route => route.fulfill({ json: {
+      total: { order_count: 0, profit_base: "0.00" }, people: [], people_summary: [], order_groups: [],
+      pending_order_count: 0, unconfigured_order_count: 0,
+    } }));
+    const business = { order_count: 18, main_income: "280.00", cost: "100.00", main_profit: "180.00" };
+    await page.route("**/api/reports/business-pnl*", route => route.fulfill({ json: {
+      total: business, items: [{ ...business, order_type: "HS", business_mode: "SELF", business_type: "RECOVERY" }],
+    } }));
+    await page.route("**/api/reports/order-profit?*", route => route.fulfill({ json: { items: [], count: 0,
+      total: { income: "0", cost: "0", net_profit: "0", rebate: "0" } } }));
+    await page.route("**/api/reports/analysis?*", route => route.fulfill({ json: { total: 1, items: [
+      { key: "期内复购", name: "期内复购", count: 18, buyer_count: 7, income: "280", cost: "100", profit: "180" },
+    ] } }));
+    await page.goto("/#/operations");
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true }).click();
+    await tab("人员业绩");
+    await tab("分润对账");
+    const filtered = page.waitForRequest(req => req.url().includes("allocation_status=pending"));
+    await page.locator(".ui-stat--interactive").filter({ hasText: "待调整" }).click();
+    await filtered;
+    await tab("业务分析");
+    await tab("业务类型");
+    const scoped = page.waitForRequest(req => req.url().includes("/order-profit?") && req.url().includes("order_type=HS"));
+    await page.getByRole("button", { name: "18", exact: true }).click();
+    await scoped;
+    await page.getByRole("button", { name: "返回业务级损益" }).click();
+    await tab("客户分析");
+    await expect(page.getByText("买家数", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("7", { exact: true }).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}

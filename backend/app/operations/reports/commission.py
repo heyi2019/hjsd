@@ -169,7 +169,7 @@ def commission_reconciliation(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False,
     user_id: int | None = None, order_id: int | None = None, limit: int | None = None,
-    offset: int = 0, sort_desc: bool = True, team_id: int | None = None,
+    allocation_status: str | None = None, offset: int = 0, sort_desc: bool = True, team_id: int | None = None,
 ) -> dict[str, Any]:
     """分润对账：按订单汇总，展开订单查看人员明细。"""
     # 全员分润（含薪酬）是敏感数据：解除 owner_scope 的 all_people 开关须有全量数据范围。
@@ -195,6 +195,13 @@ def commission_reconciliation(
     person_names = {person["user_id"]: person["user_name"] for person in people}
     if user_id is not None:
         rows = [row for row in rows if row[0].user_id == user_id]
+
+    if allocation_status:
+        def status(order_id):
+            if order_id in result.unconfigured:
+                return "unconfigured"
+            return "pending" if order_id in result.pending else "confirmed"
+        rows = [row for row in rows if status(row[1].id) == allocation_status]
 
     # 全期统计只保留编号和金额，明细字典仅为当前页构造。
     ids = {order.id for _, order in rows}

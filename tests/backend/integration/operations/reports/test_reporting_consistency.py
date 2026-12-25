@@ -150,6 +150,8 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
             row, = analysis_report(seeded_db, dimension, TODAY, TODAY, None)
         detail, = analysis_orders(seeded_db, dimension, label, TODAY, TODAY, None)
         assert (detail["income"], detail["cost"], detail["profit"]) == (80, 100, -20)
+        if dimension == "customer":
+            assert row["buyer_count"] == 1
         assert row["name"] == label
         assert row["kind"] == ("HS" if dimension == "performance" else None)
         assert (row["count"], row["profit"], row["losses"]) == (
@@ -580,6 +582,15 @@ def test_profit_pages_and_batched_export_keep_all_totals(seeded_db, monkeypatch)
                           amount=Decimal("3.01"), collected_on=TODAY, actor="pytest")
     args = dict(from_date=TODAY, to_date=TODAY, user=None)
     full = export.report_for_export(seeded_db, "order-profit", sort_desc=True, **args)
+    for code, expected_count in (("TH", 3), ("DG", 0)):
+        filtered = order_profit_detail(seeded_db, order_type=code, **args)
+        assert filtered["count"] == expected_count
+        output, meta = export.profit_csv_file(seeded_db, order_type=code, sort_desc=True, **args)
+        assert meta["row_count"] == expected_count
+        with output:
+            contents = output.read().decode("utf-8")
+        for item in full["items"]:
+            assert (item["order_no"] in contents) == bool(expected_count)
     assert full["total"]["net_profit"] == Decimal("183.04")
     for offset in range(4):
         page = order_profit_detail(seeded_db, limit=1, offset=offset, **args)

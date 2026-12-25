@@ -59,8 +59,14 @@ def _buyer_groups(session, ids):
             .where(order_id_in(OrderCustomerRole.order_id, ids), OrderCustomerRole.role.in_(["BUYER", "INSTALLMENT_CUSTOMER"]))):
         buyers[order_id].add(customer_id)
     frequency = Counter(buyer for group in buyers.values() for buyer in group if len(group) == 1)
-    return {order_id: "多买家" if len(group) > 1 else "期内复购" if frequency[next(iter(group))] > 1 else "期内单次购买"
-            for order_id, group in buyers.items()}
+    groups = {}
+    for order_id, group in buyers.items():
+        if len(group) > 1:
+            groups[order_id] = None, "多买家"
+        else:
+            buyer_id, = group
+            groups[order_id] = buyer_id, "期内复购" if frequency[buyer_id] > 1 else "期内单次购买"
+    return groups
 
 
 def _recognized_orders(session, dimension, from_date, to_date, user):
@@ -84,8 +90,8 @@ def _recognized_orders(session, dimension, from_date, to_date, user):
         profit = income - cost
         if dimension == "risk" and profit >= ZERO:
             continue
-        name = buyers.get(order.id, "未关联买家") if dimension == "customer" else order.group_name or "未填写"
-        yield name, order, income, cost, profit
+        buyer_id, name = buyers.get(order.id, (None, "未关联买家")) if dimension == "customer" else (None, order.group_name or "未填写")
+        yield name, order, income, cost, profit, buyer_id
 
 
 def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None):
@@ -95,9 +101,12 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
     if dimension in ("stock", "age"):
         return _inventory(_inventory_orders(session, dimension, from_date, to_date, user), dimension)
     groups = {}
-    for name, order, income, cost, profit in _recognized_orders(session, dimension, from_date, to_date, user):
+    buyer_ids = defaultdict(set)
+    for name, order, income, cost, profit, buyer_id in _recognized_orders(session, dimension, from_date, to_date, user):
         row = groups.setdefault(name, dict(key=name, name=name, kind=None,
                                           count=0, income=ZERO, cost=ZERO, profit=ZERO, losses=0, days=0))
+        if buyer_id is not None:
+            buyer_ids[name].add(buyer_id)
         row["count"] += 1
         row["income"] += income
         row["cost"] += cost
@@ -107,6 +116,8 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
     zero_types = set(session.scalars(select(OrderTypeDef.code).where(OrderTypeDef.is_zero_principal))) if dimension == "efficiency" else set()
     for row in groups.values():
         row["days"] = to_money(Decimal(row["days"]) / row["count"])
+        if dimension == "customer":
+            row["buyer_count"] = len(buyer_ids[row["name"]]) if row["name"] in buyer_ids else None
         row["average"] = to_money(row["profit"] / row["count"])
         base = row["cost"] if dimension == "efficiency" else row["income"]
         row["rate"] = to_money(100 * row["profit"] / base) if base > ZERO and not (
@@ -121,7 +132,7 @@ def analysis_orders(session, dimension, group, from_date, to_date, user, *, over
                 if name == group and (not overdue or row["days"] > 30)]
     else:
         rows = [dict(id=order.id, number=order.order_no, day=order.sale_date, income=income, cost=cost, profit=profit)
-                for name, order, income, cost, profit in _recognized_orders(session, dimension, from_date, to_date, user)
+                for name, order, income, cost, profit, buyer_id in _recognized_orders(session, dimension, from_date, to_date, user)
                 if name == group and profit < ZERO]
     return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 

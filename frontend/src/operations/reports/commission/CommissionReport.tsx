@@ -40,17 +40,19 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_COMMISSION");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, mine, selectedUserId, sortDesc]), defaultPageSize);
+  const [status, setStatus] = useState("");
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, mine, status, selectedUserId, sortDesc]), defaultPageSize);
   const commissionParams = {
     ...(params.from ? { from: params.from } : {}),
     ...(params.to ? { to: params.to } : {}),
+    ...(status ? { allocation_status: status } : {}),
     ...(mine ? { mine: true } : {}),
     ...(!mine ? { all_people: true } : {}),
     ...(!mine && selectedUserId ? { user_id: selectedUserId } : {}),
   };
   const { data, loading, error, reload } = useReport<CommissionReport>(
     () => reportsApi.commission({ ...commissionParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
-    [params.from, params.to, mine, selectedUserId, page, pageSize, sortDesc],
+    [params.from, params.to, mine, status, selectedUserId, page, pageSize, sortDesc],
     validCommission,
   );
   const needsEmployeeDirectory = !mine || Boolean(data?.order_groups.some((group) => group.orders.some((row) =>
@@ -153,16 +155,19 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         items={[
           { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
           { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
-          ...(!mobile && !mine && data ? [
-            { label: "待调整", kind: "count" as const, amount: data.pending_order_count ?? 0 },
-            { label: "未配置", kind: "count" as const, amount: data.unconfigured_order_count ?? 0 },
+          ...(!mine && data ? [
+            { label: "待调整", kind: "count" as const, onClick: () => setStatus("pending"), amount: data.pending_order_count ?? 0 },
+            { label: "未配置", kind: "count" as const, onClick: () => setStatus("unconfigured"), amount: data.unconfigured_order_count ?? 0 },
           ] : []),
         ]}
       />} title={mine ? "我的收益" : "分润对账"} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} periodControl={picker}
-      activeFilterCount={Number(mine || Boolean(selectedUserId))}
+      activeFilterCount={Number(mine || Boolean(selectedUserId)) + Number(Boolean(status))}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       filters={
         <>
+          <ToolbarSelect aria-label="分润状态" value={status} onChange={value => setStatus(String(value))}
+            options={[{ value: "", label: "全部状态" }, { value: "confirmed", label: "已配置" },
+              { value: "pending", label: "待调整" }, { value: "unconfigured", label: "未配置" }]} />
           {onMineChange && can("report.read") && canViewAll ? <Segmented aria-label="分润范围" value={mine ? "mine" : "all"}
             options={[{ label: "我的收益", value: "mine" }, { label: "全员分润", value: "all" }]}
             onChange={(value) => onMineChange(value === "mine")} /> : null}

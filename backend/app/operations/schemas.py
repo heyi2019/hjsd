@@ -268,6 +268,7 @@ __all__ = [
 
 
 class AnalysisRow(ReportModel):
+    buyer_count: int | None = None
     key: str
     name: str
     kind: str | None = None

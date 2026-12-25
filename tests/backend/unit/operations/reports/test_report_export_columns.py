@@ -208,5 +208,5 @@ def test_analysis_export_respects_desktop_columns_and_keeps_mobile_defaults(monk
         ["利润率（%）", "购买频次"], ["10.00", "期内复购"],
     ]
     assert _header(analysis_csv(None, "customer", rows)) == [
-        "购买频次", "订单数", "收入", "支出", "订单利润", "单均利润", "亏损单数", "利润率（%）",
+        "购买频次", "买家数", "订单数", "收入", "支出", "订单利润", "单均利润", "亏损单数", "利润率（%）",
     ]

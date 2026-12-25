@@ -28,6 +28,7 @@ def report_for_export(
     to_date: date | None = None,
     on: date | None = None,
     team_id: int | None = None,
+    allocation_status: str | None = None,
     mine: bool = False,
     all_people: bool = False,
     user_id: int | None = None,
@@ -53,7 +54,7 @@ def report_for_export(
     if name == "commission":
         commission = commission_reconciliation(
             session, from_date=from_date, to_date=to_date, user=user,
-            mine=mine, all_people=all_people, user_id=user_id,
+            mine=mine, all_people=all_people, user_id=user_id, team_id=team_id, allocation_status=allocation_status,
         )
         groups = commission["order_groups"]
         if sort_desc is not None:
@@ -77,14 +78,14 @@ def report_for_export(
     return report
 
 
-def profit_csv_file(session: Session, *, from_date, to_date, user, sort_desc, team_id=None):
+def profit_csv_file(session: Session, *, from_date, to_date, user, sort_desc, team_id=None, order_type=None):
     """先校验并生成完整文件，再交给下载响应，避免核算失败时返回半份报表。"""
     render = list_csv_renderer(session, "RPT_ORDER_PROFIT")
     total = dict.fromkeys(("income", "cost", "rebate", "net_profit"), ZERO)
 
     def batches():
         for batch in profit_export_batches(session, from_date=from_date, to_date=to_date,
-                                           user=user, sort_desc=sort_desc, team_id=team_id):
+                                           user=user, sort_desc=sort_desc, team_id=team_id, order_type=order_type):
             for row in batch:
                 row["trade_date"] = row["sale_date"]
                 for field in total:

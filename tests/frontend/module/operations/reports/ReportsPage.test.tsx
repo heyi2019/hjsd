@@ -930,10 +930,10 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     renderLight(<BusinessPnl range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("提号（TH）")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "订单分布" })).toHaveTextContent("提号3 单100.0%");
-    const comparison = screen.getByRole("region", { name: "订单收入与成本" });
+    const comparison = screen.getByRole("region", { name: "订单收入与支出" });
     expect(comparison.querySelectorAll("rect")).toHaveLength(2);
     expect(comparison).toHaveTextContent("提号订单收入 800.00 元");
-    expect(comparison).toHaveTextContent("提号成本 300.00 元");
+    expect(comparison).toHaveTextContent("提号支出 300.00 元");
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务类型" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "已核算订单数" })).toBeInTheDocument();
@@ -982,7 +982,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("订单利润");
     expect(await screen.findByText("HS-2026-0011")).toBeInTheDocument();
-    expect(screen.getAllByText("成本").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("订单支出").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("账号采购成本")).not.toBeInTheDocument();
     expect(screen.queryByText("直接成本")).not.toBeInTheDocument();
     expect(screen.queryByText(/净利 = 所有收入 − 所有支出/)).not.toBeInTheDocument();

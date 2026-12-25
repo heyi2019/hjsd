@@ -31,8 +31,10 @@ from .._shared import (
     period_profit_groups,
 )
 
-def _order_period(session, *, from_date, to_date, user, team_id):
+def _order_period(session, *, from_date, to_date, user, team_id, order_type):
     stmt = select(Order.id, Order.order_type)
+    if order_type:
+        stmt = stmt.where(Order.order_type == order_type)
     if team_id is not None:
         stmt = stmt.where(Order.owner_id.in_(team_member_ids(session, team_id)))
     return period_order_query(session, stmt, from_date=from_date, to_date=to_date, user=user)
@@ -41,12 +43,12 @@ def _order_period(session, *, from_date, to_date, user, team_id):
 def order_profit_detail(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, limit: int | None = None, offset: int = 0,
-    sort_desc: bool = True, team_id: int | None = None,
+    sort_desc: bool = True, team_id: int | None = None, order_type: str | None = None,
 ) -> dict[str, Any]:
     """订单利润按核算日期筛选，金额包含该订单所有日期的收支。"""
     _validate_date_range(from_date, to_date)
     period = _order_period(
-        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id,
+        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type,
     )
     details = _profit_details()
     income_total = cost_total = ZERO
@@ -135,11 +137,11 @@ def _profit_items(dated_orders, cashflow_by_order, rebate_by_order):
     return items
 
 
-def profit_export_batches(session: Session, *, from_date, to_date, user, sort_desc, team_id=None, batch_size=500):
+def profit_export_batches(session: Session, *, from_date, to_date, user, sort_desc, team_id=None, order_type=None, batch_size=500):
     """同一游标按导出顺序读取明细，金额及扩展列只在当前批保留。"""
     _validate_date_range(from_date, to_date)
     period = _order_period(
-        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id,
+        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type,
     ).subquery()
     stmt = _profit_details().join(period, period.c.id == Order.id).add_columns(period.c.sale_date)
     if sort_desc is not None:

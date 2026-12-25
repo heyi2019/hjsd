@@ -60,7 +60,8 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       const net = sum(recognized, income) - sum(recognized, cost);
       const expense = sum(list, cost) - (inventory ? sum(list, income) : 0n);
       const base = dimension === "efficiency" ? expense : sum(list, income);
-      return { name, key: name, count: list.length, kind: null, days: "0", overdue: 0, cost: money(expense),
+      return { ...(dimension === "customer" ? { buyer_count: name === "未关联买家" ? null : new Set(list.map(e => e.buyer)).size } : {}),
+        name, key: name, count: list.length, kind: null, days: "0", overdue: 0, cost: money(expense),
         income: money(sum(recognized, income)), profit: money(net), losses: recognized.filter(e => income(e) < e.buy).length,
         average: money(net / BigInt(list.length)), rate: base ? money(net * 10000n / base) : null };
     });

@@ -34,7 +34,7 @@ const inventoryMetrics = [
 const descriptions = {
   game: ["游戏分析", "游戏", "按已核算订单的游戏分组，按利润从高到低排列。", marginMetrics],
   channel: ["渠道分析", "渠道区服", "统计账号的渠道区服，不代表获客来源。", marginMetrics],
-  customer: ["客户分析", "购买频次", "按期内已核算订单的买家或分期客户统计订单数，多买家订单单列，不参与购买次数判定。", marginMetrics],
+  customer: ["客户分析", "购买频次", "按期内已核算订单的买家或分期客户统计订单数，多买家订单单列，不参与购买次数判定。买家数按客户去重，多买家和未关联订单留空。", [["buyer_count", "买家数"], ...marginMetrics]],
   efficiency: ["资金效率", "业务类型", "成本回报率为订单利润除以总支出。零本金业务及非正支出不计算。周期为交易至核算的天数。", efficiencyMetrics],
   stock: ["库存分析", "游戏", "仅统计所选期间入库且今天仍在库的订单。占用为已入账支出减收入。", inventoryMetrics],
   age: ["库龄分析", "库龄", "按今天距入库日的自然天数分组，仅统计所选期间入库且仍在库的订单。", inventoryMetrics],
@@ -111,8 +111,8 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     } else if (mobile && key === "days") {
       columns.push({ title: inventory ? "平均库龄" : "平均周期", key, dataIndex: key,
         render: (days: string | null) => days == null || days === "" ? "—" : `${days} 天` });
-    } else if (key === "count" || key === "days" || key === "overdue" || key === "losses") {
-      columns.push({ title: caption, key, dataIndex: key, align: numericAlign, render: (v, row) => drill(row, key, v) });
+    } else if (key === "buyer_count" || key === "count" || key === "days" || key === "overdue" || key === "losses") {
+      columns.push({ title: caption, key, dataIndex: key, align: numericAlign, render: (v, row) => drill(row, key, v ?? "—") });
     } else {
       columns.push(money(caption, key));
     }

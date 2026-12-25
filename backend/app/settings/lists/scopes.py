@@ -57,7 +57,7 @@ ANALYSIS_SCOPES = {
     dimension: ListScope(f"RPT_ANALYSIS_{dimension.upper()}", f"报表·{title}",
                          (ListColumn("name", heading), *metrics), desktop_only=True)
     for dimension, title, heading, metrics in (
-        ("customer", "客户分析", "购买频次", _MARGIN_METRICS),
+        ("customer", "客户分析", "购买频次", (ListColumn("buyer_count", "买家数"), *_MARGIN_METRICS)),
         ("game", "游戏分析", "游戏", _MARGIN_METRICS),
         ("channel", "渠道分析", "渠道区服", _MARGIN_METRICS),
         ("efficiency", "资金效率", "业务类型", _EFFICIENCY_METRICS),
@@ -327,7 +327,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("order_type", "业务类型", value_set="ORDER_BUSINESS"),
             ListColumn("order_count", "已核算订单数"),
             ListColumn("main_income", "订单收入"),
-            ListColumn("cost", "成本"),
+            ListColumn("cost", "订单支出"),
             ListColumn("main_profit", "订单利润"),
         ),
     ),
@@ -340,7 +340,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("trade_date", "核算日期"),
             ListColumn("status", "状态", value_set="ORDER_STATUS"),
             ListColumn("income", "收入"),
-            ListColumn("cost", "成本"),
+            ListColumn("cost", "订单支出"),
             ListColumn("rebate", "其中：返点"),
             ListColumn("net_profit", "订单利润"),
         ),

@@ -18,7 +18,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.amount_search import amount_keyword
 from app.shared.games.game_references import matching_game_references
-from app.shared.orders.party_search import order_party_keyword_conditions
+from app.business.shared.party_search import order_party_keyword_conditions
 from app.shared.orders.order_filters import latest_sale_operator_matches, scope_orders
 
 

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.shared.orders.party_search import order_party_keyword_conditions
+from app.business.shared.party_search import order_party_keyword_conditions
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, aliased, defer
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import PERM_FINANCE_READ, CurrentUser
-from app.shared.orders.party_search import order_party_keyword_conditions
+from app.business.shared.party_search import order_party_keyword_conditions
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import visible_pool_ids
 from app.domain.enums import AccountingAttribute, CashflowSourceType

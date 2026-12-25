@@ -503,7 +503,7 @@ test("空资金池填零直接对平", async ({ page, request }) => {
   await expect(row.getByRole("button", { name: "核销" })).toHaveCount(0);
 });
 
-test("总览的账户余额、每日收支和历史余额在两端打开对应明细", {
+test("总览的账户余额、本期流出和待核销差异在两端打开对应明细", {
   tag: ["@mock-ui", "@v-finance-overview", "@v-finance-cashflow", "@v-finance-reconciliation"],
 }, async ({ page, context }, info) => {
   await installUiMock({ context }, info);
@@ -561,6 +561,7 @@ test("总览的账户余额、每日收支和历史余额在两端打开对应�
       [/^流出/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "OUT", exclude_transfers: "true" }],
       ["流入 12.00 元", "cashflows", { occurred_from: "2026-12-21", occurred_to: "2026-12-21", direction: "IN", exclude_transfers: "true" }],
       ["流出 12.00 元", "cashflows", { occurred_from: "2026-12-21", occurred_to: "2026-12-21", direction: "OUT", exclude_transfers: "true" }],
+      ["累计待核销对账差异", "reconciliations/page", { pending_as_of: "2026-12-23" }],
     ] as const) {
       if (typeof button === "string" && button.endsWith(" 元")) {
         await page.getByRole("button", { name: "2026-12-21 收支" }).click();
@@ -741,6 +742,63 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await expect(emptyDeposits).toContainText("暂无在押记录");
     await expect(emptyDeposits.getByRole("button")).toHaveCount(0);
     emptyAging = false;
+  }
+});
+
+test("异常划转和工资两笔流水可查看并返回原账户及期次", {
+  tag: ["@mock-ui", "@v-finance-reconciliation", "@v-finance-payroll"],
+}, async ({ page, context }, info) => {
+  await installUiMock({ context }, info);
+  const checks = panels["reconciliations/internal-check"];
+  await page.route("**/api/reconciliations/internal-check*", route => route.fulfill({ json: {
+    ...checks, items: checks.items.map((row, index) => index === 1 ? { ...row, matched: false, invalid_transfer_flows: ["ZC00762"] } : row),
+  } }));
+  const salary = panels["payroll/periods/2026-11-16"];
+  await page.route("**/api/payroll/periods/*", route => route.fulfill({ json: { ...salary, items: [{
+    user_id: 1, user_name: "工资核对员工", status: "PAID", locked_at: "2026-12-14", profit: "200.00", bonus: "0.00",
+    deduction: "10.00", carry: "0.00", gross: "200.00", result: "190.00", payable: "190.00", next_carry: "0.00",
+    paid: "190.00", remaining: "0.00", pending_orders: [], orders: [], items: [],
+    payments: [{ id: 10, cashflow_id: 20, flow_no: "ZC00763", deduction_flow_no: "SR00764", deduction_amount: "10.00",
+      gross_amount: "200.00", pool_id: 1, occurred_on: "2026-12-14", amount: "190.00", operator: "登记人", voided_at: null }],
+  }] } }));
+  const amounts: Record<string, string> = { ZC00762: "83.50", ZC00763: "200.00", SR00764: "10.00" };
+  await page.route(/\/api\/cashflows\?/, route => {
+    const params = new URL(route.request().url()).searchParams;
+    const number = params.get("flow_no")!;
+    const row = { id: 20, flow_no: number, pool_id: number === "ZC00762" ? 2 : 1, occurred_on: "2026-12-14",
+      category: number === "ZC00762" ? "TRANSFER" : "工资", direction: number.startsWith("SR") ? "IN" : "OUT", amount: amounts[number] };
+    return route.fulfill({ json: { items: [row], total: 1 } });
+  });
+  const inspect = async (number: string) => {
+    const link = page.getByRole("button", { name: number, exact: true });
+    await link.click();
+    const dialog = page.getByRole("dialog", { name: "流水详情" });
+    await expect(dialog).toContainText(number);
+    await expect(dialog).toContainText(amounts[number]);
+    await dialog.getByRole("button", { name: "返回原记录" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(link).toBeVisible();
+  };
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/funds?tab=reconciliations");
+    await page.reload();
+    const account = page.locator(".account-check-panel .ant-collapse-header").filter({ hasText: "利润荷包" });
+    await account.click();
+    await inspect("ZC00762");
+    const scoped = page.waitForRequest(r => r.url().includes("reconciliations/page") && r.url().includes("pool_id=2"));
+    await page.getByRole("button", { name: "查看此账户对账记录" }).click();
+    const params = new URL((await scoped).url()).searchParams;
+    expect(params.get("start")).toBe(checks.start);
+    expect(params.get("end")).toBe(checks.as_of);
+    await expect(account).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("tab", { name: "工资发放" }).click();
+    const panel = page.getByRole("tabpanel", { name: "工资发放" });
+    const row = panel.locator(width === 390 ? ".h5-record" : "tr.ant-table-row").filter({ hasText: "工资核对员工" }).first();
+    await row.locator(width === 390 ? ".h5-record__toggle" : ".ant-table-row-expand-icon").click();
+    await inspect("ZC00763");
+    await inspect("SR00764");
+    await expect(panel.locator(".payroll-period")).toHaveText("2026-11-16 至 2026-12-15");
   }
 });
 

@@ -139,7 +139,8 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
               onAccount={period && allowed.includes("cashflows") ? (pool, day) => navigate("cashflows", { kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
               onDay={allowed.includes("cashflows") ? (day, kind) => navigate("cashflows", { kind, start: day, asOf: day }) : undefined}
               onInflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
-              onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined} />,
+              onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined}
+              onPending={period && allowed.includes("reconciliations") ? () => navigate("reconciliations", { kind: "pending", asOf: period.as_of }) : undefined} />,
           },
           {
             key: "cashflows",
@@ -151,7 +152,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
             <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} />
           </Suspense> }] : []),
           { key: "deposits", label: "押金", children: <DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={ctrl} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
-          { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
+          { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
         ].filter(item => allowed.includes(item.key))}
       />
       <DepositModal ctrl={ctrl} />

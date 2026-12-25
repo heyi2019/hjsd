@@ -55,12 +55,24 @@ describe("FinancePage：资金总览", () => {
     }));
   }
 
+  it.each(["PC", "H5"])("%s 可从资金构成打开可用余额明细", async platform => {
+    if (platform === "H5") mobileOverview();
+    renderLight(<FinancePage />, { user: "admin" });
+    const amount = await screen.findByRole("button", { name: /可用余额/ });
+    await ui.click(amount);
+    const detail = await screen.findByRole("dialog", { name: "可用余额明细" });
+    expect(detail).toHaveTextContent("1,400.00");
+    expect(detail).toHaveTextContent("经营主池");
+    await ui.click(within(detail).getByRole("button", { name: "返回总览" }));
+    await waitFor(() => expect(detail).not.toBeVisible());
+  });
+
   it("手机资金账户摘要展示余额和状态，展开可查看押金和收支", async () => {
     mobileOverview();
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
-    expect(within(panel).queryByRole("heading", { name: "总览", exact: true })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: /^总览$/ })).not.toBeInTheDocument();
     expect(within(panel).getByRole("img", { name: /^资金构成，/ })).toBeVisible();
     expect(within(panel).getByText("分期资金占用", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("0.00");
     const record = name.closest(".h5-record") as HTMLElement;
@@ -202,10 +214,10 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     expect(await screen.findByRole("cell", { name: "账户12" })).toBeInTheDocument();
     const overview = screen.getByRole("tabpanel", { name: "总览" });
-    expect(within(overview).queryByRole("heading", { name: "总览", exact: true })).not.toBeInTheDocument();
+    expect(within(overview).queryByRole("heading", { name: /^总览$/ })).not.toBeInTheDocument();
     const ring = within(overview).getByRole("region", { name: "资金构成" });
     expect(ring).toHaveTextContent("10,000.00");
-    expect(within(overview).getByText("在途成本", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("3,000.00");
+    expect(within(ring).getByText("在途成本", { exact: true }).closest(".ui-stat")).toHaveTextContent("3,000.00");
     expect(ring).toHaveTextContent("在途成本3,000.0030.0%");
     expect(ring).toHaveTextContent("分期资金占用800.008.0%");
     const period = within(overview).getByRole("region", { name: "本期资金变化" });
@@ -1079,7 +1091,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
 
     const overview = await screen.findByRole("tabpanel", { name: "总览" });
-    expect(within(overview).getByText("总览", { exact: true })).toBeInTheDocument();
+    expect(within(overview).queryByRole("heading", { name: /^总览$/ })).not.toBeInTheDocument();
     expect(await screen.findByText("资金总览读取失败")).toBeInTheDocument();
     expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");

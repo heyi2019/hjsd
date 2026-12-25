@@ -17,7 +17,7 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, a
   const depositsActive = active && activeTab === "deposits";
   const reconciliationsActive = active && activeTab === "reconciliations";
   const depositResources = useDepositResources(depositsActive, detail?.kind === "deposits", detail?.kind === "deposits" ? detail.pool : undefined);
-  const reconciliationResources = useReconciliationResources(reconciliationsActive);
+  const reconciliationResources = useReconciliationResources(reconciliationsActive, detail?.kind === "pending" ? detail.asOf : undefined);
   const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && needEmployees);
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const cashflowEnabled = active && activeTab === "cashflows" && periodState.ready;

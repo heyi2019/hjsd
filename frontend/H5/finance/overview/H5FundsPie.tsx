@@ -16,7 +16,7 @@ export function H5FundsPie({ total, items, asOf, help }: {
   asOf: string;
 }) {
   const id = useId();
-  const { showShares, slices: portions } = fundsComposition(total, items);
+  const { showShares, slices: portions, matchesTotal } = fundsComposition(total, items);
   const slices = portions.map((slice, index) => ({
     ...slice,
     color: colors[index],
@@ -63,6 +63,6 @@ export function H5FundsPie({ total, items, asOf, help }: {
           <span className="h5-funds-pie__share">{percent}</span>
         </> : undefined,
       }))} />
-    {!showShares && <p className="muted">资金总额为零或含负数，仅展示金额</p>}
+    {!showShares && <p className="muted">{matchesTotal ? "资金总额为零或含负数，仅展示金额" : "分项合计与资金总额不一致"}</p>}
   </div>;
 }

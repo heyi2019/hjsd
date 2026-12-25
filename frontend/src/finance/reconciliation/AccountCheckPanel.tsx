@@ -1,3 +1,4 @@
+import { CashflowRecordLink } from "../cashflow/CashflowRecordLink";
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { H5AccountHeading, H5AccountSummary } from "@h5/finance/reconciliation/H5Reconciliation";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -73,7 +74,7 @@ export function AccountCheckPanel({ active, onAccount }: { active: boolean; onAc
             <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={detailFields.map(([key, label]) =>
               ({ key, label, children: <MoneyText value={row[key]} /> }))} />}
             {onAccount && <button type="button" className="funds-detail-link" onClick={() => onAccount({ id: row.pool_id, name: row.pool_name, start: data.start, end: data.as_of })}>查看此账户对账记录</button>}
-            {row.invalid_transfer_flows.length > 0 && <p className="account-check__warning">划转配对异常：{row.invalid_transfer_flows.join("、")}</p>}
+            {row.invalid_transfer_flows.length > 0 && <p className="account-check__warning">划转配对异常：{row.invalid_transfer_flows.map((number, index) => <span key={number}>{index > 0 && "、"}<CashflowRecordLink number={number} poolId={row.pool_id} poolName={row.pool_name} /></span>)}</p>}
           </>,
         }))} />
       </>}

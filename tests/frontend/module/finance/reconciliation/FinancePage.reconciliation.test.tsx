@@ -95,7 +95,8 @@ describe("FinancePage：资金对账", () => {
     expect(screen.getByText("2026-11-21 至 2026-12-15")).toBeVisible();
     expect(screen.getByText("¥800.00")).toBeVisible();
     await ui.click(screen.getByText("需核查"));
-    expect(await screen.findByText(/划转配对异常：ZC00123/)).toBeVisible();
+    expect(await screen.findByText("划转配对异常：")).toBeVisible();
+    expect(screen.getByRole("button", { name: "ZC00123" })).toBeVisible();
   });
 
   it.each(["对账", "核销"])("%s提交后离开资金中心，旧操作完成时不再刷新页面", async (action) => {

@@ -17,7 +17,7 @@ export function DesktopFundsCapital({ overview, items, help }: {
   help: ReactNode;
 }) {
   const { total_funds, period } = overview;
-  const { slices, showShares } = fundsComposition(total_funds, items);
+  const { slices, showShares, matchesTotal } = fundsComposition(total_funds, items);
   const longTotal = money(total_funds).length > 10;
   const longLegend = items.some(item => money(item.value).length > 10);
   return <section className="visual-panel finance-capital" aria-label="资金构成">
@@ -51,7 +51,7 @@ export function DesktopFundsCapital({ overview, items, help }: {
               </span>
             </Tooltip>} />
         ))}
-        {!showShares && <span className="muted">{items.some(item => Number(item.value) < 0)
+        {!showShares && <span className="muted">{!matchesTotal ? "分项合计与资金总额不一致" : items.some(item => Number(item.value) < 0)
           ? "含负数，仅展示金额" : "合计为零，暂无占比"}</span>}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { DailyFundsTrend } from "./DailyFundsTrend";
 import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverview";
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
@@ -20,11 +21,12 @@ import type { FinanceOverview, Pool } from "../../shared/api/types/finance";
 const transitHint = "在途成本不含押金收支，按当前在库订单已入账的累计支出减收入计算。";
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
 
-function FundsComposition({ overview, mobile = false, onDeposit }: { overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void }) {
+function FundsComposition({ overview, mobile = false, onDeposit, onAccount }: { overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void }) {
   const [kind, setKind] = useState<OccupationKind>();
+  const [balanceOpen, setBalanceOpen] = useState(false);
   const { available, deposit_held, in_transit_cost } = overview;
   const items = [
-    { label: "可用余额", value: available },
+    { label: "可用余额", value: available, onClick: () => setBalanceOpen(true) },
     { label: "在途成本", value: in_transit_cost, hint: transitHint, onClick: () => setKind("transit") },
     { label: "押金占用", value: deposit_held, onClick: onDeposit },
     { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。", onClick: () => setKind("installment") },
@@ -32,6 +34,17 @@ function FundsComposition({ overview, mobile = false, onDeposit }: { overview: F
   const help = transitHint + "押金占用为当前在押余额。" + installmentHint;
   const Capital = mobile ? H5FundsCapital : DesktopFundsCapital;
   return <><Capital overview={overview} items={items} help={help} />
+    {balanceOpen && <BusinessActionModal open title="可用余额明细" h5Sheet="adaptive" onCancel={() => setBalanceOpen(false)}
+      footer={<button type="button" className="funds-detail-link" onClick={() => setBalanceOpen(false)}>返回总览</button>}>
+      <p>可用余额合计 <MoneyText value={available} yuan strong /></p>
+      <DataTable rows={overview.items} rowKey="pool_id" pagination={false} h5Summary={["account", "balance"]}
+        emptyText="暂无可见资金账户" columns={[
+          { key: "account", title: "资金账户", dataIndex: "pool_name" },
+          { key: "balance", title: "可用余额", align: "right", render: (_, row) => onAccount
+            ? <button type="button" className="funds-detail-link" onClick={() => onAccount(row.pool_id)}><MoneyText value={row.available} yuan /></button>
+            : <MoneyText value={row.available} yuan /> },
+        ]} />
+    </BusinessActionModal>}
     {kind && <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} />}
   </>;
 }
@@ -114,7 +127,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
   const ready = fundsReady && !fundsError && overview;
   if (mobile) return <ListPanelCard title="总览" className="funds-overview">
     {ready ? <>
-      <FundsComposition overview={ready} onDeposit={onDeposit && (() => onDeposit())} mobile />
+      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
       <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
     </> : <H5FundsCapital failed={Boolean(fundsError)} />}
@@ -123,7 +136,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
   </ListPanelCard>;
   return <div className="funds-dashboard">
     {ready ? <div className="desktop-visuals">
-      <FundsComposition overview={ready} onDeposit={onDeposit && (() => onDeposit())} />
+      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} />
       <PeriodSummary {...periodActions} overview={ready} />
     </div> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
       <StatRow className="finance-capital" items={[

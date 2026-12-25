@@ -41,7 +41,7 @@ from app.shared.operation_operators import list_operation_operators_bulk
 from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
-from app.finance.reconciliation.output import _reconciliation_out
+from app.finance.reconciliation.output import _reconciliation_out, reason_history
 from app.finance.transfers.transfer_output import _transfer_out
 
 router = APIRouter(tags=["资金对账与划转"])
@@ -85,9 +85,10 @@ def page_reconciliations(
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     history = correction_history(db, items)
+    reasons = reason_history(db, items)
     rows = [_reconciliation_out(
         item, db, operation_operators=operators.get(str(item.id), []),
-        creator_names=creators, corrections=history.get(item.id),
+        creator_names=creators, corrections=history.get(item.id), reasons=reasons.get(item.id, {}),
     ) for item in items]
     return ReconciliationPage(open_difference=difference, totals=totals, items=rows, total=total, limit=limit, offset=offset)
 

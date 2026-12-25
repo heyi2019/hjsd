@@ -1,3 +1,4 @@
+import { CashflowRecordLink } from "./CashflowRecordLink";
 import { CloseOutlined, SwapOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { useSession } from "../../shared/state/session";
@@ -94,7 +95,7 @@ function CashflowOrderDetail({ orderId, onClose, onChanged }: {
     onPartyNavigate={(path) => { onClose(); navigate(path); }} />;
 }
 
-export function CashflowTab({ ctrl, periodState, detailTitle, onLeaveDetail }: { detailTitle?: string; onLeaveDetail?: () => void; ctrl: CashflowTabResources; periodState: PeriodState }) {
+export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = false, onLeaveDetail }: { periodDrilldown?: boolean; detailTitle?: string; onLeaveDetail?: () => void; ctrl: CashflowTabResources; periodState: PeriodState }) {
   const mobile = useH5Viewport();
   const { can, role, ownerScope } = useSession();
   const limited = !can("cashflow.read") || !can("cashflow.read.studio") || (role !== "admin" && role !== "custom_super_admin" && ownerScope !== "ALL");
@@ -169,7 +170,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, onLeaveDetail }: {
     } },
     { title: "流水号", dataIndex: "flow_no",
       render: (v: string, row) => <span className="cashflow-flow-no-cell">
-        <span>{v}</span>
+        {row.source_type === "TRANSFER" ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)} copyLabel={mobile ? "流水号" : undefined} /> : <span>{v}</span>}
         <ProofGallery entityType="cashflow" entityId={row.flow_no} permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />
       </span> },
     { title: "日期", dataIndex: "occurred_on" },
@@ -252,11 +253,11 @@ export function CashflowTab({ ctrl, periodState, detailTitle, onLeaveDetail }: {
         <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title="搜索订单号 / 流水号 / 类别 / 备注 / 金额" placeholder={mobile ? "搜索资金流水" : "搜单号、类别或金额"} onChange={(event) => setCashflowKeyword(event.target.value)} />
       }
       sortAction={!mobile && <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
-      filters={!detailTitle &&
+      filters={(!detailTitle || periodDrilldown) &&
         <>
-          <BusinessPeriodPicker label="流水日期区间" state={periodState} />
+          {!detailTitle && <BusinessPeriodPicker label="流水日期区间" state={periodState} />}
           <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
-          <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />
+          {!detailTitle && <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />}
           <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).filter(([value]) => can(value === "STUDIO" ? "cashflow.read.studio" : "cashflow.read")).map(([value, label]) => ({ value, label }))} onChange={(value) => setCashflowLedgerType(value ?? "")} />
           <ToolbarSelect aria-label="流水核算属性" allowClear disabled={filtersDisabled} value={cashflowAttribute || undefined} placeholder="全部核算属性" options={flowAttributeOptions ?? []} onChange={(value) => setCashflowAttribute(value ?? "")} />
           <ToolbarSelect

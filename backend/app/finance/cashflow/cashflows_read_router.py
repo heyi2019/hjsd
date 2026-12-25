@@ -27,6 +27,7 @@ from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashf
 from app.finance.cashflow.reads.page import cashflow_page
 from app.finance.cashflow.reads.studio import studio_summary as finance_studio_summary
 from app.finance.cashflow.reads.studio_comparison import studio_comparison
+from app.finance.cashflow.reads.transfer_pair import attach_transfer_peer
 from app.finance.cashflow.reads.totals import cashflow_totals
 from app.settings.auth.session import require_permissions
 from app.settings.lists.export import build_list_csv
@@ -149,8 +150,11 @@ def list_cashflows(
 
     conditions = (Cashflow.flow_no == flow_no,) if flow_no is not None else ()
     page = cashflow_page(db, conditions=conditions, sort_desc=sort_desc, limit=limit, offset=offset, **filters)
+    items = _cashflow_outputs(db, page["items"], user=user)
+    if flow_no and len(items) == 1:
+        attach_transfer_peer(db, items[0], user)
     return CashflowListOut(
-        items=_cashflow_outputs(db, page["items"], user=user), total=page["count"],
+        items=items, total=page["count"],
         total_in=page["income"], total_out=page["expense"],
         count_in=page["count_in"], count_out=page["count_out"],
     )

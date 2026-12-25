@@ -1,3 +1,4 @@
+import { CashflowRecordLink } from "../cashflow/CashflowRecordLink";
 /** 工资员工明细展示（PC 展开区与 H5 历史区共用，拆分自 PayrollPanel）。 */
 import { Alert, Typography } from "antd";
 import { ApartmentOutlined, GiftOutlined, WalletOutlined } from "@ant-design/icons";
@@ -11,10 +12,10 @@ import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
 import type { PayrollRow } from "../../shared/api/payroll.api";
 
 function PayrollDetailGroup({ title, icon, mobile, children }: { title: string; icon: ReactNode; mobile: boolean; children: ReactNode[] }) {
-  if (mobile && !children.length) return null;
+  if (!children.length) return null;
   if (mobile) return <><Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>{children}</>;
   return <ExpandedDetailSection className="payroll-detail__group" title={title} icon={icon} count={`${children.length} 笔`}>
-    {children.length ? children : <div className="payroll-detail__empty">暂无记录</div>}
+    {children}
   </ExpandedDetailSection>;
 }
 
@@ -27,8 +28,11 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
   poolName: (id: number) => string;
   onRemoveItem: (id: number) => Promise<void>;
 }) {
+  const flowLink = (number: string, payment: PayrollRow["payments"][number], label: string) =>
+    <CashflowRecordLink number={number} poolId={payment.pool_id} poolName={poolName(payment.pool_id)}
+      studio copyLabel={mobile ? undefined : label} />;
   return <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
-    {mobile && !row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
+    {!row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
       <div className="muted">本期暂无工资明细</div>}
     {mobile ? row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />) : row.pending_orders.length > 0 && (
       <Alert type="warning" showIcon message={
@@ -62,7 +66,7 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
           {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
         </H5Actions> : (
           <div key={item.id} className="payroll-detail__entry">
-            <div>{item.name}<small>{item.note || "无备注"}</small></div>
+            <div>{item.name}{item.note && <small>{item.note}</small>}</div>
             <strong>{amount}</strong>
             {remove}
           </div>
@@ -72,13 +76,13 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
     <PayrollDetailGroup title="发放记录" icon={<WalletOutlined />} mobile={mobile}>
       {row.payments.map(item => mobile ? <div key={item.id}>
         {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />
-        <div className="payroll-detail__note">流水 {item.flow_no} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
-        {item.deduction_flow_no && <div className="payroll-detail__note">应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {item.deduction_flow_no}</div>}
+        <div className="payroll-detail__note">流水 {flowLink(item.flow_no, item, "流水编号")} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
+        {item.deduction_flow_no && <div className="payroll-detail__note">应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</div>}
         {item.note && <div className="payroll-detail__note">{item.note}</div>}
       </div> : (
         <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
-          <div>{item.occurred_on}<small>流水 <CopyableValue inline label="流水编号" value={item.flow_no} /></small>
-            {item.deduction_flow_no && <small>应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 <CopyableValue inline label="扣款流水编号" value={item.deduction_flow_no} /></small>}</div>
+          <div>{item.occurred_on}<small>流水 {flowLink(item.flow_no, item, "流水编号")}</small>
+            {item.deduction_flow_no && <small>应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</small>}</div>
           <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
           <strong><MoneyText value={item.amount} /></strong>
           <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />

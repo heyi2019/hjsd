@@ -141,3 +141,5 @@
     &.ui-money--income::after { rotate: 180deg; }
   }
 }
+
+:root[data-h5-period] .finance-transfer-pair { grid-template-columns: 1fr; }

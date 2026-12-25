@@ -14,32 +14,49 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 type RecordRef = { number: string; poolId: number; poolName: string };
 
 export function CashflowRecordModal({ number, poolId, poolName, close }: RecordRef & { close: () => void }) {
-  const session = useRequestSession(number);
+  const [selected, setSelected] = useState<RecordRef>();
+  const active = selected ?? { number, poolId, poolName };
+  const { number: activeNumber, poolId: activePool } = active;
+  const session = useRequestSession(activeNumber);
   const { isVisible } = useListViewColumns("CASHFLOW");
-  const [row, setRow] = useState<Cashflow>();
+  const [loaded, setRow] = useState<Cashflow>();
+  const row = loaded?.flow_no === activeNumber && loaded.pool_id === activePool ? loaded : undefined;
   const [error, setError] = useState<NormalizedError>();
   const read = useCallback(async () => {
     const token = session.start();
     setError(undefined);
     setRow(undefined);
     try {
-      const page = await cashflowsApi.list({ pool_id: poolId, flow_no: number, limit: 1, offset: 0 });
+      const page = await cashflowsApi.list({ pool_id: activePool, flow_no: activeNumber, limit: 1, offset: 0 });
       const record = page?.items?.[0];
-      if (page?.total !== 1 || record?.flow_no !== number || record.pool_id !== poolId) {
+      if (page?.total !== 1 || record?.flow_no !== activeNumber || record.pool_id !== activePool) {
         throw new Error("当前可见范围内查不到这笔流水");
       }
       if (session.isCurrent(token)) setRow(record);
     } catch (cause) {
       if (session.isCurrent(token)) setError(normalizeError(cause));
     }
-  }, [number, poolId, session]);
+  }, [activeNumber, activePool, session]);
   useEffect(() => { void read(); }, [read]);
   return <BusinessActionModal open title="流水详情" size="compact" h5Sheet="adaptive" onCancel={close}
     footer={<button type="button" className="funds-detail-link" onClick={close}>返回原记录</button>}>
     <ErrorBanner error={error} onRetry={read} />
+    {row?.transfer_pair_state === "paired" && row.transfer_peer && <div className="finance-transfer-pair" aria-label="划转两侧流水">
+      {[{ flow_no: row.flow_no, pool_name: active.poolName, amount: row.amount, direction: row.direction, pool_id: row.pool_id },
+        row.transfer_peer].sort((left, right) => right.direction.localeCompare(left.direction)).map(side =>
+        <div key={side.flow_no}><strong>{side.direction === "OUT" ? "划出" : "划入"}</strong>
+          {isVisible("pool_name") && <span>{side.pool_name}</span>}
+          {isVisible("amount") && <MoneyText value={side.amount} yuan />}
+          {isVisible("flow_no") && (side.flow_no === row.flow_no ? <span>{side.flow_no}</span> :
+            <button className="funds-detail-link" type="button" onClick={() => setSelected({ number: side.flow_no, poolId: side.pool_id, poolName: side.pool_name })}>{side.flow_no}</button>)}
+        </div>)}
+    </div>}
+    {row?.transfer_pair_state && row.transfer_pair_state !== "paired" && <p>{{
+      missing: "缺少配对流水", restricted: "对方流水不在可见范围", ambiguous: "划转配对异常",
+    }[row.transfer_pair_state]}</p>}
     {row ? <Descriptions column={1} size="small" items={[
       { key: "flow_no", label: "流水号", children: <CopyableValue inline label="流水编号" value={row.flow_no} /> },
-      { key: "pool_name", label: "资金账户", children: poolName },
+      { key: "pool_name", label: "资金账户", children: active.poolName },
       { key: "occurred_on", label: "日期", children: row.occurred_on },
       { key: "direction", label: "收支", children: row.direction === "IN" ? "收入" : "支出" },
       { key: "amount", label: "金额", children: <MoneyText value={row.amount} yuan strong /> },

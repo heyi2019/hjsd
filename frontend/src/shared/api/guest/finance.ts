@@ -149,7 +149,7 @@ export function finance(entries: Entry[], today: string) {
       if (b.adjust_balance) adjustment += delta;
       const row = { id: checks.length + 1, pool_id: 1, reconciled_on: b.reconciled_on || today, account_label: pool.name,
         system_balance: money(balance), statement_balance: money(actual), difference: money(delta),
-        auto_matched: !delta && !b.adjust_balance, status: delta && !b.adjust_balance ? "OPEN" : "RESOLVED", adjust_balance: Boolean(b.adjust_balance), reason: b.reason };
+        created_at: new Date().toISOString(), operator: "体验访客", registration_reason: b.reason, auto_matched: !delta && !b.adjust_balance, status: delta && !b.adjust_balance ? "OPEN" : "RESOLVED", adjust_balance: Boolean(b.adjust_balance), reason: b.reason };
       checks.unshift(row);
       return row;
     }
@@ -162,6 +162,9 @@ export function finance(entries: Entry[], today: string) {
         adjustment += hundredths(row.difference)!;
         row.adjust_balance = true;
       }
+      row.resolved_at = new Date().toISOString();
+      row.resolved_by = "体验访客";
+      if (match[2] === "resolve") row.resolution_reason = b.reason;
       row.status = "RESOLVED";
       return row;
     }

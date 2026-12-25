@@ -9,7 +9,18 @@ from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CashflowLedgerType
 
 
+class TransferPeer(BaseModel):
+    flow_no: str
+    pool_id: int
+    pool_name: str
+    amount: Decimal
+    direction: str
+
+
 class CashflowOut(BaseModel):
+    transfer_peer: TransferPeer | None = None
+    transfer_pair_state: Literal["paired", "missing", "restricted", "ambiguous"] | None = None
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def revision(self) -> str:

@@ -14,7 +14,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.shared.operation_operators import list_operation_operators
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.business.orders.creation.create import create_order
@@ -67,6 +67,26 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
     )
     assert transfer.status_code == 201, transfer.text
     assert {row["direction"] for row in transfer.json()["cashflows"]} == {"IN", "OUT"}
+    legs = transfer.json()["cashflows"]
+    for current, peer in [legs, legs[::-1]]:
+        row = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": current["flow_no"]}).json()["items"][0]
+        assert row["transfer_pair_state"] == "paired"
+        assert row["transfer_peer"]["flow_no"] == peer["flow_no"]
+        assert row["transfer_peer"]["pool_id"] == peer["pool_id"]
+        assert row["transfer_peer"]["amount"] == "1.00"
+    from app.settings.auth.session import get_current_user
+    scoped = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], pool_ids=frozenset({source.id}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: scoped
+    try:
+        for leg in legs:
+            result = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": leg["flow_no"]}).json()
+            if leg["pool_id"] == source.id:
+                assert result["items"][0]["transfer_pair_state"] == "restricted"
+                assert result["items"][0]["transfer_peer"] is None
+            else:
+                assert result["total"] == 0
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
     account = {"pool_id": source.id, "occurred_to": today.isoformat(), "balance_flows": True}
     rows = seeded_client.get("/api/cashflows", headers=headers, params=account).json()
     assert rows["total_in"] == "10.00" and rows["total_out"] == "1.00"
@@ -160,7 +180,7 @@ class TestReconciliation:
         ))
         seeded_db.flush()
         response = seeded_client.post("/api/reconciliations", headers=headers, json={
-            "pool_id": invest.id, "reconciled_on": TODAY.isoformat(),
+            "pool_id": invest.id, "reconciled_on": today.isoformat(),
             "statement_balance": "100.00", "unmatched_flow_ids": raw_ids,
         })
         assert response.status_code == 422, response.text
@@ -169,7 +189,7 @@ class TestReconciliation:
 
     def test_matching_pool_balance_is_closed_on_creation(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
-        payload = {"pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "0.00"}
+        payload = {"pool_id": pool.id, "reconciled_on": today.isoformat(), "statement_balance": "0.00"}
         saved = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
         assert saved.status_code == 201, saved.text
         item = saved.json()
@@ -308,6 +328,22 @@ class TestReconciliationApi:
         )
         assert resolved.status_code == 200, resolved.text
         assert resolved.json()["status"] == "RESOLVED"
+        assert resolved.json()["registration_reason"] == "手续费未入账"
+        assert resolved.json()["resolution_reason"] == "已核实银行手续费"
+        assert resolved.json()["historical_reason"] is None
+        # 独立构造缺少动作审计的旧记录，不动已有核销审计。
+        original = seeded_db.get(Reconciliation, item["id"])
+        historical = Reconciliation(pool_id=invest.id, reconciled_on=TODAY - timedelta(days=1),
+                                    account_label="历史账户", system_balance=100, statement_balance=90, difference=-10,
+                                    status="RESOLVED", reason="手续费未入账; 已核实银行手续费",
+                                    resolved_at=original.resolved_at, resolved_by="旧登记员",
+                                    created_by="历史登记", updated_by="旧登记员")
+        seeded_db.add(historical)
+        seeded_db.commit()
+        listing = seeded_client.get("/api/reconciliations/page", headers=headers).json()["items"]
+        legacy = next(entry for entry in listing if entry["id"] == historical.id)
+        assert legacy["registration_reason"] is None and legacy["resolution_reason"] is None
+        assert legacy["historical_reason"] == "手续费未入账; 已核实银行手续费"
         repeated = seeded_client.post(
             f"/api/reconciliations/{item['id']}/resolve", json={"reason": "重复核销"}, headers=headers
         )
@@ -422,6 +458,13 @@ def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_cl
     seeded_db.commit()
     broken = checks()
     assert not broken[source.id]["matched"] and broken[target.id]["invalid_transfer_flows"] == [flow.flow_no]
+    number = broken[source.id]["invalid_transfer_flows"][0]
+    paired = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": number}).json()["items"][0]
+    assert paired["transfer_peer"]["flow_no"] == flow.flow_no and paired["transfer_peer"]["amount"] == "4.00"
+    flow.source_id = "legacy-unpaired-leg"
+    seeded_db.commit()
+    orphan = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": number}).json()["items"][0]
+    assert orphan["transfer_pair_state"] == "missing" and orphan["transfer_peer"] is None
 
 
 def test_calibration_absorbs_historical_corrections_but_keeps_new_receipts(seeded_client, seeded_db, headers):

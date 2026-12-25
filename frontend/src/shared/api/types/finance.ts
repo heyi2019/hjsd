@@ -123,6 +123,8 @@ export interface TransferResult {
 }
 
 export interface Cashflow {
+  transfer_pair_state?: "paired" | "restricted" | "missing" | "ambiguous" | null;
+  transfer_peer?: { flow_no: string; pool_id: number; pool_name: string; amount: string; direction: string } | null;
   revision?: string;
   is_reclassification?: boolean;
   id: number;
@@ -208,6 +210,12 @@ export interface CalibrationCorrection {
 }
 
 export interface Reconciliation {
+  registration_reason?: string | null;
+  resolution_reason?: string | null;
+  historical_reason?: string | null;
+  created_at?: string;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
   effective_balance?: string;
   effective_difference?: string;
   corrections?: CalibrationCorrection[];

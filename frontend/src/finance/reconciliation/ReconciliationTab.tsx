@@ -1,3 +1,4 @@
+import { formatDateTimeMinute } from "@/shared/lib/format";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { ProofGallery } from "../shared/ProofGallery";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -74,9 +75,14 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
           time: operation.occurred_at,
           operator: operatorNamesById(operation.operator_user_ids, employeeNames),
         }));
-        if (!operations?.length) return "—";
-        if (mobile) return <H5ReconciliationHistory rows={operations} />;
-        return operations.map(item => `${item.action}：${item.operator}`).join("；");
+        const legacy = row.historical_reason ?? (row.registration_reason === undefined && row.resolution_reason === undefined ? row.reason : null);
+        return <><details><summary>处理记录</summary>
+          <p>登记 · {formatDateTimeMinute(row.created_at)} · {row.operator || "—"}<br />登记原因：{row.registration_reason || "未留存"}</p>
+          {(row.resolved_at || row.resolution_reason) && <p>{row.adjust_balance ? "转为校准" : "核销"} · {formatDateTimeMinute(row.resolved_at)} · {row.resolved_by || "—"}
+            {!row.adjust_balance && <><br />核销说明：{row.resolution_reason || "未留存"}</>}</p>}
+          {legacy && <p>历史原文：{legacy}</p>}
+        </details>{operations?.length ? mobile ? <H5ReconciliationHistory rows={operations} /> :
+          operations.map(item => `${item.action}：${item.operator}`).join("；") : null}</>;
       },
     },
     {

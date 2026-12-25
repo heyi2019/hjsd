@@ -71,6 +71,9 @@ class BalanceSnapshotOut(BaseModel):
 
 
 class ReconciliationOut(BaseModel):
+    registration_reason: str | None = None
+    resolution_reason: str | None = None
+    historical_reason: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: int

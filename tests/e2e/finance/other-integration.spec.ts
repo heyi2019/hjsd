@@ -534,6 +534,19 @@ test("总览的账户余额与本期收支在两端打开对应流水", {
       if ("pool_id" in expected) expect(params.has("occurred_from")).toBe(false);
       await expect(page.getByRole("tab", { selected: true })).toHaveText(endpoint === "cashflows" ? "资金明细" : "对账");
       if (endpoint === "cashflows") {
+      if ("exclude_transfers" in expected) {
+        const panel = page.getByRole("tabpanel", { name: "资金明细" });
+        if (width === 390) await panel.getByRole("button", { name: /^筛选/ }).click();
+        await panel.getByRole("combobox", { name: "流水资金账户" }).click();
+        const filtered = page.waitForRequest(r => {
+          const q = new URL(r.url()).searchParams;
+          return r.url().includes("/api/cashflows?") && q.get("pool_id") === "1" && Object.entries(expected).every(([k,v]) => q.get(k) === v);
+        });
+        await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: "投资款荷包" }).click();
+        await filtered;
+        if (width === 390) await panel.getByRole("button", { name: /^筛选/ }).click();
+        await expect(panel.getByRole("button", { name: "移除资金账户：投资款荷包" })).toBeVisible();
+      }
         await expect(page.getByText("可见流水支出合计", { exact: true })).toBeVisible();
         if (width === 390) {
           const scopeUrl = page.url();
@@ -870,6 +883,10 @@ test.describe("资金明细筛选摘要", () => {
       const query = (validate: (q: URLSearchParams) => boolean) => page.waitForRequest(req => {
         const url = new URL(req.url());
         return url.pathname === "/api/cashflows" && validate(url.searchParams);
+      const record = panel.locator(".h5-record, tr.ant-table-row").filter({ hasText: "尚未发放员工" }).last();
+      await record.locator(width <= 640 || touch ? ".h5-record__toggle" : ".ant-table-row-expand-icon").click();
+      await expect(panel.getByText("本期暂无工资明细", { exact: true })).toBeVisible();
+      await expect(panel.getByText("暂无记录", { exact: true })).toHaveCount(0);
       });
       const cleared = query(q => !q.has("direction") && q.get("keyword") === keyword && q.get("occurred_from") === "2026-01-31");
       if (touch) await remove.tap(); else await remove.click();
@@ -923,5 +940,61 @@ test("游客模拟账本在桌面和手机按到期日与对账期间筛选", {
     expect((await summary.innerText()).replaceAll(",", "")).toContain(current.difference.replace(/^-/, ""));
     await summary.getByRole("button").click();
     await expect(page.getByText("当前筛选：未核销")).toBeVisible();
+  }
+});
+
+test("两端从划转两侧互查流水并查看分开的对账原因和历史原文", {
+  tag: ["@mock-ui", "@v-finance-cashflow", "@v-finance-reconciliation"],
+}, async ({ page, context }, info) => {
+  await installUiMock({ context }, info);
+  const legs = ["ZC00941", "SR00942"].map((flow_no, i) => ({
+    id: i + 1, flow_no, pool_id: i + 1, pool_name: i ? "利润荷包" : "投资款荷包", direction: i ? "IN" : "OUT",
+    ledger_type: "BUSINESS", source_type: "TRANSFER", category: "TRANSFER", amount: "36.80", occurred_on: "2026-12-20",
+    note: i ? "目标侧备注" : "来源侧备注",
+  }));
+  await page.route(/\/api\/cashflows(?:\?|$)/, route => {
+    const q = new URL(route.request().url()).searchParams;
+    const items = legs.filter(row => !q.has("flow_no") || q.get("flow_no") === row.flow_no)
+      .map(row => ({ ...row, transfer_pair_state: "paired", transfer_peer: legs.find(other => other.id !== row.id) }));
+    return route.fulfill({ json: { items, total: items.length, total_in: "36.80", total_out: "36.80", count_in: 1, count_out: 1 } });
+  });
+  await page.route("**/api/reconciliations/page*", route => route.fulfill({ json: {
+    items: [1, 2].map(id => ({ id, pool_id: 1, reconciled_on: "2026-12-20", created_at: "2026-12-20T09:00:00",
+      resolved_at: "2026-12-20T12:00:00", operator: "登记甲", resolved_by: "核销乙", status: "RESOLVED",
+      system_balance: "80", statement_balance: "78", difference: "-2", operation_operators: [],
+      registration_reason: id === 1 ? "回单晚到" : null, resolution_reason: id === 1 ? "次日已收到回单" : null,
+      historical_reason: id === 2 ? "旧账; 原因含分号; 保留全文" : null })),
+    total: 2, totals: { open: 0, resolved: 2, calibrated: 0, matched: 0 }, open_difference: "0.00",
+  } }));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/funds?tab=cashflows");
+    await page.reload();
+    for (const [i, leg] of legs.entries()) {
+      const row = page.locator('tr[data-row-key="' + leg.id + '"]').first();
+      const main = row.getByRole("button", { name: leg.flow_no, exact: true });
+      if (width === 390 && !await main.isVisible()) await row.locator(".h5-record__toggle").click();
+      await main.click();
+      const modal = page.getByRole("dialog", { name: "流水详情" });
+      const pair = modal.getByLabel("划转两侧流水");
+      await expect(pair).toContainText("划出");
+      await expect(pair).toContainText("划入");
+      const blocks = await pair.locator(":scope > div").evaluateAll(nodes => nodes.map(node => ({ x: node.getBoundingClientRect().x, y: node.getBoundingClientRect().y })));
+      expect(width === 390 ? blocks[0].x === blocks[1].x : blocks[0].y === blocks[1].y).toBe(true);
+      await pair.getByRole("button", { name: legs[1-i].flow_no }).click();
+      await expect(modal).toContainText(legs[1-i].note);
+      await modal.getByRole("button", { name: "返回原记录" }).click();
+    }
+    await page.getByRole("tab", { name: "对账", exact: true }).click();
+    for (const id of [1, 2]) {
+      const row = page.locator('.reconciliation-panel tr[data-row-key="' + id + '"]').first();
+      if (width === 390) await row.locator(".h5-record__toggle").click();
+      await row.getByText("处理记录", { exact: true }).click();
+      if (id === 2) await expect(row).toContainText("历史原文：旧账; 原因含分号; 保留全文");
+      else {
+        await expect(row).toContainText("登记原因：回单晚到");
+        await expect(row).toContainText("核销说明：次日已收到回单");
+      }
+    }
   }
 });

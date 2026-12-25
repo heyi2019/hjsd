@@ -124,7 +124,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
           {
             key: "cashflows",
             label: "资金明细",
-            children: <CashflowTab detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
+            children: <CashflowTab periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
           },
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>

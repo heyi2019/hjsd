@@ -51,7 +51,8 @@ export function h5CashflowLayout(columns: ColumnsType<Cashflow>) {
     const key = columnKey(field);
     if (key !== "flow_no" && key !== "order_no") return field;
     const label = key === "flow_no" ? "流水号" : "关联订单号";
-    return { ...field, render: (value: string | null, row: Cashflow) =>
+    return { ...field, render: (value: string | null, row: Cashflow, index) =>
+      key === "flow_no" && row.source_type === "TRANSFER" && field.render ? field.render(value, row, index) :
       value ? <><CopyableValue inline label={label} value={value} />
         {key === "flow_no" && <ProofGallery entityType="cashflow" entityId={value}
           permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />}</> : "—" };

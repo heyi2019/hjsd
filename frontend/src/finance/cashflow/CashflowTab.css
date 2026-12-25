@@ -29,3 +29,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.finance-transfer-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: var(--space-2); margin-bottom: var(--space-2); }
+.finance-transfer-pair > div { display: grid; justify-items: start; gap: var(--space-1); padding: var(--space-2); background: var(--color-antd-bg-container); border-radius: var(--radius-control); overflow-wrap: anywhere; }

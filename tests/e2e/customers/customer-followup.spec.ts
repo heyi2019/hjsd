@@ -46,3 +46,72 @@ async function checkFollowup(page: Page, width: number) {
 
 test("桌面客户需求筛选与合并方向核对", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-leads"] }, async ({ page }) => checkFollowup(page, 1440));
 test("手机客户需求筛选与合并方向核对", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-leads"] }, async ({ page }) => checkFollowup(page, 390));
+
+async function checkCustomerContext(page: Page, width: number) {
+  const mobile = width === 390;
+  const { customer, lead, party } = uiContacts;
+  await page.route(/\/api\/leads\/\d+\/order-options/, route => route.fulfill({ json: [] }));
+  await page.setViewportSize({ width, height: 844 });
+  await page.route(/\/api\/leads\/page(?:\?|$)/, route => {
+    const params = new URL(route.request().url()).searchParams;
+    const items = params.has("customer_id") && params.get("customer_id") !== String(customer.id) ? [] :
+      params.has("customer_id") && !params.has("status") ? [{ ...lead, status: "CLOSED", target: "历史需求" }] :
+      [{ ...lead, budget: "0.00", note: "联系后确认" }];
+    return route.fulfill({ json: { items, total: items.length } });
+  });
+  await page.goto("/#/customers");
+  await page.getByRole(mobile ? "button" : "link", { name: new RegExp(customer.customer_no) }).click();
+  const section = page.getByRole("region", { name: "客户需求", exact: true });
+  await expect(section).toContainText("¥0.00");
+  await section.getByText(lead.target, { exact: false }).first().click();
+  await expect(section.getByText("联系后确认")).toBeVisible();
+  await section.getByText("全部需求").click();
+  await expect(section).toContainText("历史需求");
+
+  for (const [action, title] of [["关闭", "关闭客户需求"], ["转单", "需求转单"]]) {
+    await page.goto("/#/customers");
+    await page.reload();
+    await page.getByRole("tab", { name: "客户需求池" }).click();
+    if (mobile) await page.getByRole("button", { name: new RegExp(lead.lead_no) }).click();
+    const owner = mobile ? page.getByRole("region", { name: "需求详情" }) : page.getByRole("row").filter({ hasText: lead.lead_no });
+    await owner.getByRole("button", { name: action, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    for (const text of [lead.lead_no, lead.target, customer.display_name]) await expect(dialog.getByText(text, { exact: true })).toBeVisible();
+  }
+  await page.route(/\/api\/counterparties\/options(?:\?|$)/, route => route.fulfill({ json: [
+    { ...party, id: 52, display_name: "同行乙", counterparty_no: "CP0052", contact_hint: "尾号4321" },
+  ] }));
+  await page.goto("/#/customers");
+  await page.reload();
+  await page.getByRole("tab", { name: /^合作方/ }).click();
+  if (mobile) {
+    await page.getByRole("button", { name: new RegExp(party.counterparty_no) }).click();
+    await page.getByRole("button", { name: "操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "合并" }).click();
+  } else {
+    await page.getByRole("row").filter({ hasText: party.counterparty_no }).getByRole("button", { name: /^合\s*并$/ }).click();
+  }
+  const merge = page.getByRole("dialog");
+  await merge.getByRole("combobox").click();
+  await page.getByText(/尾号4321/).click();
+  await expect(merge.getByText(`将 ${party.counterparty_no} ${party.display_name} 并入 CP0052 同行乙，保留 CP0052 同行乙。`)).toBeVisible();
+}
+
+test("桌面档案需求、操作摘要与合作方合并核对", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-counterparty", "@v-customers-leads"] }, async ({ page }) => checkCustomerContext(page, 1440));
+test("手机档案需求、操作摘要与合作方合并核对", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-counterparty", "@v-customers-leads"] }, async ({ page }) => checkCustomerContext(page, 390));
+
+test("仅有客户查看权限时档案不加载客户需求", { tag: ["@mock-ui", "@v-customers-profiles"] }, async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/leads/")) requests.push(request.url());
+  });
+  await page.route("**/api/auth/me", route => route.fulfill({ json: {
+    id: 91, role: "EMPLOYEE", username: "readonly", display_name: "档案查看员",
+    permissions: ["account.self", "customer.read"], is_active: true, must_change_password: false,
+  } }));
+  await page.goto("/#/customers");
+  await page.getByRole("link", { name: uiContacts.customer.customer_no }).click();
+  await expect(page.getByRole("heading", { name: "关联订单" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "客户需求", exact: true })).toHaveCount(0);
+  expect(requests).toEqual([]);
+});

@@ -15,7 +15,7 @@ import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
-import { Checkbox, Form, Input, Space } from "antd";
+import { Checkbox, Descriptions, Form, Input, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
@@ -37,6 +37,14 @@ import { CustomerField } from "../../shared/forms/party-input/CustomerField";
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 // 加载期静态兜底：与下方 openStatusLabel 的「待跟进」默认文案一致。
 const LEAD_STATUS_FALLBACK = [{ value: "OPEN", label: "待跟进" }];
+
+function LeadActionSummary({ lead }: { lead: Lead }) {
+  return <Descriptions size="small" column={{ xs: 1, sm: 2 }} bordered>
+    <Descriptions.Item label="需求编号">{lead.lead_no}</Descriptions.Item>
+    <Descriptions.Item label="需求客户">{lead.customer_display_name || lead.customer_id || "待关联客户"}</Descriptions.Item>
+    <Descriptions.Item label="需求目标" span="filled">{lead.target || "—"}</Descriptions.Item>
+  </Descriptions>;
+}
 
 type CustomerLeadPanelProps = { active?: boolean; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
@@ -281,6 +289,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <>
           <InlineError error={write.error} />
           {employeeBanner}
+          <LeadActionSummary lead={closeTarget} />
           <FieldConfigBoundary scope="LEADCLOSE" state={closeConfig} labels={closeLabels}>
             {registrationForm}
           </FieldConfigBoundary>
@@ -299,7 +308,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }}
       wrapClassName="customer-form-modal registration-design"
       cancelButtonProps={{ disabled: write.pending }}
-      title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + convertExtraCount} open
+      title="需求转单" fieldCount={2 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + convertExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
       footer={!mobile && convertConfig.ready ? convertActions : null}
@@ -318,6 +327,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           <InlineError error={write.error} />
           {employeeBanner}
           <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
+          <LeadActionSummary lead={convertTarget} />
           <FieldConfigBoundary scope="LEADCONVERT" state={convertConfig} labels={convertLabels}>
             {registrationForm}
           </FieldConfigBoundary>
@@ -325,7 +335,6 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       )}
     >
       <BusinessRegistrationSection title="转单信息" h5Icon={<SwapOutlined />} h5Submit={!convertExtraCount && convertActions}>
-      <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id || "待关联"}</Form.Item>
       {!convertTarget.customer_id && <Form.Item name="convert_customer_id" label="补充客户" rules={[{ required: true, message: "请选择本单客户后再转单" }]}>
         <Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
           options={convertCustomerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} />

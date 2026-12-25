@@ -22,6 +22,7 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
 import { DataTable, MoneyText, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { CustomerLeadSection } from "./CustomerLeadSection";
 import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/shared/H5CustomerDetail.css";
 
@@ -130,6 +131,7 @@ export function CustomerDetailDrawer({
           ]}
         />
       </>}
+      {can("lead.read") && <CustomerLeadSection key={customer.id} customerId={customer.id} />}
       <h3 className="ui-title-spaced customer-detail__section-title">{(inline || desktop) && <UnorderedListOutlined aria-hidden />}关联订单</h3>
       <DataTable<CustomerBusiness>
         className="h5-customer-detail__orders"

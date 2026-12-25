@@ -18,17 +18,17 @@ export function CounterpartyMergeModal({ source, onCancel, onMerged }: {
   onMerged: () => void;
 }) {
   const [form] = Form.useForm();
+  const selected = Form.useWatch("target_counterparty_id", form) as { value: number; label: string } | undefined;
   const write = useAsyncAction();
   const session = useRequestSession(source.id);
   const mobile = useH5Viewport();
-  const findCounterparties = useCallback((keyword: string) => mobile
-    ? counterpartiesApi.options(source.type, keyword, false, true) : counterpartiesApi.options(source.type, keyword), [source.type, mobile]);
+  const findCounterparties = useCallback((keyword: string) => counterpartiesApi.options(source.type, keyword, false, true), [source.type]);
   const { rows, error, loading, search, retry } = usePartyOptionSearch(findCounterparties);
   const { selectSearch } = usePartySelectSearchInput(search);
 
   const submit = (values: Record<string, unknown>) => write.run(async () => {
     const token = session.start();
-    await counterpartiesApi.merge(source.id, Number(values.target_counterparty_id), String(values.reason).trim());
+    await counterpartiesApi.merge(source.id, (values.target_counterparty_id as { value: number }).value, String(values.reason).trim());
     if (!session.isCurrent(token)) return;
     appMessage.success("合作方已合并，订单和押金关联已迁移");
     onMerged();
@@ -42,14 +42,15 @@ export function CounterpartyMergeModal({ source, onCancel, onMerged }: {
   >
     <Alert type="warning" showIcon message={`仅可选择同类型的正常合作方。「${source.display_name}」的订单和押金关联将转入目标档案，重复角色会去重。来源档案只读，合并无法撤销。`} />
     <Form.Item name="target_counterparty_id" label="目标合作方" rules={[{ required: true, message: "请选择目标合作方" }]}>
-      <Select showSearch filterOption={false} loading={loading} {...selectSearch}
+      <Select labelInValue showSearch filterOption={false} loading={loading} {...selectSearch}
         placeholder="搜索编号或名称"
-        optionRender={mobile ? ({ data }) => <H5PartyOption name={data.row.display_name}
-          number={data.row.counterparty_no} contactHint={data.row.contact_hint} /> : undefined}
+        optionRender={({ data }) => mobile ? <H5PartyOption name={data.row.display_name}
+          number={data.row.counterparty_no} contactHint={data.row.contact_hint} /> : [data.label, data.row.contact_hint].filter(Boolean).join(" · ")}
         options={rows.filter(row => row.id !== source.id).map(row => ({ value: row.id, label: `${row.counterparty_no} ${row.display_name}`, row }))} />
     </Form.Item>
     <Form.Item name="reason" label="合并原因" rules={[{ required: true, whitespace: true, message: "请填写合并原因" }]}>
       <Input.TextArea rows={2} maxLength={500} />
     </Form.Item>
+    {selected && <p role="status">将 {source.counterparty_no} {source.display_name} 并入 {selected.label}，保留 {selected.label}。</p>}
   </PartyMergeDialog>;
 }

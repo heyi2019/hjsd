@@ -178,6 +178,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       target: games[id % games.length].name, status: "OPEN", created_at: entries[0]?.date + "T10:00:00",
       created_by: "guest", extra_values: {},
     })).filter(l => matches([l.customer_display_name, l.lead_no, l.target].join(" "))
+      && (!q.customer_id || l.customer_id === Number(q.customer_id))
       && (!q.request_type || q.request_type === l.request_type) && (!q.status || q.status === l.status));
     if (path === "leads/page") return page(leads);
     if (path === "leads/summary") return { total_count: leads.length, open_count: leads.length };

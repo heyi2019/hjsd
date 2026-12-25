@@ -33,7 +33,7 @@ describe("CustomersPage：客户档案", () => {
   it("合作方合并排除自身，提交后来源只显示已合并和详情", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const source = counterparties[0];
-    const target = { ...source, id: 12, display_name: "同行乙", counterparty_no: "CP-0002" };
+    const target = { ...source, id: 12, display_name: "同行乙", counterparty_no: "CP-0002", contact_hint: "尾号1234" };
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([source]));
     vi.mocked(counterpartiesApi.options).mockResolvedValue([source, target]);
     vi.mocked(counterpartiesApi.merge).mockResolvedValue(target);
@@ -44,10 +44,11 @@ describe("CustomersPage：客户档案", () => {
     await user.click(await screen.findByRole("button", { name: /^合\s*并$/ }));
     const dialog = await screen.findByRole("dialog", { name: /合并合作方/ });
     await user.click(within(dialog).getByLabelText("目标合作方"));
-    const option = await screen.findByText("CP-0002 同行乙", { selector: ".ant-select-item-option-content" });
-    expect(counterpartiesApi.options).toHaveBeenCalledWith("PEER", "");
+    const option = await screen.findByText("CP-0002 同行乙 · 尾号1234", { selector: ".ant-select-item-option-content" });
+    expect(counterpartiesApi.options).toHaveBeenCalledWith("PEER", "", false, true);
     expect(screen.queryByText("CP-0001 同行甲", { selector: ".ant-select-item-option-content" })).toBeNull();
     await user.click(option);
+    expect(within(dialog).getByRole("status")).toHaveTextContent("并入 CP-0002 同行乙，保留 CP-0002 同行乙");
     await user.type(within(dialog).getByLabelText("合并原因"), "重复建档");
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([{ ...source, status: "MERGED", merged_into_id: 12 }]));
     await user.click(within(dialog).getByRole("button", { name: "确认合并" }));

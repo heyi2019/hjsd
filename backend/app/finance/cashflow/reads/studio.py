@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 from app.core.security import CurrentUser
+from app.domain.foundation import Pool
 from app.domain.enums import (
     AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction,
 )
@@ -88,7 +89,7 @@ def _studio_capital_rows(session: Session, *, occurred_from, occurred_to, user):
     original = aliased(Cashflow)
     reversal = Cashflow.source_type == CashflowSourceType.REVERSAL.value
     direction, amount = _effective_studio_values()
-    stmt = select(Cashflow.id, Cashflow.flow_no.label("number"), Cashflow.occurred_on.label("day"),
+    stmt = select(Cashflow.id, Cashflow.pool_id, Cashflow.flow_no.label("number"), Cashflow.occurred_on.label("day"),
                   direction.label("direction"), amount.label("amount")).outerjoin(
         original, and_(reversal, original.flow_no == Cashflow.source_id),
     ).outerjoin(Order, Order.id == Cashflow.order_id).where(
@@ -106,7 +107,8 @@ def studio_capital_by_date(session: Session, *, occurred_from, occurred_to, user
 
 def studio_capital_details(session: Session, *, occurred_from, occurred_to, user, direction):
     rows = _studio_capital_rows(session, occurred_from=occurred_from, occurred_to=occurred_to, user=user).c
-    return session.execute(select(rows.id, rows.number, rows.day, rows.amount).where(rows.direction == direction)
+    return session.execute(select(rows.id, rows.number, rows.day, rows.amount, rows.pool_id, Pool.name.label("pool_name"))
+                           .join(Pool, Pool.id == rows.pool_id).where(rows.direction == direction)
                            .order_by(rows.day.desc(), rows.id.desc())).mappings().all()
 
 

@@ -148,6 +148,16 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
                              ("customer", "期内复购"), ("risk", "HS")):
         with count_selects(seeded_db) as queries:
             row, = analysis_report(seeded_db, dimension, TODAY, TODAY, None)
+        if dimension in ("game", "channel"):
+            from app.operations.reports.export import profit_csv_file
+            args = dict(from_date=TODAY, to_date=TODAY, user=None, **{dimension: label})
+            page = order_profit_detail(seeded_db, limit=1, **args)
+            assert (page["count"], page["total"]["net_profit"]) == (row["count"], row["profit"])
+            output, meta = profit_csv_file(seeded_db, sort_desc=True, **args)
+            with output:
+                assert page["items"][0]["order_no"] in output.read().decode("utf-8")
+            assert meta["row_count"] == 2
+            assert order_profit_detail(seeded_db, **{**args, dimension: "other"})["count"] == 0
         detail, = analysis_orders(seeded_db, dimension, label, TODAY, TODAY, None)
         assert (detail["income"], detail["cost"], detail["profit"]) == (80, 100, -20)
         if dimension == "customer":

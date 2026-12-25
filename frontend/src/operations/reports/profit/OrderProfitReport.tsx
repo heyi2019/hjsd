@@ -8,7 +8,8 @@ import { useState } from "react";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 /** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
-import { Button } from "antd";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { useSession } from "@/shared/state/session";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { OrderProfitReport, OrderProfitRow } from "../../../shared/api/types/reporting";
@@ -19,16 +20,17 @@ import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
-export function OrderProfit({ range, teamId, orderType, title }: { range: ReportRange; teamId?: number | null; orderType?: string; title?: string }) {
+export function OrderProfit({ range, teamId, orderType, game, channel, title }: { range: ReportRange; teamId?: number | null; orderType?: string; game?: string; channel?: string; title?: string }) {
+  const { can } = useSession();
   const mobile = useH5Viewport();
   const { picker } = range;
-  const params = { ...range.params, ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
+  const params = { ...range.params, ...(game ? { game } : {}), ...(channel ? { channel } : {}), ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, sortDesc]), defaultPageSize);
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, game, channel, sortDesc]), defaultPageSize);
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
-    [params.from, params.to, teamId, orderType, page, pageSize, sortDesc],
+    [params.from, params.to, teamId, orderType, game, channel, page, pageSize, sortDesc],
     validOrderProfit,
   );
   const count = data?.count ?? data?.items.length ?? 0;
@@ -36,7 +38,7 @@ export function OrderProfit({ range, teamId, orderType, title }: { range: Report
     next => onPageChange(next, pageSize), { includeMobile: true });
   const { arrange: arrangeOrderProfit } = useListViewColumns("RPT_ORDER_PROFIT");
   const columns: ColumnsType<OrderProfitRow> = [
-    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button> },
+    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => can("order.read") ? <PermissionButton permission="order.read" type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</PermissionButton> : value },
     { title: "业务类型", dataIndex: "order_type", width: 90, render: (v: string) => ORDER_TYPE_LABEL[v] ?? v },
     { title: "核算日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },

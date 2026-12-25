@@ -268,9 +268,11 @@ def order_profit(
     sort_desc: bool = Query(default=True),
     team_id: int | None = Query(default=None, gt=0),
     order_type: str | None = Query(default=None),
+    game: str | None = Query(default=None),
+    channel: str | None = Query(default=None),
 ) -> OrderProfitOut:
     """订单利润明细：按核算日期筛选，金额汇总该订单全部收支。"""
-    return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc, team_id=team_id, order_type=order_type)
+    return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc, team_id=team_id, order_type=order_type, game=game, channel=channel)
 
 
 @router.get("/reports/analysis/{dimension}/export.csv")
@@ -308,6 +310,8 @@ def export_report(
     team_id: int | None = Query(default=None, gt=0),
     allocation_status: Literal["confirmed", "pending", "unconfigured"] | None = Query(default=None),
     order_type: str | None = Query(default=None),
+    game: str | None = Query(default=None),
+    channel: str | None = Query(default=None),
 ) -> Response:
     """导出当前权限范围内的报表；导出动作写入审计日志。
     mine/all_people/user_id 仅作用于分润对账，与 /reports/commission 列表同口径。
@@ -320,7 +324,7 @@ def export_report(
     filename = f"{report_name}-{date.today().isoformat()}.csv"
     if report_name.strip().lower() == "order-profit":
         output, export_meta = profit_csv_file(
-            db, from_date=from_date, to_date=to_date, user=user, sort_desc=sort_desc, team_id=team_id, order_type=order_type,
+            db, from_date=from_date, to_date=to_date, user=user, sort_desc=sort_desc, team_id=team_id, order_type=order_type, game=game, channel=channel,
         )
     else:
         report = report_for_export(

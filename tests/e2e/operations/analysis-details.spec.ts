@@ -19,7 +19,19 @@ for (const width of [1440, 390, 320]) {
         days: "42", overdue: 1, profit: "-21.00", income: "30.00", cost: "9876543.21", losses: 1, average: "-21.00", rate: "-70.00",
       }] } });
     });
-    await page.route("**/api/reports/analysis-orders?*", route => route.fulfill({ json: [entry] }));
+    await page.route("**/api/orders/1/cashflow-details*", route => route.fulfill({ json: {
+      items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" },
+    } }));
+    await page.route("**/api/orders/1/execution-detail*", route => route.fulfill({ json: {
+      account: { id: 1, source_order_id: 1, game_account: "查账验收账号" },
+      orders: [{ order_id: 1, order_no: entry.number, order_type: "HS", active_consignments: [], events: [] }],
+      detail_view: { operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [], execution_rows: [] },
+    } }));
+    await page.route("**/api/reports/analysis-orders?*", route => {
+      const stock = new URL(route.request().url()).searchParams.get("dimension") === "stock";
+      const firstPage = Array.from({ length: 20 }, (_, i) => ({ ...entry, number: "HS" + (4100 + i), id: 4100 + i }));
+      return route.fulfill({ json: stock ? [...firstPage, entry] : [entry] });
+    });
     await page.route("**/api/reports/performance-orders?*", route => route.fulfill({ json: { total: 1, items: [{
       order_id: 1, order_no: entry.number, day: entry.day, rate: "30", staff_rate: "60", profit: "-42", performance: "-21",
     }] } }));
@@ -28,7 +40,7 @@ for (const width of [1440, 390, 320]) {
       total: { investment: "61.00", withdrawal: "15.00", operating_profit: "29.00" },
     } }));
     await page.route("**/api/reports/investment-flows?*", route => route.fulfill({ json: [
-      { id: 1, number: "SR00061", day: entry.day, amount: "61.00" },
+      { id: 1, pool_id: 1, pool_name: "工作室账户", number: "SR00061", day: entry.day, amount: "61.00" },
     ] }));
     if (width === 320) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
     await page.goto("/#/operations");
@@ -49,8 +61,13 @@ for (const width of [1440, 390, 320]) {
       }
       await trigger.click();
       expect(new URL((await request).url()).searchParams.get("group")).toBe("sample");
+      await page.getByRole("dialog").locator(".ant-pagination-next").click();
       await expect(page.getByRole("dialog")).toContainText(entry.number);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await button(entry.number).click();
+      await expect(page.getByRole("dialog", { name: "订单详情" })).toContainText("查账验收账号");
+      await page.getByRole("dialog", { name: "订单详情" }).locator(".ant-modal-close").click();
+      await expect(button(entry.number)).toBeVisible();
       await page.getByRole("dialog").locator(".ant-modal-close").click();
       await expect(trigger).toBeVisible();
     }
@@ -72,7 +89,14 @@ for (const width of [1440, 390, 320]) {
     await button("61.00").click();
     const period = new URL((await flows).url()).searchParams;
     expect([period.get("from"), period.get("to"), period.get("direction")]).toEqual(["2026-10-01", "2026-10-31", "IN"]);
-    await expect(page.getByRole("dialog")).toContainText("SR00061");
+    await page.route("**/api/cashflows?*", route => route.fulfill({ json: { total: 1, items: [
+      { flow_no: "SR00061", pool_id: 1, amount: "61", occurred_on: entry.day, direction: "IN", category: "投资款" },
+    ] } }));
+    await button("SR00061").click();
+    await expect(page.getByRole("dialog", { name: "流水详情" })).toContainText("工作室账户");
+    await button("返回原记录").click();
+    await expect(page.getByRole("dialog", { name: "流水详情" })).toBeHidden();
+    await expect(button("SR00061")).toBeVisible();
     await page.getByRole("dialog").locator(".ant-modal-close").click();
     const current = page.waitForRequest(req => /\/reports\/investment\?/.test(req.url()));
     await button("本期").click();
@@ -188,6 +212,18 @@ for (const width of [1440, 390, 320]) {
     await page.getByRole("button", { name: "18", exact: true }).click();
     await scoped;
     await page.getByRole("button", { name: "返回业务级损益" }).click();
+    for (const [tabName, dimension] of [["游戏分析", "game"], ["渠道分析", "channel"]]) {
+      await tab(tabName);
+      const group = page.waitForRequest(req => req.url().includes("/order-profit?") && new URL(req.url()).searchParams.get(dimension) === "期内复购");
+      await page.getByRole("button", { name: "18", exact: true }).click();
+      await group;
+      await page.route("**/api/reports/order-profit/export.csv?*", route => route.fulfill({ contentType: "text/csv", body: "订单号,订单利润" }));
+      if (width < 641) await page.getByRole("button", { name: /^筛选/ }).click();
+      const exported = page.waitForRequest(req => req.url().includes("/order-profit/export.csv?"));
+      await page.getByRole("button", { name: "导出", exact: true }).click();
+      expect(new URL((await exported).url()).searchParams.get(dimension)).toBe("期内复购");
+      await page.getByRole("button", { name: "返回" + tabName }).click();
+    }
     await tab("客户分析");
     await expect(page.getByText("买家数", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("7", { exact: true }).first()).toBeVisible();

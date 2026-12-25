@@ -8,6 +8,7 @@ export const cashflowsApi = {
   remove: (id: number, data: { expected: Pick<Cashflow, "pool_id" | "occurred_on" | "direction" | "amount"> }) =>
     api.delete<void>(`/cashflows/${id}`, { data }).then(() => undefined),
   list: (params?: {
+    flow_no?: string;
     pool_id?: number;
     order_id?: number;
     direction?: string;

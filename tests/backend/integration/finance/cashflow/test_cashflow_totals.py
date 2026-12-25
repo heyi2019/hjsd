@@ -284,6 +284,11 @@ def test_keyword_matches_note_and_flow_no_and_totals_follow(seeded_client, heade
     )
     assert by_flow_no.status_code == 200, by_flow_no.text
     assert by_flow_no.json()["total"] == 1
+    _create(seeded_client, headers, direction="OUT", amount="1.00", note=created["flow_no"])
+    exact = seeded_client.get("/api/cashflows", params={"flow_no": created["flow_no"], "pool_id": created["pool_id"]}, headers=headers)
+    assert exact.status_code == 200
+    assert [row["id"] for row in exact.json()["items"]] == [created["id"]]
+    assert exact.json()["total"] == 1
 
 
 def test_keyword_wildcards_are_escaped(seeded_client, headers):

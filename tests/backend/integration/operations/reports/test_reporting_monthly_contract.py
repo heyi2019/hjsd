@@ -538,5 +538,6 @@ def test_investment_report_combines_capital_only_months_and_operating_profit(see
                                    params={"from": day, "to": day, "direction": direction})
         assert detail.status_code == 200, detail.text
         flow, = detail.json()
+        assert flow["pool_id"] == 1 and flow["pool_name"]
         assert flow["number"] and flow["day"] == day.isoformat()
         assert Decimal(flow["amount"]) == Decimal(expected)

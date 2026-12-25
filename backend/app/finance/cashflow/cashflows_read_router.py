@@ -16,6 +16,7 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_STUDIO_READ, CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
 from app.finance.attributes import normalize_cashflow_category
 from app.shared.team_scope import inherit_team
@@ -111,6 +112,7 @@ def studio_summary(
 
 @router.get("/cashflows", response_model=CashflowListOut)
 def list_cashflows(
+    flow_no: str | None = Query(default=None, min_length=1, max_length=32),
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     direction: str | None = Query(default=None),
@@ -136,7 +138,8 @@ def list_cashflows(
     if visible_pool_ids(user, pool_id=pool_id) == []:
         return empty
 
-    page = cashflow_page(db, sort_desc=sort_desc, limit=limit, offset=offset, **filters)
+    conditions = (Cashflow.flow_no == flow_no,) if flow_no is not None else ()
+    page = cashflow_page(db, conditions=conditions, sort_desc=sort_desc, limit=limit, offset=offset, **filters)
     return CashflowListOut(
         items=_cashflow_outputs(db, page["items"], user=user), total=page["count"],
         total_in=page["income"], total_out=page["expense"],

@@ -1,3 +1,4 @@
+import { OrderProfit } from "./profit/OrderProfitReport";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { PerformanceOrdersModal, type PerformanceSelection } from "./PerformanceOrdersModal";
 import { ReportDetailModal, type DetailSelection } from "./ReportDetailModal";
@@ -51,6 +52,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
   const resetKey = JSON.stringify([dimension, params]);
   const { page, pageSize, onPageChange } = useFilterPagination(resetKey, 20);
   const [selection, setSelection] = useState<PerformanceSelection | null>(null);
+  const [profitGroup, setProfitGroup] = useState<AnalysisRow | null>(null);
   const [detail, setDetail] = useState<DetailSelection | null>(null);
   const offset = (page - 1) * pageSize;
   const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
@@ -77,6 +79,10 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     return row.kind ? row.name + " / " + (ORDER_TYPE_LABEL[row.kind] ?? row.kind) : row.name;
   };
   const drill = (row: AnalysisRow, key: string, content: ReactNode) => {
+    if ((dimension === "game" || dimension === "channel") && (key === "count" || key === "profit") && can("report.profit.read")) {
+      return <PermissionButton className="report-value-link" type="link" permission="report.profit.read"
+        onClick={() => setProfitGroup(row)}>{content}</PermissionButton>;
+    }
     const stock = inventory && (key === "cost" || key === "overdue" && !!row.overdue);
     const loss = dimension === "risk" && (key === "count" || key === "profit") ||
       key === "losses" && !!row.losses && dimension !== "performance";
@@ -116,6 +122,10 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     } else {
       columns.push(money(caption, key));
     }
+  }
+  if (profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read")) {
+    return <OrderProfit game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
+      range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setProfitGroup(null)}>返回{title}</PermissionButton> }} />;
   }
   return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title={Boolean(titleOverride) || inventory} help={mobile ? undefined : help}
     titleExtra={!mobile && data && <span className="desk-count">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}

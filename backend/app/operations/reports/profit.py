@@ -25,14 +25,21 @@ from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
     ZERO,
     _apply_order_scope,
+    analysis_group_value,
     _validate_date_range,
     cashflow_totals_by_order,
     period_order_query,
     period_profit_groups,
 )
 
-def _order_period(session, *, from_date, to_date, user, team_id, order_type):
+def _order_period(session, *, from_date, to_date, user, team_id, order_type, game, channel):
     stmt = select(Order.id, Order.order_type)
+    if game is not None or channel is not None:
+        stmt = stmt.outerjoin(Account, Account.id == Order.account_id)
+        if game is not None:
+            stmt = stmt.where(analysis_group_value("game_type") == game)
+        if channel is not None:
+            stmt = stmt.where(analysis_group_value("channel_region") == channel)
     if order_type:
         stmt = stmt.where(Order.order_type == order_type)
     if team_id is not None:
@@ -43,12 +50,12 @@ def _order_period(session, *, from_date, to_date, user, team_id, order_type):
 def order_profit_detail(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, limit: int | None = None, offset: int = 0,
-    sort_desc: bool = True, team_id: int | None = None, order_type: str | None = None,
+    sort_desc: bool = True, team_id: int | None = None, order_type: str | None = None, game: str | None = None, channel: str | None = None,
 ) -> dict[str, Any]:
     """订单利润按核算日期筛选，金额包含该订单所有日期的收支。"""
     _validate_date_range(from_date, to_date)
     period = _order_period(
-        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type,
+        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type, game=game, channel=channel,
     )
     details = _profit_details()
     income_total = cost_total = ZERO
@@ -137,11 +144,11 @@ def _profit_items(dated_orders, cashflow_by_order, rebate_by_order):
     return items
 
 
-def profit_export_batches(session: Session, *, from_date, to_date, user, sort_desc, team_id=None, order_type=None, batch_size=500):
+def profit_export_batches(session: Session, *, from_date, to_date, user, sort_desc, team_id=None, order_type=None, game=None, channel=None, batch_size=500):
     """同一游标按导出顺序读取明细，金额及扩展列只在当前批保留。"""
     _validate_date_range(from_date, to_date)
     period = _order_period(
-        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type,
+        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type, game=game, channel=channel,
     ).subquery()
     stmt = _profit_details().join(period, period.c.id == Order.id).add_columns(period.c.sale_date)
     if sort_desc is not None:

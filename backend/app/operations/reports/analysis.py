@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.business.inventory.inventory import report_stock_order_ids, in_transit_cost_by_order_query
 from app.core.money import to_money
@@ -15,7 +15,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from .personnel_performance import personnel_performance
 from app.shared.orders.order_filters import order_id_in
-from .._shared import ZERO, _validate_date_range, cashflow_totals_by_order, period_order_query
+from .._shared import ZERO, analysis_group_value, _validate_date_range, cashflow_totals_by_order, period_order_query
 
 Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance"]
 
@@ -74,8 +74,7 @@ def _recognized_orders(session, dimension, from_date, to_date, user):
     stmt = select(Order.id, Order.order_no, Order.order_type, Order.trade_date)
     if dimension in ("game", "channel"):
         field = "game_type" if dimension == "game" else "channel_region"
-        snapshot = Order.account_snapshot[field].as_string()
-        name = func.coalesce(func.nullif(snapshot, ""), getattr(Account, field))
+        name = analysis_group_value(field)
         stmt = stmt.outerjoin(Account, Account.id == Order.account_id)
     else:
         name = Order.order_type

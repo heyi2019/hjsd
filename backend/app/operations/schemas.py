@@ -14,6 +14,8 @@ class ReportModel(BaseModel):
 
 
 class ReportDetailRow(ReportModel):
+    pool_id: int | None = None
+    pool_name: str | None = None
     id: int
     number: str
     day: date

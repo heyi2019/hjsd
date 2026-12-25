@@ -15,6 +15,7 @@ from app.shared.scope import owner_scope_filter
 from app.shared.orders.amount_scope import complete_amount_scope
 from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.orders.order_amounts import cashflow_buckets_by_order, order_profit_flow_by_order, posted_cashflow_query
@@ -31,6 +32,11 @@ REPORT_NAMES = frozenset(
         "daily-pnl",
     }
 )
+
+def analysis_group_value(field):
+    snapshot = Order.account_snapshot[field].as_string()
+    return func.coalesce(func.nullif(snapshot, ""), func.nullif(getattr(Account, field), ""), "未填写")
+
 
 def _validate_date_range(
     from_date: date | None, to_date: date | None

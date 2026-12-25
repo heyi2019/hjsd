@@ -140,6 +140,8 @@ export interface OrderProfitReport {
 
 export type AnalysisDimension = "game" | "channel" | "customer" | "efficiency" | "stock" | "age" | "risk" | "ranking" | "performance";
 export interface ReportDetailRow {
+  pool_id?: number;
+  pool_name?: string;
   id: number;
   number: string;
   day: string;

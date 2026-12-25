@@ -135,6 +135,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       };
     }));
     const rows = [...business, ...book.movements.filter(m => !studio || m.source_type === "MANUAL")].filter(row => matches([row.flow_no, row.order_no, row.note].join(" "))
+      && (!q.flow_no || row.flow_no === q.flow_no)
       && row.occurred_on >= (q.occurred_from || "") && row.occurred_on <= (q.occurred_to || "9999-12-31")
       && (["pool_id", "order_id", "ledger_type", "direction", "category", "accounting_attribute", "created_by"] as const)
         .every(key => !q[key] || String(q[key]) === String(row[key])))

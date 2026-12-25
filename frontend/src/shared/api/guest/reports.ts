@@ -27,7 +27,8 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     net_profit: money(sum(rows, income) - sum(rows, cost)),
   });
   if (path === "reports/order-profit") {
-    const rows = sold.filter(e => !q.keyword || e.no.includes(q.keyword));
+    const rows = sold.filter(e => (!q.keyword || e.no.includes(q.keyword)) && (!q.game || (e.game || "未填写") === q.game)
+      && (!q.channel || q.channel === "模拟区服"));
     return { total: profit(rows), count: rows.length, items: page(rows).map(e => ({
       order_id: e.id, order_no: e.no, order_type: e.type.code, trade_date: e.date, sale_date: e.soldOn,
       status: "COMPLETED", extra_values: {}, option_label_snapshot: {}, ...profit([e]),
@@ -91,7 +92,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
   if (path === "reports/investment" || path === "reports/investment-flows") {
     const capital = book.movements.filter(m => m.source_type === "CAPITAL" && within(m.occurred_on));
     if (path === "reports/investment-flows") return capital.filter(m => m.direction === q.direction).map(m => ({
-      id: m.id, number: m.flow_no, day: m.occurred_on, amount: m.amount,
+      id: m.id, number: m.flow_no, pool_id: m.pool_id, pool_name: m.pool_name, day: m.occurred_on, amount: m.amount,
     }));
     const months = [...new Set([...dates, ...capital.map(m => m.occurred_on)].map(d => d.slice(0, 7)))].sort();
     function investment(prefix: string) {

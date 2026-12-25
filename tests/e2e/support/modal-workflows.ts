@@ -33,7 +33,9 @@ export function workflow(page: Page, request: APIRequestContext, info: TestInfo)
   }
   async function send(name: string, label: string | RegExp, path: string | RegExp) {
     const submit = button(dialog, label);
-    await submit.click({ trial: true });
+    await expect(dialog).toHaveCSS("opacity", "1");
+    if (mobile) await submit.tap({ trial: true });
+    else await submit.click({ trial: true });
     if (await dialog.evaluate(node => Boolean(node.closest(".customer-form-modal:not(.customer-merge-modal)")))) {
       if (mobile) {
         await expect(dialog.locator(".ant-modal-footer")).toHaveCount(0);

@@ -718,10 +718,17 @@ test("获客规则可保存并用于筛选，停用和改名不改写历史分�
   await expect(row).not.toContainText("团购合作新名");
 });
 
-test("采集助手有效期在 AI 获客设置中保存且网页提供启动入口", async ({ page }) => {
+test("采集助手有效期在 AI 获客设置中保存且网页提供启动入口", async ({ page, request }) => {
+  const openSettings = async () => {
+    await expect(page.getByRole("navigation", { name: "业务字典目录" })).toBeVisible();
+    for (const name of ["AI 配置", "AI 获客"]) {
+      const tab = page.getByRole("tab", { name, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+    }
+  };
   await page.goto("/#/settings");
-  await page.getByRole("tab", { name: "AI 配置", exact: true }).click();
-  await page.getByRole("tab", { name: "AI 获客", exact: true }).click();
+  await openSettings();
   const section = page.getByRole("region", { name: "微信助手登录设置" });
   const hours = section.getByRole("spinbutton", { name: "微信助手登录有效期（小时）" });
   await expect(hours).toHaveValue("72");
@@ -729,10 +736,17 @@ test("采集助手有效期在 AI 获客设置中保存且网页提供启动入�
   const saved = page.waitForResponse((response) => response.url().endsWith("/auth/collector-settings") && response.request().method() === "PUT");
   await section.getByRole("button", { name: "保存登录有效期" }).click();
   expect((await saved).status()).toBe(200);
-  await page.reload();
-  await page.getByRole("tab", { name: "AI 配置", exact: true }).click();
-  await page.getByRole("tab", { name: "AI 获客", exact: true }).click();
-  await expect(page.getByRole("spinbutton", { name: "微信助手登录有效期（小时）" })).toHaveValue("36");
+  try {
+    await page.reload();
+    await openSettings();
+    await expect(hours).toHaveValue("36");
+  } finally {
+    const restored = await request.put(`${base}/auth/collector-settings`, {
+      headers: { ...headers, "Idempotency-Key": randomUUID() },
+      data: { hours: 72, expected_hours: 36 },
+    });
+    expect(restored.status()).toBe(200);
+  }
   await page.goto("/#/workbench/acquisition");
   await page.getByRole("tab", { name: "微信同步" }).click();
   await expect(page.getByRole("button", { name: "连接微信", exact: true })).toBeVisible();

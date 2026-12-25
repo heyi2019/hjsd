@@ -3829,14 +3829,21 @@ test.describe("UI visual baseline", () => {
         await panel.getByRole("button", { name: /^筛选/ }).tap();
         const popup = page.locator(".ui-select-pop:visible");
         const select = (name: string) => panel.locator(".ant-select").filter({ has: page.getByRole("combobox", { name }) });
-        await select("分润状态筛选").locator(".ant-select-selector").tap();
+        const openFilter = async (name: string) => {
+          const field = select(name);
+          await field.evaluate(el => el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
+          await field.locator(".ant-select-selector").tap();
+          await expect(field.getByRole("combobox")).toHaveAttribute("aria-expanded", "true");
+          return field;
+        };
+        const status = await openFilter("分润状态筛选");
         const selected = popup.getByRole("option", { selected: true });
         await expect(selected).toHaveCSS("font-weight", "650");
-        await popup.getByRole("option").nth(1).tap();
+        await popup.getByRole("option", { name: "未分润", exact: true }).tap();
         await expect(popup).toHaveCount(0);
 
-        const multi = select("入库负责人筛选");
-        await multi.locator(".ant-select-selector").tap();
+        await expect(status).toContainText("未分润");
+        const multi = await openFilter("入库负责人筛选");
         const option = popup.getByRole("option", { name: longName });
         await option.tap();
         await expect(option).toHaveAttribute("aria-selected", "true");

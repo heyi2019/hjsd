@@ -225,14 +225,14 @@ for (const center of CENTERS) {
         if (dailyViewport) await page.setViewportSize(dailyViewport);
         await pane.getByRole("img", { name: "近30日已核算订单利润趋势" }).hover();
         await expect(pane.locator(".desktop-trend__tooltip")).toContainText(/\d{4}-\d{2}-\d{2}：-?\d+\.\d{2} 元/);
-        await filters.click();
+        if (await filters.getAttribute("aria-expanded") !== "true") await filters.click();
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         for (const column of ["入库订单", "入库资金占用", "出库订单", "已核算订单利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();
         }
         const originalStart = await pane.locator(".ant-tabs-tabpane-active .ant-picker-input input").nth(0).inputValue();
         const originalEnd = await pane.locator(".ant-tabs-tabpane-active .ant-picker-input input").nth(1).inputValue();
-        await pane.getByRole("button", { name: dailyDate }).click();
+        await pane.getByRole("button", { name: dailyDate, exact: true }).click();
         const dateInputs = pane.locator(".ant-tabs-tabpane-active .ant-picker-input input");
         await filters.click();
         await expect(dateInputs.nth(0)).toHaveValue(dailyDate);

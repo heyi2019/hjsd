@@ -71,10 +71,10 @@ describe("TeamsPanel：团队管理", () => {
     expect(vi.mocked(client.api).get).toHaveBeenCalledWith("/teams", { refreshCache: true });
     expect(screen.queryByPlaceholderText("团队编码")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "新增" }));
-    expect(screen.getByPlaceholderText("团队名称")).toHaveFocus();
+    expect(screen.getByLabelText("团队名称", { exact: true })).toHaveFocus();
     expect(screen.getByText("团队名称", { selector: "label" })).toBeVisible();
     expect(screen.getByText("团队说明", { selector: "label" })).toBeVisible();
-    await ui.type(screen.getByPlaceholderText("团队名称"), "新团队");
+    await ui.type(screen.getByLabelText("团队名称", { exact: true }), "新团队");
     await ui.type(screen.getByPlaceholderText("说明（可选）"), "测试");
     await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() =>
@@ -83,7 +83,7 @@ describe("TeamsPanel：团队管理", () => {
         { name: "新团队", description: "测试" },
       ),
     );
-    expect(screen.getByPlaceholderText("团队名称")).toBeDisabled();
+    expect(screen.getByLabelText("团队名称", { exact: true })).toBeDisabled();
     expect(screen.getByPlaceholderText("说明（可选）")).toBeDisabled();
     await act(async () => { finish({ data: {} }); await pending; });
     await waitFor(() => expect(screen.getByRole("button", { name: "新增" })).toHaveFocus());
@@ -97,7 +97,7 @@ describe("TeamsPanel：团队管理", () => {
     renderLight(<TeamsPanel />, { user: "admin" });
     await screen.findByText("核心团队");
     await ui.click(screen.getByRole("button", { name: "新增" }));
-    await ui.type(screen.getByPlaceholderText("团队名称"), "新团队");
+    await ui.type(screen.getByLabelText("团队名称", { exact: true }), "新团队");
     await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(message.error).toHaveBeenCalled());
     expect(String(vi.mocked(message.error).mock.calls[0][0])).toMatch(/create fail/);

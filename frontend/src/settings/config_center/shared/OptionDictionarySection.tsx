@@ -19,8 +19,8 @@ import { useSettingsResource } from "../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../shared/hooks/useReferenceRefresh";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, PermissionGate, StatusTag } from "../../../shared/ui";
 
-export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false, allowDelete = true }: {
-  code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean; allowDelete?: boolean;
+export function OptionDictionarySection({ code, title, description, titleInTab = false, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false, allowDelete = true }: {
+  code: string; title: string; description?: string; titleInTab?: boolean; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean; allowDelete?: boolean;
 }) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingValue, setEditingValue] = useState<string | null>(null);
@@ -167,7 +167,9 @@ export function OptionDictionarySection({ code, title, description, linkedField,
     </Space></PermissionGate> },
   ];
   const submitLabel = `保存${title}`;
-  return <ListCard className="dictionary-section" headingLevel={3} title={<>已配置{title}{description ? <HelpHint label={title}>{description}</HelpHint> : null}</>} extra={
+  const hint = description ? <HelpHint label={title}>{description}</HelpHint> : undefined;
+  return <ListCard className="dictionary-section" headingLevel={titleInTab ? undefined : 3}
+    title={titleInTab ? hint : <>已配置{title}{hint}</> } extra={
       !editorOpen && !renameOnly && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" id={triggerId("create")} disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>

@@ -166,7 +166,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
             { label: "未配置", kind: "count" as const, onClick: () => setStatus("unconfigured"), amount: data.unconfigured_order_count ?? 0 },
           ] : []),
         ]}
-      />} title={mine ? "我的收益" : "分润对账"} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} periodControl={picker}
+      />} title={mine ? "我的收益" : "分润对账"} hideTitle={!mine} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} periodControl={picker}
       activeFilterCount={Number(mine || Boolean(selectedUserId)) + Number(Boolean(status))}
       primaryControl={mobile && <span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}

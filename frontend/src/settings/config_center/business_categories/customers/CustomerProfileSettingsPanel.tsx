@@ -19,17 +19,17 @@ export function CustomerProfileSettingsPanel() {
       {
         key: "customer-source",
         label: "客户来源",
-        children: <OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源分类" allowDisable allowDefault />,
+        children: <OptionDictionarySection titleInTab code="CUSTOMER_SOURCE" title="客户来源分类" allowDisable allowDefault />,
       },
       {
         key: "lead-type",
         label: "需求类型",
-        children: <OptionDictionarySection code="LEAD_TYPE" title="需求类型" allowDisable allowDefault />,
+        children: <OptionDictionarySection titleInTab code="LEAD_TYPE" title="需求类型" allowDisable allowDefault />,
       },
       ...(data ?? []).map((field) => ({
         key: String(field.id),
         label: field.is_active ? field.label : `${field.label}（已停用）`,
-        children: <OptionDictionarySection code={`field-${field.id}`} title={field.label} allowDisable allowDefault
+        children: <OptionDictionarySection titleInTab code={`field-${field.id}`} title={field.label} allowDisable allowDefault
           linkedField={{ field_id: field.id, order_type_code: "CUSTOMER" }} />,
       })),
     ]} />

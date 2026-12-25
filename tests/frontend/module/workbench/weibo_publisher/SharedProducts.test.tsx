@@ -87,7 +87,7 @@ it("账号切换后按当前登录身份读取共享商品，不沿用上一个�
 it("商品管理优先展示手填原价，跟随价取货源原价，可组合筛选状态和变价", async () => {
   vi.spyOn(weiboProductsApi, "list").mockResolvedValue({ items: [changed, other] });
   renderLight(<SharedProducts />, { user: "admin" });
-  expect(screen.getByRole("heading", { name: "商品管理" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "共享商品" })).toBeVisible();
   const row = await screen.findByRole("row", { name: /YYW002/ });
   expect(row).toHaveTextContent("756.00");
   expect(row).not.toHaveTextContent("800.00");

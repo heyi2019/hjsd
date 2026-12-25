@@ -3342,7 +3342,7 @@ test.describe("UI visual baseline", () => {
           const cards = statsScope.locator(".ui-stat:visible");
           const labels = {
             "库存中心": ["在库账号", "在途成本", "超7天库存账号", "超30天库存账号"],
-            "订单台账": ["订单总量", "进行中订单", "完成订单量", "已取消订单"],
+            "订单台账": ["订单总量", "进行中", "已完成", "已取消"],
             "分期与回款": ["合约数", "总应收", "已收合计", "剩余应收", "逾期合约"],
           }[tab];
           await expect(cards.locator(".ui-stat__label")).toHaveText(labels);
@@ -3373,7 +3373,7 @@ test.describe("UI visual baseline", () => {
         await expectStatsPosition(false);
         if (tab === "订单台账") {
           await panel.getByLabel("搜索订单", { exact: true }).fill("不存在的订单-000");
-          const empty = panel.getByText("暂无业务订单", { exact: true });
+          const empty = panel.getByText("没有符合条件的订单", { exact: true });
           await expect.poll(() => empty.evaluate((node) => {
             const text = document.createRange();
             text.selectNodeContents(node);

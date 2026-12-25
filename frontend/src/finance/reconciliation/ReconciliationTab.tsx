@@ -147,7 +147,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
         <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState(undefined)}>查看全部状态</button></div>}
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       {mobile ? <H5FinanceList className="h5-reconciliation-list" title={pendingOnly ? "待核销对账记录" : "资金对账"} unit="笔"
-        count={reconciliationUnavailable ? null : total} extra={create}>
+        count={pendingOnly || reconciliationUnavailable ? null : total} extra={create}>
         {openSummary}
         {table}
       </H5FinanceList> : <>{openSummary}{table}</>}

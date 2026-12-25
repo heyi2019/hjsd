@@ -184,7 +184,7 @@ export function PoolsPanel() {
             </ConfirmButton></Space> },
   ];
   return (
-    <ListCard headingLevel={3} title="已配置资金账户" extra={!creatingOpen && <PermissionGate permission="pool.manage">
+    <ListCard headingLevel={3} title={mobile ? undefined : "已配置资金账户"} extra={!creatingOpen && <PermissionGate permission="pool.manage">
       <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || writePending}
         id={triggerId("create")} aria-label="新增资金账户" onClick={() => {
           form.resetFields();

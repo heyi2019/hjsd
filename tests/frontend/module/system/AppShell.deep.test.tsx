@@ -260,8 +260,8 @@ describe("AppShell：「我的」账户与导航", () => {
     await ui.click(logout);
     await ui.click(await screen.findByRole("button", { name: /^退\s*出$/ }));
     expect(await screen.findByText("登录工作台")).toBeInTheDocument();
-    await ui.type(screen.getByPlaceholderText("请输入用户名"), "employee");
-    await ui.type(screen.getByPlaceholderText("请输入密码"), "test-password");
+    await ui.type(screen.getByLabelText("用户名", { exact: true }), "employee");
+    await ui.type(screen.getByLabelText("密码", { exact: true }), "test-password");
     await ui.click(screen.getByRole("button", { name: "登录" }));
     const nav = await screen.findByRole("navigation", { name: "主导航" });
     await waitFor(() => expect(within(nav).getByRole("button", { name: "工作台" })).toHaveAttribute("aria-current", "page"));
@@ -288,8 +288,8 @@ describe("AppShell：退出登录", () => {
       expect(document.documentElement.dataset.dayPeriod).toBeUndefined();
       expect(window.location.hash).toBe(bookmark);
       expect(ordersApi.listPage).not.toHaveBeenCalled();
-      await ui.type(screen.getByPlaceholderText("请输入用户名"), "admin");
-      await ui.type(screen.getByPlaceholderText("请输入密码"), "test-password");
+      await ui.type(screen.getByLabelText("用户名", { exact: true }), "admin");
+      await ui.type(screen.getByLabelText("密码", { exact: true }), "test-password");
       await ui.click(screen.getByRole("button", { name: "登录" }));
       expect(await screen.findByRole("heading", { name: "首次登录设置密码" })).toBeVisible();
       expect(workbenchApi.daySchedule).not.toHaveBeenCalled();
@@ -326,7 +326,7 @@ describe("AppShell：退出登录", () => {
     await ui.click(screen.getByRole("button", { name: "退出登录" }));
     const desc = await screen.findByText("退出后需要重新登录才能继续操作。");
     await ui.click(within(desc.closest(".ant-popconfirm") as HTMLElement).getByRole("button", { name: /退出/ }));
-    await ui.type(await screen.findByPlaceholderText("请输入用户名"), "admin");
+    await ui.type(await screen.findByLabelText("用户名", { exact: true }), "admin");
     await ui.click(screen.getByRole("button", { name: "登录" }));
     const nav = await screen.findByRole("navigation", { name: "主导航" });
     expect(within(nav).getByRole("button", { name: "工作台" })).toHaveAttribute("aria-current", "page");

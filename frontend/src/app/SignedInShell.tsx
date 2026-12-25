@@ -40,7 +40,7 @@ function workbenchTool(pathname: string) {
     return { title: "微博铺货", Page: WeiboPublisherPage };
   }
   const artwork = matchPath("/workbench/artwork/*", pathname);
-  if (artwork) return { title: artwork.params["*"]?.split("/")[0] === "describe" ? "AI描述" : "AI作图", Page: ArtworkPage };
+  if (artwork) return { title: "AI 创作", Page: ArtworkPage };
   return null;
 }
 

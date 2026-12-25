@@ -150,7 +150,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
 
   return (
     <div className="ui-stack">
-      <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营"
+      <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营" hideTitle
         filterClassName="studio-expense-filters" filterLayout="flex"
         activeFilterCount={Number(Boolean(category)) + Number(mobile && Boolean(periodState.period))}
         createAction={!mobile && register}

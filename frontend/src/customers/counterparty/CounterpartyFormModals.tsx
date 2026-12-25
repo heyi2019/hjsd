@@ -158,7 +158,7 @@ export function CounterpartyFormModals({
           <Select options={counterpartyTypeOptions ?? []} />
         </CfgItem>
         <CfgItem name="source" fixedLabel="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
-          <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
+          <Select allowClear loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
         </CfgItem>
         <PartyContactFields configured showQQ={false} />
         </BusinessRegistrationSection>
@@ -221,7 +221,7 @@ export function CounterpartyFormModals({
           <Select loading={!typeHistory} disabled={!typeHistory} options={editTypeOptions ?? []} />
         </Form.Item>
         <Form.Item name="source" label="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
-          <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={editSourceOptions ?? []} />
+          <Select allowClear loading={sources.loading} disabled={sources.options === null} options={editSourceOptions ?? []} />
         </Form.Item>
         <PartyContactFields />
         <Form.Item name="note" label="备注" className="counterparty-form-note">

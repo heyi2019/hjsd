@@ -124,13 +124,13 @@ beforeEach(() => {
     }],
   }));
 });
-function periodStat(totalLabel = "客户总数") {
-  const row = screen.getByText(totalLabel).closest(".ui-stat-row") as HTMLElement;
+function periodStat(paneName: string | RegExp = "客户档案") {
+  const row = within(screen.getByRole("tabpanel", { name: paneName })).getByText("总数", { selector: ".ui-stat__label" }).closest(".ui-stat-row") as HTMLElement;
   return within(row).getByText("本期新增").closest(".ui-stat");
 }
 
-function todayStat(totalLabel = "客户总数") {
-  const row = screen.getByText(totalLabel).closest(".ui-stat-row") as HTMLElement;
+function todayStat(paneName: string | RegExp = "客户档案") {
+  const row = within(screen.getByRole("tabpanel", { name: paneName })).getByText("总数", { selector: ".ui-stat__label" }).closest(".ui-stat-row") as HTMLElement;
   return within(row).getByText("今日新增").closest(".ui-stat");
 }
 
@@ -181,9 +181,9 @@ describe("CustomersPage：客户档案", () => {
     renderLight(<CustomersPage />, { user: "admin" });
     await userEvent.click(await screen.findByRole("tab", { name: /合作方/ }));
     expect(await screen.findByText("同行甲")).toBeVisible();
-    expect(screen.getByText("合作方总数").closest(".ui-stat")).toHaveTextContent("35");
-    expect(periodStat("合作方总数")).toHaveTextContent("23");
-    expect(todayStat("合作方总数")).toHaveTextContent("2");
+    expect(within(screen.getByRole("tabpanel", { name: /合作方/ })).getByText("总数", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("35");
+    expect(periodStat(/合作方/)).toHaveTextContent("23");
+    expect(todayStat(/合作方/)).toHaveTextContent("2");
   });
   it("桌面客户列表在状态下显示服务端累计利润", async () => {
     vi.mocked(customerRows).mockResolvedValue([{ ...customers[0], cumulative_profit: "-275.00" }]);
@@ -307,7 +307,7 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText(/客户筛选失败/)).toBeVisible();
     expect(screen.queryByText("CUS-0001")).toBeNull();
     expect(screen.queryByText("客户数据不可用，请点击重新加载")).not.toBeInTheDocument();
-    expect(screen.getByText("客户总数").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(within(screen.getByRole("tabpanel", { name: "客户档案" })).getByText("总数", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
     expect(periodStat()).toHaveTextContent("不可用");
     await user.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("CUS-0001")).toBeInTheDocument();
@@ -381,7 +381,7 @@ describe("CustomersPage：客户档案", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
-    const stat = screen.getByText("客户总数").closest(".ui-stat") as HTMLElement;
+    const stat = within(screen.getByRole("tabpanel", { name: "客户档案" })).getByText("总数", { selector: ".ui-stat__label" }).closest(".ui-stat") as HTMLElement;
     expect(stat).toHaveTextContent("27");
     expect(periodStat()).toHaveTextContent("2");
     await user.click(screen.getByRole("button", { name: "上期" }));
@@ -652,11 +652,11 @@ describe("CustomersPage：客户档案", () => {
     renderLight(<CustomersPage />);
     await screen.findByText("CUS-0001");
 
-    expect(screen.getByText("客户总数")).toBeInTheDocument();
+    expect(within(screen.getByRole("tabpanel", { name: "客户档案" })).getByText("总数", { selector: ".ui-stat__label" })).toBeInTheDocument();
 
     const stats = document.querySelector(".ui-stat-row");
     expect(stats?.children).toHaveLength(3);
-    expect(within(stats as HTMLElement).getByText("客户总数")).toBeInTheDocument();
+    expect(within(stats as HTMLElement).getByText("总数")).toBeInTheDocument();
     expect(within(stats as HTMLElement).getByText("本期新增")).toBeInTheDocument();
     expect(within(stats as HTMLElement).getByText("今日新增")).toBeInTheDocument();
     expect(periodStat()).toHaveTextContent("2");

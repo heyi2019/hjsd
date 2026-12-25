@@ -12,7 +12,7 @@ const dictionaries = [
 export function IntermediaryPlatformSettingsPanel() {
   const mobile = useH5Viewport();
   if (mobile) return <>
-    <h3>中介业务<HelpHint label="中介业务">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</HelpHint></h3>
+    <div><HelpHint label="中介业务">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</HelpHint></div>
     <div className="ui-stack">
       {dictionaries.map((item) => <OptionDictionarySection key={item.code} {...item} allowDisable allowDefault />)}
     </div>
@@ -20,6 +20,6 @@ export function IntermediaryPlatformSettingsPanel() {
   return <Tabs className="dictionary-tabs" destroyOnHidden items={dictionaries.map((item) => ({
     key: item.code,
     label: item.title,
-    children: <OptionDictionarySection {...item} allowDisable allowDefault />,
+    children: <OptionDictionarySection titleInTab {...item} allowDisable allowDefault />,
   }))} />;
 }

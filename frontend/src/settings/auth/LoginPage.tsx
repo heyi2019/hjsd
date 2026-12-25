@@ -69,14 +69,14 @@ export function LoginPage() {
           <div className="login-actions">
             <Form layout="vertical" requiredMark={false} onFinish={submit}>
               <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
-                <Input autoComplete="username" placeholder="请输入用户名" aria-describedby={errorId} />
+                <Input autoComplete="username" aria-describedby={errorId} />
               </Form.Item>
               <Form.Item
                 name="password"
                 label="密码"
                 rules={[{ required: !import.meta.env.DEV, message: "请输入密码" }]}
               >
-                <Input.Password autoComplete="current-password" placeholder="请输入密码" aria-describedby={errorId} />
+                <Input.Password autoComplete="current-password" aria-describedby={errorId} />
               </Form.Item>
               <Button type="primary" htmlType="submit" block loading={submitting}>登录</Button>
             </Form>

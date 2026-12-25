@@ -172,7 +172,7 @@ export function SharedProducts() {
         loading={pending && goods === marking.current}
         onClick={() => markRead(goods, priceAlert.id)}>标为已读</PermissionButton>}</> },
   ];
-  return <ListPanelCard title="商品管理" className="desktop-center weibo-products ui-list-card--actions"
+  return <ListPanelCard title="共享商品" className="desktop-center weibo-products ui-list-card--actions"
     titleExtra={<span role="status" className="weibo-products__summary">
       共 {rows.length} 件 · 价格变动 <strong>{changed}</strong> 件
     </span>}

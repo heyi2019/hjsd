@@ -51,7 +51,7 @@ const descriptions = {
   performance: ["业绩明细", "分润人员 / 业务", "按分润日期、人员和业务类型统计。收支与利润按员工之间的有效分润占比分摊，同一人每单计一次。", performanceMetrics],
 } as const;
 
-export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter, titleOverride }: { dimension: AnalysisDimension; range: ReportRange; teamId?: number | null; teamName?: string; teamFilter?: ReactNode; titleOverride?: string }) {
+export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter, titleOverride, titleInTab = false }: { dimension: AnalysisDimension; range: ReportRange; teamId?: number | null; teamName?: string; teamFilter?: ReactNode; titleOverride?: string; titleInTab?: boolean }) {
   const mobile = useH5Viewport();
   const { can } = useSession();
   const { picker } = range;
@@ -147,7 +147,8 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
     return <OrderProfit onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
       range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setProfitGroup(null)}>返回{title}</PermissionButton> }} />;
   }
-  return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title help={mobile ? undefined : help}
+  return <><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
+    showH5Title hideTitle={titleInTab && !inventory} help={mobile ? undefined : help}
     titleExtra={total !== undefined && <span className="muted">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
     primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span>{mobile && <HelpHint label={title}>{help}</HelpHint>}</>

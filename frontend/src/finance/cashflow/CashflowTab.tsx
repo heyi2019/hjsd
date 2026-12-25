@@ -246,7 +246,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     />
   );
   return (
-    <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} className="finance-cashflow"
+    <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} hideTitle={!detailTitle} className="finance-cashflow"
       filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="flex"
       activeFilterCount={conditions.length}
       primaryControl={
@@ -292,7 +292,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       ]} total={{ label: "当前结果", count: cashflowTotal }} /></>}
     >
       {!mobile && filterSummary}
-      {mobile ? <H5CashflowList title="资金流水" count={summaryStatus === "ready" ? cashflowTotal : null}
+      {mobile ? <H5CashflowList title={detailTitle ? "资金流水" : undefined} count={summaryStatus === "ready" ? cashflowTotal : null}
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
         {table}
       </H5CashflowList> : table}

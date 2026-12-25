@@ -150,7 +150,8 @@ export function InstallmentActionModal({
             onRetry={() => { void employeeDirectory.reloadEmployees().catch(() => undefined); }}
           />
           {!mobile && contract && <div className="registration-design-summary" aria-label="分期合约摘要">
-            <div><span>合约编号</span><strong>{contract.inst_no}</strong></div>
+            {(!contract.inst_no || !title.endsWith(` · ${contract.inst_no}`)) &&
+              <div><span>合约编号</span><strong>{contract.inst_no}</strong></div>}
             <div><span>客户</span><strong>{contract.order.party_name || "未关联"}</strong></div>
             <div><span>已收金额</span><strong><MoneyText yuan value={contract.paid_amount} /></strong></div>
             <div className={polished ? "registration-design-summary__emphasis" : undefined}><span>剩余应收</span><strong><MoneyText yuan value={contract.remaining_receivable} /></strong></div>

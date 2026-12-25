@@ -132,7 +132,7 @@ export function OrderTypesPanel() {
 
   return (
     <section className="order-types-panel">
-      <ListCard headingLevel={3} title="已配置业务类型"
+      <ListCard headingLevel={3} title={mobile ? undefined : "已配置业务类型"}
         titleExtra={!mobile && loadedRows && <span className="order-type-count">共 {rows.length} 项</span>}
         extra={!mobile && <span className="order-type-path">业务分类 / 业务类型</span>}>
       <ErrorBanner error={reorderAction.error ?? error} onRetry={() => void reloadPanel()} retrying={loading} />

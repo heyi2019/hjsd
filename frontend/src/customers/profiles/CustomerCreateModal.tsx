@@ -92,7 +92,6 @@ export function CustomerCreateModal({
           </CfgItem>
           <CfgItem name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
             <Select
-              placeholder="请选择客户来源"
               allowClear
               loading={sources.loading}
               disabled={sources.options === null}

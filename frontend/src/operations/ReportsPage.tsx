@@ -115,7 +115,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     <div hidden={!entryReady && !preparing} className={entryReady && activeTab === "ranking" && !mobile ? "ui-stack" : undefined}>
       <DataTableLoadingProvider preparing={preparing}>
         <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
-          {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={selected.key === "stock" && stockFromOverview ? {
+          {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} titleInTab range={selected.key === "stock" && stockFromOverview ? {
             ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
               onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,
           } : reportRange} />}

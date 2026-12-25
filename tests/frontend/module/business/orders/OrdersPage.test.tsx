@@ -776,16 +776,16 @@ describe("OrdersPage：四类订单台账", () => {
 
     const expectedStats = [
       ["订单总量", "3"],
-      ["进行中订单", "1"],
-      ["完成订单量", "1"],
-      ["已取消订单", "1"],
+      ["进行中", "1"],
+      ["已完成", "1"],
+      ["已取消", "1"],
     ];
     const ledger = screen.getByRole("tabpanel", { name: "订单台账" });
     const heading = within(ledger).getByRole("heading", { name: "订单列表" });
     expect(heading.closest(".ant-card-head")).toHaveTextContent(/共\s*3\s*条/);
     expect(within(ledger).getByText("订单总量").compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const [label, value] of expectedStats) {
-      const card = within(ledger).getByText(label).closest(".ui-stat") as HTMLElement | null;
+      const card = within(ledger).getByText(label, { selector: ".ui-stat__label" }).closest(".ui-stat") as HTMLElement | null;
       expect(card).not.toBeNull();
       expect(within(card!).getByText(value)).toBeInTheDocument();
     }
@@ -799,9 +799,11 @@ describe("OrdersPage：四类订单台账", () => {
       }));
     }
     renderLight(<MemoryRouter initialEntries={["/business/ledger"]}><OrdersPage initialTab="ledger" /></MemoryRouter>);
-    await screen.findByText("进行中订单");
-    for (const [label, status] of [["进行中订单", "IN_PROGRESS"], ["完成订单量", "COMPLETED"], ["已取消订单", "CANCELLED"]]) {
-      await ui.click(await screen.findByRole("button", { name: new RegExp(label) }));
+    await screen.findByText("进行中", { selector: ".ui-stat__label" });
+    for (const [label, status] of [["进行中", "IN_PROGRESS"], ["已完成", "COMPLETED"], ["已取消", "CANCELLED"]]) {
+      const stat = (await screen.findByText(label, { selector: ".ui-stat__label" })).closest(".ui-stat") as HTMLElement;
+      await waitFor(() => expect(stat).toHaveAttribute("role", "button"));
+      await ui.click(stat);
       await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ status, offset: 0 }), expect.any(AbortSignal)));
     }
     expect(screen.queryByRole("button", { name: /订单总量/ })).toBeNull();
@@ -825,10 +827,10 @@ describe("OrdersPage：四类订单台账", () => {
   it("订单统计直接展示后端卡片数，缺失时不伪装成零", async () => {
     vi.mocked(ordersApi.ledgerSummary).mockResolvedValue({ total_count: 10, in_progress_count: 7, cancelled_count: 0, type_total: 27, status_counts: { ACTIVE: 99 }, type_counts: {}, game_types: [] } as never);
     renderLight(<OrdersPage initialTab="ledger" />);
-    const inProgress = (await screen.findByText("进行中订单")).closest(".ui-stat") as HTMLElement;
+    const inProgress = (await screen.findByText("进行中", { selector: ".ui-stat__label" })).closest(".ui-stat") as HTMLElement;
     await waitFor(() => expect(inProgress).toHaveTextContent("7"));
-    expect(screen.getByText("完成订单量").closest(".ui-stat")).toHaveTextContent("不可用");
-    expect(screen.getByText("已取消订单").closest(".ui-stat")).toHaveTextContent("0");
+    expect(screen.getByText("已完成", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("已取消", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("0");
     expect(screen.getByText("全部 27")).toBeInTheDocument();
   });
 

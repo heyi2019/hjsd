@@ -349,7 +349,7 @@ describe("UsersPanel：用户管理动作", () => {
     vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : [] }) as never);
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("业务同事");
-    const editor = screen.getByPlaceholderText("用户名").closest<HTMLElement>('[role="region"]')!;
+    const editor = screen.getByLabelText("用户名", { exact: true }).closest<HTMLElement>('[role="region"]')!;
     editor.scrollIntoView = vi.fn();
     await ui.click(screen.getByRole("button", { name: "新增" }));
     await waitFor(() => expect(editor).toHaveFocus());
@@ -380,8 +380,8 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     await ui.click(screen.getByRole("button", { name: "新增" }));
-    await ui.type(screen.getByPlaceholderText("用户名"), "test-user");
-    await ui.type(screen.getByPlaceholderText("姓名"), "测试员工");
+    await ui.type(screen.getByLabelText("用户名", { exact: true }), "test-user");
+    await ui.type(screen.getByLabelText("姓名", { exact: true }), "测试员工");
     await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
     await ui.click(screen.getByRole("button", { name: "保存" }));
     expect(await screen.findByText("请选择可用角色")).toBeInTheDocument();
@@ -396,7 +396,7 @@ describe("UsersPanel：用户管理动作", () => {
     await screen.findByText("operator01");
     if (editing) await ui.click(screen.getByRole("button", { name: /编辑/ }));
     else await ui.click(screen.getByRole("button", { name: "新增" }));
-    const container = editing ? within(screen.getByRole("dialog", { name: "编辑用户：业务同事" })) : within(screen.getByPlaceholderText("用户名").closest("form") as HTMLElement);
+    const container = editing ? within(screen.getByRole("dialog", { name: "编辑用户：业务同事" })) : within(screen.getByLabelText("用户名", { exact: true }).closest("form") as HTMLElement);
     const input = container.getByRole("combobox", { name: field });
     await ui.click(input);
     await ui.type(input, name);
@@ -508,7 +508,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     await ui.click(screen.getByRole("button", { name: /新增/ }));
-    expect(screen.getByPlaceholderText("用户名")).toHaveFocus();
+    expect(screen.getByLabelText("用户名", { exact: true })).toHaveFocus();
     for (const label of ["角色", "数据范围", "所属团队", "可见资金账户"]) {
       expect(screen.getByText(label, { selector: "label" })).toBeVisible();
     }

@@ -77,7 +77,7 @@ export function SaleFinanceCard({
         {paymentMethod === "FULL" ? (
           <>
             <CfgItem name="pool_id" label="资金账户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择资金账户" }]}>
-              <Select placeholder="资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
+              <Select options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
             </CfgItem>
             <CfgItem name="cashflow_note" label="资金明细备注">
               <Input placeholder={cards ? "可选填" : "填写收款备注（选填）"} />
@@ -90,9 +90,9 @@ export function SaleFinanceCard({
               <Select placeholder="首付收款资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
             </CfgItem>
             <CfgItem name="service_fee" fixedLabel="服务费总额" initialValue="0" rules={moneyRules("服务费总额")}><MoneyInput placeholder="可选填" /></CfgItem>
-            <CfgItem name="periods" label="分期期数" initialValue={1} rules={[{ validator: async (_, value) => { if (!Number.isInteger(Number(value)) || Number(value) <= 0) throw new Error("期数必须为正整数"); } }]}><Input suffix="期" inputMode="numeric" placeholder="请输入期数" /></CfgItem>
+            <CfgItem name="periods" label="分期期数" initialValue={1} rules={[{ validator: async (_, value) => { if (!Number.isInteger(Number(value)) || Number(value) <= 0) throw new Error("期数必须为正整数"); } }]}><Input suffix="期" inputMode="numeric" /></CfgItem>
             <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}><MoneyInput placeholder="按服务费总额/期数计算" /></CfgItem>
-            <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={lastPeriodHint}><MoneyInput placeholder="请输入每期应收" /></CfgItem>
+            <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={lastPeriodHint}><MoneyInput /></CfgItem>
             {!cards && <BusinessRegistrationGroup title="分期计划" className="inventory-sale-plan"
               action={displayPlan && <span className="sale-plan-totals">
                 共 {displayPlan.periods} 期 · 每期 <MoneyText yuan value={displayPlan.per_period} /> · 待收合计 <MoneyText yuan value={displayPlan.total_schedule_amount} />

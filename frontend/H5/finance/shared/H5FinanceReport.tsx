@@ -39,7 +39,7 @@ export function h5FinancePagination(page: number, pageSize: number, count: numbe
 
 export function H5FinanceList({ className, title, count, unit, extra, children }: {
   className: string;
-  title: string;
+  title?: string;
   count: number | null;
   unit: "笔" | "人" | "个";
   extra?: ReactNode;
@@ -47,7 +47,7 @@ export function H5FinanceList({ className, title, count, unit, extra, children }
 }) {
   return <section className={`h5-finance-list ${className}`}>
     <div className="h5-finance-heading">
-      <h2>{title}</h2>
+      {title && <h2>{title}</h2>}
       {count !== null && <span>{count} {unit}</span>}
       {extra}
     </div>

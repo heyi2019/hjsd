@@ -60,8 +60,8 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     // 新建表单默认隐藏，先点「新增」展开，再填字段并点「保存」。
     await ui.click(screen.getByRole("button", { name: /新增/ }));
     expect(screen.getByText("用户名", { selector: "label" })).toBeVisible();
-    await ui.type(screen.getByPlaceholderText("用户名"), "newuser");
-    await ui.type(screen.getByPlaceholderText("姓名"), "新同事");
+    await ui.type(screen.getByLabelText("用户名", { exact: true }), "newuser");
+    await ui.type(screen.getByLabelText("姓名", { exact: true }), "新同事");
     await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() =>
@@ -70,8 +70,8 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
         expect.objectContaining({ username: "newuser", display_name: "新同事", password: "password123" }),
       ),
     );
-    expect(screen.getByPlaceholderText("用户名")).toBeDisabled();
-    expect(screen.getByPlaceholderText("姓名")).toBeDisabled();
+    expect(screen.getByLabelText("用户名", { exact: true })).toBeDisabled();
+    expect(screen.getByLabelText("姓名", { exact: true })).toBeDisabled();
     await act(async () => { finish({ data: {} }); await pending; });
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("用户已创建"));
   });
@@ -82,8 +82,8 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     await ui.click(screen.getByRole("button", { name: /新增/ }));
-    await ui.type(screen.getByPlaceholderText("用户名"), "newuser");
-    await ui.type(screen.getByPlaceholderText("姓名"), "新同事");
+    await ui.type(screen.getByLabelText("用户名", { exact: true }), "newuser");
+    await ui.type(screen.getByLabelText("姓名", { exact: true }), "新同事");
     await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(message.error).toHaveBeenCalled());

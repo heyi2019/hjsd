@@ -108,7 +108,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <OrderImportTemplate expanded={templateOnly} preset={{ mode, sections, existing, mapping }} apply={applyPreset}
           disabled={executing || revertingId !== null} />
   </div>;
-  if (templateOnly) return <ListCard className="order-import-panel settings-record-card" title="导入模板">{templateControls}</ListCard>;
+  if (templateOnly) return <ListCard className="order-import-panel settings-record-card" title={mobile ? undefined : "导入模板"}>{templateControls}</ListCard>;
   const currentStep = !file ? 0 : blocked && !result ? 1 : 2;
   const instructions = <div>订单号和库存编号在预检时自动生成。回收价仅回收可填，提号价仅提号可填，代挂利润仅代挂可填，其他业务类型对应列必须留空。已售订单填写售卖时间、售卖操作人；回收和提号须填售出金额，代挂售出金额选填、代挂利润必填（可为 0）。收入、支出用于登记订单台账的资金收支，不重复填写主表买卖收支和返点；买号返点、卖号返点单独填写。四项金额空白或 0 不入账，使用主表资金账户。有金额时须填写对应的收入时间、支出时间、买号返点时间或卖号返点时间，支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss，仅填日期时按当天 00:00 入账并预览；无金额时对应时间留空。收入操作人、支出操作人、买号返点操作人、卖号返点操作人可分别下拉选择姓名，留空沿用入库操作人。{mode === "details" && "主表按基础信息、入库、出库、资金收支、返点分组；新版从第 3 行填写，明细表的主表行号按实际 Excel 行号填写。"}</div>;
   return (

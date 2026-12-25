@@ -19,6 +19,8 @@ const fields = [
   ["calculated_balance", "推算余额"], ["system_balance", "系统余额"], ["difference", "差额"],
 ] as const;
 
+const detailFields = fields.filter(([key]) => key !== "system_balance");
+
 const explanation = "仅核对系统内流水与余额。实际余额有差异时，可在新增对账中校准。";
 
 export function AccountCheckPanel({ active, onAccount }: { active: boolean; onAccount?: (account: { id: number; name: string; start: string; end: string }) => void }) {
@@ -66,9 +68,9 @@ export function AccountCheckPanel({ active, onAccount }: { active: boolean; onAc
             <span className="muted">{row.flow_count} 笔流水</span>
           </Flex>,
           children: <>
-            {mobile ? <dl className="h5-check-values">{fields.map(([key, label]) =>
+            {mobile ? <dl className="h5-check-values">{detailFields.map(([key, label]) =>
               <div key={key}><dt>{label}</dt><dd><MoneyText value={row[key]} /></dd></div>)}</dl> :
-            <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={fields.map(([key, label]) =>
+            <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={detailFields.map(([key, label]) =>
               ({ key, label, children: <MoneyText value={row[key]} /> }))} />}
             {onAccount && <button type="button" className="funds-detail-link" onClick={() => onAccount({ id: row.pool_id, name: row.pool_name, start: data.start, end: data.as_of })}>查看此账户对账记录</button>}
             {row.invalid_transfer_flows.length > 0 && <p className="account-check__warning">划转配对异常：{row.invalid_transfer_flows.join("、")}</p>}

@@ -148,7 +148,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
   </>);
   return (
-    <DesktopLedger title="库存列表" className="inventory-list" total={summary ? list.totalCount : undefined}
+    <DesktopLedger title="库存列表" className="inventory-list"
       metrics={stats} createAction={createAction}>
       {toolbar}
       {filterSummary}

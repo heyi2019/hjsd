@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 /** 编号序列只读面板：展示实际序列和按订单派生的编号规则。 */
 import { Descriptions, Typography } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";
@@ -79,6 +80,7 @@ const columns: ColumnsType<SequenceRow> = [
 ];
 
 export function SequencesPanel() {
+  const mobile = useH5Viewport();
   const load = useCallback(() => sequencesApi.list(), []);
   const { data: loadedRows, loading, error, reload } = useSettingsResource(load);
   const rows = (loadedRows ?? []).filter((row) => row.display_prefix !== "pool_type_");
@@ -115,7 +117,7 @@ export function SequencesPanel() {
   ];
 
   return (
-    <ListCard className="sequences-panel" headingLevel={3} headingLabel="已配置编号序列" title={<>已配置编号序列<HelpHint label="编号序列">编号由系统自动生成，预计下一编号仅供参考，实际创建时可能变化。编号允许存在间隔。库存编号在新建库存账号时发放，例如普通建单或分期回收形成新库存时。</HelpHint></>}>
+    <ListCard className="sequences-panel" headingLevel={mobile ? undefined : 3} headingLabel="已配置编号序列" title={<>{!mobile && "已配置编号序列"}<HelpHint label="编号序列">编号由系统自动生成，预计下一编号仅供参考，实际创建时可能变化。编号允许存在间隔。库存编号在新建库存账号时发放，例如普通建单或分期回收形成新库存时。</HelpHint></>}>
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       {notificationSequence && <Typography.Paragraph type="warning">通知编号还剩 {notificationSequence.remaining} 个；用尽后需要生成通知的操作会失败，请联系管理员处理。</Typography.Paragraph>}
       {!error && (

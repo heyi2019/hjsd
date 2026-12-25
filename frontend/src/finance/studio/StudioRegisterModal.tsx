@@ -90,7 +90,6 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select
             options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}
-            placeholder="选择资金账户"
           />
         </CfgItem>
         <CfgItem hidden name="occurred_on" label="日期" rules={[{ required: true, message: "请输入日期" }]}>

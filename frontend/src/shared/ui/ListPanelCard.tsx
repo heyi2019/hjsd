@@ -7,7 +7,7 @@ import { ListFilterBar, type ListFilterOptions } from "./toolbar/ListFilterBar";
 import { useListFilterExpansion } from "./toolbar/useListFilterExpansion";
 import "./ListPanelCard.css";
 
-export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, h5CreateInToolbar, stats, desktopLayout, children, ...toolbar }: ListFilterOptions & {
+export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH5Title = false, hideTitle = false, className = "", notices, createAction, h5CreateInToolbar, stats, desktopLayout, children, ...toolbar }: ListFilterOptions & {
   title: string;
   titleExtra?: ReactNode;
   help?: ReactNode;
@@ -16,6 +16,7 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
   /** 手机列表将新建放在筛选右侧，桌面仍保留在卡片标题栏。 */
   h5CreateInToolbar?: boolean;
   showH5Title?: boolean;
+  hideTitle?: boolean;
   className?: string;
   notices?: ReactNode;
   stats?: ReactNode;
@@ -27,14 +28,15 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
   const inlineCreate = mobile && h5CreateInToolbar && Boolean(toolbar.filters);
   const headerAction = inlineCreate ? undefined : createAction;
   const showHeader = !mobile || showH5Title || Boolean(headerAction) || Boolean(help);
+  const hint = help && <HelpHint label={title}>{help}</HelpHint>;
   const detached = !mobile && desktopLayout;
   const bar = <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={onToggle}
     mobileAction={inlineCreate ? createAction : undefined} />;
   return <ListFilterFocusScope>
     {detached === "report" && <div className="desktop-report-bar">{bar}</div>}
     {detached && stats}
-    <ListCard className={className} h5List={mobile} headingLevel={headingLevel} headingLabel={title}
-      title={showHeader ? <>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</> : undefined}
+    <ListCard className={className} h5List={mobile} headingLevel={hideTitle ? undefined : headingLevel} headingLabel={title}
+      title={showHeader ? hideTitle ? hint || undefined : <>{title}{hint}</> : undefined}
       titleExtra={showHeader ? titleExtra : undefined} extra={headerAction}>
       {notices}
       {detached !== "report" && bar}

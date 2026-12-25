@@ -77,11 +77,11 @@ function Page() {
       onChange={value => navigate(section + "?input=" + value, { replace: true })} />}
   </>;
   return <section className="art-page ui-stack">
-    <ToolPageHeader title={describe ? "AI描述" : "AI作图"} parent={parent} parentLabel={parentLabel} />
+    <ToolPageHeader title="AI 创作" parent={parent} parentLabel={parentLabel} />
     <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
     {runtime.error && <Alert type="error" message={runtime.error} />}
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
-    {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? "图片提炼描述" : "王者荣耀 · 账号截图"}>
+    {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? "图片" : "王者荣耀 · 账号截图"}>
       <div className={mobile ? "ui-stack" : "ui-stack art-input-panel"}>
         {data && (!data.mode ? <Alert type="info" message="模型尚未配置，仍可用文字转描述或上传学习样图。" />
           : <div className={mobile ? undefined : "art-runtime"}>{!mobile && (data.mode === "LOCAL" ? <DesktopOutlined aria-hidden /> : <CloudOutlined aria-hidden />)}{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
@@ -90,7 +90,7 @@ function Page() {
           onSaved={job => learning ? setRefresh(value => value + 1) : navigate(route("works") + "/" + job)} />
       </div>
     </Card></div>}
-    {describe && !id && <div hidden={!!tab || mode !== "text"}><Card title="文字转描述"><ListingText runtime={data} /></Card></div>}
+    {describe && !id && <div hidden={!!tab || mode !== "text"}><Card title="原文"><ListingText runtime={data} /></Card></div>}
     {describe && !id && (visitedTraining || training) &&
       <div hidden={!training}><DescriptionTraining /></div>}
     {learning && !id && <SkinValues />}

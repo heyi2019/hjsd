@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Card, Input, Space } from "antd";
@@ -23,6 +24,7 @@ export function WorkbenchSchedulePanel() {
 }
 
 function ScheduleSettings() {
+  const mobile = useH5Viewport();
   const { displayName, username } = useSession();
   const { data, loading, error, reload } = useSettingsResource(workbenchApi.daySchedule);
   const [saved, setSaved] = useState<DaySchedule>();
@@ -95,7 +97,7 @@ function ScheduleSettings() {
     });
   };
   return <Card className="glass workbench-schedule-panel" loading={loading && !baseline}
-    title={<h3 className="ui-card-heading">欢迎语与背景</h3>}>
+    title={mobile ? undefined : <h3 className="ui-card-heading">欢迎语与背景</h3>}>
     <ErrorBanner error={error} onRetry={refresh} retrying={loading} />
     {schedule && baseline && <>
       <p className="workbench-schedule-intro">点选时段换图。已保存的背景会显示在登录页和系统顶栏，登录后的深色模式会自动调暗。欢迎语显示在工作台。</p>

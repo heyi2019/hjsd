@@ -11,7 +11,7 @@ import { fieldsOf, RecordFields, summaryFields } from "../../shared/ui/H5TableRe
 import "./H5Cashflow.css";
 
 export function H5CashflowList({ title, count, descending, onChange, children }: {
-  title: string;
+  title?: string;
   count: number | null;
   descending: boolean;
   onChange: (descending: boolean) => void;

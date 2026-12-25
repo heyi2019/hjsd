@@ -374,8 +374,8 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   await btn(/^新\s*增$/, page.locator(".organization-panel"));
   const form = page.locator(".organization-create-editor:visible");
   const target = "worker_" + crypto.randomUUID().slice(0, 7);
-  await form.getByPlaceholder("用户名", { exact: true }).fill(target);
-  await form.getByPlaceholder("姓名", { exact: true }).fill(tag);
+  await form.getByLabel("用户名", { exact: true }).fill(target);
+  await form.getByLabel("姓名", { exact: true }).fill(tag);
   await form.locator('input[type="password"]').fill("password-test-123");
   await expect(form.getByRole("combobox")).toHaveCount(1);
   await form.getByRole("combobox").click();

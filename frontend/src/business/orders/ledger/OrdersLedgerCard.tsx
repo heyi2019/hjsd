@@ -168,9 +168,9 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
     {summaryLoading && ledgerSummary && <span role="status">统计更新中</span>}
     <StatRow className={mobile ? undefined : "ledger-metrics order-metrics"} items={[
       { label: "订单总量", icon: <OrderMetricArt kind="total" />, kind: "count", amount: statValue(ledgerSummary?.total_count) },
-      { label: "进行中订单", icon: <OrderMetricArt kind="active" />, kind: "count", amount: statValue(ledgerSummary?.in_progress_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.in_progress_count) ? () => { setOrderStatusFilter("IN_PROGRESS"); setPage(1); } : undefined },
-      { label: "完成订单量", icon: <OrderMetricArt kind="completed" />, kind: "count", amount: statValue(ledgerSummary?.completed_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.completed_count) ? () => { setOrderStatusFilter("COMPLETED"); setPage(1); } : undefined },
-      { label: "已取消订单", icon: <OrderMetricArt kind="cancelled" />, kind: "count", amount: statValue(ledgerSummary?.cancelled_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.cancelled_count) ? () => { setOrderStatusFilter("CANCELLED"); setPage(1); } : undefined },
+      { label: "进行中", icon: <OrderMetricArt kind="active" />, kind: "count", amount: statValue(ledgerSummary?.in_progress_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.in_progress_count) ? () => { setOrderStatusFilter("IN_PROGRESS"); setPage(1); } : undefined },
+      { label: "已完成", icon: <OrderMetricArt kind="completed" />, kind: "count", amount: statValue(ledgerSummary?.completed_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.completed_count) ? () => { setOrderStatusFilter("COMPLETED"); setPage(1); } : undefined },
+      { label: "已取消", icon: <OrderMetricArt kind="cancelled" />, kind: "count", amount: statValue(ledgerSummary?.cancelled_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.cancelled_count) ? () => { setOrderStatusFilter("CANCELLED"); setPage(1); } : undefined },
     ]} />
     </>
   );

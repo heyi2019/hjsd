@@ -27,7 +27,8 @@ export function BusinessPeriodSettingsPanel() {
   }, []);
   const { data, loading, error: loadError, reload } = useSettingsResource(load);
   const editor = useRef<HTMLElement>(null);
-  const { triggerId } = useInlineEditorFocus(useH5Viewport(), editing ? "period" : null, loading || write.pending, editor);
+  const mobile = useH5Viewport();
+  const { triggerId } = useInlineEditorFocus(mobile, editing ? "period" : null, loading || write.pending, editor);
   const error = write.error ?? loadError;
   const needsReload = write.error?.code === "VERSION_CONFLICT";
   const preview = Number.isInteger(startDay) && startDay >= 1 && startDay <= 31 ? currentReportPeriod(undefined, startDay) : null;
@@ -42,7 +43,7 @@ export function BusinessPeriodSettingsPanel() {
       setEditing(false);
     });
   };
-  return <Card className="glass" title={<h3 className="ui-card-heading">已配置当期设置</h3>} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("period")} type="primary" disabled={loading || !data || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}><section ref={editor} className="business-period-settings">
+  return <Card className="glass" title={mobile ? undefined : <h3 className="ui-card-heading">已配置当期设置</h3>} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("period")} type="primary" disabled={loading || !data || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}><section ref={editor} className="business-period-settings">
     <ErrorBanner error={error} onRetry={() => { write.clearError(); void reload(); }} retrying={loading} />
     <div className="business-period-settings__intro">
       <span className="business-period-settings__icon" aria-hidden="true"><CalendarOutlined /></span>

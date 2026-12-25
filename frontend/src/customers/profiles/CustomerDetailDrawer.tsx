@@ -132,7 +132,7 @@ export function CustomerDetailDrawer({
           ]}
         />
       </>}
-      {can("wechat.read") && <CustomerLatestFollowup key={customer.id} customerId={customer.id} onOpen={id => {
+      {(can("wechat.read") || can("lead.read")) && <CustomerLatestFollowup key={customer.id} customerId={customer.id} onOpen={id => {
         clearDetail(); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}&conversation_id=${id}`);
       }} />}
       {can("lead.read") && <CustomerLeadSection key={customer.id} customer={customer} />}

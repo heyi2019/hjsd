@@ -1,3 +1,4 @@
+import { LeadFollowupHistory } from "./LeadFollowupHistory";
 import { Descriptions } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import type { Lead } from "@/shared/api/types/customers";
@@ -25,6 +26,7 @@ export function LeadDetailFields({ row, status }: { row: Lead; status: (row: Lea
         <Descriptions.Item label="备注">{row.note || "—"}</Descriptions.Item>
         <Descriptions.Item label="关闭原因">{row.closed_reason || "—"}</Descriptions.Item>
       </Descriptions>
+      <LeadFollowupHistory id={row.id} />
       {hasExtra && <PartyExtraFields scopeLabel="客户需求" values={row.extra_values} resource={fields}
         fieldDefs={Object.values(fields.config).filter(field => field.is_custom)} columns={1} inline />}
     </>;

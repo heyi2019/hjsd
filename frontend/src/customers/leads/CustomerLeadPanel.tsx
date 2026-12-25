@@ -33,6 +33,9 @@ import { LeadOrderField } from "./LeadOrderField";
 import { useCustomerLeadActions } from "./useCustomerLeadActions";
 import { LeadRegistrationModal } from "./LeadRegistrationModal";
 
+import { LeadFollowupModal } from "./LeadFollowupModal";
+import { LeadFollowupHistory } from "./LeadFollowupHistory";
+
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 // 加载期静态兜底：与下方 openStatusLabel 的「待跟进」默认文案一致。
 const LEAD_STATUS_FALLBACK = [{ value: "OPEN", label: "待跟进" }];
@@ -52,6 +55,7 @@ export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
 }
 function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreatedPeriod, createdPicker }: CustomerLeadPanelProps) {
   const { mobile, openH5, h5Id, parent } = useH5CustomerNavigation("leads");
+  const [followup, setFollowup] = useState<Lead | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const { can } = useSession();
   const canActOnLead = can("lead.convert") || can("lead.close") || can("lead.update");
@@ -70,9 +74,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     convertTarget, setConvertTarget, closeConfig, convertConfig, closeLabels, convertLabels, countExtra,
     write, confirmationOrder, closeForm, convertForm, openCreate, closeLead, convertLead } = actions;
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
-  const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
+  const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2} wrap>
     <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" && (!row.customer_id || !row.request_type || !row.target) ? "补资料" : "编辑"}</PermissionButton>
     {row.status === "OPEN" && <>
+      <PermissionButton permission="lead.update" size="small" onClick={() => setFollowup(row)}>记跟进</PermissionButton>
       <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
         onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>
         {row.pending_conversion ? "补关联" : "转单"}
@@ -139,8 +144,8 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   }
   return <section className="ui-stack">
     <div hidden={Boolean(h5Id)} className="ui-stack">
-    <Segmented aria-label="需求视图" value={todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }]}
-      onChange={value => { setTodo(value === "mine" ? "ALL" : undefined); setOpenOnly(false); setPage(1); }} />
+    <Segmented aria-label="需求视图" value={todo === "UNASSIGNED" ? "unassigned" : todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }, { value: "unassigned", label: "未分配待跟进" }]}
+      onChange={value => { setTodo(value === "mine" ? "ALL" : value === "unassigned" ? "UNASSIGNED" : undefined); setOpenOnly(false); setPage(1); }} />
     <ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
       title="客户需求池"
       className="customer-lead-shell"
@@ -172,13 +177,15 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", onClick: () => filterOpen(true), kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
-      {todo && <Segmented<LeadTodo> aria-label="待办日期" value={todo} options={[
+      {todo && todo !== "UNASSIGNED" && <Segmented<LeadTodo> aria-label="待办日期" value={todo} options={[
         { value: "ALL", label: "全部待办" }, { value: "TODAY", label: "今天要跟" }, { value: "OVERDUE", label: "已逾期" },
       ]} onChange={value => { setTodo(value); setPage(1); }} />}
       {openOnly && <ListFilterResetButton label="清除待跟进筛选" onReset={() => filterOpen(false)} />}
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
         number={(row) => visibleKeys.has("lead_no") ? row.lead_no : ""}
         status={visibleKeys.has("status") ? leadStatus : undefined} description={row => visibleKeys.has("target") && row.target}
+        rowAction={todo && todo !== "UNASSIGNED" && can("lead.update") && visibleKeys.has("actions") ? row =>
+          <PermissionButton permission="lead.update" className="lead-followup-action" size="small" disabled={loading} onClick={() => setFollowup(row)}>记跟进</PermissionButton> : undefined}
         followup={row => <>
           {visibleKeys.has("followup_user_name") && row.followup_user_name && <span>跟进人 {row.followup_user_name}</span>}
           {visibleKeys.has("next_followup_date") && row.next_followup_date && <span>下次跟进 {row.next_followup_date}</span>}
@@ -199,7 +206,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         controlledPaging
         expandable={visibleKeys.has("lead_no") ? {
           rowExpandable: row => Boolean(row.lead_no),
-          expandedRowRender: row => <ExpandedDetailSection title="需求详情" icon={<ProfileOutlined />}
+          expandedRowRender: row => <><ExpandedDetailSection title="需求详情" icon={<ProfileOutlined />}
             identifier={{ label: "需求编号", value: row.lead_no }}
             fields={[
               { key: "customer_display_name", label: "客户", value: row.customer_display_name || row.customer_id || "待关联客户" },
@@ -208,7 +215,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
               { key: "status", label: "状态", value: leadStatus(row) },
               { key: "target", label: "目标", span: "full" as const, value: row.target },
             ].filter(field => visibleKeys.has(field.key) && field.value)}
-          />,
+          /><LeadFollowupHistory key={detailRevision} id={row.id} /></>,
         } : undefined}
         emptyText={emptyText}
         pagination={error ? false : undefined}
@@ -218,6 +225,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     </ListPanelCard></div>
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
       status={leadStatus} actions={leadActions} />}
+    {followup && <LeadFollowupModal key={followup.id} lead={followup} onClose={() => setFollowup(null)} onSaved={() => {
+      setFollowup(null); setDetailRevision(value => value + 1); void load();
+    }} />}
     {actions.createOpen && <LeadRegistrationModal actions={actions} employees={employees} employeesReady={employeesReady}
       employeeBanner={employeeBanner} leadTypes={leadTypes} />}
     {closeTarget ? <BusinessRegistrationModal

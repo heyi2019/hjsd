@@ -117,3 +117,12 @@ class LeadSummaryOut(BaseModel):
 
 class LeadListOut(LeadOut):
     order_profit: Decimal | None = None
+
+
+class LeadFollowupOut(BaseModel):
+    id: int
+    lead_id: int
+    created_by: str
+    created_at: str
+    note: str
+    next_followup_date: date | None

@@ -2,7 +2,7 @@ import { today } from "../lib/format";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
-import type { Counterparty, Customer, CustomerDetail, CustomerSummary, DuplicateCandidate, Lead, LeadTodo, LeadSummary } from "./types/customers";
+import type { Counterparty, Customer, CustomerDetail, CustomerSummary, DuplicateCandidate, Lead, LeadTodo, LeadFollowup, LeadSummary } from "./types/customers";
 
 type CreatedDateFilter = { created_from?: string; created_to?: string };
 type CustomerFilterParams = CreatedDateFilter & { keyword?: string; status?: string; created_by?: string[]; mine_orders?: boolean; trade_date_from?: string; trade_date_to?: string };
@@ -71,6 +71,9 @@ export const counterpartiesApi = {
 };
 
 export const leadsApi = {
+  history: (id: number) => api.get<LeadFollowup[]>(`/leads/${id}/followups`).then(r => r.data),
+  followup: (id: number, data: { note: string; expected_revision?: string; next_followup_date?: string | null }, key: string) =>
+    api.post<LeadFollowup>(`/leads/${id}/followups`, data, { headers: { "Idempotency-Key": key } }).then(r => r.data),
   get: (id: number) => api.get<Lead>(`/leads/${id}`).then((r) => r.data),
   page: (params?: CreatedDateFilter & { limit?: number; offset?: number; status?: string; keyword?: string; todo?: LeadTodo; customer_id?: number; sort_desc?: boolean }) =>
     api.get<PageResponse<Lead>>("/leads/page", {

@@ -1,4 +1,6 @@
 """微信会话及关联客户的人工跟进记录。"""
+from app.customers.leads.lead_schemas import LeadFollowupOut
+from app.customers.leads.lead_followups import latest_for_customer
 from app.customers.wechat.response_schemas import FollowupCreated, FollowupList, FollowupOutput
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -97,15 +99,22 @@ def _status_options(db: Session, *, lock: bool = False) -> list[dict]:
     return row.options if row and isinstance(row.options, list) else []
 
 
-@router.get('/wechat/customers/{customer_id}/latest-followup', response_model=FollowupOutput | None)
+@router.get('/wechat/customers/{customer_id}/latest-followup', response_model=FollowupOutput | LeadFollowupOut | None)
 def latest_customer_followup(customer_id: int, db: Session = Depends(get_db),
-                             user: CurrentUser = require_permissions(PERM_CUSTOMER_READ, PERM_WECHAT_READ)):
+                             user: CurrentUser = require_permissions(PERM_CUSTOMER_READ)):
+    if not user.has_any(("lead.read", PERM_WECHAT_READ)):
+        raise PermissionDenied("缺少跟进记录查看权限")
     get_customer(db, customer_id, user)
+    lead = latest_for_customer(db, customer_id, user) if user.has("lead.read") else None
+    if not user.has(PERM_WECHAT_READ):
+        return lead
     visible = visible_conversation_ids(db, user, ConversationFilters())
     latest = db.scalar(select(WechatFollowup).where(
         WechatFollowup.customer_id == customer_id,
         WechatFollowup.conversation_id.in_(visible),
     ).order_by(WechatFollowup.created_at.desc(), WechatFollowup.id.desc()).limit(1))
+    if lead and (not latest or lead["created_at"] >= latest.created_at.isoformat()):
+        return lead
     return _output(latest) if latest else None
 
 

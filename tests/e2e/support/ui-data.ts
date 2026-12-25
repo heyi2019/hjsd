@@ -36,6 +36,7 @@ const responses: Record<string, unknown> = {
   "counterparties/page": page([party]), "counterparties/options": [party], counterparties: [party],
   ["counterparties/" + party.id]: party,
   ["leads/" + lead.id]: lead,
+  ["leads/" + lead.id + "/followups"]: [],
   "leads/page": page([lead]), "leads/summary": { total_count: 1, open_count: 1 },
   "payroll/projects": [{ id: 1, name: uiExample, kind: "BONUS", active: true }],
   "payroll/period": { start: "2026-11-16", end: "2026-12-15" },

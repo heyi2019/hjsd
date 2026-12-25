@@ -16,7 +16,7 @@ from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from .._common import apply_created_range
 
-TodoFilter = Literal["ALL", "TODAY", "OVERDUE"]
+TodoFilter = Literal["ALL", "TODAY", "OVERDUE", "UNASSIGNED"]
 
 
 def get_lead(
@@ -64,7 +64,8 @@ def _lead_list_stmt(
     if todo:
         if user is None:
             raise Validation("我的待办需要登录员工")
-        stmt = stmt.where(CustomerLead.followup_user_id == user.id, CustomerLead.status == LeadStatus.OPEN.value)
+        assigned = CustomerLead.followup_user_id.is_(None) if todo == "UNASSIGNED" else CustomerLead.followup_user_id == user.id
+        stmt = stmt.where(assigned, CustomerLead.status == LeadStatus.OPEN.value)
         today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         if todo == "TODAY":
             stmt = stmt.where(CustomerLead.next_followup_date == today)

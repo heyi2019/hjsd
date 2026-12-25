@@ -141,7 +141,8 @@ export interface CounterpartyOrder {
   profit_recognized?: boolean;
 }
 
-export type LeadTodo = "ALL" | "TODAY" | "OVERDUE";
+export type LeadTodo = "ALL" | "TODAY" | "OVERDUE" | "UNASSIGNED";
+export type LeadFollowup = { id: number; lead_id: number; created_by: string; created_at: string; note: string; next_followup_date: string | null };
 
 export interface Lead {
   followup_user_id?: number | null;

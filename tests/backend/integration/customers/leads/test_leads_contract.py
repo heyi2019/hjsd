@@ -887,3 +887,29 @@ def test_my_lead_todos_filter_assignment_due_date_and_status(seeded_client, seed
         seeded_db.get(CustomerLead, lead_id).status = status
     seeded_db.commit()
     assert ids("ALL") == [undated]
+
+
+def test_followup_history_profile_reschedule_and_unassigned(seeded_client, seeded_db, headers):
+    customer = create_customer(seeded_db, display_name="待办跟进验证", actor="pytest")
+    created = seeded_client.post("/api/leads", headers=headers, json={
+        "customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "跟进验证", "next_followup_date": "2027-02-02",
+    }).json()
+    base = f"/api/leads/{created['id']}"
+    query = {"todo": "UNASSIGNED", "customer_id": customer.id}
+    assert seeded_client.get("/api/leads/page", params=query, headers=headers).json()["total"] == 1
+    payload = {"note": " 已确认预算 ", "expected_revision": created["revision"]}
+    write = {**headers, "Idempotency-Key": uuid4().hex}
+    saved = seeded_client.post(base + "/followups", headers=write, json=payload)
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["note"] == "已确认预算"
+    assert saved.json()["next_followup_date"] == "2027-02-02"
+    assert seeded_client.post(base + "/followups", headers=write, json=payload).json() == saved.json()
+    updated = seeded_client.post(base + "/followups", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                 json={**payload, "note": "周五继续", "next_followup_date": "2027-02-05"})
+    assert updated.status_code == 201, updated.text
+    assert seeded_client.get(base, headers=headers).json()["next_followup_date"] == "2027-02-05"
+    history = seeded_client.get(base + "/followups", headers=headers).json()
+    assert [row["note"] for row in history] == ["周五继续", "已确认预算"]
+    assert seeded_client.get(f"/api/wechat/customers/{customer.id}/latest-followup", headers=headers).json() == history[0]
+    stale = seeded_client.post(base + "/followups", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    assert stale.status_code == 409

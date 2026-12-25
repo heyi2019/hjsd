@@ -234,3 +234,49 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+for (const width of [1440, 390]) {
+  test(`待办登记跟进改期并查看档案来源 ${width}`, { tag: ["@mock-ui", "@v-customers-leads", "@v-customers-profiles"] }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 390) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    const { customer } = uiContacts;
+    const lead = { ...uiContacts.lead, revision: "r1", next_followup_date: "2026-12-26" };
+    const entry = { id: 41, lead_id: lead.id, note: "客户确认周一回访", created_at: "2026-12-26T12:00:00",
+      created_by: "小林", next_followup_date: "2026-12-28" };
+    let saved = false;
+    await page.route(/\/api\/leads\/page(?:\?|$)/, route => {
+      const unassigned = new URL(route.request().url()).searchParams.get("todo") === "UNASSIGNED";
+      return route.fulfill({ json: { items: unassigned ? [] : [lead], total: unassigned ? 0 : 1 } });
+    });
+    await page.route(`**/api/leads/${lead.id}`, route => route.fulfill({ json: lead }));
+    await page.route(`**/api/leads/${lead.id}/followups`, route => {
+      if (route.request().method() === "GET") return route.fulfill({ json: saved ? [entry] : [] });
+      expect(route.request().postDataJSON()).toEqual({ note: entry.note, next_followup_date: entry.next_followup_date, expected_revision: "r1" });
+      expect(route.request().headers()["idempotency-key"]).toBeTruthy();
+      saved = true;
+      return route.fulfill({ status: 201, json: entry });
+    });
+    await page.route(`**/api/wechat/customers/${customer.id}/latest-followup`, route => route.fulfill({ json: entry }));
+    await page.goto("/#/customers");
+    await page.getByRole("tab", { name: "客户需求池" }).click();
+    const unassigned = page.waitForRequest(req => req.url().includes("/leads/page?") && req.url().includes("todo=UNASSIGNED"));
+    await page.getByText("未分配待跟进", { exact: true }).click();
+    await unassigned;
+    await page.getByText("我的待办", { exact: true }).click();
+    await page.getByRole("button", { name: "记跟进" }).click();
+    const dialog = page.getByRole("dialog", { name: "记跟进" });
+    await dialog.getByLabel("跟进内容").fill(entry.note);
+    await dialog.getByLabel("下次跟进日期").fill(entry.next_followup_date);
+    await dialog.getByRole("button", { name: "保存跟进" }).click();
+    await expect(dialog).toBeHidden();
+    expect(saved).toBe(true);
+    await page.goto("/#/customers");
+    await page.getByRole("tab", { name: "客户档案" }).click();
+    await page.getByRole(width === 390 ? "button" : "link", { name: new RegExp(customer.customer_no) }).click();
+    const latest = page.getByRole("region", { name: "最近一次人工跟进" });
+    await expect(latest).toContainText(entry.note);
+    await latest.getByRole("button", { name: "查看原需求" }).click();
+    await expect(latest.getByRole("region", { name: "需求跟进记录" })).toContainText(entry.note);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

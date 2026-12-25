@@ -1,3 +1,4 @@
+import { periodLabel } from "./schedule";
 /** 分期合约的写操作与导出。 */
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
@@ -207,7 +208,7 @@ export function useContractActions(params: {
   const submitWaive = async (values: Record<string, unknown>) => {
     if (!waiveTarget) return;
     const contract = rows.find((row) => row.id === waiveTarget.installment_id)?.inst_no ?? `合约 #${waiveTarget.installment_id}`;
-    await runAction(`${contract} 第 ${waiveTarget.period_no} 期`, async (isCurrent, success) => {
+    await runAction(`${contract} ${periodLabel(waiveTarget.period_no)}`, async (isCurrent, success) => {
         await installmentsApi.waiveSchedule(waiveTarget.installment_id, waiveTarget.period_no, {
           amount: values.amount as string,
           waived_on: values.waived_on as string,
@@ -227,7 +228,7 @@ export function useContractActions(params: {
   const submitExtend = async (values: Record<string, unknown>) => {
     if (!extendTarget) return;
     const contract = rows.find((row) => row.id === extendTarget.installment_id)?.inst_no ?? `合约 #${extendTarget.installment_id}`;
-    await runAction(`${contract} 第 ${extendTarget.period_no} 期`, async (isCurrent, success) => {
+    await runAction(`${contract} ${periodLabel(extendTarget.period_no)}`, async (isCurrent, success) => {
         await installmentsApi.extendSchedule(extendTarget.installment_id, extendTarget.period_no, {
           new_due_on: values.new_due_on as string,
           reason: values.reason as string,

@@ -1,3 +1,4 @@
+import { periodLabel, scheduleRemaining } from "./schedule";
 import { WalletOutlined } from "@ant-design/icons";
 /** 分期合约表及期次表的列定义。 */
 import { ContractRowActions, type ContractAction } from "./ContractRowActions";
@@ -161,7 +162,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
   ];
 
   const scheduleColumns: ColumnsType<Schedule> = [
-    { title: "期次", dataIndex: "period_no", render: (_v, s) => (s.period_no === 0 ? "首付" : `第 ${s.period_no} 期`) },
+    { title: "期次", dataIndex: "period_no", render: (_v, s) => periodLabel(s.period_no) },
     { title: "到期日", dataIndex: "due_on", className: "ui-table-date" },
     {
       title: "应收",
@@ -181,6 +182,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       align: "right",
       render: (v: string | undefined) => <MoneyText value={v ?? "0"} />,
     },
+    { title: "本期未收", dataIndex: "remaining_amount", align: "right", render: (_, schedule) => <MoneyText value={scheduleRemaining(schedule)} /> },
     {
       title: "服务费率",
       dataIndex: "service_fee_rate",

@@ -1,3 +1,4 @@
+import { periodLabel } from "./contracts/schedule";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
@@ -113,13 +114,13 @@ function ContractTable({
     if (!withDetails) return action === "CANCEL" && operation.direction === "OUT" ? "终止退款" : INSTALLMENT_OPERATION_LABEL[action] ?? action;
     if (action === "PAY") {
       const details = [
-        operation.period_no == null ? null : operation.period_no === 0 ? "首付" : `第${operation.period_no}期`,
+        operation.period_no == null ? null : periodLabel(operation.period_no),
         operation.flow_no ?? (operation.historical_summary ? "历史汇总" : null),
       ].filter(Boolean);
       return details.length ? `收款（${details.join("，")}）` : "收款";
     }
     const suffix = operation.new_due_on ? `，到期日${operation.new_due_on}` : "";
-    return period ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（第${period}期${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
+    return (action === "WAIVE" || action === "EXTEND") && /^\d+$/.test(period) ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（${periodLabel(Number(period))}${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
   };
   const recoveryOrderLink = (orderId?: number | null) => {
     if (!orderId || !Number.isSafeInteger(orderId) || orderId < 1 || !can("order.read")) return null;
@@ -135,7 +136,7 @@ function ContractTable({
     const schedules = <DataTable<Schedule>
       className="h5-contract-schedule"
       desktopDetail
-      h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
+      h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "remaining_amount", "actions"]}
       rows={row.schedules}
       pagination={mobile || row.schedules.length <= 20 ? false : undefined}
       pageSize={20}
@@ -149,12 +150,12 @@ function ContractTable({
       scroll={{ x: 1130 }}
       columns={[
         { title: "动作", dataIndex: "operation_key", key: "operation_key", width: mobile ? 100 : 94, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, false) },
-        { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : op.period_no === 0 ? "首付" : `第${op.period_no}期` },
+        { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : periodLabel(op.period_no) },
         { title: "收支方向", key: "direction", width: mobile ? 88 : 80, render: (_, op) => op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
         { title: "动作金额", key: "amount", width: mobile ? 115 : 104, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
         { title: "资金账户", key: "pool_name", width: mobile ? 120 : 106, render: (_, op) => op.pool_name || "—" },
         { title: "流水编号", key: "flow_no", width: 110, render: (_, op) => op.historical_summary ? "历史汇总"
-          : !mobile && op.flow_no ? <CopyableValue inline label="流水编号" value={op.flow_no} /> : op.flow_no || "—" },
+          : op.flow_no ? <CopyableValue inline label="流水编号" value={op.flow_no} /> : "—" },
         { title: "备注／原因", key: "note", width: mobile ? undefined : 152, className: "ui-table-note", render: (_, op) => <>
           {(op.old_due_on || op.new_due_on) && <div>原到期日 {op.old_due_on ?? "—"}<br />新到期日 {op.new_due_on ?? "—"}</div>}
           {op.note || (!op.old_due_on && !op.new_due_on ? "—" : null)}
@@ -164,27 +165,33 @@ function ContractTable({
           width: 210,
           dataIndex: "operator_user_ids",
           key: "operator_user_ids",
-          render: (ids: number[], operation) => operation.historical_action ? (
-            ids.length ? ids.map(id => employeeNames.get(id) ?? `#${id}`).join("、")
-              : operation.audit_actor ? `登记人：${operation.audit_actor}` : "历史未记录"
-          ) : (
-            <div>
-              <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
-              <Select
-                mode="multiple"
-                showSearch
-                optionFilterProp="label"
-                aria-label={`编辑${operationLabel(operation)}操作人`}
-                title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
-                value={ids}
-                labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                disabled={!can("order.update") || (Boolean(operation.flow_no) && !can("order.event.post") && !can("finance.order.event.post"))
-                  || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
-                options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[], ids); }}
-              />
-            </div>
-          ),
+          render: (ids: number[], operation) => {
+            const readOnly = operation.historical_action || operation.historical_summary || !can("order.update")
+              || (operation.flow_no && !can("order.event.post") && !can("finance.order.event.post"));
+            if (readOnly) {
+              const names = ids.map(id => employeeNames.get(id) ?? `#${id}`).join("、");
+              return <span>{names || (operation.audit_actor ? `登记人：${operation.audit_actor}` : operation.historical_action ? "历史未记录" : "—")}
+                {operation.historical_summary && <small className="muted">（历史汇总无法确定对应的单笔流水）</small>}
+              </span>;
+            }
+            return (
+              <div>
+                <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
+                <Select
+                  mode="multiple"
+                  showSearch
+                  optionFilterProp="label"
+                  aria-label={`编辑${operationLabel(operation)}操作人`}
+                  value={ids}
+                  labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
+                  loading={employeesLoading}
+                  disabled={!employeesSettled || employeesLoading || Boolean(employeeError) || isOperatorUpdating(row.id, operation.operation_key)}
+                  options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
+                  onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[], ids); }}
+                />
+              </div>
+            );
+          },
         },
         { title: "动作时间", width: 164, dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },
       ]}

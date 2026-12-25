@@ -99,7 +99,8 @@ describe("InstallmentsPanel：分期合约", () => {
     }));
     installmentListFixture.mockResolvedValueOnce(withBackendActions([{
       ...installments[0], periods: 20, principal: "1100.00", total_receivable: "1100.00",
-      paid_amount: "100.00", remaining_receivable: "1000.00", schedules,
+      paid_amount: "100.00", remaining_receivable: "1000.00",
+      schedules: schedules.map(s => s.period_no === 2 ? { ...s, received_amount: "20.20", waived_amount: "10.10" } : s),
     }]));
     const panel = renderLight(view(0), { user: "admin" });
     await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
@@ -108,6 +109,8 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(within(drawer).getByRole("button", { name: "返回分期与回款" })).toBeVisible();
     expect(within(drawer).getByText("首付", { selector: "dd" })).toBeVisible();
     expect(within(drawer).getByText("第 20 期")).toBeVisible();
+    const secondPeriod = within(drawer).getByText("第 2 期").closest(".h5-record")!;
+    expect(secondPeriod.querySelector('[data-field-key="remaining_amount"]')).toHaveTextContent("本期未收19.70");
     expect(within(drawer).queryByRole("button", { name: "下一页" })).toBeNull();
     installmentListFixture.mockRejectedValueOnce(new Error("刷新失败"));
     panel.rerender(view(1));
@@ -207,7 +210,9 @@ describe("InstallmentsPanel：分期合约", () => {
     renderLight(<InstallmentsPanel />, { user: "finance" });
     const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
     await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
-    expect(await screen.findByRole("combobox", { name: "编辑建单操作人" })).toBeDisabled();
+    const record = within((await screen.findByText("建单", { exact: true })).closest("tr")!);
+    expect(await record.findByText("管理员")).toBeVisible();
+    expect(record.queryByRole("combobox")).toBeNull();
   });
 
   it("收款操作人显示期号和流水，历史汇总明确标识", async () => {
@@ -217,6 +222,7 @@ describe("InstallmentsPanel：分期合约", () => {
     ]);
     installmentListFixture.mockResolvedValue(withBackendActions([{
       ...installments[0], operation_operators: [
+        { operation_key: "WAIVE:0:81", period_no: 0, operator_user_ids: [1], occurred_at: "2026-10-01T09:29:00" },
         { operation_key: "RESELL:history:81", historical_action: true, audit_actor: "王一", operator_user_ids: [], occurred_at: "2026-10-01T09:29:00" },
         { operation_key: "PAY:0:SR00002", period_no: 0, flow_no: "SR00002", amount: "123.45", direction: "IN", pool_name: "回款账户", note: "首笔收款", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T09:30:00" },
         { operation_key: "PAY:1:SR00001", period_no: 1, flow_no: "SR00001", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" },
@@ -226,15 +232,17 @@ describe("InstallmentsPanel：分期合约", () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });
     const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
     await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+    expect(await screen.findByRole("combobox", { name: "编辑减免（首付）操作人" })).toBeEnabled();
     const receipt = within((await screen.findByText("SR00002")).closest("tr")!);
     for (const value of ["首付", "收款", "收入", "123.45", "回款账户", "首笔收款"]) {
       expect(receipt.getByText(value)).toBeVisible();
     }
     expect(within(screen.getByText("转售").closest("tr")!).getByText("登记人：王一")).toBeVisible();
     expect(screen.getByText("2026-10-01 09:30")).toBeVisible();
-    expect(within(screen.getByText("SR00001").closest("tr")!).getByText("第1期")).toBeVisible();
-    expect(within(screen.getByText("历史汇总").closest("tr")!).getByText("第2期")).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "编辑收款（第2期，历史汇总）操作人" })).toBeDisabled();
+    expect(within(screen.getByText("SR00001").closest("tr")!).getByText("第 1 期")).toBeVisible();
+    expect(within(screen.getByText("历史汇总").closest("tr")!).getByText("第 2 期")).toBeVisible();
+    expect(within(screen.getByText("历史汇总").closest("tr")!).queryByRole("combobox")).toBeNull();
+    expect(screen.getByText(/历史汇总无法确定对应的单笔流水/)).toBeVisible();
     expect(screen.getByText("原经办人")).toBeVisible();
     expect(screen.queryByText("收款（987）")).not.toBeInTheDocument();
   });

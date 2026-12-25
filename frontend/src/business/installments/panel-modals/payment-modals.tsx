@@ -2,23 +2,14 @@ import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { PaymentPoolField } from "../../shared/PaymentPoolField";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { today } from "../../../shared/lib/format";
-import type { Schedule } from "../../../shared/api/types/installments";
-import { compareMoney, hundredths, formatHundredths, sumMoney } from "../../../shared/lib/money";
+import { periodLabel, scheduleRemaining } from "../contracts/schedule";
+import { compareMoney, hundredths, formatHundredths } from "../../../shared/lib/money";
 import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../contracts/useContractTableController";
 import { InstallmentActionModal } from "./_shared";
-
-function periodLabel(period: number) {
-  return period === 0 ? "首付" : `第 ${period} 期`;
-}
-
-function scheduleRemaining(schedule: Schedule) {
-  // 旧响应和演示数据可能尚未包含逐期余额。
-  return schedule.remaining_amount ?? sumMoney([schedule.due_amount, `-${schedule.received_amount}`, `-${schedule.waived_amount ?? "0"}`]);
-}
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
   const { employees, payForm, payTarget, setPayTarget, submitPay, write } = controller;

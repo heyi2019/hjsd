@@ -335,6 +335,24 @@ for (const mobile of [false, true]) {
 for (const mobile of [false, true]) {
   test.describe(mobile ? "手机业务登记" : "桌面业务登记", () => {
     test.use({ hasTouch: mobile, isMobile: mobile });
+    test("合约详情展示本期未收并复制收款流水编号", { tag: "@mock-ui" }, async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      await page.goto("/#/business/collections");
+      const row = page.locator("tr.ant-table-row").filter({ hasText: uiOrders.settled.contract });
+      if (mobile) await page.getByRole("button", { name: uiOrders.settled.contract, exact: true }).click();
+      else await row.locator(".ant-table-row-expand-icon").click();
+      const detail = mobile ? page.getByRole("dialog", { name: /合约详情/ }) : page.locator(".ant-table-expanded-row");
+      if (mobile) {
+        await expect(detail.locator('[data-field-key="remaining_amount"]').last()).toContainText("0.00");
+        const disclosure = detail.locator("details").filter({ has: detail.page().locator("summary").filter({ hasText: "动作明细" }) });
+        if (await disclosure.getAttribute("open") === null) await disclosure.locator("summary").click();
+      } else {
+        await expect(detail.getByRole("columnheader", { name: "本期未收" })).toBeVisible();
+      }
+      await detail.getByRole("button", { name: "复制流水编号" }).click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("SR00009");
+    });
     test("回收前核对坏账，回收后打开新库存订单", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       await page.route("**/api/installments/5/recover", route => route.fulfill({ json: {

@@ -2332,7 +2332,7 @@ test.describe("UI visual baseline", () => {
       await page.getByRole("button", { name: "上期", exact: true }).tap();
       for (const [group, tab] of [
         ["经营总览", "经营损益"], ["业务分析", "业务类型"], ["资金与库存", "资金效率"],
-        ["人员业绩", "人员排名"], ["人员业绩", "分润对账"],
+        ["人员业绩", "业绩排行榜"], ["人员业绩", "分润对账"],
       ]) {
         await page.getByRole("tab", { name: group, exact: true }).tap();
         await page.getByRole("tab", { name: tab, exact: true }).tap();
@@ -2348,7 +2348,7 @@ test.describe("UI visual baseline", () => {
           await expect.poll(() => dates.evaluateAll(inputs => inputs.length === 2 && inputs.every(input =>
             /^\d{4}-\d{2}-\d{2}$/.test((input as HTMLInputElement).value)
             && input.clientWidth > 0 && input.scrollWidth <= input.clientWidth + 1)), { message: `${tab} ${width}px 日期` }).toBe(true);
-          if (tab === "人员排名") {
+          if (tab === "业绩排行榜") {
             const ranks = panel.locator(".analysis-rank");
             await expect(ranks).toHaveText(["1", "2", "3", "4"]);
             await expect.poll(() => ranks.evaluateAll(nodes => nodes.every(node => {

@@ -50,6 +50,7 @@ VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
 H5_MODAL_SELECT = "tests/e2e/cross/h5-modal-select.spec.ts"
 BUSINESS_MODAL_SPEC = "tests/e2e/business/modal-footer.spec.ts"
 ORDER_RESALE_SPEC = "tests/e2e/business/order-resale.spec.ts"
+ANALYSIS_DETAILS_SPEC = "tests/e2e/operations/analysis-details.spec.ts"
 INVESTMENT_SPEC = "tests/e2e/operations/investment.spec.ts"
 FUND_ACTIONS_SPEC = "tests/e2e/finance/fund-actions.spec.ts"
 MODAL_WORKFLOWS = "tests/e2e/cross/modal-workflows.spec.ts"
@@ -227,10 +228,14 @@ SOURCE_FILES = {
     "backend/app/finance/overview/balances.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/operations/schemas.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/operations/reports/finance_overview.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
-    "backend/app/operations/reports/investment.py": (INVESTMENT_SPEC,),
-    "frontend/src/operations/reports/profit/InvestmentReport.tsx": (INVESTMENT_SPEC,),
+    "backend/app/operations/reports/investment.py": (INVESTMENT_SPEC, ANALYSIS_DETAILS_SPEC),
+    "frontend/src/operations/reports/profit/InvestmentReport.tsx": (INVESTMENT_SPEC, ANALYSIS_DETAILS_SPEC),
     "backend/app/operations/reports/daily_pnl.py": REPORT_SPECS,
-    "backend/app/operations/reports/analysis.py": REPORT_SPECS,
+    "backend/app/operations/reports/analysis.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
+    "backend/app/operations/reports/personnel_performance.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
+    "frontend/src/operations/reports/AnalysisReport.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
+    "frontend/src/operations/reports/PerformanceOrdersModal.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
+    "frontend/src/operations/reports/ReportDetailModal.tsx": (ANALYSIS_DETAILS_SPEC,),
     "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),
     "frontend/src/customers/CustomersPage.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/CustomersPage.css": CUSTOMER_LIST_SPECS,

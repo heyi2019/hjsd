@@ -76,7 +76,7 @@ def personnel_performance(session, detail, from_date, to_date, user, *, team_id=
                         unconfigured=len(visible & basis.unconfigured) + missing)
     return sorted(rows, key=lambda row: (-row["profit"], row["key"]))
 
-def performance_orders(session, view, from_date, to_date, user, *, team_id, user_id):
+def performance_orders(session, view, from_date, to_date, user, *, team_id, user_id, order_type=None):
     basis, weights = _performance_basis(session, from_date, to_date, user)
     members = team_member_ids(session, team_id) if team_id is not None else None
     rows = []
@@ -92,6 +92,8 @@ def performance_orders(session, view, from_date, to_date, user, *, team_id, user
                 rows.append(dict(order_id=order.id, order_no=order.order_no, day=order.sale_date, reason="尚无分润记录"))
     else:
         for order, staff in weights.items():
+            if order_type is not None and order.order_type != order_type:
+                continue
             selected = {uid: rate for uid, rate in staff.items() if members is None or uid in members}
             if not selected or (user_id is not None and user_id not in selected):
                 continue

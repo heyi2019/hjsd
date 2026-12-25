@@ -84,19 +84,30 @@ def _capital_category_filter(flow):
                and_(flow.direction == Direction.OUT.value, flow.category == "利润提取"))
 
 
-def studio_capital_by_date(session: Session, *, occurred_from, occurred_to, user):
+def _studio_capital_rows(session: Session, *, occurred_from, occurred_to, user):
     original = aliased(Cashflow)
     reversal = Cashflow.source_type == CashflowSourceType.REVERSAL.value
     direction, amount = _effective_studio_values()
-    stmt = select(Cashflow.occurred_on, direction, func.sum(amount)).outerjoin(
+    stmt = select(Cashflow.id, Cashflow.flow_no.label("number"), Cashflow.occurred_on.label("day"),
+                  direction.label("direction"), amount.label("amount")).outerjoin(
         original, and_(reversal, original.flow_no == Cashflow.source_id),
     ).outerjoin(Order, Order.id == Cashflow.order_id).where(
         _studio_scope(), or_(and_(~reversal, _capital_category_filter(Cashflow)),
                              and_(reversal, _capital_category_filter(original))),
-    ).group_by(Cashflow.occurred_on, direction)
-    return session.execute(_apply_cashflow_filters(
-        stmt, session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user,
-    ))
+    )
+    return _apply_cashflow_filters(stmt, session=session, occurred_from=occurred_from,
+                                   occurred_to=occurred_to, user=user).subquery()
+
+
+def studio_capital_by_date(session: Session, *, occurred_from, occurred_to, user):
+    rows = _studio_capital_rows(session, occurred_from=occurred_from, occurred_to=occurred_to, user=user).c
+    return session.execute(select(rows.day, rows.direction, func.sum(rows.amount)).group_by(rows.day, rows.direction))
+
+
+def studio_capital_details(session: Session, *, occurred_from, occurred_to, user, direction):
+    rows = _studio_capital_rows(session, occurred_from=occurred_from, occurred_to=occurred_to, user=user).c
+    return session.execute(select(rows.id, rows.number, rows.day, rows.amount).where(rows.direction == direction)
+                           .order_by(rows.day.desc(), rows.id.desc())).mappings().all()
 
 
 def studio_capital_filter(flow):

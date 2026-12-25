@@ -6,17 +6,17 @@ import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { useReport, type ReportRange } from "./shared";
 
-export type PerformanceSelection = { title: string; view: PerformanceOrderView; user_id?: number };
+export type PerformanceSelection = { title: string; view: PerformanceOrderView; user_id?: number; order_type?: string };
 
 export function PerformanceOrdersModal({ selection, period, teamId, onClose }: {
   selection: PerformanceSelection; period: ReportRange["params"]; teamId?: number | null; onClose: () => void;
 }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
-  const { view, user_id } = selection;
+  const { view, user_id, order_type } = selection;
   const { data, error, loading, reload } = useReport(() => reportsApi.performanceOrders({
-    ...period, view, user_id, team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,
-  }), [period.from, period.to, view, user_id, teamId, size, page]);
+    ...period, view, user_id, ...(order_type ? { order_type } : {}), team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,
+  }), [period.from, period.to, view, user_id, order_type, teamId, size, page]);
   const columns: ColumnsType<PerformanceOrder> = [
     { key: "order_no", title: "订单号", dataIndex: "order_no" },
     { key: "day", title: "分润日期", dataIndex: "day" },

@@ -124,6 +124,8 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
     """经营分析按维度关联账号或负责人，保留快照优先级、复购和亏损统计。"""
     from app.domain.parties import Customer, OrderCustomerRole
 
+    from app.operations.reports.analysis import analysis_orders
+
     buyer = Customer(customer_no="analysis-buyer", display_name="复购买家", owner_id=1)
     seeded_db.add(buyer)
     seeded_db.flush()
@@ -146,6 +148,8 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
                              ("customer", "期内复购"), ("risk", "HS")):
         with count_selects(seeded_db) as queries:
             row, = analysis_report(seeded_db, dimension, TODAY, TODAY, None)
+        detail, = analysis_orders(seeded_db, dimension, label, TODAY, TODAY, None)
+        assert (detail["income"], detail["cost"], detail["profit"]) == (80, 100, -20)
         assert row["name"] == label
         assert row["kind"] == ("HS" if dimension == "performance" else None)
         assert (row["count"], row["profit"], row["losses"]) == (
@@ -178,7 +182,11 @@ def test_in_transit_cost_excludes_order_deposit_across_reports(seeded_db):
     center = data_center_summary(seeded_db, from_date=today, to_date=today)
     assert (center["in_transit_cost"], center["deposit_held"]) == (Decimal("3000"), Decimal("500"))
     for dimension in ("stock", "age"):
+        from app.operations.reports.analysis import analysis_orders
         row, = analysis_report(seeded_db, dimension, today, today, None)
+        detail, = analysis_orders(seeded_db, dimension, row["key"], today, today, None)
+        assert (detail["id"], detail["cost"], detail["day"]) == (order.id, row["cost"], today)
+        assert analysis_orders(seeded_db, dimension, row["key"], today, today, None, overdue=True) == []
         assert row["cost"] == Decimal("3000")
 
 

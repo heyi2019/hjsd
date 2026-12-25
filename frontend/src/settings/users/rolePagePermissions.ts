@@ -48,7 +48,7 @@ export const rolePages: RolePage[] = [
   { menu: "经营中心", page: "资金与库存 / 库存分析", actions: {"查看": ["finance.read", "report.read"], "导出": ["report.export"]} },
   { menu: "经营中心", page: "资金与库存 / 库龄分析", actions: {"查看": ["finance.read", "report.read"], "导出": ["report.export"]} },
   { menu: "经营中心", page: "资金与库存 / 风险分析", actions: {"查看": ["finance.read", "report.read"], "导出": ["report.export"]} },
-  { menu: "经营中心", page: "人员业绩 / 人员排名", actions: {"查看": ["finance.read", "report.performance.read"], "导出": ["report.performance.export"]} },
+  { menu: "经营中心", page: "人员业绩 / 业绩排行榜", actions: {"查看": ["finance.read", "report.performance.read"], "导出": ["report.performance.export"]} },
   { menu: "经营中心", page: "人员业绩 / 业绩明细", actions: {"查看": ["finance.read", "report.performance.read"], "导出": ["report.performance.export"]} },
   { menu: "经营中心", page: "人员业绩 / 分润对账", actions: {"查看": ["report.read"], "导出": ["report.export"]} },
   { menu: "经营中心", page: "投资与收益", actions: {"查看": ["investment.read"], "特殊操作": ["studio.invest", "studio.withdraw"]} },

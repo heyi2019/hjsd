@@ -138,6 +138,17 @@ export interface OrderProfitReport {
 }
 
 export type AnalysisDimension = "game" | "channel" | "customer" | "efficiency" | "stock" | "age" | "risk" | "ranking" | "performance";
+export interface ReportDetailRow {
+  id: number;
+  number: string;
+  day: string;
+  days?: number;
+  income?: string;
+  cost?: string;
+  profit?: string;
+  amount?: string;
+}
+
 export interface AnalysisRow {
   key: string;
   name: string;

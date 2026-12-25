@@ -33,7 +33,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       status: "COMPLETED", extra_values: {}, option_label_snapshot: {}, ...profit([e]),
     })) };
   }
-  if (path === "reports/analysis") {
+  if (path === "reports/analysis" || path === "reports/analysis-orders") {
     const dimension = q.dimension;
     const groups = new Map<string, Entry[]>();
     const inventory = dimension === "stock" || dimension === "age";
@@ -45,6 +45,15 @@ export function report(path: string, q: Record<string, string | undefined>, entr
         : dimension === "channel" ? "模拟区服" : dimension === "age" ? "0-7天" : e.type.name;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(e);
+    }
+    if (path === "reports/analysis-orders") {
+      const group = groups.get(q.group || "") ?? [];
+      if (inventory) return group.filter(() => q.overdue !== "true").map(e => ({
+        id: e.id, number: e.no, day: e.date, days: 0, cost: money(cost(e) - income(e)),
+      }));
+      return group.filter(e => income(e) < cost(e)).map(e => ({
+        id: e.id, number: e.no, day: e.soldOn, ...profit([e]), profit: money(income(e) - cost(e)),
+      }));
     }
     const rows = Array.from(groups, ([name, list]) => {
       const recognized = list.filter(e => e.soldOn);
@@ -78,8 +87,11 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       in_transit_cost: money(sum(stock, cost) - sum(stock, income)), deposit_held: money(book.totals().deposit),
       studio_cost: money(expense), account_sale_profit: money(sales - costs), profit: net };
   }
-  if (path === "reports/investment") {
+  if (path === "reports/investment" || path === "reports/investment-flows") {
     const capital = book.movements.filter(m => m.source_type === "CAPITAL" && within(m.occurred_on));
+    if (path === "reports/investment-flows") return capital.filter(m => m.direction === q.direction).map(m => ({
+      id: m.id, number: m.flow_no, day: m.occurred_on, amount: m.amount,
+    }));
     const months = [...new Set([...dates, ...capital.map(m => m.occurred_on)].map(d => d.slice(0, 7)))].sort();
     function investment(prefix: string) {
       const total = (direction: string) => money(capital.reduce((n, m) =>

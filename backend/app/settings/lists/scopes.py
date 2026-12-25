@@ -64,7 +64,7 @@ ANALYSIS_SCOPES = {
         ("stock", "库存分析", "游戏", _INVENTORY_METRICS),
         ("age", "库龄分析", "库龄", _INVENTORY_METRICS),
         ("risk", "亏损分析", "亏损业务", _LOSS_METRICS),
-        ("ranking", "人员排名", "分润人员", _RANK_METRICS),
+        ("ranking", "业绩排行榜", "分润人员", _RANK_METRICS),
         ("performance", "业绩明细", "分润人员 / 业务", _PERFORMANCE_METRICS),
     )
 }

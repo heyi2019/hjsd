@@ -1,3 +1,7 @@
+import dayjs from "dayjs";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { ReportDetailModal } from "../ReportDetailModal";
+import { MonthlyPnl } from "./MonthlyPnlReport";
 import { useState, type ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { StudioQuickRegister } from "@/finance/studio/StudioQuickRegister";
@@ -35,14 +39,30 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
     [params.from, params.to, revision], value => Array.isArray(value.items) && Boolean(value.total));
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("RPT_INVESTMENT");
   const { arrange } = useListViewColumns("RPT_INVESTMENT");
-  const money = (value: string) => <MoneyText value={value} />;
+  const { can } = useSession();
+  type Field = "investment" | "operating_profit" | "withdrawal";
+  const [detail, setDetail] = useState<{ month: string; field: Field } | null>(null);
+  const money = (field: Field) => (value: string, row: InvestmentRow) => {
+    const permission = field === "operating_profit" ? "report.pnl.read" : "cashflow.read.studio";
+    const amount = <MoneyText value={value} tone={field === "operating_profit" ? "auto" : "plain"} />;
+    if (!can(permission) || (field === "operating_profit" && !can("finance.read"))) return amount;
+    return <PermissionButton className="report-value-link" type="link" permission={permission} onClick={() => setDetail({ month: row.month, field })}>{amount}</PermissionButton>;
+  };
   const columns: ColumnsType<InvestmentRow> = [
     { title: "月份", dataIndex: "month" },
-    { title: "投资款", dataIndex: "investment", align: "right", render: money },
-    { title: "经营利润", dataIndex: "operating_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" /> },
-    { title: "利润提取", dataIndex: "withdrawal", align: "right", render: money },
+    { title: "投资款", dataIndex: "investment", align: "right", render: money("investment") },
+    { title: "经营利润", dataIndex: "operating_profit", align: "right", render: money("operating_profit") },
+    { title: "利润提取", dataIndex: "withdrawal", align: "right", render: money("withdrawal") },
   ];
   const rows = data?.items ?? [];
+  const monthStart = detail ? detail.month + "-01" : "";
+  const monthEnd = dayjs(monthStart).endOf("month").format("YYYY-MM-DD");
+  const period = { from: params.from && params.from > monthStart ? params.from : monthStart,
+    to: params.to && params.to < monthEnd ? params.to : monthEnd };
+  if (detail?.field === "operating_profit") return <MonthlyPnl range={{ params: period, picker: null, toolbarAction: <>
+    <PermissionButton permission="investment.read" type="link" onClick={() => setDetail(null)}>返回投资与收益</PermissionButton>
+    <span>{period.from} 至 {period.to}</span>
+  </> }} />;
   return (
     <div className="ui-stack">
       <ListPanelCard desktopLayout="report" title="月度投资与收益" showH5Title periodControl={range.picker}
@@ -60,6 +80,7 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
           h5Summary={["month", "investment", "operating_profit", "withdrawal"]}
           emptyText={<ReportEmpty message="所选区间无数据" range={range} />} />
       </ListPanelCard>
+      {detail && <ReportDetailModal selection={{ direction: detail.field === "investment" ? "IN" : "OUT", title: (detail.field === "investment" ? "投资款" : "利润提取") + " · " + period.from + " 至 " + period.to }} period={period} onClose={() => setDetail(null)} />}
     </div>
   );
 }

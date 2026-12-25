@@ -21,17 +21,26 @@ from .._shared import ZERO, _validate_date_range, cashflow_totals_by_order, peri
 Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance"]
 
 
-def _inventory(session, ids, dimension):
+def _inventory_orders(session, dimension, from_date, to_date, user):
+    ids = in_stock_order_ids_query(session, date_from=from_date, date_to=to_date, user=user)
+    if user is not None:
+        ids = ids.where(complete_amount_scope(user))
     amounts = {}
     for amount, order_id in session.execute(in_transit_cost_by_order_query().where(Cashflow.order_id.in_(ids))):
         amounts[order_id] = amount
-    groups = defaultdict(list)
     today = date.today()
-    for order_id, game, entry in session.execute(ids.with_only_columns(Order.id, Account.game_type, Account.inventory_entry_at)):
+    for order_id, order_no, game, entry in session.execute(ids.with_only_columns(Order.id, Order.order_no, Account.game_type, Account.inventory_entry_at)):
         days = max(0, (today - entry.date()).days)
         bucket = next(label for end, label in [(7, "0–7 天"), (30, "8–30 天"), (60, "31–60 天"),
                                                (90, "61–90 天"), (10**9, "90 天以上")] if days <= end)
-        groups[(game or "未填写") if dimension == "stock" else bucket].append((days, amounts.get(order_id, ZERO)))
+        name = (game or "未填写") if dimension == "stock" else bucket
+        yield name, dict(id=order_id, number=order_no, day=entry.date(), days=days, cost=amounts.get(order_id, ZERO))
+
+
+def _inventory(orders, dimension):
+    groups = defaultdict(list)
+    for name, row in orders:
+        groups[name].append((row["days"], row["cost"]))
     # 单次遍历累加成本、库龄与逾期数，替代对同一分组的三次求和。
     rows = []
     for name, values in groups.items():
@@ -57,15 +66,9 @@ def _buyer_groups(session, ids):
             for order_id, group in buyers.items()}
 
 
-def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None):
-    _validate_date_range(from_date, to_date)
-    if dimension in ("ranking", "performance"):
-        return personnel_performance(session, dimension == "performance", from_date, to_date, user, team_id=team_id, coverage=coverage)
-    if dimension in ("stock", "age"):
-        ids = in_stock_order_ids_query(session, date_from=from_date, date_to=to_date, user=user)
-        return _inventory(session, ids.where(complete_amount_scope(user)) if user is not None else ids, dimension)
+def _recognized_orders(session, dimension, from_date, to_date, user):
     # 各维度只关联需要的资料。游戏和渠道优先使用订单快照，空值回退当前账号。
-    stmt = select(Order.id, Order.order_type, Order.trade_date)
+    stmt = select(Order.id, Order.order_no, Order.order_type, Order.trade_date)
     if dimension in ("game", "channel"):
         field = "game_type" if dimension == "game" else "channel_region"
         snapshot = Order.account_snapshot[field].as_string()
@@ -79,15 +82,24 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
     ids = [o.id for o in orders]
     totals = cashflow_totals_by_order(session, order_ids=ids)
     buyers = _buyer_groups(session, ids) if dimension == "customer" else {}
-    groups = {}
     for order in orders:
         income, cost, _ = totals.get(order.id, (ZERO, ZERO, ZERO))
         profit = income - cost
         if dimension == "risk" and profit >= ZERO:
             continue
         name = buyers.get(order.id, "未关联买家") if dimension == "customer" else order.group_name or "未填写"
-        key = name
-        row = groups.setdefault(key, dict(key=key, name=name, kind=None,
+        yield name, order, income, cost, profit
+
+
+def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None):
+    _validate_date_range(from_date, to_date)
+    if dimension in ("ranking", "performance"):
+        return personnel_performance(session, dimension == "performance", from_date, to_date, user, team_id=team_id, coverage=coverage)
+    if dimension in ("stock", "age"):
+        return _inventory(_inventory_orders(session, dimension, from_date, to_date, user), dimension)
+    groups = {}
+    for name, order, income, cost, profit in _recognized_orders(session, dimension, from_date, to_date, user):
+        row = groups.setdefault(name, dict(key=name, name=name, kind=None,
                                           count=0, income=ZERO, cost=ZERO, profit=ZERO, losses=0, days=0))
         row["count"] += 1
         row["income"] += income
@@ -103,6 +115,18 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
         row["rate"] = to_money(100 * row["profit"] / base) if base > ZERO and not (
             dimension == "efficiency" and row["name"] in zero_types) else None
     return sorted(groups.values(), key=lambda row: row["profit"], reverse=dimension != "risk")
+
+
+def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False):
+    _validate_date_range(from_date, to_date)
+    if dimension in ("stock", "age"):
+        rows = [row for name, row in _inventory_orders(session, dimension, from_date, to_date, user)
+                if name == group and (not overdue or row["days"] > 30)]
+    else:
+        rows = [dict(id=order.id, number=order.order_no, day=order.sale_date, income=income, cost=cost, profit=profit)
+                for name, order, income, cost, profit in _recognized_orders(session, dimension, from_date, to_date, user)
+                if name == group and profit < ZERO]
+    return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 
 
 def analysis_csv(session, dimension: Dimension, rows, *, desktop_columns: bool = False):

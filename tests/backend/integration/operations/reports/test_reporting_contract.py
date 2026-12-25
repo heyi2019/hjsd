@@ -238,6 +238,12 @@ class TestReportsApiDateParams:
         assert len(whole.json()) >= 2
         assert page.json()["items"] == whole.json()[1:2]
         assert page.json()["total"] == len(whole.json())
+        person = whole.json()[0]
+        for kind, expected in [("HS", Decimal(person["profit"])), ("DG", Decimal("0"))]:
+            orders = seeded_client.get("/api/reports/performance-orders", headers=headers,
+                                       params={"view": "assigned", "user_id": person["key"], "order_type": kind})
+            assert orders.status_code == 200, orders.text
+            assert sum(Decimal(row["performance"]) for row in orders.json()["items"]) == expected
 
     @pytest.mark.parametrize(("path", "first_column"), [
         ("/api/reports/order-profit/export.csv", "行类型"),

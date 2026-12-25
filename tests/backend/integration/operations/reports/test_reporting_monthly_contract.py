@@ -533,3 +533,10 @@ def test_investment_report_combines_capital_only_months_and_operating_profit(see
     assert [(Decimal(r["investment"]), Decimal(r["operating_profit"]), Decimal(r["withdrawal"])) for r in rows] == [
         (Decimal("123.45"), 0, 0), (0, Decimal("-7.30"), Decimal("20.01")),
     ]
+    for day, direction, expected in [(D, "IN", "123.45"), (later, "OUT", "20.01")]:
+        detail = seeded_client.get("/api/reports/investment-flows", headers=headers,
+                                   params={"from": day, "to": day, "direction": direction})
+        assert detail.status_code == 200, detail.text
+        flow, = detail.json()
+        assert flow["number"] and flow["day"] == day.isoformat()
+        assert Decimal(flow["amount"]) == Decimal(expected)

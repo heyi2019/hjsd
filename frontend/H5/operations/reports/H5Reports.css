@@ -116,3 +116,16 @@
   }
   .h5-reports .h5-record__summary { --report-caption: var(--fs-caption-1); }
 }
+
+
+.h5-reports .ant-btn.report-value-link {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--ui-control-height);
+  padding-inline: 0;
+  white-space: normal;
+  text-align: inherit;
+  font-variant-numeric: tabular-nums;
+  & .ui-money { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}

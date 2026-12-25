@@ -13,6 +13,17 @@ class ReportModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ReportDetailRow(ReportModel):
+    id: int
+    number: str
+    day: date
+    days: int | None = None
+    income: Decimal | None = None
+    cost: Decimal | None = None
+    profit: Decimal | None = None
+    amount: Decimal | None = None
+
+
 class InvestmentAmounts(ReportModel):
     investment: Decimal
     operating_profit: Decimal

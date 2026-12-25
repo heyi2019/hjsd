@@ -79,7 +79,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "risk", label: "亏损分析" },
     ] },
     { key: "people", label: "人员业绩", tabs: [
-      { key: "ranking", label: "人员排名" },
+      { key: "ranking", label: "业绩排行榜" },
       { key: "performance", label: "业绩明细" },
       { key: "commission", preload: Commission.preload, label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     ] },

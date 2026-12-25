@@ -32,10 +32,12 @@ from app.shared.scope import owner_scope_filter
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import profit_csv_file, report_for_export, summary_csv_file
-from app.operations.reports.analysis import Dimension, analysis_csv, analysis_report
+from app.operations.reports.analysis import Dimension, analysis_orders, analysis_csv, analysis_report
 from app.operations.reports.personnel_performance import performance_orders
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
+from app.finance.cashflow.reads.studio import studio_capital_details
+from app.operations._shared import _validate_date_range
 from app.operations.reports.investment import investment_report
 from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
@@ -43,7 +45,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary
 from app.operations.schemas import (
-    AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
+    ReportDetailRow, AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
     FinanceOverviewOut,
     BusinessPnlOut,
     CommissionOut,
@@ -92,6 +94,18 @@ def investment(
     to_date: date | None = Query(default=None, alias="to"),
 ):
     return investment_report(db, from_date=from_date, to_date=to_date, user=user)
+
+
+@router.get("/reports/investment-flows", response_model=list[ReportDetailRow], response_model_exclude_none=True)
+def investment_flows(
+    direction: Literal["IN", "OUT"],
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = require_permissions(PERM_INVESTMENT_READ, "cashflow.read.studio"),
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+):
+    _validate_date_range(from_date, to_date)
+    return studio_capital_details(db, occurred_from=from_date, occurred_to=to_date, direction=direction, user=user)
 
 
 @router.get("/reports/daily-pnl", response_model=DailyPnlOut)
@@ -202,6 +216,22 @@ def analysis(
     return PageOut[AnalysisRow](**page)
 
 
+@router.get("/reports/analysis-orders", response_model=list[ReportDetailRow], response_model_exclude_none=True)
+def analysis_order_details(
+    dimension: Literal["stock", "age", "game", "channel", "customer", "risk", "efficiency"],
+    group: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = read_access,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+    overdue: bool = False,
+):
+    permission = "inventory.read" if dimension in ("stock", "age") else "report.profit.read"
+    if not user.has(permission):
+        raise PermissionDenied("当前角色无权查看该组明细")
+    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue)
+
+
 @router.get("/reports/performance-orders", response_model=PageOut[PerformanceOrder])
 def ranking_orders(
     view: Literal["assigned", "pending", "unconfigured"],
@@ -211,11 +241,12 @@ def ranking_orders(
     to_date: date | None = Query(default=None, alias="to"),
     team_id: int | None = Query(default=None, ge=1),
     user_id: int | None = Query(default=None, ge=1),
+    order_type: str | None = Query(default=None, max_length=32),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
     _check_analysis_grants(user, "ranking", export=False)
-    rows = performance_orders(db, view, from_date, to_date, user, team_id=team_id, user_id=user_id)
+    rows = performance_orders(db, view, from_date, to_date, user, team_id=team_id, user_id=user_id, order_type=order_type)
     return PageOut[PerformanceOrder](items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
 
 

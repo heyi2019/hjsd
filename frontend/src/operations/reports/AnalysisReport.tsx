@@ -1,6 +1,7 @@
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { PerformanceOrdersModal, type PerformanceSelection } from "./PerformanceOrdersModal";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ReportDetailModal, type DetailSelection } from "./ReportDetailModal";
+import { cloneElement, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useFilterPagination } from "../../shared/hooks/useFilterPagination";
 import { usePageCorrection } from "../../shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -38,7 +39,7 @@ const descriptions = {
   stock: ["库存分析", "游戏", "仅统计所选期间入库且今天仍在库的订单。占用为已入账支出减收入。", inventoryMetrics],
   age: ["库龄分析", "库龄", "按今天距入库日的自然天数分组，仅统计所选期间入库且仍在库的订单。", inventoryMetrics],
   risk: ["亏损分析", "亏损业务", "仅统计所选期间已核算且利润为负的订单，亏损最多的业务排在前面，金额以负数显示。", lossMetrics],
-  ranking: ["人员排名", "分润人员", "按分润日期归期。个人业绩 = 整单利润 × 个人有效分润占比 ÷ 员工合计占比。仅统计已确认且有员工份额的订单。", rankingMetrics],
+  ranking: ["业绩排行榜", "分润人员", "按分润日期归期。个人业绩 = 整单利润 × 个人有效分润占比 ÷ 员工合计占比。仅统计已确认且有员工份额的订单。", rankingMetrics],
   performance: ["业绩明细", "分润人员 / 业务", "按分润日期、人员和业务类型统计。收支与利润按员工之间的有效分润占比分摊，同一人每单计一次。", performanceMetrics],
 } as const;
 
@@ -50,6 +51,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
   const resetKey = JSON.stringify([dimension, params]);
   const { page, pageSize, onPageChange } = useFilterPagination(resetKey, 20);
   const [selection, setSelection] = useState<PerformanceSelection | null>(null);
+  const [detail, setDetail] = useState<DetailSelection | null>(null);
   const offset = (page - 1) * pageSize;
   const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
     [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
@@ -74,11 +76,22 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     if (dimension === "risk" || dimension === "efficiency") return ORDER_TYPE_LABEL[row.name] ?? row.name;
     return row.kind ? row.name + " / " + (ORDER_TYPE_LABEL[row.kind] ?? row.kind) : row.name;
   };
+  const drill = (row: AnalysisRow, key: string, content: ReactNode) => {
+    const stock = inventory && (key === "cost" || key === "overdue" && !!row.overdue);
+    const loss = dimension === "risk" && (key === "count" || key === "profit") ||
+      key === "losses" && !!row.losses && dimension !== "performance";
+    const permission = stock ? "inventory.read" : "report.profit.read";
+    if ((!stock && !loss) || !can(permission)) return content;
+    return <PermissionButton className="report-value-link" type="link" permission={permission} onClick={() => setDetail({
+      dimension, group: row.key, overdue: key === "overdue",
+      title: label(row) + " · " + (stock ? key === "overdue" ? "库龄超过 30 天" : "在库订单" : "亏损订单"),
+    })}>{content}</PermissionButton>;
+  };
   const money = (title: string, key: "profit" | "cost" | "income" | "average") => ({
     title, key, dataIndex: key, align: "right" as const,
-    render: (value: string | null) => <MoneyText value={value}
+    render: (value: string | null, row: AnalysisRow) => drill(row, key, <MoneyText value={value}
       tone={key === "profit" ? "auto" : "plain"}
-      strong={key === "profit" || (inventory && key === "cost")} />,
+      strong={key === "profit" || (inventory && key === "cost")} />),
   });
   const ranks = useMemo(() => dimension === "ranking" ? new Map(rows?.map((row, index) => [row.key, (paged ? offset : 0) + index + 1])) : null, [dimension, rows, paged, offset]);
   const numericAlign = mobile ? undefined : "right";
@@ -87,8 +100,8 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       const rank = ranks?.get(row.key) ?? index + 1;
       const caption = mobile ? <H5AnalysisLabel dimension={dimension} name={label(row)} index={rank - 1} />
         : <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{rank}</span>}{label(row)}</span>;
-      return dimension === "ranking" ? <PermissionButton permission="report.performance.read" type="link" onClick={() => setSelection({
-        view: "assigned", user_id: Number(row.key), title: row.name + "的业绩订单",
+      return dimension === "ranking" || dimension === "performance" ? <PermissionButton className="report-value-link" permission="report.performance.read" type="link" onClick={() => setSelection({
+        view: "assigned", user_id: Number(row.key.split(":")[0]), ...(row.kind ? { order_type: row.kind } : {}), title: label(row) + "的业绩订单",
       })}>{caption}</PermissionButton> : caption;
     } },
   ];
@@ -99,15 +112,16 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       columns.push({ title: inventory ? "平均库龄" : "平均周期", key, dataIndex: key,
         render: (days: string | null) => days == null || days === "" ? "—" : `${days} 天` });
     } else if (key === "count" || key === "days" || key === "overdue" || key === "losses") {
-      columns.push({ title: caption, key, dataIndex: key, align: numericAlign });
+      columns.push({ title: caption, key, dataIndex: key, align: numericAlign, render: (v, row) => drill(row, key, v) });
     } else {
       columns.push(money(caption, key));
     }
   }
-  return <><ListPanelCard desktopLayout="report" title={title} showH5Title={Boolean(titleOverride)} help={mobile ? undefined : help}
+  return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title={Boolean(titleOverride) || inventory} help={mobile ? undefined : help}
     titleExtra={!mobile && data && <span className="desk-count">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
-    periodControl={picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
-    primaryControl={mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
+    periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
+    primaryControl={inventory ? <><span>入库日期</span>{mobile && <HelpHint label={title}>{help}</HelpHint>}</>
+      : mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
     stats={coverage && !error && <StatRow items={[
       { label: "已归属订单数", amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
@@ -123,5 +137,5 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       pagination={(total ?? 0) > 20 ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
   </ListPanelCard>{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
-    teamId={teamId} onClose={() => setSelection(null)} />}</>;
+    teamId={teamId} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={params} onClose={() => setDetail(null)} />}</>;
 }

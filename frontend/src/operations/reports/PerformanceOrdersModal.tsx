@@ -24,7 +24,10 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   const page = month ? monthPage : periodPage;
   const setPage = month ? setMonthPage : setPeriodPage;
   const dates = month ? reportMonthPeriod(month, period) : period;
-  const [size, setSize] = useState(20);
+  const [periodSize, setPeriodSize] = useState(20);
+  const [monthSize, setMonthSize] = useState(20);
+  const size = month ? monthSize : periodSize;
+  const setSize = month ? setMonthSize : setPeriodSize;
   const { view, user_id, order_type } = selection;
   const { data, error, loading, reload } = useReport(() => reportsApi.performanceOrders({
     ...dates, view, user_id, ...(order_type ? { order_type } : {}), team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,

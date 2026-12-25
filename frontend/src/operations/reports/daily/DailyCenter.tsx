@@ -39,17 +39,17 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const rankingRange: ReportRange = day ? { ...range, params: { from: day, to: day }, picker: <BusinessPeriodPicker label="报表日期区间"
     state={{ ...periodState, period: { from: day, to: day } }} onSelect={clearRankingDay} /> } : dailyRange;
   const teamFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
-  const teamFilter = <><ToolbarSelect ref={teamFocus} aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
+  const teamFilter = (dailyView: boolean) => <><ToolbarSelect ref={(activeTab === "daily") === dailyView ? teamFocus : undefined} aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
     onChange={(value) => setTeamId(Number(value) || null)}
-    options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />{selectedTeam != null && <span className="muted">{activeTab === "daily" ? "按订单负责人筛选" : "按分润人员筛选"}</span>}</>;
+    options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />{selectedTeam != null && <span className="muted">{dailyView ? "按订单负责人筛选" : "按分润人员筛选"}</span>}</>;
   const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
-  const daily = activeTab === "daily" && <DailyPnl range={dailyRange}
-    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
+  const daily = <DailyPnl range={dailyRange}
+    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(true)} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
   const ranking = activeTab === "ranking" && <CommissionRanking range={rankingRange}
-    teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
+    teamId={selectedTeam} teamFilter={teamFilter(false)} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
   const performance = activeTab === "performance" && showPerformance && <div className="ui-stack"><AnalysisReport dimension="ranking"
     titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={rankingRange}
-    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter} /></div>;
+    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} /></div>;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
     {activeTab !== "daily" && <div aria-label="当前排行范围">

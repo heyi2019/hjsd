@@ -45,7 +45,7 @@ for (const width of [1440, 390, 320]) {
       const record = { order_id: 1, order_no: entry.number, day: entry.day, rate: "30", staff_rate: "60", profit: "-42", performance: "-21" };
       const first = Array.from({ length: 20 }, (_, index) => ({ ...record, order_id: 20 + index, order_no: "HS" + (4100 + index) }));
       const assigned = params.get("view") === "assigned";
-      return route.fulfill({ json: { months: assigned ? [{ month: "2026-10", count: 1, amount: "-21" }] : [], total: assigned ? 1 : 21, items: assigned || params.get("offset") === "20" ? [record] : first } });
+      return route.fulfill({ json: { months: assigned ? [{ month: "2026-10", count: 1, amount: "-21" }] : [], total: 21, items: assigned ? [record, ...first].slice(Number(params.get("offset")), Number(params.get("offset")) + Number(params.get("limit"))) : params.get("offset") === "20" ? [record] : first } });
     });
     let manyMonths = false;
     await page.route(/\/api\/reports\/investment(?:\?|$)/, route => {
@@ -124,7 +124,12 @@ for (const width of [1440, 390, 320]) {
     await performance.getByRole("button", { name: entry.number }).click();
     await page.getByRole("dialog", { name: "订单详情" }).locator(".ant-modal-close").click();
     await expect(performance).toContainText("2026-10");
+    const size = performance.locator(".ant-pagination-options .ant-select-selector");
+    await size.click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: /^10\s/ }).click();
+    await expect(size).toContainText("10");
     await performance.locator(".ant-modal-close").click();
+    await expect(size).toContainText("20");
     await expect(performance.getByRole("region", { name: "个人月度业绩" })).toContainText("-21.00 元 · 1 单");
     await page.getByRole("dialog").locator(".ant-modal-close").click();
     await tab("业绩排行榜");
@@ -671,6 +676,20 @@ for (const width of [1440, 390, 320]) {
     const dialog = page.getByRole("dialog", { name: "核对员工 · 已确认分润订单" });
     await expect(dialog).toContainText("个人分润合计 -12.34");
     await expect(dialog).toContainText("HS0123");
+    await page.route("**/api/orders/5/cashflow-details*", route => route.fulfill({ json: {
+      items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" },
+    } }));
+    await page.route("**/api/orders/5/execution-detail*", route => route.fulfill({ json: {
+      account: { id: 5, source_order_id: 5, game_account: "分润核对账号", cost_amount: "120.00" },
+      orders: [{ order_id: 5, order_no: "HS0123", game_type_label: "核对游戏", order_type: "HS", active_consignments: [], events: [] }],
+      detail_view: { operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [], execution_rows: [] },
+    } }));
+    await dialog.getByRole("button", { name: "HS0123", exact: true }).click();
+    const original = page.getByRole("dialog", { name: "订单详情" });
+    const summary = original.getByRole("group", { name: "订单摘要" });
+    for (const value of ["HS0123", "核对游戏", "分润核对账号", "120.00"]) await expect(summary).toContainText(value);
+    await original.locator(".ant-modal-close").click();
+    await expect(dialog.getByRole("button", { name: "HS0123", exact: true })).toBeVisible();
     await dialog.locator(".ant-modal-close").click();
     await expect(ranking).not.toContainText("待调整 2 单");
     await expect(ranking).toContainText(day);

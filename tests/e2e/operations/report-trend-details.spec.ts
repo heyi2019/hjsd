@@ -104,6 +104,11 @@ for (const width of [1440, 641, 640, 390, 320]) {
     await page.getByRole("dialog").locator(".ant-modal-close").click();
     await expect(button("上期")).toHaveAttribute("aria-pressed", "true");
 
+    await tab("分润排行榜");
+    await tab("每日明细");
+    await expect(cutoff).toHaveValue(end);
+    await expect(movement).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: "每日明细" }).getByText("报表二组", { exact: true })).toBeVisible();
     await tab("人员业绩");
     await tab("分润对账");
     if (width <= 640) {

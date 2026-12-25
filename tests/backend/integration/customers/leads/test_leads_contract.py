@@ -845,3 +845,45 @@ def test_cross_customer_conversion_needs_explicit_confirmation(seeded_client, se
     assert confirmed.status_code == 200 and confirmed.json()["converted_order_id"] == foreign.id
     audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT")).one()
     assert audit.after_json["cross_customer_confirmed"] and audit.after_json["customer_id"] == buyer.id
+
+
+def test_my_lead_todos_filter_assignment_due_date_and_status(seeded_client, seeded_db):
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
+    identity = CurrentUser.build(id=admin.id, username=admin.username, roles=["ADMIN"])
+    headers = {"Authorization": f"Bearer {build_access_token(identity)}"}
+    customer = create_customer(seeded_db, display_name="待办客户", actor="pytest")
+    payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "跟进安排"}
+    def register(due, assignee):
+        response = seeded_client.post("/api/leads", headers=headers, json={
+            **payload, "followup_user_id": assignee, "next_followup_date": due.isoformat() if due else None,
+        })
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    def ids(bucket):
+        params = {"customer_id": customer.id, "todo": bucket}
+        response = seeded_client.get("/api/leads/page", headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return [lead["id"] for lead in response.json()["items"]]
+
+    overdue = register(today - timedelta(days=1), admin.id)
+    due = register(today, admin.id)
+    future = register(today + timedelta(days=1), admin.id)
+    undated = register(None, admin.id)
+    register(today, None)
+    assert ids("ALL") == [overdue, due, future, undated]
+    assert ids("TODAY") == [due]
+    assert ids("OVERDUE") == [overdue]
+    response = seeded_client.patch(f"/api/leads/{due}", headers=headers, json={"followup_user_id": None, "next_followup_date": None})
+    assert response.status_code == 200, response.text
+    assert ids("TODAY") == []
+    for status, lead_id in [("CLOSED", overdue), ("CONVERTED", future)]:
+        seeded_db.get(CustomerLead, lead_id).status = status
+    seeded_db.commit()
+    assert ids("ALL") == [undated]

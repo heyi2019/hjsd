@@ -44,8 +44,8 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
       cancelButtonProps={{ disabled: write.pending }}
       wrapClassName="customer-form-modal registration-design"
-      title={editTarget ? editTarget.status === "OPEN" ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
-      fieldCount={6 + activeExtraCount}
+      title={editTarget ? editTarget.status === "OPEN" && (!editTarget.customer_id || !editTarget.request_type || !editTarget.target) ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
+      fieldCount={8 + activeExtraCount}
       open={createOpen}
       closable={!write.pending}
       maskClosable={!write.pending}
@@ -76,6 +76,14 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
       {customer ? <Form.Item label="客户">{customer.customer_no} {customer.display_name}</Form.Item> : <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />}
       <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
       <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
+      <CfgItem name="followup_user_id" label="跟进人">
+        <Select allowClear showSearch optionFilterProp="label" placeholder="选择跟进员工" options={[
+          ...employees.map(employee => ({ value: employee.id, label: employee.display_name })),
+          ...(editTarget?.followup_user_id && !employees.some(employee => employee.id === editTarget.followup_user_id)
+            ? [{ value: editTarget.followup_user_id, label: editTarget.followup_user_name || "历史跟进人", disabled: true }] : []),
+        ]} />
+      </CfgItem>
+      <CfgItem name="next_followup_date" label="下次跟进日期"><Input type="date" /></CfgItem>
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       {editTarget?.status === "CONVERTED" && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
       {editConfirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="business-registration-section__field--full"

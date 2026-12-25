@@ -3,7 +3,7 @@ import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { leadsApi } from "../../shared/api/customers.api";
-import type { Lead, LeadSummary } from "../../shared/api/types/customers";
+import type { Lead, LeadTodo, LeadSummary } from "../../shared/api/types/customers";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
@@ -20,6 +20,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const [keyword, setKeyword] = useState("");
   const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("LEAD");
   const [page, setPage] = useState(1);
+  const [todo, setTodo] = useState<LeadTodo>();
   const [openOnly, setOpenOnly] = useState(false);
   const listRequest = useRecoverableQuery(active);
   const summaryRequest = useRecoverableQuery(active);
@@ -29,7 +30,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     if (!mounted.current) return;
     const request = listRequest.start();
     setLoading(true);
-    const dates = createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
+    const dates = todo ? { todo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     try {
       const result = await leadsApi.page({ ...dates, ...(openOnly ? { status: "OPEN" } : {}), ...(keyword.trim() ? { keyword: keyword.trim() } : {}), ...(sortDesc ? {} : { sort_desc: false }), limit: pageSize, offset: (page - 1) * pageSize });
       if (!mounted.current || !listRequest.isCurrent(request)) return;
@@ -47,14 +48,14 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     }
-  }, [keyword, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted]);
+  }, [keyword, todo, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted]);
 
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
     const request = summaryRequest.start();
     setSummaryLoading(true);
     setSummaryError(null);
-    const dates = createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
+    const dates = todo ? { todo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     try {
       const result = await leadsApi.summary({ ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) });
       if (!result || !Number.isSafeInteger(result.total_count) || result.total_count < 0
@@ -69,7 +70,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     }
-  }, [keyword, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted]);
+  }, [keyword, todo, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted]);
 
   const resetKey = JSON.stringify([createdPeriod?.from, createdPeriod?.to]);
   const load = useCustomerListRefresh({
@@ -77,7 +78,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   });
 
   return {
-    openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError,
+    todo, setTodo, openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError,
     searchInput, setSearchInput, keyword, setKeyword, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary,
   };

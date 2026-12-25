@@ -11,7 +11,10 @@
 """
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import (
+    Date,
     JSON,
     CheckConstraint,
     ForeignKey,
@@ -92,6 +95,7 @@ class CustomerLead(Base, AuditMixin):
         CheckConstraint("budget IS NULL OR budget >= 0", name="lead_budget_nonneg"),
         UniqueConstraint("team_id", "lead_no", name="uq_customer_leads_no", postgresql_nulls_not_distinct=True),
         Index("ix_customer_leads_customer_status", "customer_id", "status"),
+        Index("ix_customer_leads_followup", "followup_user_id", "status", "next_followup_date"),
         Index("ix_customer_leads_owner_status", "owner_id", "status"),
     )
 
@@ -100,6 +104,8 @@ class CustomerLead(Base, AuditMixin):
     customer_id: Mapped[int | None] = mapped_column(
         ForeignKey("customers.id", ondelete="RESTRICT"), nullable=True
     )
+    followup_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    next_followup_date: Mapped[date | None] = mapped_column(Date)
     request_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     budget: Mapped[object | None] = mapped_column(Amount, nullable=True)
     target: Mapped[str | None] = mapped_column(Text, nullable=True)

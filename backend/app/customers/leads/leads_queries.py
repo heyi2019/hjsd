@@ -1,7 +1,9 @@
 """客户需求读取、筛选和统计。"""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from typing import Literal
+from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -13,6 +15,9 @@ from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from .._common import apply_created_range
+
+TodoFilter = Literal["ALL", "TODAY", "OVERDUE"]
+
 
 def get_lead(
     session: Session, lead_id: int, user: CurrentUser | None = None, *, for_update: bool = False
@@ -51,10 +56,20 @@ def _lead_list_stmt(
     status: str | None = None,
     keyword: str | None = None,
     user: CurrentUser | None = None,
+    todo: TodoFilter | None = None,
     created_from: date | None = None,
     created_to: date | None = None,
 ):
     stmt = apply_created_range(select(CustomerLead), CustomerLead.created_at, created_from, created_to)
+    if todo:
+        if user is None:
+            raise Validation("我的待办需要登录员工")
+        stmt = stmt.where(CustomerLead.followup_user_id == user.id, CustomerLead.status == LeadStatus.OPEN.value)
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        if todo == "TODAY":
+            stmt = stmt.where(CustomerLead.next_followup_date == today)
+        elif todo == "OVERDUE":
+            stmt = stmt.where(CustomerLead.next_followup_date < today)
     if customer_id is not None:
         stmt = stmt.where(CustomerLead.customer_id == customer_id)
     if status is not None:
@@ -88,18 +103,20 @@ def _lead_list_stmt(
 def list_leads(session: Session, *, customer_id: int | None = None, status: str | None = None,
                keyword: str | None = None, user: CurrentUser | None = None,
                limit: int, offset: int = 0, sort_desc: bool = True,
-               created_from: date | None = None, created_to: date | None = None) -> list[CustomerLead]:
-    stmt = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user,
+               created_from: date | None = None, created_to: date | None = None, todo: TodoFilter | None = None) -> list[CustomerLead]:
+    stmt = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user, todo=todo,
                            created_from=created_from, created_to=created_to)
+    if todo:
+        stmt = stmt.order_by(CustomerLead.next_followup_date.asc().nulls_last())
     stmt = stmt.limit(limit).offset(offset)
     return list(session.scalars(stmt.order_by(CustomerLead.created_at.desc() if sort_desc else CustomerLead.created_at.asc(), CustomerLead.id.desc() if sort_desc else CustomerLead.id.asc())).all())
 
 
 def summarize_leads(session: Session, *, user: CurrentUser | None = None, customer_id: int | None = None,
                     status: str | None = None, keyword: str | None = None,
-                    created_from: date | None = None, created_to: date | None = None) -> dict[str, int]:
+                    created_from: date | None = None, created_to: date | None = None, todo: TodoFilter | None = None) -> dict[str, int]:
     """Return total and open lead counts within the same owner scope as the list."""
-    filtered = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user,
+    filtered = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user, todo=todo,
                                created_from=created_from, created_to=created_to).subquery()
     stmt = select(filtered.c.status, func.count(filtered.c.id)).group_by(filtered.c.status)
     counts = dict(session.execute(stmt).all())

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.customers.leads.lead_schemas import LeadOperationOperatorOut, LeadOut
 from app.domain.foundation import BusinessOperationOperator
+from app.domain.users import User
 from app.domain.parties import Customer, CustomerLead
 from app.shared.operation_operators import list_operation_operators_bulk
 from app.shared.user_identity import actor_display_names
@@ -19,6 +20,7 @@ def _lead_output(
     *,
     customer_display_name: str | None = None,
     operation_operators: list[BusinessOperationOperator] | None = None,
+    followup_names: dict[int, str] | None = None,
     creator_names: dict[str, str] | None = None,
 ) -> LeadOut:
     if creator_names is None:
@@ -34,8 +36,12 @@ def _lead_output(
         ).get(item.lead_no, [])
     else:
         operators = operation_operators
+    if followup_names is None:
+        employee = db.get(User, item.followup_user_id) if item.followup_user_id else None
+        followup_names = {employee.id: employee.display_name} if employee else {}
     output = LeadOut.model_validate({
         **item.__dict__,
+        "followup_user_name": followup_names.get(item.followup_user_id),
         "creator_display_name": creator_names.get(item.created_by, item.created_by),
         "customer_display_name": customer_display_name,
         "extra_values": dict(item.form_extra or {}),
@@ -49,6 +55,8 @@ def _lead_output(
 
 def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[LeadOut]:
     creator_names = actor_display_names(db, [item.created_by for item in items if item.created_by])
+    employee_ids = {item.followup_user_id for item in items if item.followup_user_id}
+    followup_names = dict(db.execute(select(User.id, User.display_name).where(User.id.in_(employee_ids))).all()) if employee_ids else {}
     customer_ids = {item.customer_id for item in items}
     customer_names = dict(
         db.execute(
@@ -67,6 +75,7 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[LeadOut]:
             customer_display_name=customer_names.get(item.customer_id, ""),
             operation_operators=operators.get(item.lead_no, []),
             creator_names=creator_names,
+            followup_names=followup_names,
         )
         for item in items
     ]

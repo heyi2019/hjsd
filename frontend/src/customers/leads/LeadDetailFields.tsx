@@ -19,6 +19,8 @@ export function LeadDetailFields({ row, status }: { row: Lead; status: (row: Lea
         <Descriptions.Item label="预算"><MoneyText value={row.budget} yuan strong emptyText="—" /></Descriptions.Item>
         <Descriptions.Item label="需求目标">{row.target || "—"}</Descriptions.Item>
         <Descriptions.Item label="状态">{status(row)}</Descriptions.Item>
+        <Descriptions.Item label="跟进人">{row.followup_user_name || "未指定"}</Descriptions.Item>
+        <Descriptions.Item label="下次跟进日期">{row.next_followup_date || "未安排"}</Descriptions.Item>
         <Descriptions.Item label="创建操作人">{operatorDisplayName(row.creator_display_name)}</Descriptions.Item>
         <Descriptions.Item label="备注">{row.note || "—"}</Descriptions.Item>
         <Descriptions.Item label="关闭原因">{row.closed_reason || "—"}</Descriptions.Item>

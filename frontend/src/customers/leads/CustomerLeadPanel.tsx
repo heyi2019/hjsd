@@ -15,11 +15,11 @@ import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
-import { Checkbox, Descriptions, Form, Input, Space } from "antd";
+import { Checkbox, Descriptions, Segmented, Form, Input, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
 import { useState, type ReactNode } from "react";
-import type { Lead } from "../../shared/api/types/customers";
+import type { Lead, LeadTodo } from "../../shared/api/types/customers";
 import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
@@ -59,7 +59,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const leadTypesReady = Boolean(leadTypes.options?.some((option) => !option.disabled));
   const leadStatuses = useOptionSet("LEAD_STATUS") ?? LEAD_STATUS_FALLBACK;
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
-  const { openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
+  const { todo, setTodo, openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     keyword, setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && (canActOnLead || can("lead.create")));
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
@@ -71,7 +71,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     write, confirmationOrder, closeForm, convertForm, openCreate, closeLead, convertLead } = actions;
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
-    {(row.status !== "OPEN" || !row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" ? "补资料" : "编辑"}</PermissionButton>}
+    <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" && (!row.customer_id || !row.request_type || !row.target) ? "补资料" : "编辑"}</PermissionButton>
     {row.status === "OPEN" && <>
       <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
         onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>
@@ -94,6 +94,8 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     { title: "预算", dataIndex: "budget", align: "right", render: (v: string | null) => v ? <MoneyText value={v} /> : "-" },
     { title: "目标", dataIndex: "target", className: "customer-lead-target" },
     { title: "状态", dataIndex: "status", render: (_, row) => leadStatus(row) },
+    { title: "跟进人", dataIndex: "followup_user_name", render: value => value || "未指定" },
+    { title: "下次跟进日期", dataIndex: "next_followup_date", render: value => value || "未安排" },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     { title: "操作", key: "actions", render: (_v, row) => leadActions(row) },
   ];
@@ -113,12 +115,13 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   );
   const filterOpen = (value: boolean) => { setOpenOnly(value); setPage(1); };
   const emptyText = <CustomerListEmpty subject="需求" unavailable={Boolean(error)}
-    filtered={Boolean(keyword.trim() || createdPeriod || openOnly)}
+    filtered={Boolean(keyword.trim() || createdPeriod || openOnly || todo)}
     onClear={!createdPeriod || onClearCreatedPeriod ? () => {
+      setTodo(undefined);
       setOpenOnly(false);
       setSearchInput("");
       setKeyword("");
-      onClearCreatedPeriod?.();
+      if (!todo) onClearCreatedPeriod?.();
       setPage(1);
     } : undefined}
   />;
@@ -135,12 +138,15 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     });
   }
   return <section className="ui-stack">
-    <div hidden={Boolean(h5Id)}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
+    <div hidden={Boolean(h5Id)} className="ui-stack">
+    <Segmented aria-label="需求视图" value={todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }]}
+      onChange={value => { setTodo(value === "mine" ? "ALL" : undefined); setOpenOnly(false); setPage(1); }} />
+    <ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
       title="客户需求池"
       className="customer-lead-shell"
       filterClassName="customer-list-filters"
       h5CreateInToolbar
-      activeFilterCount={Number(Boolean(createdPeriod))}
+      activeFilterCount={Number(!todo && Boolean(createdPeriod))}
       createAction={
         <ListActionButton permission="lead.create" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</ListActionButton>
       }
@@ -156,20 +162,27 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
       }
       shortcuts={<ListKeywordFilters scope="LEAD" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}
-      sortAction={<TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />}
+      sortAction={!todo && <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />}
       filters={
         <>
-          {createdPicker}
+          {!todo && createdPicker}
         </>
       }
-      stats={
+      stats={!todo &&
         <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", onClick: () => filterOpen(true), kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
+      {todo && <Segmented<LeadTodo> aria-label="待办日期" value={todo} options={[
+        { value: "ALL", label: "全部待办" }, { value: "TODAY", label: "今天要跟" }, { value: "OVERDUE", label: "已逾期" },
+      ]} onChange={value => { setTodo(value); setPage(1); }} />}
       {openOnly && <ListFilterResetButton label="清除待跟进筛选" onReset={() => filterOpen(false)} />}
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
         number={(row) => visibleKeys.has("lead_no") ? row.lead_no : ""}
         status={visibleKeys.has("status") ? leadStatus : undefined} description={row => visibleKeys.has("target") && row.target}
+        followup={row => <>
+          {visibleKeys.has("followup_user_name") && row.followup_user_name && <span>跟进人 {row.followup_user_name}</span>}
+          {visibleKeys.has("next_followup_date") && row.next_followup_date && <span>下次跟进 {row.next_followup_date}</span>}
+        </>}
         budget={row => visibleKeys.has("budget") ? row.budget : null}
         hideMissingProfit profit={row => visibleKeys.has("status") && row.status === "CONVERTED" ? row.order_profit : null} profitLabel="订单利润" loading={loading}
         emptyText={emptyText} page={page} pageSize={pageSize} total={error ? 0 : total}

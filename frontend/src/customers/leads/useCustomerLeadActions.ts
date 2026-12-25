@@ -59,6 +59,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
     write.clearError();
     setEditTarget(lead);
     createForm.setFieldsValue({ customer_id: lead.customer_id ?? undefined, request_type: lead.request_type ?? undefined,
+      followup_user_id: lead.followup_user_id ?? undefined, next_followup_date: lead.next_followup_date ?? undefined,
       target: lead.target ?? undefined, budget: lead.budget ?? undefined, note: lead.note ?? undefined, form_extra: lead.extra_values });
     setCreateOpen(true);
     customerSearch.open();
@@ -76,6 +77,12 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
         const customer = values.customer_input as { display_name?: string; source?: string } | undefined;
         if (customer) payload.customer_input = { display_name: customer.display_name?.trim(), source: customer.source };
         delete payload.customer_id;
+      }
+      if (values.followup_user_id != null || editTarget?.followup_user_id != null) {
+        payload.followup_user_id = values.followup_user_id ?? null;
+      }
+      if (values.next_followup_date || editTarget?.next_followup_date) {
+        payload.next_followup_date = values.next_followup_date || null;
       }
       if (fixedCustomerId != null) payload.customer_id = fixedCustomerId;
       if ("form_extra" in values) payload.extra_values = values.form_extra;

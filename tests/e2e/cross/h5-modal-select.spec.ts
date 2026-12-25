@@ -68,7 +68,7 @@ test("H5 资金登记、划转、押金、对账和工资弹窗逐项选择", { 
 test("H5 客户、合作方和需求新建弹窗逐项选择", { tag: ["@h5-select", "@mock-ui"] }, async ({ page, request }, info) => {
   test.setTimeout(90000);
   const { go, btn, dialog, tab } = workflow(page, request, info);
-  for (const [panel, count] of [["客户", 7], ["合作方", 2], ["客户需求池", 3]] as const) {
+  for (const [panel, count] of [["客户", 7], ["合作方", 2], ["客户需求池", 4]] as const) {
     await test.step(panel, async () => {
       await go("customers");
       if (panel !== "客户") await tab(panel);

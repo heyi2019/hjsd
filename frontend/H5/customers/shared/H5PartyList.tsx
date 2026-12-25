@@ -7,6 +7,7 @@ type Props<T> = H5CardListProps<T> & {
   number: (row: T) => ReactNode;
   status?: (row: T) => ReactNode;
   description?: (row: T) => ReactNode;
+  followup?: (row: T) => ReactNode;
   budget?: (row: T) => string | null | undefined;
   hideMissingProfit?: boolean;
   profit: (row: T) => string | null | undefined;
@@ -16,7 +17,7 @@ type Props<T> = H5CardListProps<T> & {
 };
 
 export function H5PartyList<T extends { id: number }>({
-  name, number, status, profit, profitLabel, description, budget, hideMissingProfit, onOpen, ...list
+  name, number, status, profit, profitLabel, description, followup, budget, hideMissingProfit, onOpen, ...list
 }: Props<T>) {
   return <section className="h5-party-panel">
     <H5CardList {...list}>
@@ -29,6 +30,7 @@ export function H5PartyList<T extends { id: number }>({
           heading={<strong>{name(row)}</strong>} status={status?.(row)}>
           {target && <span className="h5-party-row__description">{target}</span>}
           <span className="h5-card-meta">
+            {followup?.(row)}
             {code && <span className="h5-card-number">{code}</span>}
             {amount != null && <H5CardAmount label="预算" value={amount} />}
             {(!hideMissingProfit || profitAmount != null) && <H5CardAmount className="h5-party-row__profit" label={profitLabel} value={profitAmount} />}

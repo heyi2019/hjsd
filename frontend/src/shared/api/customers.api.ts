@@ -2,7 +2,7 @@ import { today } from "../lib/format";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
-import type { Counterparty, Customer, CustomerDetail, CustomerSummary, DuplicateCandidate, Lead, LeadSummary } from "./types/customers";
+import type { Counterparty, Customer, CustomerDetail, CustomerSummary, DuplicateCandidate, Lead, LeadTodo, LeadSummary } from "./types/customers";
 
 type CreatedDateFilter = { created_from?: string; created_to?: string };
 type CustomerFilterParams = CreatedDateFilter & { keyword?: string; status?: string; created_by?: string[]; mine_orders?: boolean; trade_date_from?: string; trade_date_to?: string };
@@ -72,11 +72,11 @@ export const counterpartiesApi = {
 
 export const leadsApi = {
   get: (id: number) => api.get<Lead>(`/leads/${id}`).then((r) => r.data),
-  page: (params?: CreatedDateFilter & { limit?: number; offset?: number; status?: string; keyword?: string; customer_id?: number; sort_desc?: boolean }) =>
+  page: (params?: CreatedDateFilter & { limit?: number; offset?: number; status?: string; keyword?: string; todo?: LeadTodo; customer_id?: number; sort_desc?: boolean }) =>
     api.get<PageResponse<Lead>>("/leads/page", {
       params: { limit: 10, offset: 0, ...params },
     }).then((r) => r.data),
-  summary: (params?: CreatedDateFilter & { keyword?: string }) => api.get<LeadSummary>("/leads/summary", { params }).then(r => r.data),
+  summary: (params?: CreatedDateFilter & { keyword?: string; todo?: LeadTodo }) => api.get<LeadSummary>("/leads/summary", { params }).then(r => r.data),
   create: (data: Record<string, unknown>) => api.post<Lead>("/leads", data).then(r => r.data),
   update: (id: number, data: Record<string, unknown>) => api.patch<Lead>(`/leads/${id}`, data).then(r => r.data),
   close: (id: number, reason: string, extra_values?: Record<string, unknown>, operator_user_ids?: number[]) => api.post<Lead>(`/leads/${id}/close`, { reason, extra_values, operator_user_ids }).then(r => r.data),

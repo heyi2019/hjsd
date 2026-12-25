@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from app.core.write_revision import write_revision
@@ -15,6 +15,8 @@ class LeadCustomerInput(RequestModel):
 
 class LeadCreate(RequestModel):
     customer_id: int | None = Field(default=None, gt=0)
+    followup_user_id: int | None = Field(default=None, gt=0)
+    next_followup_date: date | None = None
     customer_input: LeadCustomerInput | None = None
     request_type: str | None = Field(default=None, min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
@@ -35,6 +37,8 @@ class LeadConversionUpdate(RequestModel):
 class LeadUpdate(RequestModel):
     expected_revision: str | None = None
     customer_id: int | None = Field(default=None, gt=0)
+    followup_user_id: int | None = Field(default=None, gt=0)
+    next_followup_date: date | None = None
     customer_input: LeadCustomerInput | None = None
     conversion: LeadConversionUpdate | None = None
     request_type: str | None = Field(default=None, min_length=1, max_length=32)
@@ -75,7 +79,7 @@ class LeadOut(BaseModel):
     @property
     def revision(self) -> str:
         return write_revision(self.id, self.customer_id, self.request_type, self.budget, self.target, self.status,
-                              self.owner_id, self.converted_order_id,
+                              self.owner_id, self.converted_order_id, self.followup_user_id, self.next_followup_date,
                               self.pending_conversion, self.closed_reason, self.note,
                               self.extra_values, self.operation_operators)
 
@@ -84,6 +88,9 @@ class LeadOut(BaseModel):
     id: int
     lead_no: str
     customer_id: int | None
+    followup_user_id: int | None = None
+    followup_user_name: str | None = None
+    next_followup_date: date | None = None
     customer_display_name: str
     request_type: str | None
     budget: Decimal | None = None

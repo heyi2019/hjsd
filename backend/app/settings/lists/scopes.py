@@ -178,6 +178,8 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("budget", "预算"),
             ListColumn("target", "目标"),
             ListColumn("status", "状态", value_set="LEAD_STATUS"),
+            ListColumn("followup_user_name", "跟进人"),
+            ListColumn("next_followup_date", "下次跟进日期"),
             ListColumn("created_by", "创建操作人"),
             ListColumn("actions", "操作", default_fixed="right"),
         ),
@@ -186,6 +188,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         code="REBATE_DETAIL",
         label="返点明细",
         columns=(
+            ListColumn("rebate_no", "返点编号"),
             ListColumn("rebate_type", "类型"),
             ListColumn("amount", "金额"),
             ListColumn("collected_on", "返点时间"),

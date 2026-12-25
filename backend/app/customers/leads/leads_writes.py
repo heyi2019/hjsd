@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 from typing import Any
@@ -13,6 +14,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE
 from app.domain.enums import AuditAction, EntityType, LeadStatus, LeadType, SequenceKey
 from app.domain.parties import Customer, CustomerLead
+from app.domain.users import User
 from app.domain.options import OptionSet
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
@@ -75,7 +77,7 @@ def update_lead_with_customer(session: Session, lead_id: int, *, customer_input:
 def _audit_fields(lead: CustomerLead, fields: Mapping[str, Any]) -> dict[str, Any]:
     """记录修改字段，金额转为审计 JSON 可保存的文本。"""
     values = {name: getattr(lead, name) for name in fields}
-    return {name: str(value) if isinstance(value, Decimal) else value for name, value in values.items()}
+    return {name: str(value) if isinstance(value, (Decimal, date)) else value for name, value in values.items()}
 
 
 def _validate_core_fields(session: Session, values: Mapping[str, Any]) -> None:
@@ -98,6 +100,13 @@ def _validate_request_type(session: Session, request_type: str | None) -> None:
         raise Validation("请选择有效的需求类型", details={"field": "request_type", "value": request_type})
 
 
+def _check_followup_user(session: Session, employee_id: int | None) -> None:
+    if employee_id is not None:
+        employee = session.get(User, employee_id)
+        if not employee or not employee.is_active:
+            raise Validation("请选择有效的在职跟进人")
+
+
 def create_lead(
     session: Session,
     *,
@@ -105,6 +114,8 @@ def create_lead(
     request_type: str | None,
     target: str | None,
     actor: str,
+    followup_user_id: int | None = None,
+    next_followup_date: date | None = None,
     budget: Decimal | None = None,
     owner_id: int | None = None,
     note: str | None = None,
@@ -118,6 +129,7 @@ def create_lead(
     _validate_request_type(session, request_type)
     if budget is not None and to_money(budget) < 0:
         raise Validation("需求预算不能为负数", details={"field": "budget"})
+    _check_followup_user(session, followup_user_id)
     _validate_owner_id(session, owner_id)
     lead = CustomerLead(
         lead_no=allocate_number(session, SequenceKey.LEAD),
@@ -125,6 +137,8 @@ def create_lead(
         request_type=request_type,
         budget=to_money(budget) if budget is not None else None,
         target=target_text,
+        followup_user_id=followup_user_id,
+        next_followup_date=next_followup_date,
         owner_id=owner_id,
         note=note,
         status=LeadStatus.OPEN.value,
@@ -151,6 +165,7 @@ def create_lead(
         actor=actor,
         after={"customer_id": customer.id if customer else None, "request_type": request_type, "target": lead.target,
                "budget": str(lead.budget) if lead.budget is not None else None,
+               "followup_user_id": followup_user_id, "next_followup_date": next_followup_date.isoformat() if next_followup_date else None,
                "owner_id": lead.owner_id, "note": lead.note, "status": lead.status,
                **({"extra_values": saved_extras} if saved_extras else {})},
     )
@@ -177,7 +192,9 @@ def update_lead(
     **fields: Any,
 ) -> CustomerLead:
     lead = get_lead(session, lead_id, user, for_update=True)
-    allowed = {"customer_id", "request_type", "budget", "target", "owner_id", "note"}
+    if "followup_user_id" in fields and fields["followup_user_id"] != lead.followup_user_id:
+        _check_followup_user(session, fields["followup_user_id"])
+    allowed = {"followup_user_id", "next_followup_date", "customer_id", "request_type", "budget", "target", "owner_id", "note"}
     unknown = set(fields) - allowed
     if unknown:
         raise Validation("需求更新字段不受支持", details={"fields": sorted(unknown)})

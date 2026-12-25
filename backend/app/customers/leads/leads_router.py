@@ -28,7 +28,7 @@ from app.customers.leads.leads_writes import (
     update_lead_with_customer,
 )
 from app.customers.leads.leads_queries import (
-    list_lead_order_options,
+    TodoFilter, list_lead_order_options,
     get_lead as parties_get_lead, list_leads as parties_list_leads,
     summarize_leads as parties_summarize_leads,
 )
@@ -48,11 +48,12 @@ def list_leads_page(
     sort_desc: bool = Query(default=True),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    todo: TodoFilter | None = Query(default=None),
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_leads,
 ) -> PageOut[LeadListOut]:
-    filters = {"customer_id": customer_id, "status": status, "keyword": keyword, **created_filter}
+    filters = {"todo": todo, "customer_id": customer_id, "status": status, "keyword": keyword, **created_filter}
     items = parties_list_leads(
         db,
         **filters,
@@ -77,11 +78,12 @@ def list_leads_page(
 @router.get("/leads/summary", response_model=LeadSummaryOut)
 def lead_summary(
     keyword: str | None = Query(default=None, max_length=128),
+    todo: TodoFilter | None = Query(default=None),
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_leads,
 ) -> LeadSummaryOut:
-    return LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, **created_filter))
+    return LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, todo=todo, **created_filter))
 
 
 @router.get("/leads/{lead_id}", response_model=LeadOut)
@@ -120,6 +122,8 @@ def create_lead(
             budget=payload.budget,
             target=payload.target,
             owner_id=owner_id,
+            followup_user_id=payload.followup_user_id,
+            next_followup_date=payload.next_followup_date,
             note=payload.note,
             actor=_actor(user),
             user=user,

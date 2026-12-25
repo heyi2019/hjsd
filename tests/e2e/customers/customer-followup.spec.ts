@@ -139,10 +139,13 @@ async function createFromProfile(page: Page, width: number) {
   await expect(dialog.getByText(customer.customer_no + " " + customer.display_name)).toBeVisible();
   await dialog.getByLabel("需求类型").click();
   await page.getByRole("option", { name: "找号", exact: true }).click();
+  await dialog.getByLabel("跟进人", { exact: true }).click();
+  await page.getByRole("option", { name: "种子用户2", exact: true }).click();
+  await dialog.getByLabel("下次跟进日期").fill("2026-12-28");
   await dialog.getByLabel("需求目标").fill(target);
   await dialog.getByRole("button", { name: "创建需求" }).click();
   await expect(dialog).toBeHidden();
-  expect(submitted).toMatchObject({ customer_id: customer.id, request_type: "FIND_ACCOUNT", target });
+  expect(submitted).toMatchObject({ customer_id: customer.id, request_type: "FIND_ACCOUNT", target, followup_user_id: 2, next_followup_date: "2026-12-28" });
   await expect(section.getByText(target, { exact: false })).toBeVisible();
   await expect(section.getByRole("radio", { name: "待跟进" })).toBeChecked();
 }
@@ -214,3 +217,20 @@ test("人工跟进加载失败可重试，纯状态和空记录分别展示", { 
   await expect(section.getByText("暂无人工跟进记录")).toBeVisible();
   await expect(section.getByRole("button", { name: "查看原会话" })).toHaveCount(0);
 });
+
+for (const width of [1440, 390]) {
+  test(`客户需求我的待办按跟进日期筛选 ${width}`, { tag: ["@mock-ui", "@v-customers-leads"] }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#/customers");
+    await page.getByRole("tab", { name: "客户需求池" }).click();
+    for (const [label, bucket] of [["我的待办", "ALL"], ["今天要跟", "TODAY"], ["已逾期", "OVERDUE"]]) {
+      const request = page.waitForRequest(req => {
+        const url = new URL(req.url());
+        return url.pathname.endsWith("/leads/page") && url.searchParams.get("todo") === bucket;
+      });
+      await page.getByText(label, { exact: true }).click();
+      expect(new URL((await request).url()).searchParams.has("created_from")).toBe(false);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0022"
+EXPECTED_HEAD = "0023"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -442,7 +442,7 @@ def test_active_migration_chain_is_single_current_baseline():
         "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py",
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
         "0019_weibo_products.py", "0020_weibo_and_team_profiles.py", "0021_payment_proof_fields.py",
-        "0022_remove_expense_proof.py",
+        "0022_remove_expense_proof.py", "0023_customer_lead_followup.py",
     ]
 
 
@@ -1111,3 +1111,17 @@ def test_payment_proof_upgrade_preserves_team_configuration(migration_db):
                 "WHERE order_type_code=:scope AND section='FINANCE' AND team_id IS NULL ORDER BY sort_order DESC"),
                 {"scope": scope}).all()
             assert rows[0] == ("proof_images", False, True), scope
+
+
+def test_upgrade_0023_preserves_existing_lead_without_assignment(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE customer_leads DROP COLUMN followup_user_id, DROP COLUMN next_followup_date"))
+        connection.execute(text("INSERT INTO customer_leads (lead_no, status, created_by, updated_by) VALUES ('LEGACY0023', 'OPEN', 'test', 'test')"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0022'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT status, followup_user_id, next_followup_date FROM customer_leads WHERE lead_no = 'LEGACY0023'")).one()
+        assert tuple(row) == ("OPEN", None, None)
+    assert "ix_customer_leads_followup" in {index["name"] for index in inspect(engine).get_indexes("customer_leads")}

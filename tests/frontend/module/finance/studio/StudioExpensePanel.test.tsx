@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("StudioExpensePanel：工作室支出", () => {
-  it("手机工作室营业期间和科目收在筛选中，展开后仅手工流水可编辑删除", async () => {
+  it("手机工作室期间和科目收在筛选中，展开后仅手工流水可编辑删除", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({
       ...media, media: query, matches: query.includes("max-width: 640px"),
@@ -129,6 +129,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       params?.category ? studioExpenseSummary([]) : studioExpenseSummary(expenseFlows as never));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
     expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeVisible();
@@ -289,6 +290,7 @@ describe("StudioExpensePanel：工作室支出", () => {
         : studioExpenseSummary(expenseFlows as never));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("货款", { selector: ".ant-select-item-option-content" }));
     expect(await screen.findByText("CF-IN")).toBeInTheDocument();
@@ -321,6 +323,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(await screen.findByText("CF-002")).toBeInTheDocument();
     expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
     expect(screen.queryByText("CF-001")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ category: "房租", offset: 0 })));
@@ -396,6 +399,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
     vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("筛选读取失败"));
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("日用", { selector: ".ant-select-item-option-content" }));
     expect(await screen.findByText(/筛选读取失败/)).toBeVisible();
@@ -413,6 +417,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
     vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("筛选读取失败"));
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByTitle("日用"));
     expect(await screen.findByText("筛选读取失败")).toBeVisible();
@@ -444,6 +449,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     // 等第二次请求（切科目）完成，显示新数据。
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByTitle("房租"));
     await screen.findByText("新科目的流水");

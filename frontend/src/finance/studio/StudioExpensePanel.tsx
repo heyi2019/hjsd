@@ -152,6 +152,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     <div className="ui-stack">
       <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营" hideTitle
         filterClassName="studio-expense-filters" filterLayout="flex"
+        periodControl={<BusinessPeriodPicker label="工作室支出日期区间" state={periodState} />}
+        collapseDesktopFilters
         activeFilterCount={Number(Boolean(category)) + Number(mobile && Boolean(periodState.period))}
         createAction={!mobile && register}
         primaryControl={mobile && register}
@@ -162,19 +164,14 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           </>
         }
         sortAction={!mobile && <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
-        filters={
-          <>
-            <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} />
-            <ToolbarSelect
-              aria-label="工作室收支科目"
-              allowClear
-              value={category}
-              placeholder="全部科目"
-              options={categories.options}
-              onChange={setCategory}
-            />
-          </>
-        }
+        filters={<ToolbarSelect
+          aria-label="工作室收支科目"
+          allowClear
+          value={category}
+          placeholder="全部科目"
+          options={categories.options}
+          onChange={setCategory}
+        />}
         stats={<CashflowListSummary mobile={mobile} status={summaryStatus} items={[
           { label: "收入", direction: "income", amount: income, count: summary?.count_in },
           { label: "支出", direction: "expense", amount: expense, count: summary?.count_out },

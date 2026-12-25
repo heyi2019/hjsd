@@ -883,6 +883,7 @@ describe("FinancePage：资金总览", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(`${kind}加载失败`);
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     await waitFor(() => expect(screen.getByText("总收入").parentElement).toHaveTextContent("800.00"));
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     expect(screen.getByRole("combobox", { name: "流水方向" })).toBeEnabled();
     await ui.click(screen.getByRole("tab", { name: "总览" }));
     expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1,400.00");

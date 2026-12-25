@@ -984,12 +984,32 @@ test.describe("资金明细筛选摘要", () => {
       const panel = page.getByRole("tabpanel", { name: "资金明细" });
       const summary = panel.getByRole("group", { name: "当前筛选条件" });
       const toggle = panel.getByRole("button", { name: /^筛选/ });
+      const current = panel.getByRole("button", { name: "本期", exact: true });
+      const all = panel.getByRole("button", { name: "全部", exact: true });
+      const direction = panel.getByRole("combobox", { name: "流水方向" });
+      const search = panel.getByRole("searchbox", { name: "流水搜索" });
+      const searchBox = (await search.boundingBox())!;
+      const filterBox = (await toggle.boundingBox())!;
       const mobile = width <= 640 || touch;
-      if (mobile) await toggle.click();
+      expect(filterBox.x - (searchBox.x + searchBox.width)).toBeGreaterThan(0);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      if (mobile) {
+        await expect(current).toBeHidden();
+        await expect(all).toBeHidden();
+      } else {
+        const periodBox = (await current.boundingBox())!;
+        expect(periodBox.x - (filterBox.x + filterBox.width)).toBeGreaterThan(0);
+      }
+      await expect(direction).toBeHidden();
+      await expect(panel.getByPlaceholder("开始日期")).toBeHidden();
+      await toggle.click();
+      await expect(current).toBeVisible();
+      await expect(all).toBeVisible();
       await panel.getByRole("button", { name: "上期", exact: true }).click();
+      await expect(panel.getByPlaceholder("开始日期")).toHaveValue("2026-01-31");
       await panel.getByRole("combobox", { name: "流水方向" }).click();
       await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: "收入" }).click();
-      if (mobile) await toggle.click();
+      await toggle.click();
       const keyword = "资金核对".repeat(8);
       await panel.getByRole("searchbox", { name: "流水搜索" }).fill(keyword);
       await expect(summary).toContainText("2026-01-31 至 2026-02-27");
@@ -1000,10 +1020,6 @@ test.describe("资金明细筛选摘要", () => {
       const query = (validate: (q: URLSearchParams) => boolean) => page.waitForRequest(req => {
         const url = new URL(req.url());
         return url.pathname === "/api/cashflows" && validate(url.searchParams);
-      const record = panel.locator(".h5-record, tr.ant-table-row").filter({ hasText: "尚未发放员工" }).last();
-      await record.locator(width <= 640 || touch ? ".h5-record__toggle" : ".ant-table-row-expand-icon").click();
-      await expect(panel.getByText("本期暂无工资明细", { exact: true })).toBeVisible();
-      await expect(panel.getByText("暂无记录", { exact: true })).toHaveCount(0);
       });
       const cleared = query(q => !q.has("direction") && q.get("keyword") === keyword && q.get("occurred_from") === "2026-01-31");
       if (touch) await remove.tap(); else await remove.click();
@@ -1013,7 +1029,45 @@ test.describe("资金明细筛选摘要", () => {
       await expect(panel.locator('tr[data-row-key="71"]')).toBeVisible();
       await expect(summary.getByRole("button", { name: /^移除/ })).toHaveCount(1);
       await expect(summary).toContainText("2026-02-28 至 2026-03-30");
-      if (mobile) await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      if (mobile) await toggle.click();
+      await all.click();
+      await expect(all).toHaveAttribute("aria-pressed", "true");
+      await expect(summary).toContainText("全部时间");
+      await expect(panel.locator('tr[data-row-key="71"]')).toBeHidden();
+      await current.click();
+      await expect(current).toHaveAttribute("aria-pressed", "true");
+      await expect(panel.locator('tr[data-row-key="71"]')).toBeVisible();
+
+      await page.getByRole("tab", { name: "工作室运营", exact: true }).click();
+      const studio = page.locator(".studio-expense-shell");
+      const studioToggle = studio.getByRole("button", { name: /^筛选/ });
+      const studioCurrent = studio.getByRole("button", { name: "本期", exact: true });
+      const studioAll = studio.getByRole("button", { name: "全部", exact: true });
+      const category = studio.getByRole("combobox", { name: "工作室收支科目" });
+      await expect(studioToggle).toHaveAttribute("aria-expanded", "false");
+      await expect(category).toBeHidden();
+      await expect(studio.getByPlaceholder("开始日期")).toBeHidden();
+      if (mobile) {
+        await expect(studioCurrent).toBeHidden();
+        await expect(studioAll).toBeHidden();
+      }
+      await studioToggle.click();
+      await studioAll.click();
+      await expect(studioAll).toHaveAttribute("aria-pressed", "true");
+      await studioCurrent.click();
+      await expect(studioCurrent).toHaveAttribute("aria-pressed", "true");
+      await expect(category).toBeVisible();
+      await expect(studio.getByPlaceholder("开始日期")).toHaveValue("2026-02-28");
+      await studioToggle.click();
+      await expect(category).toBeHidden();
+      if (mobile) {
+        await expect(studioCurrent).toBeHidden();
+        await expect(studioAll).toBeHidden();
+      } else {
+        await expect(studioCurrent).toBeVisible();
+        await expect(studioAll).toBeVisible();
+      }
     }
   });
 });

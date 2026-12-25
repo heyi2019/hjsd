@@ -10,14 +10,17 @@ from decimal import Decimal
 from typing import Any
 import re
 
-from sqlalchemy import Select, and_, case, func, or_
+from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.like_pattern import like_contains
 from app.core.money import to_money
-from app.core.security import PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser
+from app.core.security import (
+    PERM_COUNTERPARTY_READ, PERM_CUSTOMER_READ, PERM_ORDER_READ, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser,
+)
 from app.shared.scope import owner_scope_filter, visible_pool_ids
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
+from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.user_identity import actor_names
@@ -110,6 +113,38 @@ def _apply_cashflow_filters(
             note_match,
             func.lower(Order.order_no).like(pattern, escape=escape),
         ]
+        if user is None or user.has(PERM_ORDER_READ):
+            if user is None or user.has(PERM_CUSTOMER_READ):
+                customer_match = (
+                    select(OrderCustomerRole.id)
+                    .join(Customer, Customer.id == OrderCustomerRole.customer_id)
+                    .where(
+                        OrderCustomerRole.order_id == Cashflow.order_id,
+                        or_(
+                            Customer.display_name.ilike(pattern, escape=escape),
+                            Customer.customer_no.ilike(pattern, escape=escape),
+                        ),
+                    )
+                    .correlate(Cashflow)
+                )
+                customer_scope = owner_scope_filter(Customer.owner_id, user, session) if user is not None else None
+                if customer_scope is not None:
+                    customer_match = customer_match.where(customer_scope)
+                conditions.append(customer_match.exists())
+            if user is None or user.has(PERM_COUNTERPARTY_READ):
+                conditions.append(
+                    select(OrderCounterpartyRole.id)
+                    .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
+                    .where(
+                        OrderCounterpartyRole.order_id == Cashflow.order_id,
+                        or_(
+                            Counterparty.display_name.ilike(pattern, escape=escape),
+                            Counterparty.counterparty_no.ilike(pattern, escape=escape),
+                        ),
+                    )
+                    .correlate(Cashflow)
+                    .exists()
+                )
         if amount is not None:
             conditions.append(Cashflow.amount == amount)
         stmt = stmt.where(

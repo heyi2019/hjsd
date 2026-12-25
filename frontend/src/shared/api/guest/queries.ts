@@ -219,7 +219,13 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
         source_type: "ORDER_EVENT", source_id: row.event_id, created_by: "guest", note: row.action, is_reversed: false,
       };
     }));
-    const rows = [...business, ...(studio ? operatingMovements() : book.movements)].filter(row => matches([row.flow_no, row.order_no, row.note].join(" "))
+    const partyOrders = new Set(keyword && !studio ? entries.filter(e => {
+      const customerNo = (name: string) => name ? "KH" + String(ledger.customers.get(name)).padStart(4, "0") : "";
+      const supplierNo = e.supplier ? "HZ" + String(ledger.suppliers.get(e.supplier)).padStart(4, "0") : "";
+      return [e.name, e.buyer, e.supplier, customerNo(e.name), customerNo(e.buyer), supplierNo].some(matches);
+    }).map(e => e.id) : []);
+    const rows = [...business, ...(studio ? operatingMovements() : book.movements)].filter(row =>
+      (matches([row.flow_no, row.order_no, row.note].join(" ")) || (row.order_id != null && partyOrders.has(row.order_id)))
       && (!q.effective_direction || row.direction === q.effective_direction)
       && (!q.flow_no || row.flow_no === q.flow_no)
       && row.occurred_on >= (q.occurred_from || "") && row.occurred_on <= (q.occurred_to || "9999-12-31")

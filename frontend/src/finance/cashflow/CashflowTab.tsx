@@ -119,6 +119,8 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const [detailId, setDetailId] = useState<number | null>(null);
   const orderTrigger = useRef<HTMLElement | null>(null);
   const canReadOrder = can("order.read");
+  const searchableFields = ["订单号", ...(canReadOrder && can("customer.read") ? ["客户"] : []),
+    ...(canReadOrder && can("counterparty.read") ? ["合作方"] : []), "备注"];
   const {
     cashflowSortDesc, setCashflowSortDesc,
     cashflows, cashflowKeyword, setCashflowKeyword, pools, cashflowPoolId, setCashflowPoolId,
@@ -279,14 +281,16 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   return (
     <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} hideTitle={!detailTitle} className="finance-cashflow"
       filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="flex"
+      periodControl={!detailTitle ? <BusinessPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
+      collapseDesktopFilters={!detailTitle}
+      filterAfterPrimary
       activeFilterCount={conditions.length}
       primaryControl={
-        <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title="搜索订单号 / 流水号 / 类别 / 备注 / 金额" placeholder={mobile ? "搜索资金流水" : "搜单号、类别或金额"} onChange={(event) => setCashflowKeyword(event.target.value)} />
+        <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title={`搜索${[...searchableFields, "流水号", "类别", "金额"].join(" / ")}`} placeholder={searchableFields.join(" / ")} onChange={(event) => setCashflowKeyword(event.target.value)} />
       }
       sortAction={!mobile && <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
       filters={(!detailTitle || periodDrilldown) &&
         <>
-          {!detailTitle && <BusinessPeriodPicker label="流水日期区间" state={periodState} />}
           <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
           {!detailTitle && <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />}
           <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).filter(([value]) => can(value === "STUDIO" ? "cashflow.read.studio" : "cashflow.read")).map(([value, label]) => ({ value, label }))} onChange={(value) => setCashflowLedgerType(value ?? "")} />

@@ -6,6 +6,7 @@ import { DesktopToolbar } from "./DesktopToolbar";
 
 export type ListFilterOptions = {
   primaryControl?: ReactNode;
+  filterAfterPrimary?: boolean;
   periodControl?: ReactElement<BusinessPeriodPickerProps> | null;
   filters?: ReactNode;
   shortcuts?: ReactNode;
@@ -17,7 +18,7 @@ export type ListFilterOptions = {
   collapseDesktopFilters?: boolean;
 };
 
-export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
+export function ListFilterBar({ primaryControl, filterAfterPrimary, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
   mobile: boolean;
   mobileAction?: ReactNode;
   expanded: boolean;
@@ -31,8 +32,9 @@ export function ListFilterBar({ primaryControl, periodControl, filters, shortcut
   const presets = periodControl && cloneElement(periodControl, { part: "presets" });
   const range = periodControl && cloneElement(periodControl, { part: "range" });
   const toggle = <ListFilterToggle expanded={expanded} panelId={filterId} onToggle={onToggle} activeFilterCount={activeFilterCount} />;
+  const leadingFilter = filterAfterPrimary && Boolean(presets);
   if (!mobile) return <DesktopToolbar className={filterClassName}
-    criteria={<>{presets}{primaryControl}{toggle}
+    criteria={<>{leadingFilter ? <>{primaryControl}{toggle}{presets}</> : <>{presets}{primaryControl}{toggle}</>}
       {expanded && <div id={filterId} className="ui-desktop-filter-fields">{range}{filters}</div>}
     </>} shortcuts={shortcuts} tools={<>{sortAction}{exportAction}</>} />;
 

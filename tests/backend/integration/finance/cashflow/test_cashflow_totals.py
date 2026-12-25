@@ -26,8 +26,10 @@ from app.core.tokens import build_access_token
 from app.business.orders.creation.create import create_order
 from app.domain.base import Base
 from app.domain.foundation import Pool
+from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.users import User
+from app.finance.cashflow.reads.page import cashflow_page
 from app.settings.field_definitions.seeds import seed_foundation
 
 pytestmark = pytest.mark.db
@@ -289,6 +291,39 @@ def test_keyword_matches_note_and_flow_no_and_totals_follow(seeded_client, heade
     assert exact.status_code == 200
     assert [row["id"] for row in exact.json()["items"]] == [created["id"]]
     assert exact.json()["total"] == 1
+
+
+def test_cashflow_keyword_matches_visible_order_parties(seeded_db, seeded_client, headers):
+    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", owner_id=9)
+    customer = Customer(customer_no="KH-SEARCH-81", display_name="搜索客户甲", owner_id=9, created_by="pytest", updated_by="pytest")
+    partner = Counterparty(counterparty_no="CP-SEARCH-29", display_name="搜索合作方乙", type="PEER", created_by="pytest", updated_by="pytest")
+    seeded_db.add_all([customer, partner])
+    seeded_db.flush()
+    seeded_db.add_all([
+        OrderCustomerRole(order_id=order.id, customer_id=customer.id, role="BUYER"),
+        OrderCustomerRole(order_id=order.id, customer_id=customer.id, role="SELLER"),
+        OrderCounterpartyRole(order_id=order.id, counterparty_id=partner.id, role="PEER"),
+        Cashflow(flow_no="SR-PARTY-SEARCH", order_id=order.id, pool_id=1, occurred_on=TODAY,
+                 amount=Decimal("12.25"), direction="IN", category="OTHER", note="甲乙核对备注",
+                 created_by="pytest", updated_by="pytest"),
+    ])
+    seeded_db.flush()
+
+    for keyword in ("搜索客户甲", "kh-search-81", "搜索合作方乙", "cp-search-29", order.order_no, "甲乙核对备注"):
+        result = seeded_client.get("/api/cashflows", headers=headers, params={"keyword": keyword})
+        assert result.status_code == 200, result.text
+        data = result.json()
+        assert data["total"] == 1
+        assert [item["flow_no"] for item in data["items"]] == ["SR-PARTY-SEARCH"]
+        assert Decimal(data["total_in"]) == Decimal("12.25")
+
+    limited = CurrentUser.build(id=9, username="flow-search", roles=[], owner_scope="SELF", pool_ids=frozenset({1}),
+                                custom_permissions=frozenset({"cashflow.read", "order.read"}))
+    for keyword in ("搜索客户甲", "搜索合作方乙"):
+        result = cashflow_page(seeded_db, sort_desc=True, limit=10, offset=0, keyword=keyword, user=limited)
+        assert result["count"] == 0
+    result = cashflow_page(seeded_db, sort_desc=True, limit=10, offset=0, keyword=order.order_no, user=limited)
+    assert result["count"] == 1
 
 
 def test_keyword_wildcards_are_escaped(seeded_client, headers):

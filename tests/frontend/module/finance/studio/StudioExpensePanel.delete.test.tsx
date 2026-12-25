@@ -97,6 +97,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     });
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;

@@ -1000,6 +1000,10 @@ test.describe("工资待发员工", () => {
       await expect(panel.getByText("尚未发放员工", { exact: true })).toBeVisible();
       await expect(panel.getByText("部分发放员工", { exact: true })).toBeVisible();
       await expect(panel.getByText("全部发完员工", { exact: true })).toHaveCount(0);
+      const record = panel.locator(".h5-record, tr.ant-table-row").filter({ hasText: "尚未发放员工" }).last();
+      await record.locator(width <= 640 || touch ? ".h5-record__toggle" : ".ant-table-row-expand-icon").click();
+      await expect(panel.getByText("本期暂无工资明细", { exact: true })).toBeVisible();
+      await expect(panel.getByText("暂无记录", { exact: true })).toHaveCount(0);
       const back = panel.getByRole("button", { name: "返回本期工资明细" });
       expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(36);
       if (touch) await back.tap(); else await back.click();

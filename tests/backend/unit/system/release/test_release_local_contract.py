@@ -2202,3 +2202,50 @@ def test_settings_modal_filter_tracks_entry_actions_without_reducing_permission_
     assert pattern.search('chromium settings/auth/role-permissions.spec.ts 全部角色')
     for label in ['pc-organization', 'h5-version', 'h5-matrix', 'h5-revocation', 'h5-columns-other']:
         assert not pattern.search(title + '操作 @s-' + label)
+
+
+def test_h5_layout_release_scopes_profile_and_record_styles(monkeypatch):
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    classify = release['classify_test_paths']
+    impact = release['release_impact_module']()
+    monkeypatch.setitem(classify.__globals__, 'release_impact_module', lambda: impact)
+    card = '<div className="h5-profile__identity">{name}</div>'
+    switch = '<TeamSwitcher mobile />'
+    old = {impact.PROFILE: f'const p = <section>{card}{switch}</section>;',
+           impact.PROFILE.replace('.tsx', '.css'): '.h5-profile__avatar { width: 24px }',
+           impact.RECORD_STYLE: '.h5-record { display: grid }'}
+    new = dict(old)
+    new[impact.PROFILE] = old[impact.PROFILE].replace('</div>' + switch, switch + '</div>')
+    new[impact.PROFILE.replace('.tsx', '.css')] = '.h5-profile__avatar { width: 28px }'
+    new[impact.RECORD_STYLE] += '.game-catalog__body, .h5-settings .list-columns-panel { & .h5-record { gap: 2px } }'
+    monkeypatch.setattr(impact, '_source', lambda root, rev, path: (old if rev == 'base' else new)[path])
+
+    def plan(*paths):
+        return classify('base', 'candidate', list(paths), browser_only=False)
+
+    selected = plan(*old)
+    assert selected['mode'] == 'selected' and selected['severity'] == 'P1' and selected['e2e_core']
+    assert {'tests/e2e/system/smoke.spec.ts', 'tests/e2e/system/visual.spec.ts',
+            'tests/e2e/settings/auth/role-switch.spec.ts', 'tests/e2e/settings/modal-settings.spec.ts'} <= set(selected['e2e_paths'])
+    assert '后端选测' not in release['required_gates'](selected)
+    assert plan(impact.RECORD_STYLE)['e2e_core'] is False
+    assert plan(*old, 'backend/alembic/env.py')['mode'] == 'full'
+    new[impact.PROFILE] = new[impact.PROFILE].replace(switch, '{can("switch") && ' + switch + '}')
+    assert plan(impact.PROFILE)['mode'] == 'full'
+    for rule in ['.h5-record { color: red }', '.game-catalog__body, body { display: none }', '@import "other.css";']:
+        new[impact.RECORD_STYLE] = old[impact.RECORD_STYLE] + rule
+        assert plan(impact.RECORD_STYLE)['mode'] == 'full'
+
+
+def test_h5_layout_reviews_require_same_priority_and_changed_spec(monkeypatch):
+    import runpy
+    impact = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))['release_impact_module']()
+    spec = 'tests/e2e/system/visual.spec.ts'
+    ledger = '测试编号,自动化测试文件及函数\nE2E-A-1,' + spec
+    rows = {key: 'id,digest,priority,note\nE2E-A-1,' + key * 20 + ',P2,布局' for key in 'ab'}
+    monkeypatch.setattr(impact, '_source', lambda root, rev, path: rows[rev] if path == impact.REVIEWS else ledger)
+    assert impact.review_digest_only(PROJECT_ROOT, 'a', 'b', [spec])
+    assert not impact.review_digest_only(PROJECT_ROOT, 'a', 'b', ['tests/e2e/system/smoke.spec.ts'])
+    rows['b'] = rows['b'].replace('P2', 'P3')
+    assert not impact.review_digest_only(PROJECT_ROOT, 'a', 'b', [spec])

@@ -60,6 +60,18 @@ function reverseImports(root) {
     }
     visit(source);
   }
+  // Map 迭代会继续处理刚发现的间接依赖。每个样式文件只解析一次。
+  for (const file of parents.keys()) {
+    if (!file.endsWith(".css") || !existsSync(file)) continue;
+    postcss.parse(readFileSync(file, "utf8"), { from: file }).walkAtRules("import", rule => {
+      const match = /^["'](\.{1,2}\/[^"']+\.css)["']$/.exec(rule.params);
+      if (!match) return;
+      const child = resolve(dirname(file), match[1]);
+      if (!child.startsWith(frontend + sep)) return;
+      if (!parents.has(child)) parents.set(child, new Set());
+      parents.get(child).add(file);
+    });
+  }
   return parents;
 }
 

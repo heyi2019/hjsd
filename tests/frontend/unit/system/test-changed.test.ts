@@ -180,6 +180,13 @@ describe("共享列表本地选测", () => {
     expect(command).not.toContain("test:full:all");
   }, 30000);
 
+  it("H5 资料库样式通过设置页导入时能定位页面测试", async () => {
+    const output = await selected("frontend/H5/settings/config_center/H5GameCatalog.css");
+    expect(output).toContain("SettingsPage.test.tsx");
+    expect(output).toContain("npm run guard");
+    expect(output).not.toContain("test:full:all");
+  }, 15000);
+
   it("CI、全局样式、未登记组件和选测规则变更仍跑全量", async () => {
     const card = "frontend/src/shared/ui/ListCard.tsx";
     expect(await selected(card, "--ci")).toContain("npm run test:full:all");

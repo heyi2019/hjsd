@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import ast
+import csv
+import io
+import re
 import json
 import subprocess
 from pathlib import Path
@@ -12,6 +15,68 @@ IMPORT_FILES = {'backend/app/finance/payroll/importing.py', 'backend/app/finance
 IMPORT_APIS = {'frontend/src/shared/api/studioImport.api.ts', 'frontend/src/shared/api/payrollImport.api.ts'}
 IMPORT_ROUTERS = {'app.finance.studio_import.router', 'app.finance.payroll.import_router'}
 IMPORT_SPECS = ('tests/e2e/settings/modal-settings.spec.ts', 'tests/e2e/finance/other-integration.spec.ts')
+
+
+PROFILE = 'frontend/H5/app/MyPage.tsx'
+RECORD_STYLE = 'frontend/H5/shared/ui/H5TableRecord.css'
+REVIEWS = 'tests/config/case_priority_reviews.csv'
+
+
+def _source(root: Path, rev: str, path: str) -> str:
+    return subprocess.check_output(['git', 'show', f'{rev}:{path}'], cwd=root,
+                                   stderr=subprocess.DEVNULL, timeout=10).decode('utf-8-sig')
+
+
+def review_digest_only(root: Path, base: str, commit: str, paths: list[str]) -> bool:
+    """仅接受同编号、同等级、同复核依据且对应规格一同修改的 E2E 摘要刷新。"""
+    try:
+        before, after = [list(csv.reader(io.StringIO(_source(root, rev, REVIEWS)), strict=True))
+                         for rev in (base, commit)]
+        if len(before) != len(after) or not before or before[0] != after[0]:
+            return False
+        changed = set()
+        for old, new in zip(before, after):
+            if old == new:
+                continue
+            if (len(old) != 4 or len(new) != 4 or not old[0].startswith('E2E-') or old[0] != new[0]
+                    or old[2:] != new[2:] or not all(re.fullmatch('[a-f0-9]{20}', row[1]) for row in (old, new))):
+                return False
+            changed.add(old[0])
+        if not changed:
+            return False
+        cases = csv.DictReader(io.StringIO(_source(root, commit, 'docs/testing/测试用例库.csv')))
+        specs = {p for p in paths if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
+        return changed <= {row['测试编号'] for row in cases if row['自动化测试文件及函数'] in specs}
+    except (OSError, UnicodeError, subprocess.SubprocessError, csv.Error, KeyError):
+        return False
+
+
+def h5_layout_scope(root: Path, base: str, commit: str | None, paths: list[str]) -> dict:
+    files = set(paths) & {PROFILE, PROFILE.replace('.tsx', '.css'), RECORD_STYLE}
+    if not files or not commit:
+        return {}
+    try:
+        sources = {p: [_source(root, rev, p) for rev in (base, commit)] for p in sorted(files)}
+        result = subprocess.run(['node', 'frontend/scripts/testing/h5-layout-impact.mjs'], cwd=root,
+                                input=json.dumps(sources), capture_output=True, text=True, check=True, timeout=20)
+        if json.loads(result.stdout) != sorted(files):
+            return {}
+    except (OSError, UnicodeError, subprocess.SubprocessError, ValueError):
+        return {}
+    consumers, tests = [], []
+    if files - {RECORD_STYLE}:
+        consumers.append(PROFILE)
+        tests.extend(['tests/frontend/module/system/AppShell.deep.test.tsx',
+                      'tests/frontend/module/system/AppShell.user-center.test.tsx',
+                      'tests/frontend/module/shared/state/session.test.tsx'])
+    if RECORD_STYLE in files:
+        consumers.extend(['frontend/src/settings/config_center/business_categories/games/GameCatalogPanel.tsx',
+                          'frontend/src/settings/config_center/field_configuration/list_columns/ListColumnsPanel.tsx'])
+        tests.extend(['tests/frontend/module/settings/panels/panels.settings.test.tsx',
+                      'tests/frontend/module/settings/SettingsPage.test.tsx'])
+    if not all((root / p).is_file() for p in consumers + tests):
+        return {}
+    return {'paths': files, 'consumers': consumers, 'tests': tests}
 
 
 def import_source(path: str) -> bool:

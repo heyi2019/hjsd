@@ -467,6 +467,10 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     finance_paths = {path for path in paths if impact.local_finance(path) or impact.financial_ui(ROOT, path)}
     registries = {path for path in paths if path in {'backend/app/finance/router.py', 'tests/config/catalog.py'}
                   and commit is not None and impact.registry_only(ROOT, base, commit, path)}
+    if impact.REVIEWS in paths and commit and impact.review_digest_only(ROOT, base, commit, paths):
+        registries.add(impact.REVIEWS)
+    layout = impact.h5_layout_scope(ROOT, base, commit, paths)
+    layout_paths = layout.get('paths', set())
     scoped = {path for path in paths if impact.import_source(path)} | api_paths | finance_paths
     # 局部业务边界显式映射；共享底层、未知路径及混合变更仍不可降级。
     critical = ('scripts/', 'deploy/', 'backend/alembic/', 'backend/app/core/', 'backend/app/domain/', 'backend/app/auth/',
@@ -480,7 +484,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                 'tests/backend/unit/system/', 'tests/frontend/module/system/', 'tests/frontend/module/shared/', 'tests/frontend/unit/system/')
     critical_files = {'frontend/index.html', 'frontend/nginx.conf', 'frontend/public/manifest.json',
                       'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
-    shared_ui = proof_ui | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
+    shared_ui = layout_paths | proof_ui | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
                  and path.endswith(('.ts', '.tsx'))}
     for path in paths:
         if path in scoped or path in registries or path in shared_ui:
@@ -501,15 +505,18 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
             parts = path.split('/')
             if len(parts) < 5 or parts[2] not in ('unit', 'module'):
                 return fallback('前端测试路径无法归类')
-    if shared_ui and commit is not None:
+    if shared_ui - layout_paths and commit is not None:
         # 引用图读取当前工作树，不能用其他版本的引用关系为候选提交缩小范围。
         inputs = ['frontend/src', 'frontend/H5', 'frontend/tsconfig.json', 'tests/frontend']
         if (git('rev-parse', 'HEAD') != commit or
                 git('status', '--porcelain', '--untracked-files=all', '--', *inputs)):
             return fallback('共享 UI 引用图与候选提交不一致')
-    ui_scope = impact.shared_ui_scope(ROOT, sorted(shared_ui))
+    ui_scope = impact.shared_ui_scope(ROOT, sorted(shared_ui - layout_paths))
     if ui_scope is None:
         return fallback('共享 UI 消费者或组件测试无法完整确认')
+    if layout:
+        ui_scope['consumers'].extend(layout['consumers'])
+        ui_scope['tests'].extend(layout['tests'])
     ordinary = [path for path in paths if path not in {'VERSION', 'frontend/H5/VERSION'}
                 and not (path.startswith('docs/') and path.endswith(('.md', '.txt')))]
     cosmetic = all(presentation_only(base, commit, path) for path in ordinary)
@@ -573,7 +580,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
             return fallback(f'资源 API 消费者缺少浏览器映射：{consumer}')
     browser_material = [path for path in material if path not in shared_ui and (path not in scoped or path in finance_paths)]
     browser_material.extend(api_scope['consumers'])
-    ui_specs = []
+    ui_specs = ['tests/e2e/system/smoke.spec.ts'] if impact.PROFILE in layout.get('consumers', []) else []
     for consumer in ui_scope['consumers']:
         if consumer == 'frontend/H5/app/MyPage.tsx':
             ui_specs.extend((*module.AUTH_SPECS, module.NAVIGATION_SPEC, module.VISUAL_SPEC))

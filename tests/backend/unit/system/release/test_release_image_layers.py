@@ -40,7 +40,22 @@ runpy.run_path(sys.argv[1])['receive'](stage, stage / 'cache', sys.stdin.buffer,
     return sent
 
 
-def test_release_image_layers_cold_warm_and_changed_page(tmp_path):
+def test_release_image_layers_cold_warm_and_changed_page(tmp_path, monkeypatch):
+    # Exercise background compression with a real file, and compare the serial format.
+    monkeypatch.setattr(LAYERS["os"], "cpu_count", lambda: 4)
+    with (tmp_path / "raw.tar").open("w+b") as raw:
+        with tarfile.open(fileobj=raw, mode="w") as archive:
+            for i in range(3):
+                info = tarfile.TarInfo(str(i))
+                info.size = 8 * 1024 * 1024
+                archive.addfile(info, io.BytesIO(bytes([i]) * info.size))
+        parallel = tmp_path / "parallel.gz"
+        serial = tmp_path / "serial.gz"
+        sizes = LAYERS["pack"](raw, parallel)
+        monkeypatch.setattr(LAYERS["os"], "cpu_count", lambda: 1)
+        assert LAYERS["pack"](raw, serial) == sizes
+        assert parallel.read_bytes() == serial.read_bytes()
+
     first = package(tmp_path, b"first")
     assert transfer(tmp_path, first) >= 65536
     assert transfer(tmp_path, first) == 0

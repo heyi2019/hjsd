@@ -2271,6 +2271,16 @@ def test_selection_tooling_requires_rule_tests_and_preserves_release_checks(monk
     commands = {name: args for name, _, args in release['gate_commands'](rules)}
     assert all(path in commands['后端选测'] for path in impact.RULE_TESTS)
     assert impact.FRONTEND_RULE_TEST in commands['前端选测']
+    assert impact.IMAGE_TEST not in commands['后端选测']
+    image = (PROJECT_ROOT / impact.IMAGE_LAYERS).read_text()
+    layers = {'base': image, 'candidate': image.replace('compresslevel=1', 'compresslevel=2')}
+    monkeypatch.setattr(impact, '_source', lambda root, rev, path:
+                        layers[rev] if path == impact.IMAGE_LAYERS else revisions[rev])
+    assert impact.IMAGE_TEST in plan(impact.IMAGE_LAYERS)['backend_paths']
+    for changed in (image.replace('def send(', 'def send_other('), image.replace('def index(', 'def other('),
+                    image + '\nunsafe = True', 'invalid!'):
+        layers['candidate'] = changed
+        assert plan(impact.IMAGE_LAYERS)['mode'] == 'full'
     assert '浏览器 E2E' not in commands
     mixed = plan('tests/e2e/support/modal-workflows.ts', 'tests/e2e/system/visual.spec.ts',
                  'tests/e2e/customers/wechat-association.spec.ts')

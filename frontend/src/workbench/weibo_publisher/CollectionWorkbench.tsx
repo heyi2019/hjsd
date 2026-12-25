@@ -169,8 +169,7 @@ export function CollectionWorkbench({ commandKey, state, onSave, onSubmit, actin
             : <label>加价比例（%）<Input value={form.markup} onChange={e => set("markup", e.target.value)} /></label>}
         <div className="weibo-workbench__check"><Checkbox checked={form.enabled} onChange={e => set("enabled", e.target.checked)}>每日自动采集</Checkbox></div>
         <div className="weibo-workbench__check">
-          <Checkbox checked={!!form.autoApprove} onChange={e => set("autoApprove", e.target.checked)}>自动通过审核</Checkbox>
-          <HelpHint label="自动通过审核规则">定时采集完成后自动核对在售状态、价格、文案和配图，保存通过的审核结果。打开批量预览时也会检查未修改的待审核商品。入队仍需单独确认。</HelpHint>
+          <HelpHint label="自动通过审核规则" text={<Checkbox checked={!!form.autoApprove} onChange={e => set("autoApprove", e.target.checked)}>自动通过审核</Checkbox>}>定时采集完成后自动核对在售状态、价格、文案和配图，保存通过的审核结果。打开批量预览时也会检查未修改的待审核商品。入队仍需单独确认。</HelpHint>
         </div>
         {form.enabled && <label>采集时间（北京）<Input value={form.times} placeholder="09:00、15:00、21:00" onChange={e => set("times", e.target.value)} /></label>}
       </div>

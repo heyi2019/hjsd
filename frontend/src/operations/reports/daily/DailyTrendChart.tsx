@@ -63,7 +63,7 @@ export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { tren
     return { date, offset: index, value, display: mobile ? display : display.replace(/,/g, "") };
   });
   return <section className="daily-trend" aria-label="近30日经营趋势">
-    <div className="daily-trend__header"><h3>近 30 日趋势<HelpHint label="近30日趋势">默认截至今天，可选择历史截止日，含截止日共 30 天，随团队筛选变化。</HelpHint></h3>
+    <div className="daily-trend__header"><h3><HelpHint label="近30日趋势" text="近 30 日趋势">默认截至今天，可选择历史截止日，含截止日共 30 天，随团队筛选变化。</HelpHint></h3>
       {!mobile && <span className="desktop-trend__unit">单位（{unit}）</span>}
       <label>趋势截止日 <DateField aria-label="趋势截止日" value={dayjs(trend.end)} allowClear
         disabledDate={date => date.isAfter(dayjs(), "day")} onChange={date => { changeEnd(date?.format("YYYY-MM-DD")); setSelected(""); }} /></label>

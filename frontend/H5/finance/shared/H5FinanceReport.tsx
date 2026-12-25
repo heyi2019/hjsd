@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import type { ReactNode } from "react";
 import { money } from "@/shared/lib/format";
 import type { ColumnsType } from "antd/es/table";
@@ -37,17 +38,18 @@ export function h5FinancePagination(page: number, pageSize: number, count: numbe
   return page === 1 && count <= Math.min(10, pageSize) ? false : undefined;
 }
 
-export function H5FinanceList({ className, title, count, unit, extra, children }: {
+export function H5FinanceList({ className, title, count, unit, help, extra, children }: {
   className: string;
   title?: string;
   count: number | null;
   unit: "笔" | "人" | "个";
+  help?: ReactNode;
   extra?: ReactNode;
   children: ReactNode;
 }) {
   return <section className={`h5-finance-list ${className}`}>
     <div className="h5-finance-heading">
-      {title && <h2>{title}</h2>}
+      {title && <h2 aria-label={title}>{help ? <HelpHint label={title} text={title}>{help}</HelpHint> : title}</h2>}
       {count !== null && <span>{count} {unit}</span>}
       {extra}
     </div>

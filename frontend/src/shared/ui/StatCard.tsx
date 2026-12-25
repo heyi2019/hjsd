@@ -35,7 +35,7 @@ export function StatCard(props: {
       } : undefined}
     >
       {props.icon}
-      <span className="ui-stat__label muted">{props.label}{props.hint && !props.hintPersistent ? <HelpHint label={props.label}>{props.hint}</HelpHint> : null}</span>
+      <span className="ui-stat__label muted">{props.hint && !props.hintPersistent ? <HelpHint label={props.label} text={props.label}>{props.hint}</HelpHint> : props.label}</span>
       <span className="ui-stat__value">{props.value}</span>
       {props.hint && props.hintPersistent ? <span className="ui-stat__hint muted">{props.hint}</span> : null}
     </div>

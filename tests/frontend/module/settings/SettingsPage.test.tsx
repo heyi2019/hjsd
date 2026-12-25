@@ -178,9 +178,11 @@ it("手机设置中 AI 配置包含两个页面", async () => {
     await screen.findByText("image-test");
     const groups = document.querySelectorAll<HTMLElement>(".ai-model-row .h5-inline-actions");
     expect(groups).toHaveLength(2);
-    expect(within(groups[0]).getAllByRole("button").map(button => button.textContent)).toEqual(["编辑", "测试连接"]);
-    expect(within(groups[1]).getAllByRole("button").map(button => button.textContent)).toEqual(["编辑", "测试连接", "停用"]);
-    await ui.click(screen.getByRole("button", { name: "测试连接说明" }));
+    expect(within(groups[0]).getAllByRole("button", { name: /^(编辑|测试连接)$/ }).map(button => button.textContent)).toEqual(["编辑", "测试连接"]);
+    expect(within(groups[1]).getAllByRole("button", { name: /^(编辑|测试连接|停用)$/ }).map(button => button.textContent)).toEqual(["编辑", "测试连接", "停用"]);
+    const testHint = screen.getByRole("button", { name: "测试连接说明" });
+    expect(testHint.parentElement).toBe(within(groups[0]).getByRole("button", { name: "测试连接", exact: true }).parentElement);
+    await ui.click(testHint);
     expect(await screen.findByText(/测试使用已保存的密钥和模型/)).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "image-test 测试连接说明" }));
     expect(await screen.findByText(/测试连接会调用所选模型/)).toBeVisible();

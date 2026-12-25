@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 /** 字段编辑表单 JSX：从 useOrderFormFieldsPanelController 逐字提取（纯渲染函数，不调用 hooks）。 */
@@ -76,7 +77,7 @@ export function renderOrderFormFieldEditorForm(params: {
           name="label"
           label="标签"
           rules={[{ required: true }]}
-          tooltip={fixedLabelField ? "系统统一术语，字段名称不可修改" : undefined}
+          labelHelp={fixedLabelField ? "系统统一术语，字段名称不可修改" : undefined}
           extra={fixedLabelField ? "系统统一术语，全站统一显示，不可改名" : undefined}
         >
           <Input placeholder="页面显示名" disabled={fixedLabelField || editorDisabled} />
@@ -85,10 +86,10 @@ export function renderOrderFormFieldEditorForm(params: {
           <Select options={editingField && !editingField.is_custom && ["business_proof_images", "proof_images"].includes(editingField.field_key) ? [{ label: "图片或视频", value: "TEXT" }] : editingField?.field_key === "sale_customer_link" && !editingField.is_custom ? [{ label: "关联检查", value: "TEXT" }] : editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
         </CfgItem>
         {customOrder && <>
-          <Form.Item name="confirm_on_create" label="建单前复核" valuePropName="checked" tooltip="有值时，在创建订单前显示该字段并要求确认。">
+          <Form.Item name="confirm_on_create" label={<HelpHint label="建单前复核" text="建单前复核">有值时，在创建订单前显示该字段并要求确认。</HelpHint>} valuePropName="checked">
             <Switch disabled={editorDisabled} />
           </Form.Item>
-          <Form.Item name="column_span" label="字段占列" tooltip="最多占满当前板块的一行">
+          <Form.Item name="column_span" label={<HelpHint label="字段占列" text="字段占列">最多占满当前板块的一行</HelpHint>}>
             <InputNumber min={1} max={4} precision={0} placeholder="1" />
           </Form.Item>
           <Form.Item name="input_hint" label="输入提示">
@@ -98,7 +99,7 @@ export function renderOrderFormFieldEditorForm(params: {
             <Form.Item name="max_length" label="最多字符数">
               <InputNumber min={1} precision={0} placeholder="不限" />
             </Form.Item>
-            <Form.Item name="copy_from" label="自动带入来源" tooltip="仅限自定义文本字段。手动修改或清空后停止跟随。">
+            <Form.Item name="copy_from" label={<HelpHint label="自动带入来源" text="自动带入来源">仅限自定义文本字段。手动修改或清空后停止跟随。</HelpHint>}>
               <Select allowClear showSearch optionFilterProp="label" options={copyOptions} placeholder="不带入" className="ui-control-width-180" />
             </Form.Item>
           </>}
@@ -191,7 +192,7 @@ export function renderOrderFormFieldEditorForm(params: {
           name="required"
           label="必填"
           valuePropName="checked"
-          tooltip={condFieldKey ? "已配置条件必填，二者互斥；清空依赖字段即可改回必填" : undefined}
+          labelHelp={condFieldKey ? "已配置条件必填，二者互斥；清空依赖字段即可改回必填" : undefined}
         >
           <Switch disabled={Boolean(condFieldKey || editingField?.required_locked) || editorDisabled} />
         </CfgItem>
@@ -200,7 +201,7 @@ export function renderOrderFormFieldEditorForm(params: {
             name="override_allowed"
             label="分润保存时覆盖"
             valuePropName="checked"
-            tooltip="分润保存时是否用分润选中的人回写覆盖该操作人字段（入库/售出默认允许，运营默认不允许）"
+            labelHelp="分润保存时是否用分润选中的人回写覆盖该操作人字段（入库/售出默认允许，运营默认不允许）"
           >
             <Switch disabled={editorDisabled} />
           </CfgItem>

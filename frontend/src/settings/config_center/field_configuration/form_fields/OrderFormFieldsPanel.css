@@ -169,7 +169,7 @@
   .ant-form-item-row { flex-wrap: nowrap; }
   .ant-form-item-label { white-space: nowrap; min-width: 94px; }
   .ant-form-item-label > label { justify-content: flex-end; width: 100%; }
-  .ant-form-item-label:has(.ant-form-item-tooltip) { min-width: 110px; }
+  .ant-form-item-label:has(.ui-help-label) { min-width: 110px; }
   .ant-form-item-control { min-width: 0; }
   .ant-form-item-control-input-content > :is(.ant-select, .ant-input-number, .ant-input) { width: 100%; min-width: 0; }
   > .ant-form-item:has(.ant-space-vertical) { grid-column: 1 / -1; }

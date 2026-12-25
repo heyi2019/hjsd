@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useId, type ReactNode } from "react";
 import { fundsComposition } from "@/finance/overview/fundsComposition";
 import { MoneyText, StatRow } from "@/shared/ui";
@@ -25,8 +26,7 @@ export function H5FundsPie({ total, items, asOf, help }: {
     <div className={`h5-funds-pie__top ${h5FinanceTotalsClass(total) ?? ""}`}>
       <div>
         <div className="h5-funds-pie__title">
-          <H5FundsWallet coin />资金总额
-          {help}
+          <H5FundsWallet coin /><HelpHint label="资金构成" text="资金总额">{help}</HelpHint>
         </div>
         <MoneyText value={total} yuan strong />
         <span className="muted">截至 {asOf}</span>

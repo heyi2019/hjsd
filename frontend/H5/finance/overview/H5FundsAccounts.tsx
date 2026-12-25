@@ -24,7 +24,7 @@ export function H5FundsAccounts({ count, help, transfer, transferNotice, columns
   } : column);
   const summary = fields.map(columnKey).filter(key => ["pool_code", "status", "available"].includes(key));
   return <H5FinanceList className="h5-overview-list" title="资金账户" count={count} unit="个"
-    extra={<>{help}{transfer}</>}>
+    help={help} extra={transfer}>
     {transferNotice}
     <DataTable<Pool> {...table} columns={fields} h5Summary={summary}
       rows={fields.length ? table.rows : []}

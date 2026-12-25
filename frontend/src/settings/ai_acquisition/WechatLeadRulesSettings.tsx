@@ -46,7 +46,7 @@ export function WechatLeadRulesSettings() {
     });
   };
   return <section aria-label="获客分类规则" className="ui-stack wechat-lead-rules">
-    <span><Typography.Text strong>获客分类规则</Typography.Text><HelpHint label="获客分类规则">编码以大写英文字母开头，可包含数字和下划线，保存后不可修改。关键词用逗号分隔，仅辅助判断，不直接代表客户意向；修改仅影响之后新建的分析任务，重新分析可能产生费用。已有分类可停用，历史结果保留原名称。</HelpHint></span>
+    <span><HelpHint label="获客分类规则" text={<Typography.Text strong>获客分类规则</Typography.Text>}>编码以大写英文字母开头，可包含数字和下划线，保存后不可修改。关键词用逗号分隔，仅辅助判断，不直接代表客户意向；修改仅影响之后新建的分析任务，重新分析可能产生费用。已有分类可停用，历史结果保留原名称。</HelpHint></span>
     {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" retryText="重新加载规则" onRetry={() => void load()} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     {!mobile && rows.length > 0 && <div className="wechat-lead-rules__head" aria-hidden>

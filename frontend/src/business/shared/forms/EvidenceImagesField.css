@@ -39,7 +39,6 @@
   }
   & strong { font: var(--font-card-title); color: var(--color-text-primary); }
   & .fund-proof-heading button {
-    margin-inline-start: auto;
     width: 32px;
     height: 32px;
     font-size: 1.15em;

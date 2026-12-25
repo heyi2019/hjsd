@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import type { ReactNode } from "react";
 import { CalendarOutlined, CheckCircleFilled, DownloadOutlined, ExclamationCircleFilled, FundOutlined, UploadOutlined, WalletOutlined } from "@ant-design/icons";
 import { Tooltip } from "antd";
@@ -21,7 +22,7 @@ export function DesktopFundsCapital({ overview, items, help }: {
   const longLegend = items.some(item => money(item.value).length > 10);
   return <section className="visual-panel finance-capital" aria-label="资金构成">
     <header>
-      <h3 aria-label="资金构成">资金构成{help}</h3>
+      <h3 aria-label="资金构成"><HelpHint label="资金构成" text="资金构成">{help}</HelpHint></h3>
       <span>截至 {period.as_of}</span>
     </header>
     <div className="funds-composition" data-shares={showShares}>
@@ -69,7 +70,7 @@ export function DesktopFundsPeriod({ overview, items, help, onPending }: { onPen
   const long = items.some(item => money(item.amount).length > 12);
   return <section className="visual-panel funds-period" aria-label="本期资金变化" data-long={long || undefined}>
     <header>
-      <h3 aria-label="本期资金变化">本期资金变化{help}</h3>
+      <h3 aria-label="本期资金变化"><HelpHint label="本期资金变化" text="本期资金变化">{help}</HelpHint></h3>
       <span><CalendarOutlined aria-hidden /> {period.start} 至 {period.end}</span>
     </header>
     <StatRow items={items.map((item, index) => {

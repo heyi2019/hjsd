@@ -167,9 +167,9 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
     </Space></PermissionGate> },
   ];
   const submitLabel = `保存${title}`;
-  const hint = description ? <HelpHint label={title}>{description}</HelpHint> : undefined;
+  const heading = titleInTab ? title : `已配置${title}`;
   return <ListCard className="dictionary-section" headingLevel={titleInTab ? undefined : 3}
-    title={titleInTab ? hint : <>已配置{title}{hint}</> } extra={
+    title={description ? <HelpHint label={title} text={heading}>{description}</HelpHint> : titleInTab ? undefined : heading} extra={
       !editorOpen && !renameOnly && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" id={triggerId("create")} disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>

@@ -17,7 +17,7 @@ export function ProfitWaterfall({ summary, actions }: { actions: Record<string, 
     { label: "经营利润", value: profit, start: 0, end: Number(profit), color: "var(--desk-blue)" },
   ];
   return <section className="visual-panel profit-waterfall" aria-label="经营利润构成">
-    <h3>经营利润构成<HelpHint label="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
+    <h3><HelpHint label="经营利润构成" text="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
     <div className="report-series">单位（元）</div>
     {summary && <ReportColumns linked groups={steps.map(({ label, value, start, end, color }, i) => {
       const sign = (i === 1 || i === 2) && end !== start ? (end > start ? "+" : "−") : "";

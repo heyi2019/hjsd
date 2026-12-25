@@ -1,4 +1,6 @@
 import { H5Actions } from "@h5/shared/ui/H5Actions";
+import { HelpHint } from "@/shared/ui/HelpHint";
+import { useSession, type Permission } from "@/shared/state/session";
 import { Space } from "antd";
 import type { ReactNode } from "react";
 
@@ -9,22 +11,23 @@ type Props = {
   status: ReactNode;
   edit: ReactNode;
   test: ReactNode;
+  testPermission: Permission;
   help: ReactNode;
+  helpLabel?: string;
   toggle?: ReactNode;
 };
 
-/** 手机的问号独立于行内按钮组，避免参与操作计数和分行。 */
-export function AiModelRow({ mobile, provider, model, status, edit, test, help, toggle }: Props) {
+export function AiModelRow({ mobile, provider, model, status, edit, test, testPermission, help, helpLabel = "测试连接", toggle }: Props) {
   const Actions = mobile ? H5Actions : Space;
+  const { can } = useSession();
   return <div className="ai-model-row">
     <strong>{provider}</strong>
     <span>{model}</span>
     <span>{status}</span>
     <Actions wrap>
       {edit}
-      {mobile ? test : <span>{test}{help}</span>}
+      {can(testPermission) && <HelpHint label={helpLabel} text={test}>{help}</HelpHint>}
       {toggle}
     </Actions>
-    {mobile && <span className="ai-model-row__help">{help}</span>}
   </div>;
 }

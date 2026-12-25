@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import type { ReactNode } from "react";
 import { CheckCircleFilled, ExclamationCircleFilled } from "@ant-design/icons";
 import { compareMoney } from "@/shared/lib/money";
@@ -54,8 +55,7 @@ export function H5FundsPeriod({ overview, items, help, onPending }: { onPending?
     ?? (amounts.some(value => money(value).length >= 10) ? "h5-finance-totals--compact" : undefined);
   return <section aria-label="本期资金变化" className="h5-funds-period" data-net-positive={compareMoney(period.net, "0") === 1 || undefined}>
     <div className="h5-finance-heading">
-      <PeriodIcon kind="heading" /><h2>本期资金变化</h2>
-      {help}
+      <PeriodIcon kind="heading" /><h2 aria-label="本期资金变化"><HelpHint label="本期资金变化" text="本期资金变化">{help}</HelpHint></h2>
       <span>{period.start} 至 {period.end}</span>
     </div>
     <StatRow className={layout}

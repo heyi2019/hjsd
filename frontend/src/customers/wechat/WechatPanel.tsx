@@ -313,14 +313,13 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     {settingsError && <ErrorBanner error={{ message: settingsError }} retryPermission="wechat.read" retryText="重新加载设置" onRetry={() => void loadSettings()} />}
     {rulesError && <ErrorBanner error={{ message: `业务分类加载失败：${rulesError}` }} retryPermission="wechat.read" retryText="重新加载分类" onRetry={() => void loadRules()} />}
     {followupStatusError && <ErrorBanner error={{ message: `跟进状态加载失败：${followupStatusError}` }} retryPermission="wechat.read" retryText="重新加载状态" onRetry={() => void loadFollowupStatuses()} />}
-    <div className="wechat-directory-title"><CompactPanelHeading>已同步会话</CompactPanelHeading><span>共 {total} 个</span></div>
+    <div className="wechat-directory-title"><CompactPanelHeading><HelpHint label="筛选" text="已同步会话">关键词包含已完成的语音转写和图片识别文本。AI 判断仅供参考；群聊分析反映会话内容，不能直接认定每位关联客户的意向。跟进筛选默认按会话整体；选择关联客户后按该客户的跟进状态筛选。</HelpHint></CompactPanelHeading><span>共 {total} 个</span></div>
     <GroupedToolbar mobile={mobile} mobileClassName="h5-toolbar-searches" className="wechat-search"
       criteria={<ConversationSearch mobile={mobile} searchRef={searchRef} reset={searchReset} onSubmit={submitSearch} />}
       tools={<>
         <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
         {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId}
           activeFilterCount={moreFilterCount} onToggle={() => setShowMoreFilters(value => !value)} />}
-        <HelpHint label="筛选">关键词包含已完成的语音转写和图片识别文本。AI 判断仅供参考；群聊分析反映会话内容，不能直接认定每位关联客户的意向。跟进筛选默认按会话整体；选择关联客户后按该客户的跟进状态筛选。</HelpHint>
       </>}
     />
     {showMoreFilters && <Space id={filterPanelId} wrap className={mobile ? "h5-toolbar-filters" : "wechat-filters ui-filter-bar"}>
@@ -367,7 +366,7 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
       {(customerError || customerSearch.error) && <Alert type="error" showIcon message={customerError || customerSearch.error?.message} />}
       <div className="wechat-chat-dialog__toolbar"><Space wrap>
         {assistantSession && target?.can_manage && <PermissionButton permission="wechat.manage" loading={replyAction.pending} onClick={openReply}>打开 AI 小窗</PermissionButton>}
-        <PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton><HelpHint label="导出">导出不含附件原文件。</HelpHint></Space>
+        <PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton>{can("wechat.export") && <HelpHint label="导出" text={<PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton>}>导出不含附件原文件。</HelpHint>}</Space>
         <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage || action.pending || followupPending} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => selectedCustomerIds.has(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={customerSearch.search} onChange={(value) => {
           const ids = value as number[];
           const selected = new Set([...ids, ...(target?.customer_ids ?? [])]);

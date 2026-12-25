@@ -12,7 +12,7 @@ const dictionaries = [
 export function IntermediaryPlatformSettingsPanel() {
   const mobile = useH5Viewport();
   if (mobile) return <>
-    <div><HelpHint label="中介业务">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</HelpHint></div>
+    <h2 className="ui-card-heading" aria-label="中介业务"><HelpHint label="中介业务" text="中介业务">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</HelpHint></h2>
     <div className="ui-stack">
       {dictionaries.map((item) => <OptionDictionarySection key={item.code} {...item} allowDisable allowDefault />)}
     </div>

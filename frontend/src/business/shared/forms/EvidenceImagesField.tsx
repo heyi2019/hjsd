@@ -1,5 +1,6 @@
-import { CloseOutlined, CloudUploadOutlined, EyeOutlined, InfoCircleOutlined, PlayCircleOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
-import { ConfigProvider, Image, Tooltip, Typography, Upload } from "antd";
+import { CloseOutlined, CloudUploadOutlined, EyeOutlined, PlayCircleOutlined, PlusOutlined } from "@ant-design/icons";
+import { HelpHint } from "@/shared/ui/HelpHint";
+import { ConfigProvider, Image, Typography, Upload } from "antd";
 import { ProofAmountSuggestions } from "./ProofAmountSuggestions";
 import type { UploadFile } from "antd/es/upload/interface";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -84,10 +85,9 @@ function EvidenceUpload({ compactUpload, wideUpload, uploadHelp, value, onChange
   const content = (
     <>
     {(ocrAmountField || compactUpload) && <div className="fund-proof-heading">
-      <strong>{namePrefix}</strong>
-      <Tooltip title={(compactUpload ? EVIDENCE_HINTS : VIDEO_HINTS).join("，")} trigger={["click", "hover", "focus"]}>
-        <button type="button" aria-label="凭证上传说明">{purchase || compactUpload ? <QuestionCircleOutlined /> : <InfoCircleOutlined />}</button>
-      </Tooltip>
+      <HelpHint label="凭证上传" text={<strong>{namePrefix}</strong>}>
+        {(compactUpload ? EVIDENCE_HINTS : VIDEO_HINTS).join("，")}
+      </HelpHint>
     </div>}
     <Upload
       id={id}

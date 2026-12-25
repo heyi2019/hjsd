@@ -14,7 +14,10 @@ vi.mock("@/shared/hooks/useGameReferences", () => ({ useGameReferences: () => ({
 const access = vi.hoisted(() => ({ canReadCustomers: true }));
 vi.mock("@/shared/hooks/useEmployeeOptions", () => ({ useEmployeeOptions: () => ({ employees: [{ id: 7, username: "u7", display_name: "员工甲", is_active: true }], error: null, loading: false }) }));
 vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: (permission: string) => permission !== "customer.read" || access.canReadCustomers }) }));
-vi.mock("@/shared/ui/PermissionButton", () => ({ PermissionButton: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button> }));
+vi.mock("@/shared/ui/PermissionButton", () => ({
+  PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  PermissionButton: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
+}));
 vi.mock("@/customers/wechat/analysis/WechatBatchAnalysis", () => ({ WechatBatchAnalysis: () => null }));
 vi.mock("@/customers/wechat/sync/WechatSyncHistory", () => ({ WechatSyncHistory: () => null }));
 vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { leadRules: vi.fn(), recognitionSettings: vi.fn(), autoSettings: vi.fn(), list: vi.fn(), manageableIds: vi.fn(), messages: vi.fn(), linkCustomers: vi.fn(), analyses: vi.fn(), analyze: vi.fn(), confirm: vi.fn(), message: vi.fn(), exportConversation: vi.fn(), exportAnalyses: vi.fn(), voice: vi.fn(), image: vi.fn(), recognition: vi.fn(), recognizeImage: vi.fn(), followups: vi.fn(), createFollowup: vi.fn() } }));

@@ -82,7 +82,7 @@
   display: none;
 }
 
-.h5-business .inventory-type-filter {
+.h5-business .inventory-type-filter > .ui-help-label {
   display: flex;
   align-items: center;
   gap: var(--space-1);

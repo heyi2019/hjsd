@@ -53,7 +53,7 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
       {open && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load()}>刷新同步历史</PermissionButton>}</Space>;
   return <section className="ui-stack wechat-task-history" aria-label="同步历史">
     {mobile ? controls : <div className="wechat-directory-title">
-      <CompactPanelHeading>同步历史<HelpHint label="同步历史">{countHelp}</HelpHint></CompactPanelHeading>{controls}
+      <CompactPanelHeading><HelpHint label="同步历史" text="同步历史">{countHelp}</HelpHint></CompactPanelHeading>{controls}
     </div>}
     {open && <>
       {mobile && <Typography.Text type="secondary">{countHelp}</Typography.Text>}

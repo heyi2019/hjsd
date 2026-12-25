@@ -73,7 +73,7 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
     onChange={(value) => setPersonId(Number(value) || 0)} showSearch optionFilterProp="label"
     options={personOptions} />;
   const title = `分润排行榜 · ${day ?? "所选期间"}`;
-  const help = <HelpHint label="分润排行榜">按已确认的人员分润金额从高到低排列，待调整和未配置的订单不计入。条形长度表示分润金额，零线左侧为负值。{teamId != null ? "按分润人员当前所属团队筛选。" : ""}</HelpHint>;
+  const help = <HelpHint label="分润排行榜" text={title}>按已确认的人员分润金额从高到低排列，待调整和未配置的订单不计入。条形长度表示分润金额，零线左侧为负值。{teamId != null ? "按分润人员当前所属团队筛选。" : ""}</HelpHint>;
   const resetDay = day && <PermissionButton permission="report.read" onClick={clearDay}>查看所选期间排行</PermissionButton>;
   const empty = `${personId ? "该人员在" : ""}${day ? "当天" : "所选期间"}暂无已确认人员分润`;
   const legend = !loading && !error && !personId && ranked.length > 0 && <div className="commission-ranking-legend">
@@ -83,12 +83,12 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
   </div>;
   const content = <section aria-label="分润排行榜">
     {mobile ? <header className="h5-ranking-header">
-      <h3 aria-label={title}>分润排行榜 · <span>{day ?? "所选期间"}{help}</span></h3>
+      <h3 aria-label={title}>{help}</h3>
       {day && <PermissionButton permission="report.read" type="link" onClick={clearDay} aria-label="查看所选期间排行">
         期间排行<RightOutlined aria-hidden="true" />
       </PermissionButton>}
     </header> : <div className="commission-ranking-heading">
-      <h2 className="ui-card-heading" aria-label={title}>{title}{help}</h2>
+      <h2 className="ui-card-heading" aria-label={title}>{help}</h2>
       {resetDay}
       {legend}
     </div>}

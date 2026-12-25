@@ -128,7 +128,9 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
         onClick={() => { setEditing(item); setMode(item.mode); setMessage(""); focusEditor(); }}>编辑</PermissionButton>}
       test={<PermissionButton permission="artwork.configure" disabled={pending || !!editing || !item.enabled}
         loading={pending && testing === item.id} onClick={() => update("tests", {}, item)}>测试连接</PermissionButton>}
-      help={<HelpHint label={item.model + " 测试连接"}>测试连接会调用所选模型，可能产生费用。</HelpHint>}
+      testPermission="artwork.configure"
+      helpLabel={item.model + " 测试连接"}
+      help="测试连接会调用所选模型，可能产生费用。"
       toggle={item.id !== settings.default_id && <PermissionButton permission="artwork.configure"
         loading={pending && changing === item.id} disabled={pending || !!editing}
         onClick={() => toggleModel(item)}>{item.enabled ? "停用" : "恢复"}</PermissionButton>}

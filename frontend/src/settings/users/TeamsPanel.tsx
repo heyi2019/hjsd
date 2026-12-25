@@ -95,7 +95,7 @@ export function TeamsPanel() {
           {team.is_active ? "停用" : "启用"}
         </ConfirmButton></Space> },
   ];
-  return <ListCard className="organization-panel settings-record-card" headingLevel={3} title={<>已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></>} extra={<Space wrap>{admin && <GuestInvitation />}{(admin || teamIds.length === 0) && createButton}</Space>}>
+  return <ListCard className="organization-panel settings-record-card" headingLevel={3} title={<><HelpHint label="团队" text="已配置团队">维护人员所属团队及其状态。</HelpHint></>} extra={<Space wrap>{admin && <GuestInvitation />}{(admin || teamIds.length === 0) && createButton}</Space>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team> loadFailed={Boolean(error)}
       h5Summary={["name", "is_active"]}

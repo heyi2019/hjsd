@@ -43,7 +43,7 @@ function ReminderRow({ group, label, field, children }: {
   const config = useFieldConfig();
   const form = Form.useFormInstance<BusinessReminderConfig>();
   if (!isFieldActive(config, field)) return null;
-  return <Form.Item className={group === "profit_pending" ? undefined : "reminder-inline-row"} label={label} htmlFor={field} tooltip={group === "inventory" ? "在库天数超过设置值时提醒" : undefined}>
+  return <Form.Item className={group === "profit_pending" ? undefined : "reminder-inline-row"} label={group === "inventory" ? <HelpHint label={label} text={label}>在库天数超过设置值时提醒</HelpHint> : label} htmlFor={field}>
     <div className="reminder-row-primary">{children}</div>
     {group !== "profit_pending" && <LatestSwitches form={form} group={group} label={label} />}
   </Form.Item>;
@@ -167,7 +167,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
                 rules={[{ pattern: /^(?!0+(?:[.]0+)?$)[0-9]{1,16}(?:[.][0-9]{1,2})?$/, message: "请填写正数，最多 16 位整数和 2 位小数" }]}>
                 <InputNumber aria-label="库存金额上限" stringMode min="0.01" precision={2} placeholder="不限制" suffix="元" />
               </Form.Item>
-              <Form.Item label="库存预警" tooltip="按当前在库天数显示绿色、黄色或红色；与库存提醒天数分别设置。">
+              <Form.Item label={<HelpHint label="库存预警" text="库存预警">按当前在库天数显示绿色、黄色或红色；与库存提醒天数分别设置。</HelpHint>}>
                 <Space wrap>
                   <span>绿色至</span>
                   <Form.Item name="inventoryAgeGreenMax" noStyle rules={[{ required: true, type: "number", min: 0, max: 36499, message: "请输入 0 至 36499 的整数" }]}>
@@ -190,7 +190,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
                   <Switch checkedChildren="开启" unCheckedChildren="关闭" />
                 </Form.Item>
               </ReminderRow>
-              <Form.Item label="分期到期" tooltip="仅提醒未还清的在收期次。填 0 表示到期当天，留空关闭，不影响逾期提醒。">
+              <Form.Item label={<HelpHint label="分期到期" text="分期到期">仅提醒未还清的在收期次。填 0 表示到期当天，留空关闭，不影响逾期提醒。</HelpHint>}>
                 <Space wrap>
                   <span>提前</span>
                   <Form.Item name="installmentDueDays" noStyle>
@@ -199,7 +199,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
                   <LatestSwitches form={form} group="due" label="分期到期" />
                 </Space>
               </Form.Item>
-              <Form.Item label="押金未退" tooltip="仅提醒仍有在押余额的记录。两种日期条件分别生效，留空关闭对应条件。">
+              <Form.Item label={<HelpHint label="押金未退" text="押金未退">仅提醒仍有在押余额的记录。两种日期条件分别生效，留空关闭对应条件。</HelpHint>}>
                 <Space wrap>
                   <span>预计退回日后满</span>
                   <Form.Item name="depositOverdueDays" noStyle>

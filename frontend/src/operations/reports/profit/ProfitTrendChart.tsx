@@ -28,7 +28,7 @@ export function ProfitTrendChart({ rows, amount, initialMetric = "net_profit" }:
 
   const monthIndex = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7));
   const active = points.find(row => row.month === month);
-  const heading = <h3>{title}<HelpHint label={title}>按自然月展示所选日期内的数据，仅显示有记录的月份；虚线表示中间有未显示的月份。</HelpHint></h3>;
+  const heading = <h3><HelpHint label={title} text={title}>按自然月展示所选日期内的数据，仅显示有记录的月份；虚线表示中间有未显示的月份。</HelpHint></h3>;
   return <section aria-label={title} className="profit-trend">
     {mobile ? heading : <div className="desktop-trend__heading">{heading}
       <span className="desktop-trend__unit">单位（元）</span>

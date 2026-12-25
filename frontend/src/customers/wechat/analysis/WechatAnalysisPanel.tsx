@@ -71,7 +71,7 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
     catch (err) { if (evidenceRequest.isCurrent(token)) setEvidenceError(normalizeError(err).message); }
   };
   return <section aria-label="AI 分析" className="ui-stack">
-    <Space wrap><Typography.Text>已选 {selectedIds.length} 条消息</Typography.Text>{canManage && <PermissionButton permission="wechat.manage" disabled={!selectedIds.length} loading={action.pending} onClick={() => void analyze()}>分析选中消息</PermissionButton>}<HelpHint label="分析">所选消息将发送至 DeepSeek，可能产生费用。</HelpHint></Space>
+    <Space wrap><Typography.Text>已选 {selectedIds.length} 条消息</Typography.Text><HelpHint label="分析" text={canManage ? <PermissionButton permission="wechat.manage" disabled={!selectedIds.length} loading={action.pending} onClick={() => void analyze()}>分析选中消息</PermissionButton> : "消息分析"}>所选消息将发送至 DeepSeek，可能产生费用。</HelpHint></Space>
     {error && <Alert type="error" showIcon message={error} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     {evidenceError && <Alert type="error" showIcon message={evidenceError} />}

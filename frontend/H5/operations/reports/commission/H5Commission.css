@@ -37,7 +37,6 @@
   gap: var(--space-1);
 
   & h3 { margin: 0; font: var(--font-card-title); }
-  & h3 > span { white-space: nowrap; }
   & .ant-btn-link {
     flex: none;
     padding-inline: 0;

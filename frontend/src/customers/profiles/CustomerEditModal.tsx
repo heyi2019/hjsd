@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PartyContactFields } from "../shared/PartyContactFields";
 import { partyContactInitialValues } from "../shared/partyContacts";
@@ -103,7 +104,7 @@ export function CustomerEditModal({
           />
         </Form.Item>
         <PartyContactFields readOnly={!can("customer.contact.write")} contactLabel="联系人姓名" afterWechat={showWechatUids && (
-          <Form.Item label="微信 UID" tooltip="从关联的微信私信自动获取">
+          <Form.Item label={<HelpHint label="微信 UID" text="微信 UID">从关联的微信私信自动获取</HelpHint>}>
             <CustomerWechatUids uids={editTarget?.wechat_uids} />
           </Form.Item>
         )} />

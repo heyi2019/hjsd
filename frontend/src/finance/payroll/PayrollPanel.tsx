@@ -337,7 +337,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     </div>}
     {mobile ? <H5FinanceList className="h5-payroll-list" title="工资明细" unit="人"
       count={loading || !salary || error ? null : rows.length}
-      extra={<HelpHint label="工资发放">{help}</HelpHint>}>
+      help={help}>
       {table}
     </H5FinanceList> : table}
     {(!mobile || projects.length > 0) && <section className="payroll-projects">

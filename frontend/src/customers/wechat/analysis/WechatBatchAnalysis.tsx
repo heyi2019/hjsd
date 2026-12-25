@@ -1,6 +1,6 @@
 import { ListPagination } from "@/shared/ui/ListPagination";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
-import { DataTable, HelpHint, PermissionButton } from "@/shared/ui";
+import { DataTable, HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
@@ -148,7 +148,7 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   }
   const taskCell = ({ rowSpan }: (typeof rows)[number]) => ({ rowSpan });
   return <section className="ui-stack wechat-task-history" aria-label="批量分析任务">
-    {view === "tasks" ? <CompactPanelHeading>批量分析任务</CompactPanelHeading> : <Space wrap>{view === "all" && <Typography.Text>已选 {conversationIds.length} 个会话</Typography.Text>}<PermissionButton permission="wechat.manage" disabled={selectionPending || !conversationIds.length || conversationIds.length > 1000} loading={action.pending} onClick={() => void start()}>批量分析所选会话</PermissionButton><HelpHint label="批量分析">将所选会话内容发送 DeepSeek，可能产生费用；任务可中断后继续。关闭自动分析时仍可手动发起或继续批量分析。</HelpHint></Space>}
+    {view === "tasks" ? <CompactPanelHeading>批量分析任务</CompactPanelHeading> : <Space wrap>{view === "all" && <Typography.Text>已选 {conversationIds.length} 个会话</Typography.Text>}<PermissionGate permission="wechat.manage"><HelpHint label="批量分析" text={<PermissionButton permission="wechat.manage" disabled={selectionPending || !conversationIds.length || conversationIds.length > 1000} loading={action.pending} onClick={() => void start()}>批量分析所选会话</PermissionButton>}>将所选会话内容发送 DeepSeek，可能产生费用；任务可中断后继续。关闭自动分析时仍可手动发起或继续批量分析。</HelpHint></PermissionGate></Space>}
     {!enabled && <Typography.Text type="secondary">自动分析已关闭</Typography.Text>}
     {error && <Alert type="error" showIcon message={error} />}{action.error && <Alert type="error" showIcon message={action.error.message} />}{pageAction.error && <Alert type="error" showIcon message={pageAction.error.message} />}
     {view !== "selection" && <>

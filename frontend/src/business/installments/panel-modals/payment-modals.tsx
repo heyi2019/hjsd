@@ -70,7 +70,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       )}
       {amountField}
       {payTarget && <PaymentPoolField key={payTarget.id} previous={payTarget.last_payment_pool_id} />}
-      <CfgItem name="period_no" label="期次" tooltip="0 为首付">
+      <CfgItem name="period_no" label="期次" labelHelp="0 为首付">
         <Select
           allowClear
           placeholder="留空按到期顺序收款"

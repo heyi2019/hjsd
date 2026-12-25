@@ -38,10 +38,10 @@ export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: 
     const token = request.current();
     await action.run(async () => { const result = await wechatApi.saveAutoSettings(draft, saved, mode, savedMode); if (request.isCurrent(token)) applySettings(result); });
   };
-  const title = <span><Typography.Text strong={!mobile}>自动分析</Typography.Text><HelpHint label="自动分析">微信助手运行并同步后执行，关闭后停止后续请求。</HelpHint></span>;
+  const title = <span><HelpHint label="自动分析" text={<Typography.Text strong={!mobile}>自动分析</Typography.Text>}>微信助手运行并同步后执行，关闭后停止后续请求。</HelpHint></span>;
   const toggle = <Switch aria-label="自动分析" checked={draft} disabled={saved === null || !canConfigure || action.pending} onChange={setDraft} />;
   const status = <Typography.Text>{saved === null ? "未加载" : draft ? "已开启" : "已关闭"}</Typography.Text>;
-  const registration = <span>微信自动建档<HelpHint label="微信自动建档">仅处理已授权同步且收到对方消息的业务私信。开启后，同一员工换微信时按对方标识匹配唯一有效档案。按意向建档需先完成综合分析。群聊不自动建档。</HelpHint></span>;
+  const registration = <span><HelpHint label="微信自动建档" text="微信自动建档">仅处理已授权同步且收到对方消息的业务私信。开启后，同一员工换微信时按对方标识匹配唯一有效档案。按意向建档需先完成综合分析。群聊不自动建档。</HelpHint></span>;
   const modeSelect = <select aria-label="微信自动建档" className="wechat-auto-analysis__registration-mode" value={mode}
     disabled={saved === null || !canConfigure || action.pending}
     onChange={(event) => setMode(event.target.value as WechatRegistrationMode)}>

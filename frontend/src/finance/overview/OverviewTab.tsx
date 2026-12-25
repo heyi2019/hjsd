@@ -8,7 +8,7 @@ import { SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BalanceBar, DesktopFundsCapital, DesktopFundsPeriod, DesktopPoolName } from "./DesktopFundsOverview";
 import type { ColumnsType } from "antd/es/table";
-import { DataTable, HelpHint, MoneyText, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, MoneyText, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useListViewColumns } from "../../shared/lib/listColumns";
@@ -29,9 +29,7 @@ function FundsComposition({ overview, mobile = false, onDeposit }: { overview: F
     { label: "押金占用", value: deposit_held, onClick: onDeposit },
     { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。", onClick: () => setKind("installment") },
   ];
-  const help = <HelpHint label="资金构成">
-    {transitHint}押金占用为当前在押余额。{installmentHint}
-  </HelpHint>;
+  const help = transitHint + "押金占用为当前在押余额。" + installmentHint;
   const Capital = mobile ? H5FundsCapital : DesktopFundsCapital;
   return <><Capital overview={overview} items={items} help={help} />
     {kind && <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} />}
@@ -48,9 +46,7 @@ function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPendin
     { label: "流出", amount: period.outflow, onClick: onOutflow },
     { label: "净流入", amount: period.net },
   ];
-  const periodHelp = <HelpHint label="本期资金变化">
-    统计至 {period.as_of}，本期流入和流出均不含内部划转。
-  </HelpHint>;
+  const periodHelp = `统计至 ${period.as_of}，本期流入和流出均不含内部划转。`;
   if (mobile) return <H5FundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
   return <DesktopFundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
 }
@@ -123,7 +119,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
       <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
     </> : <H5FundsCapital failed={Boolean(fundsError)} />}
     <H5FundsAccounts {...table} transferNotice={transferNotice} count={fundsReady ? pools.length : null}
-      help={<HelpHint label="资金账户">{accountHelp}</HelpHint>} transfer={transfer} />
+      help={accountHelp} transfer={transfer} />
   </ListPanelCard>;
   return <div className="funds-dashboard">
     {ready ? <div className="desktop-visuals">

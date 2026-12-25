@@ -1,9 +1,9 @@
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
-import { HelpHint, PermissionButton } from "@/shared/ui";
+import { HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
 import { Alert, Checkbox, Space, Typography } from "antd";
 import dayjs from "dayjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { collectorBridge, type CollectorJob, type CollectorSession } from "../../../shared/api/wechatCollector.api";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { WechatSessionPicker } from "./WechatSessionPicker";
@@ -19,6 +19,8 @@ const SESSION_LIMIT_KEY = "wechatCollector.sessionLimit";
 const SESSION_LIMITS = ["100", "200", "500", "1000", "all"];
 
 export function WechatCollectorControls({ onComplete, onSenderNamesChange, senderLookup, onSession }: { onSession?: (session: string) => void; onComplete: () => void; onSenderNamesChange?: (value: CollectorSenderNames | null) => void; senderLookup?: CollectorSenderLookup | null }) {
+  const sessionLimitId = useId();
+  const autoIntervalId = useId();
   const [session, setSession] = useState("");
   useEffect(() => {
     onSession?.(session);
@@ -299,7 +301,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
       blocked={running || autoEnabled || action.pending} onUpdate={canUpdate && session ? async (target) => {
         const result = await command<{ queued: boolean }>(session, "update", { version: target });
         if (!result?.queued) throw new Error("助手未接受更新，请手动下载。");
-      } : undefined} /><Typography.Text className={session && !recovering ? "wc-connected" : undefined}>{recovering ? "正在自动重连" : session ? "助手已连接" : availability === "checking" ? "正在检测助手" : "助手未连接"}</Typography.Text>{session && <Typography.Text type="secondary">{collectorVersion ? `助手版本 ${collectorVersion}` : "助手版本未知"}</Typography.Text>}<HelpHint label="连接微信">点击连接微信，首次使用按提示授权。</HelpHint></Space>
+      } : undefined} /><HelpHint label="连接微信" text={<Typography.Text className={session && !recovering ? "wc-connected" : undefined}>{recovering ? "正在自动重连" : session ? "助手已连接" : availability === "checking" ? "正在检测助手" : "助手未连接"}</Typography.Text>}>点击连接微信，首次使用按提示授权。</HelpHint>{session && <Typography.Text type="secondary">{collectorVersion ? `助手版本 ${collectorVersion}` : "助手版本未知"}</Typography.Text>}</Space>
       <button className="wc-fold" type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
         {collapsed ? "展开同步面板" : "收起同步面板"}
       </button>
@@ -312,8 +314,8 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     {session && <>
       <div className="wc-account">
       <label>微信账号 <select aria-label="微信账号" value={account} disabled={running || autoEnabled || action.pending} onChange={(event) => { setAccount(event.target.value); setScopeMessage(""); setHasRead(false); setSessions([]); setSelected([]); setUnsupportedGroups(0); }}><option value="">请选择</option>{accounts.map((item) => <option key={item.wxid} value={item.wxid}>{item.display_name ? `${item.display_name}（${item.wxid}）` : item.wxid}</option>)}</select></label>
-      <PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void initialize()}>初始化微信连接</PermissionButton><HelpHint label="初始化微信">首次连接或读取失败时可初始化；Mac 请先完全退出微信，再按提示登录；Windows 请保持微信登录。</HelpHint>
-      <label className="wc-limit">读取会话数量 <select aria-label="读取会话数量" value={sessionLimit} disabled={running || autoEnabled || action.pending} onChange={(event) => { const value = event.target.value; setSessionLimit(value); try { localStorage.setItem(SESSION_LIMIT_KEY, value); } catch { /* 浏览器禁用存储时仍可使用当次选择 */ } }}><option value="100">最近 100 个</option><option value="200">最近 200 个</option><option value="500">最近 500 个</option><option value="1000">最近 1000 个</option><option value="all">全部联系人和会话</option></select></label><HelpHint label="读取会话数量">按最后聊天时间筛选；选择全部可查看没有当前会话的联系人并按微信标签筛选。修改后需重新读取，不影响已同步记录。</HelpHint><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void read()}>读取微信会话</PermissionButton>
+      <PermissionGate permission="wechat.manage"><HelpHint label="初始化微信" text={<PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void initialize()}>初始化微信连接</PermissionButton>}>首次连接或读取失败时可初始化；Mac 请先完全退出微信，再按提示登录；Windows 请保持微信登录。</HelpHint></PermissionGate>
+      <div className="wc-limit"><HelpHint label="读取会话数量" text={<label htmlFor={sessionLimitId}>读取会话数量</label>}>按最后聊天时间筛选；选择全部可查看没有当前会话的联系人并按微信标签筛选。修改后需重新读取，不影响已同步记录。</HelpHint> <select id={sessionLimitId} value={sessionLimit} disabled={running || autoEnabled || action.pending} onChange={(event) => { const value = event.target.value; setSessionLimit(value); try { localStorage.setItem(SESSION_LIMIT_KEY, value); } catch { /* 浏览器禁用存储时仍可使用当次选择 */ } }}><option value="100">最近 100 个</option><option value="200">最近 200 个</option><option value="500">最近 500 个</option><option value="1000">最近 1000 个</option><option value="all">全部联系人和会话</option></select></div><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void read()}>读取微信会话</PermissionButton>
       {sessions.length > 0 && <PermissionButton permission="wechat.manage" type="link" disabled={locked}
         onClick={() => void restoreScope()}>恢复未完成范围</PermissionButton>}
       </div>
@@ -357,10 +359,10 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
             </label>
             <Checkbox checked={incremental} disabled={locked} onChange={(event) => setIncremental(event.target.checked)}>从上次进度续传</Checkbox>
           </>}
-          <label>自动同步间隔（分钟） <HelpHint label="自动同步">助手运行期间生效，关闭后需重新开启。</HelpHint>
-            <input aria-label="自动同步间隔" type="number" min={1} max={1440} value={autoMinutes}
+          <div><HelpHint label="自动同步" text={<label htmlFor={autoIntervalId}>自动同步间隔（分钟）</label>}>助手运行期间生效，关闭后需重新开启。</HelpHint>
+            <input id={autoIntervalId} aria-label="自动同步间隔" type="number" min={1} max={1440} value={autoMinutes}
               disabled={locked} onChange={(event) => setAutoMinutes(Number(event.target.value))} />
-          </label>
+          </div>
           <PermissionButton permission="wechat.manage" loading={action.pending}
             disabled={!session || (!autoEnabled && (running || !selected.length || !incremental || !since || autoMinutes < 1 || autoMinutes > 1440 || !Number.isInteger(autoMinutes)))}
             onClick={() => void toggleAuto()}>{autoEnabled ? "停止自动同步" : "开启自动同步"}</PermissionButton>

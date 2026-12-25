@@ -183,15 +183,9 @@
   }
 }
 .h5-settings .ai-model-row {
-  grid-template-columns: minmax(0, 1fr) fit-content(40%) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-1);
   & > .ant-space { grid-area: 1 / 2 / span 3; align-self: start; }
-  /* 问号紧邻第二个操作，独立点击，不计入操作组的分行数量。 */
-  & > .ai-model-row__help {
-    grid-area: 1 / 3 / span 3;
-    align-self: start;
-    margin-block-start: calc(var(--ui-control-height-sm) + var(--space-half));
-  }
 }
 /* 识别开关与状态成行，自动建档的下拉框跟随自身标签。 */
 .h5-settings [aria-label="识别设置"] > .ant-space,

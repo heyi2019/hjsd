@@ -1,6 +1,6 @@
 import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { PartyMergeDialog } from "../shared/PartyMergeDialog";
-import { QuestionCircleOutlined } from "@ant-design/icons";
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import { useCallback, useEffect } from "react";
@@ -64,8 +64,7 @@ export function CustomerMergeModal({
   >
     <Form.Item
       name="target_customer_id"
-      label={mobile ? "目标客户" : <>目标客户<span className="customer-merge-requirement">（需为有效客户）</span></>}
-      tooltip={mobile ? "需为有效客户" : { title: "需为有效客户", icon: <QuestionCircleOutlined aria-hidden /> }}
+      label={<HelpHint label="目标客户" text={mobile ? "目标客户" : <>目标客户<span className="customer-merge-requirement">（需为有效客户）</span></>}>需为有效客户</HelpHint>}
       rules={[{ required: true }]}
     >
       <Select

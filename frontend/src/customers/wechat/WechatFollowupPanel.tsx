@@ -109,7 +109,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   const dirty = changed || note.trim().length > 0;
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   return <section aria-label="人工跟进" className={mobile ? "ui-stack" : "ui-stack wechat-followup"}>
-    <Space><Typography.Text strong>人工跟进</Typography.Text><HelpHint label="人工跟进">人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
+    <Space><HelpHint label="人工跟进" text={<Typography.Text strong>人工跟进</Typography.Text>}>人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
     {!mobile && <label htmlFor={canReadCustomers && customerIds.length ? fieldId + "-target" : undefined}>跟进对象</label>}
     {canReadCustomers && customerIds.length > 0 ? <Select id={fieldId + "-target"} aria-label="跟进对象" value={customerId ?? "conversation"} disabled={action.pending} onChange={updateScope} options={targetOptions} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
     {!canReadCustomers && customerIds.length > 0 && <Typography.Text type="secondary">客户跟进需要客户查看权限。</Typography.Text>}

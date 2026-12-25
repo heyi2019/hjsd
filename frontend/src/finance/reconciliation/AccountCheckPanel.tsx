@@ -82,15 +82,14 @@ export function AccountCheckPanel({ active, onAccount }: { active: boolean; onAc
   if (mobile) return <ListPanelCard className="account-check-panel" title="账户自动核对">
     <section className="h5-account-check">
       <div className="h5-finance-heading">
-        <h2>账户自动核对</h2>
-        <HelpHint label="账户自动核对">{explanation}</HelpHint>
+        <h2 aria-label="账户自动核对"><HelpHint label="账户自动核对" text="账户自动核对">{explanation}</HelpHint></h2>
         {check}
       </div>
       {content}
     </section>
   </ListPanelCard>;
   const heading = <div className="account-check__heading">
-    <h2 className="ui-card-heading" aria-label="账户自动核对">账户自动核对<HelpHint label="账户自动核对">{explanation}</HelpHint></h2>
+    <h2 className="ui-card-heading" aria-label="账户自动核对"><HelpHint label="账户自动核对" text="账户自动核对">{explanation}</HelpHint></h2>
     {period && <span>{period}</span>}
   </div>;
   return <ListCard className="account-check-panel" title={heading} size="small" extra={check}>{content}</ListCard>;

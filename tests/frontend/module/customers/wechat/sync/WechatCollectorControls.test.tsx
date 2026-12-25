@@ -4,7 +4,10 @@ import { WechatCollectorControls } from "@/customers/wechat/sync/WechatCollector
 import { collectorBridge } from "@/shared/api/wechatCollector.api";
 
 vi.mock("@/shared/api/wechatCollector.api", () => ({ collectorBridge: { probe: vi.fn(), waitUntilAvailable: vi.fn(), launch: vi.fn(), connect: vi.fn(), command: vi.fn(), isOffline: (error: unknown) => error instanceof Error && error.message === "ERP offline", isExpired: () => false, isUnavailable: (error: unknown) => error instanceof TypeError } }));
-vi.mock("@/shared/ui/PermissionButton", () => ({ PermissionButton: ({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) => <button disabled={disabled} onClick={onClick}>{children}</button> }));
+vi.mock("@/shared/ui/PermissionButton", () => ({
+  PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  PermissionButton: ({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) => <button disabled={disabled} onClick={onClick}>{children}</button>,
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();

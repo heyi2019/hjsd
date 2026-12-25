@@ -119,9 +119,9 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
     ? <OrderProfit range={childRange} title={"订单利润 · " + periodLabel} onChanged={reload} />
     : profitView === "operating" && canReadPnl && <MonthlyPnl range={childRange} initialMetric="operating_profit" onChanged={reload} />;
   const costCaption = <>售出成本 <MoneyText value={summary?.sold_cost} emptyText="—" /></>;
-  const costEntry = <div>{summary && canReadCosts
+  const costEntry = <div><HelpHint label="售出成本" text={summary && canReadCosts
     ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => openDetail("sold_cost")}>{costCaption}</PermissionButton>
-    : costCaption} <HelpHint label="售出成本">按所选期间查售出账号成本，订单利润已包含相应支出。</HelpHint></div>;
+    : costCaption}>按所选期间查售出账号成本，订单利润已包含相应支出。</HelpHint></div>;
   const ProfitAmount = openPnl ? "button" : "div";
   const flows = [
     { label: "核算收入", amount: summary?.recognized_income ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_income") : undefined },
@@ -139,7 +139,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
 
       <section className="ui-stack" aria-label="期间经营"
         data-wide-net={mobile && money(summary?.operating_profit).length > 10 ? "" : undefined}>
-        <h3>期间经营<HelpHint label="期间经营">经营利润 = 订单利润 + 工作室收入 − 工作室支出。核算收入和核算支出按各自口径统计。</HelpHint></h3>
+        <h3><HelpHint label="期间经营" text="期间经营">经营利润 = 订单利润 + 工作室收入 − 工作室支出。核算收入和核算支出按各自口径统计。</HelpHint></h3>
         {mobile ? <>
           <ProfitAmount className="h5-data-center__net" onClick={openPnl}>
             <span>经营利润</span>
@@ -166,7 +166,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       </section>
 
       {mobile ? <section className="ui-stack" aria-label="经营利润构成">
-        <h3>经营利润构成<HelpHint label="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
+        <h3><HelpHint label="经营利润构成" text="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
         <StatRow items={[
           { label: "订单利润", onClick: actions.订单利润, amount: summary?.account_sale_profit ?? "—" },
           { label: "工作室收入", onClick: actions.工作室收入, amount: summary?.studio_other_income ?? "—" },

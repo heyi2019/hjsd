@@ -80,7 +80,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     .map(personName))).join("、");
   const dateText = (value?: string | null) => value || "—";
   const { arrange: arrangeCommission, isVisible } = useListViewColumns("RPT_COMMISSION");
-  const summaryHelp = <HelpHint label="人员分润汇总">仅统计已确认的人员分润，公司分润不包含在内。</HelpHint>;
+
 
   const orderLink = (row: CommissionOrderGroup, text: string, label = text) => (
     <Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>
@@ -197,8 +197,8 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     >
 
       {!mine && !selectedUserId && data?.people_summary && <section className="visual-panel" aria-label="人员分润汇总">
-        <PermissionButton permission="report.read" type="text" aria-expanded={expanded} onClick={() => setSummaryOpen(!expanded)}>
-          <span>人员分润汇总</span> · {expanded ? "收起" : "展开"}</PermissionButton>{summaryHelp}
+        <HelpHint label="人员分润汇总" text={<PermissionButton permission="report.read" type="text" aria-expanded={expanded} onClick={() => setSummaryOpen(!expanded)}>
+          <span>人员分润汇总</span> · {expanded ? "收起" : "展开"}</PermissionButton>}>仅统计已确认的人员分润，公司分润不包含在内。</HelpHint>
         {expanded && (data.people_summary.length ? <ul className="commission-person-list">{data.people_summary.map(person =>
           <li key={person.user_id}><PermissionButton permission="report.read" type="link" onClick={() => { setSummaryOrigin(status); setStatus("confirmed"); setSelectedUserId(person.user_id); }}>
             {person.user_name}</PermissionButton><span>{person.order_count} 单</span><MoneyText value={person.profit_base} tone="auto" /></li>)}</ul>

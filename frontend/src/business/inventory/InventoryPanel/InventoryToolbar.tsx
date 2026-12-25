@@ -101,7 +101,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
   const categories = (
     <>
       <div className={mobile ? "inventory-type-filter" : "inventory-type-filter--desktop"}>
-        <Segmented
+        <HelpHint label="库存类型数量" text={<Segmented
           aria-label="库存类型筛选"
           value={inventoryType ?? "all"}
           options={[
@@ -109,8 +109,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
             ...(inventoryTypeOptions ?? []).map((item) => ({ value: item.value, label: `${item.label} ${list.listLoading || list.listError ? "—" : countInventoryRows(item.value)}` })),
           ]}
           onChange={(value) => { setInventoryType(value === "all" ? undefined : String(value)); setPage(1); }}
-        />
-        <HelpHint label="库存类型数量">分类数量不受关键词和日期筛选影响，仍受其他筛选和数据权限影响。</HelpHint>
+        />}>分类数量不受关键词和日期筛选影响，仍受其他筛选和数据权限影响。</HelpHint>
       </div>
       <Segmented
         aria-label="库存业务模式筛选"

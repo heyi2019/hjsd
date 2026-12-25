@@ -40,7 +40,7 @@ export function EntryCard(props: {
       }}
     >
       {props.eyebrow ? <span className="ui-entry-card__eyebrow">{props.eyebrow}</span> : null}
-      <span className="ui-entry-card__title">{props.icon}{props.title}{props.help ? <HelpHint label={props.title}>{props.help}</HelpHint> : null}</span>
+      <span className="ui-entry-card__title">{props.icon}{props.help ? <HelpHint label={props.title} text={props.title}>{props.help}</HelpHint> : props.title}</span>
       {props.value !== undefined && props.value !== null ? (
         <span className="ui-entry-card__value">{props.value}</span>
       ) : null}

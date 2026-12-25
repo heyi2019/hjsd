@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useOrganizationCreateEditor } from "./useOrganizationCreateEditor";
 import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -215,7 +216,7 @@ export function UsersPanel() {
       <Form.Item name="role" label="角色" initialValue="VIEWER" rules={[{ validator: (_rule, value: string | undefined) => roleOptions.some((option) => option.value === value && !option.disabled) ? Promise.resolve() : Promise.reject(new Error("请选择可用角色")) }]}><Select options={roleOptions} aria-label="角色" className="ui-control-width-140" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
       {admin ? <><Form.Item name="owner_scope" label="数据范围" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
       <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} className="ui-control-min-180" /></Form.Item>
-      <Form.Item name="pool_ids" label="可见资金账户" tooltip="非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} className="ui-control-min-180" /></Form.Item>
+      <Form.Item name="pool_ids" label={<HelpHint label="可见资金账户" text="可见资金账户">非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。</HelpHint>}><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} className="ui-control-min-180" /></Form.Item>
       </> : <span>新账号仅限本人数据，不分配团队和资金账户。</span>}
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
@@ -249,7 +250,7 @@ export function UsersPanel() {
           return team && !team.is_active ? team.name + "（已停用）" : label ?? String(value);
         }}
         options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
-      <Form.Item name="pool_ids" label="可见资金账户" tooltip="非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户"
+      <Form.Item name="pool_ids" label={<HelpHint label="可见资金账户" text="可见资金账户">非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。</HelpHint>}><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户"
         labelRender={({ value, label }) => {
           const pool = typeof value === "number" ? loaded?.poolById.get(value) : undefined;
           return pool && pool.status === "DISABLED" ? pool.name + "（已停用）" : label ?? String(value);

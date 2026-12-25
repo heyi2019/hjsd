@@ -146,7 +146,7 @@ export function RolesPanel() {
     </span>,
   ];
   return <ListCard className={`roles-panel settings-record-card${open ? " roles-split" : ""}`}
-    headingLevel={3} title={<>已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></>}
+    headingLevel={3} title={<><HelpHint label="角色" text="已配置角色">维护角色及其可使用的操作权限。</HelpHint></>}
     extra={!open && <ListActionButton permission="role.create" disabled={disabled}
       id={createId} onClick={() => begin()}>新增</ListActionButton>}
     loading={loading && !data}>

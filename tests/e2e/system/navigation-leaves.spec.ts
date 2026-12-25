@@ -440,11 +440,32 @@ test.describe("手机浏览", () => {
       if (error.message === "ResizeObserver loop completed with undelivered notifications.") deferredResize++;
       else errors.push(page.url() + " " + error.message);
     });
+    const filterSizes: { width: number; height: number; font: string; gap: string; padding: string; icon: string }[] = [];
     for (const [route, first] of [["business/inventory", "库存中心"], ["customers", "客户档案"], ["funds", "总览"], ["operations", "经营总览"]]) {
       await page.goto("/#/" + route);
       const main = page.getByRole("main");
       const tabs = main.getByRole("tablist").first().getByRole("tab");
       await expect(tabs.first()).toHaveText(first);
+      if (route !== "funds") {
+        const filter = main.getByRole("button", { name: /^筛选/ }).first();
+        await expect(filter).toBeVisible();
+        if (route === "customers") {
+          await filter.tap();
+          await main.getByRole("button", { name: "全部", exact: true }).tap();
+          await filter.tap();
+        }
+        await expect(filter).toHaveText("筛选");
+        await expect.poll(async () => {
+          const box = (await filter.boundingBox())!;
+          return [Math.round(box.width * 10) / 10, Math.round(box.height * 10) / 10];
+        }).toEqual([45, 36]);
+        filterSizes.push(await filter.evaluate(node => {
+          const { width, height } = node.getBoundingClientRect();
+          const { fontSize, gap, paddingInline } = getComputedStyle(node);
+          const icon = getComputedStyle(node.querySelector(".anticon")!).fontSize;
+          return { width: Math.round(width * 10) / 10, height: Math.round(height), font: fontSize, gap, padding: paddingInline, icon };
+        }));
+      }
       const labels = await tabs.allTextContents();
       if (route === "customers") expect(labels).not.toContain("微信线索");
       if (route === "funds") expect(labels).toContain("工资发放");
@@ -470,6 +491,11 @@ test.describe("手机浏览", () => {
         });
       }
     }
+    console.info("H5 筛选按钮实测（业务、客户、经营）", filterSizes.map(({ width, height }) => `${width} × ${height}`).join(" / "));
+    expect(filterSizes).toHaveLength(3);
+    expect(filterSizes[0].height).toBe(36);
+    expect(filterSizes[1]).toEqual(filterSizes[0]);
+    expect(filterSizes[2]).toEqual(filterSizes[0]);
     await page.goto("/#/workbench/acquisition");
     await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
     await expect(page.getByText(/请在电脑端.*连接微信/)).toBeVisible();

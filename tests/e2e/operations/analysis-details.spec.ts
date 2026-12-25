@@ -14,6 +14,12 @@ for (const width of [1440, 390, 320]) {
     const entry = { id: 1, number: "HS0301", day: "2026-10-04", days: 42, cost: "9876543.21", income: "30.00", profit: "-21.00" };
     await page.route("**/api/reports/analysis?*", route => {
       const dimension = new URL(route.request().url()).searchParams.get("dimension");
+      if (dimension === "age") {
+        const items = ["8–30 天", "61–90 天", "90 天以上"].map((name, index) => ({
+          key: name, name, count: index ? 1 : 21, cost: ["9876543.21", "4167.21", "10350.00"][index], overdue: index ? 1 : 0,
+        }));
+        return route.fulfill({ json: { items, total: items.length } });
+      }
       const person = dimension === "performance";
       return route.fulfill({ json: { total: 1, coverage: { orders: 1, profit: "-21", pending: 21, unconfigured: 21 }, items: [{
         key: person ? "7:HS" : "sample", name: person ? "小轩" : "sample", kind: person ? "HS" : null, count: dimension === "stock" || dimension === "age" ? 21 : 1,
@@ -85,8 +91,17 @@ for (const width of [1440, 390, 320]) {
     await tab("库龄分析");
     const ageChart = page.getByRole("region", { name: "库龄分布" });
     await expect(ageChart).toContainText("9,876,543.21 元");
+    await expect(ageChart.locator(".report-bars__row")).toHaveCount(3);
+    expect(await ageChart.evaluate(chart => Array.from(chart.querySelectorAll(".report-bars__row")).every(row => {
+      const label = row.querySelector(".report-bars__content > span")!.getBoundingClientRect();
+      const bar = row.querySelector("svg")!.getBoundingClientRect();
+      const value = row.querySelector("strong")!.getBoundingClientRect();
+      return label.right <= bar.left + 1 && bar.right <= value.left + 1
+        && value.bottom <= row.getBoundingClientRect().bottom + 1
+        && value.bottom <= chart.getBoundingClientRect().bottom + 1;
+    }))).toBe(true);
     await ageChart.getByText("在库单数", { exact: true }).click();
-    const bucket = ageChart.getByRole("button", { name: /sample.*21 单/ });
+    const bucket = ageChart.getByRole("button", { name: /8–30 天.*21 单/ });
     await bucket.click();
     await expect(page.getByRole("dialog")).toContainText("在库数 21 单");
     await page.getByRole("dialog").locator(".ant-modal-close").click();

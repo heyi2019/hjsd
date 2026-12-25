@@ -43,15 +43,16 @@ export async function openBusinessAction(page: Page, mobile: boolean, orders: Mo
     }
   } else if (ledgerActions.some(a => a === action)) {
     const cancel = action === "取消售出" || action === "取消分期";
+    const cancelLabel = action === "取消分期" ? "终止分期" : "取消售出";
     const order = action === "取消分期" ? orders.due : orders.sold;
     if (mobile) {
       await page.goto("/#/business/ledger/" + order.id);
-      await menu(page.getByRole("tabpanel", { name: "订单台账" }), cancel ? "取消" : "分润配置");
+      await menu(page.getByRole("tabpanel", { name: "订单台账" }), cancel ? cancelLabel : "分润配置");
     } else {
       await page.goto("/#/business/ledger");
       await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.number);
       const row = rowFor(page, order.number);
-      if (cancel) await chooseLedgerAction(row, "取消");
+      if (cancel) await chooseLedgerAction(row, cancelLabel);
       else await button(row, "分润配置").click();
     }
     if (action === "订单详情") await click(button(page, "查看订单详情"));

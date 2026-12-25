@@ -28,6 +28,8 @@ import type { Order } from "@/shared/api/types/orders";
 import type { Pool } from "@/shared/api/types/finance";
 
 
+const ordinaryCancelAction = /^(取消入库|取消售出|查看取消选项)$/;
+
 it("详情新增动作行默认当前员工", () => {
   const employees = [
     { id: 3, username: "operator", display_name: "业务员", is_active: true },
@@ -548,7 +550,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       events: [{ id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "1000.00" }],
     });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     const summary = within(within(modal).getByLabelText("账号操作摘要"));
     expect(summary.getByText("seller-001")).toBeInTheDocument();
@@ -572,7 +574,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       events: [{ id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "100.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "100.00" }],
     });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     const summary = within(modal).getByLabelText("账号操作摘要");
     expect(summary).toHaveTextContent(order1.order_no);
@@ -587,7 +589,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "200.00" },
     ] } as Order);
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("80.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消重开入库");
@@ -604,7 +606,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { id: 103, event_no: "EV-103", order_id: 1, event_type: "CANCEL", amount: "50.00", occurred_on: "2026-10-03", pool_id: 7, is_posted: true, cancellable_amount: "0.00" },
     ] } as Order);
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("100.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消回库库存");
@@ -620,7 +622,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "150.00" },
     ] } as Order);
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消回库库存");
@@ -638,7 +640,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { id: 103, event_no: "EV-103", order_id: 1, event_type: "BUY", amount: "80.00", occurred_on: "2026-10-03", pool_id: 7, is_posted: true, cancellable_amount: "80.00" },
     ] } as Order);
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退款金额")).toHaveValue("300.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "客户退款");
@@ -653,7 +655,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "200.00" },
     ] } as Order);
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     await ui.clear(within(modal).getByLabelText("退款金额"));
     await ui.type(within(modal).getByLabelText("退款金额"), "0");
@@ -684,7 +686,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
 
     await openLedger();
-    await openRowMenu("HS-CANCEL-ASYNC-01", "取消");
+    await openRowMenu("HS-CANCEL-ASYNC-01", ordinaryCancelAction);
     expect(screen.queryByText(/取消 · HS-CANCEL-ASYNC-01/)).not.toBeInTheDocument();
 
     resolvePools([{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }]);
@@ -710,9 +712,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     await openLedger();
     const pools = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", status: "ACTIVE" }] as Pool[];
     vi.mocked(poolsApi.list).mockReturnValueOnce(firstPools).mockResolvedValue(pools);
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     await waitFor(() => expect(poolsApi.list).toHaveBeenCalled());
-    await openRowMenu("HS-2026-0002", "取消");
+    await openRowMenu("HS-2026-0002", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0002/);
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("250.00");
     fireEvent.change(within(modal).getByLabelText("取消原因"), { target: { value: "第二单" } });
@@ -729,7 +731,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.inventoryOffsale).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [] });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     fireEvent.change(within(modal).getByLabelText("取消原因"), { target: { value: "取消交易" } });
     const form = within(modal).getByLabelText("取消原因").closest("form")!;
@@ -749,14 +751,14 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order1, secondOrder]));
     vi.mocked(ordersApi.get).mockImplementation(async (id) => ({ ...(id === 1 ? order1 : secondOrder), events: [] }));
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const first = await modalOf(/取消 · HS-2026-0001/);
     fireEvent.change(within(first).getByLabelText("取消原因"), { target: { value: "第一单" } });
     await clickModalOk(first);
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(first).toBeVisible();
-    await openRowMenu("HS-2026-0002", "取消");
+    await openRowMenu("HS-2026-0002", ordinaryCancelAction);
     const second = await modalOf(/取消 · HS-2026-0002/);
     fireEvent.change(within(second).getByLabelText("取消原因"), { target: { value: "第二单" } });
     await act(async () => finish({ ok: true }));
@@ -769,7 +771,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const reload = new Promise<Awaited<ReturnType<typeof ordersApi.listPage>>>((resolve) => { finishReload = resolve; });
     vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [] });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     fireEvent.change(within(modal).getByLabelText("取消原因"), { target: { value: "取消交易" } });
     vi.mocked(ordersApi.listPage).mockReturnValueOnce(reload);
@@ -785,7 +787,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       events: [{ id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "1000.00" }],
     });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退回金额")).toBeInTheDocument();
     expect(within(modal).getByLabelText("收款账户")).toBeInTheDocument();
@@ -812,7 +814,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => fields.filter((field) => field.order_type_code === scope));
     vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [] });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
@@ -834,7 +836,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "500.00" },
     ] });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     await ui.click(within(modal).getByLabelText("付款账户"));
     await ui.click(await screen.findByText("其他账户", { selector: ".ant-select-item-option-content" }));
@@ -852,7 +854,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     ] });
     vi.mocked(ordersApi.postEvent).mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce({ event: { amount: "500.00" } } as never);
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     await ui.type(within(modal).getByLabelText("取消原因"), "取消售出");
     await clickModalOk(modal);
@@ -877,7 +879,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       ],
     });
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     const modal = await modalOf(/取消 · HS-2026-0001/);
     expect(within(modal).getByLabelText("退款金额")).toBeInTheDocument();
     expect(within(modal).getByLabelText("付款账户")).toBeInTheDocument();
@@ -902,7 +904,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("取消：打开详情失败时提示错误", async () => {
     vi.mocked(ordersApi.get).mockRejectedValue(new Error("detail fail"));
     await openLedger();
-    await openRowMenu("HS-2026-0001", "取消");
+    await openRowMenu("HS-2026-0001", ordinaryCancelAction);
     await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("detail fail")));
   });
 

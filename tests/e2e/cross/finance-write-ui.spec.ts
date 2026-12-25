@@ -618,7 +618,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   const beforeCancel = page.getByRole("row").filter({ hasText: order.order_no }).first();
   const beforeMenu = await openLedgerMenu(beforeCancel);
   await expect(beforeMenu.getByRole("menuitem", { name: "分润配置" })).toBeDisabled();
-  await beforeMenu.getByRole("menuitem", { name: "取消", exact: true }).click();
+  await beforeMenu.getByRole("menuitem", { name: "终止分期", exact: true }).click();
   const cancel = page.getByRole("dialog", { name: `取消 · ${installment.inst_no}` });
   await cancel.getByRole("button", { name: "确认取消" }).click();
   await expect(cancel.getByText(/请填写实际退款金额|请输入实际退款金额/).first()).toBeVisible();

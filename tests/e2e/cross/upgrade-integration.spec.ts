@@ -892,7 +892,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await allocation.locator(".ant-modal-footer .ant-btn-primary").click();
     expect((await allocated).status()).toBe(200);
     await expect(allocation).toBeHidden();
-    await chooseLedgerAction(refundLedgerRow, "取消");
+    await chooseLedgerAction(refundLedgerRow, "取消售出");
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("客户退款后回库");
     const flowsBeforeRejection = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
@@ -1281,7 +1281,7 @@ test.describe("手机代挂退款链路", () => {
     expect(rebateResponse.request().postDataJSON().pool_id).toBe(accountList.find((pool: { name: string }) => pool.name === "利润荷包").id);
     await expect(rebate).toBeHidden();
     await detail.getByRole("button", { name: "操作", exact: true }).tap();
-    await page.getByRole("menuitem", { name: "取消", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "取消售出", exact: true }).tap();
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("手机退款回库");
     await cancellation.getByLabel("退款金额").fill("250");

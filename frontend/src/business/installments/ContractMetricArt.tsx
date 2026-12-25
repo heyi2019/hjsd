@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-const colors = { total: "#6dbaff", due: "#ffad17", paid: "#12d885", late: "#ff6266" };
+const colors = { total: "#6dbaff", due: "#ffad17", paid: "#12d885", remaining: "#62addb", late: "#ff6266" };
 export function ContractMetricArt({ kind }: { kind: keyof typeof colors }) {
   const id = useId().replace(/:/g, "");
   const color = colors[kind];
@@ -25,6 +25,10 @@ export function ContractMetricArt({ kind }: { kind: keyof typeof colors }) {
       {kind === "paid" && <>
         <rect x="12" y="25" width="69" height="47" rx="9" transform="rotate(-14 12 25)" />
         <rect x="12" y="29" width="77" height="51" rx="10" /><path d="M34 52l11 11 22-23" fill="none" strokeWidth="6" strokeLinecap="round" />
+      </>}
+      {kind === "remaining" && <>
+        <rect x="16" y="14" width="54" height="64" rx="7" /><path d="M27 31h31M27 42h23" strokeWidth="4" />
+        <circle cx="66" cy="61" r="18" /><path d="M66 49v13l8 4" fill="none" strokeWidth="4" strokeLinecap="round" />
       </>}
       {kind === "late" && <>
         <rect x="11" y="17" width="72" height="60" rx="10" /><path d="M12 36h70M29 10v14m36-14v14" strokeWidth="5" strokeLinecap="round" />

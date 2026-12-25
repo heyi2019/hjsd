@@ -76,7 +76,7 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
     } else {
       await page.goto("/#/business/ledger?keyword=" + order.order_no);
       const row = page.locator("tr.ant-table-row").filter({ hasText: order.order_no });
-      if (label === "取消") await chooseLedgerAction(row, label);
+      if (label === "取消售出") await chooseLedgerAction(row, label);
       else await row.getByRole("button", { name: label, exact: true }).click();
     }
   }
@@ -133,7 +133,7 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
     return checks.check(order, account, resale ? "再售" : "首售", payments, true);
   }
   await sell(plan.first, false);
-  await ledger("取消");
+  await ledger("取消售出");
   const cancel = page.getByRole("dialog", { name: "取消 · " + order.order_no });
   await expect(cancel.getByLabel("账号操作摘要")).toContainText(account);
   await cancel.getByLabel("取消原因").fill("客户退款回库");

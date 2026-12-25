@@ -305,7 +305,7 @@ describe("OrdersPage：四类订单台账", () => {
     if (action) {
       await ui.click(action);
       const menu = await screen.findByRole("menu");
-      for (const name of ["售出", "返点", "资金收支", "编辑", "取消"]) {
+      for (const name of ["售出", "返点", "资金收支", "编辑", "取消入库"]) {
         expect(Boolean(within(menu).queryByRole("menuitem", { name }))).toBe(allowed);
       }
       expect(Boolean(within(menu).queryByRole("menuitem", { name: "分润配置" }))).toBe(role === "admin");
@@ -657,24 +657,24 @@ describe("OrdersPage：四类订单台账", () => {
 
     await ui.click(screen.getByRole("button", { name: /导出/ }));
     // antd Dropdown 会同时保留上一份隐藏菜单，同文案出现多次；取最新一份直接触发。
-    const csvItem = await screen.findAllByText(/导出表格/);
+    const csvItem = await screen.findAllByText("完整 CSV");
     fireEvent.click(csvItem[csvItem.length - 1]);
     await waitFor(() => expect(vi.mocked(ordersApi.exportCsv)).toHaveBeenCalledWith(
       expect.objectContaining({ mine: true, status: "IN_PROGRESS", trade_date_from: "2026-11-01", trade_date_to: "2026-11-16", sort_desc: true }),
     ));
     await ui.click(screen.getByRole("button", { name: /导出/ }));
-    const visibleItem = await screen.findAllByText("导出页面可见列（CSV，日常查看）");
+    const visibleItem = await screen.findAllByText("可见列 CSV");
     fireEvent.click(visibleItem[visibleItem.length - 1]);
     await waitFor(() => expect(vi.mocked(ordersApi.exportCsv)).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true, mode: "visible" })));
 
     await ui.click(screen.getByRole("button", { name: /导出/ }));
-    const readableItem = await screen.findAllByText("导出明细工作簿（日常查看）");
+    const readableItem = await screen.findAllByText("明细 Excel");
     fireEvent.click(readableItem[readableItem.length - 1]);
     await waitFor(() => expect(vi.mocked(ordersApi.exportXlsx)).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true, mode: "readable" })));
 
     await ui.click(screen.getByRole("button", { name: "最旧在前" }));
     await ui.click(screen.getByRole("button", { name: /导出/ }));
-    const xlsxItem = await screen.findAllByText(/导出工作簿/);
+    const xlsxItem = await screen.findAllByText("完整 Excel");
     fireEvent.click(xlsxItem[xlsxItem.length - 1]);
     await waitFor(() => expect(vi.mocked(ordersApi.exportXlsx)).toHaveBeenCalledWith(
       expect.objectContaining({ mine: true, status: "IN_PROGRESS", trade_date_from: "2026-11-01", trade_date_to: "2026-11-16", sort_desc: false }),
@@ -1019,12 +1019,12 @@ describe("OrdersPage：四类订单台账", () => {
     expect(within(firstRow).getByRole("button", { name: "售出" })).toBeEnabled();
     expect(within(secondRow).getByRole("button", { name: "分润配置" })).toBeEnabled();
     const menu = await openMore(firstRow);
-    for (const label of ["运营", "返点", "资金收支", "分润配置", "编辑", "取消"]) {
+    for (const label of ["运营", "返点", "资金收支", "分润配置", "编辑", "取消入库"]) {
       expect(menu.getByRole("menuitem", { name: label })).toBeInTheDocument();
     }
     expect(menu.queryByRole("menuitem", { name: "售出" })).toBeNull();
     expect(menu.queryByRole("menuitem", { name: "删除" })).toBeNull();
-    expect(menu.getByText("编辑").compareDocumentPosition(menu.getByText("取消")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(menu.getByText("编辑").compareDocumentPosition(menu.getByText("取消入库")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(ordersApi.executionDetail).not.toHaveBeenCalled();
     await ui.click(menu.getByRole("menuitem", { name: "运营" }));
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { imagePreviews: true, fresh: true });
@@ -1071,7 +1071,7 @@ describe("OrdersPage：四类订单台账", () => {
     const row = screen.getAllByText("DG-2026-0003").find((element) => element.closest("tr"))?.closest("tr");
     expect(row).not.toBeNull();
     const menu = await openMore(row!);
-    expect(menu.queryByRole("menuitem", { name: "取消" })).toBeNull();
+    expect(menu.queryByRole("menuitem", { name: /取消|终止分期/ })).toBeNull();
     await ui.click(menu.getByRole("menuitem", { name: "运营" }));
     await ui.click(await screen.findByRole("menuitem", { name: "下架" }));
     const offsale = await screen.findByRole("dialog", { name: "下架 · DG-2026-0003" });
@@ -1191,7 +1191,7 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(menu.getByRole("menuitem", { name: "运营" }));
     expect(await screen.findByRole("menuitem", { name: "描述" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "下架" })).toBeNull();
-    fireEvent.click(menu.getByRole("menuitem", { name: "取消" }));
+    fireEvent.click(menu.getByRole("menuitem", { name: "取消售出" }));
     const modal = await screen.findByRole("dialog");
     expect(within(modal).getByText("取消 · DG-2026-0004")).toBeInTheDocument();
     expect(within(modal).getByLabelText("退款金额")).toBeInTheDocument();
@@ -1222,7 +1222,7 @@ describe("OrdersPage：四类订单台账", () => {
     await openLedger("admin");
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
     expect(row).not.toBeNull();
-    fireEvent.click((await openMore(row!)).getByRole("menuitem", { name: "取消" }));
+    fireEvent.click((await openMore(row!)).getByRole("menuitem", { name: "查看取消选项" }));
 
     expect(await screen.findByText("取消 · HS-2026-0001")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("取消原因"), { target: { value: "客户取消" } });

@@ -114,7 +114,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
     await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
+    await openRowMenu("HS-2026-0003", "终止分期");
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "提前结清");
     // 分期取消要求实际退款金额与退款账户，金额须不超过已收款。
@@ -135,7 +135,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
     await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
+    await openRowMenu("HS-2026-0003", "终止分期");
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "无退款");
     await ui.type(within(modal).getByLabelText("实际退款金额"), "0");
@@ -152,7 +152,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
     await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
+    await openRowMenu("HS-2026-0003", "终止分期");
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "退款取消");
     await ui.type(within(modal).getByLabelText("实际退款金额"), "3000");
@@ -170,7 +170,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       ...orderDetail, installment_cancel_target: { ...target, id: 901, inst_no: "HS0003-FQ-02" },
     });
     await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
+    await openRowMenu("HS-2026-0003", "终止分期");
     expect(await modalOf(/取消 · HS0003-FQ-02/)).toBeVisible();
     expect(installmentsApi.page).not.toHaveBeenCalled();
   });
@@ -182,7 +182,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue(detail);
     await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
+    await openRowMenu("HS-2026-0003", "终止分期");
     await waitFor(() => expect(message.error).toHaveBeenCalledWith("分期合约读取不完整，请重试"));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -198,7 +198,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
     await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
+    await openRowMenu("HS-2026-0003", "终止分期");
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
     await ui.type(await within(modal).findByLabelText("取消凭据"), "凭据A");
@@ -220,7 +220,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       ...order3, installment_cancel_target: null, installment_cancel_block_reason: "未找到可取消的分期合约",
     });
     await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
+    await openRowMenu("HS-2026-0003", "终止分期");
     await waitFor(() => expect(message.error).toHaveBeenCalledWith("未找到可取消的分期合约"));
     expect(screen.queryByRole("dialog")).toBeNull();
   });

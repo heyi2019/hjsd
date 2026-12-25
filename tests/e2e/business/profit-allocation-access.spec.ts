@@ -144,7 +144,7 @@ async function changeAccess(page: Page, request: APIRequestContext, mobile: bool
       await worker.locator(".orders-ledger-h5-detail").getByRole("button", { name: "操作", exact: true }).tap();
     } else await row.getByRole("button", { name: "更多" }).click();
     await expect(worker.getByRole("menuitem", { name: "资金收支", exact: true })).toBeVisible();
-    await expect(worker.getByRole("menuitem", { name: /^(取消|查看分润|分润配置|售出)$/ })).toHaveCount(0);
+    await expect(worker.getByRole("menuitem", { name: /^(取消入库|取消售出|终止分期|查看取消选项|查看分润|分润配置|售出)$/ })).toHaveCount(0);
     await expect(row.getByRole("button", { name: /分润/ })).toHaveCount(0);
   } finally {
     await worker.close();

@@ -236,6 +236,7 @@ export function useContractTableController(params: { contractType: string; reloa
     operatorError,
     totalReceivable,
     totalPaid,
+    totalRemaining: totals?.total_remaining ?? null,
     totalCount: totals?.total_count ?? null,
     overdueCount,
     allEmployees,

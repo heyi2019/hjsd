@@ -172,7 +172,7 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.queryByRole("button", { name: /合约数/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /总应收/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /已收合计/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "查看全部合约" }));
+    await user.click(screen.getByRole("button", { name: "清除状态筛选" }));
     await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined })));
   });
   it("违约动作记录使用登记违约名称", async () => {
@@ -471,13 +471,16 @@ describe("InstallmentsPanel：分期合约", () => {
       expect(query).toHaveBeenCalledWith(expect.objectContaining({ status: "OVERDUE", trade_date_from: undefined, trade_date_to: undefined }));
     }
     expect(screen.getByText("合约状态：逾期")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "查看全部合约" }));
-    await waitFor(() => expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined })));
-    expect(installmentsApi.totals).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined }));
+    await user.type(screen.getByPlaceholderText("合约编号或订单编号"), "HS0001{enter}");
+    await setAntdDateRange(document.body, user, "2026-10-01", "2026-10-31");
+    await user.click(screen.getByRole("button", { name: "清除状态筛选" }));
+    const remainingFilters = { keyword: "HS0001", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", status: undefined };
+    await waitFor(() => expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining(remainingFilters)));
+    expect(installmentsApi.totals).toHaveBeenLastCalledWith(expect.objectContaining(remainingFilters));
     expect(screen.queryByText("合约状态：逾期")).toBeNull();
     await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
     await user.click(await screen.findByRole("menuitem", { name: "导出完整表格（CSV）" }));
-    expect(installmentsApi.exportCsv).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined }));
+    expect(installmentsApi.exportCsv).toHaveBeenLastCalledWith(expect.objectContaining(remainingFilters));
   });
 
   it("导出使用当前合约类型、状态和日期筛选", async () => {
@@ -559,7 +562,7 @@ describe("InstallmentsPanel：分期合约", () => {
     vi.mocked(installmentsApi.totals).mockResolvedValue(installmentTotals({
       total_receivable: "12345.67",
       total_paid: "8901.23",
-      total_remaining: "3444.44",
+      total_remaining: "3000.42",
       total_count: 2,
     }));
     renderLight(<InstallmentsPanel />, { user: "admin" });
@@ -576,6 +579,7 @@ describe("InstallmentsPanel：分期合约", () => {
       .map((el) => el.closest(".ui-stat"))
       .find(Boolean);
     expect(paid?.textContent).toContain("8,901.23");
+    expect(screen.getByText("剩余应收").closest(".ui-stat")).toHaveTextContent("3,000.42");
   });
 
   it("已交付合约禁用「登记收款」，未结清合约禁用「换绑交付」", async () => {

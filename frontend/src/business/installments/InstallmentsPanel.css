@@ -46,6 +46,9 @@
 .contract-menu .ant-btn, .contract-mark-overdue.ant-btn {
   font: 500 var(--fs-subheadline)/1.45 var(--font-sans);
 }
+@container (min-width: 811px) {
+  .desktop-ledger .ledger-metrics.contract-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 .contract-metrics .ui-stat:has([data-kind="due"]) {
   --ledger-tint: #ffaf3626;
   --ledger-ink: var(--ledger-amber);

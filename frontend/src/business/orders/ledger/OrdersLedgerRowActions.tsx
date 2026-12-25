@@ -85,8 +85,12 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     run: () => context.openLedgerEditor(order),
   });
   const needsInventoryRefund = hasAccount && order.account_status === "WAITING" && !hasInstallment;
+  let cancelLabel = "查看取消选项";
+  if (hasInstallment) cancelLabel = "终止分期";
+  else if (needsInventoryRefund && order.status === "ACTIVE" && ["HS", "TH"].includes(order.order_type)) cancelLabel = "取消入库";
+  else if (order.status === "COMPLETED" && order.account_status === "SOLD") cancelLabel = "取消售出";
   if (!systemOffsale && can(hasInstallment ? "installment.cancel" : needsInventoryRefund ? "inventory.cancel" : "order.cancel")) last.push({
-    key: "cancel", label: "取消", permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",
+    key: "cancel", label: cancelLabel, permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",
     danger: true, disabled: !acceptsEvents || Boolean(order.installment_cancel_block_reason),
     run: () => context.openCancelTransaction(order),
   });

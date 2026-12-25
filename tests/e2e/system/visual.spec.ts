@@ -3343,13 +3343,13 @@ test.describe("UI visual baseline", () => {
           const labels = {
             "库存中心": ["在库账号", "在途成本", "超7天库存账号", "超30天库存账号"],
             "订单台账": ["订单总量", "进行中订单", "完成订单量", "已取消订单"],
-            "分期与回款": ["合约数", "总应收", "已收合计", "逾期合约"],
+            "分期与回款": ["合约数", "总应收", "已收合计", "剩余应收", "逾期合约"],
           }[tab];
           await expect(cards.locator(".ui-stat__label")).toHaveText(labels);
           await expect.poll(() => cards.evaluateAll((nodes) => {
             const tops = nodes.map((node) => node.getBoundingClientRect().top);
             return [...new Set(tops)].map((top) => tops.filter((value) => value === top).length);
-          })).toEqual([2, 2]);
+          })).toEqual(tab === "分期与回款" ? [2, 2, 1] : [2, 2]);
           await expect.poll(() => cards.evaluateAll(nodes => nodes.every(node => {
             const icon = node.querySelector("svg[data-kind]")!.getBoundingClientRect();
             const text = document.createRange();

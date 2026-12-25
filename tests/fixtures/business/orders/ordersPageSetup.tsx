@@ -184,7 +184,7 @@ export function tableRow(orderNo: string): HTMLElement {
   return rows.find((row) => row.textContent?.includes(orderNo))!;
 }
 
-export async function openRowMenu(orderNo: string, item: string) {
+export async function openRowMenu(orderNo: string, item: string | RegExp) {
   const row = within(tableRow(orderNo));
   const primary = row.queryByRole("button", { name: item });
   if (primary) {

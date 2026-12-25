@@ -136,11 +136,16 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
       trigger={["click"]}
       menu={{
         items: [
+          { type: "group", label: "日常查看", children: [
+            { key: "visible", label: "可见列 CSV" },
+            { key: "readable", label: "明细 Excel" },
+          ] },
+          { type: "group", label: "完整导出（可回流）", children: [
+            { key: "xlsx", label: "完整 Excel" },
+            { key: "csv", label: "完整 CSV" },
+          ] },
+          { type: "divider" },
           { key: "templates", label: "自定义导出模板（CSV）" },
-          { key: "visible", label: "导出页面可见列（CSV，日常查看）" },
-          { key: "readable", label: "导出明细工作簿（日常查看）" },
-          { key: "xlsx", label: "导出工作簿（完整订单及明细，可用于回流）" },
-          { key: "csv", label: "导出表格（完整明细 CSV，可用于回流）" },
         ],
         onClick: ({ key }) => {
           if (key === "templates") return setTemplatesOpen(true);

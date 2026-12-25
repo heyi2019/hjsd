@@ -91,6 +91,7 @@ function ContractTable({
     setSortDesc,
     sortDesc,
     totalPaid,
+    totalRemaining,
     totalReceivable,
     totalCount,
     overdueCount,
@@ -237,13 +238,14 @@ function ContractTable({
       <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
       <Typography.Link role="button" tabIndex={0} onClick={() => { setStatus(undefined); setPage(1); }} onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setStatus(undefined); setPage(1); }
-      }}>查看全部合约</Typography.Link>
+      }}>清除状态筛选</Typography.Link>
     </Space> : null}</>;
   const stats = <StatRow className={mobile ? undefined : "ledger-metrics contract-metrics"}
       items={[
         { label: "合约数", icon: <ContractMetricArt kind="total" />, kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
         { label: "总应收", icon: <ContractMetricArt kind="due" />, amount: totalsLoading || totalsError ? null : totalReceivable },
         { label: "已收合计", icon: <ContractMetricArt kind="paid" />, amount: totalsLoading || totalsError ? null : totalPaid },
+        { label: "剩余应收", icon: <ContractMetricArt kind="remaining" />, amount: totalsLoading || totalsError ? null : totalRemaining },
         {
           label: "逾期合约", icon: <ContractMetricArt kind="late" />,
           kind: "count",

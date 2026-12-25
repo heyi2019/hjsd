@@ -212,6 +212,23 @@ class FinanceOverviewPoolOut(BaseModel):
     available: Decimal
 
 
+class DailyAccountBalanceOut(BaseModel):
+    pool_id: int
+    balance: Decimal
+    adjustment: Decimal
+    calibrated: bool
+
+
+class DailyBalanceOut(BaseModel):
+    day: date
+    balance: Decimal
+    accounts: list[DailyAccountBalanceOut]
+
+
+class BalanceTrendOut(BaseModel):
+    days: list[DailyBalanceOut]
+
+
 class DailyFundsOut(BaseModel):
     day: date
     inflow: Decimal
@@ -375,3 +392,7 @@ class PerformanceOrder(ReportModel):
     rate: Decimal | None = None
     staff_rate: Decimal | None = None
     performance: Decimal | None = None
+
+
+class PerformanceOrdersPage(PageOut[PerformanceOrder]):
+    months: list[MonthlyAmountOut]

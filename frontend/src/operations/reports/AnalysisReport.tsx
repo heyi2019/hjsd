@@ -117,6 +117,10 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       tone={key === "profit" ? "auto" : "plain"}
       strong={key === "profit" || (inventory && key === "cost")} />),
   });
+  const openPerson = (row: AnalysisRow) => setSelection({
+    view: "assigned", user_id: Number(row.key.split(":")[0]), ...(row.kind ? { order_type: row.kind } : {}),
+    title: label(row) + "的业绩订单",
+  });
   const ranks = useMemo(() => dimension === "ranking" ? new Map(rows?.map((row, index) => [row.key, offset + index + 1])) : null, [dimension, rows, offset]);
   const numericAlign = mobile ? undefined : "right";
   const columns: ColumnsType<AnalysisRow> = [
@@ -124,9 +128,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       const rank = ranks?.get(row.key) ?? index + 1;
       const caption = mobile ? <H5AnalysisLabel dimension={dimension} name={label(row)} index={rank - 1} />
         : <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{rank}</span>}{label(row)}</span>;
-      return dimension === "ranking" || dimension === "performance" ? <PermissionButton className="report-value-link" permission="report.performance.read" type="link" onClick={() => setSelection({
-        view: "assigned", user_id: Number(row.key.split(":")[0]), ...(row.kind ? { order_type: row.kind } : {}), title: label(row) + "的业绩订单",
-      })}>{caption}</PermissionButton> : caption;
+      return dimension === "ranking" || dimension === "performance" ? <PermissionButton className="report-value-link" permission="report.performance.read" type="link" onClick={event => { event.stopPropagation(); openPerson(row); }}>{caption}</PermissionButton> : caption;
     } },
   ];
   for (const [key, caption] of metrics) {
@@ -183,6 +185,15 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         } : undefined,
       }))} />}
     <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
+      onRow={dimension === "ranking" && can("report.performance.read") ? row => ({
+        tabIndex: 0, style: { cursor: "pointer" }, onClick: () => openPerson(row),
+        onKeyDown: event => {
+          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            openPerson(row);
+          }
+        },
+      }) : undefined}
       h5Summary={columns.map(col => String(col.key))} resetKey={resetKey}
       controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
       pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}

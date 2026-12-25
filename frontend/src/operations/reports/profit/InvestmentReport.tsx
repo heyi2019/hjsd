@@ -46,7 +46,7 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
   const money = (field: Field) => (value: string, row: InvestmentRow) => {
     const permission = field === "operating_profit" ? "report.pnl.read" : "cashflow.read.studio";
     const amount = <MoneyText value={value} tone={field === "operating_profit" ? "auto" : "plain"} />;
-    if (!can(permission) || (field === "operating_profit" && !can("finance.read"))) return amount;
+    if ((field !== "operating_profit" && Number(value) === 0) || !can(permission) || (field === "operating_profit" && !can("finance.read"))) return amount;
     return <PermissionButton className="report-value-link" type="link" permission={permission} onClick={event => { origin.current = event.currentTarget; setDetail({ month: row.month, field }); }}>{amount}</PermissionButton>;
   };
   const columns: ColumnsType<InvestmentRow> = [
@@ -75,7 +75,7 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
           { label: "区间经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto" },
           { label: "区间利润提取", amount: data?.total.withdrawal ?? "-" },
         ]} />}>
-        {!!rows.length && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows}
+        {data && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows}
           inspect={can("cashflow.read.studio") ? (month, field) => setDetail({ month, field }) : undefined} />}
         <DataTable<InvestmentRow> columns={arrange(columns)} rows={sortDesc ? [...rows].reverse() : rows}
           rowKey="month" loading={loading} loadFailed={Boolean(error)} total={rows.length} pageSize={pageSize}

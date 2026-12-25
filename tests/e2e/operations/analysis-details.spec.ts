@@ -22,7 +22,7 @@ for (const width of [1440, 390, 320]) {
       }
       const person = dimension === "performance";
       return route.fulfill({ json: { total: 1, coverage: { orders: 1, profit: "-21", pending: 21, unconfigured: 21 }, items: [{
-        key: person ? "7:HS" : "sample", name: person ? "小轩" : "sample", kind: person ? "HS" : null, count: dimension === "stock" || dimension === "age" ? 21 : 1,
+        key: person ? "7:HS" : dimension === "ranking" ? "7" : "sample", name: person || dimension === "ranking" ? "小轩" : "sample", kind: person ? "HS" : null, count: dimension === "stock" || dimension === "age" ? 21 : 1,
         days: "42", overdue: 1, profit: "-21.00", income: "30.00", cost: "9876543.21", losses: 1, average: "-21.00", rate: "-70.00",
       }] } });
     });
@@ -45,7 +45,7 @@ for (const width of [1440, 390, 320]) {
       const record = { order_id: 1, order_no: entry.number, day: entry.day, rate: "30", staff_rate: "60", profit: "-42", performance: "-21" };
       const first = Array.from({ length: 20 }, (_, index) => ({ ...record, order_id: 20 + index, order_no: "HS" + (4100 + index) }));
       const assigned = params.get("view") === "assigned";
-      return route.fulfill({ json: { total: assigned ? 1 : 21, items: assigned || params.get("offset") === "20" ? [record] : first } });
+      return route.fulfill({ json: { months: assigned ? [{ month: "2026-10", count: 1, amount: "-21" }] : [], total: assigned ? 1 : 21, items: assigned || params.get("offset") === "20" ? [record] : first } });
     });
     let manyMonths = false;
     await page.route(/\/api\/reports\/investment(?:\?|$)/, route => {
@@ -113,8 +113,31 @@ for (const width of [1440, 390, 320]) {
     const params = new URL((await orders).url()).searchParams;
     expect([params.get("user_id"), params.get("order_type")]).toEqual(["7", "HS"]);
     await expect(page.getByRole("dialog")).toContainText(entry.number);
+    const performance = page.getByRole("dialog");
+    await performance.getByRole("button", { name: entry.number }).click();
+    await expect(page.getByRole("dialog", { name: "订单详情" })).toContainText("查账验收账号");
+    await page.getByRole("dialog", { name: "订单详情" }).locator(".ant-modal-close").click();
+    const monthQuery = page.waitForRequest(req => req.url().includes("/performance-orders?") && req.url().includes("from=2026-10-01"));
+    await performance.getByRole("button", { name: "查看当月订单" }).click();
+    const monthParams = new URL((await monthQuery).url()).searchParams;
+    expect([monthParams.get("to"), monthParams.get("user_id"), monthParams.get("order_type")]).toEqual(["2026-10-31", "7", "HS"]);
+    await performance.getByRole("button", { name: entry.number }).click();
+    await page.getByRole("dialog", { name: "订单详情" }).locator(".ant-modal-close").click();
+    await expect(performance).toContainText("2026-10");
+    await performance.locator(".ant-modal-close").click();
+    await expect(performance.getByRole("region", { name: "个人月度业绩" })).toContainText("-21.00 元 · 1 单");
     await page.getByRole("dialog").locator(".ant-modal-close").click();
     await tab("业绩排行榜");
+    const rankedRow = page.locator(".analysis-records--ranking tr[data-row-key='7']");
+    const rowRequest = page.waitForRequest(req => req.url().includes("/performance-orders?") && req.url().includes("user_id=7"));
+    if (width <= 640) {
+      const rightEdge = (key: string) => rankedRow.locator(`[data-field-key="${key}"] dd`).evaluate(el => el.getBoundingClientRect().right);
+      expect(Math.abs(await rightEdge("average") - await rightEdge("count"))).toBeLessThanOrEqual(1);
+    }
+    await rankedRow.click({ position: { x: 8, y: 6 } });
+    expect(new URL((await rowRequest).url()).searchParams.has("order_type")).toBe(false);
+    await expect(page.getByRole("dialog")).toContainText(entry.number);
+    await page.getByRole("dialog").locator(".ant-modal-close").click();
     for (const label of ["待调整单数", "未配置单数"]) {
       await button(new RegExp(label)).locator(".ui-stat__value").click();
       const dialog = page.getByRole("dialog");
@@ -376,6 +399,60 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
     });
   });
 }
+
+test("人员业绩统计与排行榜保持区块间距", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.route("**/api/auth/me", route => route.fulfill({ json: {
+    ...workspace["auth/me"], permissions: [...workspace["auth/me"].permissions, "report.performance.read"],
+  } }));
+  await page.route("**/api/reports/analysis?*", route => route.fulfill({ json: {
+    total: 0, items: [], coverage: { orders: 0, profit: "0.00", pending: 0, unconfigured: 0 },
+  } }));
+  await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "人员业绩" }).click();
+  for (const width of [1440, 641, 640, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const row = page.locator(".ui-stat-row:visible").filter({ hasText: "已归属订单数" });
+    const records = page.locator(".analysis-records--ranking:visible");
+    await expect(records).toBeVisible();
+    await expect.poll(() => row.evaluate(el => {
+      const stats = el.getBoundingClientRect();
+      const target = el.closest(".ui-list-card--h5")?.querySelector(".analysis-records--ranking") ?? el.nextElementSibling!;
+      return Math.round(target.getBoundingClientRect().top - stats.bottom);
+    })).toBeGreaterThanOrEqual(16);
+  }
+});
+
+test("亏损分析与两张人员业绩报表按端显示配置列", { tag: "@mock-ui" }, async ({ page }) => {
+  const reports = [
+    { id: "risk", group: "资金与库存", tab: "亏损分析", fields: ["name", "count", "profit", "average"], labels: ["亏损业务", "亏损单数", "亏损总额", "单均亏损"] },
+    { id: "ranking", group: "人员业绩", tab: "业绩排行榜", fields: ["name", "profit", "count", "average"], labels: ["分润人员", "个人业绩", "参与订单数", "单均业绩"] },
+    { id: "performance", group: "人员业绩", tab: "业绩明细", fields: ["name", "profit", "count", "average", "income", "cost", "losses", "rate"], labels: ["分润人员 / 业务", "个人业绩", "参与订单数", "单均业绩", "分摊收入", "分摊支出", "亏损单数", "利润率"] },
+  ];
+  await page.route("**/api/auth/me", route => route.fulfill({ json: {
+    ...workspace["auth/me"], permissions: [...workspace["auth/me"].permissions, "report.performance.read"],
+  } }));
+  await page.route("**/api/list-columns", route => route.fulfill({ json: reports.map(report => ({
+    code: "RPT_ANALYSIS_" + report.id.toUpperCase(),
+    columns: report.fields.map((key, index) => ({ key, label: report.labels[index], sort_order: report.fields.length - index, is_visible: key !== "average" })),
+  })) }));
+  await page.route("**/api/reports/analysis?*", route => route.fulfill({ json: { total: 1, items: [
+    { key: "7", name: "小轩", kind: "HS", profit: "-21.00", count: 2, average: "-10.50", cost: "51.00", income: "30.00", losses: 2, rate: "-70.00" },
+  ] } }));
+  await page.goto("/#/operations");
+  for (const width of [1440, 390, 641, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const report of reports) {
+      await page.getByRole("tab", { name: report.group, exact: true }).click();
+      await page.getByRole("tab", { name: report.tab, exact: true }).click();
+      const table = page.locator(".analysis-records--" + report.id);
+      if (width <= 640) {
+        await expect(table.locator(".h5-record__summary dt")).toHaveText(report.labels);
+      } else {
+        await expect(table.locator("thead th")).toHaveText(report.labels.filter((_, i) => report.fields[i] !== "average").reverse());
+      }
+    }
+  }
+});
 
 for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
   test(`分润状态、业务利润和买家数（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {

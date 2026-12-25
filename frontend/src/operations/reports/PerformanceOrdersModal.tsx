@@ -8,7 +8,8 @@ import { reportsApi } from "@/shared/api/reports.api";
 import type { PerformanceOrder, PerformanceOrderView } from "@/shared/api/types/reporting";
 import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
-import { useReport, type ReportRange } from "./shared";
+import { MonthlyAmountTrend } from "./charts/MonthlyAmountTrend";
+import { reportMonthPeriod, useReport, type ReportRange } from "./shared";
 
 export type PerformanceSelection = { title: string; view: PerformanceOrderView; user_id?: number; order_type?: string };
 
@@ -16,17 +17,22 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   selection: PerformanceSelection; period: ReportRange["params"]; teamId?: number | null; onClose: () => void; onChanged: () => void;
 }) {
   const { can } = useSession();
+  const [month, setMonth] = useState("");
   const [order, setOrder] = useState<number | null>(null);
-  const [page, setPage] = useState(1);
+  const [periodPage, setPeriodPage] = useState(1);
+  const [monthPage, setMonthPage] = useState(1);
+  const page = month ? monthPage : periodPage;
+  const setPage = month ? setMonthPage : setPeriodPage;
+  const dates = month ? reportMonthPeriod(month, period) : period;
   const [size, setSize] = useState(20);
   const { view, user_id, order_type } = selection;
   const { data, error, loading, reload } = useReport(() => reportsApi.performanceOrders({
-    ...period, view, user_id, ...(order_type ? { order_type } : {}), team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,
-  }), [period.from, period.to, view, user_id, order_type, teamId, size, page]);
+    ...dates, view, user_id, ...(order_type ? { order_type } : {}), team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,
+  }), [dates.from, dates.to, view, user_id, order_type, teamId, size, page]);
   const correcting = usePageCorrection(page, size, data?.total, setPage, { includeMobile: true });
   const showOrder = order !== null && can("order.read");
   const columns: ColumnsType<PerformanceOrder> = [
-    { key: "order_no", title: "订单号", dataIndex: "order_no", render: (number, row) => view !== "assigned" && can("order.read")
+    { key: "order_no", title: "订单号", dataIndex: "order_no", render: (number, row) => can("order.read")
       ? <PermissionButton permission="order.read" type="link" className="report-value-link" onClick={() => setOrder(row.order_id)}>{number}</PermissionButton> : number },
     { key: "day", title: "分润日期", dataIndex: "day" },
   ];
@@ -42,8 +48,11 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   } else {
     columns.push({ key: "reason", title: "原因", dataIndex: "reason" });
   }
-  return <><BusinessActionModal open={!showOrder} title={selection.title} onCancel={onClose} footer={null} width={880}>
+  return <><BusinessActionModal open={!showOrder} title={month ? selection.title + " · " + month : selection.title} onCancel={month ? () => setMonth("") : onClose} footer={null} width={880}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
+    {view === "assigned" && user_id != null && <div hidden={!!month || !data || !!error}>
+      <MonthlyAmountTrend title="个人月度业绩" permission="report.performance.read" months={data?.months ?? []} inspect={value => { setMonthPage(1); setMonth(value); }} />
+    </div>}
     <DataTable<PerformanceOrder> rows={data?.items ?? []} columns={columns} rowKey="order_id"
       h5Summary={columns.map(column => String(column.key))} loading={loading || correcting} loadFailed={!!error}
       controlledPaging page={page} pageSize={size} total={data?.total ?? 0}

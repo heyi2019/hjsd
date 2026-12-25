@@ -10,7 +10,7 @@ from app.domain.users import User
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_date_expression
-from .._shared import period_order_query
+from .._shared import _month_key, period_order_query
 from app.shared.scope import team_member_ids
 from .commission import _commission_rows_and_bases
 
@@ -105,3 +105,13 @@ def performance_orders(session, view, from_date, to_date, user, *, team_id, user
                              profit=profit, rate=sum(staff[uid] for uid in people), staff_rate=sum(staff.values()),
                              performance=sum(margins[uid] for uid in people)))
     return sorted(rows, key=lambda row: (row["day"], row["order_id"]), reverse=True)
+
+
+def performance_months(rows):
+    months = {}
+    for row in rows:
+        month = _month_key(row["day"])
+        point = months.setdefault(month, {"month": month, "amount": ZERO, "count": 0})
+        point["amount"] += row["performance"]
+        point["count"] += 1
+    return [months[key] for key in sorted(months)]

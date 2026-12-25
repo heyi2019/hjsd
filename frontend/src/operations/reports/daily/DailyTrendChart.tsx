@@ -18,9 +18,8 @@ const metrics = [
   { key: "outbound_profit", label: "已核算订单利润", money: true },
   { key: "operating_profit", label: "经营利润", money: true },
   { key: "net_profit", label: "净利润", money: true },
-  { key: "inbound_order_count", label: "入库订单", money: false },
+  { key: "inbound_order_count", label: "入库 / 出库", money: false },
   { key: "recognized_order_count", label: "已核算订单数", money: false },
-  { key: "outbound_order_count", label: "出库订单", money: false },
   { key: "new_customer_count", label: "新增客户数", money: false, customer: true },
   { key: "new_lead_count", label: "新增需求数", money: false, customer: true },
 ] as const;
@@ -45,6 +44,7 @@ export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { tren
   const activeDay = selected >= start && selected <= trend.end ? selected : trend.end;
   const available = metrics.filter((item) => !("customer" in item) || can("customer.read"));
   const metric = available.find((item) => item.key === metricKey) ?? metrics[0];
+  const movement = metric.key === "inbound_order_count";
   const unit = metric.money ? "元" : metric.key.startsWith("new_") ? "个" : "单";
   const byDay = new Map((data?.items ?? []).map((item) => [item.date, item]));
   const points = Array.from({ length: 30 }, (_, index) => {
@@ -54,6 +54,11 @@ export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { tren
     const numeric = typeof raw === "number" || (typeof raw === "string" && /^-?\d+(?:\.\d+)?$/.test(raw)) ? Number(raw) : NaN;
     const value = Number.isFinite(numeric) && (metric.money || (Number.isSafeInteger(numeric) && numeric >= 0)) ? numeric : null;
     const display = value == null ? "数据缺失" : metric.money ? money(raw) : String(value);
+    if (movement) {
+      const outbound = row ? row.outbound_order_count : 0;
+      const secondary = typeof outbound === "number" && Number.isSafeInteger(outbound) && outbound >= 0 ? outbound : null;
+      return { date, offset: index, value, secondary, display: `入库 ${display} / 出库 ${secondary ?? "数据缺失"}` };
+    }
     return { date, offset: index, value, display: mobile ? display : display.replace(/,/g, "") };
   });
   return <section className="daily-trend" aria-label="近30日经营趋势">
@@ -67,7 +72,7 @@ export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { tren
         options={available.map((item) => ({ value: item.key, label: item.label }))} />
     </div>
     {loading ? <p className="muted">趋势加载中…</p> : !error && data ?
-      <><ReportTrendChart selectedDate={selected === activeDay ? selected : undefined} onSelectDate={setSelected} key={metric.key} label={`近30日${metric.label}趋势`} unit={unit} points={points} /><PermissionButton type="link" permission="report.read" onClick={() => inspect(activeDay)}>
+      <>{movement && <p className="muted">实线：入库单数　虚线：出库单数</p>}<ReportTrendChart selectedDate={selected === activeDay ? selected : undefined} onSelectDate={day => { setSelected(day); if (movement) inspect(day); }} key={metric.key} label={`近30日${metric.label}趋势`} unit={unit} points={points} /><PermissionButton type="link" permission="report.read" onClick={() => inspect(activeDay)}>
         查看 {activeDay} 当日明细</PermissionButton></> : null}
   </section>;
 }

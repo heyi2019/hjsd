@@ -3,7 +3,7 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { AuditLogRow } from "./types/ops";
-import type { CycleMonth, LossDay, MonthlyDetailMetric, ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
+import type { MonthlyAmount, CycleMonth, LossDay, MonthlyDetailMetric, ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
@@ -53,7 +53,7 @@ export const reportsApi = {
     return getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/investment-flows", query);
   },
   performanceOrders: (params: ReportPeriodParams & ReportPageParams & { view: PerformanceOrderView; order_type?: string; team_id?: number; user_id?: number }) =>
-    getFreshReport<PageResponse<PerformanceOrder>>("/reports/performance-orders", params),
+    getFreshReport<PageResponse<PerformanceOrder> & { months?: MonthlyAmount[] }>("/reports/performance-orders", params),
   orderProfit: (params?: ReportPeriodParams & ReportPageParams & { game?: string; channel?: string; keyword?: string; order_type?: string; team_id?: number }) =>
     getFreshReport<OrderProfitReport>("/reports/order-profit", params),
 };

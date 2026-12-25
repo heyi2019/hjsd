@@ -217,6 +217,12 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     assert [(r["key"], r["count"], r["profit"]) for r in team_performance.json()] == [("7", 1, "20.00")]
     team_ranking = seeded_client.get("/api/reports/commission", params={"all_people": "true", "limit": 1, "team_id": team.id}, headers=headers).json()["people_summary"]
     assert [(person["user_id"], person["profit_base"]) for person in team_ranking] == [(7, "48.00")]
+    monthly = seeded_client.get("/api/reports/performance-orders", params={
+        "view": "assigned", "user_id": 7, "order_type": "HS", "team_id": team.id, "limit": 1,
+    }, headers=headers).json()
+    assert monthly["total"] == sum(point["count"] for point in monthly["months"]) == 3
+    assert sum(Decimal(point["amount"]) for point in monthly["months"]) == Decimal("80.00")
+    assert detail.json()["months"] == [{"month": EARLY.isoformat()[:7], "amount": "20.00", "count": 1}]
     ascending = seeded_client.get("/api/reports/commission", params={**params, "offset": 0, "limit": 2, "sort_desc": "false"}, headers=headers)
     assert [group["order_id"] for group in ascending.json()["order_groups"]] == [orders[0].id, orders[1].id]
     exported = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true", "user_id": 7, "sort_desc": "true"}, headers=headers)

@@ -1,3 +1,4 @@
+import type { Permission } from "@/shared/state/session";
 import { useState } from "react";
 import type { MonthlyAmount } from "@/shared/api/types/reporting";
 import { money } from "@/shared/lib/format";
@@ -5,8 +6,8 @@ import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportTrendChart } from "./ReportTrendChart";
 
-export function MonthlyAmountTrend({ title, months, inspect }: {
-  title: string; months: MonthlyAmount[]; inspect: (month: string) => void;
+export function MonthlyAmountTrend({ title, months, inspect, permission = "report.read" }: {
+  title: string; permission?: Permission; months: MonthlyAmount[]; inspect: (month: string) => void;
 }) {
   const [selected, setSelected] = useState("");
   const active = months.find(row => row.month === selected) ?? months[months.length - 1];
@@ -24,7 +25,7 @@ export function MonthlyAmountTrend({ title, months, inspect }: {
       <div className="daily-trend__header"><ToolbarSelect aria-label="查账月份" value={active.month}
         options={months.map(({ month }) => ({ value: month, label: month }))} onChange={value => setSelected(String(value))} />
         <span>{money(active.amount)} 元 · {active.count} 单</span>
-        <PermissionButton type="link" permission="report.read" onClick={() => open(active.month)}>查看当月订单</PermissionButton>
+        <PermissionButton type="link" permission={permission} onClick={() => open(active.month)}>查看当月订单</PermissionButton>
       </div>
     </> : <p>所选期间暂无订单</p>}
   </section>;

@@ -52,6 +52,8 @@
     & > :is([data-field-key="cost"], [data-field-key="average"], [data-field-key="rate"], [data-field-key="overdue"]) {
       grid-column: 2 / -1;
       padding-inline-start: var(--space-3);
+      justify-content: end;
+      text-align: end;
     }
     & > :is([data-field-key="income"], [data-field-key="cost"]) {
       border-top: var(--report-line);
@@ -74,6 +76,7 @@
       align-items: flex-start;
       align-self: stretch;
       justify-content: center;
+      text-align: start;
       padding: 0 var(--space-2) 0 0;
       border: 0;
       border-inline-end: var(--report-line);
@@ -83,6 +86,8 @@
     & > :is([data-field-key="days"], [data-field-key="overdue"]) {
       grid-column: 2 / -1;
       padding-inline: var(--space-3) 0;
+      justify-content: end;
+      text-align: end;
       & dd { font-size: var(--fs-14); }
     }
   }

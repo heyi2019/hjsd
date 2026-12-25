@@ -106,7 +106,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const preparing = active && !entryReady && !periodState.error;
 
   const reportContent = (
-    <div hidden={!entryReady && !preparing}>
+    <div hidden={!entryReady && !preparing} className={entryReady && activeTab === "ranking" && !mobile ? "ui-stack" : undefined}>
       <DataTableLoadingProvider preparing={preparing}>
         <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
           {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={reportRange} />}

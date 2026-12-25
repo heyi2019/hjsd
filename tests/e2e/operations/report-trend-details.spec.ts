@@ -24,7 +24,7 @@ for (const width of [1440, 641, 640, 390, 320]) {
     await page.route("**/api/reports/daily-pnl?*", r => {
       dailyRequests.push(new URL(r.request().url()).searchParams);
       const day = new URL(r.request().url()).searchParams.get("to");
-      return r.fulfill({ json: { items: day ? [{ date: day, inbound_order_count: 7, recognized_order_count: 1,
+      return r.fulfill({ json: { items: day ? [{ date: day, inbound_order_count: 7, outbound_order_count: 3, recognized_order_count: 1,
         outbound_profit: "35.40", recognized_income: "45.40", recognized_expense: "10", net_profit: "35.40" }] : [] } });
     });
     const person = { user_id: 7, user_name: "核对人员", order_count: 1, profit_base: "18.00" };
@@ -91,7 +91,14 @@ for (const width of [1440, 641, 640, 390, 320]) {
     const end = await cutoff.inputValue();
     await expect.poll(() => dailyRequests.some(params => params.get("team_id") === "2" && params.get("to") === end
       && (Date.parse(end) - Date.parse(params.get("from")!)) / 86400000 === 29)).toBe(true);
-    await button("查看 " + end + " 当日明细").click();
+    const metric = page.getByRole("combobox", { name: "趋势指标" });
+    await page.locator(".ant-select").filter({ has: metric }).locator(".ant-select-selector").click();
+    await page.locator(".ant-select-item-option-content").getByText("入库 / 出库", { exact: true }).click();
+    const movement = page.getByRole("img", { name: "近30日入库 / 出库趋势" });
+    await expect(movement.locator("desc")).toContainText("入库 7 / 出库 3");
+    await movement.focus();
+    await movement.press("End");
+    await movement.press("Enter");
     await expect(page.getByRole("dialog")).toContainText("报表二组");
     await expect(page.getByRole("dialog")).toContainText("35.40");
     await page.getByRole("dialog").locator(".ant-modal-close").click();
@@ -125,8 +132,8 @@ for (const width of [1440, 641, 640, 390, 360]) {
     await page.route("**/api/reports/analysis?*", r => r.fulfill({ json: { total: 1, items: [{ key: "HS", name: "HS", count: 4 }],
       cycle_months: [{ month: "2026-10", count: 1, total_days: 12 }, { month: "2026-11", count: 3, total_days: 12 }] } }));
     await page.route("**/api/reports/analysis-orders?*", r => r.fulfill({ json: [{ id: 3, number: "HS0100", days: 12, trade_date: "2026-10-01", day: "2026-10-13" }] }));
-    const row = { month: "2026-10", investment: "100.00", withdrawal: "25.00", operating_profit: "40.00" };
-    await page.route(/\/api\/reports\/investment(?:\?|$)/, r => r.fulfill({ json: { items: [row], total: row } }));
+    const row = { month: "2026-10", investment: "0.00", withdrawal: "25.00", operating_profit: "40.00" };
+    await page.route(/\/api\/reports\/investment(?:\?|$)/, r => r.fulfill({ json: { items: [new URL(r.request().url()).searchParams.has("from") ? { ...row, withdrawal: "0.00" } : row], total: row } }));
     await page.route("**/api/reports/investment-flows?*", r => r.fulfill({ json: { items: [], total: "25.00", by_source: {} } }));
     await page.goto("/#/operations");
     const tab = (name: string) => page.getByRole("tab", { name, exact: true }).first().click();
@@ -146,10 +153,15 @@ for (const width of [1440, 641, 640, 390, 360]) {
     const chart = page.getByRole("region", { name: "月度投资款与利润提取" });
     const bar = chart.getByRole("button", { name: "2026-10 利润提取 25.00 元" });
     const flows = page.waitForRequest(r => r.url().includes("/investment-flows?"));
+    await expect(chart.getByRole("button")).toHaveCount(1);
     await bar.click();
     expect(new URL((await flows).url()).searchParams.get("direction")).toBe("OUT");
     await dialog.locator(".ant-modal-close").click();
     await expect(bar).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "本期", exact: true }).click();
+    await expect(chart).toContainText("期间无投资款或利润提取");
+    await expect(chart.getByRole("button")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "40.00", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

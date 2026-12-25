@@ -841,8 +841,8 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.getByText(`${today}：-20.00 元`)).toBeVisible();
     await ui.click(screen.getByRole("combobox", { name: "趋势指标" }));
     expect(screen.queryByText("当日入库、至今仍占用")).toBeNull();
-    await ui.click(await screen.findByText("出库订单", { selector: ".ant-select-item-option-content" }));
-    expect(screen.getByRole("img", { name: "近30日出库订单趋势" })).toBeVisible();
+    await ui.click(await screen.findByText("入库 / 出库", { selector: ".ant-select-item-option-content" }));
+    expect(screen.getByRole("img", { name: "近30日入库 / 出库趋势" })).toBeVisible();
     const dailyFilters = screen.getByRole("button", { name: "筛选" });
     await ui.click(dailyFilters);
     await ui.click(screen.getByRole("combobox", { name: "团队筛选" }));

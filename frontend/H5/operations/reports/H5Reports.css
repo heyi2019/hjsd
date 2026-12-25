@@ -129,3 +129,7 @@
   font-variant-numeric: tabular-nums;
   & .ui-money { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 }
+
+:root[data-h5-period] .page-content .h5-reports .ant-card.ui-list-card--h5 > .ant-card-body:has(> .analysis-records--ranking) {
+  row-gap: var(--space-4);
+}

@@ -10,6 +10,7 @@ type Point = {
   value: number | null;
   display: string;
   annotation?: string;
+  secondary?: number | null;
 };
 
 function scaleFor(values: number[], currency: boolean) {
@@ -39,7 +40,7 @@ function nearestPoint(data: { x: number }[], x: number, ordered: boolean) {
 }
 
 function trendLayout(points: Point[], unit: string, width: number, mobile: boolean, monthly: boolean) {
-  const { ticks, y } = scaleFor(points.flatMap(p => p.value == null ? [] : [p.value]), unit === "元");
+  const { ticks, y } = scaleFor(points.flatMap(p => [p.value, p.secondary].filter((v): v is number => v != null)), unit === "元");
   const first = points[0];
   const last = points[points.length - 1];
   const span = last.offset - first.offset;
@@ -174,13 +175,22 @@ export function ReportTrendChart({ points, label, unit, monthly = false, singleP
         </linearGradient></defs>
         {ticks.map(tick => <line key={tick} x1="0" x2="600" y1={y(tick)} y2={y(tick)}
           className={`${scope}__grid`} strokeDasharray={tick ? "3 5" : undefined} />)}
-        <path d={area} fill={`url(#${id})`} />
+        {!points.some(p => p.secondary !== undefined) && <path d={area} fill={`url(#${id})`} />}
         {data.slice(1).map((p, index) => {
           const prev = data[index];
           if (p.value == null || prev.value == null) return null;
           const gap = p.offset - prev.offset > 1;
           return <line key={p.date} x1={prev.x} y1={prev.y} x2={p.x} y2={p.y}
             className={`${scope}__line${gap ? " profit-trend__line--gap" : ""}`} />;
+        })}
+        {data.map((point, i) => {
+          if (point.secondary == null) return null;
+          const prev = data[i - 1];
+          return <g key={point.date} stroke="var(--chart-5)">
+            {prev?.secondary != null && <line x1={prev.x} y1={y(prev.secondary)} x2={point.x} y2={y(point.secondary)}
+              strokeWidth="3" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
+            {marker === point && <circle cx={point.x} cy={y(point.secondary)} r="4" fill="var(--chart-5)" />}
+          </g>;
         })}
         {marker && marker.value != null && <line className="daily-trend__cursor" x1={marker.x} x2={marker.x} y1={mobile && active ? 25 : marker.y} y2="150" />}
         {data.map(p => p.value != null && <circle key={p.date} cx={p.x} cy={p.y} r={marker === p ? 5 : 3}

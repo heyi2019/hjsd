@@ -33,11 +33,12 @@ from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import profit_csv_file, report_for_export, summary_csv_file
 from app.operations.reports.analysis import Dimension, customer_buyers, analysis_orders, analysis_csv, analysis_report
-from app.operations.reports.personnel_performance import performance_orders
+from app.operations.reports.personnel_performance import performance_months, performance_orders
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_details import monthly_details
 from app.operations.reports.monthly_pnl import monthly_pnl_report, sold_cost_details
 from app.finance.cashflow.reads.studio import studio_capital_details
+from app.finance.overview.balance_trend import balance_trend
 from app.operations._shared import _validate_date_range
 from app.operations.reports.investment import investment_report
 from app.operations.reports.daily_pnl import daily_pnl_report
@@ -46,8 +47,8 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
-    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, CustomerAnalysisPage, CycleAnalysisPage, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrder,
-    FinanceOverviewOut, OccupiedOrdersOut,
+    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, CustomerAnalysisPage, CycleAnalysisPage, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrdersPage,
+    BalanceTrendOut, FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
     DataCenterOut,
@@ -74,6 +75,12 @@ read_access = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ)
 def finance_occupied_orders(kind: Literal["transit", "installment"], db: Annotated[Session, Depends(get_db)],
                            user: CurrentUser = require_permissions(PERM_FINANCE_OVERVIEW_READ)):
     return occupied_orders(db, kind, user=user)
+
+
+@router.get("/finance/overview/balance-trend", response_model=BalanceTrendOut)
+def finance_balance_trend(db: Annotated[Session, Depends(get_db)],
+                          user: CurrentUser = require_permissions(PERM_FINANCE_OVERVIEW_READ)):
+    return balance_trend(db, user=user)
 
 
 @router.get("/finance/overview", response_model=FinanceOverviewOut)
@@ -302,7 +309,7 @@ def analysis_order_details(
     return rows
 
 
-@router.get("/reports/performance-orders", response_model=PageOut[PerformanceOrder])
+@router.get("/reports/performance-orders", response_model=PerformanceOrdersPage)
 def ranking_orders(
     view: Literal["assigned", "pending", "unconfigured"],
     db: Annotated[Session, Depends(get_db)],
@@ -317,7 +324,8 @@ def ranking_orders(
 ):
     _check_analysis_grants(user, "ranking", export=False)
     rows = performance_orders(db, view, from_date, to_date, user, team_id=team_id, user_id=user_id, order_type=order_type)
-    return PageOut[PerformanceOrder](items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
+    months = performance_months(rows) if view == "assigned" and user_id is not None else []
+    return PerformanceOrdersPage(items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset, months=months)
 
 
 @router.get("/reports/order-profit", response_model=OrderProfitOut)

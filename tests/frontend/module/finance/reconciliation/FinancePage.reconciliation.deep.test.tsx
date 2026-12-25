@@ -114,7 +114,8 @@ describe("FinancePage：资金对账深覆盖", () => {
     const create = vi.mocked(reconciliationsApi.create).mockResolvedValueOnce({ adjust_balance: true } as never);
     renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
     await ui.click(await screen.findByText("需核查"));
-    expect(await screen.findByText(/划转配对异常：ZC00001/)).toBeInTheDocument();
+    const warning = await screen.findByText(/划转配对异常：/);
+    expect(warning).toHaveTextContent("划转配对异常：ZC00001");
     await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
     const modal = within(modalContent());
     await pickSelect(modalContent(), 0, /经营主池/);

@@ -145,7 +145,7 @@ describe("SettingsPage.deep", () => {
     expect(screen.queryByRole("tab", { name: "业务类型" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "游戏与渠道" })).toBeNull();
     await ui.click(screen.getByRole("tab", { name: "审计记录" }));
-    expect((await screen.findAllByText("审计记录")).length).toBeGreaterThan(1);
+    expect(await screen.findByRole("combobox", { name: "审计配置项" })).toBeInTheDocument();
     expect(document.querySelector(".audit-config-item-select")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "对象编号" })).toBeDisabled();
   });

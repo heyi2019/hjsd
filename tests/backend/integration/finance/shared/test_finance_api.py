@@ -368,7 +368,8 @@ class TestFinanceApi:
         )
         assert deposits.status_code == 200
         assert deposits.json()["items"] == []
-        assert set(deposits.json()["totals"].values()) == {"0.00"}
+        totals = deposits.json()["totals"]
+        assert all(totals[key] == "0.00" for key in ("held", "paid", "returned", "lost"))
 
     def test_scoped_finance_filters_unqualified_deposits_and_rebates(
         self, seeded_client, seeded_db

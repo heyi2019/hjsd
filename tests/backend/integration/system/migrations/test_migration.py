@@ -703,7 +703,9 @@ def test_upgrade_0006_removes_only_retired_order_edit_configuration(migration_db
 def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     engine, target, env = migration_db
     blocked = _alembic(env, "downgrade", "0001")
-    assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
+    assert blocked.returncode != 0 and (
+        "不能自动降级" in blocked.stderr or "需恢复迁移前备份" in blocked.stderr
+    )
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
 

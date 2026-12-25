@@ -17,7 +17,7 @@ from app.shared.audit import record_audit
 from app.shared.idempotency import reserve_idempotency
 from app.shared.scope import owner_scope_filter
 from app.shared.user_identity import actor_display_names
-from .lead_schemas import LeadFollowupOut
+from .lead_schemas import LeadFollowupOut, LeadOut
 from .lead_output import _lead_output
 from .leads_queries import get_lead
 
@@ -93,7 +93,7 @@ class LeadScheduleInput(RequestModel):
     expected_revision: str
 
 
-@router.post("/leads/{lead_id}/schedule")
+@router.post("/leads/{lead_id}/schedule", response_model=LeadOut)
 def schedule_lead(lead_id: int, payload: LeadScheduleInput, db: Session = Depends(get_db),
                   user: CurrentUser = require_permissions("lead.update")):
     lead = get_lead(db, lead_id, user, for_update=True)

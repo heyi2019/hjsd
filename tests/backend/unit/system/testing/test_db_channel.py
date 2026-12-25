@@ -149,6 +149,7 @@ DECLARED_DB_FILES = {
     "test_wechat_lead_rules.py",
     "test_order_duplicate_account.py",  # 建单并发测试使用独立临时数据库
     "test_order_import_history.py",  # 导入并发测试使用独立临时数据库
+    "test_parties_counterparty_api.py",  # 往来单位 API 测试自建独立连接
 }
 
 def _has_db_mark(node: ast.AST) -> bool:

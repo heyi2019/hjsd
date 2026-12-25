@@ -168,10 +168,14 @@ def _collect_columns(items: list[str], found: list[tuple[str, str | None]]) -> N
 
 def _analysis_metrics(source: str, name: str) -> list[tuple[str, str]]:
     """按声明顺序展开报表指标数组，支持引用其他指标组。"""
-    declaration = re.search(rf"\bconst\s+{re.escape(name)}\s*=\s*\[", source)
-    assert declaration, f"找不到指标组 {name}"
+    if name.startswith("["):
+        body = _array_body(name, 0)
+    else:
+        declaration = re.search(rf"\bconst\s+{re.escape(name)}\s*=\s*\[", source)
+        assert declaration, f"找不到指标组 {name}"
+        body = _array_body(source, declaration.end() - 1)
     columns = []
-    for item in _split_items(_array_body(source, declaration.end() - 1)):
+    for item in _split_items(body):
         spread = re.fullmatch(r"\.\.\.(\w+)", item)
         if spread:
             columns.extend(_analysis_metrics(source, spread[1]))
@@ -192,9 +196,14 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
     anchor_file, columns_file = source if isinstance(source, tuple) else (source, source)
     anchor_text = (_FRONTEND_SRC / anchor_file).read_text(encoding="utf-8")
     if scope.startswith("RPT_ANALYSIS_"):
-        assert 'useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`, !mobile)' in anchor_text
+        assert 'useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`)' in anchor_text
         dimension = scope.removeprefix("RPT_ANALYSIS_").lower()
-        description = re.search(rf'^  {dimension}: \["[^"]+", "([^"]+)", "[^"]+", (\w+Metrics)\]', anchor_text, re.M)
+        descriptions_start = anchor_text.find("const descriptions = {")
+        assert descriptions_start >= 0, "AnalysisReport.tsx 缺少 descriptions 声明"
+        description = re.search(
+            rf'^  {dimension}: \["[^"]+", "([^"]+)", "[^"]+", (.+)\],?$',
+            anchor_text[descriptions_start:], re.M,
+        )
         assert description, f"缺少报表维度 {dimension}"
         heading, metrics = description.groups()
         return [("name", heading), *_analysis_metrics(anchor_text, metrics)]
@@ -218,7 +227,7 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
                 # 仅 PC 读取列配置。单独核对 H5 词条状态，PC 的其他条件列仍须逐列匹配。
                 registry = get_scope(scope)
                 assert registry and registry.desktop_only
-                assert f'{marker}, !mobile)' in anchor_text
+                assert f'{marker})' in anchor_text
                 mobile_terms = [item for item in items if re.fullmatch(
                     r'\.\.\.\(mobile\s*&&\s*kind\s*===\s*"term"\s*\?\s*\[.*\]\s*:\s*\[\]\s*\)', item, re.S
                 )]

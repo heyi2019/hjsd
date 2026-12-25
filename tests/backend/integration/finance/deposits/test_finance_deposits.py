@@ -600,9 +600,11 @@ class TestDepositLedgerType:
                 return_deposit(seeded_db, row.id, amount=Decimal("20"), released_on=TODAY, actor="pytest")
         _, total = list_deposits(seeded_db, user=user, limit=1)
         assert total == count
-        assert deposit_summary(seeded_db, pool_id=None, user=user) == {
+        summary = deposit_summary(seeded_db, pool_id=None, user=user)
+        assert {key: summary[key] for key in ("held", "paid", "returned", "lost")} == {
             "held": Decimal(held), "paid": Decimal(paid), "returned": Decimal(returned), "lost": Decimal("0"),
         }
+        assert sum((bucket["held"] for bucket in summary["aging"]), Decimal("0")) == Decimal(held)
 
     def test_optional_counterparty_can_be_linked_after_full_return(self, seeded_client, seeded_db, headers):
         from app.domain.trade_models.form_config import OrderFormField

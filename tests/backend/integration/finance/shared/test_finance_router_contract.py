@@ -221,7 +221,7 @@ def test_router_list_cashflow_totals_scoped_pool_ids(seeded_db):
         )
         for user, count, income in ((_pool1_user(), 1, Decimal("80")), (_restricted_user(), 0, Decimal("0"))):
             context = (pool_id, user.username)
-            page = list_cashflows(**filters, user=user, limit=10, offset=0, sort_desc=True)
+            page = list_cashflows(**filters, flow_no=None, user=user, limit=10, offset=0, sort_desc=True)
             totals = list_cashflow_totals(**filters, user=user)
             assert page.total == len(page.items) == count, context
             assert totals.total_in == income, context

@@ -372,26 +372,38 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/operations/ReportsPage.tsx",
         "frontend/H5/operations/reports/data_center/H5DataCenter.css",
         "frontend/H5/operations/reports/commission/H5Commission.css",
-        "frontend/src/operations/reports/DataCenterPanel.tsx",
-        "frontend/src/operations/reports/AnalysisReport.tsx",
-        "frontend/src/operations/reports/commission/CommissionRankingReport.tsx",
-        "frontend/src/operations/reports/daily/DailyPnlReport.tsx",
         "backend/app/operations/reports/daily_pnl.py",
-        "backend/app/operations/reports/analysis.py",
         "frontend/src/operations/reports/profit/OperatingPnlReport.tsx",
-        "frontend/src/operations/reports/profit/MonthlyPnlReport.tsx",
         "frontend/src/operations/reports/profit/BusinessPnlReport.tsx",
         "frontend/src/operations/reports/ReportExportButton.tsx",
     )),
+    ("frontend/src/operations/reports/DataCenterPanel.tsx", "false", "selected",
+     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/operations/analysis-details.spec.ts"),
+    *((path, "false", "selected",
+       "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/system/visual.spec.ts,"
+       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/operations/analysis-details.spec.ts") for path in (
+        "frontend/src/operations/reports/AnalysisReport.tsx",
+        "backend/app/operations/reports/analysis.py",
+        "frontend/src/operations/reports/profit/MonthlyPnlReport.tsx",
+    )),
+    ("frontend/src/operations/reports/commission/CommissionRankingReport.tsx", "false", "selected",
+     "tests/e2e/operations/analysis-details.spec.ts,tests/e2e/system/visual.spec.ts,"
+     "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,"
+     "tests/e2e/cross/finance-write-ui.spec.ts"),
+    ("frontend/src/operations/reports/daily/DailyPnlReport.tsx", "false", "selected",
+     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+     "tests/e2e/operations/report-trend-details.spec.ts"),
     (
         "frontend/src/operations/reports/profit/OrderProfitReport.tsx", "false", "selected",
-        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+        "tests/e2e/operations/analysis-details.spec.ts,tests/e2e/system/visual.spec.ts,"
+        "tests/e2e/system/navigation-leaves.spec.ts,"
         "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,"
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/finance/other-integration.spec.ts",
     ),
     (
         "frontend/src/operations/reports/commission/CommissionReport.tsx", "false", "selected",
-        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/system/visual.spec.ts,"
+        "tests/e2e/system/navigation-leaves.spec.ts,"
         "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,"
         "tests/e2e/cross/orders-lifecycle.spec.ts",
     ),
@@ -484,24 +496,36 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ),
     *((path, "false", "selected",
        "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts"
-       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('PartyExtraFields.tsx', 'CustomerLeadPanel.tsx', 'H5CustomerForms.css')) else "")) for path in (
+       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts") for path in (
         "frontend/src/customers/CustomersPage.tsx",
         "frontend/src/customers/profiles/CustomerPanel.tsx",
-        "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
         "frontend/src/customers/counterparty/CounterpartyDetailDrawer.tsx",
-        "frontend/src/customers/shared/PartyExtraFields.tsx",
         "frontend/src/customers/counterparty/CounterpartyPanel.tsx",
-        "frontend/src/customers/leads/CustomerLeadPanel.tsx",
-        "frontend/H5/customers/shared/H5CustomerForms.css",
         "frontend/H5/customers/shared/useH5CustomerNavigation.ts",
         "frontend/H5/customers/wechat/H5WechatRecords.css",
         "frontend/H5/customers/shared/H5CustomerLists.css",
         "frontend/H5/customers/shared/H5CustomerDetail.css",
-        "frontend/H5/customers/shared/H5PartyList.tsx",
         "frontend/H5/customers/shared/H5PartyList.css",
         "frontend/H5/customers/leads/H5LeadDetail.tsx",
     )),
+    *((path, "false", "selected",
+       "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
+       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/customers/customer-followup.spec.ts,"
+       "tests/e2e/cross/modal-workflows.spec.ts") for path in (
+        "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
+        "frontend/H5/customers/shared/H5PartyList.tsx",
+    )),
+    *((path, "false", "selected",
+       "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
+       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,"
+       "tests/e2e/cross/h5-modal-select.spec.ts") for path in (
+        "frontend/src/customers/shared/PartyExtraFields.tsx",
+        "frontend/H5/customers/shared/H5CustomerForms.css",
+    )),
+    ("frontend/src/customers/leads/CustomerLeadPanel.tsx", "false", "selected",
+     "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
+     "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/customers/customer-followup.spec.ts,"
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     (
         "frontend/src/business/installments/contracts/useContractActions.ts", "false", "selected",
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
@@ -539,7 +563,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
      "tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/support/modal-workflows.ts", "false", "selected",
      "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
-     "tests/e2e/workbench/weibo-erp.spec.ts,tests/e2e/workbench/weibo-workbench.spec.ts,"
+     "tests/e2e/workbench/weibo-erp.spec.ts,tests/e2e/workbench/weibo-entry.spec.ts,tests/e2e/workbench/weibo-workbench.spec.ts,"
      "tests/e2e/workbench/weibo-chrome-reader.spec.ts,tests/e2e/workbench/weibo-publisher.spec.ts,"
      "tests/e2e/workbench/merchant-collection.spec.ts"),
     ("tests/e2e/support/import-workbook.ts", "false", "selected",

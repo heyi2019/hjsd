@@ -483,11 +483,14 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
                                      created_by="pytest", updated_by="pytest"))
     seeded_db.commit()
     data = seeded_client.get("/api/finance/overview", headers=headers).json()
-    assert data["period"] == {
+    period = data["period"]
+    assert {key: value for key, value in period.items() if key != "daily"} == {
         "start": "2026-11-21", "end": "2026-12-20", "as_of": "2026-12-15",
         "opening": "500.00", "inflow": "120.10", "outflow": "30.00", "net": "90.10",
         "transfer_in": "45.00", "transfer_out": "45.00", "adjustment": "0.00",
     }
+    assert sum((Decimal(row["inflow"]) for row in period["daily"]), Decimal("0")) == Decimal(period["inflow"])
+    assert sum((Decimal(row["outflow"]) for row in period["daily"]), Decimal("0")) == Decimal(period["outflow"])
     assert (data["available"], data["open_count"], data["open_difference"]) == ("590.10", 2, "16.00")
 
 

@@ -129,7 +129,8 @@ for (const width of [1440, 641, 640, 390, 320]) {
       await expect(oldest).toBeHidden();
       await expect(page.getByText("最旧在前", { exact: true })).toBeVisible();
     }
-    const summary = button(/人员分润汇总.*共 1 人/);
+    const summary = button(/^人员分润汇总 ·/);
+    await expect(summary).not.toContainText(/共\s*\d+\s*人/);
     await expect(summary).toHaveAttribute("aria-expanded", width <= 640 ? "false" : "true");
     if (width <= 640) await summary.click();
     const scoped = page.waitForRequest(r => r.url().includes("/reports/commission?") && r.url().includes("user_id=7"));

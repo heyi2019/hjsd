@@ -160,8 +160,9 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         setProfitGroup(null);
         requestAnimationFrame(() => profitOrigin.current?.focus());
       }}>返回{title}</PermissionButton> }} />;
+  const hideRepeatedTitle = titleInTab && !inventory;
   return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
-    showH5Title help={help}
+    showH5Title hideTitle={hideRepeatedTitle} help={hideRepeatedTitle ? undefined : help}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
     primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}

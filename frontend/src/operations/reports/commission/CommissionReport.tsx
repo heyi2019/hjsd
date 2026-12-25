@@ -198,7 +198,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
 
       {!mine && !selectedUserId && data?.people_summary && <section className="visual-panel" aria-label="人员分润汇总">
         <PermissionButton permission="report.read" type="text" aria-expanded={expanded} onClick={() => setSummaryOpen(!expanded)}>
-          <span>人员分润汇总</span> · 共 {data.people_summary.length} 人 · {expanded ? "收起" : "展开"}</PermissionButton>{summaryHelp}
+          <span>人员分润汇总</span> · {expanded ? "收起" : "展开"}</PermissionButton>{summaryHelp}
         {expanded && (data.people_summary.length ? <ul className="commission-person-list">{data.people_summary.map(person =>
           <li key={person.user_id}><PermissionButton permission="report.read" type="link" onClick={() => { setSummaryOrigin(status); setStatus("confirmed"); setSelectedUserId(person.user_id); }}>
             {person.user_name}</PermissionButton><span>{person.order_count} 单</span><MoneyText value={person.profit_base} tone="auto" /></li>)}</ul>

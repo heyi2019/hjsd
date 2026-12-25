@@ -1,3 +1,4 @@
+import type { CustomerBuyer } from "./types/reporting";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
@@ -38,7 +39,9 @@ export const reportsApi = {
   },
   monthlyDetails: (params: ReportPeriodParams & { metric: MonthlyDetailMetric | "sold_cost" }) =>
     getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/monthly-details", params),
-  analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; overdue?: boolean; cycle?: boolean }) =>
+  customerBuyers: (params: ReportPeriodParams & { group: string }) =>
+    getFreshReport<CustomerBuyer[]>("/reports/customer-buyers", params),
+  analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; customer_orders?: boolean; overdue?: boolean; cycle?: boolean }) =>
     getFreshReport<ReportDetailRow[]>("/reports/analysis-orders", params),
   investmentFlows: (params: ReportPeriodParams & { direction: "IN" | "OUT" }) =>
     getFreshReport<ReportDetailRow[]>("/reports/investment-flows", params),

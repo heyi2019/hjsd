@@ -14,7 +14,7 @@ import { type ReportRange, useReport } from "./shared";
 export type DetailSelection =
   | { title: string; metric: MonthlyDetailMetric | "sold_cost" }
   | { title: string; direction: "IN" | "OUT" }
-  | { title: string; dimension: AnalysisDimension; group: string; cycle?: boolean; overdue?: boolean };
+  | { title: string; dimension: AnalysisDimension; group: string; customerOrders?: boolean; cycle?: boolean; overdue?: boolean };
 
 export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel = "月报金额", onChanged }: {
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
@@ -30,7 +30,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     const items = capital
       ? await reportsApi.investmentFlows({ ...period, direction: selection.direction })
       : await reportsApi.analysisOrders({ ...period, dimension: selection.dimension, group: selection.group,
-        overdue: selection.overdue, cycle: selection.cycle });
+        overdue: selection.overdue, cycle: selection.cycle, ...(selection.customerOrders ? { customer_orders: true } : {}) });
     return { items, total: null, by_source: {} as Record<string, string> };
   }, [selection, period.from, period.to], result => Array.isArray(result.items));
   const money = (title: string, key: keyof ReportDetailRow) => ({

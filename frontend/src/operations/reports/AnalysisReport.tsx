@@ -1,5 +1,6 @@
 import { OrderProfit } from "./profit/OrderProfitReport";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { CustomerBuyersModal } from "./CustomerBuyersModal";
 import { PerformanceOrdersModal, type PerformanceSelection } from "./PerformanceOrdersModal";
 import { ReportDetailModal, type DetailSelection } from "./ReportDetailModal";
 import { cloneElement, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -52,21 +53,21 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
   const resetKey = JSON.stringify([dimension, params]);
   const { page, pageSize, onPageChange } = useFilterPagination(resetKey, 20);
   const [selection, setSelection] = useState<PerformanceSelection | null>(null);
+  const [buyerGroup, setBuyerGroup] = useState<string | null>(null);
   const [profitGroup, setProfitGroup] = useState<AnalysisRow | null>(null);
   const [detail, setDetail] = useState<DetailSelection | null>(null);
   const offset = (page - 1) * pageSize;
   const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
     [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
-  const paged = !Array.isArray(data);
   const coverage = dimension === "ranking" && !Array.isArray(data) ? data?.coverage : undefined;
-  const rows = Array.isArray(data) ? data : data?.items;
+  const rows = Array.isArray(data) ? data.slice(offset, offset + pageSize) : data?.items;
   const resultTotal = Array.isArray(data) ? data.length : data?.total;
   const [lastTotal, setLastTotal] = useState<{ key: string; count: number }>();
   useEffect(() => {
     if (resultTotal !== undefined) setLastTotal({ key: resetKey, count: resultTotal });
   }, [resetKey, resultTotal]);
   const total = resultTotal ?? (lastTotal?.key === resetKey ? lastTotal.count : undefined);
-  const correcting = usePageCorrection(page, pageSize, paged ? resultTotal : undefined, next => onPageChange(next, pageSize), { includeMobile: true });
+  const correcting = usePageCorrection(page, pageSize, resultTotal, next => onPageChange(next, pageSize), { includeMobile: true });
   const { gameLabel, channelLabel } = useGameReferences();
   const [defaultTitle, heading, help, metrics] = descriptions[dimension];
   const title = titleOverride ?? defaultTitle;
@@ -82,6 +83,14 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     if ((dimension === "game" || dimension === "channel") && (key === "count" || key === "profit") && can("report.profit.read")) {
       return <PermissionButton className="report-value-link" type="link" permission="report.profit.read"
         onClick={() => setProfitGroup(row)}>{content}</PermissionButton>;
+    }
+    if (dimension === "customer" && key === "buyer_count" && row.buyer_count && can("customer.read")) {
+      return <PermissionButton className="report-value-link" type="link" permission="customer.read"
+        onClick={() => setBuyerGroup(row.key)}>{content}</PermissionButton>;
+    }
+    if (dimension === "customer" && key === "count" && can("report.profit.read")) {
+      return <PermissionButton className="report-value-link" type="link" permission="report.profit.read" onClick={() =>
+        setDetail({ dimension, group: row.key, customerOrders: true, title: row.name + " · 已核算订单" })}>{content}</PermissionButton>;
     }
     const cycle = dimension === "efficiency" && key === "days";
     const stock = inventory && (key === "cost" || key === "overdue" && !!row.overdue);
@@ -100,7 +109,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       tone={key === "profit" ? "auto" : "plain"}
       strong={key === "profit" || (inventory && key === "cost")} />),
   });
-  const ranks = useMemo(() => dimension === "ranking" ? new Map(rows?.map((row, index) => [row.key, (paged ? offset : 0) + index + 1])) : null, [dimension, rows, paged, offset]);
+  const ranks = useMemo(() => dimension === "ranking" ? new Map(rows?.map((row, index) => [row.key, offset + index + 1])) : null, [dimension, rows, offset]);
   const numericAlign = mobile ? undefined : "right";
   const columns: ColumnsType<AnalysisRow> = [
     { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => {
@@ -144,9 +153,9 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
       h5Summary={columns.map(col => String(col.key))} resetKey={resetKey}
-      {...(paged ? { controlledPaging: true as const, page, total: total ?? 0, pageSize, onPageChange } : { controlledPaging: false as const, pageSize })}
-      pagination={(total ?? 0) > 20 ? undefined : false}
+      controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
+      pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
-  </ListPanelCard>{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
+  </ListPanelCard>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup} period={params} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
     teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={params} onClose={() => setDetail(null)} />}</>;
 }

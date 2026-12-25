@@ -172,6 +172,15 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
         assert (detail["income"], detail["cost"], detail["profit"]) == (80, 100, -20)
         if dimension == "customer":
             assert row["buyer_count"] == 1
+            period = {"from": TODAY, "to": TODAY, "group": label}
+            buyers = seeded_client.get("/api/reports/customer-buyers", params=period, headers=headers)
+            assert buyers.status_code == 200, buyers.text
+            assert buyers.json() == [{"name": "复购买家", "customer_no": "analysis-buyer", "count": 2}]
+            orders = seeded_client.get("/api/reports/analysis-orders", headers=headers,
+                                       params={**period, "dimension": "customer", "customer_orders": True})
+            assert orders.status_code == 200, orders.text
+            assert len(orders.json()) == row["count"]
+            assert {Decimal(item["profit"]) for item in orders.json()} == {Decimal("-20"), Decimal("50")}
         assert row["name"] == label
         assert row["kind"] == ("HS" if dimension == "performance" else None)
         assert (row["count"], row["profit"], row["losses"]) == (

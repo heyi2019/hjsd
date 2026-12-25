@@ -34,8 +34,8 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       status: "COMPLETED", extra_values: {}, option_label_snapshot: {}, ...profit([e]),
     })) };
   }
-  if (path === "reports/analysis" || path === "reports/analysis-orders") {
-    const dimension = q.dimension;
+  if (path === "reports/analysis" || path === "reports/analysis-orders" || path === "reports/customer-buyers") {
+    const dimension = path === "reports/customer-buyers" ? "customer" : q.dimension;
     const cycleDays = (e: Entry) => Math.round((Date.parse(e.soldOn) - Date.parse(e.date)) / 86400000);
     const groups = new Map<string, Entry[]>();
     const inventory = dimension === "stock" || dimension === "age";
@@ -48,6 +48,11 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(e);
     }
+    if (path === "reports/customer-buyers") {
+      const names = new Set((groups.get(q.group || "") ?? []).map(e => e.buyer).filter(Boolean));
+      return Array.from(names, name => ({ name, customer_no: null, count: frequency.get(name)! }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    }
     if (path === "reports/analysis-orders") {
       const group = groups.get(q.group || "") ?? [];
       if (dimension === "efficiency" && String(q.cycle) === "true") return group.map(e => ({
@@ -56,7 +61,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       if (inventory) return group.filter(() => q.overdue !== "true").map(e => ({
         id: e.id, number: e.no, day: e.date, days: 0, cost: money(cost(e) - income(e)),
       }));
-      return group.filter(e => income(e) < cost(e)).map(e => ({
+      return group.filter(e => (dimension === "customer" && String(q.customer_orders) === "true") || income(e) < cost(e)).map(e => ({
         id: e.id, number: e.no, day: e.soldOn, ...profit([e]), profit: money(income(e) - cost(e)),
       }));
     }

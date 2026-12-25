@@ -9,7 +9,8 @@ from sqlalchemy import select
 from app.business.inventory.inventory import report_stock_order_ids, in_transit_cost_by_order_query
 from app.core.money import to_money
 from app.domain.foundation import OrderTypeDef
-from app.domain.parties import OrderCustomerRole
+from app.domain.parties import Customer, OrderCustomerRole
+from app.shared.scope import owner_scope_filter
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
@@ -69,6 +70,26 @@ def _buyer_groups(session, ids):
     return groups
 
 
+def customer_buyers(session, group, from_date, to_date, user):
+    _validate_date_range(from_date, to_date)
+    orders = period_order_query(session, select(Order.id), from_date=from_date, to_date=to_date, user=user)
+    groups = _buyer_groups(session, session.execute(orders).scalars().all())
+    counts = Counter(buyer for buyer, label in groups.values() if buyer is not None and label == group)
+    if not counts:
+        return []
+    customers = select(Customer.id, Customer.customer_no, Customer.display_name).where(
+        order_id_in(Customer.id, list(counts)))
+    scope = owner_scope_filter(Customer.owner_id, user, session)
+    if scope is not None:
+        customers = customers.where(scope)
+    visible = {key: (number, name) for key, number, name in session.execute(customers)}
+    rows = []
+    for buyer in sorted(counts, key=lambda key: (-counts[key], key)):
+        number, name = visible.get(buyer, (None, None))
+        rows.append(dict(customer_no=number, name=name, count=counts[buyer]))
+    return rows
+
+
 def _recognized_orders(session, dimension, from_date, to_date, user):
     # 各维度只关联需要的资料。游戏和渠道优先使用订单快照，空值回退当前账号。
     stmt = select(Order.id, Order.order_no, Order.order_type, Order.trade_date)
@@ -124,7 +145,7 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
     return sorted(groups.values(), key=lambda row: row["profit"], reverse=dimension != "risk")
 
 
-def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False, cycle=False):
+def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False, cycle=False, customer_orders=False):
     _validate_date_range(from_date, to_date)
     if dimension in ("stock", "age"):
         rows = [row for name, row in _inventory_orders(session, dimension, from_date, to_date, user)
@@ -139,7 +160,7 @@ def analysis_orders(session, dimension, group, from_date, to_date, user, *, over
     else:
         rows = [dict(id=order.id, number=order.order_no, day=order.sale_date, income=income, cost=cost, profit=profit)
                 for name, order, income, cost, profit, buyer_id in _recognized_orders(session, dimension, from_date, to_date, user)
-                if name == group and profit < ZERO]
+                if name == group and (profit < ZERO or (dimension == "customer" and customer_orders))]
     return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 
 

@@ -183,3 +183,9 @@ export interface PerformanceOrder {
   staff_rate: string | null;
   performance: string | null;
 }
+
+export interface CustomerBuyer {
+  customer_no: string | null;
+  name: string | null;
+  count: number;
+}

@@ -32,7 +32,7 @@ from app.shared.scope import owner_scope_filter
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import profit_csv_file, report_for_export, summary_csv_file
-from app.operations.reports.analysis import Dimension, analysis_orders, analysis_csv, analysis_report
+from app.operations.reports.analysis import Dimension, customer_buyers, analysis_orders, analysis_csv, analysis_report
 from app.operations.reports.personnel_performance import performance_orders
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_details import monthly_details
@@ -46,7 +46,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
-    MonthlyDetailOut, ReportDetailRow, AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
+    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
     FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
@@ -246,6 +246,17 @@ def analysis(
     return PageOut[AnalysisRow](**page)
 
 
+@router.get("/reports/customer-buyers", response_model=list[CustomerBuyerRow])
+def customer_buyer_details(
+    group: Literal["期内复购", "期内单次购买"],
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ, "customer.read"),
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+):
+    return customer_buyers(db, group, from_date, to_date, user)
+
+
 @router.get("/reports/analysis-orders", response_model=list[ReportDetailRow], response_model_exclude_none=True)
 def analysis_order_details(
     dimension: Literal["stock", "age", "game", "channel", "customer", "risk", "efficiency"],
@@ -256,11 +267,12 @@ def analysis_order_details(
     to_date: date | None = Query(default=None, alias="to"),
     overdue: bool = False,
     cycle: bool = False,
+    customer_orders: bool = False,
 ):
     permission = "inventory.read" if dimension in ("stock", "age") else "report.profit.read"
     if not user.has(permission):
         raise PermissionDenied("当前角色无权查看该组明细")
-    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle)
+    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle, customer_orders=customer_orders)
 
 
 @router.get("/reports/performance-orders", response_model=PageOut[PerformanceOrder])

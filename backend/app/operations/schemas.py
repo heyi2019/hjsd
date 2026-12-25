@@ -13,6 +13,12 @@ class ReportModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class CustomerBuyerRow(ReportModel):
+    customer_no: str | None
+    name: str | None
+    count: int
+
+
 class ReportDetailRow(ReportModel):
     source: str | None = None
     trade_date: date | None = None

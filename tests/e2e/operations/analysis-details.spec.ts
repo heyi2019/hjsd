@@ -292,7 +292,7 @@ for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 860 });
     if (width === 320) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
     await page.route("**/api/auth/me", route => route.fulfill({ json: { ...workspace["auth/me"],
-      permissions: [...workspace["auth/me"].permissions, "report.profit.read", "report.performance.read", "report.read"],
+      permissions: [...workspace["auth/me"].permissions, "report.profit.read", "report.performance.read", "report.read", "customer.read"],
     } }));
     await page.route("**/api/reports/commission?*", route => route.fulfill({ json: {
       total: { order_count: 0, profit_base: "0.00" }, people: [], people_summary: [], order_groups: [],
@@ -340,3 +340,37 @@ for (const width of [1440, 390, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
+    await page.route("**/api/reports/customer-buyers?*", route => route.fulfill({ json: [
+      { customer_no: "KH001", name: "核对买家", count: 4 },
+      ...Array.from({ length: 6 }, (_, i) => ({ customer_no: "KH00" + (i + 2), name: "买家" + i, count: i < 2 ? 3 : 2 })),
+    ] }));
+    await page.getByRole("button", { name: "7", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("核对买家");
+    await expect(dialog).toContainText("KH001");
+    await dialog.locator(".ant-modal-close").click();
+    await page.route("**/api/reports/analysis-orders?*", route => route.fulfill({ json: [
+      { id: 1, number: "HS0199", day: "2026-10-07", income: "100", cost: "40", profit: "60" },
+    ] }));
+    const orderRequest = page.waitForRequest(r => r.url().includes("customer_orders=true"));
+    await page.getByRole("button", { name: "18", exact: true }).click();
+    expect(new URL((await orderRequest).url()).searchParams.get("group")).toBe("期内复购");
+    await expect(dialog.getByRole("button", { name: "HS0199" })).toBeVisible();
+    await dialog.locator(".ant-modal-close").click();
+
+    await page.route("**/api/reports/analysis?*", route => {
+      const params = new URL(route.request().url()).searchParams;
+      const rows = Array.from({ length: 15 }, (_, i) => ({ key: "游戏" + (i + 1), name: "游戏" + (i + 1), count: 1, profit: "1.00" }));
+      const offset = Number(params.get("offset"));
+      return route.fulfill({ json: { total: rows.length, items: rows.slice(offset, offset + Number(params.get("limit"))) } });
+    });
+    await tab("游戏分析");
+    await page.getByRole("button", { name: "全部", exact: true }).click();
+    const records = page.locator(".analysis-records--game:visible");
+    await expect(records.getByText("游戏15", { exact: true })).toBeVisible();
+    await records.locator(".ant-pagination-options .ant-select-selector").click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: /^10\s/ }).click();
+    await expect(records.getByText("游戏15", { exact: true })).toHaveCount(0);
+    await records.locator(".ant-pagination-next button").click();
+    await expect(records.getByText("游戏15", { exact: true })).toBeVisible();
+    await expect(records.getByText("游戏10", { exact: true })).toHaveCount(0);

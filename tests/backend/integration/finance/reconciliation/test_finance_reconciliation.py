@@ -199,7 +199,7 @@ class TestReconciliation:
         ))
         seeded_db.flush()
         response = seeded_client.post("/api/reconciliations", headers=headers, json={
-            "pool_id": invest.id, "reconciled_on": today.isoformat(),
+            "pool_id": invest.id, "reconciled_on": TODAY.isoformat(),
             "statement_balance": "100.00", "unmatched_flow_ids": raw_ids,
         })
         assert response.status_code == 422, response.text
@@ -208,7 +208,7 @@ class TestReconciliation:
 
     def test_matching_pool_balance_is_closed_on_creation(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
-        payload = {"pool_id": pool.id, "reconciled_on": today.isoformat(), "statement_balance": "0.00"}
+        payload = {"pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "0.00"}
         saved = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
         assert saved.status_code == 201, saved.text
         item = saved.json()

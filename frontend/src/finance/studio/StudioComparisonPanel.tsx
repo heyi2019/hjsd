@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useCallback, useEffect, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { studioExpensesApi, type StudioCategoryAmounts, type StudioComparison, type StudioRange } from "@/shared/api/studioExpenses.api";
@@ -67,9 +69,11 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
     { title: "上期", key: "previous", align: "right", render: (_, row) => amountCell("previous", row) },
     { title: "差额", key: "change", align: "right", render: (_, row) => amountCell("change", row) },
   ];
+  const mobile = useH5Viewport();
   const visible = arrange(columns);
   const chartRows = (data?.items ?? []).filter(row => row.direction === direction).sort((a, b) => Math.abs(Number(b.change)) - Math.abs(Number(a.change)));
   const maximum = Math.max(1, ...chartRows.flatMap(row => [Math.abs(Number(row.current)), Math.abs(Number(row.previous))]));
+  const emptyChart = `两个业务期间暂无${direction === "IN" ? "收入" : "支出"}科目`;
   const chartVisible = ["category", "direction", "current", "previous"].every(key => visible.some(column => column.key === key));
   return <ListPanelCard title="科目收支对比" className="studio-comparison" showH5Title>
     {data && !error && <div className="studio-comparison-periods muted">
@@ -88,7 +92,7 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
             <rect width={Math.abs(Number(row[key])) / maximum * 100} height="10" /></svg>{amountCell(key, row, true)}
         </div>)}
       </div>)}
-      {!chartRows.length && <span className="muted">两个业务期间暂无{direction === "IN" ? "收入" : "支出"}科目</span>}
+      {!chartRows.length && (mobile ? <H5PeriodTrendEmpty>{emptyChart}</H5PeriodTrendEmpty> : <span className="muted">{emptyChart}</span>)}
       {chartRows.length > 5 && <button type="button" className="funds-detail-link" onClick={() => setExpanded(!expanded)}>
         {expanded ? "收起" : "查看全部科目"}</button>}
     </section>}

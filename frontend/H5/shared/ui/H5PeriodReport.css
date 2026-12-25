@@ -1,0 +1,52 @@
+.h5-period-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--h5-accent-soft);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+.h5-reports .h5-period-records.ui-datatable--records {
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell { padding: var(--space-2) 0 !important; }
+  & .h5-record { padding-block: 0; }
+  & .h5-record > .h5-record__summary:first-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    & > :is(div:first-child, [data-field-key="date"]) { grid-column: auto; }
+    & > div {
+      display: flex;
+      flex-direction: row;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0 var(--space-1);
+    }
+    & > :is([data-field-key="date"], [data-field-key="month"]) {
+      & dt {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      & dd, & button { font: var(--font-card-title); }
+    }
+    & > :is([data-field-key="operating_profit"], [data-field-key="outbound_profit"],
+      [data-field-key="studio_net"], [data-field-key="outbound_order_count"]) {
+      justify-content: end;
+      justify-self: stretch;
+      text-align: end;
+    }
+    & > :is([data-field-key="operating_profit"], [data-field-key="outbound_profit"]) .ui-money {
+      font: var(--font-card-title);
+    }
+  }
+  & .h5-period-zero, & .h5-period-zero .ui-money--plain { color: var(--color-text-secondary); }
+  & .h5-record__summary .ant-btn-link {
+    height: auto;
+    min-height: var(--ui-control-height);
+    padding: 0;
+    text-align: inherit;
+  }
+}

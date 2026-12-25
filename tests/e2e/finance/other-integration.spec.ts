@@ -690,6 +690,14 @@ test("工作室科目对比按业务期间打开对应流水", { tag: ["@mock-ui
     const panel = page.locator(".studio-comparison");
     await expect(panel).toContainText("本期 2026-02-28 至 2026-03-30");
     expect(await panel.evaluate(el => Math.round(el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom))).toBeGreaterThanOrEqual(16);
+    if (width === 390 || width === 1440) {
+      const chart = panel.getByRole("region", { name: "科目收支对比图" });
+      await chart.getByRole("button", { name: "收入", exact: true }).click();
+      await expect(chart.getByText("两个业务期间暂无收入科目")).toBeVisible();
+      await expect(chart.locator(".h5-period-empty")).toHaveCount(width === 390 ? 1 : 0);
+      await chart.getByRole("button", { name: "支出", exact: true }).click();
+      await expect(chart.getByText("房租", { exact: true })).toBeVisible();
+    }
     for (const metric of ["本期", "上期", "差额"]) {
       const button = panel.getByRole("button", { name: (metric === "差额" ? "" : "图表 · ") + "房租 · 支出 · " + metric, exact: true });
       await expect(button).toBeVisible();

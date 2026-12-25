@@ -1,9 +1,11 @@
 import { ReportDetailModal } from "../ReportDetailModal";
 import { useRef, useState } from "react";
+import { compareMoney } from "@/shared/lib/money";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { useSession } from "@/shared/state/session";
 import { OrderProfit } from "./OrderProfitReport";
 import { useListDefaults } from "@/shared/lib/listColumns";
+import "@h5/shared/ui/H5PeriodReport.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { validMonthly } from "../reportValidation";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
@@ -43,12 +45,17 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
     return <PermissionButton type="link" className="report-value-link" permission={permission} onClick={() =>
       setDetail({ month: row.month, selection: { metric, title: title + " · " + period.from + " 至 " + period.to } })}>{amount}</PermissionButton>;
   };
+  const auxiliaryAmount = (value: string) => {
+    const amount = <MoneyText value={value} tone="auto" />;
+    return mobile && value != null && compareMoney(value, "0") === 0
+      ? <span className="h5-period-zero">{amount}</span> : amount;
+  };
   const orderAmount = (v: string, row: MonthlyPnlRow) => {
-      const amount = <MoneyText value={v} tone="auto" />;
-      return can("report.profit.read") && can("finance.read") && v != null
-        ? <PermissionButton className="report-value-link" permission="report.profit.read" type="link"
-            onClick={event => { origin.current = event.currentTarget; setMonth(row.month); }}>{amount}</PermissionButton> : amount;
-    };
+    const amount = auxiliaryAmount(v);
+    return can("report.profit.read") && can("finance.read") && v != null
+      ? <PermissionButton className="report-value-link" permission="report.profit.read" type="link"
+          onClick={event => { origin.current = event.currentTarget; setMonth(row.month); }}>{amount}</PermissionButton> : amount;
+  };
   const columns: ColumnsType<MonthlyPnlRow> = [
     { title: "月份", dataIndex: "month", width: 110 },
     { title: "核算收入", dataIndex: "recognized_income", align: "right", render: detailAmount("recognized_income", "核算收入") },
@@ -59,7 +66,7 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
     { title: "订单支出", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     { title: "订单利润", dataIndex: "order_profit", align: "right", render: orderAmount },
     { title: "工作室支出", dataIndex: "studio_expense", align: "right", render: detailAmount("studio_expense", "工作室支出") },
-    { title: "工作室净额", dataIndex: "studio_net", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" /> },
+    { title: "工作室净额", dataIndex: "studio_net", align: "right", render: auxiliaryAmount },
     { title: "其中：返点", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
       title: "经营利润",
@@ -98,8 +105,8 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
       <div hidden={!data?.items.length}><ProfitTrendChart initialMetric={initialMetric} key={JSON.stringify(params)} rows={data?.items ?? []}
         amount={(metric, label, row) => metric === "order_profit" ? orderAmount(row.order_profit, row) : row[metric] == null ? "—" : detailAmount(metric, label)(row[metric], row)} /></div>
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
-        rowKey="month" className="monthly-records"
-        h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost", "recognized_income", "recognized_expense", "studio_other_income", "studio_expense"]}
+        rowKey="month" className="monthly-records h5-period-records"
+        h5Summary={["month", "operating_profit", "order_profit", "studio_net"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}

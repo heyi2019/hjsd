@@ -238,6 +238,15 @@ for (const width of [1440, 641, 640, 390, 320]) {
     const dialog = page.getByRole("dialog");
     await page.goto("/#/operations");
     await tab("经营损益");
+    if (width < 640) {
+      const record = page.locator(".monthly-records .h5-record").first();
+      await expect.poll(() => record.locator(".h5-record__summary > div").evaluateAll(fields =>
+        fields.map(field => field.getAttribute("data-field-key")))).toEqual([
+        "month", "operating_profit", "order_profit", "studio_net",
+      ]);
+      await record.getByRole("button", { name: "更多字段" }).click();
+      await expect(record).toContainText("核算收入");
+    }
     const net = page.getByRole("region", { name: "净利润趋势" });
     await net.getByRole("button", { name: "查构成" }).click();
     const parts = net.getByRole("region", { name: "净利润构成" });

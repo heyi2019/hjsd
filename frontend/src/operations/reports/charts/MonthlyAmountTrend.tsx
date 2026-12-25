@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { Permission } from "@/shared/state/session";
 import { useState } from "react";
 import type { MonthlyAmount } from "@/shared/api/types/reporting";
@@ -9,12 +11,14 @@ import { ReportTrendChart } from "./ReportTrendChart";
 export function MonthlyAmountTrend({ title, months, inspect, permission = "report.read" }: {
   title: string; permission?: Permission; months: MonthlyAmount[]; inspect: (month: string) => void;
 }) {
+  const mobile = useH5Viewport();
   const [selected, setSelected] = useState("");
   const active = months.find(row => row.month === selected) ?? months[months.length - 1];
   function open(month: string) {
     setSelected(month);
     inspect(month);
   }
+  if (mobile && !active) return <H5PeriodTrendEmpty label={title}>所选期间暂无订单</H5PeriodTrendEmpty>;
   return <section className="daily-trend" aria-label={title}><h3>{title}</h3>
     {active ? <>
       <ReportTrendChart monthly singlePointAction label={title} unit="元" selectedDate={active.month} onSelectDate={open}

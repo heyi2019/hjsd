@@ -273,8 +273,8 @@ test.describe("每日经营手机布局", () => {
   test("明细、趋势和排行在窄屏可读，日期与筛选保持联动", { tag: "@mock-ui" }, async ({ page }, testInfo) => {
     const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
     await page.route("**/api/reports/daily-pnl?**", (route) => route.fulfill({ json: { items: [{
-      date: day, order_count: 2, recognized_order_count: 2, inbound_order_count: 2, inbound_occupied: "9876543212345.67",
-      outbound_order_count: 1, outbound_profit: "350.00", new_customer_count: 1, new_lead_count: 2,
+      date: day, order_count: 2, recognized_order_count: 2, inbound_order_count: 2, inbound_occupied: "350.00",
+      outbound_order_count: 1, outbound_profit: "9876543212345.67", new_customer_count: 1, new_lead_count: 2,
       recognized_income: "1000.00", recognized_expense: "650.00", net_profit: "350.00",
     }] } }));
     await page.route("**/api/reports/commission?**", async (route) => {
@@ -295,12 +295,15 @@ test.describe("每日经营手机布局", () => {
     await expect(date).toBeVisible();
     const record = daily.locator(".daily-records .h5-record").first();
     await expect(record).toContainText("9,876,543,212,345.67");
-    await expect(record).toContainText("350.00");
+    await expect.poll(() => record.locator(".h5-record__summary > div").evaluateAll(fields =>
+      fields.map(field => field.getAttribute("data-field-key")))).toEqual([
+      "date", "outbound_profit", "inbound_order_count", "outbound_order_count",
+    ]);
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 680 }]) {
       await page.setViewportSize(viewport);
       await expect(record.locator('[data-field-key="date"] dd')).toHaveCSS("font-variant-numeric", "tabular-nums");
-      const amounts = record.locator('[data-field-key="inbound_occupied"], [data-field-key="outbound_profit"]');
-      await expect(amounts).toHaveCount(2);
+      const amounts = record.locator('.h5-record__summary [data-field-key="outbound_profit"]');
+      await expect(amounts).toHaveCount(1);
       await expect.poll(() => amounts.evaluateAll(fields => fields.every(field => {
         const box = field.getBoundingClientRect();
         const value = field.querySelector("dd")!.getBoundingClientRect();
@@ -334,6 +337,7 @@ test.describe("每日经营手机布局", () => {
     await record.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("daily-record-320.png"), fullPage: true });
     await record.getByRole("button", { name: "更多字段" }).tap();
+    await expect(record.locator('[data-field-key="inbound_occupied"]')).toContainText("350.00");
     await expect(record).toContainText("新增客户数");
     await expect(record).toContainText("核算收入");
     await date.tap();

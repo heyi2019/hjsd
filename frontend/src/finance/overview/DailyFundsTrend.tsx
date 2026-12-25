@@ -1,5 +1,8 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useState } from "react";
 import type { FinanceOverview } from "@/shared/api/types/finance";
+import { compareMoney } from "@/shared/lib/money";
 import { money } from "@/shared/lib/format";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import "./DailyFundsTrend.css";
@@ -7,12 +10,16 @@ import "./DailyFundsTrend.css";
 export function DailyFundsTrend({ period, onOpen }: {
   period: FinanceOverview["period"]; onOpen?: (day: string, direction: "inflow" | "outflow") => void;
 }) {
+  const mobile = useH5Viewport();
   const [day, setDay] = useState("");
   const rows = period.daily ?? [];
   const selected = rows.find(row => row.day === day) ?? rows[rows.length - 1];
+  const noActivity = mobile && Array.isArray(period.daily) && rows.every(row =>
+    compareMoney(row.inflow, "0") === 0 && compareMoney(row.outflow, "0") === 0);
   const max = Math.max(1, ...rows.flatMap(row => [Number(row.inflow), Number(row.outflow)]));
   return <ListPanelCard title="每日收支趋势" showH5Title>
     <div className="daily-funds-trend">
+      {noActivity ? <H5PeriodTrendEmpty>当前业务期间无每日收支</H5PeriodTrendEmpty> : <>
       <span className="muted">{period.start} 至 {period.as_of} · 上方流入，下方流出（元）</span>
       {selected ? <>
         <div className="daily-funds-scroll"><div className="daily-funds-bars">
@@ -34,6 +41,7 @@ export function DailyFundsTrend({ period, onOpen }: {
           </button>)}
         </div>
       </> : <span className="muted">当前业务期间暂无每日收支数据</span>}
+      </>}
     </div>
   </ListPanelCard>;
 }

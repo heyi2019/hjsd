@@ -1,3 +1,4 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { DateField } from "@/shared/ui/DateField";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportTrendChart } from "../charts/ReportTrendChart";
@@ -72,7 +73,7 @@ export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { tren
         options={available.map((item) => ({ value: item.key, label: item.label }))} />
     </div>
     {loading ? <p className="muted">趋势加载中…</p> : !error && data ?
-      <>{movement && <p className="muted">实线：入库单数　虚线：出库单数</p>}<ReportTrendChart selectedDate={selected === activeDay ? selected : undefined} onSelectDate={day => { setSelected(day); if (movement) inspect(day); }} key={metric.key} label={`近30日${metric.label}趋势`} unit={unit} points={points} /><PermissionButton type="link" permission="report.read" onClick={() => inspect(activeDay)}>
+      mobile && !data.items.length ? <H5PeriodTrendEmpty>趋势区间暂无经营记录</H5PeriodTrendEmpty> : <>{movement && <p className="muted">实线：入库单数　虚线：出库单数</p>}<ReportTrendChart selectedDate={selected === activeDay ? selected : undefined} onSelectDate={day => { setSelected(day); if (movement) inspect(day); }} key={metric.key} label={`近30日${metric.label}趋势`} unit={unit} points={points} /><PermissionButton type="link" permission="report.read" onClick={() => inspect(activeDay)}>
         查看 {activeDay} 当日明细</PermissionButton></> : null}
   </section>;
 }

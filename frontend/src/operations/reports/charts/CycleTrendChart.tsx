@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useState } from "react";
 import type { CycleMonth } from "@/shared/api/types/reporting";
 import { useSession } from "@/shared/state/session";
@@ -6,11 +8,13 @@ import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import { ReportTrendChart } from "./ReportTrendChart";
 
 export function CycleTrendChart({ months, inspect }: { months: CycleMonth[]; inspect: (month: string) => void }) {
+  const mobile = useH5Viewport();
   const { can } = useSession();
   const [selected, setSelected] = useState("");
   const active = months.find(row => row.month === selected) ?? months[months.length - 1];
   const count = months.reduce((sum, row) => sum + row.count, 0);
   const days = months.reduce((sum, row) => sum + row.total_days, 0);
+  if (mobile && !active) return <H5PeriodTrendEmpty label="平均订单周期走势">所选期间无已核算订单</H5PeriodTrendEmpty>;
   if (months.length === 1 && active) return <section className="daily-trend" aria-label="平均订单周期走势">
     <div className="daily-trend__header"><span>{active.month} · 平均 {(active.total_days / active.count).toFixed(2)} 天 · {active.count} 单</span>
       <PermissionButton aria-label="查看当月订单" type="link" permission="report.profit.read" onClick={() => inspect(active.month)}>查订单</PermissionButton></div>

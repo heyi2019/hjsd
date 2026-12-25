@@ -1,3 +1,5 @@
+import "@h5/shared/ui/H5PeriodReport.css";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -17,6 +19,7 @@ import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { DailyTrendChart, useDailyTrend } from "./DailyTrendChart";
 
 export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onClearTeam, onSelectDay }: { range: ReportRange; teamId: number | null; teamName?: string; teamFilter: ReactNode; teamFocus?: FilterFocusTarget; onClearTeam?: () => void; onSelectDay?: (day: string) => void }) {
+  const mobile = useH5Viewport();
   const { can } = useSession();
   const { arrange, view } = useListViewColumns("RPT_DAILY_PNL");
   const { data, loading, error, reload } = useReport<{ items: DailyPnlRow[] }>(
@@ -32,11 +35,13 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   const canInspect = can("report.profit.read") && can("finance.read");
   const inspect = (row: DailyPnlRow, content: ReactNode) => canInspect && row.recognized_order_count > 0
     ? <PermissionButton permission="report.profit.read" type="link" onClick={() => setDetailDay(row.date)}>{content}</PermissionButton> : content;
+  const orderCount = (value: number | null | undefined) =>
+    mobile && value === 0 ? <span className="h5-period-zero">{value}</span> : value ?? "—";
   const columns: ColumnsType<DailyPnlRow> = [
     { title: "日期", dataIndex: "date", render: (value: string) => !onSelectDay ? value : <PermissionButton permission="report.read" type="link" onClick={() => onSelectDay(value)}>{value}</PermissionButton> },
-    { title: "入库订单", dataIndex: "inbound_order_count", align: "right" },
+    { title: "入库订单", dataIndex: "inbound_order_count", align: "right", render: orderCount },
     { title: "入库资金占用", dataIndex: "inbound_occupied", align: "right", render: (value: string) => <MoneyText value={value} /> },
-    { title: "出库订单", dataIndex: "outbound_order_count", align: "right" },
+    { title: "出库订单", dataIndex: "outbound_order_count", align: "right", render: orderCount },
     { title: "已核算订单数", dataIndex: "recognized_order_count", align: "right", render: (value, row) => inspect(row, value) },
     { title: "已核算订单利润", dataIndex: "outbound_profit", align: "right", render: (value, row) => inspect(row, <MoneyText value={value} tone="auto" />) },
     ...(can("customer.read") ? [
@@ -62,8 +67,8 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     <DailyTrendChart periodEnd={range.params.to} trend={trend} changeEnd={setAnchor} inspect={setTrendDay} />
     <section className="daily-report__details" aria-label="每日经营明细">
       <h3>明细<HelpHint label="每日经营明细">入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
-      <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records" columns={arrange(columns)} rows={rows} loading={loading} rowKey="date"
-        h5Summary={["date", "inbound_order_count", "inbound_occupied", "outbound_order_count", "recognized_order_count", "outbound_profit", "operating_profit", "net_profit"]}
+      <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records h5-period-records" columns={arrange(columns)} rows={rows} loading={loading} rowKey="date"
+        h5Summary={["date", "outbound_profit", "inbound_order_count", "outbound_order_count"]}
         pageSize={view?.page_size ?? 10} resetKey={JSON.stringify([range.params, teamId])}
         emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range}
           teamFocus={teamFocus} clearTeam={teamId != null ? onClearTeam : undefined} />} />

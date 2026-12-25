@@ -18,7 +18,6 @@ import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 
 export default function InvestmentReport({ range }: { range: ReportRange }) {
-  const mobile = useH5Viewport();
   const { can } = useSession();
   const [capital, setCapital] = useState<"投资款" | "利润提取" | null>(null);
   const actions = <>
@@ -36,6 +35,7 @@ export default function InvestmentReport({ range }: { range: ReportRange }) {
 }
 
 function InvestmentSummary({ range, actions, revision }: { range: ReportRange; actions: ReactNode; revision: number }) {
+  const mobile = useH5Viewport();
   const { params } = range;
   const { data, loading, error, reload } = useReport(() => reportsApi.investment(params),
     [params.from, params.to, revision], value => Array.isArray(value.items) && Boolean(value.total));

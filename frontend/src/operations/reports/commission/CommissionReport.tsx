@@ -168,6 +168,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         ]}
       />} title={mine ? "我的收益" : "分润对账"} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} periodControl={picker}
       activeFilterCount={Number(mine || Boolean(selectedUserId)) + Number(Boolean(status))}
+      primaryControl={mobile && <span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       filters={
         <>

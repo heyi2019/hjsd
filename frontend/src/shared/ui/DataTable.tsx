@@ -120,10 +120,10 @@ function DataTableView<T>(props: {
   useEffect(() => {
     // 前端分页：尊重调用方期望的每页大小（缺省 10）；prop 变化时同步，覆盖初始值。
     // 受控分页（controlledPaging）完全由调用方驱动，无需内管页大小。
-    if (controlled || !props.pageSize || (!mobile && manualSize.current)) return;
+    if (controlled || !props.pageSize || manualSize.current) return;
     setInnerSize(props.pageSize);
-    if (!mobile) setInnerPage(1);
-  }, [controlled, props.pageSize, mobile]);
+    setInnerPage(1);
+  }, [controlled, props.pageSize]);
 
   useEffect(() => {
     // 前端分页时同步调用方的页码期望：仅当「调用方把 page 改成了新值」（如筛选变化后
@@ -186,7 +186,7 @@ function DataTableView<T>(props: {
         total: props.total ?? props.rows.length,
         showSizeChanger: true,
         onChange: (p: number, s: number) => {
-          if (!mobile && s !== innerSize) manualSize.current = true;
+          if (s !== innerSize) manualSize.current = true;
           setInnerPage(p);
           setInnerSize(s);
         },

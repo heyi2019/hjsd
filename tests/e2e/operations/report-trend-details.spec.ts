@@ -115,6 +115,15 @@ for (const width of [1440, 641, 640, 390, 320]) {
       await original.locator(".ant-modal-close").click();
       await expect(row.getByRole("button", { name: "查看订单详情", exact: true })).toBeVisible();
     }
+    if (width <= 640) await button(/^筛选/).click();
+    const oldest = page.getByRole("button", { name: "最旧在前", exact: true });
+    await oldest.click();
+    await expect(oldest).toHaveAttribute("aria-pressed", "true");
+    if (width <= 640) {
+      await button(/^筛选/).click();
+      await expect(oldest).toBeHidden();
+      await expect(page.getByText("最旧在前", { exact: true })).toBeVisible();
+    }
     const summary = button(/人员分润汇总.*共 1 人/);
     await expect(summary).toHaveAttribute("aria-expanded", width <= 640 ? "false" : "true");
     if (width <= 640) await summary.click();
@@ -160,6 +169,15 @@ for (const width of [1440, 641, 640, 390, 360]) {
     await expect(dialog).toContainText("HS0100");
     await dialog.locator(".ant-modal-close").click();
     await expect(cycle).toContainText("12.00 天 · 1 单");
+    const plot = cycle.getByRole("img");
+    await plot.press("End");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await plot.press("Enter");
+      await expect(page.getByRole("dialog", { name: "2026-11 · 订单周期" })).toBeVisible();
+      await dialog.locator(".ant-modal-close").click();
+      await page.getByRole("button", { name: "全部", exact: true }).focus();
+      await plot.focus();
+    }
     await page.getByRole("button", { name: "本期", exact: true }).click();
     await expect(cycle).toContainText("9.00 天 · 2 单");
     await expect(cycle.getByRole("combobox")).toHaveCount(0);

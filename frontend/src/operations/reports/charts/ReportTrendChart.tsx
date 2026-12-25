@@ -106,6 +106,7 @@ export function ReportTrendChart({ points, label, unit, monthly = false, singleP
   const { ticks, y, first, multiYear, data, ordered, ratio, labels, baseline, area, centers, canShowValues, description } =
     useMemo(() => trendLayout(points, unit, width, mobile, monthly), [points, unit, width, mobile, monthly]);
   const pinned = selectedDate ? data.find(point => point.date === selectedDate) : undefined;
+  const initialIndex = pinned ? data.indexOf(pinned) : mobile ? data.length - 1 : 0;
   const active = cursor == null ? pinned : data[cursor];
   const pointAt = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -153,9 +154,9 @@ export function ReportTrendChart({ points, label, unit, monthly = false, singleP
         }}
         onPointerLeave={event => { if (event.pointerType !== "touch") setCursor(null); }}
         tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape"
-        onFocus={() => { if (!mobile) setCursor(current => current ?? 0); }}
+        onFocus={() => { if (!mobile) setCursor(current => current ?? initialIndex); }}
         onBlur={() => setCursor(null)} onKeyDown={event => {
-          const index = cursor ?? (pinned ? data.indexOf(pinned) : mobile ? data.length - 1 : 0);
+          const index = cursor ?? initialIndex;
           switch (event.key) {
             case "Enter": case " ": if (onSelectDate) { onSelectDate(data[index].date); event.preventDefault(); } return;
             case "Escape": setCursor(null); return;

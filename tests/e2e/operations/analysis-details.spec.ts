@@ -196,6 +196,14 @@ for (const width of [1440, 390, 320]) {
     await button("全部").click();
     const table = page.getByRole("tabpanel", { name: "投资与收益" });
     await expect(table).toContainText("2022-04");
+    const pageSize = table.locator(".ant-pagination-options .ant-select-selector");
+    await pageSize.click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: /^20\s/ }).click();
+    await expect(pageSize).toContainText("20");
+    await page.setViewportSize({ width: width === 1440 ? 390 : 1440, height: 900 });
+    await expect(pageSize).toContainText("20");
+    await page.setViewportSize({ width, height: 900 });
+    await expect(pageSize).toContainText("20");
     await table.locator(".ant-pagination-next:visible button").click();
     await expect(table.locator(".ant-pagination-item-active:visible")).toHaveText("2");
     const origin = button("29.00").first();

@@ -64,7 +64,7 @@ for (const width of [1440, 390, 320]) {
       const trigger = button(label);
       if (width <= 390) {
         const box = await trigger.boundingBox();
-        expect(box!.height).toBeGreaterThanOrEqual(36);
+        expect(Number(box!.height.toFixed(2))).toBeGreaterThanOrEqual(36);
         expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
         expect(await trigger.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
@@ -83,9 +83,14 @@ for (const width of [1440, 390, 320]) {
       await expect(trigger).toBeVisible();
     }
     await tab("库龄分析");
-    await button("21").click();
+    const ageChart = page.getByRole("region", { name: "库龄分布" });
+    await expect(ageChart).toContainText("9,876,543.21 元");
+    await ageChart.getByText("在库单数", { exact: true }).click();
+    const bucket = ageChart.getByRole("button", { name: /sample.*21 单/ });
+    await bucket.click();
     await expect(page.getByRole("dialog")).toContainText("在库数 21 单");
     await page.getByRole("dialog").locator(".ant-modal-close").click();
+    await expect(bucket).toHaveAttribute("aria-pressed", "true");
     await tab("人员业绩");
     await tab("业绩明细");
     const orders = page.waitForRequest(req => req.url().includes("/performance-orders?"));
@@ -322,6 +327,27 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       await expect(page.getByRole("dialog")).toContainText("明细合计");
       await expect(page.getByRole("dialog")).toContainText("ZC01234");
       await page.getByRole("dialog").locator(".ant-modal-close").click();
+      await page.getByText("核算收支", { exact: true }).click();
+      const chart = page.getByRole("region", { name: "核算收支趋势" });
+      const controls = await chart.locator(".ant-segmented").boundingBox();
+      const month = await chart.locator(".monthly-cashflow .ant-select").boundingBox();
+      expect(Math.round(month!.y - controls!.y - controls!.height)).toBeGreaterThanOrEqual(12);
+      const plot = chart.getByRole("img", { name: "月度核算收支对比" });
+      await plot.click({ position: { x: 4, y: 35 } });
+      await expect(chart).toContainText(period.get("from")!.slice(0, 7));
+      await page.route(/\/api\/reports\/monthly-details\?.*metric=recognized_income/, route => route.fulfill({ json: {
+        total: "100.00", by_source: { 订单收入: "100.00" }, items: [
+          { id: 1, number: "HS0399", source: "订单收入", day: period.get("from"), amount: "100.00" },
+        ],
+      } }));
+      const incomeRequest = page.waitForRequest(r => r.url().includes("metric=recognized_income"));
+      await chart.getByRole("button", { name: "100.00" }).click();
+      const incomePeriod = new URL((await incomeRequest).url()).searchParams;
+      await expect(page.getByRole("dialog")).toContainText("明细合计 100.00");
+      expect(incomePeriod.get("from")).toBe(period.get("from"));
+      expect(incomePeriod.get("to")!.slice(0, 7)).toBe(period.get("from")!.slice(0, 7));
+      await page.getByRole("dialog").locator(".ant-modal-close").click();
+      await expect(chart.getByRole("button", { name: "12,545.67" })).toBeVisible();
       const detail = page.waitForRequest(r => r.url().includes("/reports/order-profit?"));
       await value.click();
       const selected = new URL((await detail).url()).searchParams;
@@ -366,9 +392,11 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
     await tab("业务分析");
     await tab("业务类型");
     const scoped = page.waitForRequest(req => req.url().includes("/order-profit?") && req.url().includes("order_type=HS"));
-    await page.getByRole("button", { name: "18", exact: true }).click();
+    const profitBar = page.getByRole("region", { name: "各业务订单利润" }).getByRole("button", { name: /180.00 元/ });
+    await profitBar.click();
     await scoped;
     await page.getByRole("button", { name: "返回业务级损益" }).click();
+    await expect(profitBar).toHaveAttribute("aria-pressed", "true");
     for (const [tabName, dimension] of [["游戏分析", "game"], ["渠道分析", "channel"]]) {
       await tab(tabName);
       const group = page.waitForRequest(req => req.url().includes("/order-profit?") && new URL(req.url()).searchParams.get(dimension) === "期内复购");

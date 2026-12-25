@@ -2,3 +2,11 @@
   stroke-dasharray: 4 4;
 }
 .profit-trend > .ant-segmented + .monthly-cashflow { margin-block-start: var(--space-3); }
+.monthly-cashflow { display: grid; gap: 8px; min-width: 0; }
+.monthly-cashflow .ant-select { justify-self: start; min-width: 118px; }
+.monthly-cashflow__plot { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px; }
+.monthly-cashflow__scale { display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 6px; }
+.monthly-cashflow__plot svg { width: 100%; height: 150px; cursor: pointer; }
+.monthly-cashflow__readout { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.monthly-cashflow__readout svg { margin-inline-end: 5px; }
+.monthly-cashflow__dates { display: flex; justify-content: space-between; }

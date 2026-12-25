@@ -1,3 +1,6 @@
+import { Segmented } from "antd";
+import { ReportBars } from "./charts/ReportBars";
+import { money as formatMoney } from "@/shared/lib/format";
 import { OrderProfit } from "./profit/OrderProfitReport";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { CustomerBuyersModal } from "./CustomerBuyersModal";
@@ -56,6 +59,8 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const [buyerGroup, setBuyerGroup] = useState<string | null>(null);
   const [profitGroup, setProfitGroup] = useState<AnalysisRow | null>(null);
   const [detail, setDetail] = useState<DetailSelection | null>(null);
+  const [ageMetric, setAgeMetric] = useState<"cost" | "count">("cost");
+  const [ageGroup, setAgeGroup] = useState<string | null>(null);
   const offset = (page - 1) * pageSize;
   const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
     [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
@@ -151,6 +156,17 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
     ]} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
+    {dimension === "age" && !!rows?.length && <ReportBars permission="inventory.read" title="库龄分布" selected={ageGroup}
+      control={<Segmented aria-label="库龄分布指标" value={ageMetric} onChange={setAgeMetric}
+        options={[{ label: "占用金额", value: "cost" }, { label: "在库单数", value: "count" }]} />}
+      rows={[...rows].sort((a, b) => parseInt(a.key, 10) - parseInt(b.key, 10)).map(row => ({
+        key: row.key, label: row.name, value: Number(row[ageMetric]),
+        display: ageMetric === "cost" ? formatMoney(row.cost) + " 元" : row.count + " 单",
+        onOpen: can("inventory.read") ? () => {
+          setAgeGroup(row.key);
+          setDetail({ dimension, group: row.key, overdue: false, title: row.name + " · 在库订单" });
+        } : undefined,
+      }))} />}
     <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
       h5Summary={columns.map(col => String(col.key))} resetKey={resetKey}
       controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}

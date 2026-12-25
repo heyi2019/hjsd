@@ -1007,12 +1007,15 @@ describe("ReportsPage：各报表渲染与错误态", () => {
   it("业务级损益分别展示业务模式与业务类型", async () => {
     resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([
       { order_type: "TH", business_mode: "DISTRIBUTION", business_type: "PICKUP", order_count: 3, main_income: "800.00", cost: "300.00", main_profit: "500.00" },
-    ], { order_count: 3 }));
+      { order_type: "HS", order_count: 1, main_income: "25.00", cost: "75.00", main_profit: "-50.00" },
+    ], { order_count: 4 }));
     renderLight(<BusinessPnl range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("提号（TH）")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "订单分布" })).toHaveTextContent("提号3 单100.0%");
+    expect(screen.getByRole("region", { name: "各业务订单利润" })).toHaveTextContent("提号500.00 元");
+    const loss = screen.getByRole("button", { name: /回收.*-50.00 元/ });
+    expect(Number(loss.querySelector("rect")?.getAttribute("x"))).toBeLessThan(50);
     const comparison = screen.getByRole("region", { name: "订单收入与支出" });
-    expect(comparison.querySelectorAll("rect")).toHaveLength(2);
+    expect(comparison.querySelectorAll("rect")).toHaveLength(4);
     expect(comparison).toHaveTextContent("提号订单收入 800.00 元");
     expect(comparison).toHaveTextContent("提号支出 300.00 元");
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
@@ -1020,6 +1023,20 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByRole("columnheader", { name: "已核算订单数" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "3" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "分销" })).toBeInTheDocument();
+  });
+
+  it("单月核算收支用同一金额轴显示两根柱，查账限定到所选期间", async () => {
+    resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([
+      { month: "2026-11", recognized_income: "40.05", recognized_expense: "80.10", net_profit: "-40.05" },
+    ], {}));
+    resolveMock(vi.mocked(reportsApi.monthlyDetails), { items: [], total: "80.10", by_source: {} });
+    renderLight(<MonthlyPnl range={{ params: { from: "2026-11-03", to: "2026-11-19" }, picker: null }} />, { user: "admin" });
+    await ui.click(await screen.findByText("核算收支", { exact: true }));
+    const chart = screen.getByRole("region", { name: "核算收支趋势" });
+    const bars = within(chart).getByRole("img", { name: "月度核算收支对比" }).querySelectorAll("rect");
+    expect(Array.from(bars, bar => Number(bar.getAttribute("height")))).toEqual([48, 96]);
+    await ui.click(within(chart).getByRole("button", { name: "80.10" }));
+    expect(reportsApi.monthlyDetails).toHaveBeenCalledWith({ metric: "recognized_expense", from: "2026-11-03", to: "2026-11-19" });
   });
 
   it("经营损益与业务分析分别展示月度和业务数据", async () => {

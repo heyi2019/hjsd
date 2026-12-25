@@ -34,9 +34,11 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
   const correcting = usePageCorrection(page, pageSize, data?.items.length, next => onPageChange(next, pageSize), { includeMobile: true });
   const { arrange: arrangeBusinessPnl } = useListViewColumns("RPT_BUSINESS_PNL");
   const [orderType, setOrderType] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const inspect = (key: string) => { setSelected(key); setOrderType(key); };
   const canInspect = can("report.profit.read") && can("finance.read");
   const drill = (row: BusinessPnlRow, value: React.ReactNode) => canInspect && row.order_count
-    ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => setOrderType(row.order_type)}>{value}</PermissionButton> : value;
+    ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => inspect(row.order_type)}>{value}</PermissionButton> : value;
   const columns: ColumnsType<BusinessPnlRow> = [
     {
       title: "业务模式",
@@ -81,7 +83,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
     >
 
-      {!mobile && data && <BusinessCharts report={data} />}
+      {data && <BusinessCharts report={data} mobile={mobile} selected={selected} open={canInspect ? inspect : undefined} />}
       <DataTable<BusinessPnlRow> loadFailed={Boolean(error)}
         className="business-pnl-records"
         h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}

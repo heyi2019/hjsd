@@ -94,7 +94,8 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >
 
-      {data ? <ProfitTrendChart rows={data.items} /> : null}
+      <div hidden={!data?.items.length}><ProfitTrendChart key={JSON.stringify(params)} rows={data?.items ?? []}
+        amount={(metric, label, row) => row[metric] == null ? "—" : detailAmount(metric, label)(row[metric], row)} /></div>
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
         rowKey="month" className="monthly-records"
         h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost", "recognized_income", "recognized_expense", "studio_other_income", "studio_expense"]}

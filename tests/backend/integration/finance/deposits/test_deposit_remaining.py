@@ -33,14 +33,18 @@ def _remaining(seeded_client, headers, deposit_id: int) -> Decimal:
     response = seeded_client.get("/api/deposits/page", headers=headers)
     assert response.status_code == 200, response.text
     row = next(item for item in response.json()["items"] if item["id"] == deposit_id)
+    assert row["counterparty_name"] == "押金测试合作方"
+    assert row["pool_name"]
     return Decimal(row["remaining_amount"])
 
 
 def test_deposit_totals_cover_all_pages(seeded_client, seeded_db, headers):
     first = _deposit(seeded_db, "300.01")
+    first.paid_on = date.today()
     first.returned_amount = Decimal("100.00")
     first.lost_amount = Decimal("20.00")
-    _deposit(seeded_db, "500.00")
+    second = _deposit(seeded_db, "500.00")
+    second.paid_on = first.paid_on - timedelta(days=31)
     seeded_db.commit()
 
     for offset in (0, 1, 2):
@@ -53,7 +57,14 @@ def test_deposit_totals_cover_all_pages(seeded_client, seeded_db, headers):
         assert scoped["total"] == 2
         assert page["total"] == 2
         assert len(page["items"]) == (1 if offset < 2 else 0)
+        aging = page["totals"].pop("aging")
+        assert [(row["count"], row["held"]) for row in aging] == [(1, "180.01"), (0, "0.00"), (1, "500.00"), (0, "0.00")]
         assert page["totals"] == {"matched_held": None, "paid": "800.01", "held": "680.01", "returned": "100.00", "lost": "20.00"}
+
+    aged = seeded_client.get("/api/deposits/page", params={"age": 2}, headers=headers).json()
+    assert aged["total"] == 1
+    assert aged["items"][0]["id"] == second.id
+    assert aged["totals"]["matched_held"] == "500.00"
 
 
 def test_remaining_never_negative():

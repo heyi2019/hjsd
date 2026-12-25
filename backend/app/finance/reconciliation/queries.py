@@ -1,9 +1,9 @@
 """对账记录和余额快照的可见范围查询。"""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
-from sqlalchemy import and_, case, func, select, true
+from sqlalchemy import Date, and_, case, cast, func, select, true
 from sqlalchemy.orm import Session
 
 from app.domain.enums import ReconciliationStatus
@@ -21,12 +21,12 @@ def list_reconciliations(
     limit: int,
     offset: int = 0,
 ) -> tuple[list[Reconciliation], int]:
-    items, total, _, _ = reconciliation_page(session, pool_id=pool_id, user=user, pending_as_of=pending_as_of,
+    items, total, _, _, _ = reconciliation_page(session, pool_id=pool_id, user=user, pending_as_of=pending_as_of,
                                            limit=limit, offset=offset)
     return items, total
 
 
-def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit: int, offset: int, state=None, start=None, end=None):
+def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit: int, offset: int, state=None, start=None, end=None, age=None):
     visible = visible_pool_ids(user, pool_id=pool_id)
     kind = case(
         (Reconciliation.adjust_balance, "calibrated"),
@@ -35,7 +35,17 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
         (Reconciliation.status == ReconciliationStatus.OPEN.value, "open"),
         else_="resolved",
     )
-    scope = select(Reconciliation.id, Reconciliation.reconciled_on, Reconciliation.difference, kind.label("kind"))
+    today = date.today()
+    registered_on = cast(Reconciliation.created_at, Date)
+    age_band = case(
+        (registered_on >= today - timedelta(days=7), 0),
+        (registered_on >= today - timedelta(days=30), 1),
+        (registered_on >= today - timedelta(days=60), 2),
+        else_=3,
+    )
+    scope = select(Reconciliation.id, Reconciliation.reconciled_on, Reconciliation.difference,
+                   kind.label("kind"), age_band.label("age"))
+
     if visible is not None:
         scope = scope.where(Reconciliation.pool_id.in_(visible))
     if pending_as_of is not None:
@@ -46,19 +56,30 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
         scope = scope.where(Reconciliation.reconciled_on <= end)
     scope = scope.cte("visible_checks")
     keys = ("matched", "open", "resolved", "calibrated")
+    open_check = scope.c.kind == "open"
+    bands = [and_(open_check, scope.c.age == index) for index in range(4)]
     counts = select(
+        *(func.count().filter(band).label(f"age_count_{index}") for index, band in enumerate(bands)),
+        *(func.coalesce(func.sum(func.abs(scope.c.difference)).filter(band), 0).label(f"age_amount_{index}")
+          for index, band in enumerate(bands)),
         *(func.count().filter(scope.c.kind == key).label(key) for key in keys),
         func.coalesce(func.sum(func.abs(scope.c.difference)).filter(scope.c.kind == "open"), 0).label("open_difference"),
     ).subquery()
     page = select(scope.c.id)
-    if state:
+    if age is not None:
+        page = page.where(bands[age])
+    elif state:
         page = page.where(scope.c.kind == state)
     page = page.order_by(scope.c.reconciled_on.desc(), scope.c.id.desc()).limit(limit).offset(offset).subquery()
     rows = session.execute(select(Reconciliation, counts).select_from(counts.outerjoin(page, true()))
                            .outerjoin(Reconciliation, Reconciliation.id == page.c.id)
                            .order_by(Reconciliation.reconciled_on.desc(), Reconciliation.id.desc())).all()
     totals = {key: rows[0]._mapping[key] for key in keys}
-    return [row[0] for row in rows if row[0] is not None], totals[state] if state else sum(totals.values()), totals, rows[0]._mapping["open_difference"]
+    summary = rows[0]._mapping
+    aging = [{"age": index, "count": summary[f"age_count_{index}"], "amount": summary[f"age_amount_{index}"]}
+             for index in range(4)]
+    total = aging[age]["count"] if age is not None else totals[state] if state else sum(totals.values())
+    return [row[0] for row in rows if row[0] is not None], total, totals, summary["open_difference"], aging
 
 
 def list_balance_snapshots(

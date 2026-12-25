@@ -55,6 +55,7 @@ loss_access = require_permissions(PERM_DEPOSIT_LOSS, "deposit.loss.studio", requ
 @router.get("/deposits/page", response_model=DepositPage)
 def page_deposits(
     outstanding_only: bool = False,
+    age: int | None = Query(default=None, ge=0, le=3),
     by_amount: bool = False,
     by_due: bool = False,
     due: Literal["overdue", "today", "week", "missing"] | None = None,
@@ -66,8 +67,8 @@ def page_deposits(
 ) -> DepositPage:
     held = {}
     matched_held = None
-    if outstanding_only:
-        items, total, held, matched_held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount, due=due, by_due=by_due)
+    if outstanding_only or age is not None:
+        items, total, held, matched_held = outstanding_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset, by_amount=by_amount, due=due, by_due=by_due, age=age)
     else:
         items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
@@ -81,13 +82,13 @@ def page_deposits(
                      counterparty_labels=counterparty_labels, customer_numbers=customer_numbers, user=user)
         for item in items
     ]
-    for row in rows:
     order_numbers = deposit_order_numbers(db, items, user)
     pool_ids = {row.pool_id for row in rows}
     pool_names = dict(db.execute(select(Pool.id, Pool.name).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
-        row.held_as_of_today = held.get(row.id)
+    for row in rows:
         row.pool_name = pool_names.get(row.pool_id)
         row.source_order_no = order_numbers.get(row.source_order_id)
+        row.held_as_of_today = held.get(row.id)
     totals = DepositTotals(matched_held=matched_held, **deposit_summary(db, pool_id=pool_id, user=user))
     return DepositPage(items=rows, total=total, limit=limit, offset=offset, totals=totals)
 

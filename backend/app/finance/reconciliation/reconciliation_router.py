@@ -75,13 +75,14 @@ def page_reconciliations(
     end: date | None = None,
     state: Literal["matched", "open", "resolved", "calibrated"] | None = None,
     pending_as_of: date | None = None,
+    age: int | None = Query(default=None, ge=0, le=3),
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
 ) -> ReconciliationPage:
-    items, total, totals, difference = reconciliation_page(db, start=start, end=end, state=state, pending_as_of=pending_as_of, pool_id=pool_id, user=user, limit=limit, offset=offset)
+    items, total, totals, difference, aging = reconciliation_page(db, start=start, end=end, state=state, age=age, pending_as_of=pending_as_of, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     history = correction_history(db, items)
@@ -90,7 +91,7 @@ def page_reconciliations(
         item, db, operation_operators=operators.get(str(item.id), []),
         creator_names=creators, corrections=history.get(item.id), reasons=reasons.get(item.id, {}),
     ) for item in items]
-    return ReconciliationPage(open_difference=difference, totals=totals, items=rows, total=total, limit=limit, offset=offset)
+    return ReconciliationPage(aging=aging, open_difference=difference, totals=totals, items=rows, total=total, limit=limit, offset=offset)
 
 
 @router.get("/balance-snapshots", response_model=list[BalanceSnapshotOut])

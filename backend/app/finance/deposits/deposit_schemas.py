@@ -167,7 +167,14 @@ class DepositOut(BaseModel):
         return max(ZERO, outstanding_deposit_amount(self.paid_amount, self.returned_amount, self.lost_amount))
 
 
+class DepositAgeBucket(BaseModel):
+    age: int
+    count: int
+    held: Decimal
+
+
 class DepositTotals(BaseModel):
+    aging: list[DepositAgeBucket]
     matched_held: Decimal | None = None
     held: Decimal
     paid: Decimal

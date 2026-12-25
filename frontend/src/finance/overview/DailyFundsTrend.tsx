@@ -1,5 +1,7 @@
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { Segmented } from "antd";
+import { AvailableBalanceTrend } from "./AvailableBalanceTrend";
 import { useState } from "react";
 import type { FinanceOverview } from "@/shared/api/types/finance";
 import { compareMoney } from "@/shared/lib/money";
@@ -7,19 +9,23 @@ import { money } from "@/shared/lib/format";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import "./DailyFundsTrend.css";
 
-export function DailyFundsTrend({ period, onOpen }: {
-  period: FinanceOverview["period"]; onOpen?: (day: string, direction: "inflow" | "outflow") => void;
+export function DailyFundsTrend({ overview, onOpen, onAccount }: {
+  overview: FinanceOverview; onAccount?: (pool: number, day: string) => void; onOpen?: (day: string, direction: "inflow" | "outflow") => void;
 }) {
   const mobile = useH5Viewport();
+  const { period } = overview;
+  const [mode, setMode] = useState<"flows" | "balance">("flows");
   const [day, setDay] = useState("");
   const rows = period.daily ?? [];
   const selected = rows.find(row => row.day === day) ?? rows[rows.length - 1];
   const noActivity = mobile && Array.isArray(period.daily) && rows.every(row =>
     compareMoney(row.inflow, "0") === 0 && compareMoney(row.outflow, "0") === 0);
   const max = Math.max(1, ...rows.flatMap(row => [Number(row.inflow), Number(row.outflow)]));
-  return <ListPanelCard title="每日收支趋势" showH5Title>
+  return <ListPanelCard title={mode === "flows" ? "每日收支趋势" : "可用余额走势"} className="daily-funds-trend-card" showH5Title>
     <div className="daily-funds-trend">
-      {noActivity ? <H5PeriodTrendEmpty>当前业务期间无每日收支</H5PeriodTrendEmpty> : <>
+      <Segmented aria-label="资金趋势指标" value={mode} onChange={setMode}
+        options={[{ label: "每日收支", value: "flows" }, { label: "可用余额", value: "balance" }]} />
+      {mode === "balance" ? <AvailableBalanceTrend overview={overview} onAccount={onAccount} /> : noActivity ? <H5PeriodTrendEmpty>当前业务期间无每日收支</H5PeriodTrendEmpty> : <>
       <span className="muted">{period.start} 至 {period.as_of} · 上方流入，下方流出（元）</span>
       {selected ? <>
         <div className="daily-funds-scroll"><div className="daily-funds-bars">

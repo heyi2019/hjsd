@@ -137,6 +137,13 @@ class InternalCheck(BaseModel):
     items: list[AccountCheck]
 
 
+class ReconciliationAgeBucket(BaseModel):
+    age: int
+    count: int
+    amount: Decimal
+
+
 class ReconciliationPage(PageOut[ReconciliationOut]):
+    aging: list[ReconciliationAgeBucket]
     open_difference: Decimal
     totals: dict[str, int]

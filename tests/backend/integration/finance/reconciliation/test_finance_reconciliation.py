@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -152,12 +152,20 @@ def test_open_difference_sums_absolute_values_within_account_period(seeded_clien
             "pool_id": pool.id, "reconciled_on": day.isoformat(), "statement_balance": statement, "reason": "范围核对",
         })
         assert response.status_code == 201, response.text
+        if pool.id == account.id and days == 1:
+            older = seeded_db.get(Reconciliation, response.json()["id"])
+            older.created_at = datetime.combine(today - timedelta(days=31), time.min)
+            seeded_db.commit()
     scope = {"pool_id": account.id, "start": today - timedelta(days=1), "end": today, "state": "open", "limit": 1}
     for offset in (0, 1, 2):
         page = seeded_client.get("/api/reconciliations/page", headers=headers, params={**scope, "offset": offset}).json()
         assert page["total"] == page["totals"]["open"] == 2
         assert Decimal(page["open_difference"]) == Decimal("10.05")
+        assert [(row["count"], Decimal(row["amount"])) for row in page["aging"]] == [(1, Decimal("8.03")), (0, 0), (1, Decimal("2.02")), (0, 0)]
         assert len(page["items"]) == (1 if offset < 2 else 0)
+
+    band = seeded_client.get("/api/reconciliations/page", headers=headers, params={**scope, "age": 2}).json()
+    assert band["total"] == 1 and band["items"][0]["id"] == older.id
 
 
 class TestReconciliation:
@@ -540,6 +548,17 @@ def test_latest_calibration_keeps_opening_and_period_adjustment_separate(seeded_
     period = overview["period"]
     assert period["opening"] == "1000.00" and period["adjustment"] == "-20.00"
     assert period["outflow"] == "25.00" and overview["available"] == "955.00"
+    trend = seeded_client.get("/api/finance/overview/balance-trend", headers=headers)
+    assert trend.status_code == 200, trend.text
+    days = trend.json()["days"]
+    assert days[0]["day"] == start.isoformat()
+    assert days[-1]["day"] == today.isoformat() and days[-1]["balance"] == overview["available"]
+    account = next(item for item in days[-1]["accounts"] if item["pool_id"] == pool.id)
+    assert account["balance"] == "955.00" and account["calibrated"] is True
+    if start < today:
+        prior = next(item for item in days[-2]["accounts"] if item["pool_id"] == pool.id)
+        assert prior["balance"] == "1000.00" and prior["calibrated"] is False
+
     checks = seeded_client.get("/api/reconciliations/internal-check", headers=headers).json()["items"]
     row = next(row for row in checks if row["pool_id"] == pool.id)
     assert row["matched"] and row["opening"] == "1000.00" and row["calculated_balance"] == "955.00"

@@ -1,3 +1,9 @@
+/* 总览图表与账户区块在两端使用相同的区块间距。 */
+.daily-funds-trend-card + section[aria-label="资金账户"],
+.daily-funds-trend-card + .h5-overview-list {
+  margin-block-start: var(--space-4);
+}
+
 .daily-funds-trend { display: grid; gap: var(--space-3); min-width: 0; }
 .daily-funds-scroll { overflow-x: auto; }
 .daily-funds-bars { display: flex; }

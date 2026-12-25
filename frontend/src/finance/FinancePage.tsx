@@ -117,7 +117,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
             label: "总览",
             children: <OverviewTab ctrl={ctrl}
               onDeposit={period && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
-              onAccount={period && allowed.includes("cashflows") ? pool => navigate("cashflows", { kind: "account", pool, asOf: period.as_of }) : undefined}
+              onAccount={period && allowed.includes("cashflows") ? (pool, day) => navigate("cashflows", { kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
               onDay={allowed.includes("cashflows") ? (day, kind) => navigate("cashflows", { kind, start: day, asOf: day }) : undefined}
               onInflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
               onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined} />,
@@ -131,7 +131,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} />
           </Suspense> }] : []),
-          { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
+          { key: "deposits", label: "押金", children: <DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={ctrl} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
           { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
         ].filter(item => allowed.includes(item.key))}
       />

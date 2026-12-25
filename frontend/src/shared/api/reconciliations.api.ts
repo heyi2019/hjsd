@@ -4,12 +4,14 @@ import type { AccountCheckResult, CalibrationPreview, Reconciliation } from "./t
 
 export type CheckState = "matched" | "open" | "resolved" | "calibrated";
 
+export type CheckAgeBucket = { age: number; count: number; amount: string };
+
 export const reconciliationsApi = {
   internalCheck: () => api.get<AccountCheckResult>("/reconciliations/internal-check", { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   preview: (pool_id: number, reconciled_on: string) =>
     api.get<{ system_balance: string }>("/reconciliations/preview", { params: { pool_id, reconciled_on }, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  page: (params: { limit: number; offset: number; pending_as_of?: string; pool_id?: number; start?: string; end?: string; state?: CheckState }) =>
-    api.get<{ items: Reconciliation[]; open_difference?: string; totals?: Record<CheckState, number>; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
+  page: (params: { limit: number; offset: number; age?: number; pending_as_of?: string; pool_id?: number; start?: string; end?: string; state?: CheckState }) =>
+    api.get<{ items: Reconciliation[]; open_difference?: string; aging?: CheckAgeBucket[]; totals?: Record<CheckState, number>; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
   create: (data: Record<string, unknown>) => api.post<Reconciliation>("/reconciliations", data).then(r => r.data),
   calibrationPreview: (id: number) =>
     api.get<CalibrationPreview>(`/reconciliations/${id}/calibration-preview`, { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),

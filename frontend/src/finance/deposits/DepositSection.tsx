@@ -1,3 +1,4 @@
+import { DepositAgingChart } from "./DepositAgingChart";
 import { today } from "@/shared/lib/format";
 import { CashflowRecordLink } from "../cashflow/CashflowRecordLink";
 import { usePoolIndex } from "../shared/usePoolIndex";
@@ -25,7 +26,7 @@ const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失登记（�
 const AMOUNT_COLUMN = { HOLD: "paid_amount", RETURN: "returned_amount", LOSS: "lost_amount", CANCEL: "returned_amount" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
 
-export function DepositSection({ ctrl, onLeave }: { onLeave?: () => void; ctrl: Pick<FinancePageController, "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
+export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onLeave?: () => void; ctrl: Pick<FinancePageController, "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
   const [linkTarget, setLinkTarget] = useState<Deposit | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
@@ -149,6 +150,7 @@ export function DepositSection({ ctrl, onLeave }: { onLeave?: () => void; ctrl: 
       stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats}
         illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} />}
     >
+      {!!totals?.aging?.length && <DepositAgingChart buckets={totals.aging} poolId={poolId} />}
       {ctrl.outstanding && <div className="finance-detail-context">
         <strong>仍有占用 · 截至今天</strong>
         {totals?.matched_held != null && <span>当前明细合计 <MoneyText value={totals.matched_held} yuan strong /></span>}

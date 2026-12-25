@@ -1,3 +1,4 @@
+import { ReconciliationAgingChart } from "./ReconciliationAgingChart";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { ProofGallery } from "../shared/ProofGallery";
@@ -125,6 +126,9 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
           <span>未核销 {ctrl.checkTotals.open} 笔 · 逐笔差额绝对值合计</span>
           <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState("open")}><MoneyText value={ctrl.checkTotals.difference} yuan /></button>
         </div>;
+  const aging = openSummary && !!ctrl.checkTotals?.aging?.length &&
+    <ReconciliationAgingChart key={JSON.stringify(ctrl.checkAccount)}
+      buckets={ctrl.checkTotals.aging} scope={ctrl.checkAccount} />;
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
   const stateKeys = Object.keys(states) as (keyof typeof states)[];
   return (
@@ -149,8 +153,9 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       {mobile ? <H5FinanceList className="h5-reconciliation-list" title={pendingOnly ? "待核销对账记录" : "资金对账"} unit="笔"
         count={pendingOnly || reconciliationUnavailable ? null : total} extra={create}>
         {openSummary}
+        {aging}
         {table}
-      </H5FinanceList> : <>{openSummary}{table}</>}
+      </H5FinanceList> : <>{openSummary}{aging}{table}</>}
     </ListPanelCard>
     {conversion && <ConvertCalibrationModal key={conversion.id} row={conversion}
       onClose={() => setConversion(null)} load={ctrl.load} />}

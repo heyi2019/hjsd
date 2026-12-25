@@ -8,7 +8,13 @@ function poolChanged<T>(value: T): T {
   return value;
 }
 
+export type DailyBalance = { day: string; balance: string; accounts: {
+  pool_id: number; balance: string; adjustment: string; calibrated: boolean;
+}[] };
+
 export const poolsApi = {
+  balanceTrend: () => api.get<{ days: DailyBalance[] }>("/finance/overview/balance-trend",
+    { refreshCache: true } as CacheAwareRequestConfig).then(response => response.data),
   occupiedOrders: (kind: "transit" | "installment") => api.get<{ items: { order_id: number; order_no: string; amount: string }[]; total_amount: string }>(
     "/finance/overview/occupied-orders", { params: { kind }, refreshCache: true } as CacheAwareRequestConfig,
   ).then(response => response.data),

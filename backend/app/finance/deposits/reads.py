@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
@@ -41,7 +41,16 @@ def list_deposits(
     return items, total
 
 
-def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit: int, offset: int, by_amount: bool, due=None, by_due=False):
+def deposit_age(today: date):
+    return case(
+        (Deposit.paid_on >= today - timedelta(days=7), 0),
+        (Deposit.paid_on >= today - timedelta(days=30), 1),
+        (Deposit.paid_on >= today - timedelta(days=60), 2),
+        else_=3,
+    )
+
+
+def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit: int, offset: int, by_amount: bool, due=None, by_due=False, age: int | None = None):
     visible = visible_pool_ids(user, pool_id=pool_id)
     balances = deposit_amounts_query(visible, ledger_types=_visible_ledgers(user)).subquery()
     matched = select(Deposit, balances.c.held).join(balances, balances.c.id == Deposit.id).where(balances.c.held > 0)
@@ -55,6 +64,8 @@ def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit:
     }
     if due:
         matched = matched.where(conditions[due])
+    if age is not None:
+        matched = matched.where(deposit_age(today) == age)
     scope = matched.subquery()
     total, amount = session.execute(select(func.count(), func.coalesce(func.sum(scope.c.held), 0)).select_from(scope)).one()
     ordering = (balances.c.held.desc(), Deposit.paid_on, Deposit.id) if by_amount else (Deposit.paid_on, Deposit.id)
@@ -78,12 +89,23 @@ def deposit_held_total(
     return to_money(session.scalar(select(func.sum(totals.c.held))) or 0)
 
 
-def deposit_summary(session: Session, *, pool_id: int | None, user: CurrentUser) -> dict[str, Decimal]:
-    """与资金总览共用截止今日的押金口径，按权限汇总，不受列表分页影响。"""
+def deposit_summary(session: Session, *, pool_id: int | None, user: CurrentUser) -> dict:
+    """按同一快照汇总在押余额和各账龄分档。"""
     keys = ("held", "paid", "returned", "lost")
+    today = date.today()
     visible = visible_pool_ids(user, pool_id=pool_id)
-    if visible == []:
-        return dict.fromkeys(keys, Decimal("0.00"))
-    totals = deposit_totals_query(visible, breakdown=True, ledger_types=_visible_ledgers(user)).subquery()
-    row = session.execute(select(*(func.sum(totals.c[key]).label(key) for key in keys))).mappings().one()
-    return {key: to_money(row[key] or 0) for key in keys}
+    deposits = deposit_amounts_query(visible, as_of=today, breakdown=True, ledger_types=_visible_ledgers(user)).subquery()
+    age = deposit_age(today)
+    stmt = select(
+        age.label("age"), func.count().filter(deposits.c.held > 0).label("count"),
+        *(func.sum(deposits.c[key]).label(key) for key in keys),
+    ).join_from(deposits, Deposit, Deposit.id == deposits.c.id).group_by(age)
+    rows = {row.age: row for row in session.execute(stmt).mappings()}
+    return {
+        **{key: to_money(sum(row[key] for row in rows.values())) for key in keys},
+        "aging": [
+            {"age": index, "count": rows[index]["count"], "held": to_money(rows[index].held)}
+            if index in rows else {"age": index, "count": 0, "held": to_money(0)}
+            for index in range(4)
+        ],
+    }

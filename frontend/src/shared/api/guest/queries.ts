@@ -39,11 +39,19 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       if (q.due === "overdue") return day < book.today;
       return q.due === "week" && day > book.today && day <= weekEnd;
     };
-    const available = String(q.outstanding_only) === "true" ? rows.filter(row => book.heldToday(row) > 0n && matchesDue(row.expected_release_on))
+    const ageOf = (day: string) => {
+      const days = (Date.parse(book.today) - Date.parse(day)) / 86400000;
+      return days <= 7 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : 3;
+    };
+    const aging = [0, 1, 2, 3].map(age => {
+      const matched = rows.filter(row => book.heldToday(row) > 0n && ageOf(row.paid_on) === age);
+      return { age, count: matched.length, held: money(matched.reduce((sum, row) => sum + book.heldToday(row), 0n)) };
+    });
+    const available = String(q.outstanding_only) === "true" ? rows.filter(row => book.heldToday(row) > 0n && matchesDue(row.expected_release_on) && (q.age == null || ageOf(row.paid_on) === Number(q.age)))
       .sort((a, b) => (String(q.by_due) === "true" ? (a.expected_release_on || "9999").localeCompare(b.expected_release_on || "9999") : 0)
         || (String(q.by_amount) === "true" ? Number(book.heldToday(b) - book.heldToday(a)) : 0)
         || a.paid_on.localeCompare(b.paid_on) || a.id - b.id) : rows;
-    return { ...page(available.map(row => ({ ...row, held_as_of_today: money(book.heldToday(row)) }))), totals: { ...depositTotals(rows), held: money(rows.reduce((sum, row) => sum + book.heldToday(row), 0n)),
+    return { ...page(available.map(row => ({ ...row, held_as_of_today: money(book.heldToday(row)) }))), totals: { ...depositTotals(rows), aging, held: money(rows.reduce((sum, row) => sum + book.heldToday(row), 0n)),
       matched_held: String(q.outstanding_only) === "true" ? money(available.reduce((sum, row) => sum + book.heldToday(row), 0n)) : null } };
   }
   if (path.startsWith("reconciliations/")) {
@@ -57,11 +65,22 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       const state = (c: typeof rows[number]) => c.adjust_balance ? "calibrated" : c.auto_matched ? "matched" : c.status === "OPEN" ? "open" : "resolved";
       const totals = { calibrated: 0, matched: 0, open: 0, resolved: 0 };
       for (const row of rows) totals[state(row)]++;
-      const difference = rows.filter(row => state(row) === "open").reduce((sum, row) => {
+      const open = rows.filter(row => state(row) === "open");
+      const absDifference = (row: typeof rows[number]) => {
         const amount = hundredths(row.difference)!;
-        return sum + (amount < 0n ? -amount : amount);
-      }, 0n);
-      return { open_difference: money(difference), ...page(rows.filter(row => !q.state || q.state === state(row))), totals };
+        return amount < 0n ? -amount : amount;
+      };
+      const ageOf = (row: typeof rows[number]) => {
+        const days = (Date.parse(book.today) - Date.parse((row.created_at ?? row.reconciled_on).slice(0, 10))) / 86400000;
+        return days <= 7 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : 3;
+      };
+      const aging = [0, 1, 2, 3].map(age => {
+        const band = open.filter(row => ageOf(row) === age);
+        return { age, count: band.length, amount: money(band.reduce((sum, row) => sum + absDifference(row), 0n)) };
+      });
+      const filtered = q.age != null ? open.filter(row => ageOf(row) === Number(q.age))
+        : rows.filter(row => !q.state || q.state === state(row));
+      return { open_difference: money(open.reduce((sum, row) => sum + absDifference(row), 0n)), ...page(filtered), totals, aging };
     }
     const row = book.checks.find(c => path === "reconciliations/" + c.id + "/calibration-preview");
     if (row) return { statement_balance: row.statement_balance, current_balance: system_balance,
@@ -122,7 +141,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       .sort((a, b) => a.amount === b.amount ? a.order_no.localeCompare(b.order_no) : a.amount > b.amount ? -1 : 1);
     return { items: rows.map(row => ({ ...row, amount: money(row.amount) })), total_amount: money(rows.reduce((n, row) => n + row.amount, 0n)) };
   }
-  if (path === "finance/overview") {
+  if (path === "finance/overview" || path === "finance/overview/balance-trend") {
     const period = currentReportPeriod();
     const { balance, incoming, outgoing, deposit, occupied, adjustment, held: inventoryCost } = book.totals();
     const asOf = new Date().toLocaleDateString("sv-SE");
@@ -146,6 +165,20 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
     const daily = Array.from(dates, ([day, row]) => ({ day, inflow: money(row.inflow), outflow: money(row.outflow) }));
     const periodIn = Array.from(dates.values()).reduce((sum, row) => sum + row.inflow, 0n);
     const periodOut = Array.from(dates.values()).reduce((sum, row) => sum + row.outflow, 0n);
+    if (path === "finance/overview/balance-trend") {
+      let ending = balance;
+      let applied = adjustment;
+      const days = [...dates].reverse().map(([day, flow]) => {
+        const calibrations = book.checks.filter(row => row.adjust_balance && row.reconciled_on === day);
+        const result = { day, balance: money(ending), accounts: [{ pool_id: pool.id, balance: money(ending),
+          adjustment: money(applied), calibrated: calibrations.length > 0 }] };
+        const delta = calibrations.reduce((sum, row) => sum + hundredths(row.difference)!, 0n);
+        ending -= flow.inflow - flow.outflow + delta;
+        applied -= delta;
+        return result;
+      }).reverse();
+      return { days };
+    }
     const opening = balance - periodIn + periodOut - adjustment;
     const available = money(balance);
     const open = book.checks.filter(c => c.status === "OPEN" && c.reconciled_on <= asOf);

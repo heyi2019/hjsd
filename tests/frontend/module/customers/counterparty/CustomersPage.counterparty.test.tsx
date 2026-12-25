@@ -197,7 +197,7 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText(/合作方新增统计异常/)).toBeVisible();
     expect(screen.getByText("CP-0001")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "重新加载" }));
-    await waitFor(() => expect(screen.getAllByText("今日新增").at(-1)!.closest(".ui-stat")).toHaveTextContent("0"));
+    await waitFor(() => expect(screen.getAllByText("今日新增")[1].closest(".ui-stat")).toHaveTextContent("0"));
     expect(screen.queryByText(/合作方新增统计异常/)).toBeNull();
   });
 

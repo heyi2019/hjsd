@@ -28,7 +28,7 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
   const inlineCreate = mobile && h5CreateInToolbar && Boolean(toolbar.filters);
   const headerAction = inlineCreate ? undefined : createAction;
   const showHeader = !mobile || showH5Title || Boolean(headerAction) || Boolean(help);
-  const hint = help && <HelpHint label={title}>{help}</HelpHint>;
+  const heading = help ? <HelpHint label={title} text={hideTitle ? undefined : title}>{help}</HelpHint> : hideTitle ? undefined : title;
   const detached = !mobile && desktopLayout;
   const bar = <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={onToggle}
     mobileAction={inlineCreate ? createAction : undefined} />;
@@ -36,7 +36,7 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
     {detached === "report" && <div className="desktop-report-bar">{bar}</div>}
     {detached && stats}
     <ListCard className={className} h5List={mobile} headingLevel={hideTitle ? undefined : headingLevel} headingLabel={title}
-      title={showHeader ? hideTitle ? hint || undefined : <>{title}{hint}</> : undefined}
+      title={showHeader ? heading : undefined}
       titleExtra={showHeader ? titleExtra : undefined} extra={headerAction}>
       {notices}
       {detached !== "report" && bar}

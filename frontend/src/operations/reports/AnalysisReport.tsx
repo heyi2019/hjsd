@@ -22,7 +22,7 @@ import type { AnalysisDimension, AnalysisRow } from "@/shared/api/types/reportin
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { ORDER_TYPE_LABEL } from "@/shared/lib/labels";
-import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow } from "@/shared/ui";
+import { DataTable, ErrorBanner, MoneyText, StatRow } from "@/shared/ui";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { useSession } from "@/shared/state/session";
 import { ReportExportButton } from "./ReportExportButton";
@@ -161,11 +161,9 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         requestAnimationFrame(() => profitOrigin.current?.focus());
       }}>返回{title}</PermissionButton> }} />;
   return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
-    showH5Title hideTitle={titleInTab && !inventory} help={mobile ? undefined : help}
-    titleExtra={total !== undefined && <span className="muted">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
+    showH5Title help={help}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
-    primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span>{mobile && <HelpHint label={title}>{help}</HelpHint>}</>
-      : mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
+    primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
     stats={coverage && !error && <StatRow items={[
       { label: "已归属订单数", amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },

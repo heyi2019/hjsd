@@ -342,6 +342,9 @@ test.describe("每日经营手机布局", () => {
     await expect(ranking.getByRole("img", { name: "长姓名测试人员甲 分润 12345.67" })).toBeVisible();
     await expect(ranking.getByRole("img", { name: "乙 分润 -20.00" })).toBeVisible();
     await expect(ranking.locator(".commission-ranking-legend")).toHaveText("正分润负分润分润金额（元）");
+    await daily.getByRole("tab", { name: "每日明细", exact: true }).tap();
+    await daily.getByRole("tab", { name: "分润排行榜", exact: true }).tap();
+    await expect(ranking.getByRole("heading", { name: `分润排行榜 · ${day}` })).toBeVisible();
     const rows = ranking.locator(".commission-ranking-chart__row");
     for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);

@@ -76,6 +76,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
         ]}
       />} title={title ?? "订单利润明细"} periodControl={picker}
       primaryControl={mobile ? <>{title && <strong>{title}</strong>}{range.toolbarAction}
+        <span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>
         {keyword && <span className="muted h5-order-profit-keyword">订单号 {keyword}</span>}</> : range.toolbarAction}
       pinMobileExport
       filters={<SearchInput aria-label="订单号搜索" placeholder="输入完整或部分订单号" maxLength={64} value={draft}

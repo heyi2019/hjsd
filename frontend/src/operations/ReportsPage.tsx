@@ -1,3 +1,4 @@
+import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
 import { canAccessInvestment } from "@/app/navigation";
 import { useSession } from "@/shared/state/session";
@@ -33,8 +34,13 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const { can } = useSession();
   const financial = can("finance.read");
   const [myEarnings, setMyEarnings] = useState(initialReportTab === "my-earnings");
-  const [requestedTab, setActiveTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
+  const [stockFromOverview, setStockFromOverview] = useState(false);
+  const [requestedTab, setRequestedTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
   const periodState = useBusinessPeriod();
+  const setActiveTab = (key: string) => {
+    setStockFromOverview(false);
+    setRequestedTab(key);
+  };
   const entryKey = JSON.stringify([initialReportTab, initialReportFrom, initialReportTo, initialReportAll]);
   const [appliedEntry, setAppliedEntry] = useState<string | null>(null);
   useEffect(() => {
@@ -51,7 +57,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     } else if (initialReportFrom && initialReportTo && dayjs(initialReportFrom).isValid() && dayjs(initialReportTo).isValid() && initialReportFrom <= initialReportTo) {
       periodState.setPeriod({ from: initialReportFrom, to: initialReportTo });
     }
-    if (initialReportTab === "commission" || initialReportTab === "my-earnings") setActiveTab("commission");
+    if (initialReportTab === "commission" || initialReportTab === "my-earnings") setRequestedTab("commission");
     setAppliedEntry(entryKey);
   }, [active, initialReportTab, initialReportFrom, initialReportTo, initialReportAll, periodState.ready, appliedEntry, entryKey]);
   const reportRange: ReportRange = {
@@ -61,7 +67,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   };
   const allGroups = [
     { key: "overview", label: "经营总览", tabs: [
-      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onOpenPnl={() => setActiveTab("pnl")} onOpenStock={() => setActiveTab("stock")} onNavigate={onNavigate} range={reportRange} /> },
+      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onOpenPnl={() => setActiveTab("pnl")} onOpenStock={() => { setStockFromOverview(true); setRequestedTab("stock"); }} onNavigate={onNavigate} range={reportRange} /> },
       { key: "daily", preload: DailyCenter.preload, label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
       { key: "pnl", preload: OperatingPnl.preload, label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
     ] },
@@ -109,7 +115,10 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     <div hidden={!entryReady && !preparing} className={entryReady && activeTab === "ranking" && !mobile ? "ui-stack" : undefined}>
       <DataTableLoadingProvider preparing={preparing}>
         <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
-          {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={reportRange} />}
+          {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={selected.key === "stock" && stockFromOverview ? {
+            ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
+              onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,
+          } : reportRange} />}
         </Suspense>
       </DataTableLoadingProvider>
     </div>

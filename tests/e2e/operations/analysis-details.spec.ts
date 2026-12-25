@@ -381,7 +381,8 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       const stockParams = new URL((await inventory).url()).searchParams;
       await expect(page.getByRole("tab", { name: "库存分析" })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await page.getByRole("tab", { name: "经营总览", exact: true }).click();
+      await page.getByRole("button", { name: "返回经营总览", exact: true }).click();
+      await expect(page.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
       const monthly = page.waitForRequest(r => r.url().includes("/reports/monthly-pnl?"));
       await page.getByRole("region", { name: "期间经营" }).getByRole("button", { name: /经营利润.*12,345.67/ }).first().click();
       const period = new URL((await monthly).url()).searchParams;

@@ -150,7 +150,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title help={mobile ? undefined : help}
     titleExtra={total !== undefined && <span className="muted">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
-    primaryControl={inventory ? <><span>入库日期</span>{mobile && <HelpHint label={title}>{help}</HelpHint>}</>
+    primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span>{mobile && <HelpHint label={title}>{help}</HelpHint>}</>
       : mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
     stats={coverage && !error && <StatRow items={[

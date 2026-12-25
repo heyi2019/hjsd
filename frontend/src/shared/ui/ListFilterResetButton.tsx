@@ -19,7 +19,10 @@ export function ListFilterResetButton({ label, desktopLabel, onReset, focusTarge
   const targets = useListFilterFocus();
   const reset = () => {
     onReset();
-    if (!mobile) {
+    if (mobile) {
+      (focusTarget?.current ?? (focusTarget ? targets?.filterToggle.current : targets?.allPeriods.current)
+        ?? targets?.filterToggle.current)?.focus();
+    } else {
       const target = focusTarget?.current ?? (focusTarget && targets?.filterToggle.current);
       (target ?? targets?.search.current ?? targets?.allPeriods.current)?.focus();
     }

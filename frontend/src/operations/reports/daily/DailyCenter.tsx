@@ -59,10 +59,7 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
       {activeTab === "performance" && day && <PermissionButton permission="report.performance.read" type="link"
         onClick={clearRankingDay}>查看所选期间排行</PermissionButton>}
     </div>}
-    <Tabs className={mobile ? "report-subtabs" : undefined} activeKey={activeTab} onChange={key => {
-      if (mobile && key === "daily") clearRankingDay();
-      setActiveTab(key);
-    }} items={[
+    <Tabs className={mobile ? "report-subtabs" : undefined} activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "daily", label: "每日明细", children: daily },
       { key: "ranking", label: "分润排行榜", children: ranking },
       ...(showPerformance ? [{ key: "performance", label: "业绩排行榜", children: performance }] : []),

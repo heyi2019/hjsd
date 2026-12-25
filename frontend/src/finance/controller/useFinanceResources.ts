@@ -5,11 +5,12 @@ import { useDepositResources } from "../deposits/useDepositResources";
 import { usePoolResources } from "../overview/usePoolResources";
 import { useReconciliationResources } from "../reconciliation/useReconciliationResources";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import type { OverviewDetail } from "../cashflow/useCashflowResources";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
 /** 资金中心数据/查询层：资金账户、余额、押金、流水、对账的加载与筛选，以及派生统计。
  *  逐字切片自原 useFinancePageController，仅按职责归位；写操作见 useFinanceFormActions。 */
-export function useFinanceResources(active: boolean, periodState: PeriodState, activeTab: string, initialCashflowKeyword?: string, can: (code: string) => boolean = () => true) {
+export function useFinanceResources(active: boolean, periodState: PeriodState, activeTab: string, initialCashflowKeyword?: string, can: (code: string) => boolean = () => true, detail?: OverviewDetail) {
   const needEmployees = ["order.create", "report.read", "deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio", "deposit.post", "deposit.update", "deposit.release", "deposit.loss", "studio.create", "studio.update", "finance.transfer", "order.event.post", "finance.order.event.post"].some(code => can(code));
   const needsOptions = ["payroll.pay", "studio.read", "reconciliation.read", "finance.center"].some(code => can(code));
   const poolResources = usePoolResources(active, can("finance.overview.read"), needsOptions);
@@ -22,7 +23,7 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, a
   const cashflowEnabled = active && activeTab === "cashflows" && periodState.ready;
   const visibleResources = useRef({ depositsActive, reconciliationsActive, cashflowEnabled });
   visibleResources.current = { depositsActive, reconciliationsActive, cashflowEnabled };
-  const cashflow = useCashflowResources(cashflowEnabled, periodState, initialCashflowKeyword);
+  const cashflow = useCashflowResources(cashflowEnabled, periodState, initialCashflowKeyword, detail);
 
   const load = useCallback(async (includeCashflow = true) => {
     const visible = visibleResources.current;

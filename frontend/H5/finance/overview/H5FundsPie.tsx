@@ -11,7 +11,7 @@ const colors = ["var(--funds-available)", "var(--funds-inventory)", "var(--funds
 export function H5FundsPie({ total, items, asOf, help }: {
   help: ReactNode;
   total: string;
-  items: { label: string; value: string }[];
+  items: { label: string; onClick?: () => void; value: string }[];
   asOf: string;
 }) {
   const id = useId();
@@ -54,8 +54,8 @@ export function H5FundsPie({ total, items, asOf, help }: {
       </svg>}
     </div>
     <StatRow className={h5FinanceTotalsClass(...items.map(item => item.value))}
-      items={slices.map(({ label, value, percent, color }) => ({
-        label, amount: value, yuan: true,
+      items={slices.map(({ label, value, percent, color }, index) => ({
+        label, amount: value, onClick: items[index].onClick, yuan: true,
         icon: showShares ? <>
           <svg className="h5-funds-pie__dot" viewBox="0 0 11 11" width="11" height="11" aria-hidden>
             <circle cx="5.5" cy="5.5" r="5.25" fill={color} />

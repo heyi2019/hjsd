@@ -21,8 +21,10 @@ const FLOW_DIRECTION_OPTIONS = [
   { value: "OUT", label: "支出" },
 ];
 
+export type OverviewDetail = { kind: "account"; pool: number; asOf: string } | { kind: "outflow" | "inflow"; start: string; asOf: string } | { kind: "pending"; asOf: string };
+
 /** 资金流水查询域：筛选、服务端汇总、导出和列表状态集中在这里。 */
-export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string) {
+export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string, detail?: OverviewDetail) {
   const { sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW");
   const [cashflows, setCashflows] = useState<Cashflow[]>([]);
   const [cashflowTotal, setCashflowTotal] = useState(0);
@@ -51,8 +53,8 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     usePreviousPeriod: () => { setLookupAllPeriods(false); periodState.usePreviousPeriod(); },
     useAllPeriods: () => { setLookupAllPeriods(false); periodState.useAllPeriods(); },
   } : periodState;
-  const cashflowFrom = cashflowPeriodState.period?.from ?? "";
-  const cashflowTo = cashflowPeriodState.period?.to ?? "";
+  const cashflowFrom = detail ? ("start" in detail ? detail.start : "") : cashflowPeriodState.period?.from ?? "";
+  const cashflowTo = detail?.asOf ?? cashflowPeriodState.period?.to ?? "";
   const exportAction = useAsyncAction();
   const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
   const { page: cashflowPage, pageSize: cashflowPageSize, onPageChange: setCashflowPage, setPaging } = useFilterPagination(filterKey, defaultPageSize);
@@ -73,8 +75,10 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const filters = {
     occurred_from: cashflowFrom || undefined,
     occurred_to: cashflowTo || undefined,
-    pool_id: cashflowPoolId,
-    direction: cashflowDirection || undefined,
+    pool_id: detail?.kind === "account" ? detail.pool : cashflowPoolId,
+    balance_flows: detail ? true : undefined,
+    exclude_transfers: (detail && "start" in detail) || undefined,
+    direction: detail?.kind === "inflow" ? "IN" : detail?.kind === "outflow" ? "OUT" : cashflowDirection || undefined,
     ledger_type: cashflowLedgerType || undefined,
     accounting_attribute: cashflowAttribute || undefined,
     category: cashflowCategory.trim() || undefined,

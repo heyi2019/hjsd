@@ -9,6 +9,9 @@ function poolChanged<T>(value: T): T {
 }
 
 export const poolsApi = {
+  occupiedOrders: (kind: "transit" | "installment") => api.get<{ items: { order_id: number; order_no: string; amount: string }[]; total_amount: string }>(
+    "/finance/overview/occupied-orders", { params: { kind }, refreshCache: true } as CacheAwareRequestConfig,
+  ).then(response => response.data),
   overview: () => api.get<FinanceOverview>("/finance/overview", { refreshCache: true } as CacheAwareRequestConfig).then((response) => response.data),
   update: (id: number, data: Partial<Pool> & { expected: { name: string; note: string | null; is_default: boolean } }) => api.patch<Pool>(`/pools/${id}`, data).then(r => poolChanged(r.data)),
   setStatus: (id: number, status: string) => api.patch<Pool>(`/pools/${id}/status`, {status}).then(r => poolChanged(r.data)),

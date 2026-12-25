@@ -12,7 +12,7 @@ const colors = ["var(--desk-blue)", "var(--chart-3)", "var(--chart-5)", "var(--d
 
 export function DesktopFundsCapital({ overview, items, help }: {
   overview: FinanceOverview;
-  items: { label: string; value: string; hint?: string }[];
+  items: { label: string; value: string; onClick?: () => void; hint?: string }[];
   help: ReactNode;
 }) {
   const { total_funds, period } = overview;
@@ -41,7 +41,9 @@ export function DesktopFundsCapital({ overview, items, help }: {
         {slices.map(({ label, value, precisePercent }, index) => (
           <StatCard key={label} label={label} hint={items[index].hint}
             icon={<svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="5" fill={colors[index]} /></svg>}
-            value={<Tooltip trigger={["focus", "hover"]}
+            value={items[index].onClick ? <button type="button" className="funds-detail-link funds-share funds-occupation-link"
+              aria-label={`查看${label}明细`} onClick={items[index].onClick}><MoneyText value={value} />
+              {showShares && <span>{precisePercent}</span>}</button> : <Tooltip trigger={["focus", "hover"]}
               title={`${label} · ${money(value)} 元${showShares ? "（" + precisePercent + "）" : ""}`}>
               <span className="funds-share" tabIndex={0}>
                 <MoneyText value={value} />{showShares && <span>{precisePercent}</span>}
@@ -57,11 +59,12 @@ export function DesktopFundsCapital({ overview, items, help }: {
 
 const periodIcons = [WalletOutlined, DownloadOutlined, UploadOutlined, FundOutlined];
 
-export function DesktopFundsPeriod({ overview, items, help }: {
+export function DesktopFundsPeriod({ overview, items, help, onPending }: { onPending?: () => void;
   overview: FinanceOverview;
   items: { label: string; amount: string }[];
   help: ReactNode;
 }) {
+  const Difference = onPending ? "button" : "div";
   const { period, open_count, open_difference } = overview;
   const long = items.some(item => money(item.amount).length > 12);
   return <section className="visual-panel funds-period" aria-label="本期资金变化" data-long={long || undefined}>
@@ -78,11 +81,11 @@ export function DesktopFundsPeriod({ overview, items, help }: {
       <span>转出 <MoneyText value={period.transfer_out} /> 元</span>
       <span>本期余额校准 <MoneyText value={period.adjustment} /> 元</span>
     </div>
-    <div className="funds-difference" data-pending={open_count > 0 || undefined}>
+    <Difference onClick={onPending} type={onPending ? "button" : undefined} className="funds-difference" data-pending={open_count > 0 || undefined}>
       {open_count > 0 ? <ExclamationCircleFilled aria-hidden /> : <CheckCircleFilled aria-hidden />}
       <span>累计待核销对账差异 <strong>{open_count} 笔</strong>{open_count > 0 &&
         <>，逐笔绝对值合计 <MoneyText value={open_difference} strong /> 元</>}</span>
-    </div>
+    </Difference>
   </section>;
 }
 

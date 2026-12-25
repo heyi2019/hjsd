@@ -52,23 +52,36 @@ def _active_order(seeded_db) -> int:
 
 
 def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_db, headers):
+    today = date.today()
     source, target = _pool(seeded_db, "pool_01"), _pool(seeded_db, "pool_02")
     receipt = seeded_client.post(
         "/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
-        json={"pool_id": source.id, "occurred_on": TODAY.isoformat(), "direction": "IN",
+        json={"pool_id": source.id, "occurred_on": today.isoformat(), "direction": "IN",
               "category": "OTHER", "amount": "10.00"},
     )
     assert receipt.status_code == 201, receipt.text
     transfer = seeded_client.post(
         "/api/transfers", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"source_pool_id": source.id, "target_pool_id": target.id,
-              "amount": "1.00", "occurred_on": TODAY.isoformat()},
+              "amount": "1.00", "occurred_on": today.isoformat()},
     )
     assert transfer.status_code == 201, transfer.text
     assert {row["direction"] for row in transfer.json()["cashflows"]} == {"IN", "OUT"}
+    account = {"pool_id": source.id, "occurred_to": today.isoformat(), "balance_flows": True}
+    rows = seeded_client.get("/api/cashflows", headers=headers, params=account).json()
+    assert rows["total_in"] == "10.00" and rows["total_out"] == "1.00"
+    period = seeded_client.get("/api/finance/overview", headers=headers).json()["period"]
+    inflow = seeded_client.get("/api/cashflows", headers=headers, params={
+        "direction": "IN", "exclude_transfers": True, "balance_flows": True,
+        "occurred_from": period["start"], "occurred_to": period["as_of"],
+    }).json()
+    assert inflow["total_in"] == period["inflow"] == "10.00"
+    assert [r["flow_no"] for r in inflow["items"]] == [receipt.json()["flow_no"]]
+    outflow = {**account, "direction": "OUT", "exclude_transfers": True}
+    assert seeded_client.get("/api/cashflows", headers=headers, params=outflow).json()["total"] == 0
     created = seeded_client.post(
         "/api/reconciliations", headers=headers,
-        json={"pool_id": target.id, "reconciled_on": TODAY.isoformat(),
+        json={"pool_id": target.id, "reconciled_on": today.isoformat(),
               "statement_balance": "0.00", "reason": "核对划转"},
     )
     assert created.status_code == 201, created.text

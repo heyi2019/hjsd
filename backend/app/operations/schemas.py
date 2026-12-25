@@ -201,6 +201,17 @@ class FinancePeriodOut(BaseModel):
     adjustment: Decimal
 
 
+class OccupiedOrderOut(ReportModel):
+    order_id: int
+    order_no: str
+    amount: Decimal
+
+
+class OccupiedOrdersOut(ReportModel):
+    items: list[OccupiedOrderOut]
+    total_amount: Decimal
+
+
 class FinanceOverviewOut(BaseModel):
     period: FinancePeriodOut
     open_count: int

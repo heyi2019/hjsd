@@ -198,6 +198,14 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
     assert finance_overview_summary(seeded_db, user=authorized)["in_transit_cost"] == Decimal("50.25")
     admin = seeded_client.get("/api/finance/overview", headers=headers)
     assert Decimal(admin.json()["in_transit_cost"]) == Decimal("141.00")
+    path = "/api/finance/overview/occupied-orders?kind=transit"
+    details = seeded_client.get(path, headers=headers).json()
+    assert [r["amount"] for r in details["items"]] == ["90.75", "50.25"]
+    assert details["total_amount"] == admin.json()["in_transit_cost"]
+    assert seeded_client.get(path, headers=viewer_headers).json() == {"items": [], "total_amount": "0.00"}
+    from app.operations.reports.finance_overview import occupied_orders
+    visible_orders = occupied_orders(seeded_db, "transit", user=authorized)
+    assert [r.amount for r in visible_orders["items"]] == [Decimal("50.25")]
     assert seeded_client.get("/api/finance/overview", headers={"X-Dev-User": "employee"}).status_code == 403
 
 
@@ -503,7 +511,12 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
 
     def summary():
         seeded_db.commit()
-        return seeded_client.get("/api/finance/overview", headers=headers).json()
+        overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+        details = seeded_client.get("/api/finance/overview/occupied-orders?kind=installment", headers=headers).json()
+        assert details["total_amount"] == overview["installment_occupied"]
+        assert sum(Decimal(r["amount"]) for r in details["items"]) == Decimal(details["total_amount"])
+        assert all(r["order_no"] and Decimal(r["amount"]) > 0 for r in details["items"])
+        return overview
 
     order, first = contract("occupied-first", "1150")
     stock = seeded_db.get(Account, order.account_id)

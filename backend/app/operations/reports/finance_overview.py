@@ -10,6 +10,7 @@ from app.business.inventory.inventory import (
     all_in_stock_order_ids_query,
     in_stock_order_ids_query,
     in_transit_cost_query,
+    in_transit_cost_by_order_query,
 )
 from app.core.money import to_money
 from app.core.security import CurrentUser
@@ -23,13 +24,13 @@ from app.shared.business_period import business_period, period_start_day
 from app.finance.overview.balances import account_totals_query, deposit_totals_query, pool_balance_from_row
 
 
-def _installment_occupied_query(
+def _installment_orders_query(
     permitted_pools: list[int] | None, cutoff: date, order_scope,
 ):
     """未结束分期按单计算尚未收回的现金投入，已回本订单不抵减其他订单。"""
     net_paid = case((Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=-Cashflow.amount)
     per_order = (
-        select(func.greatest(func.sum(net_paid), 0).label("occupied"))
+        select(Order.id.label("order_id"), func.greatest(func.sum(net_paid), 0).label("occupied"))
         .select_from(Order)
         .join(Installment, Installment.order_id == Order.id)
         .outerjoin(Account, Account.id == Order.account_id)
@@ -51,7 +52,26 @@ def _installment_occupied_query(
         per_order = per_order.where(Cashflow.pool_id.in_(permitted_pools))
     if order_scope is not None:
         per_order = per_order.where(order_scope)
-    return select(func.coalesce(func.sum(per_order.subquery().c.occupied), 0))
+    return per_order
+
+
+def occupied_orders(session: Session, kind: str, *, user: CurrentUser):
+    pools = visible_pool_ids(user)
+    if kind == "transit":
+        stock = in_stock_order_ids_query(session, user=user)
+        rows = in_transit_cost_by_order_query(pool_ids=pools).where(Cashflow.order_id.in_(stock)).subquery()
+        amount = rows.c.cost
+    else:
+        rows = _installment_orders_query(pools, date.today(), owner_scope_filter(Order.owner_id, user, session)).subquery()
+        amount = rows.c.occupied
+    stmt = (
+        select(Order.id.label("order_id"), Order.order_no, amount.label("amount"))
+        .join_from(rows, Order, Order.id == rows.c.order_id)
+        .where(amount != 0)
+        .order_by(amount.desc(), Order.order_no, Order.id)
+    )
+    items = session.execute(stmt).mappings().all()
+    return {"items": items, "total_amount": to_money(sum(row.amount for row in items))}
 
 
 def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, order_scope):
@@ -61,7 +81,8 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
     pool_ids = select(flows.c.pool_id)
     deposits = deposit_totals_query(permitted_pools, as_of=cutoff).cte("pool_deposits")
     inventory = in_transit_cost_query(stock_ids, pool_ids=permitted_pools)
-    installments = _installment_occupied_query(permitted_pools, cutoff, order_scope)
+    per_order = _installment_orders_query(permitted_pools, cutoff, order_scope).subquery()
+    installments = select(func.coalesce(func.sum(per_order.c.occupied), 0))
 
     # 无可见资金账户时仍返回一行零值汇总。
     anchor = select(

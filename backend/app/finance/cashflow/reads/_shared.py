@@ -15,7 +15,7 @@ from app.core.like_pattern import like_contains
 from app.core.money import to_money
 from app.core.security import PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser
 from app.shared.scope import owner_scope_filter, visible_pool_ids
-from app.domain.enums import CashflowLedgerType
+from app.domain.enums import CashflowLedgerType, CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.user_identity import actor_names
@@ -36,6 +36,8 @@ def _apply_cashflow_filters(
     pool_ids: Iterable[int] | None = None,
     order_id: int | None = None,
     direction: str | None = None,
+    balance_flows: bool = False,
+    exclude_transfers: bool = False,
     occurred_from: date | None = None,
     occurred_to: date | None = None,
     ledger_type: str | None = None,
@@ -54,6 +56,10 @@ def _apply_cashflow_filters(
     口径漂移（这正是原先由前端各算一遍导致的隐患）。
     """
     stmt = stmt.where(Cashflow.deleted_at.is_(None))
+    if balance_flows:
+        stmt = stmt.where(business_cashflow_filter())
+    if exclude_transfers:
+        stmt = stmt.where(Cashflow.source_type.is_distinct_from(CashflowSourceType.TRANSFER.value))
     if pool_id is not None:
         stmt = stmt.where(Cashflow.pool_id == pool_id)
     elif pool_ids is not None:

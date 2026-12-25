@@ -37,7 +37,7 @@ CASHFLOW_EXPORT_BATCH_SIZE = 2000
 
 def _cashflow_filters(values: dict) -> dict:
     """列表、合计和导出使用同一套过滤字段及标准化规则。"""
-    keys = ("pool_id", "order_id", "direction", "occurred_from", "occurred_to",
+    keys = ("pool_id", "order_id", "direction", "balance_flows", "exclude_transfers", "occurred_from", "occurred_to",
             "ledger_type", "accounting_attribute", "category", "created_by", "keyword", "user")
     filters = {key: values[key] for key in keys}
     for key in ("ledger_type", "accounting_attribute"):
@@ -114,6 +114,8 @@ def list_cashflows(
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     direction: str | None = Query(default=None),
+    balance_flows: bool = False,
+    exclude_transfers: bool = False,
     occurred_from: date | None = Query(default=None),
     occurred_to: date | None = Query(default=None),
     ledger_type: str | None = Query(default=None),
@@ -147,6 +149,8 @@ def list_cashflow_totals(
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     direction: str | None = Query(default=None),
+    balance_flows: bool = False,
+    exclude_transfers: bool = False,
     occurred_from: date | None = Query(default=None),
     occurred_to: date | None = Query(default=None),
     ledger_type: str | None = Query(default=None),
@@ -170,6 +174,8 @@ def export_cashflows_csv(
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     direction: str | None = Query(default=None),
+    balance_flows: bool = False,
+    exclude_transfers: bool = False,
     occurred_from: date | None = Query(default=None),
     occurred_to: date | None = Query(default=None),
     ledger_type: str | None = Query(default=None),

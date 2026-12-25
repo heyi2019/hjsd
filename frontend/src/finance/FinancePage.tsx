@@ -1,3 +1,6 @@
+import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
+import { readCashflowDetail, writeCashflowDetail } from "./overview/overviewDetailRoute";
+import type { OverviewDetail } from "./cashflow/useCashflowResources";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
 /** 资金中心：总览 / 资金明细 / 工作室运营 / 工资发放 / 押金 / 对账。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
@@ -26,23 +29,68 @@ import { ReconciliationModal } from "./reconciliation/modals/ReconciliationModal
 import { ResolveReconciliationModal } from "./reconciliation/modals/ResolveReconciliationModal";
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
-export function FinancePage({ active = true, initialFundsTab, initialCashflowKeyword }: {
+type FinancePageProps = {
   active?: boolean;
   initialFundsTab?: "cashflows" | "deposits" | "reconciliations";
   initialCashflowKeyword?: string;
-} = {}) {
+};
+
+export function FinancePage(props: FinancePageProps = {}) {
+  return useInRouterContext() ? <RoutedFinancePage {...props} /> : <FinanceNavigation {...props} />;
+}
+
+function RoutedFinancePage(props: FinancePageProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const query = new URLSearchParams(location.search);
+  const routed = location.pathname === "/funds";
+  const routeDetail = routed ? readCashflowDetail(query) : undefined;
+  function changeRoute(tab: string, detail?: OverviewDetail) {
+    if (!routed || (!routeDetail && (!detail || detail.kind === "pending"))) return;
+    writeCashflowDetail(query, detail);
+    query.delete("keyword");
+    if (tab === "overview") query.delete("tab");
+    else query.set("tab", tab);
+    navigate({ pathname: location.pathname, search: query.toString() }, { replace: true, state: location.state });
+  }
+  return <FinanceNavigation {...props} routeDetail={routeDetail} changeRoute={changeRoute} />;
+}
+
+function FinanceNavigation(props: FinancePageProps & {
+  routeDetail?: OverviewDetail;
+  changeRoute?: (tab: string, detail?: OverviewDetail) => void;
+}) {
+  const [detail, setDetail] = useState<OverviewDetail>();
+  const [selected, setSelected] = useState<string | undefined>(props.initialFundsTab);
+  useEffect(() => {
+    if (props.initialFundsTab) {
+      setSelected(props.initialFundsTab);
+      setDetail(props.routeDetail);
+    }
+  }, [props.initialFundsTab, props.initialCashflowKeyword]);
+  function navigate(tab: string, target?: OverviewDetail) {
+    props.changeRoute?.(tab, target);
+    setSelected(tab);
+    setDetail(target);
+  }
+  const current = props.routeDetail ?? detail;
+  const tab = props.routeDetail ? "cashflows" : selected;
+  return <FinanceContent key={current ? JSON.stringify(current) : "tabs"} {...props} selected={tab} detail={current} navigate={navigate} />;
+}
+
+function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword, selected, detail, navigate }: FinancePageProps & {
+  selected?: string; detail?: OverviewDetail; navigate: (tab: string, detail?: OverviewDetail) => void;
+}) {
   const mobile = useH5Viewport();
   const { can } = useSession();
   const periodState = useBusinessPeriod();
   const allowed = visibleFundsTabs(can);
-  const [requestedTab, setActiveTab] = useState(initialFundsTab ?? "overview");
+  const requestedTab = selected ?? initialFundsTab ?? "overview";
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
-  // keep-alive 下资金页不重挂载，URL 深链参数变化须同步进本地 state（审计「处理」列二次跳转场景）。
-  // 只在传值非空时覆盖：普通导航回资金页（无 tab 参数）保留用户当前所在页签。
-  useEffect(() => {
-    if (initialFundsTab) setActiveTab(initialFundsTab);
-  }, [initialFundsTab]);
-  const ctrl = useFinancePageController(active && Boolean(activeTab), periodState, activeTab, initialCashflowKeyword);
+  const ctrl = useFinancePageController(active && Boolean(activeTab), periodState, activeTab, detail ? undefined : initialCashflowKeyword, detail);
+  const period = ctrl.overview?.period;
+  const account = detail?.kind === "account" && detail.asOf === period?.as_of ? ctrl.balances[detail.pool] : undefined;
+  const detailTitle = detail?.kind === "account" ? "账户明细" : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
   if (!activeTab) return <p role="status">暂无可查看的资金页面</p>;
@@ -51,21 +99,30 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
     <section className={mobile ? "ui-stack h5-finance h5-report-layout" : "ui-stack desktop-center finance-desktop"}>
       <ErrorBanner error={ctrl.fundsError} onRetry={() => void ctrl.reloadFunds()} retrying={ctrl.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
+      {detail && activeTab === requestedTab && <div className="finance-detail-context">
+        <button className="funds-detail-link" type="button" onClick={() => navigate("overview")}>返回总览</button>
+        <span>{detail.kind === "account" ? `${ctrl.pools.find(pool => pool.id === detail.pool)?.name ?? "账户"} · 截至 ${detail.asOf}${account ? ` · 可用余额 ${account.available} 元 · 累计校准 ${account.adjustment ?? "0.00"} 元` : ""}`
+          : "start" in detail ? `${detail.start} 至 ${detail.asOf} · ${detail.kind === "inflow" ? "收入" : "支出"}（不含内部划转）` : `截至 ${detail.asOf} · 待核销记录`}</span>
+        <button className="funds-detail-link" type="button" onClick={() => navigate(activeTab)}>查看全部{detail.kind === "pending" ? "对账记录" : "流水"}</button>
+      </div>}
       <Tabs
         className="ui-center-tabs"
         activeKey={activeTab}
-        onChange={setActiveTab}
+        onChange={tab => navigate(tab)}
         destroyOnHidden
         items={[
           {
             key: "overview",
             label: "总览",
-            children: <OverviewTab ctrl={ctrl} />,
+            children: <OverviewTab ctrl={ctrl}
+              onAccount={period && allowed.includes("cashflows") ? pool => navigate("cashflows", { kind: "account", pool, asOf: period.as_of }) : undefined}
+              onInflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
+              onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined} />,
           },
           {
             key: "cashflows",
             label: "资金明细",
-            children: <CashflowTab ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
+            children: <CashflowTab detailTitle={detailTitle} ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
           },
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>

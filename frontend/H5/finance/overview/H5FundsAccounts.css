@@ -21,7 +21,7 @@
 }
 
 .h5-finance .h5-overview-list .h5-record {
-  /* 摘要只含静态字段，整行作为同一个展开按钮的触控区，明细仍可单独选中。 */
+  /* 余额按钮位于整行展开触控区上方，点击其余区域仍可展开字段。 */
   &:has(> .h5-record__toggle) {
     grid-template-columns: minmax(0, 1fr);
     & > .h5-record__toggle {
@@ -58,6 +58,7 @@
       margin-inline-start: auto;
       text-align: end;
       & dt { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+      & .funds-detail-link { position: relative; z-index: 2; min-height: 36px; }
       & > dd > .ui-money { color: var(--funds-ink); }
       & .ui-money { font-size: var(--fs-subheadline); font-weight: 600; }
       & .ui-money--yuan::first-letter { font-size: .75em; }

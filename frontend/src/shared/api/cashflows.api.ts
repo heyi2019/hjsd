@@ -11,6 +11,8 @@ export const cashflowsApi = {
     pool_id?: number;
     order_id?: number;
     direction?: string;
+    balance_flows?: boolean;
+    exclude_transfers?: boolean;
     occurred_from?: string;
     occurred_to?: string;
     ledger_type?: string;
@@ -37,6 +39,8 @@ export const cashflowsApi = {
     pool_id?: number;
     order_id?: number;
     direction?: string;
+    balance_flows?: boolean;
+    exclude_transfers?: boolean;
     occurred_from?: string;
     occurred_to?: string;
     ledger_type?: string;

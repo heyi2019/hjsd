@@ -8,7 +8,7 @@ import { h5FinanceTotalsClass } from "../shared/H5FinanceReport";
 import { H5FundsPie } from "./H5FundsPie";
 import "./H5FundsOverview.css";
 
-export function H5FundsCapital(props: { overview: FinanceOverview; items: { label: string; value: string }[]; help: ReactNode } | { failed: boolean }) {
+export function H5FundsCapital(props: { overview: FinanceOverview; items: { label: string; onClick?: () => void; value: string }[]; help: ReactNode } | { failed: boolean }) {
   if ("failed" in props) return <section className="h5-funds-capital" aria-busy={!props.failed}>
     <span>资金总额</span> <strong>{props.failed ? "不可用" : "—"}</strong>
   </section>;
@@ -45,7 +45,8 @@ function movementAmount(value: string) {
   return <span className="ui-money">¥{money(value).replace(/\.00$/, "")}</span>;
 }
 
-export function H5FundsPeriod({ overview, items, help }: { overview: FinanceOverview; help: ReactNode; items: { label: string; amount: string }[] }) {
+export function H5FundsPeriod({ overview, items, help, onPending }: { onPending?: () => void; overview: FinanceOverview; help: ReactNode; items: { label: string; amount: string }[] }) {
+  const Difference = onPending ? "button" : "div";
   const { period, open_count, open_difference } = overview;
   // 六位整数的净流入加上正号后，图标和金额需要分行。
   const amounts = items.map(item => item.amount);
@@ -64,11 +65,11 @@ export function H5FundsPeriod({ overview, items, help }: { overview: FinanceOver
       <span>转出{movementAmount(period.transfer_out)}</span>
       <span>本期余额校准{movementAmount(period.adjustment)}</span>
     </div>
-    <div className="h5-funds-open" data-pending={open_count > 0 || undefined}>
+    <Difference onClick={onPending} type={onPending ? "button" : undefined} className="h5-funds-open" data-pending={open_count > 0 || undefined}>
       {open_count > 0 ? <ExclamationCircleFilled aria-hidden /> : <CheckCircleFilled aria-hidden />}
       <span>累计待核销对账差异</span>
       <strong>{open_count} 笔</strong>
       {open_count > 0 && <span>逐笔绝对值合计<MoneyText value={open_difference} yuan strong /></span>}
-    </div>
+    </Difference>
   </section>;
 }

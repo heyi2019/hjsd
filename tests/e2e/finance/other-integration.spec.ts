@@ -1,3 +1,6 @@
+import panels from "../../fixtures/shared/ui/panels.json";
+import workspace from "../../fixtures/shared/ui/workspace.json";
+import { installUiMock } from "../support/ui-mock";
 import { fillOrderAccount } from "../support/order-account";
 import { uploadDeliveryProof } from "../support/delivery-proof";
 import { submitWithoutReceipt } from "../support/write-confirmation";
@@ -498,4 +501,95 @@ test("空资金池填零直接对平", async ({ page, request }) => {
   const row = page.getByRole("row").filter({ hasText: poolName });
   await expect(row).toContainText("已对平");
   await expect(row.getByRole("button", { name: "核销" })).toHaveCount(0);
+});
+
+test("总览的账户余额与本期收支在两端打开对应流水", {
+  tag: ["@mock-ui", "@v-finance-overview", "@v-finance-cashflow", "@v-finance-reconciliation"],
+}, async ({ page, context }, info) => {
+  await installUiMock({ context }, info);
+  await page.route(/\/api\/cashflows(?:\?|$)/, route => {
+    const income = new URL(route.request().url()).searchParams.get("direction") === "IN";
+    return route.fulfill({ json: {
+    items: [{ id: 101, flow_no: income ? "SR00101" : "ZC00101", pool_id: 1, order_id: 11, order_no: "HS0011",
+      direction: income ? "IN" : "OUT", amount: "12.00", occurred_on: "2026-12-21", category: "BUY", ledger_type: "BUSINESS" }],
+    total: 1, total_in: income ? "12.00" : "0.00", total_out: income ? "0.00" : "12.00", count_in: income ? 1 : 0, count_out: income ? 0 : 1,
+  } }); });
+  await page.route("**/api/auth/me", route => route.fulfill({ json: {
+    ...workspace["auth/me"], role: "OPERATOR", owner_scope: "SELF",
+    permissions: workspace["auth/me"].permissions.filter(code => code !== "cashflow.read.studio"),
+  } }));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/funds");
+    if (width === 390) await page.reload();
+    for (const [button, endpoint, expected] of [
+      ["查看投资款荷包账户明细", "cashflows", { pool_id: "1", occurred_to: "2026-12-23", balance_flows: "true" }],
+      [/本期流入/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "IN", exclude_transfers: "true" }],
+      [/本期流出/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "OUT", exclude_transfers: "true" }],
+    ] as const) {
+      const request = page.waitForRequest(req => new URL(req.url()).pathname === "/api/" + endpoint);
+      await page.getByRole("button", { name: button }).first().click();
+      const params = new URL((await request).url()).searchParams;
+      for (const [key, value] of Object.entries(expected)) expect(params.get(key)).toBe(value);
+      if ("pool_id" in expected) expect(params.has("occurred_from")).toBe(false);
+      await expect(page.getByRole("tab", { selected: true })).toHaveText(endpoint === "cashflows" ? "资金明细" : "对账");
+      if (endpoint === "cashflows") {
+        await expect(page.getByText("可见流水支出合计", { exact: true })).toBeVisible();
+        if (width === 390) {
+          const scopeUrl = page.url();
+          await page.getByRole("link", { name: "HS0011" }).click();
+          await page.getByRole("button", { name: "返回资金明细" }).click();
+          await expect(page).toHaveURL(scopeUrl);
+          await expect(page.getByRole("link", { name: "HS0011" })).toBeVisible();
+          await expect(page.locator(".finance-detail-context")).toContainText("pool_id" in expected ? "投资款荷包" : "不含内部划转");
+        }
+      }
+      await page.getByRole("button", { name: "返回总览" }).click();
+    }
+  }
+});
+
+test.describe("资金构成明细", () => {
+  test.use({ hasTouch: true });
+  test("总览在途和分期占用在桌面与触屏显示每单金额及合计", { tag: ["@mock-ui", "@v-finance-overview"] }, async ({ page, context }, info) => {
+    await installUiMock({ context }, info);
+    await page.route("**/api/finance/overview", route => route.fulfill({ json: {
+      ...workspace["finance/overview"], in_transit_cost: "123.45", installment_occupied: "500.00",
+    } }));
+    await page.route("**/api/finance/overview/occupied-orders?*", route => {
+      const transit = new URL(route.request().url()).searchParams.get("kind") === "transit";
+      return route.fulfill({ json: transit
+        ? { items: [{ order_id: 20, order_no: "HS0020", amount: "125.00" }, { order_id: 49, order_no: "DG0049", amount: "-1.55" }], total_amount: "123.45" }
+        : { items: [{ order_id: 31, order_no: "TH0031", amount: "500.00" }], total_amount: "500.00" } });
+    });
+    const client = await context.newCDPSession(page);
+    for (const [width, height, touch] of [[1440, 900, false], [641, 900, false], [640, 900, false],
+      [390, 844, true], [844, 390, true]] as const) {
+      await client.send("Emulation.setTouchEmulationEnabled", { enabled: touch });
+      await page.setViewportSize({ width, height });
+      await page.goto("/#/funds");
+      await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), touch ? "black" : "light");
+      await page.reload();
+      for (const [label, total, order] of [["在途成本", "123.45", "HS0020"], ["分期资金占用", "500.00", "TH0031"]]) {
+        const entry = page.getByRole("button", { name: new RegExp(label) }).filter({ has: page.locator(".ui-money") }).first();
+        await expect(entry).toBeVisible();
+        await expect(entry).toContainText(total);
+        await entry.scrollIntoViewIfNeeded();
+        const box = (await entry.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(36);
+        if (touch) await entry.tap();
+        else await entry.click();
+        const dialog = page.getByRole("dialog", { name: label + "明细" });
+        await expect(dialog).toContainText(order);
+        await expect(dialog.locator("p")).toContainText(total);
+        if (label === "在途成本") {
+          await expect(dialog).toContainText("DG0049");
+          await expect(dialog).toContainText("-1.55");
+        }
+        expect(await dialog.evaluate(el => el.getBoundingClientRect().right <= innerWidth + 1)).toBe(true);
+        await dialog.getByRole("button", { name: "返回总览" }).click();
+        await expect(dialog).toBeHidden();
+      }
+    }
+  });
 });

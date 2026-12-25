@@ -90,16 +90,32 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       inventory: { account_count: stock.length, aging_count: 0, overdue_count: 0 },
       installments: { total_count: book.contracts.length, overdue_count: book.contracts.filter(c => c.data.next_payment?.is_overdue).length } };
   }
+  if (path === "finance/overview/occupied-orders") {
+    const transit = q.kind === "transit";
+    const rows = entries.filter(e => transit ? !e.soldOn : e.pending)
+      .map(e => ({ order_id: e.id, order_no: e.no, amount: e.buy - income(e) }))
+      .filter(row => transit ? row.amount !== 0n : row.amount > 0n)
+      .sort((a, b) => a.amount === b.amount ? a.order_no.localeCompare(b.order_no) : a.amount > b.amount ? -1 : 1);
+    return { items: rows.map(row => ({ ...row, amount: money(row.amount) })), total_amount: money(rows.reduce((n, row) => n + row.amount, 0n)) };
+  }
   if (path === "finance/overview") {
     const period = currentReportPeriod();
     const { balance, incoming, outgoing, deposit, occupied, adjustment, held: inventoryCost } = book.totals();
-    const opening = 100000000n;
+    const asOf = new Date().toLocaleDateString("sv-SE");
+    const inPeriod = (date: string) => date >= period.from && date <= asOf;
+    const periodOut = entries.reduce((sum, entry) => sum + (inPeriod(entry.date) ? entry.buy : 0n), 0n)
+      + book.movements.reduce((sum, row) => sum + (row.direction === "OUT" && inPeriod(row.occurred_on) ? hundredths(row.amount)! : 0n), 0n);
+    const periodIn = entries.flatMap(e => execution(e, order(e)).detail_view.finance_rows
+      .filter(row => row.direction === "收入" && inPeriod(row.occurred_at?.slice(0, 10) || e.date)))
+      .reduce((sum, row) => sum + hundredths(row.amount)!, 0n)
+      + book.movements.reduce((sum, row) => sum + (row.direction === "IN" && inPeriod(row.occurred_on) ? hundredths(row.amount)! : 0n), 0n);
+    const opening = balance - periodIn + periodOut - adjustment;
     const available = money(balance);
-    const open = book.checks.filter(c => c.status === "OPEN");
+    const open = book.checks.filter(c => c.status === "OPEN" && c.reconciled_on <= asOf);
     return { available, in_transit_cost: money(inventoryCost), installment_occupied: money(occupied), deposit_held: money(deposit),
       total_funds: money(balance + deposit + occupied + inventoryCost),
-      open_count: open.length, open_difference: sumMoney(open.map(c => c.difference.replace(/^-/, ""))), period: { start: period.from, end: period.to, as_of: new Date().toLocaleDateString("sv-SE"),
-        opening: money(opening), inflow: money(incoming), outflow: money(outgoing), net: money(incoming - outgoing),
+      open_count: open.length, open_difference: sumMoney(open.map(c => c.difference.replace(/^-/, ""))), period: { start: period.from, end: period.to, as_of: asOf,
+        opening: money(opening), inflow: money(periodIn), outflow: money(periodOut), net: money(periodIn - periodOut),
         transfer_in: "0.00", transfer_out: "0.00", adjustment: money(adjustment) },
       items: [{ pool_id: 1, pool_code: pool.code, pool_name: pool.name, status: "ACTIVE", is_default: true, note: null,
         income: money(incoming), expense: money(outgoing), cash_balance: available, available, deposit_held: money(deposit),

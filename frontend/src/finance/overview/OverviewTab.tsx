@@ -1,6 +1,7 @@
 import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverview";
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
-import { useId } from "react";
+import { OccupiedOrdersModal, type OccupationKind } from "./OccupiedOrdersModal";
+import { useId, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
 import { SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -19,36 +20,41 @@ const transitHint = "在途成本不含押金收支，按当前在库订单已�
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
 
 function FundsComposition({ overview, mobile = false }: { overview: FinanceOverview; mobile?: boolean }) {
+  const [kind, setKind] = useState<OccupationKind>();
   const { available, deposit_held, in_transit_cost } = overview;
   const items = [
     { label: "可用余额", value: available },
-    { label: "在途成本", value: in_transit_cost, hint: transitHint },
+    { label: "在途成本", value: in_transit_cost, hint: transitHint, onClick: () => setKind("transit") },
     { label: "押金占用", value: deposit_held },
-    { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。" },
+    { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。", onClick: () => setKind("installment") },
   ];
   const help = <HelpHint label="资金构成">
     {transitHint}押金占用为当前在押余额。{installmentHint}
   </HelpHint>;
-  if (mobile) return <H5FundsCapital overview={overview} items={items} help={help} />;
-  return <DesktopFundsCapital overview={overview} items={items} help={help} />;
+  const Capital = mobile ? H5FundsCapital : DesktopFundsCapital;
+  return <><Capital overview={overview} items={items} help={help} />
+    {kind && <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} />}
+  </>;
 }
 
-function PeriodSummary({ overview, mobile = false }: { overview: FinanceOverview; mobile?: boolean }) {
+type OverviewActions = { onAccount?: (id: number) => void; onInflow?: () => void; onOutflow?: () => void; onPending?: () => void };
+
+function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPending }: OverviewActions & { overview: FinanceOverview; mobile?: boolean }) {
   const { period } = overview;
   const items = [
     { label: "期初余额", amount: period.opening },
-    { label: "本期流入", amount: period.inflow },
-    { label: "本期流出", amount: period.outflow },
+    { label: "本期流入", amount: period.inflow, onClick: onInflow },
+    { label: "本期流出", amount: period.outflow, onClick: onOutflow },
     { label: "本期净流入", amount: period.net },
   ];
   const periodHelp = <HelpHint label="本期资金变化">
     统计至 {period.as_of}，本期流入和流出均不含内部划转。
   </HelpHint>;
-  if (mobile) return <H5FundsPeriod overview={overview} items={items} help={periodHelp} />;
-  return <DesktopFundsPeriod overview={overview} items={items} help={periodHelp} />;
+  if (mobile) return <H5FundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
+  return <DesktopFundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
 }
 
-export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
+export function OverviewTab({ ctrl, onAccount, ...periodActions }: OverviewActions & { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
   const { pools, balances, overview, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const { rows, canTransferBetweenPools } = useOverviewPools(pools);
   const noticeId = useId();
@@ -77,7 +83,9 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
     { title: "支出", key: "expense", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.expense) },
     { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.deposit_held) },
     { title: "可用余额", key: "available", align: "right", render: (_v, row, index) => <>
-      {accountAmount(balances[row.id]?.available, true)}
+      {onAccount && balances[row.id] ? <button type="button" className="funds-detail-link" aria-label={`查看${row.name}账户明细`}
+        onClick={event => { event.stopPropagation(); onAccount(row.id); }}>{accountAmount(balances[row.id].available, true)}</button>
+        : accountAmount(balances[row.id]?.available, true)}
       {showBars && maximum > 0 && balances[row.id] && <BalanceBar value={balances[row.id].available} maximum={maximum} index={index} />}
       {balances[row.id]?.adjustment && !/^-?0+(?:\.0+)?$/.test(balances[row.id].adjustment!) &&
         <div className="muted">含累计校准 <MoneyText value={balances[row.id].adjustment} yuan={mobile} /></div>}
@@ -107,7 +115,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
   if (mobile) return <ListPanelCard title="总览" className="funds-overview" showH5Title>
     {ready ? <>
       <FundsComposition overview={ready} mobile />
-      <PeriodSummary overview={ready} mobile />
+      <PeriodSummary {...periodActions} overview={ready} mobile />
     </> : <H5FundsCapital failed={Boolean(fundsError)} />}
     <H5FundsAccounts {...table} transferNotice={transferNotice} count={fundsReady ? pools.length : null}
       help={<HelpHint label="资金账户">{accountHelp}</HelpHint>} transfer={transfer} />
@@ -116,7 +124,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
     <h2 className="funds-screen-heading">总览</h2>
     {ready ? <div className="desktop-visuals">
       <FundsComposition overview={ready} />
-      <PeriodSummary overview={ready} />
+      <PeriodSummary {...periodActions} overview={ready} />
     </div> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
       <StatRow className="finance-capital" items={[
         { label: "资金总额", amount: unavailable },

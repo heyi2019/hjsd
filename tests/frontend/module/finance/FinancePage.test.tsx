@@ -1074,12 +1074,12 @@ describe("FinancePage：资金总览", () => {
   });
 
   it("P1/FE-244：资金总览数据失败时不显示零统计且禁用划转", async () => {
-    vi.mocked(poolsApi.list).mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });
+    vi.mocked(poolsApi.overview).mockRejectedValueOnce(new Error("资金总览读取失败"));
     renderLight(<FinancePage />, { user: "admin" });
 
     const overview = await screen.findByRole("tabpanel", { name: "总览" });
     expect(within(overview).getByText("总览", { exact: true })).toBeInTheDocument();
-    expect(await screen.findByText("Network Error")).toBeInTheDocument();
+    expect(await screen.findByText("资金总览读取失败")).toBeInTheDocument();
     expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByRole("button", { name: /^划转$/ })).toBeDisabled();

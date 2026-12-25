@@ -43,10 +43,10 @@ from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
-from app.operations.reports.finance_overview import finance_overview_summary
+from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
     ReportDetailRow, AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
-    FinanceOverviewOut,
+    FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
     DataCenterOut,
@@ -67,6 +67,12 @@ def _report_snapshot(db: Annotated[Session, Depends(get_db)]) -> None:
 
 router = APIRouter(tags=["reporting"], dependencies=[Depends(_report_snapshot)])
 read_access = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ)
+
+
+@router.get("/finance/overview/occupied-orders", response_model=OccupiedOrdersOut)
+def finance_occupied_orders(kind: Literal["transit", "installment"], db: Annotated[Session, Depends(get_db)],
+                           user: CurrentUser = require_permissions(PERM_FINANCE_OVERVIEW_READ)):
+    return occupied_orders(db, kind, user=user)
 
 
 @router.get("/finance/overview", response_model=FinanceOverviewOut)

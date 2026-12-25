@@ -460,6 +460,22 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
            for path in paths if path not in proof_ui):
         return fallback('登录、权限或公共组件变更')
     impact = release_impact_module()
+    if impact.tooling_only(ROOT, base, commit, paths):
+        browser = [path for path in paths if path.startswith('tests/e2e/')]
+        specs = set()
+        if browser:
+            select = runpy.run_path(str(ROOT / 'scripts/ops/e2e_test_scope.py'))['select']
+            for path in browser:
+                mode, matches = select([path], False)
+                if mode != 'selected' or not matches or (path.endswith('.spec.ts') and path not in matches):
+                    return fallback(f'测试工具缺少浏览器映射：{path}')
+                specs.update(matches)
+        if not all((ROOT / path).is_file() for path in [*impact.RULE_TESTS, impact.FRONTEND_RULE_TEST, *specs]):
+            return fallback('测试工具专项文件缺失')
+        return {'mode': 'selected', 'severity': 'P2', 'base': base, 'paths': paths, 'tooling_only': True,
+                'impact_scope': '选测与续跑工具、关联浏览器规格',
+                'backend_paths': impact.RULE_TESTS, 'frontend_paths': [impact.FRONTEND_RULE_TEST],
+                'e2e_mode': 'selected' if specs else 'none', 'e2e_paths': sorted(specs)}
     api_scope = impact.resource_api_scope(ROOT, paths)
     if api_scope is None:
         return fallback('资源 API 的实际消费者无法证明')
@@ -1000,7 +1016,24 @@ def release_versions(commit: str, version: str, production: dict) -> dict:
             'h5_before': before, 'h5_after': after}
 
 
+def tooling_commands(plan: dict) -> list[tuple[str, Path, list[str]]]:
+    frontend = ROOT / 'frontend'
+    commands = [
+        ('测试依赖', ROOT, ['python3', 'backend/scripts/setup_test_environment.py', '--check']),
+        ('后端选测', ROOT, ['bash', 'scripts/ops/test-local.sh', *plan['backend_paths'], '-q']),
+        ('前端类型检查', frontend, ['npm', 'run', 'check']),
+        ('前端选测', frontend, ['npm', 'run', 'test:unit', '--', *plan['frontend_paths']]),
+    ]
+    if plan['e2e_paths']:
+        specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['e2e_paths']]
+        commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
+    commands.append(('前端生产构建', frontend, ['npm', 'run', 'build']))
+    return commands
+
+
 def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) -> list[tuple[str, Path, list[str]]]:
+    if plan and plan.get('tooling_only'):
+        return tooling_commands(plan)
     backend = ROOT / "backend"
     frontend = ROOT / "frontend"
     venv = backend / ".venv" / "bin"
@@ -1357,6 +1390,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     by_title = {title: (cwd, args) for title, cwd, args in commands}
     mode = plan['mode'] if plan else 'full'
     backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线"]
+    if plan and plan.get('tooling_only'):
+        backend_titles = []
     frontend_titles = ["前端类型检查"]
     backend_test = None
     if mode != 'static':

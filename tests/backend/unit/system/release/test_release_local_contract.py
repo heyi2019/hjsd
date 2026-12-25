@@ -2249,3 +2249,42 @@ def test_h5_layout_reviews_require_same_priority_and_changed_spec(monkeypatch):
     assert not impact.review_digest_only(PROJECT_ROOT, 'a', 'b', ['tests/e2e/system/smoke.spec.ts'])
     rows['b'] = rows['b'].replace('P2', 'P3')
     assert not impact.review_digest_only(PROJECT_ROOT, 'a', 'b', [spec])
+
+
+def test_selection_tooling_requires_rule_tests_and_preserves_release_checks(monkeypatch):
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    classify = release['classify_test_paths']
+    impact = release['release_impact_module']()
+    monkeypatch.setitem(classify.__globals__, 'release_impact_module', lambda: impact)
+    source = (PROJECT_ROOT / impact.RELEASE_ENTRY).read_text()
+    revisions = {'base': source, 'candidate': source.replace("登录、权限或公共组件变更", "权限变更")}
+    monkeypatch.setattr(impact, '_source', lambda root, rev, path: revisions[rev])
+    paths = sorted(impact.SELECTION_TOOLS) + [*impact.RULE_TESTS, impact.FRONTEND_RULE_TEST,
+                                            'docs/testing/测试用例库.csv', 'docs/发布流程.md']
+
+    def plan(*extra):
+        return classify('base', 'candidate', paths + list(extra), browser_only=False)
+
+    rules = plan()
+    assert rules['severity'] == 'P2' and rules['tooling_only']
+    commands = {name: args for name, _, args in release['gate_commands'](rules)}
+    assert all(path in commands['后端选测'] for path in impact.RULE_TESTS)
+    assert impact.FRONTEND_RULE_TEST in commands['前端选测']
+    assert '浏览器 E2E' not in commands
+    mixed = plan('tests/e2e/support/modal-workflows.ts', 'tests/e2e/system/visual.spec.ts',
+                 'tests/e2e/customers/wechat-association.spec.ts')
+    assert {'tests/e2e/system/visual.spec.ts', 'tests/e2e/customers/wechat-association.spec.ts',
+            'tests/e2e/cross/h5-modal-select.spec.ts', 'tests/e2e/settings/auth/role-permissions.spec.ts',
+            'tests/e2e/cross/modal-workflows.spec.ts'} <= set(mixed['e2e_paths'])
+    assert release['required_gates'](mixed) == [
+        '依赖锁文件一致性', '测试依赖', '后端选测', '前端类型检查', '前端选测', '浏览器 E2E',
+        '前端生产构建', '线上结构恢复演练', '镜像架构和内容']
+    for path in ('frontend/H5/app/MyPage.tsx', 'backend/app/finance/router.py', 'backend/alembic/change.py',
+                 'deploy/scripts/deploy.sh', 'scripts/unknown.py', 'tests/e2e/unknown.spec.ts'):
+        assert plan(path)['mode'] == 'full'
+    assert classify('base', None, paths, browser_only=False)['mode'] == 'full'
+    for changed in (source + '\nnew_global = True', source.replace('check_locks(base_env)', 'None'),
+                    source.replace('def deploy_package(', 'def other_deploy('), 'syntax error!'):
+        revisions['candidate'] = changed
+        assert plan()['mode'] == 'full'

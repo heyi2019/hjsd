@@ -196,3 +196,63 @@ def shared_ui_scope(root: Path, paths: list[str]) -> dict | None:
         return scope
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+RELEASE_ENTRY = 'scripts/ops/local_release.py'
+SELECTION_TOOLS = {
+    RELEASE_ENTRY, 'scripts/ops/release/impact_scope.py',
+    'frontend/scripts/testing/h5-layout-impact.mjs', 'frontend/scripts/testing/shared-ui-impact.mjs',
+}
+RULE_TESTS = [
+    'tests/backend/unit/system/release/test_release_local_contract.py',
+    'tests/backend/unit/system/release/test_release_gate_cache.py',
+]
+FRONTEND_RULE_TEST = 'tests/frontend/unit/system/test-changed.test.ts'
+
+
+def _release_contract(source: str) -> str:
+    """比较选测与续跑之外的语法树。执行器仅允许等价的环境提取及专项分支接线。"""
+    tree = ast.parse(source)
+    functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    runner = functions['execute_gates']
+    environment = functions.get('gate_environment')
+    if environment:
+        if (ast.unparse(runner.body[1]) != 'base_env = gate_environment(cache_module)'
+                or ast.unparse(environment.body[-1]) != 'return base_env'
+                or environment.decorator_list or ast.unparse(environment.args) != 'cache_module'):
+            raise ValueError('执行环境提取不一致')
+        runner.body[1:2] = environment.body[:-1]
+    hooks = {
+        'gate_commands': "if plan and plan.get('tooling_only'):\n    return tooling_commands(plan)",
+        'execute_gates': "if plan and plan.get('tooling_only'):\n    backend_titles = []",
+    }
+    for name, hook in hooks.items():
+        body = functions[name].body
+        for index, node in enumerate(body):
+            if ast.unparse(node) == hook:
+                body.pop(index)
+                break
+    allowed = {'classify_test_paths', 'resume_evidence', 'full_stage_logs', 'gate_environment', 'tooling_commands'}
+    tree.body = [n for n in tree.body if not (isinstance(n, ast.FunctionDef) and n.name in allowed)]
+    return ast.dump(tree)
+
+
+def tooling_only(root: Path, base: str, commit: str | None, paths: list[str]) -> bool:
+    if not commit or not SELECTION_TOOLS.intersection(paths):
+        return False
+    for path in paths:
+        if path.startswith('docs/') and (path.endswith('.md') or path == 'docs/testing/测试用例库.csv'):
+            continue
+        if (path not in SELECTION_TOOLS and path not in RULE_TESTS and path != FRONTEND_RULE_TEST
+                and path != 'tests/e2e/support/modal-workflows.ts'
+                and not (path.startswith('tests/e2e/') and path.endswith('.spec.ts'))):
+            return False
+        if not (root / path).is_file() or (root / path).is_symlink():
+            return False
+    try:
+        if RELEASE_ENTRY in paths:
+            return _release_contract(_source(root, base, RELEASE_ENTRY)) == _release_contract(
+                _source(root, commit, RELEASE_ENTRY))
+        return True
+    except (SyntaxError, ValueError, IndexError, KeyError, OSError, subprocess.SubprocessError):
+        return False

@@ -337,6 +337,11 @@ def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded
     paid = seeded_client.post(url, headers={**headers, "Idempotency-Key": "deduction-income"},
                               json={**data, "proof_images": [png]})
     assert paid.status_code == 201, paid.text
+    monthly = seeded_client.get("/api/reports/monthly-pnl", headers=headers,
+                                params={"from": "2026-12-01", "to": "2026-12-01"}).json()["total"]
+    assert Decimal(monthly["studio_expense"]) == Decimal(monthly["recognized_expense"]) == 1000
+    assert Decimal(monthly["studio_other_income"]) == Decimal(monthly["recognized_income"]) == 100
+    assert Decimal(monthly["operating_profit"]) == Decimal(monthly["net_profit"]) == -900
     flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "PAYROLL")))
     for flow in flows:
         files = seeded_client.get("/api/attachments", headers=headers, params={
@@ -426,8 +431,9 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
     from app.finance.cashflow.reads.studio import studio_totals_by_date
     from app.operations.reports.monthly_pnl import monthly_pnl_report
     from app.finance.overview.balances import pool_balance
-    assert date(2026, 12, 1) not in studio_totals_by_date(seeded_db)
-    assert monthly_pnl_report(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 1))["items"] == []
+    assert date(2026, 12, 1) in studio_totals_by_date(seeded_db)
+    total = monthly_pnl_report(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 1))["total"]
+    assert total["net_profit"] == total["operating_profit"] == Decimal("-0.05")
     assert pool_balance(seeded_db, 1)["cash_balance"] == Decimal("-0.05")
 
 
@@ -615,7 +621,14 @@ def test_salary_may_be_paid_in_parts_from_different_accounts(seeded_client, seed
     from app.finance.overview.balances import pool_balance
     from app.operations.reports.monthly_pnl import monthly_pnl_report
     assert [pool_balance(seeded_db, p.id)["cash_balance"] for p in pools] == [Decimal("-70"), Decimal("-30")]
-    assert monthly_pnl_report(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 1))["items"] == []
+    total = monthly_pnl_report(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 1))["total"]
+    assert total["net_profit"] == total["operating_profit"] == Decimal("-100")
+    for metric in ("recognized_expense", "studio_expense"):
+        details = seeded_client.get("/api/reports/monthly-details", headers=headers,
+                                    params={"from": "2026-12-01", "to": "2026-12-01", "metric": metric})
+        assert details.status_code == 200, details.text
+        assert Decimal(details.json()["total"]) == total[metric]
+        assert {r["id"] for r in details.json()["items"]} == {r["cashflow_id"] for r in results}
     view = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
     employee = next(row for row in view["items"] if row["user_id"] == 1)
     assert employee["status"] == "PAID" and Decimal(employee["paid"]) == Decimal("100.00")

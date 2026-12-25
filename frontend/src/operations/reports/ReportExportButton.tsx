@@ -1,5 +1,6 @@
 /** 报表导出按钮：按当前页筛选导出该报表 CSV。 */
 
+import { ORDER_TYPE_LABEL } from "@/shared/lib/labels";
 import { useContext } from "react";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { reportsApi, type ReportExportParams } from "../../shared/api/reports.api";
@@ -14,7 +15,9 @@ const REPORT_NAMES: Record<string, string> = {
   "monthly-pnl": "月度经营损益", commission: "分润对账", "business-pnl": "业务级损益", "order-profit": "订单利润明细",
 };
 
-export function ReportExportButton({ name, params, filename }: { name: string; filename?: string; params?: ReportExportParams }) {
+const STATUS_LABELS: Record<string, string> = { confirmed: "已配置", pending: "待调整", unconfigured: "未配置" };
+
+export function ReportExportButton({ name, params, filename, filterLabel }: { name: string; filename?: string; filterLabel?: string; params?: ReportExportParams }) {
   const mounted = useMountedRef();
   const exportAction = useAsyncAction();
   const pageActive = useContext(ReportsActiveContext);
@@ -49,7 +52,10 @@ export function ReportExportButton({ name, params, filename }: { name: string; f
         if (!blob?.size) throw new Error("导出文件为空，请重试");
         const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
         const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
-        downloadBlob(blob, `${filename ?? REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);
+        const scope = [filterLabel, params?.order_type && !filterLabel && (ORDER_TYPE_LABEL[params.order_type] ?? params.order_type),
+          params?.allocation_status && STATUS_LABELS[params.allocation_status]].filter(Boolean).join("-");
+        const suffix = scope ? "-" + scope.replace(/[\\/:*?"<>|]/g, "_") : "";
+        downloadBlob(blob, `${filename ?? REPORT_NAMES[name] ?? name}${audience}${suffix}-${period}.csv`);
         appMessage.success("报表已导出");
       } catch (err) {
         if (mounted.current && isCurrent()) appMessage.error(normalizeError(err).message);

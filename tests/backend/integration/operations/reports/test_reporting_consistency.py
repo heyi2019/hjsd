@@ -120,7 +120,7 @@ def test_profit_reports_reuse_sale_date_for_filter_and_result(seeded_db, report)
     assert sum(sql.lower().count("select order_events.occurred_on") * n for (sql, _), n in queries.items()) == 1
 
 
-def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_joins(seeded_db):
+def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_joins(seeded_db, seeded_client, headers):
     """经营分析按维度关联账号或负责人，保留快照优先级、复购和亏损统计。"""
     from app.domain.parties import Customer, OrderCustomerRole
 
@@ -132,7 +132,7 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
     for index, sale in enumerate(("150", "80")):
         account = create_account(seeded_db, game_account=f"analysis-{index}", business_mode="SELF",
                                  inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, owner_id=1,
+        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 10 + index), owner_id=1,
                              account_id=account.id, actor="pytest")
         events.post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
         events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal(sale), occurred_on=TODAY, actor="pytest")
@@ -144,6 +144,9 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
     assert analysis_report(seeded_db, "ranking", TODAY, TODAY, None, coverage=coverage) == []
     assert coverage == {"orders": 0, "profit": Decimal("0"), "pending": 0, "unconfigured": 2}
     assert analysis_report(seeded_db, "performance", TODAY, TODAY, None) == []
+    cycles = analysis_orders(seeded_db, "efficiency", "HS", TODAY, TODAY, None, cycle=True)
+    assert [row["days"] for row in cycles] == [7, 6]
+    assert analysis_report(seeded_db, "efficiency", TODAY, TODAY, None)[0]["days"] == Decimal("6.50")
     for dimension, label in (("game", "old-game"), ("channel", "current-channel"),
                              ("customer", "期内复购"), ("risk", "HS")):
         with count_selects(seeded_db) as queries:
@@ -157,6 +160,13 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
             with output:
                 assert page["items"][0]["order_no"] in output.read().decode("utf-8")
             assert meta["row_count"] == 2
+            from sqlalchemy import select
+            from app.domain.foundation import AuditLog
+            exported = seeded_client.get("/api/reports/order-profit/export.csv", headers=headers,
+                                         params={dimension: label, "order_type": "HS", "from": TODAY, "to": TODAY})
+            assert exported.status_code == 200
+            audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "REPORT_EXPORT").order_by(AuditLog.id.desc()).limit(1))
+            assert (audit.after_json[dimension], audit.after_json["order_type"]) == (label, "HS")
             assert order_profit_detail(seeded_db, **{**args, dimension: "other"})["count"] == 0
         detail, = analysis_orders(seeded_db, dimension, label, TODAY, TODAY, None)
         assert (detail["income"], detail["cost"], detail["profit"]) == (80, 100, -20)

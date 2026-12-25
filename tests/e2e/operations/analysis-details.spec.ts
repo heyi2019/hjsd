@@ -84,6 +84,13 @@ for (const width of [1440, 390, 320]) {
     await button("-21.00").click();
     await expect(page.getByRole("dialog")).toContainText(entry.number);
     await page.getByRole("dialog").locator(".ant-modal-close").click();
+    await tab("资金效率");
+    await page.route("**/api/reports/analysis-orders?*cycle=true*", route => route.fulfill({ json: [
+      { id: 1, number: entry.number, days: 42, trade_date: "2026-08-23", day: entry.day },
+    ] }));
+    await button(width === 1440 ? "42" : "42 天").click();
+    await expect(page.getByRole("dialog")).toContainText("2026-08-23");
+    await page.getByRole("dialog").locator(".ant-modal-close").click();
     await tab("投资与收益");
     const flows = page.waitForRequest(req => req.url().includes("/investment-flows?"));
     await button("61.00").click();
@@ -166,6 +173,15 @@ for (const width of [1440, 390, 320]) {
     expect([stockParams.get("from"), stockParams.get("to")]).toEqual([period.get("from"), period.get("to")]);
     const value = page.getByRole("button", { name: "-12,345.67", exact: true });
     await expect(value).toBeVisible();
+    await page.route("**/api/reports/monthly-details?*", route => route.fulfill({ json: {
+      total: "12545.67", by_source: { "已发放工资": "12545.67" }, items: [
+        { id: 1, number: "ZC01234", pool_id: 1, source: "已发放工资", day: "2026-10-01", amount: "12545.67" },
+      ],
+    } }));
+    await page.getByRole("button", { name: "12,545.67", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText("明细合计");
+    await expect(page.getByRole("dialog")).toContainText("ZC01234");
+    await page.getByRole("dialog").locator(".ant-modal-close").click();
     const detail = page.waitForRequest(r => r.url().includes("/reports/order-profit?"));
     await value.click();
     const selected = new URL((await detail).url()).searchParams;
@@ -219,9 +235,11 @@ for (const width of [1440, 390, 320]) {
       await group;
       await page.route("**/api/reports/order-profit/export.csv?*", route => route.fulfill({ contentType: "text/csv", body: "订单号,订单利润" }));
       if (width < 641) await page.getByRole("button", { name: /^筛选/ }).click();
+      const download = page.waitForEvent("download");
       const exported = page.waitForRequest(req => req.url().includes("/order-profit/export.csv?"));
       await page.getByRole("button", { name: "导出", exact: true }).click();
       expect(new URL((await exported).url()).searchParams.get(dimension)).toBe("期内复购");
+      expect((await download).suggestedFilename()).toContain("期内复购");
       await page.getByRole("button", { name: "返回" + tabName }).click();
     }
     await tab("客户分析");

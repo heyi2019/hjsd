@@ -14,6 +14,8 @@ class ReportModel(BaseModel):
 
 
 class ReportDetailRow(ReportModel):
+    source: str | None = None
+    trade_date: date | None = None
     pool_id: int | None = None
     pool_name: str | None = None
     id: int
@@ -24,6 +26,12 @@ class ReportDetailRow(ReportModel):
     cost: Decimal | None = None
     profit: Decimal | None = None
     amount: Decimal | None = None
+
+
+class MonthlyDetailOut(ReportModel):
+    items: list[ReportDetailRow]
+    total: Decimal
+    by_source: dict[str, Decimal]
 
 
 class InvestmentAmounts(ReportModel):

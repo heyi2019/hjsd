@@ -221,6 +221,14 @@ class TestMonthlyPnl:
         assert november["net_profit"] == Decimal("10.00")
         assert (november["recognized_income"], november["recognized_expense"]) == (Decimal("30.00"), Decimal("20.00"))
 
+        for day, month in ((D, october), (later, november)):
+            for metric in ("recognized_expense", "studio_other_income", "studio_expense"):
+                details = seeded_client.get("/api/reports/monthly-details", headers=headers,
+                                            params={"from": day, "to": day, "metric": metric})
+                assert details.status_code == 200, details.text
+                assert Decimal(details.json()["total"]) == month[metric]
+                assert sum(Decimal(item["amount"]) for item in details.json()["items"]) == month[metric]
+
         for day, income, cost, profit in (
             (D, "20.00", "30.00", "50.00"),
             (later, "-20.00", "-30.00", "10.00"),

@@ -36,6 +36,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
   }
   if (path === "reports/analysis" || path === "reports/analysis-orders") {
     const dimension = q.dimension;
+    const cycleDays = (e: Entry) => Math.round((Date.parse(e.soldOn) - Date.parse(e.date)) / 86400000);
     const groups = new Map<string, Entry[]>();
     const inventory = dimension === "stock" || dimension === "age";
     const frequency = new Map<string, number>();
@@ -49,6 +50,9 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     }
     if (path === "reports/analysis-orders") {
       const group = groups.get(q.group || "") ?? [];
+      if (dimension === "efficiency" && String(q.cycle) === "true") return group.map(e => ({
+        id: e.id, number: e.no, trade_date: e.date, day: e.soldOn, days: cycleDays(e),
+      })).sort((a, b) => b.days - a.days || b.id - a.id);
       if (inventory) return group.filter(() => q.overdue !== "true").map(e => ({
         id: e.id, number: e.no, day: e.date, days: 0, cost: money(cost(e) - income(e)),
       }));
@@ -62,9 +66,9 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       const expense = sum(list, cost) - (inventory ? sum(list, income) : 0n);
       const base = dimension === "efficiency" ? expense : sum(list, income);
       return { ...(dimension === "customer" ? { buyer_count: name === "未关联买家" ? null : new Set(list.map(e => e.buyer)).size } : {}),
-        name, key: name, count: list.length, kind: null, days: "0", overdue: 0, cost: money(expense),
+        name, key: name, count: list.length, kind: null, days: dimension === "efficiency" ? (list.reduce((sum, e) => sum + cycleDays(e), 0) / list.length).toFixed(2) : "0", overdue: 0, cost: money(expense),
         income: money(sum(recognized, income)), profit: money(net), losses: recognized.filter(e => income(e) < e.buy).length,
-        average: money(net / BigInt(list.length)), rate: base ? money(net * 10000n / base) : null };
+        average: money(net / BigInt(list.length)), rate: base && !(dimension === "efficiency" && list[0].type.is_zero_principal) ? money(net * 10000n / base) : null };
     });
     rows.sort((a, b) => {
       const delta = hundredths(a.profit)! - hundredths(b.profit)!;
@@ -73,6 +77,21 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     return q.limit ? { total: rows.length, items: page(rows) } : rows;
   }
   const studio = book.movements.filter(m => m.source_type === "MANUAL" && within(m.occurred_on));
+  if (path === "reports/monthly-details") {
+    const direction = q.metric === "studio_other_income" ? "IN" : "OUT";
+    const items = [
+      ...(q.metric === "recognized_expense" ? sold.filter(e => cost(e)).map(e => ({
+        id: e.id, number: e.no, day: e.soldOn, amount: money(cost(e)), source: "订单支出",
+      })) : []),
+      ...studio.filter(m => m.direction === direction).map(m => ({
+        id: m.id, number: m.flow_no, day: m.occurred_on, amount: m.amount, source: m.category, pool_id: m.pool_id, pool_name: m.pool_name,
+      })),
+    ].sort((a, b) => b.day.localeCompare(a.day));
+    const totals = new Map<string, bigint>();
+    for (const row of items) totals.set(row.source, (totals.get(row.source) ?? 0n) + amount(row.amount));
+    return { items, total: money([...totals.values()].reduce((a, b) => a + b, 0n)),
+      by_source: Object.fromEntries([...totals].map(([key, value]) => [key, money(value)])) };
+  }
   const dates = [...new Set([...sold.map(e => e.soldOn), ...inbound.map(e => e.date), ...studio.map(m => m.occurred_on)])].sort().reverse();
   function results(prefix: string) {
     const rows = sold.filter(e => e.soldOn.startsWith(prefix));

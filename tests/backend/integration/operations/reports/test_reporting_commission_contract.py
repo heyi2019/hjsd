@@ -167,6 +167,9 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
         assert filtered.json()["total"]["order_count"] == expected
         exported = seeded_client.get("/api/reports/commission/export.csv", params=query, headers=headers)
         assert exported.status_code == 200
+        from app.domain.foundation import AuditLog
+        record = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "REPORT_EXPORT").order_by(AuditLog.id.desc()).limit(1))
+        assert record.after_json["allocation_status"] == status
         for order in orders:
             assert (order.order_no in exported.text) == bool(expected)
     assert result["pending_order_count"] == 0

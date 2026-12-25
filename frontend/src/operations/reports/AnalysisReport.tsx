@@ -83,14 +83,15 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       return <PermissionButton className="report-value-link" type="link" permission="report.profit.read"
         onClick={() => setProfitGroup(row)}>{content}</PermissionButton>;
     }
+    const cycle = dimension === "efficiency" && key === "days";
     const stock = inventory && (key === "cost" || key === "overdue" && !!row.overdue);
     const loss = dimension === "risk" && (key === "count" || key === "profit") ||
       key === "losses" && !!row.losses && dimension !== "performance";
     const permission = stock ? "inventory.read" : "report.profit.read";
-    if ((!stock && !loss) || !can(permission)) return content;
+    if ((!stock && !loss && !cycle) || !can(permission)) return content;
     return <PermissionButton className="report-value-link" type="link" permission={permission} onClick={() => setDetail({
-      dimension, group: row.key, overdue: key === "overdue",
-      title: label(row) + " · " + (stock ? key === "overdue" ? "库龄超过 30 天" : "在库订单" : "亏损订单"),
+      dimension, group: row.key, ...(cycle ? { cycle: true } : {}), overdue: key === "overdue",
+      title: label(row) + " · " + (stock ? key === "overdue" ? "库龄超过 30 天" : "在库订单" : cycle ? "订单周期" : "亏损订单"),
     })}>{content}</PermissionButton>;
   };
   const money = (title: string, key: "profit" | "cost" | "income" | "average") => ({
@@ -116,7 +117,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       columns.push({ title: caption, key, dataIndex: key, align: numericAlign, render: (v: string | null) => v == null ? "—" : v + "%" });
     } else if (mobile && key === "days") {
       columns.push({ title: inventory ? "平均库龄" : "平均周期", key, dataIndex: key,
-        render: (days: string | null) => days == null || days === "" ? "—" : `${days} 天` });
+        render: (days: string | null, row) => days == null || days === "" ? "—" : drill(row, key, `${days} 天`) });
     } else if (key === "buyer_count" || key === "count" || key === "days" || key === "overdue" || key === "losses") {
       columns.push({ title: caption, key, dataIndex: key, align: numericAlign, render: (v, row) => drill(row, key, v ?? "—") });
     } else {
@@ -124,7 +125,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     }
   }
   if (profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read")) {
-    return <OrderProfit game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
+    return <OrderProfit filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
       range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setProfitGroup(null)}>返回{title}</PermissionButton> }} />;
   }
   return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title={Boolean(titleOverride) || inventory} help={mobile ? undefined : help}

@@ -20,7 +20,7 @@ import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
-export function OrderProfit({ range, teamId, orderType, game, channel, title }: { range: ReportRange; teamId?: number | null; orderType?: string; game?: string; channel?: string; title?: string }) {
+export function OrderProfit({ range, teamId, orderType, game, channel, title, filterLabel }: { range: ReportRange; teamId?: number | null; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
   const { picker } = range;
@@ -65,7 +65,7 @@ export function OrderProfit({ range, teamId, orderType, game, channel, title }: 
       />} title={title ?? "订单利润明细"} periodControl={picker}
       primaryControl={mobile && title ? <><strong>{title}</strong>{range.toolbarAction}</> : range.toolbarAction}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
-      exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
+      exportAction={<ReportExportButton name="order-profit" filterLabel={filterLabel} params={{ ...params, sort_desc: sortDesc }} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
     >
 

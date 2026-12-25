@@ -124,11 +124,18 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
     return sorted(groups.values(), key=lambda row: row["profit"], reverse=dimension != "risk")
 
 
-def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False):
+def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False, cycle=False):
     _validate_date_range(from_date, to_date)
     if dimension in ("stock", "age"):
         rows = [row for name, row in _inventory_orders(session, dimension, from_date, to_date, user)
                 if name == group and (not overdue or row["days"] > 30)]
+    elif cycle and dimension == "efficiency":
+        stmt = select(Order.id, Order.order_no, Order.trade_date).where(Order.order_type == group)
+        period = period_order_query(session, stmt, from_date=from_date, to_date=to_date, user=user).subquery()
+        days = (period.c.sale_date - period.c.trade_date).label("days")
+        return session.execute(select(period.c.id, period.c.order_no.label("number"), period.c.trade_date,
+                                      period.c.sale_date.label("day"), days)
+                               .order_by(days.desc(), period.c.sale_date.desc(), period.c.id.desc())).mappings().all()
     else:
         rows = [dict(id=order.id, number=order.order_no, day=order.sale_date, income=income, cost=cost, profit=profit)
                 for name, order, income, cost, profit, buyer_id in _recognized_orders(session, dimension, from_date, to_date, user)

@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session, aliased
 
 from app.domain.enums import AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction
+from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.reads.studio import studio_capital_filter
 from app.shared.orders.order_amounts import business_cashflow_filter
@@ -35,7 +36,7 @@ def _operating_expense(flow):
 
 def period_adjustments(
     session: Session, *, order_ids: Iterable[int], from_date: date | None, to_date: date | None,
-    pool_ids: Iterable[int] | None, include_independent: bool,
+    pool_ids: Iterable[int] | None, include_independent: bool, expense_details: bool = False,
 ):
     """只返回需要调整的收支。冲销按原流水分类，原流水不受当期日期限制。"""
     original = aliased(Cashflow)
@@ -67,9 +68,14 @@ def period_adjustments(
         else_=0,
     )
     keys = (Cashflow.order_id, Cashflow.occurred_on, Cashflow.direction)
+    if expense_details:
+        stmt = select(*keys, Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Pool.name,
+                      Cashflow.amount, Cashflow.entry_source, Cashflow.category).join(Pool, Pool.id == Cashflow.pool_id)
+        stmt = stmt.where(Cashflow.direction == Direction.OUT.value)
+    else:
+        stmt = select(*keys, func.sum(Cashflow.amount), func.sum(operating)).group_by(*keys)
     return session.execute(
-        select(*keys, func.sum(Cashflow.amount), func.sum(operating))
+        stmt
         .outerjoin(original, and_(reversal, original.flow_no == Cashflow.source_id))
         .where(Cashflow.deleted_at.is_(None), scope)
-        .group_by(*keys)
     )

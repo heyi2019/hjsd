@@ -35,6 +35,7 @@ from app.operations.reports.export import profit_csv_file, report_for_export, su
 from app.operations.reports.analysis import Dimension, analysis_orders, analysis_csv, analysis_report
 from app.operations.reports.personnel_performance import performance_orders
 from app.operations.reports.profit import order_profit_detail
+from app.operations.reports.monthly_details import monthly_details
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.finance.cashflow.reads.studio import studio_capital_details
 from app.operations._shared import _validate_date_range
@@ -45,7 +46,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
-    ReportDetailRow, AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
+    MonthlyDetailOut, ReportDetailRow, AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
     FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
@@ -90,6 +91,25 @@ def monthly_pnl(
 ) -> MonthlyPnlOut:
     """月度经营损益（账号成本不进运营费用）。"""
     return monthly_pnl_report(db, from_date=from_date, to_date=to_date, user=user)
+
+
+@router.get("/reports/monthly-details", response_model=MonthlyDetailOut, response_model_exclude_none=True)
+def monthly_detail_rows(metric: Literal["recognized_expense", "studio_other_income", "studio_expense"],
+                        db: Annotated[Session, Depends(get_db)],
+                        user: CurrentUser = require_permissions("report.pnl.read", PERM_FINANCE_READ),
+                        from_date: date | None = Query(default=None, alias="from"),
+                        to_date: date | None = Query(default=None, alias="to")):
+    if metric == "recognized_expense":
+        if not all(user.has(code) for code in ("cashflow.read", "cashflow.read.studio", "report.profit.read")):
+            raise PermissionDenied("查看核算支出明细需要业务流水、工作室流水和订单利润权限")
+    elif not user.has("cashflow.read.studio"):
+        raise PermissionDenied("查看工作室明细需要工作室流水权限")
+    rows = monthly_details(db, metric, from_date, to_date, user)
+    by_source = {}
+    for row in rows:
+        key = row["source"] or "其他"
+        by_source[key] = by_source.get(key, 0) + row["amount"]
+    return {"items": rows, "total": sum(by_source.values()), "by_source": by_source}
 
 
 @router.get("/reports/investment", response_model=InvestmentOut)
@@ -232,11 +252,12 @@ def analysis_order_details(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     overdue: bool = False,
+    cycle: bool = False,
 ):
     permission = "inventory.read" if dimension in ("stock", "age") else "report.profit.read"
     if not user.has(permission):
         raise PermissionDenied("当前角色无权查看该组明细")
-    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue)
+    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle)
 
 
 @router.get("/reports/performance-orders", response_model=PageOut[PerformanceOrder])
@@ -367,6 +388,7 @@ def export_report(
                 "user_id": user_id,
                 "sort_desc": sort_desc,
                 "team_id": team_id,
+                "game": game, "channel": channel, "order_type": order_type, "allocation_status": allocation_status,
                 "column_count": export_meta["column_count"],
                 "translated_columns": export_meta["translated_columns"],
             },

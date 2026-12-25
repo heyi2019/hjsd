@@ -139,7 +139,11 @@ export interface OrderProfitReport {
 }
 
 export type AnalysisDimension = "game" | "channel" | "customer" | "efficiency" | "stock" | "age" | "risk" | "ranking" | "performance";
+export type MonthlyDetailMetric = "recognized_expense" | "studio_other_income" | "studio_expense";
+
 export interface ReportDetailRow {
+  source?: string;
+  trade_date?: string;
   pool_id?: number;
   pool_name?: string;
   id: number;

@@ -240,6 +240,8 @@ SOURCE_FILES = {
     "frontend/src/operations/reports/OutstandingDepositsModal.tsx": (ANALYSIS_DETAILS_SPEC,),
     "frontend/src/operations/reports/DataCenterPanel.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "frontend/src/operations/reports/profit/MonthlyPnlReport.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
+    "backend/app/operations/reports/monthly_details.py": (ANALYSIS_DETAILS_SPEC,),
+    "backend/app/operations/reports/period_adjustments.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "backend/app/operations/reports/monthly_pnl.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "backend/app/operations/data_center.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),

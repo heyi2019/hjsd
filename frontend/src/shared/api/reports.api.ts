@@ -2,7 +2,7 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { AuditLogRow } from "./types/ops";
-import type { ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
+import type { MonthlyDetailMetric, ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
@@ -36,7 +36,9 @@ export const reportsApi = {
     const query = { ...params, dimension };
     return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
   },
-  analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; overdue?: boolean }) =>
+  monthlyDetails: (params: ReportPeriodParams & { metric: MonthlyDetailMetric }) =>
+    getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/monthly-details", params),
+  analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; overdue?: boolean; cycle?: boolean }) =>
     getFreshReport<ReportDetailRow[]>("/reports/analysis-orders", params),
   investmentFlows: (params: ReportPeriodParams & { direction: "IN" | "OUT" }) =>
     getFreshReport<ReportDetailRow[]>("/reports/investment-flows", params),

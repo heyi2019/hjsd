@@ -115,17 +115,30 @@ def studio_capital_details(session: Session, *, occurred_from, occurred_to, user
 def studio_capital_filter(flow):
     """工作室资本收支不参与损益，普通业务同名分类仍按原口径核算。"""
     return and_(flow.ledger_type == CashflowLedgerType.STUDIO.value, flow.order_id.is_(None),
-                or_(flow.entry_source.is_not_distinct_from("PAYROLL"),
-                    _capital_category_filter(flow)))
+                _capital_category_filter(flow))
 
 
-def _studio_operating_scope():
+def _studio_operating_scope(*, include_payroll=False):
     original = aliased(Cashflow)
+    def excluded(flow):
+        capital = studio_capital_filter(flow)
+        return capital if include_payroll else or_(capital, flow.entry_source.is_not_distinct_from("PAYROLL"))
+
     distribution_reversal = and_(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-        select(original.id).where(original.flow_no == Cashflow.source_id, studio_capital_filter(original)).exists(),
+        select(original.id).where(original.flow_no == Cashflow.source_id, excluded(original)).exists(),
     )
-    return and_(_studio_scope(), ~studio_capital_filter(Cashflow), ~distribution_reversal)
+    return and_(_studio_scope(), ~excluded(Cashflow), ~distribution_reversal)
+
+
+def studio_operating_details(session, *, occurred_from, occurred_to, user, direction):
+    effective_direction, amount = _effective_studio_values()
+    stmt = select(Cashflow.id, Cashflow.flow_no.label("number"), Cashflow.occurred_on.label("day"),
+                  Cashflow.pool_id, Pool.name.label("pool_name"), Cashflow.category.label("source"),
+                  amount.label("amount")).join(Pool, Pool.id == Cashflow.pool_id).outerjoin(Order, Order.id == Cashflow.order_id)
+    stmt = _apply_cashflow_filters(stmt, session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user)
+    return session.execute(stmt.where(_studio_operating_scope(include_payroll=True), effective_direction == direction)
+                           .order_by(Cashflow.occurred_on.desc(), Cashflow.id.desc())).mappings().all()
 
 
 def studio_totals_by_date(
@@ -139,7 +152,7 @@ def studio_totals_by_date(
             Order, Order.id == Cashflow.order_id
         ),
         session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user,
-    ).where(_studio_operating_scope()).group_by(Cashflow.occurred_on, direction)
+    ).where(_studio_operating_scope(include_payroll=True)).group_by(Cashflow.occurred_on, direction)
     totals: dict[date, tuple[Decimal, Decimal]] = {}
     for occurred_on, kind, value in session.execute(stmt):
         income, expense = totals.get(occurred_on, (Decimal("0.00"), Decimal("0.00")))

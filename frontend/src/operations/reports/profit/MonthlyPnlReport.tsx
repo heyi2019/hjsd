@@ -1,3 +1,4 @@
+import { ReportDetailModal, type DetailSelection } from "../ReportDetailModal";
 import { useState } from "react";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { useSession } from "@/shared/state/session";
@@ -10,7 +11,7 @@ import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "../../../shared/api/reports.api";
-import type { MonthlyPnlReport, MonthlyPnlRow } from "../../../shared/api/types/reporting";
+import type { MonthlyDetailMetric, MonthlyPnlReport, MonthlyPnlRow } from "../../../shared/api/types/reporting";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../../shared/ui";
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
@@ -21,6 +22,7 @@ import { ProfitTrendChart } from "./ProfitTrendChart";
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
   const { can } = useSession();
   const [month, setMonth] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ month: string; selection: DetailSelection } | null>(null);
   const mobile = useH5Viewport();
   const { params, picker } = range;
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_MONTHLY_PNL");
@@ -31,13 +33,21 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
   );
   const sortedRows = [...(data?.items ?? [])].sort((a, b) => (sortDesc ? -1 : 1) * (a.month.localeCompare(b.month)));
   const { arrange: arrangeMonthlyPnl } = useListViewColumns("RPT_MONTHLY_PNL");
+  const detailAmount = (metric: MonthlyDetailMetric, title: string) => (value: string, row: MonthlyPnlRow) => {
+    const permission = metric === "recognized_expense" ? "cashflow.read" : "cashflow.read.studio";
+    const amount = <MoneyText value={value} />;
+    if (!can(permission) || (metric === "recognized_expense" && (!can("report.profit.read") || !can("cashflow.read.studio")))) return amount;
+    const period = reportMonthPeriod(row.month, params);
+    return <PermissionButton type="link" className="report-value-link" permission={permission} onClick={() =>
+      setDetail({ month: row.month, selection: { metric, total: value, title: title + " · " + period.from + " 至 " + period.to } })}>{amount}</PermissionButton>;
+  };
   const columns: ColumnsType<MonthlyPnlRow> = [
     { title: "月份", dataIndex: "month", width: 110 },
     { title: "核算收入", dataIndex: "recognized_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "核算支出", dataIndex: "recognized_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "核算支出", dataIndex: "recognized_expense", align: "right", render: detailAmount("recognized_expense", "核算支出") },
     { title: "当期净利润", dataIndex: "net_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" strong /> },
     { title: "订单收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "工作室收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "工作室收入", dataIndex: "studio_other_income", align: "right", render: detailAmount("studio_other_income", "工作室收入") },
     { title: "订单支出", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     { title: "订单利润", dataIndex: "order_profit", align: "right", render: (v: string, row) => {
       const amount = <MoneyText value={v} tone="auto" />;
@@ -45,7 +55,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
         ? <PermissionButton className="report-value-link" permission="report.profit.read" type="link"
             onClick={() => setMonth(row.month)}>{amount}</PermissionButton> : amount;
     } },
-    { title: "工作室支出", dataIndex: "studio_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "工作室支出", dataIndex: "studio_expense", align: "right", render: detailAmount("studio_expense", "工作室支出") },
     { title: "工作室净额", dataIndex: "studio_net", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" /> },
     { title: "其中：返点", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
@@ -62,7 +72,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     }} />;
   }
   return (
-    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["chart", "teal"]] : ["wallet", "chart"]}
+    <><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["chart", "teal"]] : ["wallet", "chart"]}
         items={[
           { label: "经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto", hint: "经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。" },
           { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto", hint: "核算收入 − 核算支出，排除押金、内部划转和资本收支" },
@@ -81,7 +91,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       {data ? <ProfitTrendChart rows={data.items} /> : null}
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
         className="monthly-records"
-        h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost"]}
+        h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost", "recognized_expense", "studio_other_income", "studio_expense"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}
@@ -90,6 +100,6 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
         total={data?.items.length ?? 0}
         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无数据" range={range} />}
       />
-    </ListPanelCard>
+    </ListPanelCard>{detail && <ReportDetailModal selection={detail.selection} period={reportMonthPeriod(detail.month, params)} onClose={() => setDetail(null)} />}</>
   );
 }

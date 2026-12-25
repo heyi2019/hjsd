@@ -3,7 +3,7 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { AuditLogRow } from "./types/ops";
-import type { LossDay, MonthlyDetailMetric, ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
+import type { CycleMonth, LossDay, MonthlyDetailMetric, ReportDetailRow, PerformanceOrder, PerformanceOrderView, InvestmentRow, AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
@@ -35,7 +35,7 @@ export const reportsApi = {
     getFreshReport<DataCenterSummary>("/reports/data-center", params),
   analysis: (dimension: AnalysisDimension, params: ReportPeriodParams & { team_id?: number } & ReportPageParams) => {
     const query = { ...params, dimension };
-    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
+    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
   },
   monthlyDetails: (params: ReportPeriodParams & { metric: MonthlyDetailMetric | "sold_cost" }) =>
     getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/monthly-details", params),

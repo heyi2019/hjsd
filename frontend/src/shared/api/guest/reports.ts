@@ -60,7 +60,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     }
     if (path === "reports/analysis-orders") {
       const group = dimension === "risk" && !q.group && q.from && q.from === q.to ? sold : groups.get(q.group || "") ?? [];
-      if (dimension === "efficiency" && String(q.cycle) === "true") return group.map(e => ({
+      if (dimension === "efficiency" && String(q.cycle) === "true") return (q.group ? group : sold).map(e => ({
         id: e.id, number: e.no, trade_date: e.date, day: e.soldOn, days: cycleDays(e),
       })).sort((a, b) => b.days - a.days || b.id - a.id);
       if (inventory) {
@@ -87,6 +87,17 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       const delta = hundredths(a.profit)! - hundredths(b.profit)!;
       return (dimension === "risk" ? 1 : -1) * (delta < 0n ? -1 : delta > 0n ? 1 : 0);
     });
+    if (dimension === "efficiency" && q.limit) {
+      const months = new Map<string, { month: string; count: number; total_days: number }>();
+      for (const entry of sold) {
+        const month = entry.soldOn.slice(0, 7);
+        const point = months.get(month) ?? { month, count: 0, total_days: 0 };
+        point.count++;
+        point.total_days += cycleDays(entry);
+        months.set(month, point);
+      }
+      return { total: rows.length, items: page(rows), cycle_months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)) };
+    }
     if (dimension === "risk" && q.limit) {
       const losses = new Map<string, { count: number; profit: bigint }>();
       for (const entry of Array.from(groups.values()).flat()) {

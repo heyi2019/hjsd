@@ -46,7 +46,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
-    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrder,
+    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, CycleAnalysisPage, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrder,
     FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
@@ -228,7 +228,7 @@ def _check_analysis_grants(user: CurrentUser, dimension: str, *, export: bool) -
         raise PermissionDenied("当前角色无权查看或导出此分析")
 
 
-@router.get("/reports/analysis", response_model=list[AnalysisRow] | LossAnalysisPage | PersonnelAnalysisPage | PageOut[AnalysisRow])
+@router.get("/reports/analysis", response_model=list[AnalysisRow] | CycleAnalysisPage | LossAnalysisPage | PersonnelAnalysisPage | PageOut[AnalysisRow])
 def analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
@@ -241,11 +241,14 @@ def analysis(
 ):
     _check_analysis_grants(user, dimension, export=False)
     coverage = {} if dimension == "ranking" and limit is not None else None
+    cycle_months = {} if dimension == "efficiency" and limit is not None else None
     loss_days = {} if dimension == "risk" and limit is not None else None
-    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage, loss_days=loss_days)
+    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage, loss_days=loss_days, cycle_months=cycle_months)
     if limit is None:
         return rows
     page = dict(items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
+    if cycle_months is not None:
+        return CycleAnalysisPage(**page, cycle_months=[cycle_months[key] for key in sorted(cycle_months)])
     if loss_days is not None:
         return LossAnalysisPage(**page, loss_days=[loss_days[day] for day in sorted(loss_days)])
     if coverage is not None:

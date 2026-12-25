@@ -191,4 +191,5 @@ export interface CustomerBuyer {
   count: number;
 }
 
+export type CycleMonth = { month: string; count: number; total_days: number };
 export type LossDay = { day: string; count: number; profit: string };

@@ -1,4 +1,5 @@
 import { Segmented } from "antd";
+import { CycleTrendChart } from "./charts/CycleTrendChart";
 import { LossTrendChart } from "./charts/LossTrendChart";
 import { ReportBars } from "./charts/ReportBars";
 import { money as formatMoney } from "@/shared/lib/format";
@@ -22,7 +23,7 @@ import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow } from "@/shared/u
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { useSession } from "@/shared/state/session";
 import { ReportExportButton } from "./ReportExportButton";
-import { ReportEmpty, type ReportRange, useReport } from "./shared";
+import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "./shared";
 
 const profitMetrics = [
   ["count", "订单数"], ["income", "收入"], ["cost", "支出"], ["profit", "订单利润"],
@@ -157,6 +158,10 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
     ]} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
+    {dimension === "efficiency" && <div hidden={!data || Boolean(error)}><CycleTrendChart key={resetKey}
+      months={(!Array.isArray(data) && data?.cycle_months) || []} inspect={month => setDetail({
+        dimension, group: "", cycle: true, month, title: month + " · 订单周期",
+      })} /></div>}
     {dimension === "risk" && <div hidden={!data || Boolean(error)}><LossTrendChart key={resetKey}
       days={(!Array.isArray(data) && data?.loss_days) || []} inspect={day => setDetail({
         dimension: "risk", group: "", day, title: day + " · 亏损订单",
@@ -178,5 +183,5 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
   </ListPanelCard>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup} period={params} onChanged={reload} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
-    teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={"day" in detail && detail.day ? { from: detail.day, to: detail.day } : params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
+    teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={"month" in detail && detail.month ? reportMonthPeriod(detail.month, params) : "day" in detail && detail.day ? { from: detail.day, to: detail.day } : params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
 }

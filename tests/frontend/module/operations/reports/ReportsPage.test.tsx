@@ -1014,10 +1014,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByRole("region", { name: "各业务订单利润" })).toHaveTextContent("提号500.00 元");
     const loss = screen.getByRole("button", { name: /回收.*-50.00 元/ });
     expect(Number(loss.querySelector("rect")?.getAttribute("x"))).toBeLessThan(50);
-    const comparison = screen.getByRole("region", { name: "订单收入与支出" });
-    expect(comparison.querySelectorAll("rect")).toHaveLength(4);
-    expect(comparison).toHaveTextContent("提号订单收入 800.00 元");
-    expect(comparison).toHaveTextContent("提号支出 300.00 元");
+    expect(screen.queryByRole("region", { name: "订单收入与支出" })).toBeNull();
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务类型" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "已核算订单数" })).toBeInTheDocument();

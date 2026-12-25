@@ -83,7 +83,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
     >
 
-      {data && <BusinessCharts report={data} mobile={mobile} selected={selected} open={canInspect ? inspect : undefined} />}
+      {data && <BusinessCharts report={data} selected={selected} open={canInspect ? inspect : undefined} />}
       <DataTable<BusinessPnlRow> loadFailed={Boolean(error)}
         className="business-pnl-records"
         h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}

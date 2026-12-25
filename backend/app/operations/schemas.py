@@ -324,6 +324,16 @@ class PerformanceCoverage(ReportModel):
     unconfigured: int
 
 
+class CycleMonth(ReportModel):
+    month: str
+    count: int
+    total_days: int
+
+
+class CycleAnalysisPage(PageOut[AnalysisRow]):
+    cycle_months: list[CycleMonth]
+
+
 class LossDay(ReportModel):
     day: date
     count: int

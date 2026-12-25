@@ -1,3 +1,4 @@
+import { InvestmentChart } from "./InvestmentChart";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportDetailModal } from "../ReportDetailModal";
 import { MonthlyPnl } from "./MonthlyPnlReport";
@@ -74,6 +75,8 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
           { label: "区间经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto" },
           { label: "区间利润提取", amount: data?.total.withdrawal ?? "-" },
         ]} />}>
+        {!!rows.length && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows}
+          inspect={can("cashflow.read.studio") ? (month, field) => setDetail({ month, field }) : undefined} />}
         <DataTable<InvestmentRow> columns={arrange(columns)} rows={sortDesc ? [...rows].reverse() : rows}
           rowKey="month" loading={loading} loadFailed={Boolean(error)} total={rows.length} pageSize={pageSize}
           resetKey={JSON.stringify([params.from, params.to, sortDesc])}

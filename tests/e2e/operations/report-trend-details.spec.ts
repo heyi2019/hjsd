@@ -103,3 +103,42 @@ for (const width of [1440, 641, 640, 390, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
+
+for (const width of [1440, 641, 640, 390, 360]) {
+  test(`资金周期与投资款按月查账并返回（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 360) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    await page.route("**/api/auth/me", r => r.fulfill({ json: { ...workspace["auth/me"],
+      permissions: [...workspace["auth/me"].permissions, "finance.read", "report.profit.read", "investment.read", "cashflow.read.studio"],
+    } }));
+    await page.route("**/api/reports/analysis?*", r => r.fulfill({ json: { total: 1, items: [{ key: "HS", name: "HS", count: 4 }],
+      cycle_months: [{ month: "2026-10", count: 1, total_days: 12 }, { month: "2026-11", count: 3, total_days: 12 }] } }));
+    await page.route("**/api/reports/analysis-orders?*", r => r.fulfill({ json: [{ id: 3, number: "HS0100", days: 12, trade_date: "2026-10-01", day: "2026-10-13" }] }));
+    const row = { month: "2026-10", investment: "100.00", withdrawal: "25.00", operating_profit: "40.00" };
+    await page.route(/\/api\/reports\/investment(?:\?|$)/, r => r.fulfill({ json: { items: [row], total: row } }));
+    await page.route("**/api/reports/investment-flows?*", r => r.fulfill({ json: { items: [], total: "25.00", by_source: {} } }));
+    await page.goto("/#/operations");
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true }).first().click();
+    await tab("资金与库存");
+    await tab("资金效率");
+    await page.getByRole("button", { name: "全部", exact: true }).click();
+    const cycle = page.getByRole("region", { name: "平均订单周期走势" });
+    await expect(cycle).toContainText("区间平均 6.00 天 · 4 单");
+    const orders = page.waitForRequest(r => r.url().includes("/analysis-orders?"));
+    await cycle.getByRole("img").click({ position: { x: 2, y: 40 } });
+    expect(new URL((await orders).url()).searchParams.get("from")).toBe("2026-10-01");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("HS0100");
+    await dialog.locator(".ant-modal-close").click();
+    await expect(cycle).toContainText("12.00 天 · 1 单");
+    await tab("投资与收益");
+    const chart = page.getByRole("region", { name: "月度投资款与利润提取" });
+    const bar = chart.getByRole("button", { name: "2026-10 利润提取 25.00 元" });
+    const flows = page.waitForRequest(r => r.url().includes("/investment-flows?"));
+    await bar.click();
+    expect(new URL((await flows).url()).searchParams.get("direction")).toBe("OUT");
+    await dialog.locator(".ant-modal-close").click();
+    await expect(bar).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

@@ -147,6 +147,15 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
     cycles = analysis_orders(seeded_db, "efficiency", "HS", TODAY, TODAY, None, cycle=True)
     assert [row["days"] for row in cycles] == [7, 6]
     assert analysis_report(seeded_db, "efficiency", TODAY, TODAY, None)[0]["days"] == Decimal("6.50")
+    monthly = seeded_client.get("/api/reports/analysis", headers=headers, params={
+        "dimension": "efficiency", "from": TODAY, "to": TODAY, "limit": 1, "offset": 1,
+    }).json()
+    point, = monthly["cycle_months"]
+    orders = seeded_client.get("/api/reports/analysis-orders", headers=headers, params={
+        "dimension": "efficiency", "group": "", "cycle": True, "from": TODAY, "to": TODAY,
+    }).json()
+    assert point == {"month": TODAY.isoformat()[:7], "count": len(orders), "total_days": sum(order["days"] for order in orders)}
+    assert point["count"] == 2 and point["total_days"] == 13
     trend = seeded_client.get("/api/reports/analysis", headers=headers, params={
         "dimension": "risk", "from": TODAY, "to": TODAY, "limit": 1, "offset": 1,
     }).json()

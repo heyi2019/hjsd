@@ -16,7 +16,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from .personnel_performance import personnel_performance
 from app.shared.orders.order_filters import order_id_in
-from .._shared import ZERO, analysis_group_value, _validate_date_range, cashflow_totals_by_order, period_order_query
+from .._shared import ZERO, _month_key, analysis_group_value, _validate_date_range, cashflow_totals_by_order, period_order_query
 
 Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance"]
 
@@ -114,7 +114,7 @@ def _recognized_orders(session, dimension, from_date, to_date, user):
         yield name, order, income, cost, profit, buyer_id
 
 
-def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None, loss_days=None):
+def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None, loss_days=None, cycle_months=None):
     _validate_date_range(from_date, to_date)
     if dimension in ("ranking", "performance"):
         return personnel_performance(session, dimension == "performance", from_date, to_date, user, team_id=team_id, coverage=coverage)
@@ -130,6 +130,12 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
             point = loss_days.setdefault(day, dict(day=day, count=0, profit=ZERO))
             point["count"] += 1
             point["profit"] += profit
+        cycle_days = (order.sale_date - order.trade_date).days
+        if cycle_months is not None:
+            month = _month_key(order.sale_date)
+            point = cycle_months.setdefault(month, dict(month=month, count=0, total_days=0))
+            point["count"] += 1
+            point["total_days"] += cycle_days
         if buyer_id is not None:
             buyer_ids[name].add(buyer_id)
         row["count"] += 1
@@ -137,7 +143,7 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
         row["cost"] += cost
         row["profit"] += profit
         row["losses"] += int(profit < ZERO)
-        row["days"] += (order.sale_date - order.trade_date).days
+        row["days"] += cycle_days
     zero_types = set(session.scalars(select(OrderTypeDef.code).where(OrderTypeDef.is_zero_principal))) if dimension == "efficiency" else set()
     for row in groups.values():
         row["days"] = to_money(Decimal(row["days"]) / row["count"])
@@ -163,7 +169,9 @@ def analysis_orders(session, dimension, group, from_date, to_date, user, *, over
         rows = [row for name, row in _inventory_orders(session, dimension, from_date, to_date, user)
                 if name == group and (not overdue or row["days"] > 30)]
     elif cycle and dimension == "efficiency":
-        stmt = select(Order.id, Order.order_no, Order.trade_date).where(Order.order_type == group)
+        stmt = select(Order.id, Order.order_no, Order.trade_date)
+        if group:
+            stmt = stmt.where(Order.order_type == group)
         period = period_order_query(session, stmt, from_date=from_date, to_date=to_date, user=user).subquery()
         days = (period.c.sale_date - period.c.trade_date).label("days")
         return session.execute(select(period.c.id, period.c.order_no.label("number"), period.c.trade_date,

@@ -332,6 +332,16 @@ class PerformanceCoverage(ReportModel):
     unconfigured: int
 
 
+class BuyerMonth(ReportModel):
+    month: str
+    count: int
+
+
+class CustomerAnalysisPage(PageOut[AnalysisRow]):
+    buyer_months: list[BuyerMonth]
+    distinct_buyers: int
+
+
 class CycleMonth(ReportModel):
     month: str
     count: int

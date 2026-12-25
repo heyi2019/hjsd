@@ -64,12 +64,12 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       groups.get(key)!.push(e);
     }
     if (path === "reports/customer-buyers") {
-      const names = new Set((groups.get(q.group || "") ?? []).map(e => e.buyer).filter(Boolean));
+      const names = new Set((q.group === "成交买家" ? sold : groups.get(q.group || "") ?? []).map(e => e.buyer).filter(Boolean));
       return Array.from(names, name => ({ name, customer_id: customers.get(name), customer_no: buyerNumber(name), count: frequency.get(name)! }))
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     }
     if (path === "reports/analysis-orders") {
-      const group = dimension === "risk" && !q.group && q.from && q.from === q.to ? sold : groups.get(q.group || "") ?? [];
+      const group = (dimension === "risk" && !q.group && q.from && q.to || dimension === "customer" && q.group === "成交买家" && q.customer_id) ? sold : groups.get(q.group || "") ?? [];
       if (dimension === "efficiency" && String(q.cycle) === "true") return (q.group ? group : sold).map(e => ({
         id: e.id, number: e.no, trade_date: e.date, day: e.soldOn, days: cycleDays(e),
       })).sort((a, b) => b.days - a.days || b.id - a.id);
@@ -97,6 +97,18 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       const delta = hundredths(a.profit)! - hundredths(b.profit)!;
       return (dimension === "risk" ? 1 : -1) * (delta < 0n ? -1 : delta > 0n ? 1 : 0);
     });
+    if (dimension === "customer" && q.limit) {
+      const months = new Map<string, Set<string>>();
+      for (const entry of sold) {
+        if (!entry.buyer) continue;
+        const month = entry.soldOn.slice(0, 7);
+        const buyers = months.get(month) ?? new Set<string>();
+        buyers.add(entry.buyer);
+        months.set(month, buyers);
+      }
+      return { total: rows.length, items: page(rows), distinct_buyers: new Set(sold.map(e => e.buyer).filter(Boolean)).size,
+        buyer_months: [...months.keys()].sort().map(month => ({ month, count: months.get(month)!.size })) };
+    }
     if (dimension === "efficiency" && q.limit) {
       const months = new Map<string, { month: string; count: number; total_days: number }>();
       for (const entry of sold) {

@@ -46,7 +46,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
-    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, CycleAnalysisPage, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrder,
+    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, CustomerAnalysisPage, CycleAnalysisPage, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrder,
     FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
@@ -228,7 +228,7 @@ def _check_analysis_grants(user: CurrentUser, dimension: str, *, export: bool) -
         raise PermissionDenied("当前角色无权查看或导出此分析")
 
 
-@router.get("/reports/analysis", response_model=list[AnalysisRow] | CycleAnalysisPage | LossAnalysisPage | PersonnelAnalysisPage | PageOut[AnalysisRow])
+@router.get("/reports/analysis", response_model=list[AnalysisRow] | CustomerAnalysisPage | CycleAnalysisPage | LossAnalysisPage | PersonnelAnalysisPage | PageOut[AnalysisRow])
 def analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
@@ -241,12 +241,16 @@ def analysis(
 ):
     _check_analysis_grants(user, dimension, export=False)
     coverage = {} if dimension == "ranking" and limit is not None else None
+    buyer_months = {} if dimension == "customer" and limit is not None else None
     cycle_months = {} if dimension == "efficiency" and limit is not None else None
     loss_days = {} if dimension == "risk" and limit is not None else None
-    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage, loss_days=loss_days, cycle_months=cycle_months)
+    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage, loss_days=loss_days, cycle_months=cycle_months, buyer_months=buyer_months)
     if limit is None:
         return rows
     page = dict(items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
+    if buyer_months is not None:
+        return CustomerAnalysisPage(**page, distinct_buyers=len(set().union(*buyer_months.values())),
+                                    buyer_months=[dict(month=m, count=len(buyer_months[m])) for m in sorted(buyer_months)])
     if cycle_months is not None:
         return CycleAnalysisPage(**page, cycle_months=[cycle_months[key] for key in sorted(cycle_months)])
     if loss_days is not None:
@@ -264,7 +268,7 @@ def loss_orders_on_day(day: date, db: Annotated[Session, Depends(get_db)],
 
 @router.get("/reports/customer-buyers", response_model=list[CustomerBuyerRow])
 def customer_buyer_details(
-    group: Literal["期内复购", "期内单次购买"],
+    group: Literal["期内复购", "期内单次购买", "成交买家"],
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ, "customer.read"),
     from_date: date | None = Query(default=None, alias="from"),

@@ -22,7 +22,7 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
   if (selection && can("report.profit.read")) return <ReportDetailModal selection={selection} period={period}
     onClose={() => setSelection(null)} onChanged={() => { reload(); onChanged(); }} />;
   const rows = (data ?? []).map((row, index) => ({ ...row, key: index }));
-  return <BusinessActionModal open title={group + " · 买家明细"} onCancel={onClose} footer={null} width={680}>
+  return <BusinessActionModal open title={group === "成交买家" ? period.from + " 至 " + period.to + " · 成交买家" : group + " · 买家明细"} onCancel={onClose} footer={null} width={680}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     <DataTable<CustomerBuyer & { key: number }> rows={rows.slice((page - 1) * pageSize, page * pageSize)} rowKey="key" controlledPaging page={page} pageSize={pageSize} total={rows.length} onPageChange={onPageChange} loading={loading} loadFailed={!!error}
       h5Summary={["name", "customer_no", "count"]} columns={[

@@ -65,7 +65,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   ];
   return <><BusinessActionModal open={!record || !can(permission)} title={selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {"day" in selection && selection.day && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText
+    {"dimension" in selection && selection.dimension === "risk" && (selection.day || selection.month) && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText
       value={formatHundredths(data.items.reduce((total, row) => total + (hundredths(row.profit ?? "") ?? 0n), 0n))} /></p>}
     {inventory && data && <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>}
     {capital && data && <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />

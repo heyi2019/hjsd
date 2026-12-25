@@ -74,7 +74,7 @@ def customer_buyers(session, group, from_date, to_date, user):
     _validate_date_range(from_date, to_date)
     orders = period_order_query(session, select(Order.id), from_date=from_date, to_date=to_date, user=user)
     groups = _buyer_groups(session, session.execute(orders).scalars().all())
-    counts = Counter(buyer for buyer, label in groups.values() if buyer is not None and label == group)
+    counts = Counter(buyer for buyer, label in groups.values() if buyer is not None and (group == "成交买家" or label == group))
     if not counts:
         return []
     customers = select(Customer.id, Customer.customer_no, Customer.display_name).where(
@@ -114,7 +114,7 @@ def _recognized_orders(session, dimension, from_date, to_date, user):
         yield name, order, income, cost, profit, buyer_id
 
 
-def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None, loss_days=None, cycle_months=None):
+def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, team_id=None, coverage=None, loss_days=None, cycle_months=None, buyer_months=None):
     _validate_date_range(from_date, to_date)
     if dimension in ("ranking", "performance"):
         return personnel_performance(session, dimension == "performance", from_date, to_date, user, team_id=team_id, coverage=coverage)
@@ -138,6 +138,8 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
             point["total_days"] += cycle_days
         if buyer_id is not None:
             buyer_ids[name].add(buyer_id)
+            if buyer_months is not None:
+                buyer_months.setdefault(_month_key(order.sale_date), set()).add(buyer_id)
         row["count"] += 1
         row["income"] += income
         row["cost"] += cost
@@ -180,7 +182,8 @@ def analysis_orders(session, dimension, group, from_date, to_date, user, *, over
     else:
         rows = [dict(id=order.id, number=order.order_no, day=order.sale_date, income=income, cost=cost, profit=profit)
                 for name, order, income, cost, profit, buyer_id in _recognized_orders(session, dimension, from_date, to_date, user)
-                if (name == group or (dimension == "risk" and group is None and from_date == to_date and from_date is not None))
+                if (name == group or (dimension == "customer" and group == "成交买家" and customer_id is not None)
+                    or (dimension == "risk" and not group and from_date is not None and to_date is not None))
                 and (customer_id is None or buyer_id == customer_id) and (profit < ZERO or (dimension == "customer" and customer_orders))]
     return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 

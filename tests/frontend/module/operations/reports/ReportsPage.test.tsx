@@ -1022,7 +1022,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByRole("cell", { name: "分销" })).toBeInTheDocument();
   });
 
-  it("单月核算收支用同一金额轴显示两根柱，查账限定到所选期间", async () => {
+  it("单月损益简化显示构成，查账限定到所选期间", async () => {
     resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([
       { month: "2026-11", recognized_income: "40.05", recognized_expense: "80.10", net_profit: "-40.05" },
     ], {}));
@@ -1030,8 +1030,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     renderLight(<MonthlyPnl range={{ params: { from: "2026-11-03", to: "2026-11-19" }, picker: null }} />, { user: "admin" });
     await ui.click(await screen.findByText("核算收支", { exact: true }));
     const chart = screen.getByRole("region", { name: "核算收支趋势" });
-    const bars = within(chart).getByRole("img", { name: "月度核算收支对比" }).querySelectorAll("rect");
-    expect(Array.from(bars, bar => Number(bar.getAttribute("height")))).toEqual([48, 96]);
+    expect(within(chart).queryByRole("img", { name: "月度核算收支对比" })).toBeNull();
     await ui.click(within(chart).getByRole("button", { name: "80.10" }));
     expect(reportsApi.monthlyDetails).toHaveBeenCalledWith({ metric: "recognized_expense", from: "2026-11-03", to: "2026-11-19" });
   });

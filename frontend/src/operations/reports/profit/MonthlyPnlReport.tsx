@@ -43,6 +43,12 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
     return <PermissionButton type="link" className="report-value-link" permission={permission} onClick={() =>
       setDetail({ month: row.month, selection: { metric, title: title + " · " + period.from + " 至 " + period.to } })}>{amount}</PermissionButton>;
   };
+  const orderAmount = (v: string, row: MonthlyPnlRow) => {
+      const amount = <MoneyText value={v} tone="auto" />;
+      return can("report.profit.read") && can("finance.read") && v != null
+        ? <PermissionButton className="report-value-link" permission="report.profit.read" type="link"
+            onClick={event => { origin.current = event.currentTarget; setMonth(row.month); }}>{amount}</PermissionButton> : amount;
+    };
   const columns: ColumnsType<MonthlyPnlRow> = [
     { title: "月份", dataIndex: "month", width: 110 },
     { title: "核算收入", dataIndex: "recognized_income", align: "right", render: detailAmount("recognized_income", "核算收入") },
@@ -51,12 +57,7 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
     { title: "订单收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "工作室收入", dataIndex: "studio_other_income", align: "right", render: detailAmount("studio_other_income", "工作室收入") },
     { title: "订单支出", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
-    { title: "订单利润", dataIndex: "order_profit", align: "right", render: (v: string, row) => {
-      const amount = <MoneyText value={v} tone="auto" />;
-      return can("report.profit.read") && can("finance.read") && v != null
-        ? <PermissionButton className="report-value-link" permission="report.profit.read" type="link"
-            onClick={event => { origin.current = event.currentTarget; setMonth(row.month); }}>{amount}</PermissionButton> : amount;
-    } },
+    { title: "订单利润", dataIndex: "order_profit", align: "right", render: orderAmount },
     { title: "工作室支出", dataIndex: "studio_expense", align: "right", render: detailAmount("studio_expense", "工作室支出") },
     { title: "工作室净额", dataIndex: "studio_net", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" /> },
     { title: "其中：返点", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
@@ -95,7 +96,7 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
     >
 
       <div hidden={!data?.items.length}><ProfitTrendChart key={JSON.stringify(params)} rows={data?.items ?? []}
-        amount={(metric, label, row) => row[metric] == null ? "—" : detailAmount(metric, label)(row[metric], row)} /></div>
+        amount={(metric, label, row) => metric === "order_profit" ? orderAmount(row.order_profit, row) : row[metric] == null ? "—" : detailAmount(metric, label)(row[metric], row)} /></div>
       <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
         rowKey="month" className="monthly-records"
         h5Summary={["month", "operating_profit", "net_profit", "order_profit", "sales_income", "cost", "recognized_income", "recognized_expense", "studio_other_income", "studio_expense"]}

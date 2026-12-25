@@ -35,7 +35,7 @@ export const reportsApi = {
     getFreshReport<DataCenterSummary>("/reports/data-center", params),
   analysis: (dimension: AnalysisDimension, params: ReportPeriodParams & { team_id?: number } & ReportPageParams) => {
     const query = { ...params, dimension };
-    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
+    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { buyer_months?: { month: string; count: number }[]; distinct_buyers?: number; cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
   },
   monthlyDetails: (params: ReportPeriodParams & { metric: MonthlyDetailMetric | "sold_cost" }) =>
     getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/monthly-details", params),

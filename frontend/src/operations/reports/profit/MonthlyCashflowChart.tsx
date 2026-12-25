@@ -18,6 +18,8 @@ export function MonthlyCashflowChart({ rows, month, choose, amount }: {
     .slice().sort((a, b) => a.month.localeCompare(b.month));
   const active = months.find(row => row.month === month) ?? months[months.length - 1];
   if (!active) return <p>所选期间暂无核算收支</p>;
+  if (months.length === 1) return <div className="monthly-cashflow__readout"><span>{active.month}</span>
+    {series.map(({ key, label }) => <span key={key}>{label} {amount(key, label, active)}</span>)}</div>;
   const values = months.flatMap(row => series.flatMap(({ key }) => row[key] == null ? [] : [Number(row[key])]));
   const low = Math.min(0, ...values), high = Math.max(0, ...values);
   const y = (value: number) => 105 - (value - low) / (high - low || 1) * 96;

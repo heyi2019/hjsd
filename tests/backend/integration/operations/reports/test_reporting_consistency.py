@@ -219,6 +219,8 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
                 {"customer_id": None, "customer_no": None, "name": None, "count": 2}]
             assert analysis_orders(seeded_db, "customer", label, TODAY, TODAY, viewer,
                                    customer_orders=True, customer_id=buyer.id) == []
+            assert customer_buyers(seeded_db, "成交买家", TODAY, TODAY, viewer) == [
+                {"customer_id": None, "customer_no": None, "name": None, "count": 2}]
             buyer.owner_id = 1
             seeded_db.flush()
             assert len(orders.json()) == row["count"]
@@ -233,6 +235,27 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
             assert "join users " not in sql
         if dimension not in ("game", "channel"):
             assert "join stocks " not in sql
+
+
+    later = date(2026, 11, 3)
+    account = create_account(seeded_db, game_account="cross-month-buyer", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=later, account_id=account.id, owner_id=1, actor="pytest")
+    for kind, amount in [("BUY", "100"), ("SELL", "90")]:
+        events.post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount), occurred_on=later, actor="pytest")
+    seeded_db.add(OrderCustomerRole(order_id=order.id, customer_id=buyer.id, role="BUYER"))
+    seeded_db.flush()
+    report = seeded_client.get("/api/reports/analysis", headers=headers, params={
+        "dimension": "customer", "from": TODAY, "to": later, "limit": 1, "offset": 1,
+    }).json()
+    assert report["distinct_buyers"] == 1
+    assert report["buyer_months"] == [{"month": "2026-10", "count": 1}, {"month": "2026-11", "count": 1}]
+    start = date(2026, 11, 1)
+    listed, = customer_buyers(seeded_db, "成交买家", start, later, viewer)
+    items = analysis_orders(seeded_db, "customer", "成交买家", start, later, viewer, customer_orders=True, customer_id=listed["customer_id"])
+    assert listed["count"] == len(items) == 1 and items[0]["id"] == order.id
+    loss, = analysis_orders(seeded_db, "risk", "", start, later, None)
+    assert loss["id"] == order.id and loss["profit"] == -10
 
 
 def test_in_transit_cost_excludes_order_deposit_across_reports(seeded_db):

@@ -47,6 +47,17 @@ for (const width of [1440, 641, 640, 390, 320]) {
     await tab("亏损分析");
     await button("全部").click();
     const chart = page.getByRole("region", { name: "亏损走势" });
+    await expect(chart).toContainText("-34.00 元 · 3 单");
+    await page.route("**/api/reports/analysis-orders?*", r => r.fulfill({ json: [
+      { id: 1, number: "HS0801", day: loss.day, profit: "-10.00" },
+      { id: 2, number: "HS0802", day: loss.day, profit: "-20.00" },
+      { id: 3, number: "HS0803", day: "2026-10-10", profit: "-4.00" },
+    ] }));
+    await chart.getByRole("button", { name: "查看当月亏损单" }).click();
+    await expect(page.getByRole("dialog")).toContainText("亏损单数 3 单");
+    await expect(page.getByRole("dialog")).toContainText("-34.00");
+    await page.getByRole("dialog").locator(".ant-modal-close").click();
+    await chart.getByText("按日", { exact: true }).click();
     await expect(chart).toContainText("-4.00 元 · 1 单");
     await chart.getByText("亏损单数", { exact: true }).click();
     const query = page.waitForRequest(r => r.url().includes("/reports/loss-orders?"));
@@ -140,5 +151,65 @@ for (const width of [1440, 641, 640, 390, 360]) {
     await dialog.locator(".ant-modal-close").click();
     await expect(bar).toHaveAttribute("aria-pressed", "true");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+for (const width of [1440, 641, 640, 390, 320]) {
+  test(`月度利润构成和成交买家逐级查账（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 320) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    await page.route("**/api/auth/me", r => r.fulfill({ json: { ...workspace["auth/me"],
+      permissions: [...workspace["auth/me"].permissions, "report.pnl.read", "report.profit.read", "customer.read",
+        "finance.read", "cashflow.read", "cashflow.read.studio"],
+    } }));
+    let from = "", month = "";
+    await page.route("**/api/reports/monthly-pnl?*", r => {
+      from = new URL(r.request().url()).searchParams.get("from")!;
+      month = from.slice(0, 7);
+      const row = { month, recognized_income: "120", recognized_expense: "40", net_profit: "80",
+        order_profit: "60", studio_other_income: "30", studio_expense: "10", operating_profit: "80" };
+      return r.fulfill({ json: { items: [row], total: row } });
+    });
+    await page.route("**/api/reports/monthly-details?*", r => r.fulfill({ json: { items: [], total: "40", by_source: {} } }));
+    await page.route("**/api/reports/analysis?*", r => r.fulfill({ json: { total: 0, items: [],
+      buyer_months: [{ month, count: 2 }], distinct_buyers: 2 } }));
+    await page.route("**/api/reports/customer-buyers?*", r => r.fulfill({ json: [
+      { customer_id: 7, name: "按月买家", customer_no: "KH0007", count: 3 }, { name: null, customer_no: null, customer_id: null, count: 1 },
+    ] }));
+    await page.route("**/api/reports/analysis-orders?*", r => r.fulfill({ json: [{ id: 1, number: "HS0077", day: from, profit: "5" }] }));
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await page.goto("/#/operations");
+    await tab("经营损益");
+    const net = page.getByRole("region", { name: "净利润趋势" });
+    await net.getByRole("button", { name: "查构成" }).click();
+    const parts = net.getByRole("region", { name: "净利润构成" });
+    const expense = page.waitForRequest(r => r.url().includes("metric=recognized_expense"));
+    await parts.getByRole("button", { name: "40.00" }).click();
+    const period = new URL((await expense).url()).searchParams;
+    expect(period.get("from")).toBe(from);
+    await dialog.locator(".ant-modal-close").click();
+    await expect(parts).toContainText("核算收入");
+    await net.getByText("经营利润", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "经营利润构成" })).toContainText("工作室支出");
+    await tab("业务分析");
+    await tab("客户分析");
+    const buyers = page.getByRole("region", { name: "月度成交买家数" });
+    await expect(buyers).toContainText("期间去重 2 人");
+    const list = page.waitForRequest(r => r.url().includes("/customer-buyers?"));
+    await buyers.getByRole("button", { name: "查看买家名单" }).click();
+    const params = new URL((await list).url()).searchParams;
+    expect([params.get("from"), params.get("to")]).toEqual([from, period.get("to")]);
+    await expect(dialog).toContainText("受限客户");
+    await expect(dialog.getByRole("button", { name: "1", exact: true })).toHaveCount(0);
+    const orders = page.waitForRequest(r => r.url().includes("customer_id=7"));
+    await dialog.getByRole("button", { name: "3", exact: true }).click();
+    expect(new URL((await orders).url()).searchParams.get("from")).toBe(from);
+    await expect(dialog).toContainText("HS0077");
+    await dialog.locator(".ant-modal-close").click();
+    await expect(dialog).toContainText("按月买家");
+    await dialog.locator(".ant-modal-close").click();
+    await expect(buyers).toContainText(month);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }

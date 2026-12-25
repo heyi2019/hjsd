@@ -200,6 +200,7 @@ def shared_ui_scope(root: Path, paths: list[str]) -> dict | None:
 
 RELEASE_ENTRY = 'scripts/ops/local_release.py'
 SELECTION_TOOLS = {
+    'scripts/ops/daily_checks.py', 'scripts/ops/release/gate_cache.py',
     RELEASE_ENTRY, 'scripts/ops/release/impact_scope.py', 'frontend/scripts/testing/e2e-case-impact.mjs',
     'scripts/ops/test-e2e-parallel.py', 'scripts/ops/release/browser_evidence.py', 'scripts/ops/release/gate_preview.py',
     'frontend/scripts/testing/h5-layout-impact.mjs', 'frontend/scripts/testing/shared-ui-impact.mjs',

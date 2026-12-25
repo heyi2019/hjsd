@@ -82,10 +82,94 @@ def estimate(root: Path, plan: dict, gates: list[str], reused: list[str]) -> dic
         seconds = total(serial) + max(total(backend), total({'前端类型检查'})) + total(front - {'前端类型检查'})
     else:
         seconds = total(serial) + max(total(backend), total(front))
-    return dict(severity=plan['severity'], gate_count=len(gates), reusable=reused, remaining=active,
+    package = package_history(root)
+    package_seconds = median(package) if package else None
+    # 包含镜像阶段的整段耗时只计一次，不能与单项镜像样本相加。
+    total_seconds = None
+    if package and set(missing) <= {'镜像架构和内容'}:
+        total_seconds = math.ceil(seconds - total({'镜像架构和内容'}) + package_seconds)
+    return dict(package_samples=len(package), package_seconds=round(package_seconds, 1) if package else None,
+                estimated_ready_seconds=total_seconds, severity=plan['severity'], gate_count=len(gates), reusable=reused, remaining=active,
                 browser_declarations=sum(map(len, locations.values())) if locations else None,
                 historical_browser_cases=history[0] if history else None,
                 historical_browser_seconds=round(history[1], 1) if history else None,
                 estimated_known_seconds=math.ceil(seconds) if seconds else None,
                 excluded_from_estimate=missing, reference_stages=reference,
-                note='近五份有效阶段耗时中位数，专项优先使用同位置历史浏览器报告。未计缺少样本的阶段、失败重试、打包上传和部署。')
+                note='近五份有效阶段耗时中位数，专项优先使用同位置历史浏览器报告。门禁估时排除无样本阶段。待审包估时另含复核、镜像和打包，不含重试、上传和部署。')
+
+
+def package_history(root: Path) -> list[float]:
+    """配对同版本、同提交的成功门禁与发布包，包含复核、镜像构建检查及归档。"""
+    from datetime import datetime
+
+    folder = root / 'outputs/local-release'
+    samples = []
+    for manifest in folder.glob('*/manifest.json'):
+        try:
+            data = json.loads(manifest.read_text())
+            version, commit = data['version'], data['commit']
+            if not re.fullmatch(r'\d+\.\d+\.\d+', version) or not re.fullmatch('[0-9a-f]{40}', commit):
+                continue
+            if '镜像架构和内容' not in data['gates']:
+                continue
+            created = datetime.fromisoformat(data['created_at'])
+            matches = []
+            for report in (folder / 'reports').glob(f'{version}-{commit[:12]}-*/release-test-report.md'):
+                text = report.read_text()
+                if not all(row in text.splitlines() for row in (
+                        f'| ERP 版本 | `{version}` |', f'| 候选提交 | `{commit}` |', '| 结果 | 通过 |')):
+                    continue
+                for value in re.findall(r'^\| 结束时间 \| ([^|]+) \|$', text, re.M):
+                    elapsed = (created - datetime.fromisoformat(value)).total_seconds()
+                    if 0 < elapsed <= 3600:
+                        matches.append(elapsed)
+            if len(matches) == 1:
+                samples.append((created.timestamp(), matches[0]))
+        except (KeyError, TypeError, ValueError, OSError, OverflowError):
+            continue
+    return [value for _, value in sorted(samples, reverse=True)[:5]]
+
+
+def collect_tooling(root: Path, plan: dict, commands: list, env: dict) -> dict:
+    """只收集用例，不执行测试，不产生通过证据。"""
+    import subprocess
+    import tempfile
+
+    if not plan.get('tooling_only'):
+        raise ValueError('仅支持工具专项清单')
+    counts = {}
+    for title, cwd, args in commands:
+        if title == '后端选测':
+            # pytest_configure 需要会话锁。显式指定单进程，让测试入口分配独立临时库。
+            command = [*args, '-n', '0', '--collect-only']
+        elif title == '前端选测':
+            command = ['node', str(root / 'node_modules/vitest/vitest.mjs'), 'list',
+                       *plan['frontend_paths'], '--project=fast', '--no-staticParse', '--json']
+        elif title == '浏览器 E2E':
+            with tempfile.TemporaryDirectory(prefix='case-preview-') as directory:
+                output = Path(directory) / 'list.json'
+                targets = args[args.index('--selected-cases') + 1:]
+                subprocess.run(['bash', 'scripts/ops/test-e2e.sh', '--list', '--reporter=json', *targets],
+                               cwd=root, env=dict(env, PLAYWRIGHT_JSON_OUTPUT_FILE=str(output)),
+                               stdout=subprocess.DEVNULL, check=True, timeout=120)
+                import runpy
+                runner = runpy.run_path(str(root / 'scripts/ops/test-e2e-parallel.py'))
+                runner['verify_selection']({'all': targets}, output)
+                evidence = runpy.run_path(str(root / 'scripts/ops/release/browser_evidence.py'))
+                counts[title] = len(evidence['cases'](json.loads(output.read_text())))
+            continue
+        else:
+            continue
+        output = subprocess.check_output(command, cwd=cwd, env=env, timeout=120, text=True)
+        if title == '后端选测':
+            match = re.search(r'(\d+) tests? collected\b', output)
+            if not match:
+                raise ValueError('无法确认后端用例数量')
+            counts[title] = int(match[1])
+        else:
+            tests = json.loads(output)
+            if not tests or {Path(t['file']).resolve() for t in tests} != {
+                    (root / path).resolve() for path in plan['frontend_paths']}:
+                raise ValueError('前端清单与专项范围不一致')
+            counts[title] = len(tests)
+    return counts

@@ -22,9 +22,9 @@ def evidence(root, cache, title='后端选测', status='通过', *, batch='first
     run = root / 'outputs/local-release/reports' / batch
     run.mkdir(parents=True, exist_ok=True)
     report, log = run / 'release-test-report.md', run / 'gate.log'
-    report.write_text(f'| ERP 版本 | `1.2.3` |\n| 候选提交 | `{"a"*40}` |\n'
+    report.write_text(f'| ERP 版本 | `1.2.3` |\n| 候选提交 | `{cache.context["commit"]}` |\n'
                       f'| 阶段缓存计划 SHA256 | `{cache.context["plan"]}` |\n| {title} | {status} |\n')
-    log.write_text(f'候选版本: 1.2.3；提交: {"a"*40}\n==> {title}\n全量测试报告：{report}\n')
+    log.write_text(f'候选版本: 1.2.3；提交: {cache.context["commit"]}\n==> {title}\n全量测试报告：{report}\n')
     return report, log
 
 
@@ -232,3 +232,65 @@ def test_browser_resume_rechecks_original_cached_full_stages(tmp_path, monkeypat
     assert release.find_resume_evidence(commit, version, production) == resume
     cache.invalidate(cached[0], *commands[cached[0]])
     assert release.find_resume_evidence(commit, version, production) is None
+
+
+def test_daily_tree_and_commit_share_only_equivalent_stage_inputs(tmp_path, monkeypatch):
+    import subprocess
+    import runpy
+    ops = _repo.REPO_ROOT / 'scripts/ops'
+    monkeypatch.syspath_prepend(str(ops))
+    daily = runpy.run_path(str(ops / 'daily_checks.py'))
+    root = tmp_path / 'project'
+    root.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=root, text=True).strip()
+
+    def commit(path):
+        git('add', '--', path)
+        git('commit', '-qm', 'fixture', '--', path)
+        return git('rev-parse', 'HEAD')
+
+    git('init', '-q')
+    (root / '.gitignore').write_text('/outputs/\n')
+    base = commit('.gitignore')
+    module = cache_module()
+    path = 'tests/backend/unit/system/release/test_example.py'
+    source = root / path
+    source.parent.mkdir(parents=True)
+    source.write_text('one')
+    plan = dict(mode='selected', severity='P2', tooling_only=True, base=base, paths=[path], backend_paths=[path])
+    commands = {'后端选测': ['pytest', path], '前端类型检查': ['npm', 'run', 'check'],
+                '浏览器 E2E': ['browser'], '前端选测': ['vitest']}
+    with daily['isolated_index'](root) as snapshot:
+        tree = snapshot()
+        assert tree != git('rev-parse', 'HEAD^{tree}')
+        before = module.GateCache(root, tree, '1.2.3', plan, {}, root/'daily')
+        for title, args in commands.items():
+            report, log = evidence(root, before, title, batch=title)
+            assert before.record(title, root, args, report, log)
+        assert snapshot() == tree
+    assert not git('diff', '--cached', '--name-only')
+    first = commit(path)
+    assert git('rev-parse', 'HEAD^{tree}') == tree
+
+    def hits(rev, scope=plan, env=None):
+        cache = module.GateCache(root, rev, '1.2.3', scope, env or {}, root/'formal')
+        return {name for name, args in commands.items() if cache.lookup(name, root, args)}
+
+    assert hits(first) == set(commands)
+    assert not hits(first, dict(plan, base='f'*40))
+    assert not hits(first, dict(plan, severity='P0'))
+    assert not hits(first, env={'CI': 'true'})
+    assert hits(first, dict(plan, e2e_cases={'spec': [2]})) == set(commands) - {'浏览器 E2E'}
+    source.write_text('two')
+    second = commit(path)
+    assert hits(second) == set(commands) - {'后端选测'}
+    current = module.GateCache(root, second, '1.2.3', plan, {}, root/'later')
+    current.invalidate('前端类型检查', root, commands['前端类型检查'])
+    assert '前端类型检查' not in hits(first)
+    log.write_text('tampered')
+    assert '前端选测' not in hits(second)
+    (root/'package-lock.json').write_text('{}')
+    assert not hits(commit('package-lock.json'))

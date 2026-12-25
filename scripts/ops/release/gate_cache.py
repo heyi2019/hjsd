@@ -1,4 +1,4 @@
-"""同一候选、范围及环境的逐阶段通过证据；构建和生产演练不缓存。"""
+"""逐阶段校验候选或已核实的工具专项输入；构建和生产演练不缓存。"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -10,6 +10,7 @@ import re
 import secrets
 import shutil
 import sys
+import subprocess
 import tempfile
 import time
 
@@ -85,15 +86,58 @@ def environment_digest(root: Path, environment: dict) -> str:
                    'python': sys.version, 'platform': sys.platform, 'cpu_count': os.cpu_count(), 'day': datetime.now().astimezone().date().isoformat(), 'timezone': time.tzname})
 
 
+# 仅对显式工具专项启用内容绑定。默认包含整棵树，按已核实的依赖排除无关测试。
+_STAGE_EXCLUDES = {
+    '后端选测': (),
+    '前端类型检查': ('tests/backend/', 'tests/e2e/'),
+    '前端选测': ('tests/backend/unit/system/release/',),
+    '浏览器 E2E': ('tests/backend/unit/', 'tests/frontend/unit/'),
+}
+
+
+def stage_inputs(root: Path, commit: str, plan: dict | None, title: str) -> str | None:
+    if (not plan or plan.get('tooling_only') is not True or plan.get('mode') != 'selected'
+            or plan.get('severity') != 'P2' or title not in _STAGE_EXCLUDES
+            or not re.fullmatch('[0-9a-f]{40}', plan.get('base') or '')
+            or not re.fullmatch('[0-9a-f]{40}', commit)):
+        return None
+    try:
+        tree = subprocess.check_output(['git', 'ls-tree', '-rz', commit], cwd=root, timeout=30,
+                                       stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError('无法核实阶段依赖树') from exc
+    if not tree:
+        raise ValueError('阶段依赖树为空')
+    exclude = tuple(p.encode() for p in _STAGE_EXCLUDES[title])
+    files = [row for row in tree.split(b'\0') if row and not row.split(b'\t', 1)[1].startswith(exclude)]
+    scope = {k: v for k, v in plan.items()
+             if k not in EXECUTION_FIELDS | {'paths', 'backend_paths', 'frontend_paths', 'e2e_paths', 'e2e_cases', 'e2e_mode'}}
+    fields = {'后端选测': ('backend_paths',), '前端选测': ('frontend_paths',),
+              '浏览器 E2E': ('e2e_paths', 'e2e_cases', 'e2e_mode')}
+    scope.update({k: plan.get(k) for k in fields.get(title, ())})
+    return digest({'scope': scope, 'tree': hashlib.sha256(b'\0'.join(files)).hexdigest()})
+
+
+def evidence_key(context, title, command, inputs):
+    binding = context if inputs is None else {
+        'schema': SCHEMA, 'version': context['version'], 'environment': context['environment'], 'inputs': inputs,
+    }
+    return digest({'context': binding, 'stage': title, 'command': command})
+
+
 def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: dict | None) -> None:
     try:
         context, title = proof['context'], proof['stage']
         if not isinstance(context, dict):
             raise ValueError('阶段缓存上下文格式无效')
-        if (proof['schema'] != SCHEMA or context.get('schema') != SCHEMA or title not in CACHEABLE or context['commit'] != commit
-                or context['version'] != version or context['plan'] != scope_digest(plan)
-                or proof['key'] != digest({'context': context, 'stage': title, 'command': proof['command']})):
+        inputs = stage_inputs(root, commit, plan, title)
+        if (proof['schema'] != SCHEMA or context.get('schema') != SCHEMA or title not in CACHEABLE
+                or context['version'] != version or proof.get('inputs') != inputs
+                or (inputs is None and (context['commit'] != commit or context['plan'] != scope_digest(plan)))
+                or proof['key'] != evidence_key(context, title, proof['command'], inputs)):
             raise ValueError('阶段证据与候选或范围不一致')
+        # 原报告始终保留实际受测提交或临时树，不能改写为后来的候选。
+        commit = context['commit']
         report, log = Path(proof['report']), Path(proof['log'])
         reports = (root/'outputs/local-release/reports').resolve()
         snapshot = shared_directory() / 'reports'
@@ -115,7 +159,8 @@ def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: 
         state = json.loads((shared_directory() / 'generations' / f"{proof['key']}.json").read_text())
         generation = proof.get('generation')
         if (not isinstance(generation, str) or not re.fullmatch(r'[0-9a-f]{32}', generation)
-                or not isinstance(state, dict) or state.get('generation') != generation):
+                or not isinstance(state, dict) or state.get('generation') != generation
+                or (inputs is not None and state.get('source') != digest(context))):
             raise ValueError('成功证据已被更新的检查作废')
         if file_digest(report) != proof['report_sha256'] or file_digest(log) != proof['log_sha256']:
             raise ValueError('阶段证据内容变化')
@@ -124,8 +169,9 @@ def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: 
                     f'| 阶段缓存计划 SHA256 | `{context["plan"]}` |', f'| {title} | 通过 |'):
             if text.splitlines().count(row) != 1:
                 raise ValueError('阶段证据缺少唯一的通过记录')
+        label = '日常专项报告' if inputs and text.startswith('# 日常专项检查（非发布包）') else '全量测试报告'
         if (f'候选版本: {version}；提交: {commit}' not in output or f'==> {title}' not in output
-                or f'全量测试报告：{source_report}' not in output):
+                or f'{label}：{source_report}' not in output):
             raise ValueError('阶段日志与报告不是同一批次')
     except (KeyError, TypeError, OSError, UnicodeError) as exc:
         raise ValueError('阶段证据缺失或无效') from exc
@@ -142,7 +188,8 @@ class GateCache:
 
     def key(self, title, cwd, args):
         command = command_descriptor(self.root, self.run_dir, cwd, args)
-        return digest({'context': self.context, 'stage': title, 'command': command}), command
+        inputs = stage_inputs(self.root, self.context['commit'], self.plan, title)
+        return evidence_key(self.context, title, command, inputs), command
 
     def invalidate(self, title, cwd, args):
         if title in CACHEABLE:
@@ -150,7 +197,7 @@ class GateCache:
             generation = secrets.token_hex(16)
             self.attempts[key] = generation
             try:
-                atomic_json(shared_directory() / 'generations' / f'{key}.json', {'generation': generation})
+                atomic_json(shared_directory() / 'generations' / f'{key}.json', {'generation': generation, 'source': digest(self.context)})
                 (self.directory/f'{key}.json').unlink(missing_ok=True)
             except OSError as exc:
                 raise RuntimeError('无法持久化检查失效状态，请检查阶段缓存目录权限') from exc
@@ -188,7 +235,8 @@ class GateCache:
             return None
         try:
             validate_evidence(proof, self.root, self.context['commit'], self.context['version'], self.plan)
-            if proof['context'] != self.context or proof['command'] != command or proof['key'] != key:
+            if (proof['context']['environment'] != self.context['environment']
+                    or proof['command'] != command or proof['key'] != key):
                 self.last_miss = '证据与当前候选、范围、环境或命令不一致'
                 return None
             return proof
@@ -204,6 +252,7 @@ class GateCache:
             self.invalidate(title, cwd, args)
         try:
             proof = {'schema': SCHEMA, 'context': self.context, 'stage': title, 'key': key, 'command': command,
+                     'inputs': stage_inputs(self.root, self.context['commit'], self.plan, title),
                      'generation': self.attempts[key],
                      'report': str(report.resolve()), 'log': str(log.resolve()),
                      'report_sha256': file_digest(report), 'log_sha256': file_digest(log)}

@@ -2408,3 +2408,49 @@ def test_gate_preview_excludes_reused_stages_and_unmatched_browser_samples(tmp_p
     assert '后端选测' not in preview['remaining']
     plan['e2e_cases']['tests/e2e/a.spec.ts'] = [4]
     assert '浏览器 E2E' in estimate(tmp_path, plan, stages, [])['excluded_from_estimate']
+
+
+def test_preview_pairs_package_with_one_successful_report_and_avoids_double_count(tmp_path):
+    import json
+    import runpy
+    preview = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/release/gate_preview.py'))
+    commit = 'a' * 40
+    directory = tmp_path / 'outputs/local-release'
+    manifest = directory / 'package/manifest.json'
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps(dict(version='1.2.3', commit=commit, gates=['镜像架构和内容'],
+                                        created_at='2026-01-01T10:01:30+00:00')))
+    report = directory / 'reports' / f'1.2.3-{commit[:12]}-one' / 'release-test-report.md'
+    report.parent.mkdir(parents=True)
+    report.write_text(f'''| 结果 | 通过 |
+| 结束时间 | 2026-01-01T10:00:00+00:00 |
+| ERP 版本 | `1.2.3` |
+| 候选提交 | `{commit}` |
+| 镜像架构和内容 | 通过 |
+| 阶段耗时 | 秒 |
+| 镜像架构和内容 | 30.0 |
+''')
+    plan = dict(mode='selected', severity='P2', tooling_only=True)
+    stages = ['前端选测', '镜像架构和内容']
+    result = preview['estimate'](tmp_path, plan, stages, [])
+    assert result['estimated_ready_seconds'] == 105
+    assert result['package_samples'] == 1
+    assert preview['estimate'](tmp_path, plan, stages, ['前端选测'])['estimated_ready_seconds'] == 90
+    assert preview['estimate'](tmp_path, plan, stages + ['无样本'], [])['estimated_ready_seconds'] is None
+    other = report.parent.with_name(f'1.2.3-{commit[:12]}-two')
+    other.mkdir()
+    (other / report.name).write_text(report.read_text())
+    assert preview['package_history'](tmp_path) == []
+    report.write_text(report.read_text().replace(commit, 'a' * 12 + 'b' * 28))
+    assert preview['package_history'](tmp_path) == [90]
+
+
+def test_preview_collects_parameterized_frontend_cases_without_running(tmp_path):
+    import runpy
+    preview = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/release/gate_preview.py'))
+    spec = 'tests/frontend/unit/system/test-changed.test.ts'
+    plan = dict(tooling_only=True, frontend_paths=[spec])
+    result = preview['collect_tooling'](PROJECT_ROOT, plan, [('前端选测', PROJECT_ROOT / 'frontend', [])],
+                                        dict(os.environ))
+    source = (PROJECT_ROOT / spec).read_text()
+    assert result['前端选测'] > source.count('it(') + source.count('it.each(')

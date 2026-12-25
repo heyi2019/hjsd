@@ -166,7 +166,6 @@
   .order-detail__footer .ant-space { flex-wrap: nowrap; }
   .order-detail--editing .order-detail__section--execution { scroll-margin-bottom: 68px; }
   .order-detail__footer .ant-btn { min-width: 86px; }
-  .desktop-order-detail__hint { margin-right: auto; color: var(--color-text-secondary); font: var(--font-body-s); }
   @container desktop-detail-fields (width >= 520px) {
     .ui-desktop-detail-fields__grid { --detail-field-columns: 2; }
   }

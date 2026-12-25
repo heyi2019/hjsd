@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useLayoutEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
@@ -53,7 +54,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
   return <section className="ui-stack list-view-editor" aria-label="列表偏好">
     {error && <Alert type="error" message={error} />}
     <div className="list-columns__toolbar">
-      {!scope.startsWith("RPT_ANALYSIS_") && !unpagedScopes.has(scope) && <label>每页条数
+      {!scope.startsWith("RPT_ANALYSIS_") && !unpagedScopes.has(scope) && <label>{columns.length ? "每页条数" : <HelpHint label="默认每页条数" text="默认每页条数">本专项各页签共用默认条数，未设置时每页显示 10 条。临时切换仅影响当前页签。</HelpHint>}
         <Select aria-label="每页条数" disabled={disabled} allowClear placeholder="原默认值" className="ui-control-width-120"
           value={draft.page_size ?? undefined} options={[10, 20, 50, 100].map((value) => ({ value, label: String(value) }))}
           onChange={(page_size) => setDraft({ ...draft, page_size })} /></label>}
@@ -78,7 +79,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
           else widths[key] = width;
           setDraft({ ...draft, widths });
         }} /></label>
-      <label>颜色标记<Select aria-label="颜色标记" className="ui-control-width-120" disabled={disabled}
+      <label><HelpHint label="颜色标记" text="颜色标记">按原始字段值匹配，命中后在桌面单元格左侧显示色条。无独立数据的操作列、组合列不适用。</HelpHint><Select aria-label="颜色标记" className="ui-control-width-120" disabled={disabled}
         value={mark?.color ?? "none"} options={["不标记", "红色", "绿色", "橙色", "蓝色"].map((label, index) =>
           ({ value: ["none", "red", "green", "amber", "blue"][index], label }))}
         onChange={(value) => updateMark(value === "none" ? undefined : { color: value as ColumnMark["color"] })} /></label>
@@ -90,7 +91,6 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
           value={mark.value} onChange={(event) => updateMark({ value: event.target.value })} /></label>
       </>}
     </div>
-    <Typography.Text type="secondary">按原始字段值匹配，命中后在桌面单元格左侧显示色条。无独立数据的操作列、组合列不适用。</Typography.Text>
     </>}
     <div className="list-columns__toolbar">
       <PermissionButton permission="field-definition.manage" type="primary" loading={saving} disabled={disabled} onClick={() => void save()}>保存列表偏好</PermissionButton>

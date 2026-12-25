@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { ShopOutlined, WeiboOutlined } from "@ant-design/icons";
 import { Alert, Space } from "antd";
 import { createPortal } from "react-dom";
@@ -26,7 +27,7 @@ export function LoginPanel() {
             <span aria-live="polite">云端 <StatusTag status={status} label={status}
               color={running || checking === platform ? "processing" : result ? "success" : "default"} /></span>
           </div>
-          <span className="weibo-login__scope">{merchant ? "云端登录供有铺货权限的成员共享，自动采集使用此登录" : "云端登录仅当前 ERP 账号使用，请用本人微博扫码"}</span>
+          <span className="weibo-login__scope">{merchant ? <><HelpHint label="云端登录" text="云端登录">自动采集使用此登录。</HelpHint>供有铺货权限的成员共享</> : "云端登录仅当前 ERP 账号使用，请用本人微博扫码"}</span>
           <Space wrap>
             {local ? <PermissionButton permission="weibo.settings" disabled={busy}
               loading={opening === platform} aria-label={name + "用 Chrome 打开官网"}

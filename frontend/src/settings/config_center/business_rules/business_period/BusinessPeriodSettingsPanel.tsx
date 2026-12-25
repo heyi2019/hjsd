@@ -48,7 +48,7 @@ export function BusinessPeriodSettingsPanel() {
     <div className="business-period-settings__intro">
       <span className="business-period-settings__icon" aria-hidden="true"><CalendarOutlined /></span>
       <div>
-        <div className="business-period-settings__heading">统一业务周期<HelpHint label="统一业务周期">设置一次，每月自动沿用，工作台与经营中心共用。</HelpHint></div>
+        <div className="business-period-settings__heading"><HelpHint label="统一业务周期" text="统一业务周期">设置一次，每月自动沿用，工作台与经营中心共用。</HelpHint></div>
       </div>
     </div>
     <PermissionGate permission="option-set.manage">
@@ -56,13 +56,13 @@ export function BusinessPeriodSettingsPanel() {
         <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={!editing || loading || write.pending || Boolean(loadError) || needsReload}>
           <div className="business-period-settings__content">
             <div className="business-period-settings__field">
-              <CfgItem alwaysActive name="start_day" label="每月起始日" rules={[
+              <CfgItem alwaysActive name="start_day" label="每月起始日" labelHelp="当月没有对应日期时，从当月最后一天开始。" rules={[
                 { required: true, message: "请输入每月起始日" },
                 { validator: (_, value) => Number.isInteger(value) && value >= 1 && value <= 31 ? Promise.resolve() : Promise.reject(new Error("请输入 1 至 31 的整数")) },
               ]}>
                 <InputNumber min={1} max={31} precision={0} suffix="日" />
               </CfgItem>
-              <p>可设置 1 至 31 日；当月没有对应日期时，从当月最后一天开始。</p>
+              <p>可设置 1 至 31 日。</p>
             </div>
             <div className="business-period-settings__preview" aria-live="polite">
               <span>周期预览</span>

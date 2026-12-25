@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import "./CatalogImages.css";
 import { ListPagination } from "@/shared/ui/ListPagination";
 import { PictureOutlined } from "@ant-design/icons";
@@ -95,9 +96,10 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
 
   const picker = <input type="file" ref={input} disabled={action.pending} aria-label="选择参考图" multiple
     accept="image/jpeg,image/png,image/webp" onChange={e => setFiles(Array.from(e.target.files ?? []))} />;
+  const headingWithHelp = <HelpHint label="参考图" text={heading}>同一资料的重复图片只保留一份。</HelpHint>;
   return <div className="ui-stack">
-    {mobile ? <strong>{heading}</strong> : <h2 className="ui-card-heading">{heading}</h2>}
-    <small>支持多张 JPG、PNG、WebP 静态图片，单张不超过 20 MB。同一资料的重复图片只保留一份。</small>
+    {mobile ? <strong>{headingWithHelp}</strong> : <h2 className="ui-card-heading">{headingWithHelp}</h2>}
+    <small>支持多张 JPG、PNG、WebP 静态图片，单张不超过 20 MB。</small>
     <Space wrap>
       <label className="game-catalog__upload ui-file-picker">
         <PictureOutlined aria-hidden />选择参考图{picker}

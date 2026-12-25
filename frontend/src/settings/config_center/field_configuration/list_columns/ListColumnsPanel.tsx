@@ -261,9 +261,7 @@ export function ListColumnsPanel() {
           saved={currentScope?.view} disabled={actionsDisabled}
           saving={saving} onSave={controller.saveView} /></div>
       </PermissionGate>}
-      {loadError && !rows.length ? null : paginationOnly ? <Typography.Text type="secondary">
-        本专项各页签共用默认每页条数，未设置时每页显示 10 条。临时切换仅影响当前页签。
-      </Typography.Text> : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
+      {(loadError && !rows.length) || paginationOnly ? null : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
           className="master-data-records"
           h5Summary={["label", "key", "sort_order"]}

@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { Alert, Input, Popconfirm, Space, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { weiboWorkbenchApi, type WeiboCapture, type WeiboState, type WeiboReview } from "@/shared/api/weiboWorkbench.api";
@@ -158,7 +159,7 @@ function ReviewItem({ draft, update, move, position, total, stale }: {
           onClick={() => mark("已通过")}>审核通过</PermissionButton>
       </Space>
       <Input.TextArea aria-label="审核文案" rows={6} value={copy} onChange={e => update({copy:e.target.value, decision:"待审核"})} />
-      <Typography.Text type="secondary">已选 {chosen.length} / {images.length} 张，按原顺序自动拼图</Typography.Text>
+      <Typography.Text type="secondary"><HelpHint label="配图" text={`已选 ${chosen.length} / ${images.length} 张`}>按原顺序自动拼图。</HelpHint></Typography.Text>
       {ready?.error && <Alert type="warning" message={ready.error} />}
       <div className="weibo-ops__thumbs">
         {images.map((src, i) => {

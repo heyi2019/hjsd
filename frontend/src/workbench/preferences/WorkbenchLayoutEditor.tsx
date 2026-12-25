@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ArrowDownOutlined, ArrowUpOutlined, SettingOutlined } from "@ant-design/icons";
@@ -42,7 +43,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
       onClick={() => { setError(""); setDraft(layout); }}>
       <SettingOutlined aria-hidden />{!mobile && <span className="workbench-layout-label"> 自定义工作台</span>}
     </button>
-    <Drawer title={<OverlayTitle icon={<SettingOutlined />}>自定义工作台</OverlayTitle>} rootClassName={mobile ? undefined : "desktop-layout-editor"}
+    <Drawer title={<OverlayTitle icon={<SettingOutlined />}><HelpHint label="自定义工作台" text="自定义工作台">布局仅保存在当前浏览器，按账号区分。手机和桌面独立保存。</HelpHint></OverlayTitle>} rootClassName={mobile ? undefined : "desktop-layout-editor"}
       width={mobile ? undefined : 480} open={!!draft} onClose={() => setDraft(null)} destroyOnClose
       footer={<div className="workbench-layout-line">
         <button type="button" className="workbench-layout-button" onClick={() => setDraft(mobile ? defaultMobileLayout : defaultLayout)}>恢复默认</button>
@@ -52,11 +53,8 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
         </Space>
       </div>}>
       {error && <Alert type="error" message={error} />}
-      <Typography.Text type="secondary">{mobile
-        ? "仅保存在当前浏览器，按账号区分。手机和桌面布局独立保存。"
-        : "勾选要显示的项目，用箭头调整指标顺序。布局仅保存在当前浏览器，按账号区分，不影响手机端。"}</Typography.Text>
-      <Typography.Title level={5}>业务总览{!mobile && <span className="layout-count">显示 {visibleCount(metrics)}/{metrics.length}</span>}</Typography.Title>
-      {mobile && <p>前两项直接展示，其余指标折叠显示。</p>}
+      {!mobile && <Typography.Text type="secondary">勾选要显示的项目，用箭头调整指标顺序。</Typography.Text>}
+      <Typography.Title level={5}>{mobile ? <HelpHint label="业务总览" text="业务总览">前两项直接展示，其余指标折叠显示。</HelpHint> : "业务总览"}{!mobile && <span className="layout-count">显示 {visibleCount(metrics)}/{metrics.length}</span>}</Typography.Title>
       {metrics.map((item, index) => <div className={mobile ? "workbench-layout-line" : "workbench-layout-line layout-metric"} key={item.id}>
         {!mobile && <span className="layout-index" aria-hidden>{String(index + 1).padStart(2, "0")}</span>}
         {toggle(item)}

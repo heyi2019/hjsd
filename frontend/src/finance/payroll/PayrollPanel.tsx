@@ -276,9 +276,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const help = <>
     {payday === null && "尚未设置发薪日。"}
     {payday && `每月 ${payday} 日发薪，当月没有这一天时按月末计算。每期结束后的首个发薪日起提醒，直至该期结清。`}
-    工资按系统业务期次核算。请填写员工实得金额，系统不会自动转账。
+    请填写员工实得金额，系统不会自动转账。
   </>;
-  const period = <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>;
+  const period = <span className="payroll-period"><HelpHint label="工资期次" text={month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}>工资按系统业务期次核算。</HelpHint></span>;
   const datePicker = <DateField className={mobile ? undefined : "ui-control-width-140"} value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />;
   const shortcuts = <>
     <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>

@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { isFieldActive, resolveRules, useConditionValues } from "../../../../shared/forms/configurable-field/rules";
 import { FieldConfigScope, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
 import { Card, Checkbox, Form, Input, InputNumber, Space, Switch } from "antd";
@@ -146,7 +147,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
               <ReminderRow group="inventory" label="库存提醒" field="inventoryAgingDays">
                 <InventoryDaysInput />
               </ReminderRow>
-              <Form.Item label="分业务提醒" extra="超过指定天数后提醒。留空沿用库存提醒天数，通用天数也为空时不提醒。">
+              <Form.Item label={<><HelpHint label="分业务提醒" text="分业务提醒">留空沿用库存提醒天数。</HelpHint></>} extra="超过指定天数后提醒。两处都留空时不提醒。">
                 <Space wrap>
                   {inventoryOverrides.map(({ name, label }) => <Space key={name}>
                     <span>{label}</span>
@@ -222,7 +223,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
               </Form.Item>
             </div>
             <div hidden={!!section && section !== "audit-display"}>
-              <Form.Item label="操作日志" extra="仅调整审计列表的显示内容，原始记录保持不变。">
+              <Form.Item label={<><HelpHint label="操作日志" text="操作日志">仅调整审计列表的显示内容，原始记录保持不变。</HelpHint></>}>
                 <Space wrap>
                   <Form.Item name="auditActionCode" valuePropName="checked" noStyle><Checkbox>显示动作编码</Checkbox></Form.Item>
                   <Form.Item name="auditEntityCode" valuePropName="checked" noStyle><Checkbox>显示对象类型编码</Checkbox></Form.Item>
@@ -231,7 +232,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
               </Form.Item>
             </div>
             <div hidden={!!section && section !== "automation"}>
-              <Form.Item label="自动化规则" extra="工作台同步时，自动将本人仍可见的对应提醒标为已读，包括此前已完成的事项。原消息保留，执行结果可在审计记录中查看。">
+              <Form.Item label={<><HelpHint label="自动化规则" text="自动化规则">原消息保留，执行结果可在审计记录中查看。</HelpHint></>} extra="工作台同步时，自动将本人仍可见的对应提醒标为已读，包括此前已完成的事项。">
                 <Space wrap>
                   <Form.Item name="autoReadInventory" valuePropName="checked" noStyle><Checkbox>库存出库后</Checkbox></Form.Item>
                   <Form.Item name="autoReadInstallment" valuePropName="checked" noStyle><Checkbox>分期当期结清后（含减免）</Checkbox></Form.Item>

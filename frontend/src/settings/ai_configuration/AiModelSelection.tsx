@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -96,7 +97,7 @@ export function AiModelSelection({ version }: { version: number }) {
           setDraft(current => current && { ...current, [feature]: value === latest ? undefined : { previous: latest, value } });
         }
         return <div key={feature} className="ui-stack ai-feature">
-          <strong>{labels[feature]}</strong>
+          <strong>{feature === "finder" ? <HelpHint label="AI 找号模型" text={labels[feature]}>找号话术识别与评测使用 AI 找号模型。</HelpHint> : labels[feature]}</strong>
           {mobile && !draft ? <>
             {!latest && <span className="ai-feature__default">跟随默认</span>}
             <span className="ai-feature__model">{model}</span>
@@ -116,7 +117,7 @@ export function AiModelSelection({ version }: { version: number }) {
             </Space>} />}
         </div>;
       })}
-      <small>新任务会将会话、图片或找号要求发送给对应服务商。找号话术识别与评测使用 AI 找号模型。作图和描述需要支持图片输入。微信语音转写与图片识别仍使用 DeepSeek。</small>
+      <small>新任务会将会话、图片或找号要求发送给对应服务商。作图和描述需要支持图片输入。 <HelpHint label="微信语音和图片识别" text="微信语音和图片识别">微信语音转写与图片识别仍使用 DeepSeek。</HelpHint></small>
     </div>
   </Card>;
 }

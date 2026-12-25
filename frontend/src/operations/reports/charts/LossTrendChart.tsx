@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "@/shared/state/session";
@@ -29,7 +30,7 @@ export function LossTrendChart({ days, longPeriod, inspect }: { days: LossDay[];
   const day = points.find(row => row.day === selected) ?? points[points.length - 1];
   const label = metric === "profit" ? "亏损金额" : "亏损单数";
   return <section className="daily-trend" aria-label="亏损走势">
-    <div className="daily-trend__header"><h3>亏损走势</h3>
+    <div className="daily-trend__header"><h3><HelpHint label="亏损走势" text="亏损走势">仅展示有亏损订单的月份或核算日。</HelpHint></h3>
       <Segmented aria-label="亏损统计粒度" value={unit} onChange={setUnit}
         options={[{ value: "day", label: "按日" }, { value: "month", label: "按月" }]} />
       <Segmented aria-label="亏损指标" value={metric} onChange={setMetric}
@@ -46,6 +47,6 @@ export function LossTrendChart({ days, longPeriod, inspect }: { days: LossDay[];
         options={points.map(row => ({ value: row.day, label: row.day }))} onChange={value => setSelected(String(value))} />
         <span>{money(day.profit)} 元 · {day.count} 单</span>
         <PermissionButton type="link" permission="report.profit.read" onClick={() => inspect(day.day, monthly)}>查看当{monthly ? "月" : "日"}亏损单</PermissionButton></div>
-      <small>仅展示有亏损订单的{monthly ? "月份" : "核算日"}</small></> : mobile ? <H5PeriodTrendEmpty>所选期间无亏损订单</H5PeriodTrendEmpty> : <p>所选期间无亏损订单</p>}
+    </> : mobile ? <H5PeriodTrendEmpty>所选期间无亏损订单</H5PeriodTrendEmpty> : <p>所选期间无亏损订单</p>}
   </section>;
 }

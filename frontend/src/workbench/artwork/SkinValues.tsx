@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { ErrorBanner, DataTable, PermissionButton } from "@/shared/ui";
@@ -39,7 +40,8 @@ function Values() {
   const form = edit && <SkinPriorityEditor key={generation} initial={row} onPending={setBusy} onCancel={reset}
     onSaved={() => { reset(); setRefresh(n => n + 1); }} />;
   return <div className="ui-stack">
-    <small>优先级越大越靠前，只调整展示顺序。请按英雄·皮肤完整名称填写。</small>
+    {mobile && <HelpHint label="展示优先级" text="展示优先级">优先级越大越靠前，只调整展示顺序。</HelpHint>}
+    <small>请按英雄·皮肤完整名称填写。</small>
     {error && <ErrorBanner error={{ message: error }} retryPermission="artwork.use" retryDisabled={busy} showIcon={false} onRetry={!mobile ? () => setRefresh(n => n + 1) : undefined} />}
     {mobile ? data?.map(item => <Space wrap key={item.name}>
       <strong>{item.name}</strong>{item.quality} · {item.priority} · {item.source}
@@ -49,7 +51,7 @@ function Values() {
       emptyText="暂无皮肤价值记录" columns={[
         { title: "皮肤全名", dataIndex: "name" },
         { title: "品质", dataIndex: "quality" },
-        { title: "展示优先级", dataIndex: "priority", align: "right" },
+        { title: <><HelpHint label="展示优先级" text="展示优先级">优先级越大越靠前，只调整展示顺序。</HelpHint></>, dataIndex: "priority", align: "right" },
         { title: "排序依据", dataIndex: "source" },
         ...(edit ? [{ title: "操作", key: "actions", render: (_: unknown, item: SkinValue) => adjust(item) }] : []),
       ]} />}

@@ -18,9 +18,10 @@ const VIDEO_HINTS = ["支持 MP4、MOV、WebM", "单个视频不超过 14 MB"];
 const EVIDENCE_HINTS = ["最多 3 个文件", ...VIDEO_HINTS];
 
 /** 凭证上传：受控值即 data URL 数组，资金凭证允许连续追加，其他业务保留原数量限制。 */
-function EvidenceUpload({ compactUpload, wideUpload, value, onChange, namePrefix, onReadStatus, id, ocrAmountField }: {
+function EvidenceUpload({ compactUpload, wideUpload, uploadHelp, value, onChange, namePrefix, onReadStatus, id, ocrAmountField }: {
   compactUpload?: boolean;
   wideUpload?: boolean;
+  uploadHelp?: boolean;
   id?: string;
   namePrefix: string;
   value?: string[];
@@ -124,13 +125,13 @@ function EvidenceUpload({ compactUpload, wideUpload, value, onChange, namePrefix
     >
       {ocrAmountField || (compactUpload && fileList.length < 3) ? <div className="fund-proof-add">{purchase || compactUpload ? <><CloudUploadOutlined />上传图片或视频</> : <><PlusOutlined />添加凭证</>}</div> : wide ? <div className="order-create-upload">
         <CloudUploadOutlined aria-hidden />
-        <div><strong>上传图片或录屏</strong><div>{EVIDENCE_HINTS.join("，")}</div></div>
+        <div><strong>上传图片或录屏</strong>{!uploadHelp && <div>{EVIDENCE_HINTS.join("，")}</div>}</div>
       </div> : fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
         <div>图片或录屏</div></div> : null}
     </Upload>
     {ocrAmountField ?
       <ProofAmountSuggestions reading={fileList.some(file => !file.url)} images={value} amountField={ocrAmountField} /> : null}
-    {!compactUpload && !ocrAmountField && !wide && (cards
+    {!uploadHelp && !compactUpload && !ocrAmountField && !wide && (cards
       ? <span className="h5-evidence-hints">{EVIDENCE_HINTS.map(text => <span key={text}>{text}</span>)}</span>
       : <Typography.Text type="secondary">{EVIDENCE_HINTS.join("，")}</Typography.Text>)}
     {(cards || ocrAmountField || compactUpload) && preview && <span hidden><Image src={preview} alt="凭证图片"
@@ -145,8 +146,8 @@ function EvidenceUpload({ compactUpload, wideUpload, value, onChange, namePrefix
   return ocrAmountField || compactUpload ? <div className={purchase || compactUpload ? "fund-proof purchase-proof" : "fund-proof"}>{content}</div> : content;
 }
 
-export function EvidenceImagesField({ name, title, compactUpload, wideUpload, required = false, h5Submit, ocrAmountField }: {
-  name: string; title: string; compactUpload?: boolean; wideUpload?: boolean; required?: boolean; h5Submit?: ReactNode; ocrAmountField?: string;
+export function EvidenceImagesField({ name, title, compactUpload, wideUpload, uploadHelp, required = false, h5Submit, ocrAmountField }: {
+  name: string; title: string; compactUpload?: boolean; wideUpload?: boolean; uploadHelp?: boolean; required?: boolean; h5Submit?: ReactNode; ocrAmountField?: string;
 }) {
   const status = useRef("");
   const config = useFieldConfig();
@@ -158,6 +159,7 @@ export function EvidenceImagesField({ name, title, compactUpload, wideUpload, re
   const compactLabel = compactUpload || name === "business_proof_images" || name === "proof_images" || required;
   const field = (
     <CfgItem name={name} label={compactLabel ? title : title + "（选填）"}
+      labelHelp={uploadHelp && !proofCard ? EVIDENCE_HINTS.join("，") : undefined}
       alwaysActive={required} alwaysRequired={required}
       className={compactUpload ? "account-secondary-images fund-proof-field account-evidence-field" : name === "proof_images"
         ? "account-secondary-images business-registration-section__field--full fund-proof-field"
@@ -166,11 +168,12 @@ export function EvidenceImagesField({ name, title, compactUpload, wideUpload, re
         { validator: async () => { if (status.current) throw new Error(status.current); } },
         ...(required ? [{ required: true, type: "array" as const, min: 1, message: `请上传${title}` }] : []),
       ]}>
-      <EvidenceUpload compactUpload={compactUpload} wideUpload={wideUpload} namePrefix={fieldLabel(config, name, title)} ocrAmountField={ocrAmountField} onReadStatus={(message) => { status.current = message; }} />
+      <EvidenceUpload compactUpload={compactUpload} wideUpload={wideUpload} uploadHelp={uploadHelp} namePrefix={fieldLabel(config, name, title)} ocrAmountField={ocrAmountField} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
   return proofCard && !ocrAmountField ? (
-    <BusinessRegistrationSection className="h5-order-proof" title={fieldLabel(config, name, title)} h5Icon={<H5OrderProofIcon />} h5Submit={h5Submit}>
+    <BusinessRegistrationSection className="h5-order-proof" title={fieldLabel(config, name, title)} h5Icon={<H5OrderProofIcon />} h5Submit={h5Submit}
+      description={uploadHelp ? EVIDENCE_HINTS.join("，") : undefined}>
       {field}
     </BusinessRegistrationSection>
   ) : field;

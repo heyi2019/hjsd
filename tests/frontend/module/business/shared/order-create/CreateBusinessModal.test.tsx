@@ -630,8 +630,10 @@ it("提号新建合作方后保留联系方式", async () => {
       expect(screen.getByLabelText("换绑手机号")).toBeVisible();
       expect(toggle("钱包凭证")).toBeVisible();
       await ui.click(toggle("钱包凭证"));
-      expect(screen.getAllByText("最多 3 个文件")[0]).not.toBeVisible();
-      expect(screen.getAllByText("最多 3 个文件")[1]).toBeVisible();
+      expect(screen.getByText("最多 3 个文件")).not.toBeVisible();
+      await ui.click(screen.getByRole("button", { name: "业务凭证说明" }));
+      expect(await screen.findByText("最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB")).toBeVisible();
+      expect(toggle("业务凭证")).toHaveAttribute("aria-expanded", "true");
       if (pickup) {
         expect(toggle("资金明细")).toHaveAttribute("aria-expanded", "true");
         expect(screen.getByText("提号金额")).toBeVisible();

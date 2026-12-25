@@ -1,5 +1,4 @@
 import type { Pool } from "@/shared/api/types/finance";
-import { LinkOutlined } from "@ant-design/icons";
 import { canEditCashflowAmount } from "./OrderDetail.shared";
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
@@ -121,6 +120,7 @@ export function OrderDetailView({
   const orderKey = mobile ? `${editing?.id ?? account?.id}:${cashflowOrderId ?? meta.orderId ?? meta.sourceOrderNo}` : undefined;
   const managed = Boolean((mobile && h5EditFooter) || (editing && onOrderEdit && onEventEdit));
   if (editing) {
+    const expanded = !mobile && desktopSummary;
     const editOrder = managed ? detail?.orders.find(order => order.order_id === cashflowOrderId) : undefined;
     const actions = [
       <PermissionButton key="save" permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>,
@@ -156,6 +156,7 @@ export function OrderDetailView({
           employees={employees}
           pools={pools}
           editing
+          showAmountSyncHint={Boolean(expanded) && editOrder?.events.some(event => canEditCashflowAmount(event, editOrder))}
         />
         <OrderDetailPartySection
           meta={meta}
@@ -180,7 +181,6 @@ export function OrderDetailView({
         />
       </>
     );
-    const expanded = !mobile && desktopSummary;
     const editor = (
         <div key={orderKey} ref={editRef} className={`${detailClass} order-detail--editing`}>
           {(mobile || expanded) && <ErrorBanner error={saveError} />}
@@ -191,8 +191,6 @@ export function OrderDetailView({
           {h5EditFooter
             ? <H5ActionBar className="order-detail__h5-footer">{actions}</H5ActionBar>
             : <div className="order-detail__footer">
-                {expanded && editOrder?.events.some(event => canEditCashflowAmount(event, editOrder)) &&
-                  <span className="desktop-order-detail__hint"><LinkOutlined /> 同一笔流水的金额与资金明细同步</span>}
                 <Space>{expanded ? [...actions].reverse() : actions}</Space>
               </div>}
         </div>

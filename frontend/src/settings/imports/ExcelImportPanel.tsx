@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useRef, useState } from "react";
 import { Alert, Space } from "antd";
 import type { Permission } from "@/shared/state/session";
@@ -12,11 +13,11 @@ import "./OrderImportPanel.css";
 
 type Preview<Row> = { rows: Row[]; errors: { row: number; message: string }[] };
 interface Props<Row> {
-  title: string; subject: string; description: string; permission: Permission; resultLabel: string;
+  title: string; subject: string; description: string; templateHelp?: string; permission: Permission; resultLabel: string;
   api: { template: () => Promise<Blob>; preview: (file: File) => Promise<Preview<Row>>; execute: (file: File, key: string) => Promise<{ count: number }> };
   columns: ColumnsType<Row>;
 }
-export function ExcelImportPanel<Row extends { row: number }>({ title, subject, description, permission, resultLabel, api, columns }: Props<Row>) {
+export function ExcelImportPanel<Row extends { row: number }>({ title, subject, description, templateHelp, permission, resultLabel, api, columns }: Props<Row>) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview<Row> | null>(null);
   const [count, setCount] = useState<number | null>(null);
@@ -48,11 +49,12 @@ export function ExcelImportPanel<Row extends { row: number }>({ title, subject, 
       if (request.isCurrent(token)) setPending(null);
     }
   }
+  const downloadButton = <PermissionButton permission={permission} loading={pending === "download"} disabled={!!pending} onClick={() => void run("download")}>下载{subject}模板</PermissionButton>;
   return <ListCard title={title} className="order-import-panel settings-record-card">
     <div className="ui-stack">
       <p>{description}</p>
       <Space wrap className="order-import-actions">
-        <PermissionButton permission={permission} loading={pending === "download"} disabled={!!pending} onClick={() => void run("download")}>下载{subject}模板</PermissionButton>
+        {templateHelp ? <HelpHint label={subject + "模板"} text={downloadButton}>{templateHelp}</HelpHint> : downloadButton}
         <label className="order-import-file ui-file-picker">
           <span className="order-import-file__button">选择文件</span>
           <span className="order-import-file__name">{file?.name ?? "尚未选择"}</span>

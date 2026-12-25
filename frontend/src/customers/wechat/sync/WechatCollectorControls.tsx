@@ -330,7 +330,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         {sessions.length > 0 ? <WechatSessionPicker sessions={sessions} selected={selected} locked={locked}
           onChange={(ids) => { setSelected(ids); setScopeMessage(""); }} /> :
           <div className="wc-picker">
-            <div className="wc-empty-title"><CompactPanelHeading>本机会话</CompactPanelHeading><span>{!session ? "等待连接" : autoEnabled ? "自动同步中" : hasRead ? "已读取" : "等待读取"}</span></div>
+            <div className="wc-empty-title"><CompactPanelHeading><HelpHint label="本机会话" text="本机会话">连接后可按私聊、群聊和同步状态筛选。</HelpHint></CompactPanelHeading><span>{!session ? "等待连接" : autoEnabled ? "自动同步中" : hasRead ? "已读取" : "等待读取"}</span></div>
             <div className="wc-empty">
               <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true" fill="none">
                 <rect width="68" height="68" rx="22" fill="var(--wc-success-fill)"/>
@@ -340,7 +340,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
                 <path d="M38 41h9" stroke="var(--color-success)" strokeWidth="2" strokeLinecap="round"/>
               </svg>
               <strong>{!session ? "连接微信，选择业务会话" : autoEnabled ? "正在按原有范围自动同步" : hasRead ? "没有可读取的业务会话" : "读取微信会话"}</strong>
-              <span>{!session ? "连接后可按私聊、群聊和同步状态筛选，勾选后再同步。" : autoEnabled ? "停止自动同步后可重新读取会话。" : hasRead ? "请调整读取数量或切换微信账号后重试。" : "请在上方确认微信账号和读取数量，再点击读取微信会话。"}</span>
+              <span>{!session ? "勾选要同步的会话后再同步。" : autoEnabled ? "停止自动同步后可重新读取会话。" : hasRead ? "请调整读取数量或切换微信账号后重试。" : "请在上方确认微信账号和读取数量，再点击读取微信会话。"}</span>
               {!session && connectButton}
             </div>
             <div className="wc-empty-footer">仅同步你选中的业务会话，已同步的记录可在下方查看。</div>

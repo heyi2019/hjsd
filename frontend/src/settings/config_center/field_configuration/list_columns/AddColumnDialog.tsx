@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -47,12 +48,11 @@ export function AddColumnDialog({
         <ErrorBanner error={fieldError} onRetry={loadFields} retrying={fieldsLoading} />
         <Typography.Paragraph type="secondary">
           {bindingColumn ? "请选择列对应的表单来源；列名和显示设置保留，编码相同的选项使用新来源的名称。" : <>
-          选择表单自定义字段或已有的历史字段，添加到当前列表。表单中的选项字段显示对应名称，历史字段按原值展示；
-          没有字段值的记录显示「-」。列名留空时使用字段标签，新增后可隐藏、排序与固定。
+          选择表单自定义字段或已有的历史字段，添加到当前列表。
           </>}
         </Typography.Paragraph>
         <div ref={fields} className="list-columns__add-fields">
-          <Typography.Text strong>来源字段</Typography.Text>
+          <Typography.Text strong><HelpHint label="来源字段" text="来源字段">表单中的选项字段显示对应名称，历史字段按原值展示。没有字段值的记录显示「-」。</HelpHint></Typography.Text>
           <Select
             aria-label="自定义列来源字段"
             disabled={saving || fieldsLoading || Boolean(fieldError)}
@@ -66,7 +66,7 @@ export function AddColumnDialog({
             className="ui-control-full"
             classNames={{ popup: { root: "list-column-field-pop" } }}
           />
-          {!bindingColumn && <><Typography.Text strong>列名</Typography.Text>
+          {!bindingColumn && <><Typography.Text strong><HelpHint label="列名" text="列名">列名留空时使用字段标签，新增后可隐藏、排序与固定。</HelpHint></Typography.Text>
           <Input
             aria-label="自定义列列名"
             disabled={saving}

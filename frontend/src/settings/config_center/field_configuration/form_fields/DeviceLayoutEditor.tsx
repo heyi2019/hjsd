@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { InputNumber, Segmented, Typography } from "antd";
 import { useState } from "react";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -63,7 +64,7 @@ export function DeviceLayoutEditor({ scope, device, fields, sections }: Props) {
           onChange={value => update({ ...layout, columns: Number(value) || undefined })} />
       </label>
     </div>
-    <Typography.Text type="secondary">只调整当前端。窄屏自动降列。补充字段按板块排序，填入序号的板块移到末尾，数字小的在前。业务必填规则沿用通用配置。</Typography.Text>
+    <Typography.Text type="secondary">只调整当前端。<HelpHint label="分端表单布局" text="布局说明">窄屏自动降列。补充字段按板块排序，填入序号的板块移到末尾，数字小的在前。业务必填规则沿用通用配置。</HelpHint></Typography.Text>
     {sections.map(({ value, label }) => {
       const section = layout.sections[value];
       const ranks = new Map(section?.field_order?.map((id, index) => [id, index]));

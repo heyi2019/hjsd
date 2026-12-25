@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
@@ -112,7 +113,8 @@ function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; rel
         input={job.instructions || "根据账号截图制作展示图"} output={artworkPlan(job.result)} />
       </>}
       {(fromText || extracted) && <H5Disclosure summary={extracted ? "核对图片提取的原文，补充资料" : "查看原文或重新整理"}>
-        {extracted && <p>来自第 {job.result.text_indices?.map(index => index + 1).join("、")} 张图。修改原文后可生成新版本，原图和旧描述会保留。</p>}
+        {extracted && <p>来自第 {job.result.text_indices?.map(index => index + 1).join("、")} 张图。</p>}
+        {extracted && <strong><HelpHint label="原文" text="原文">修改原文后可生成新版本，原图和旧描述会保留。</HelpHint></strong>}
         <ListingText initialDetails={job.result.listing_details} runtime={runtime} original={extracted ?? job.instructions} sourceId={job.id} />
       </H5Disclosure>}
       {!fromText && <>

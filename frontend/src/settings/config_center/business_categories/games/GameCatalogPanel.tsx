@@ -282,6 +282,7 @@ export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnTyp
       onClick={() => setSuggest(true)}>AI 补充</PermissionButton>}
     {(drafting || (mobile && adding)) && <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit()}>{mobile && !editing ? "取消" : "取消编辑"}</PermissionButton>}
   </>;
+  const editorTitle = (editing ? "编辑" : "新增") + labels[kind];
   const hint = kind === "term" ? "行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。"
     : `停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图${canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。`;
   const searchTitle = kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级";
@@ -339,6 +340,7 @@ export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnTyp
           onClick={() => setAdding(true)}>新增{labels[kind]}</PermissionButton>}
       </div>}
       {mobile ? editorOpen && <div ref={editor} className="game-catalog__editor">
+        <h2 className="ui-card-heading"><HelpHint label={labels[kind]} text={editorTitle}>{hint}</HelpHint></h2>
         {owner && <label className="h5-settings-field">所属英雄{owner}</label>}
         <label className="h5-settings-field">{kind === "term" ? "标准词" : labels[kind] + "名称"}{titleField}</label>
         <label className="h5-settings-field">{kind === "term" ? "别名" : "简称"}{aliasField}</label>
@@ -347,9 +349,8 @@ export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnTyp
           <label className="h5-settings-field">价值等级{gradeField}</label>
         </div>}
         <Space wrap>{enabled}{actions}</Space>
-        <small>{hint}</small>
       </div> : <div ref={editor} className="game-record-editor">
-        <h2 className="ui-card-heading">{editing ? "编辑" : "新增"}{labels[kind]}<HelpHint label={labels[kind]}>{hint}</HelpHint></h2>
+        <h2 className="ui-card-heading"><HelpHint label={labels[kind]} text={editorTitle}>{hint}</HelpHint></h2>
         <div className="form-cols-2">
           {owner && <FormField label="所属英雄" required>{owner}</FormField>}
           <FormField label={kind === "term" ? "标准词" : labels[kind] + "名称"} required>{titleField}</FormField>

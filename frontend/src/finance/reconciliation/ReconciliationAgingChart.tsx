@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useState } from "react";
@@ -20,8 +21,7 @@ export function ReconciliationAgingChart({ buckets, scope }: { buckets: CheckAge
   }
   const maximum = Math.max(1, ...buckets.map(bucket => Number(bucket.amount)));
   return <section className="finance-aging" aria-label="未核销差异账龄">
-    <h3>未核销差异账龄</h3>
-    <p className="muted">按登记日至今分档 · 逐笔差异绝对值合计</p>
+    <h3><HelpHint label="未核销差异账龄" text="未核销差异账龄">按登记日至今分档 · 逐笔差异绝对值合计</HelpHint></h3>
     {buckets.map(bucket => <button key={bucket.age} type="button" className="finance-aging__bucket"
       title={labels[bucket.age] + "差异"} disabled={!bucket.count} onClick={() => setAge(bucket.age)}>
       <span>{labels[bucket.age]}</span>

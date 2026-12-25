@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
@@ -86,7 +87,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
       title={
         <OverlayTitle icon={<FileSearchOutlined />}>
           <div className="ai-finder__title">
-            <span>AI 找号</span>
+            <span><HelpHint label="AI 找号" text="AI 找号">AI 会自动筛选选号站的账号。</HelpHint></span>
             <button
               type="button"
               className="ai-finder__fullscreen"
@@ -118,7 +119,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
       <div className={`ai-finder${fullscreen ? " ai-finder--fullscreen" : ""}`}>
         <div className="ai-finder__prompt">
           {!mobile && <label htmlFor={requirementId}>找号要求</label>}
-          <Typography.Text type="secondary">用一句话描述你要找的号，AI 会自动筛选选号站的账号。</Typography.Text>
+          <Typography.Text type="secondary">用一句话描述你要找的号。</Typography.Text>
         </div>
         <div className="ai-finder__input">
           <Input.TextArea
@@ -183,9 +184,8 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
               )}
               {result.items.length > 0 && !hasPending && (
                 <Typography.Text>
-                  要求命中度：
+                  <HelpHint label="要求命中度" text="要求命中度">按你提的要求逐项核对，越高越贴合。</HelpHint>：
                   <strong className="ai-finder__best-score">{Math.max(...matches.map((item) => item.match_score ?? 0))}%</strong>
-                  <span className="ai-finder__hint">（按你提的要求逐项核对，越高越贴合）</span>
                 </Typography.Text>
               )}
             </div>

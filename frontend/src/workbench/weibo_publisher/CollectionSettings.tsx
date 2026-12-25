@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { Input } from "antd";
 import { useEffect, useState } from "react";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
@@ -81,11 +82,11 @@ export function CollectionSettings({settings,onSave,close}:Props) {
       close();
     });
   }
-  return <BusinessActionModal open size="compact" title="氪金联盟采集设置" onCancel={close} onOk={save}
+  return <BusinessActionModal open size="compact" title={<><HelpHint label="氪金联盟采集设置" text="氪金联盟采集设置">保存后由 ERP 后端按设置采集。</HelpHint></>} onCancel={close} onOk={save}
     okText={form.enabled ? "保存并开启每日采集" : "保存并关闭自动采集"}
     confirmLoading={action.pending}>
     <ErrorBanner error={action.error}/>
-    <p>{status || "保存后由 ERP 后端按设置采集。"}</p>
+    {status && <p>{status}</p>}
     <fieldset className="weibo-fields weibo-fields--pair" disabled={action.pending}>
       <legend>采集范围</legend>
       {input("minCost","最低折后提货价（元）")}{input("maxCost","最高折后提货价（元）")}

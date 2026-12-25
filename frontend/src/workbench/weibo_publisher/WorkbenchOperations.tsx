@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 // 单件预览只读采集快照。AI 描述与入队分别由用户发起。
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { collage as compose } from "../../../../desktop/workbench/weibo_publisher/collage.js";
@@ -178,7 +179,8 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
     {filter && !reviewing && <div ref={filterNotice}>
       <Alert type="info" showIcon message={`任务 #${filter.task} · ${filter.label} · 当时 ${filter.goods.length} 件，当前匹配 ${captures.length} 件`}
         description={<Space wrap>
-          <Typography.Text type="secondary">复检沿用已保存的定价。{batch.length ? "已有批量审核草稿，本次仅检测。" : automatic ? "合格后自动通过，保留已有审核。" : "仅检测，不修改审核状态。"}</Typography.Text>
+          <Typography.Text type="secondary">{batch.length ? "已有批量审核草稿，本次仅检测。" : automatic ? "合格后自动通过，保留已有审核。" : "仅检测，不修改审核状态。"}</Typography.Text>
+          <HelpHint label="复检" text="复检">复检沿用已保存的定价。</HelpHint>
           <PermissionButton permission="weibo.collect" loading={checking}
             disabled={acting || !captures.length || opening.pending} onClick={() => recheck(batch.length > 0)}>重新检测</PermissionButton>
           {localChrome() && <PermissionButton permission="weibo.collect" type="primary" loading={checking}
@@ -222,7 +224,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
 
     {!reviewing && current && <section className="weibo-ops__editor" key={current.goods} ref={scrollToPreview}>
       <div className="weibo-ops__form">
-        <Typography.Text type="secondary">本机预览不占用编号。修改定价规则后请重新生成预览。</Typography.Text>
+        <Typography.Text type="secondary"><HelpHint label="本机预览" text="本机预览">本机预览不占用编号。</HelpHint> 修改定价规则后请重新生成预览。</Typography.Text>
         {outdated && <Typography.Text type="warning">定价已变化，请重新生成预览。</Typography.Text>}
         {!facts && <Typography.Text type="warning">缺少可公开的资料，请核对并补充游戏属性。</Typography.Text>}
         <Typography.Text className="weibo-ops__wide" type="secondary">

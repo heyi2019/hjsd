@@ -118,7 +118,6 @@ export function CompanyProfitSettingsPanel() {
           setDirection(next);
         }}
       />
-      <div className="muted">{isProfit ? "盈利或持平按出库日期匹配" : "亏损按入库日期匹配"}，可独立设置有效期和规则。</div>
       <List
         loading={loading}
         dataSource={periods}
@@ -140,7 +139,7 @@ export function CompanyProfitSettingsPanel() {
             }))} />
           </Form.Item>
           <Form.Item name="starts_on" label="开始日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}
-            extra={<span className="company-profit-settings__date-note">留空则不限开始日期<HelpHint label="开始日期">从当天起生效，留空则不设起点。亏损看入库日期，盈利或持平看出库日期。</HelpHint></span>}>
+            extra={<span className="company-profit-settings__date-note"><HelpHint label="开始日期" text="留空则不限开始日期">从当天起生效，留空则不设起点。亏损看入库日期，盈利或持平看出库日期。</HelpHint></span>}>
             <DateField />
           </Form.Item>
           <Form.Item name="ends_on" label="结束日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}

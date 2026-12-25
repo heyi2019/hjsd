@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Alert, Space } from "antd";
 import { useRef, useState } from "react";
@@ -62,6 +63,7 @@ export function ReminderConfigTools({ saved, apply }: {
     }
   };
   return <div className="reminder-config-tools">
+    <strong><HelpHint label="提醒共享配置" text="共享配置">包含消息通知、库存预警、自动化规则、界面文案和操作日志显示。导出仅包含已保存的设置，分润起算日期单独维护。</HelpHint></strong>
     <Space wrap>
       <PermissionButton permission="option-set.reminders" disabled={busy} onClick={() => {
         try {
@@ -82,7 +84,6 @@ export function ReminderConfigTools({ saved, apply }: {
         {history ? "收起历史" : "修改历史"}
       </PermissionButton>
     </Space>
-    <p className="muted">共享配置包含消息通知、库存预警、自动化规则、界面文案和操作日志显示。导出仅包含已保存的设置，分润起算日期单独维护。</p>
     {error && <Alert type="error" message={error} />}
     {preview && <Alert type="info" message={preview.title + "预览 · " + changes.length + " 项变化"} description={<>
       <Changes changes={changes} />

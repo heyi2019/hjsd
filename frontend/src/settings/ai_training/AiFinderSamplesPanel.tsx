@@ -137,7 +137,7 @@ export function AiFinderSamplesPanel() {
       {mobile ? <PermissionGate permission="option-set.ai">{comparisons.pager}</PermissionGate> : comparisons.pager}
     </section>}
   </>;
-  const phrases = <ListCard className="settings-record-card ai-finder-samples" headingLevel={3} title={<>找号话术样本<HelpHint label="找号话术样本">
+  const phrases = <ListCard className="settings-record-card ai-finder-samples" headingLevel={3} title={<><HelpHint label="找号话术样本" text="找号话术样本">
     先去除客户身份和联系方式，再填写原话和正确条件。选择「训练集」后保存即生效，不改变模型参数。
     原话一致时可参考完整答案。同一游戏的相似话术只帮助理解说法，预算、平台和排除条件以本次要求为准。
     验证集和测试集用于独立评测。评测时使用词库，不引用训练样本。
@@ -180,9 +180,8 @@ export function AiFinderSamplesPanel() {
     { key: "training", label: "训练样本", children: training },
     { key: "phrases", label: "话术样本", children: phrases },
     { key: "batch", label: "批量评测", children: <Card className="glass settings-record-card ai-finder-samples">{notices}{batch}</Card> },
-    { key: "similar", label: "相似话术", children: <Card className="glass settings-record-card ai-finder-samples">
+    { key: "similar", label: "相似话术", children: <Card className="glass settings-record-card ai-finder-samples" title={<><HelpHint label="相似话术检查" text="相似话术检查">比较训练集、验证集和测试集中的近似原话，避免重复样本影响评测。</HelpHint></>}>
       {notices}
-      <p>比较训练集、验证集和测试集中的近似原话，避免重复样本影响评测。</p>
       {comparison}
     </Card> },
   ]} />;

@@ -137,7 +137,6 @@
     gap: var(--space-4);
   }
   & .allocation-people .business-registration-section__header { align-items: center; }
-  & .allocation-tip { color: var(--color-text-secondary); font: var(--font-caption); }
   /* 桌面分润明细固定按人员、比例、金额三列对照。 */
   & .orders-allocation-row.is-action {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -166,6 +165,5 @@
     & .allocation-overview > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
     & .allocation-overview > div + div { border: 0; }
     & .allocation-overview > div > span { margin: 0; }
-    & .allocation-tip { display: none; }
   }
 }

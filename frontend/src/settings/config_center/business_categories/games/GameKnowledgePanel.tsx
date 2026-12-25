@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { Tabs } from "antd";
 import { useSession } from "@/shared/state/session";
 import { SkinValues } from "@/workbench/artwork/SkinValues";
@@ -11,7 +12,7 @@ export function GameKnowledgePanel() {
       <GameTypeSettingsPanel />
     </div> }] : []),
     ...(can("artwork.use") ? [{ key: "values", label: "价值管理", children: <div className="ui-stack">
-      <p>这里保留王者荣耀的历史皮肤价值记录。其他游戏请在游戏管理的资料库内选择皮肤调整。</p>
+      <p><HelpHint label="历史皮肤价值" text="历史皮肤价值">这里保留王者荣耀的历史皮肤价值记录。</HelpHint>。其他游戏请在游戏管理的资料库内选择皮肤调整。</p>
       <SkinValues />
     </div> }] : []),
   ]} />;

@@ -85,7 +85,7 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
     downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `AI找号评测_${group === "test" ? "测试集" : "验证集"}.csv`);
   };
   return <section aria-label="批量评测">
-    <h4>批量评测<HelpHint label="批量评测">按组手动选择已启用或历史沿用的样本，逐条将样本和相关词库发送给所选找号模型；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</HelpHint></h4>
+    <h4><HelpHint label="批量评测" text="批量评测">按组手动选择已启用或历史沿用的样本，逐条将样本和相关词库发送给所选找号模型；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</HelpHint></h4>
     <Space wrap>
       <span>评测分组</span><Select className="ui-toolbar-select" aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setSelected([]); setPage(1); }} />
       <PermissionButton permission="option-set.ai" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>
@@ -102,8 +102,8 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
     {running && <p>正在评测：{current}。停止后当前请求仍会完成。</p>}
     {signatures.size > 1 && <Alert type="warning" showIcon message="模型或词库配置已变化，不同配置的结果不能合并比较。" />}
     {completed.length > 0 && <p>有效识别 {success.length} 条，失败 {failed} 条，已失效 {stale} 条；累计耗时 {elapsed} 毫秒，平均耗时 {timed.length ? Math.round(elapsed / timed.length) : "无"} 毫秒（{timed.length} 条有耗时记录）。</p>}
-    {success.length > 0 && signatures.size === 1 && <p>全句一致 {fraction(success.filter((value) => value.whole_match).length, success.length)}；字段一致率以成功样本为分母，包含双方均为不限（空值也是期望不限）：{Object.entries(fields).map(([field, label]) => `${label}一致 ${fraction(success.filter((value) => value.fields[field as keyof typeof fields]).length, success.length)}`).join("，")}</p>}
-    {!mobile && <p>本组共 {eligible.length} 条，已选 {chosen.length} 条。翻页保留勾选，切换分组清空勾选。</p>}
+    {success.length > 0 && signatures.size === 1 && <p>全句一致 {fraction(success.filter((value) => value.whole_match).length, success.length)}；<HelpHint label="字段一致率" text="字段一致率">以成功样本为分母，双方均不限也计为一致（空值也是期望不限）。</HelpHint>：{Object.entries(fields).map(([field, label]) => `${label}一致 ${fraction(success.filter((value) => value.fields[field as keyof typeof fields]).length, success.length)}`).join("，")}</p>}
+    {!mobile && <p>本组共 {eligible.length} 条，<HelpHint label="选样" text={`已选 ${chosen.length} 条`}>翻页保留勾选。</HelpHint>。切换分组清空勾选。</p>}
     {(mobile ? eligible : rows).map((sample) => {
       const outcome = outcomes[sample.id]?.version === sample.version ? outcomes[sample.id] : undefined;
       const result = outcome?.result;

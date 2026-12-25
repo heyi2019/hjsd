@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useCallback } from "react";
 import { Alert } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -17,9 +18,9 @@ export function CatalogSkinPriority({ name, gameId, onPending, back, saved }: {
   const current = matches.find(item => item.name === name) ?? matches[0];
   const mobile = useH5Viewport();
   const heading = `${name} · 品质与展示优先级`;
+  const help = <HelpHint label="展示优先级" text={heading}>数值越大越靠前，只调整展示顺序。与本游戏的皮肤价值库共用记录。</HelpHint>;
   return <div className="ui-stack">
-    {mobile ? <strong>{heading}</strong> : <h2 className="ui-card-heading">{heading}</h2>}
-    <small>数值越大越靠前。与本游戏的皮肤价值库共用记录。</small>
+    {mobile ? <strong>{help}</strong> : <h2 className="ui-card-heading">{help}</h2>}
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     {matches.length > 1 && <Alert type="warning" message="存在多条同名优先级记录，请先在皮肤价值库核对。" />}
     {data && !error && !loading && matches.length <= 1

@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ArrowUpOutlined, FundOutlined, PartitionOutlined } from "@ant-design/icons";
 import { Alert, Button, Form } from "antd";
@@ -233,10 +234,10 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       className="ui-form-spaced"
       type={allocationIsLoss || needsAdjustment ? "warning" : "info"}
       showIcon
-      description={notice ?? `${ruleHint}，未分配的份额自动分给最后配置的人员。`}
+      description={notice}
       message={(
         <span className="allocation-profit-summary">
-          <span>{showOrderProfit ? "订单利润：" : "可分配利润："}<MoneyText value={showOrderProfit ? allocationOrderProfit : allocationProfit} tone="auto" strong />
+          <span><HelpHint label="利润概览" text={showOrderProfit ? "订单利润" : "可分配利润"}>{`${ruleHint}，未分配的份额自动分给最后配置的人员。`}</HelpHint>：<MoneyText value={showOrderProfit ? allocationOrderProfit : allocationProfit} tone="auto" strong />
             {allocationIsLoss ? readOnly ? "（亏损）" : "（亏损）金额分润请填负数，表示该人分担的亏损额" : null}
           </span>
           {detailButton}
@@ -295,8 +296,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       </>}
       {showFields ? <BusinessRegistrationSection title={mobile ? ruleName : "人员分润"}
         className="allocation-people"
-        description={mobile ? undefined : `${ruleHint}。`}
-        action={!mobile && <span className="allocation-tip">按订单利润计算，比例与金额自动换算</span>}
+        description={mobile ? undefined : `${ruleHint}。按订单利润计算，比例与金额自动换算。`}
         h5Icon={<PartitionOutlined />}
         h5Submit={!hasExtra && actions}>
         <AllocationFields

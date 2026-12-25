@@ -79,7 +79,7 @@
 .wc-tools, .wc-empty-footer { background: var(--wc-fill); }
 .wc-tools { padding-block: 5px; }
 .wc-tools, .wc-identity small, .wc-settings small, .wc-overview span, .wc-times,
-.wc-empty-title span, .wc-empty-footer, .wc-empty > span {
+.wc-empty-title > span, .wc-empty-footer, .wc-empty > span {
   font: var(--font-caption);
   color: var(--color-text-secondary);
 }

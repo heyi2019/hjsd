@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { FileTextOutlined } from "@ant-design/icons";
@@ -68,7 +69,7 @@ export function ListingText({ runtime, original = "", sourceId, initialDetails }
     {text.trim().length > 2000 && <Alert type="warning" message="请精简至 2000 字以内再生成" />}
     <H5Disclosure summary="补充售价、编号、区服、营地号和结尾（选填）">
       <div className="art-listing-fields">{fields.map(([key, label, length]) =>
-        <label key={key}>{label}
+        <label key={key}>{key === "camp" ? <HelpHint label={label} text={label}>填写的营地号会显示在描述中。</HelpHint> : label}
           <Input value={details[key] ?? ""} maxLength={length} disabled={action.pending}
             inputMode={key === "price" ? "decimal" : key === "camp" ? "numeric" : "text"}
             onChange={e => {
@@ -77,7 +78,7 @@ export function ListingText({ runtime, original = "", sourceId, initialDetails }
             }} />
         </label>)}</div>
     </H5Disclosure>
-    <small>原文和描述将与有权限的员工共享。请移除密码和联系方式。填写的营地号会显示在描述中。</small>
+    <small>原文和描述将与有权限的员工共享。请移除密码和联系方式。</small>
     {grouped ? <small>已识别分组清单，将按长版模板整理，不调用模型。</small> : <>
     <Checkbox checked={ai} disabled={action.pending || (!runtime?.mode && !ai)} onChange={e => {
       draft.reset(); action.clearError(); setAI(e.target.checked);

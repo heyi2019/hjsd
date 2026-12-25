@@ -31,7 +31,7 @@ export function ProfitTrendChart({ rows, amount, initialMetric = "net_profit" }:
   const heading = <h3>{title}<HelpHint label={title}>按自然月展示所选日期内的数据，仅显示有记录的月份；虚线表示中间有未显示的月份。</HelpHint></h3>;
   return <section aria-label={title} className="profit-trend">
     {mobile ? heading : <div className="desktop-trend__heading">{heading}
-      <span className="desktop-trend__unit">按自然月统计 · 单位（元）</span>
+      <span className="desktop-trend__unit">单位（元）</span>
     </div>}
     <Segmented aria-label="月度利润指标" value={metric} onChange={setMetric}
       options={[{ label: "净利润", value: "net_profit" }, { label: "经营利润", value: "operating_profit" }, { label: "工作室净额", value: "studio_net" }, { label: "核算收支", value: "cashflow" }]} />

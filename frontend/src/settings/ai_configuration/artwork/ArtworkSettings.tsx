@@ -16,8 +16,8 @@ import "./ArtworkSettings.css";
 type ModelSettingsProps = { onChanged?: () => void; deepseekModel?: string };
 const modelKey = (item: ModelConfig) => "model-" + (item.reference || item.id);
 
-function modelField(mobile: boolean, label: string, control: ReactNode) {
-  return <label className={mobile ? "h5-settings-field" : "ai-model-field"}><span>{label}</span>{control}</label>;
+function modelField(mobile: boolean, label: string, control: ReactNode, help?: string) {
+  return <label className={mobile ? "h5-settings-field" : "ai-model-field"}>{help ? <HelpHint label={label} text={label}>{help}</HelpHint> : <span>{label}</span>}{control}</label>;
 }
 
 export function ArtworkSettings(props: ModelSettingsProps) {
@@ -205,8 +205,7 @@ function ConfigForm({ settings, mode, devices, mobile, onSaved, existing, onCanc
       {modelField(mobile, "背景生图模型", <Input disabled={action.pending} placeholder="背景生图模型（选填）" value={image} onChange={e => setImage(e.target.value)} />)}
     </>}
     {mode === "LOCAL" ? <>
-      {modelField(mobile, "执行电脑", <Select placeholder="选择已配对电脑" value={device} onChange={setDevice} options={devices.filter(d => d.paired).map(d => ({ value: d.id, label: d.name }))} />)}
-      <small>本地密钥由执行电脑保管。</small>
+      {modelField(mobile, "执行电脑", <Select placeholder="选择已配对电脑" value={device} onChange={setDevice} options={devices.filter(d => d.paired).map(d => ({ value: d.id, label: d.name }))} />, "本地密钥由执行电脑保管。")}
     </> : modelField(mobile, "接口密钥", <Input.Password disabled={action.pending} autoComplete="new-password" value={key} onChange={e => setKey(e.target.value)}
       placeholder={(deepseek && settings.deepseek_model) || settings.models?.some(item => item.enabled && item.endpoint === endpoint && item.has_api_key) ? "留空复用该服务商的密钥" : "请输入 API Key"} />)}
   </>;
@@ -245,7 +244,7 @@ function ConfigForm({ settings, mode, devices, mobile, onSaved, existing, onCanc
         </div>} />
       : refreshed && <Alert type="info" message="模型列表已刷新，草稿已保留。请核对后再保存。" />}
     {mobile ? fields : <div className="form-cols-2 ai-model-fields">{fields}</div>}
-    {textOnly ? <small>纯文本模型可用于获客分析和找号。</small> : <Checkbox checked={isDefault || activate} disabled={isDefault || action.pending} onChange={e => setActivate(e.target.checked)}>设为作图和描述默认模型</Checkbox>}
+    {textOnly ? <span><HelpHint label="纯文本模型" text="纯文本模型">纯文本模型可用于获客分析和找号。</HelpHint></span> : <Checkbox checked={isDefault || activate} disabled={isDefault || action.pending} onChange={e => setActivate(e.target.checked)}>设为作图和描述默认模型</Checkbox>}
     <small>编辑会同步更新使用该模型的功能，历史任务保留原配置。请先确认图片可外发。</small>
     {action.error && <Alert type="error" message={action.error.message} />}
     {mobile ? <>{saveButton}{cancel}</> : <Space wrap>{cancel}{saveButton}</Space>}

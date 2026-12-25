@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useState } from "react";
@@ -19,8 +20,7 @@ export function DepositAgingChart({ buckets, poolId }: { buckets: DepositAgeBuck
   }
   const maximum = Math.max(1, ...activeBuckets.map(bucket => Number(bucket.held)));
   return <section className="finance-aging" aria-label="押金账龄">
-    <h3>押金账龄</h3>
-    <p className="muted">按交押日至今分档 · 当前账户范围内的剩余占用</p>
+    <h3><HelpHint label="押金账龄" text="押金账龄">按交押日至今分档 · 当前账户范围内的剩余占用</HelpHint></h3>
     {!activeBuckets.length && <p className="muted">暂无在押记录</p>}
     {activeBuckets.map(bucket => <button key={bucket.age} type="button" className="finance-aging__bucket"
       title={labels[bucket.age] + "剩余占用"} onClick={() => setAge(bucket.age)}>

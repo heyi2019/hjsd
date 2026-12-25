@@ -6,6 +6,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5OrderDisclosure, type OrderSectionTitle } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import type { AccountExecutionEvent, AccountExecutionOrder, OrderDetailExecutionRow } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
 
 export type OrderOperationRow = {
@@ -149,23 +150,25 @@ const sectionIcons = {
   资金明细: WalletOutlined, 参与方信息: TeamOutlined, 操作明细: HistoryOutlined,
 };
 
-export function OrderDetailSection({ title, label = title, className, aside, children }: {
+export function OrderDetailSection({ title, label = title, className, aside, titleHelp, children }: {
   title: OrderSectionTitle;
   label?: string;
   className: string;
   aside?: ReactNode;
+  titleHelp?: ReactNode;
   children: ReactNode;
 }) {
   const mobile = useH5Viewport();
   const expanded = useContext(DesktopOrderDetailContext);
   const Icon = sectionIcons[title as keyof typeof sectionIcons];
+  const heading = titleHelp ? <HelpHint label={label} text={label}>{titleHelp}</HelpHint> : label;
   return <div className={`order-detail__section ${className}`}>
     {mobile
       ? <H5OrderDisclosure title={title} label={label}>
           {aside && <div className="h5-order-section-actions">{aside}</div>}
           {children}
         </H5OrderDisclosure>
-      : <><DetailSectionHeading title={expanded && Icon ? <><Icon />{label}</> : label} aside={aside} />{children}</>}
+      : <><DetailSectionHeading title={expanded && Icon ? <><Icon />{heading}</> : heading} aside={aside} />{children}</>}
   </div>;
 }
 

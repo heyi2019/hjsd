@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Input, Typography } from "antd";
 import { NamedTemplatePicker } from "../../shared/forms/NamedTemplatePicker";
@@ -38,7 +39,7 @@ export function OrderImportTemplate({ preset, apply, disabled, expanded }: {
   );
   return <H5Disclosure desktopOpen={expanded} summary="导入模板设置">
     <div className="ui-stack">
-      <Typography.Text type="secondary">业务模式自动匹配，回收为自营，提号和代挂为分销。仅新订单支持映射，默认值只填空白，修改后须重新预检。</Typography.Text>
+      <Typography.Text type="secondary"><HelpHint label="业务模式" text="业务模式">业务模式自动匹配，回收为自营，提号和代挂为分销。</HelpHint>。仅新订单支持映射，默认值只填空白，修改后须重新预检。</Typography.Text>
       <NamedTemplatePicker kind="导入" value={preset} apply={apply} disabled={disabled} validate={validate} />
       {preset.existing !== "inventory" && <div className="order-import-mapping">
         <strong>系统字段</strong><strong>来源列名</strong><strong>默认值</strong>

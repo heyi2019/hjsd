@@ -24,12 +24,12 @@ import { featureNames, feedbackNames, TrainingEditor } from "@/shared/ui/ai_trai
 const manage = "option-set.ai";
 const statuses = { pending: "未启用", approved: "已启用", withdrawn: "已撤回" };
 
-function TrainingMetrics({ stats, mobile }: { stats: TrainingStats; mobile: boolean }) {
+function TrainingMetrics({ stats }: { stats: TrainingStats }) {
   const rate = (value: number | null) => value === null ? "—" : value + "%";
   const description = "统计本专项全部样本，含撤回记录。准确率按原始结果的人工评测计算，采纳率和纠正率以采纳与纠正合计为基数。";
   return <div className="ai-training-metrics">
     <Space wrap size="large">
-      <strong>全部 {stats.total} 条{!mobile && <HelpHint label="样本统计">{description}</HelpHint>}</strong>
+      <strong><HelpHint label="样本统计" text={`全部 ${stats.total} 条`}>{description}</HelpHint></strong>
       {stats.pending > 0 && <span>未启用 {stats.pending}</span>}
       <span>已启用 {stats.approved}</span>
       <span>已撤回 {stats.withdrawn}</span>
@@ -38,7 +38,6 @@ function TrainingMetrics({ stats, mobile }: { stats: TrainingStats; mobile: bool
       准确率 {rate(stats.accuracy)}（{stats.accurate} / {stats.evaluated} 条人工评测）
       　采纳率 {rate(stats.adoption_rate)}（{stats.adopted} 条）　纠正率 {rate(stats.correction_rate)}（{stats.corrected} 条）
     </Typography.Paragraph>
-    {mobile && <Typography.Text type="secondary">{description}</Typography.Text>}
   </div>;
 }
 
@@ -123,7 +122,10 @@ function SampleList({ feature, resource, records }: {
   const search = <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"}
     aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked}
     onChange={e => { setQuery(e.target.value); setPage(1); }} />;
-  return <ListCard className="settings-record-card" headingLevel={3} title={<>{featureNames[feature]}{records ?? "专项样本"}</>}
+  const title = featureNames[feature] + (records ?? "专项样本");
+  return <ListCard className="settings-record-card" headingLevel={3} title={feature === "description"
+    ? <HelpHint label="描述样本" text={title}>本地排版可从同游戏和通用样本学习分类顺序、行首标记与分隔符。</HelpHint>
+    : title}
     extra={<Space wrap>
       <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); void reload(); }}>刷新</PermissionButton>
       {!records && <PermissionButton permission={manage} type={mobile ? "default" : "primary"} id={triggerId("create")} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>}
@@ -142,11 +144,10 @@ function SampleList({ feature, resource, records }: {
               correction: row.correction, status: row.status, accurate: row.accurate };
           })} />
         <Typography.Text>新增或修改后立即启用并重置评测。原结果标为有误且无纠正内容时暂停引用，撤回后停止引用。</Typography.Text>
-        {feature === "description" && <Typography.Text type="secondary">本地排版还可从同游戏和通用样本学习分类顺序、行首标记与分隔符。</Typography.Text>}
       </>}
       <ErrorBanner error={error} onRetry={locked ? undefined : reload} retrying={loading} />
       <ErrorBanner error={games.error} onRetry={games.reload} retrying={games.loading} />
-      {!records && data && <TrainingMetrics stats={data.stats} mobile={mobile} />}
+      {!records && data && <TrainingMetrics stats={data.stats} />}
       {edit === "create" && <TrainingEditor editorRef={editor} permission={manage} feature={feature} feedback="sample" input="" output=""
         onCancel={() => setEdit(undefined)} onSaved={saved} />}
       {mobile ? <Space wrap>{filters}{search}</Space> : <DesktopToolbar criteria={<>{search}{filters}</>} />}

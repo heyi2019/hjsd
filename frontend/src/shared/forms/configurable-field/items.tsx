@@ -3,7 +3,7 @@ import { Form, Radio } from "antd";
 import type { FormItemProps, Rule } from "antd/es/form";
 import { Children, cloneElement, isValidElement, useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { BusinessRegistrationField, Select } from "../../ui";
+import { BusinessRegistrationField, HelpHint, Select } from "../../ui";
 import type { OrderFormField } from "../../api/types/forms";
 import { fieldConfigFor, useFieldConfig } from "./context";
 import type { FieldConfigMap } from "./context";
@@ -26,6 +26,7 @@ type ItemProps = {
   dependencies?: FormItemProps["dependencies"];
   valuePropName?: string;
   tooltip?: ReactNode;
+  labelHelp?: ReactNode;
   /** 固定展示名称：字段键与配置仍保留，避免历史配置的旧文案影响统一业务术语。 */
   fixedLabel?: string;
   /** 字段下方的补充说明文案（antd Form.Item.extra）。 */
@@ -93,7 +94,7 @@ function ResolvedItem(props: ActiveFieldProps & { values?: Record<string, unknow
       name={props.name}
       dependencies={props.dependencies}
       hidden={props.hidden}
-      label={props.hideLabel ? undefined : label}
+      label={props.hideLabel ? undefined : props.labelHelp ? <HelpHint label={label} text={label}>{props.labelHelp}</HelpHint> : label}
       rules={rules}
       valuePropName={props.valuePropName}
       tooltip={props.tooltip}

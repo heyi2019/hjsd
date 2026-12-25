@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CloudUploadOutlined, PictureOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { PermissionButton } from "@/shared/ui";
@@ -152,8 +153,7 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
       {stitch.error && <Alert type="error" message={stitch.error.message} />}
       {download && <section key={download} className="art-stitch-preview" aria-label="拼图预览">
         <div className="art-stitch-actions">
-          <strong>拼图预览</strong>
-          <small>点击图片放大</small>
+          <strong><HelpHint label="拼图预览" text="拼图预览">点击图片放大。</HelpHint></strong>
           <PermissionButton permission="artwork.use" type="primary" href={download} download="长拼图.png">下载长图</PermissionButton>
         </div>
         <div className="art-stitch-scroll" tabIndex={0} role="region" aria-label="长图滚动查看">

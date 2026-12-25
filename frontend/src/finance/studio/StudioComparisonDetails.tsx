@@ -1,3 +1,4 @@
+import { HelpHint } from "@/shared/ui/HelpHint";
 import { useCallback, useEffect, useState } from "react";
 import { CashflowRecordModal } from "../cashflow/CashflowRecordLink";
 import { useSession } from "@/shared/state/session";
@@ -33,8 +34,8 @@ export function StudioComparisonDetails({ selection, poolNames, onClose }: {
   ];
   return <><BusinessActionModal open={!record} title={selection.title + "流水"} h5Sheet="adaptive" width={840} onCancel={onClose}
     footer={<button type="button" className="funds-detail-link studio-comparison-back" onClick={onClose}>返回科目对比</button>}>
-    <p className="muted">{range.from_date} 至 {range.to_date}{both && " · 差额按本期减上期计算"}</p>
-    {both && <p className="finance-detail-context">本期小计 <MoneyText value={selection.amounts.current} yuan /> − 上期小计 <MoneyText value={selection.amounts.previous} yuan /> = 差额 <MoneyText value={selection.amounts.change} yuan strong /></p>}
+    <p className="muted">{range.from_date} 至 {range.to_date}</p>
+    {both && <p className="finance-detail-context">本期小计 <MoneyText value={selection.amounts.current} yuan /> − 上期小计 <MoneyText value={selection.amounts.previous} yuan /> = <HelpHint label="差额" text="差额">差额按本期减上期计算。</HelpHint> <MoneyText value={selection.amounts.change} yuan strong /></p>}
     <ErrorBanner error={error} onRetry={load} retrying={loading} />
     <DataTable columns={columns} rows={error ? [] : items} rowKey="id"
       h5Summary={columns.map(column => String(column.key))} loading={loading || (!ready && !error)}

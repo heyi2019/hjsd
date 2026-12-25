@@ -3,7 +3,7 @@ import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ToolPageHeader } from "@/shared/ui/ToolPageHeader";
 import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
-import { ErrorBanner, Select } from "@/shared/ui";
+import { ErrorBanner, HelpHint, Select } from "@/shared/ui";
 import { type ElementRef, useRef, useState } from "react";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { Alert, Card, Empty, Segmented, Skeleton, Spin, Tabs } from "antd";
@@ -81,11 +81,11 @@ function Page() {
     <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
     {runtime.error && <Alert type="error" message={runtime.error} />}
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
-    {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? "图片" : "王者荣耀 · 账号截图"}>
+    {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? <><HelpHint label="图片" text="图片">多张清单按上传顺序提取，可在作品详情校对原文。</HelpHint></> : <><HelpHint label="账号截图" text="王者荣耀 · 账号截图">生成图片时同步附上可编辑的账号描述。</HelpHint></>}>
       <div className={mobile ? "ui-stack" : "ui-stack art-input-panel"}>
         {data && (!data.mode ? <Alert type="info" message="模型尚未配置，仍可用文字转描述或上传学习样图。" />
           : <div className={mobile ? undefined : "art-runtime"}>{!mobile && (data.mode === "LOCAL" ? <DesktopOutlined aria-hidden /> : <CloudOutlined aria-hidden />)}{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
-        {!learning && <small>{describe ? "上传同一账号的游戏主页、皮肤截图或卖号清单图。多张清单按上传顺序提取，可在作品详情校对原文。" : "生成图片时同步附上可编辑的账号描述。"}</small>}
+        {describe && <small>上传同一账号的游戏主页、皮肤截图或卖号清单图。</small>}
         <ArtworkUpload describe={describe} key={describe ? "describe" : tab} learning={learning} disabled={!learning && !data?.mode}
           onSaved={job => learning ? setRefresh(value => value + 1) : navigate(route("works") + "/" + job)} />
       </div>

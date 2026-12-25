@@ -1,0 +1,11 @@
+.ui-help-label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.ui-help-label > .ant-btn {
+  flex-shrink: 0;
+}

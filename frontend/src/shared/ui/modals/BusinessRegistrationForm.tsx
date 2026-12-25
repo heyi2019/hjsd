@@ -106,7 +106,7 @@ export function BusinessRegistrationSection({
         <div className="business-registration-section__heading">
           <h2 className="business-registration-section__title" aria-label={typeof title === "string" ? title : undefined}>
             <CreateSectionIcon icon={h5Icon} />
-            {title}{description ? <HelpHint label={typeof title === "string" ? title : "分区"}>{description}</HelpHint> : null}
+            {description ? <HelpHint label={typeof title === "string" ? title : "分区"} text={title}>{description}</HelpHint> : title}
           </h2>
         </div>
         {action ? <div hidden={collapsed} className="business-registration-section__action">{action}</div> : null}

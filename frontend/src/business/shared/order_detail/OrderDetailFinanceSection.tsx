@@ -34,6 +34,7 @@ export function OrderDetailFinanceSection({
   onCashflowChanged,
   onCashflowBusyChange,
   refreshKey,
+  showAmountSyncHint,
 }: {
   orderId?: number | null;
   managed?: boolean;
@@ -50,6 +51,7 @@ export function OrderDetailFinanceSection({
   onCashflowChanged?: () => void | Promise<void>;
   onCashflowBusyChange?: (busy: boolean) => void;
   refreshKey?: unknown;
+  showAmountSyncHint?: boolean;
 }) {
   const financeFields = useMemo(() => orderExtras.filter((field) => field.section === "FINANCE"), [orderExtras]);
   const mobile = useH5Viewport();
@@ -106,7 +108,8 @@ export function OrderDetailFinanceSection({
       </> : undefined,
     };
   }
-  return <OrderDetailSection className="order-detail__section--finance order-finance-list" title="资金明细">
+  return <OrderDetailSection className="order-detail__section--finance order-finance-list" title="资金明细"
+    titleHelp={showAmountSyncHint && !mobile ? "同一笔流水的金额与资金明细同步" : undefined}>
     <div className="order-detail__meta">
       {financeFields.length ? <div className="order-detail__meta-group">
         <div className="order-detail__meta-group-title">费用与资金补充信息</div>

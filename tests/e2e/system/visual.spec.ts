@@ -3030,7 +3030,7 @@ test.describe("UI visual baseline", () => {
       await expect(menu.getByRole("separator")).toBeVisible();
       await expect(menu.getByRole("menuitem", { name: "终止分期并退款", exact: true })).toBeVisible();
       await actions.tap();
-      await expect(summary.locator("dt")).toHaveText(["合约号", "状态", "还款客户", "剩余应收", "逾期到期日", "逾期未收"]);
+      await expect(summary.locator("dt")).toHaveText(["合约号", "状态", "还款客户", "剩余应收", "逾期到期日", "第1期逾期未收"]);
       await expect(summary.locator('[data-field-key="next_remaining"] dd')).toContainText("100.00");
       await expect(drawer.getByText("总应收", { exact: true })).toBeHidden();
       const scheduleStatus = detail.locator('.h5-contract-schedule [data-field-key="status"]');

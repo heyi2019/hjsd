@@ -1,5 +1,6 @@
 import { installmentListFixture, installments, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { useListConfigStatus } from "@/shared/lib/listColumns";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -100,9 +101,14 @@ describe("InstallmentsPanel：分期合约", () => {
     installmentListFixture.mockResolvedValueOnce(withBackendActions([{
       ...installments[0], periods: 20, principal: "1100.00", total_receivable: "1100.00",
       paid_amount: "100.00", remaining_receivable: "1000.00",
-      schedules: schedules.map(s => s.period_no === 2 ? { ...s, received_amount: "20.20", waived_amount: "10.10" } : s),
+      next_payment: { period_no: 1, due_on: schedules[1].due_on, remaining_amount: "50.00", is_overdue: true },
+      schedules: schedules.map(s => ({
+        ...s, status: [1, 2].includes(s.period_no) ? "OVERDUE" : s.status,
+        ...(s.period_no === 2 ? { received_amount: "20.20", waived_amount: "10.10" } : {}),
+      })),
     }]));
     const panel = renderLight(view(0), { user: "admin" });
+    expect((await screen.findByText("第1期逾期未收")).parentElement).toHaveTextContent("50.00");
     await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
     expect(within(drawer).getByRole("heading", { name: "合约详情" })).toBeVisible();
@@ -111,6 +117,7 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(within(drawer).getByText("第 20 期")).toBeVisible();
     const secondPeriod = within(drawer).getByText("第 2 期").closest(".h5-record")!;
     expect(secondPeriod.querySelector('[data-field-key="remaining_amount"]')).toHaveTextContent("本期未收19.70");
+    expect(within(drawer).getByText("第1期逾期未收").parentElement).toHaveTextContent("50.00");
     expect(within(drawer).queryByRole("button", { name: "下一页" })).toBeNull();
     installmentListFixture.mockRejectedValueOnce(new Error("刷新失败"));
     panel.rerender(view(1));
@@ -120,22 +127,63 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(await within(drawer).findByText("HS0001-INS01")).toBeVisible();
     installmentListFixture.mockResolvedValueOnce([]);
     panel.rerender(view(2));
-    expect(await within(drawer).findByText("当前列表中未找到该合约")).toBeVisible();
+    await waitFor(() => expect(within(drawer).getByText("当前列表中未找到该合约")).toBeVisible());
     await userEvent.click(within(drawer).getByRole("button", { name: "返回分期与回款" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("电脑从合约号看合约，从订单号查看原单后保留搜索", async () => {
+    installmentListFixture.mockResolvedValue(withBackendActions(Array.from({ length: 11 }, (_, index) => ({
+      ...installments[0], id: index + 1, inst_no: `HS0001-INS${String(index + 1).padStart(2, "0")}`,
+    }))));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    const search = screen.getByPlaceholderText("合约编号或订单编号");
+    await userEvent.type(search, "HS0001{enter}");
+    await userEvent.click(await screen.findByTitle("2"));
+    const number = await screen.findByRole("button", { name: "HS0001-INS01" });
+    expect(screen.queryByRole("columnheader", { name: "详情" })).toBeNull();
+    await userEvent.click(number);
+    const contract = await screen.findByRole("dialog", { name: /合约详情/ });
+    await userEvent.click(within(contract).getByRole("button", { name: "关闭" }));
+    vi.mocked(ordersApi.executionDetail).mockRejectedValueOnce(new Error("订单未绑定账号"));
+    vi.mocked(ordersApi.get).mockRejectedValueOnce(new Error("订单读取失败"));
+    await userEvent.click(within(number.closest("tr")!).getByRole("button", { name: "HS-2026-0010" }));
+    const order = await screen.findByRole("dialog", { name: "订单详情" });
+    expect(ordersApi.executionDetail).toHaveBeenCalledWith(10, expect.objectContaining({ fresh: true }));
+    await userEvent.click(order.querySelector("button.ant-modal-close")!);
+    expect(search).toHaveValue("HS0001");
+    expect(number).toBeVisible();
+    expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
+  });
+  it("电脑隐藏合约号时仍可从查看入口打开合约", async () => {
+    vi.mocked(listColumnsApi.all).mockResolvedValueOnce([{ code: "INSTALLMENT", columns: [
+      { key: "inst_no", label: "合约号", is_visible: false, sort_order: 0 },
+    ] }] as never);
+    const panel = renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    const config = renderHook(useListConfigStatus);
+    try {
+      await userEvent.click((await screen.findAllByRole("button", { name: "查看" }))[0]);
+      expect(await screen.findByRole("dialog", { name: "合约详情" })).toBeVisible();
+    } finally {
+      panel.unmount();
+      vi.mocked(listColumnsApi.all).mockResolvedValueOnce([]);
+      await act(async () => config.result.current.retry());
+      config.unmount();
+    }
+  });
   it("还款客户可打开对应客户详情", async () => {
     installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_name: "还款客户甲", party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
     expect(await screen.findByRole("link", { name: "还款客户甲" })).toHaveAttribute("href", "/customers?customer_id=21");
   });
-  it("状态筛选无结果时提示调整条件，清除筛选后恢复合约", async () => {
+  it.each([false, true])("状态筛选无结果时清空后恢复合约，手机模式 %s", async mobile => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: mobile && query.includes("max-width: 640px") }));
     installmentListFixture.mockImplementation(async (params) => params?.status ? [] : withBackendActions(installments));
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
     await screen.findByText("HS0001-INS01");
     await userEvent.click(screen.getByRole("button", { name: /逾期合约/ }));
-    expect(await screen.findByText("没有符合条件的分期合约，请调整筛选条件")).toBeVisible();
+    expect(await screen.findByText(mobile ? "没有符合条件的分期合约" : "没有符合条件的分期合约，请调整筛选条件")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "清空分期筛选条件" }));
     expect(await screen.findByText("HS0001-INS01")).toBeVisible();
   });

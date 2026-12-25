@@ -1,7 +1,7 @@
 import { useBusinessSearch } from "@/business/shared/businessSearch";
 import { periodLabel } from "./contracts/schedule";
-import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { SearchInput } from "@/shared/ui/SearchInput";
+import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
@@ -228,17 +228,29 @@ function ContractTable({
       </div>
     );
   };
-  const desktopColumns = [...columns];
-  if (!mobile) desktopColumns.splice(1, 0, {
+  const showContractNo = columns.some(column => !column.hidden && columnKey(column) === "inst_no");
+  const desktopColumns: typeof columns = columns.map(column => {
+    if (mobile || column.hidden) return column;
+    if (columnKey(column) === "inst_no") return { ...column, render: (_: unknown, row: Installment) =>
+      <PermissionButton permission="installment.read" type="link" onClick={() => setDetailContractId(row.id)}>{row.inst_no || "查看合约"}</PermissionButton> };
+    if (columnKey(column) === "order" && can("order.read")) return { ...column, render: (_: unknown, row: Installment) => {
+      const id = row.order.id ?? row.order_id;
+      return Number.isSafeInteger(id) && id > 0 && row.order.order_no
+        ? <PermissionButton permission="order.read" type="link" onClick={() => setDetailOrderId(id)}>{row.order.order_no}</PermissionButton>
+        : row.order.order_no || "—";
+    } };
+    return column;
+  });
+  if (!mobile && !showContractNo) desktopColumns.splice(1, 0, {
     title: "详情", key: "detail", width: 72,
-    render: (_, row) => <Button type="link" onClick={() => setDetailContractId(row.id)}>查看</Button>,
+    render: (_: unknown, row: Installment) => <Button type="link" onClick={() => setDetailContractId(row.id)}>查看</Button>,
   });
   const remaining = desktopColumns.findIndex(column => columnKey(column) === "remaining");
   const showProgress = ["paid_amount", "receivable"].every(key =>
     columns.some(column => !column.hidden && columnKey(column) === key));
   if (!mobile && showProgress) {
     desktopColumns.splice(remaining < 0 ? desktopColumns.length : remaining + 1, 0, {
-      title: "回款进度", key: "progress", render: (_, row) => <ContractProgress contract={row} />,
+      title: "回款进度", key: "progress", render: (_: unknown, row: Installment) => <ContractProgress contract={row} />,
     });
   }
   const search = <SearchInput aria-label="搜索分期合约" placeholder="合约编号或订单编号" title="支持合约编号、订单编号，以及客户和合作方的名称或编号" value={searchText}
@@ -280,7 +292,9 @@ function ContractTable({
         },
       ]}
     />;
-  const table = mobile ? <H5Contracts recoveryNotice={recoveryNotice} rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
+  const emptyText = status || dateRange || keyword ? <FilteredListEmpty
+      shortHint={mobile} subject="分期合约" clearLabel="清空分期筛选条件" onClear={() => { setStatus(undefined); setDateRange(null); setSearchText(""); setKeyword(""); setPage(1); }} /> : "暂无分期合约";
+  const table = mobile ? <H5Contracts recoveryNotice={recoveryNotice} emptyText={emptyText} rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
     page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
     onReload={() => load()}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
@@ -293,8 +307,7 @@ function ContractTable({
     total={pageTotal}
     controlledPaging
     loadFailed={Boolean(listError)}
-    emptyText={status || dateRange || keyword ? <FilteredListEmpty
-      subject="分期合约" clearLabel="清空分期筛选条件" onClear={() => { setStatus(undefined); setDateRange(null); setSearchText(""); setKeyword(""); setPage(1); }} /> : "暂无分期合约"}
+    emptyText={emptyText}
     pagination={listError ? false : undefined}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
     expandable={{
@@ -322,7 +335,7 @@ function ContractTable({
       {!mobile && <FeatureModal
         presentation="detail"
         wrapClassName="contract-detail-design"
-        title={<>合约详情 · {rows.find((row) => row.id === detailContractId)?.inst_no ?? ""}</>}
+        title={showContractNo ? `合约详情 · ${rows.find(row => row.id === detailContractId)?.inst_no ?? ""}` : "合约详情"}
         open={detailContractId !== null && rows.some((row) => row.id === detailContractId)}
         onCancel={() => setDetailContractId(null)}
         width={940}

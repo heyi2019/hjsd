@@ -20,15 +20,21 @@ import { H5CardButton, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5
 import { H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import "./H5Contracts.css";
 
+function overdueLabel(period: number) {
+  if (!Number.isInteger(period) || period < 0) return "最早逾期一期未收";
+  return period === 0 ? "首付逾期未收" : `第${period}期逾期未收`;
+}
+
 export function H5RecoveryOrderLink({ orderId }: { orderId: number }) {
   const location = useLocation();
   return <Link to={generatePath(ORDER_LEDGER_DETAIL_PATH, { orderId: String(orderId) })}
     state={h5ParentState(location.pathname, location.search)}>查看新库存订单</Link>;
 }
 
-export function H5Contracts({ rows, columns, showProgress, contractActions: getContractActions, error, renderDetails, recoveryNotice, ...list }: H5CardListProps<Installment> & {
+export function H5Contracts({ rows, columns, showProgress, contractActions: getContractActions, error, renderDetails, recoveryNotice, emptyText, ...list }: H5CardListProps<Installment> & {
   columns: ColumnsType<Installment>; contractActions: (row: Installment) => ContractAction[]; error: boolean;
   showProgress: boolean;
+  emptyText: ReactNode;
   recoveryNotice?: { contractId: number; content: ReactNode } | null;
   renderDetails: (row: Installment) => ReactNode;
 }) {
@@ -51,16 +57,10 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
   const amounts = summaryFields(summary, ["remaining"]).map(field => ({
     ...field, render: (_value: unknown, row: Installment) => <MoneyText value={row.remaining_receivable} yuan emptyText="—" />,
   }));
-  const overdueAmount: ColumnType<Installment> = {
-    key: "overdue_remaining", title: "逾期未收", render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan emptyText="—" />,
-  };
+  const overdueAmount = (period: number): ColumnType<Installment> => ({
+    key: "overdue_remaining", title: overdueLabel(period), render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan emptyText="—" />,
+  });
   const details = rows.find(row => row.id === selectedId);
-  const detailFields: ColumnType<Installment>[] = summary.map(field => {
-    switch (columnKey(field)) {
-      case "inst_no": return { ...field, render: (_value, contract) => <ContractNumber contract={contract} copyable /> };
-      case "remaining": return { ...field, title: "剩余应收", render: (_value, contract) => <strong className="h5-contract-remaining">
-        <MoneyText value={contract.remaining_receivable} yuan emptyText="—" />
-      </strong> };
   const openedContract = useRef<number | null>(null);
   useEffect(() => {
     if (selectedId === null || details) {
@@ -72,6 +72,12 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
       navigate(-1);
     }
   }, [details, error, loading, navigate, recoveryNotice?.contractId, selectedId]);
+  const detailFields: ColumnType<Installment>[] = summary.map(field => {
+    switch (columnKey(field)) {
+      case "inst_no": return { ...field, render: (_value, contract) => <ContractNumber contract={contract} copyable /> };
+      case "remaining": return { ...field, title: "剩余应收", render: (_value, contract) => <strong className="h5-contract-remaining">
+        <MoneyText value={contract.remaining_receivable} yuan emptyText="—" />
+      </strong> };
       default: return field;
     }
   });
@@ -79,7 +85,7 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
   if (next && amounts.length) {
     detailFields.push(
       { key: "next_due_on", title: next.is_overdue ? "逾期到期日" : "到期日", render: () => next.due_on },
-      { key: "next_remaining", title: next.is_overdue ? "逾期未收" : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan emptyText="—" /> },
+      { key: "next_remaining", title: next.is_overdue ? overdueLabel(next.period_no) : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan emptyText="—" /> },
     );
   }
   const otherFields = fields.filter(field => columnKey(field) !== "actions" && !summary.includes(field)).map(field => {
@@ -87,7 +93,7 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
     return { ...field, title: "订单号", render: (_value: unknown, contract: Installment) => {
       const orderId = contract.order.id ?? contract.order_id;
       const orderNo = contract.order.order_no;
-      if (!orderNo || !Number.isSafeInteger(orderId) || orderId <= 0) return orderNo || "—";
+      if (!can("order.read") || !orderNo || !Number.isSafeInteger(orderId) || orderId <= 0) return orderNo || "—";
       return <Link to={generatePath(ORDER_LEDGER_DETAIL_PATH, { orderId: String(orderId) })}
         state={h5ParentState(location.pathname, location.search)}>{orderNo}</Link>;
     } };
@@ -96,14 +102,14 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
   const actions = details && actionColumn ? getContractActions(details).filter(action => can(action.permission)) : [];
   return <>
     {selectedId === null && recoveryNotice?.content}
-    <H5CardList {...list} rows={rows} label="分期合约列表" emptyText="暂无分期合约"
+    <H5CardList {...list} rows={rows} label="分期合约列表" emptyText={emptyText}
       errorText={error ? "分期合约数据不可用" : undefined}>
       {(row, index) => <H5CardButton className="contract-h5-row" key={row.id} loading={loading} onOpen={() => open(row.id)}
         linkedLabel={showNumber && row.inst_no ? row.inst_no : "合约详情"}
         heading={identity.length > 0 && <RecordFields fields={identity} row={row} index={index} />}
         status={statuses.length > 0 && <RecordFields fields={statuses} row={row} index={index} />}>
         {amounts.length > 0 ? <RecordFields className="h5-card-meta" row={row} index={index}
-          fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount] : amounts} /> : !identity.length && "合约详情"}
+          fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount(row.next_payment.period_no)] : amounts} /> : !identity.length && "合约详情"}
         {showProgress && <ContractProgress contract={row} emptyText={null} />}
       </H5CardButton>}
     </H5CardList>

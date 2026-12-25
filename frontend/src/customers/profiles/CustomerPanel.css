@@ -38,3 +38,8 @@
 .profile-list .customer-table .ant-table :is(thead, tr:hover) .ant-table-cell-fix-right {
   background: color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container)) !important;
 }
+
+.customer-followup-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

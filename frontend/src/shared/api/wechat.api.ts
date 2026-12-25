@@ -32,7 +32,7 @@ export type WechatBatch = { id: number; status: string; items: { conversation_id
 export type WechatSyncTaskItem = { id: number; source_id: string; name: string; kind: "PRIVATE" | "GROUP"; requested_since: string; requested_until: string; status: string; submitted_count: number; first_message_at: number | null; last_message_at: number | null; error_code: string | null };
 export type WechatSyncTask = { id: number; owner_id: number; account: string; device_id: string; status: string; created_at: string; items: WechatSyncTaskItem[] };
 type PageParams = { limit: number; offset: number };
-export type ConversationFilters = { keyword?: string; message_keyword?: string; last_message_from?: number; last_message_to?: number; kind?: "PRIVATE" | "GROUP"; linked?: boolean; owner_id?: number; customer_id?: number; business_type?: WechatBusinessType; intention?: WechatIntention; followup_state?: WechatFollowupState; followup_status?: string };
+export type ConversationFilters = { conversation_id?: number; keyword?: string; message_keyword?: string; last_message_from?: number; last_message_to?: number; kind?: "PRIVATE" | "GROUP"; linked?: boolean; owner_id?: number; customer_id?: number; business_type?: WechatBusinessType; intention?: WechatIntention; followup_state?: WechatFollowupState; followup_status?: string };
 
 export const wechatApi = {
   aiUsage: (beforeId?: number) => api.get<WechatAiUsage>("/wechat/ai-usage", { params: beforeId ? { before_id: beforeId } : undefined, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
@@ -68,6 +68,7 @@ export const wechatApi = {
   confirm: (id: number, summary: string, expected: string | null) => api.post<{ id: number; manual_summary: string; manual_confirmed_by: string; manual_confirmed_at: string }>(`/wechat/analyses/${id}/confirm`, { summary, expected_manual_summary: expected }).then((r) => r.data),
   message: (id: number, messageId: number) => api.get<WechatMessage>(`/wechat/conversations/${id}/messages/${messageId}`, { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   linkCustomers: (id: number, ids: number[], expectedIds: number[]) => api.put<WechatConversation>(`/wechat/conversations/${id}/customers`, { customer_ids: ids, expected_customer_ids: expectedIds }).then((r) => r.data),
+  latestCustomerFollowup: (id: number) => api.get<WechatFollowup | null>(`/wechat/customers/${id}/latest-followup`, { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   followups: (id: number, params: PageParams & { customer_id?: number }) => api.get<WechatFollowupPage>(`/wechat/conversations/${id}/followups`, { params, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   createFollowup: (id: number, payload: WechatFollowupInput, key: string) => api.post<WechatFollowup & { latest_id: number }>(`/wechat/conversations/${id}/followups`, payload, idempotencyConfig(key)).then((r) => r.data),
 };

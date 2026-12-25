@@ -80,6 +80,10 @@ def test_followups_are_manual_customer_scoped_append_only_and_idempotent(followu
                          change_status=True, status_code=code, note='客户乙').status_code == 201
     assert post_followup(client, headers, cid, 'other', customer_id=other, expected_latest_id=None,
                          change_status=False, note='未关联').status_code == 422
+    latest = client.get(f'/api/wechat/customers/{a}/latest-followup', headers=headers)
+    assert latest.status_code == 200
+    assert latest.json()['id'] == second.json()['id'] and latest.json()['conversation_id'] == cid
+    assert client.get(f'/api/wechat/customers/{other}/latest-followup', headers=headers).json() is None
     history = client.get(f'/api/wechat/conversations/{cid}/followups', params={'customer_id':a}, headers=headers).json()
     assert history['total'] == 2 and history['latest_id'] == second.json()['id']
     assert [item['note'] for item in history['items']] == ['已联系', '准备联系']
@@ -163,7 +167,7 @@ def test_followup_list_filters_do_not_mix_conversation_and_customer_states(follo
 
 
 def test_followup_permissions_require_owner_and_visible_customer(followup_context):
-    from app.core.security import CurrentUser
+    from app.core.security import CurrentUser, stored_grants
     from app.core.tokens import build_access_token
     from app.domain.users import CustomRole, User
     client, db, headers, cid, a, _b, _other = followup_context
@@ -201,7 +205,17 @@ def test_followup_permissions_require_owner_and_visible_customer(followup_contex
     assert client.get('/api/wechat/conversations', params={'followup_state':'SET'}, headers=auth).json()['total'] == 0
     assert post_followup(client, auth, cid, 'foreign', customer_id=a, expected_latest_id=None,
                          change_status=False, note='不应写他人会话').status_code == 403
+    assert client.get(f'/api/wechat/customers/{hidden_id}/latest-followup', headers=auth).status_code == 404
+    client.put(f'/api/wechat/conversations/{cid}/customers', headers=headers,
+               json={'customer_ids':[a, _b, own_id], 'expected_customer_ids':[a, _b]}).raise_for_status()
+    post_followup(client, headers, cid, 'other-owner', customer_id=own_id, expected_latest_id=None,
+                  change_status=False, note='仅管理员可见').raise_for_status()
+    role.permissions = stored_grants(['wechat.read', 'customer.read'])
+    db.commit()
+    assert client.get(f'/api/wechat/customers/{own_id}/latest-followup', headers=auth).json()['note'] == '本客户'
+    assert client.get(f'/api/wechat/customers/{own_id}/latest-followup', headers=headers).json()['note'] == '仅管理员可见'
     role.permissions = ['wechat.read']; db.commit()
+    assert client.get(f'/api/wechat/customers/{own_id}/latest-followup', headers=auth).status_code == 403
     assert client.get(f'/api/wechat/conversations/{own_conv}/followups', headers=auth).status_code == 200
     assert client.get(f'/api/wechat/conversations/{own_conv}/followups', params={'customer_id':own_id}, headers=auth).status_code == 403
     assert post_followup(client, auth, own_conv, 'revoked', expected_latest_id=None,

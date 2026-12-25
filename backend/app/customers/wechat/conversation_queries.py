@@ -22,7 +22,7 @@ _LAST_MESSAGE = (
 )
 
 
-def _conversation_ids(
+def visible_conversation_ids(
     db: Session, user: CurrentUser, params: ConversationFilters,
 ) -> Select[tuple[int]]:
     # 旧助手已导入的公众号和系统会话不再进入线索列表，保留历史记录。
@@ -115,7 +115,7 @@ def _can_manage(user: CurrentUser):
 
 
 def manageable_ids(db: Session, user: CurrentUser, params: ConversationFilters) -> list[int]:
-    query = _conversation_ids(db, user, params).where(_can_manage(user))
+    query = visible_conversation_ids(db, user, params).where(_can_manage(user))
     ids = db.scalars(query.order_by(WechatConversation.id.desc()).limit(MAX_BATCH_CONVERSATIONS + 1)).all()
     if len(ids) > MAX_BATCH_CONVERSATIONS:
         raise Validation(f"单次最多选择 {MAX_BATCH_CONVERSATIONS} 个可维护会话，请缩小筛选范围")
@@ -123,7 +123,7 @@ def manageable_ids(db: Session, user: CurrentUser, params: ConversationFilters) 
 
 
 def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) -> dict:
-    query = _conversation_ids(db, user, params)
+    query = visible_conversation_ids(db, user, params)
     confirmed_table = WechatAnalysis.__table__.alias('confirmed_analysis')
     latest_confirmed = (select(WechatAnalysis.id).where(WechatAnalysis.conversation_id == WechatConversation.id,
                         WechatAnalysis.status == 'COMPLETE', WechatAnalysis.kind == 'BATCH_SUMMARY',

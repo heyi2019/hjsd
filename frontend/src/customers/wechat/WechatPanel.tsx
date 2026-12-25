@@ -57,8 +57,8 @@ function ConversationSearch({ mobile, searchRef, reset, onSubmit }: {
 
 const loadCustomerOptions = (keyword: string) => customersApi.options(keyword);
 
-type Props = { active?: boolean; initialCustomerId?: number };
-export function WechatPanel({ active = true, initialCustomerId }: Props) {
+type Props = { active?: boolean; initialCustomerId?: number; initialConversation?: WechatConversation };
+export function WechatPanel({ active = true, initialCustomerId, initialConversation }: Props) {
   const { can } = useSession();
   const searchRef = useRef<InputRef>(null);
   const mobile = useH5Viewport();
@@ -253,6 +253,13 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       }).catch((err: unknown) => { if (knownCustomersRequest.isCurrent(token)) setCustomerError(normalizeError(err).message); });
     }
   };
+  const initialOpen = useRef(initialConversation);
+  useEffect(() => {
+    if (initialOpen.current) {
+      open(initialOpen.current);
+      initialOpen.current = undefined;
+    }
+  });
   const close = () => { if (replyAction.isPending() || action.isPending() || exportAction.isPending() || followupPendingRef.current) return; knownCustomersRequest.invalidate(); detailSession.invalidate(); messageRequest.invalidate(); setTarget(null); setChatFullscreen(false); };
   const save = async () => {
     if (!target) return;

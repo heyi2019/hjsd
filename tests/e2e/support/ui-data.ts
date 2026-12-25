@@ -43,6 +43,7 @@ const responses: Record<string, unknown> = {
 };
 
 export function uiResponse(path: string, query: URLSearchParams) {
+  if (/^wechat\/customers\/\d+\/latest-followup$/.test(path)) return null;
   const keyword = query.get("keyword")?.trim().toLowerCase();
   if (keyword && path === "orders") {
     return page(business.orders.items.filter(row =>

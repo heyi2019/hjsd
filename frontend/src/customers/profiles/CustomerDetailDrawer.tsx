@@ -22,6 +22,7 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
 import { DataTable, MoneyText, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { CustomerLatestFollowup } from "./CustomerLatestFollowup";
 import { CustomerLeadSection } from "./CustomerLeadSection";
 import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/shared/H5CustomerDetail.css";
@@ -131,6 +132,9 @@ export function CustomerDetailDrawer({
           ]}
         />
       </>}
+      {can("wechat.read") && <CustomerLatestFollowup key={customer.id} customerId={customer.id} onOpen={id => {
+        clearDetail(); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}&conversation_id=${id}`);
+      }} />}
       {can("lead.read") && <CustomerLeadSection key={customer.id} customer={customer} />}
       <h3 className="ui-title-spaced customer-detail__section-title">{(inline || desktop) && <UnorderedListOutlined aria-hidden />}关联订单</h3>
       <DataTable<CustomerBusiness>

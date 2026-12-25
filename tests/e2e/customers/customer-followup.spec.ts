@@ -103,7 +103,7 @@ test("手机档案需求、操作摘要与合作方合并核对", { tag: ["@mock
 test("仅有客户查看权限时档案不加载客户需求", { tag: ["@mock-ui", "@v-customers-profiles"] }, async ({ page }) => {
   const requests: string[] = [];
   page.on("request", request => {
-    if (request.url().includes("/api/leads/")) requests.push(request.url());
+    if (request.url().includes("/api/leads/") || request.url().includes("/latest-followup")) requests.push(request.url());
   });
   await page.route("**/api/auth/me", route => route.fulfill({ json: {
     id: 91, role: "EMPLOYEE", username: "readonly", display_name: "档案查看员",
@@ -113,6 +113,7 @@ test("仅有客户查看权限时档案不加载客户需求", { tag: ["@mock-ui
   await page.getByRole("link", { name: uiContacts.customer.customer_no }).click();
   await expect(page.getByRole("heading", { name: "关联订单" })).toBeVisible();
   await expect(page.getByRole("region", { name: "客户需求", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "最近一次人工跟进" })).toHaveCount(0);
   expect(requests).toEqual([]);
 });
 
@@ -148,3 +149,68 @@ async function createFromProfile(page: Page, width: number) {
 
 test("桌面从客户档案创建需求并刷新待跟进列表", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-leads"] }, async ({ page }) => createFromProfile(page, 1440));
 test("手机从客户档案创建需求并刷新待跟进列表", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-leads"] }, async ({ page }) => createFromProfile(page, 390));
+
+async function inspectLatestFollowup(page: Page, width: number) {
+  const { customer } = uiContacts;
+  await page.route("**/api/customers/options/by-ids?**", route => route.fulfill({ json: [customer] }));
+  const note = "已电话确认\n" + "A".repeat(180);
+  const conversation = { id: 237, account: "wx", name: "原始交易群", kind: "GROUP", owner_id: 1,
+    can_manage: false, can_followup: false, customer_ids: [customer.id] };
+  const record = { id: 9, conversation_id: conversation.id, customer_id: customer.id, note, created_by: "小林",
+    status_code: null, status_label: null, created_at: "2026-12-25T11:20:00" };
+  await page.setViewportSize({ width, height: 844 });
+  if (width <= 640) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+  await page.route("**/api/wechat/**", async route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.split("/api/wechat/")[1];
+    const replies: Record<string, unknown> = {
+      [`customers/${customer.id}/latest-followup`]: record,
+      conversations: { items: [conversation], total: 1, offset: 0, limit: 1 },
+      "recognition-settings": { voice_enabled: false, image_enabled: false },
+      "analysis-settings": { auto_enabled: false }, "batch-analyses": { items: [] },
+      [`conversations/${conversation.id}/followups`]: { items: [record], total: 1, latest_id: record.id },
+      [`conversations/${conversation.id}/analyses`]: [],
+      [`conversations/${conversation.id}/messages`]: { items: [], total: 0 },
+    };
+    if (path in replies) return route.fulfill({ json: replies[path] });
+    return route.fallback();
+  });
+  await page.goto("/#/customers");
+  await page.getByRole(width <= 640 ? "button" : "link", { name: new RegExp(customer.customer_no) }).click();
+  const section = page.getByRole("region", { name: "最近一次人工跟进" });
+  await expect(section.getByText("小林")).toBeVisible();
+  if (width <= 640) await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(section).toContainText("2026-12-25");
+  const text = section.locator(".customer-followup-note");
+  await expect(text).toHaveText(note);
+  expect(await text.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth && el.getBoundingClientRect().height > 40)).toBe(true);
+  await section.getByRole("button", { name: "查看原会话" }).click();
+  await expect(page.getByRole("dialog", { name: /原始交易群/ })).toBeVisible();
+}
+
+test("桌面客户档案可查看最近人工跟进并打开原会话", { tag: ["@mock-ui", "@v-customers-profiles"] }, async ({ page }) => inspectLatestFollowup(page, 1440));
+test("深色手机档案长跟进内容换行并打开原会话", { tag: ["@mock-ui", "@v-customers-profiles"] }, async ({ page }) => inspectLatestFollowup(page, 390));
+
+test("人工跟进加载失败可重试，纯状态和空记录分别展示", { tag: ["@mock-ui", "@v-customers-profiles"] }, async ({ page }) => {
+  const { customer } = uiContacts;
+  let attempt = 0;
+  await page.route(`**/api/wechat/customers/${customer.id}/latest-followup`, route => {
+    attempt++;
+    if (attempt === 1) return route.fulfill({ status: 500, json: { message: "读取失败" } });
+    if (attempt === 2) return route.fulfill({ json: { id: 3, customer_id: customer.id, conversation_id: 25,
+      created_at: "2026-12-25T15:20:00", created_by: "小林", note: null, status_code: "CALL", status_label: "已回访" } });
+    return route.fulfill({ contentType: "application/json", body: "null" });
+  });
+  const open = async () => {
+    await page.goto("/#/customers");
+    await page.getByRole("link", { name: customer.customer_no }).click();
+  };
+  await open();
+  const section = page.getByRole("region", { name: "最近一次人工跟进" });
+  await section.getByRole("button", { name: "重新加载" }).click();
+  await expect(section.getByText("状态更新为已回访")).toBeVisible();
+  await page.reload();
+  await open();
+  await expect(section.getByText("暂无人工跟进记录")).toBeVisible();
+  await expect(section.getByRole("button", { name: "查看原会话" })).toHaveCount(0);
+});

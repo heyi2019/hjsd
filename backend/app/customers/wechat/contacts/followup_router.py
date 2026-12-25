@@ -1,5 +1,5 @@
 """微信会话及关联客户的人工跟进记录。"""
-from app.customers.wechat.response_schemas import FollowupCreated, FollowupList
+from app.customers.wechat.response_schemas import FollowupCreated, FollowupList, FollowupOutput
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
@@ -11,6 +11,8 @@ from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_FOLLO
 from app.customers.profiles.customer_merge import assert_customer_usable
 from app.customers.profiles.customer_ops.queries import get_customer
 from app.customers.wechat.analysis.ai_common import _owner
+from app.customers.wechat.conversation_queries import visible_conversation_ids
+from app.customers.wechat.schemas import ConversationFilters
 from app.customers.wechat.service import get_conversation
 from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
@@ -93,6 +95,18 @@ def _status_options(db: Session, *, lock: bool = False) -> list[dict]:
         stmt = stmt.with_for_update(read=True).execution_options(populate_existing=True)
     row = db.scalar(stmt)
     return row.options if row and isinstance(row.options, list) else []
+
+
+@router.get('/wechat/customers/{customer_id}/latest-followup', response_model=FollowupOutput | None)
+def latest_customer_followup(customer_id: int, db: Session = Depends(get_db),
+                             user: CurrentUser = require_permissions(PERM_CUSTOMER_READ, PERM_WECHAT_READ)):
+    get_customer(db, customer_id, user)
+    visible = visible_conversation_ids(db, user, ConversationFilters())
+    latest = db.scalar(select(WechatFollowup).where(
+        WechatFollowup.customer_id == customer_id,
+        WechatFollowup.conversation_id.in_(visible),
+    ).order_by(WechatFollowup.created_at.desc(), WechatFollowup.id.desc()).limit(1))
+    return _output(latest) if latest else None
 
 
 @router.get('/wechat/conversations/{conversation_id}/followups', response_model=FollowupList, response_model_exclude_unset=True)

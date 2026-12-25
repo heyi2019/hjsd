@@ -65,7 +65,7 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
   </> }} />;
   return (
     <div className="ui-stack">
-      {child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" title="月度投资与收益" showH5Title periodControl={range.picker}
+      {child}<div hidden={Boolean(child)} className={child ? undefined : "ui-stack"}><ListPanelCard desktopLayout="report" title="月度投资与收益" showH5Title periodControl={range.picker}
         sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
         createAction={actions}

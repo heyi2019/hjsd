@@ -46,7 +46,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
-    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
+    CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrder,
     FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
@@ -228,7 +228,7 @@ def _check_analysis_grants(user: CurrentUser, dimension: str, *, export: bool) -
         raise PermissionDenied("当前角色无权查看或导出此分析")
 
 
-@router.get("/reports/analysis", response_model=list[AnalysisRow] | PersonnelAnalysisPage | PageOut[AnalysisRow])
+@router.get("/reports/analysis", response_model=list[AnalysisRow] | LossAnalysisPage | PersonnelAnalysisPage | PageOut[AnalysisRow])
 def analysis(
     dimension: Dimension,
     db: Annotated[Session, Depends(get_db)],
@@ -241,13 +241,22 @@ def analysis(
 ):
     _check_analysis_grants(user, dimension, export=False)
     coverage = {} if dimension == "ranking" and limit is not None else None
-    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage)
+    loss_days = {} if dimension == "risk" and limit is not None else None
+    rows = analysis_report(db, dimension, from_date, to_date, user, team_id=team_id, coverage=coverage, loss_days=loss_days)
     if limit is None:
         return rows
     page = dict(items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
+    if loss_days is not None:
+        return LossAnalysisPage(**page, loss_days=[loss_days[day] for day in sorted(loss_days)])
     if coverage is not None:
         return PersonnelAnalysisPage(**page, coverage=coverage)
     return PageOut[AnalysisRow](**page)
+
+
+@router.get("/reports/loss-orders", response_model=list[ReportDetailRow], response_model_exclude_none=True)
+def loss_orders_on_day(day: date, db: Annotated[Session, Depends(get_db)],
+                       user: CurrentUser = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ, "report.profit.read")):
+    return analysis_orders(db, "risk", None, day, day, user)
 
 
 @router.get("/reports/customer-buyers", response_model=list[CustomerBuyerRow])

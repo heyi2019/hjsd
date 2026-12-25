@@ -137,7 +137,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     expect(await screen.findByText("分润金额")).toBeInTheDocument();
     expect(screen.queryByText("分润基数")).toBeNull();
     expect(document.querySelector(".commission-detail-container")).toBeInTheDocument();
-    expect(screen.getByText("张三")).toBeInTheDocument();
+    expect(within(document.querySelector<HTMLElement>(".commission-detail-container")!).getByText("张三")).toBeInTheDocument();
     expect(screen.getByText("李四")).toBeInTheDocument();
     expect(screen.getByText("公司")).toBeInTheDocument();
     expect(screen.getAllByText("0.10%")).toHaveLength(4); // 展开明细的比例列

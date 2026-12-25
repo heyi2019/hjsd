@@ -1,0 +1,105 @@
+import { expect, test } from "@playwright/test";
+import { installUiMock } from "../support/ui-mock";
+import workspace from "../../fixtures/shared/ui/workspace.json";
+
+test.beforeEach(installUiMock);
+
+for (const width of [1440, 641, 640, 390, 320]) {
+  test(`亏损日查单、团队历史趋势与分润人员查账（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 320) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    await page.route("**/api/auth/me", r => r.fulfill({ json: { ...workspace["auth/me"],
+      permissions: [...workspace["auth/me"].permissions, "report.profit.read", "report.performance.read", "finance.read"],
+    } }));
+    await page.route("**/api/teams", r => r.fulfill({ json: [{ id: 2, name: "报表二组", is_active: true }] }));
+    const loss = { day: "2026-10-08", count: 2, profit: "-30.00" };
+    await page.route("**/api/reports/analysis?*", r => r.fulfill({ json: { total: 1,
+      items: [{ key: "HS", name: "HS", count: 3, profit: "-34.00", average: "-11.33" }], loss_days: [loss, { day: "2026-10-10", count: 1, profit: "-4.00" }],
+    } }));
+    await page.route("**/api/reports/loss-orders?*", r => r.fulfill({ json: [
+      { id: 1, number: "HS0801", day: loss.day, income: "5", cost: "15", profit: "-10.00" },
+      { id: 2, number: "HS0802", day: loss.day, income: "5", cost: "25", profit: "-20.00" },
+    ] }));
+    const dailyRequests: URLSearchParams[] = [];
+    await page.route("**/api/reports/daily-pnl?*", r => {
+      dailyRequests.push(new URL(r.request().url()).searchParams);
+      const day = new URL(r.request().url()).searchParams.get("to");
+      return r.fulfill({ json: { items: day ? [{ date: day, inbound_order_count: 7, recognized_order_count: 1,
+        outbound_profit: "35.40", recognized_income: "45.40", recognized_expense: "10", net_profit: "35.40" }] : [] } });
+    });
+    const person = { user_id: 7, user_name: "核对人员", order_count: 1, profit_base: "18.00" };
+    await page.route("**/api/reports/commission?*", r => r.fulfill({ json: {
+      total: { order_count: 1, profit_base: "18.00" }, people: [{ ...person, is_active: true }], people_summary: [person],
+      order_groups: [{ order_id: 1, order_no: "HS0803", profit_base: "18.00", orders: [person] }],
+    } }));
+    await page.route("**/api/orders/1/cashflow-details*", r => r.fulfill({ json: {
+      items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" },
+    } }));
+    await page.route("**/api/orders/1/execution-detail*", r => r.fulfill({ json: {
+      account: { id: 1, source_order_id: 1, game_account: "走势原单账号" },
+      orders: [{ order_id: 1, order_no: "HS0801", order_type: "HS", active_consignments: [], events: [] }],
+      detail_view: { operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [], execution_rows: [] },
+    } }));
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true }).click();
+    const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
+    await page.goto("/#/operations");
+    await tab("资金与库存");
+    await tab("亏损分析");
+    await button("全部").click();
+    const chart = page.getByRole("region", { name: "亏损走势" });
+    await expect(chart).toContainText("-4.00 元 · 1 单");
+    await chart.getByText("亏损单数", { exact: true }).click();
+    const query = page.waitForRequest(r => r.url().includes("/reports/loss-orders?"));
+    await chart.getByRole("img", { name: "亏损单数走势" }).click({ position: { x: 3, y: 40 } });
+    expect(new URL((await query).url()).searchParams.get("day")).toBe(loss.day);
+    await expect(page.getByRole("dialog")).toContainText("亏损单数 2 单");
+    await expect(page.getByRole("dialog")).toContainText("-30.00");
+    await button("HS0801").click();
+    const original = page.getByRole("dialog", { name: "订单详情" });
+    await expect(original).toContainText("走势原单账号");
+    await original.locator(".ant-modal-close").click();
+    await expect(page.getByRole("dialog")).toContainText("HS0802");
+    await page.getByRole("dialog").locator(".ant-modal-close").click();
+    await expect(chart).toContainText("-30.00 元 · 2 单");
+    await expect(chart.getByRole("img", { name: "亏损单数走势" })).toBeVisible();
+    await expect(button("全部")).toHaveAttribute("aria-pressed", "true");
+
+    await tab("经营总览");
+    await tab("每日经营");
+    await button("上期").click();
+    const team = page.getByRole("combobox", { name: "团队筛选" });
+    if (!await team.isVisible()) await button(/^筛选/).click();
+    await page.locator(".ant-select").filter({ has: team }).locator(".ant-select-selector").click();
+    await page.locator(".ant-select-item-option-content").filter({ hasText: "报表二组" }).click();
+    const endButton = button("截至所选期末");
+    if (!await endButton.isVisible()) await page.keyboard.press("Escape");
+    const cutoff = page.getByLabel("趋势截止日", { exact: true });
+    const today = await cutoff.inputValue();
+    await endButton.click();
+    await expect(cutoff).not.toHaveValue(today);
+    const end = await cutoff.inputValue();
+    await expect.poll(() => dailyRequests.some(params => params.get("team_id") === "2" && params.get("to") === end
+      && (Date.parse(end) - Date.parse(params.get("from")!)) / 86400000 === 29)).toBe(true);
+    await button("查看 " + end + " 当日明细").click();
+    await expect(page.getByRole("dialog")).toContainText("报表二组");
+    await expect(page.getByRole("dialog")).toContainText("35.40");
+    await page.getByRole("dialog").locator(".ant-modal-close").click();
+    await expect(button("上期")).toHaveAttribute("aria-pressed", "true");
+
+    await tab("人员业绩");
+    await tab("分润对账");
+    const summary = button(/人员分润汇总.*共 1 人/);
+    await expect(summary).toHaveAttribute("aria-expanded", width <= 640 ? "false" : "true");
+    if (width <= 640) await summary.click();
+    const scoped = page.waitForRequest(r => r.url().includes("/reports/commission?") && r.url().includes("user_id=7"));
+    await button("核对人员").click();
+    const filters = new URL((await scoped).url()).searchParams;
+    expect(filters.get("allocation_status")).toBe("confirmed");
+    expect(filters.get("to")).toBe(end);
+    await expect(summary).toHaveCount(0);
+    await expect(page.getByText("HS0803", { exact: true }).first()).toBeVisible();
+    await button(/返回全部人员/).click();
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}

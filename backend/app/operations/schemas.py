@@ -324,6 +324,16 @@ class PerformanceCoverage(ReportModel):
     unconfigured: int
 
 
+class LossDay(ReportModel):
+    day: date
+    count: int
+    profit: Decimal
+
+
+class LossAnalysisPage(PageOut[AnalysisRow]):
+    loss_days: list[LossDay]
+
+
 class PersonnelAnalysisPage(PageOut[AnalysisRow]):
     coverage: PerformanceCoverage
 

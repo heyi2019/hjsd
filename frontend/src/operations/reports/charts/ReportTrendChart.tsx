@@ -2,12 +2,14 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } 
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/operations/reports/charts/H5ReportTrend.css";
 import "./DesktopTrendChart.css";
+import "./ReportTrendChart.css";
 
 type Point = {
   date: string;
   offset: number;
   value: number | null;
   display: string;
+  annotation?: string;
 };
 
 function scaleFor(values: number[], currency: boolean) {
@@ -80,8 +82,8 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
 }
 
 /** 日、月报共享绘图区。日期按真实间隔定位，缺月只画虚线，不补零或填色。 */
-export function ReportTrendChart({ points, label, unit, monthly = false }: {
-  points: Point[]; label: string; unit: string; monthly?: boolean;
+export function ReportTrendChart({ points, label, unit, monthly = false, selectedDate, onSelectDate }: {
+  points: Point[]; label: string; unit: string; monthly?: boolean; selectedDate?: string; onSelectDate?: (day: string) => void;
 }) {
   const id = useId();
   const mobile = useH5Viewport();
@@ -102,7 +104,8 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
 
   const { ticks, y, first, multiYear, data, ordered, ratio, labels, baseline, area, centers, canShowValues, description } =
     useMemo(() => trendLayout(points, unit, width, mobile, monthly), [points, unit, width, mobile, monthly]);
-  const active = cursor == null ? undefined : data[cursor];
+  const pinned = selectedDate ? data.find(point => point.date === selectedDate) : undefined;
+  const active = cursor == null ? pinned : data[cursor];
   const pointAt = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     if (!bounds.width) return;
@@ -110,7 +113,7 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
     setCursor(nearestPoint(data, x, ordered));
   };
   const showValues = canShowValues && !active;
-  const tip = active ? `${active.date}：${active.display}${active.value == null ? "" : " " + unit}` : "";
+  const tip = active ? `${active.date}：${active.display}${active.value == null ? "" : " " + unit}${active.annotation ? " · " + active.annotation : ""}` : "";
   const tipWidth = Math.min(width, tip.length * 8 + 24);
   const tipX = active ? Math.max(tipWidth / 2, Math.min(width - tipWidth / 2, active.x / ratio)) : 0;
   // 单月没有可比较的区间。保留原始读数，不把单个点连成一条线。
@@ -131,6 +134,10 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
     </div>
     <div className={`${scope}__plot`} ref={plot}>
       <svg role="img" aria-label={label} viewBox="0 0 600 175" preserveAspectRatio="none"
+        onClick={onSelectDate ? event => {
+          const box = event.currentTarget.getBoundingClientRect();
+          if (box.width) onSelectDate(data[nearestPoint(data, (event.clientX - box.left) * 600 / box.width, ordered)].date);
+        } : undefined}
         onPointerMove={pointAt} onPointerDown={event => {
           if (event.pointerType === "touch") beforeTouch.current = cursor;
           pointAt(event);
@@ -143,8 +150,9 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
         tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape"
         onFocus={() => { if (!mobile) setCursor(current => current ?? 0); }}
         onBlur={() => setCursor(null)} onKeyDown={event => {
-          const index = cursor ?? (mobile ? data.length - 1 : 0);
+          const index = cursor ?? (pinned ? data.indexOf(pinned) : mobile ? data.length - 1 : 0);
           switch (event.key) {
+            case "Enter": case " ": if (onSelectDate) { onSelectDate(data[index].date); event.preventDefault(); } return;
             case "Escape": setCursor(null); return;
             case "Home": setCursor(0); break;
             case "End": setCursor(data.length - 1); break;
@@ -175,6 +183,11 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
           transform={`translate(${p.x} 0) scale(${ratio} 1) translate(${-p.x} 0)`}
           data-selected={mobile && selected === p ? true : undefined}
           className={`${scope}__dot`} opacity={monthly || marker === p ? 1 : 0} />)}
+        {data.map(p => p.annotation && p.value != null && <g key={p.date}
+          transform={`translate(${p.x} ${p.y}) scale(${ratio} 1)`}>
+          <title>{p.date} {p.annotation}</title>
+          <path d="M 0 -6 L 6 0 L 0 6 L -6 0 Z" fill="var(--chart-5)" />
+        </g>)}
         {labels.map((p, index) => <g key={p.date} className={`${scope}__label`} transform={`translate(${p.x} 0) scale(${ratio} 1)`}>
           <text y="171" x={mobile ? centers[index] - p.x / ratio : undefined} textAnchor="middle">
             {monthly ? (multiYear ? p.date : Number(p.date.slice(5)) + "月") : p.date.slice(5).replace("-", "/")}

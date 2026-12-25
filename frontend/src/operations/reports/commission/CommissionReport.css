@@ -57,14 +57,14 @@
 }
 
 @media (min-width: 1320px) {
-  .desktop-center .commission-layout > .ant-card-body:has(.visual-panel) {
+  .desktop-center .commission-layout > .ant-card-body:has(.commission-person-list) {
     display: grid;
     grid-template-columns: minmax(0,1fr) minmax(315px,30%);
     gap: 16px;
   }
   .desktop-center .commission-layout > .ant-card-body > * { min-width: 0; grid-column: 1/-1; }
-  .desktop-center .commission-layout > .ant-card-body:has(.visual-panel) > section[aria-label="人员分润汇总"] { grid-area: 2 / 2; }
-  .desktop-center .commission-layout > .ant-card-body:has(.visual-panel) > .ui-datatable { grid-area: 2 / 1; }
+  .desktop-center .commission-layout > .ant-card-body:has(.commission-person-list) > section[aria-label="人员分润汇总"] { grid-area: 2 / 2; }
+  .desktop-center .commission-layout > .ant-card-body:has(.commission-person-list) > .ui-datatable { grid-area: 2 / 1; }
 }
 
 .commission-records .ui-table-expanded-content .commission-detail-container {
@@ -140,3 +140,7 @@
     }
   }
 }
+
+.commission-person-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.commission-person-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; }
+.commission-person-list li .ant-btn { justify-self: start; max-width: 100%; }

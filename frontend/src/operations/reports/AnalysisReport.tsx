@@ -1,4 +1,5 @@
 import { Segmented } from "antd";
+import { LossTrendChart } from "./charts/LossTrendChart";
 import { ReportBars } from "./charts/ReportBars";
 import { money as formatMoney } from "@/shared/lib/format";
 import { OrderProfit } from "./profit/OrderProfitReport";
@@ -156,6 +157,10 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
     ]} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
+    {dimension === "risk" && <div hidden={!data || Boolean(error)}><LossTrendChart key={resetKey}
+      days={(!Array.isArray(data) && data?.loss_days) || []} inspect={day => setDetail({
+        dimension: "risk", group: "", day, title: day + " · 亏损订单",
+      })} /></div>}
     {dimension === "age" && !!rows?.length && <ReportBars permission="inventory.read" title="库龄分布" selected={ageGroup}
       control={<Segmented aria-label="库龄分布指标" value={ageMetric} onChange={setAgeMetric}
         options={[{ label: "占用金额", value: "cost" }, { label: "在库单数", value: "count" }]} />}
@@ -173,5 +178,5 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
   </ListPanelCard>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup} period={params} onChanged={reload} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
-    teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
+    teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={"day" in detail && detail.day ? { from: detail.day, to: detail.day } : params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
 }

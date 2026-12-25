@@ -3,7 +3,7 @@ import { ExpandedDetailSection } from "../../../shared/ui/ExpandedDetailSection"
 import "@h5/operations/reports/commission/H5Commission.css";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { MetricBars } from "@/shared/ui/MetricCharts";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { useListDefaults, useListViewColumns } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validCommission } from "../reportValidation";
@@ -40,6 +40,9 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_COMMISSION");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
+  const [summaryOpen, setSummaryOpen] = useState<boolean>();
+  const expanded = summaryOpen ?? !mobile;
+  const [summaryOrigin, setSummaryOrigin] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, mine, status, selectedUserId, sortDesc]), defaultPageSize);
   const commissionParams = {
@@ -78,7 +81,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const dateText = (value?: string | null) => value || "—";
   const { arrange: arrangeCommission, isVisible } = useListViewColumns("RPT_COMMISSION");
   const summaryHelp = <HelpHint label="人员分润汇总">仅统计已确认的人员分润，公司分润不包含在内。</HelpHint>;
-  const showSummaryChart = !mobile && Boolean(data?.people_summary?.length);
+
   const orderLink = (row: CommissionOrderGroup, text: string, label = text) => (
     <Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>
   );
@@ -176,7 +179,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
               ref={personFocus}
               aria-label="分润人员筛选"
               value={selectedUserId}
-              onChange={(value) => setSelectedUserId((value as number) || 0)}
+              onChange={(value) => { setSummaryOrigin(null); setSelectedUserId((value as number) || 0); }}
               options={personOptions}
             />
           ) : null}
@@ -189,14 +192,16 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
       </>}
     >
 
-      {!mine && data?.people_summary ? <section aria-label="人员分润汇总">
-        {!showSummaryChart && <h3>人员分润汇总{summaryHelp}</h3>}
-        {showSummaryChart ? <MetricBars title="人员分润汇总" help={summaryHelp} items={data.people_summary.map(person => ({
-          label: person.user_name + "（" + person.order_count + " 单）", value: person.profit_base,
-        }))} /> : data.people_summary.length ? <StatRow items={data.people_summary.map((person) => ({
-          label: `${person.user_name}（${person.order_count} 单）`, amount: person.profit_base, tone: "auto" as const,
-        }))} /> : <p className="muted">所选范围暂无已确认人员分润</p>}
-      </section> : null}
+      {!mine && !selectedUserId && data?.people_summary && <section className="visual-panel" aria-label="人员分润汇总">
+        <PermissionButton permission="report.read" type="text" aria-expanded={expanded} onClick={() => setSummaryOpen(!expanded)}>
+          <span>人员分润汇总</span> · 共 {data.people_summary.length} 人 · {expanded ? "收起" : "展开"}</PermissionButton>{summaryHelp}
+        {expanded && (data.people_summary.length ? <ul className="commission-person-list">{data.people_summary.map(person =>
+          <li key={person.user_id}><PermissionButton permission="report.read" type="link" onClick={() => { setSummaryOrigin(status); setStatus("confirmed"); setSelectedUserId(person.user_id); }}>
+            {person.user_name}</PermissionButton><span>{person.order_count} 单</span><MoneyText value={person.profit_base} tone="auto" /></li>)}</ul>
+          : <p className="muted">所选范围暂无已确认人员分润</p>)}
+      </section>}
+      {!mine && selectedUserId > 0 && <PermissionButton type="link" permission="report.read" onClick={() => { setSelectedUserId(0); if (summaryOrigin != null) setStatus(summaryOrigin); setSummaryOrigin(null); }}>
+        {employeeOptions.get(selectedUserId)?.name} · 返回全部人员</PermissionButton>}
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
       {mobile ? <section aria-label="订单分润明细" className="h5-commission-orders">
         <h3>订单分润明细</h3>

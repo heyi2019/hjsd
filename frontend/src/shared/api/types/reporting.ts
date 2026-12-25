@@ -190,3 +190,5 @@ export interface CustomerBuyer {
   name: string | null;
   count: number;
 }
+
+export type LossDay = { day: string; count: number; profit: string };

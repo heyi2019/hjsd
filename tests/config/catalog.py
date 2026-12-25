@@ -316,6 +316,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "inventory-rebate-nest.spec.ts": "D02",   # 返点弹窗内层编辑弹窗（Modal 嵌套 / Esc 路由）
     "investment.spec.ts": "E01",
     "analysis-details.spec.ts": "E01",
+    "report-trend-details.spec.ts": "E01",
     "fund-actions.spec.ts": "D02",             # 资金业务入账、校准、工资与授权
     "other-integration.spec.ts": "D02",       # 划转派生流水、对账核销
     "integration.spec.ts": "SYS07",           # 真实接口 -> 页面渲染

@@ -4,6 +4,10 @@ import type { finance } from "./finance";
 import { types } from "./references";
 
 export function report(path: string, q: Record<string, string | undefined>, entries: Entry[], book: ReturnType<typeof finance>, customers: Map<string, number>) {
+  if (path === "reports/loss-orders" && q.day) {
+    path = "reports/analysis-orders";
+    q = { dimension: "risk", from: q.day, to: q.day };
+  }
   const within = (date: string) => date >= (q.from || "") && date <= (q.to || "9999-12-31");
   const sold = entries.filter(e => e.soldOn && !e.pending && within(e.soldOn) && (!q.order_type || e.type.code === q.order_type));
   const inbound = entries.filter(e => within(e.date));
@@ -55,7 +59,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     }
     if (path === "reports/analysis-orders") {
-      const group = groups.get(q.group || "") ?? [];
+      const group = dimension === "risk" && !q.group && q.from && q.from === q.to ? sold : groups.get(q.group || "") ?? [];
       if (dimension === "efficiency" && String(q.cycle) === "true") return group.map(e => ({
         id: e.id, number: e.no, trade_date: e.date, day: e.soldOn, days: cycleDays(e),
       })).sort((a, b) => b.days - a.days || b.id - a.id);
@@ -83,6 +87,16 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       const delta = hundredths(a.profit)! - hundredths(b.profit)!;
       return (dimension === "risk" ? 1 : -1) * (delta < 0n ? -1 : delta > 0n ? 1 : 0);
     });
+    if (dimension === "risk" && q.limit) {
+      const losses = new Map<string, { count: number; profit: bigint }>();
+      for (const entry of Array.from(groups.values()).flat()) {
+        const day = losses.get(entry.soldOn) ?? { count: 0, profit: 0n };
+        losses.set(entry.soldOn, { count: day.count + 1, profit: day.profit + income(entry) - cost(entry) });
+      }
+      return { total: rows.length, items: page(rows), loss_days: [...losses.keys()].sort().map(day => ({
+        day, count: losses.get(day)!.count, profit: money(losses.get(day)!.profit),
+      })) };
+    }
     return q.limit ? { total: rows.length, items: page(rows) } : rows;
   }
   const studio = book.movements.filter(m => m.source_type === "MANUAL" && within(m.occurred_on));

@@ -51,6 +51,7 @@ H5_MODAL_SELECT = "tests/e2e/cross/h5-modal-select.spec.ts"
 BUSINESS_MODAL_SPEC = "tests/e2e/business/modal-footer.spec.ts"
 ORDER_RESALE_SPEC = "tests/e2e/business/order-resale.spec.ts"
 ANALYSIS_DETAILS_SPEC = "tests/e2e/operations/analysis-details.spec.ts"
+REPORT_TREND_DETAILS_SPEC = "tests/e2e/operations/report-trend-details.spec.ts"
 INVESTMENT_SPEC = "tests/e2e/operations/investment.spec.ts"
 FUND_ACTIONS_SPEC = "tests/e2e/finance/fund-actions.spec.ts"
 MODAL_WORKFLOWS = "tests/e2e/cross/modal-workflows.spec.ts"
@@ -231,12 +232,16 @@ SOURCE_FILES = {
     "backend/app/operations/reports/finance_overview.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/operations/reports/investment.py": (INVESTMENT_SPEC, ANALYSIS_DETAILS_SPEC),
     "frontend/src/operations/reports/profit/InvestmentReport.tsx": (INVESTMENT_SPEC, ANALYSIS_DETAILS_SPEC),
+    "frontend/src/operations/reports/daily/DailyPnlReport.tsx": (*REPORT_SPECS, REPORT_TREND_DETAILS_SPEC),
+    "frontend/src/operations/reports/daily/DailyTrendChart.tsx": (*REPORT_SPECS, REPORT_TREND_DETAILS_SPEC),
+    "frontend/src/operations/reports/charts/LossTrendChart.tsx": (*REPORT_SPECS, REPORT_TREND_DETAILS_SPEC),
+    "frontend/src/operations/reports/charts/ReportTrendChart.tsx": (*REPORT_SPECS, REPORT_TREND_DETAILS_SPEC),
     "backend/app/operations/reports/daily_pnl.py": REPORT_SPECS,
-    "backend/app/operations/reports/analysis.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
+    "backend/app/operations/reports/analysis.py": (REPORT_TREND_DETAILS_SPEC, *REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "backend/app/operations/reports/personnel_performance.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
-    "frontend/src/operations/reports/AnalysisReport.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
+    "frontend/src/operations/reports/AnalysisReport.tsx": (REPORT_TREND_DETAILS_SPEC, *REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "frontend/src/operations/reports/PerformanceOrdersModal.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
-    "frontend/src/operations/reports/ReportDetailModal.tsx": (ANALYSIS_DETAILS_SPEC,),
+    "frontend/src/operations/reports/ReportDetailModal.tsx": (REPORT_TREND_DETAILS_SPEC, ANALYSIS_DETAILS_SPEC,),
     "frontend/src/operations/reports/OutstandingDepositsModal.tsx": (ANALYSIS_DETAILS_SPEC,),
     "frontend/src/operations/reports/DataCenterPanel.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "frontend/src/operations/reports/profit/MonthlyPnlReport.tsx": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
@@ -285,7 +290,7 @@ SOURCE_FILES = {
     "frontend/src/operations/reports/profit/OrderProfitReport.tsx": (
         *REPORT_DETAIL_SPECS, "tests/e2e/cross/business-write.spec.ts", "tests/e2e/finance/other-integration.spec.ts",
     ),
-    "frontend/src/operations/reports/commission/CommissionReport.tsx": (*REPORT_DETAIL_SPECS, "tests/e2e/cross/orders-lifecycle.spec.ts"),
+    "frontend/src/operations/reports/commission/CommissionReport.tsx": (REPORT_TREND_DETAILS_SPEC, *REPORT_DETAIL_SPECS, "tests/e2e/cross/orders-lifecycle.spec.ts"),
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/configCatalog.ts": (VISUAL_SPEC,),
     "frontend/src/settings/panels/panelRegistry.tsx": (VISUAL_SPEC,),

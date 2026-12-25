@@ -1,3 +1,4 @@
+import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -24,7 +25,9 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     () => reportsApi.dailyPnl({ ...range.params, ...(teamId != null ? { team_id: teamId } : {}) }), [range.params.from, range.params.to, teamId],
     validDaily,
   );
-  const trend = useDailyTrend(teamId);
+  const [anchor, setAnchor] = useState<string>();
+  const [trendDay, setTrendDay] = useState<string | null>(null);
+  const trend = useDailyTrend(teamId, anchor);
   const sameFailure = error && trend.error && error.code === trend.error.code && error.message === trend.error.message;
   const rows = data?.items ?? [];
   const [detailDay, setDetailDay] = useState<string | null>(null);
@@ -47,10 +50,10 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     { title: "经营利润", dataIndex: "operating_profit", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "净利润", dataIndex: "net_profit", align: "right", render: (value: string) => <MoneyText value={value} tone="auto" /> },
   ];
-  if (detailDay && canInspect) return <OrderProfit title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
+  const child = detailDay && canInspect && <OrderProfit onChanged={() => { reload(); trend.reload(); }} title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
     params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setDetailDay(null)}>返回每日明细</PermissionButton>,
   }} />;
-  return <ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" teamName={teamName} params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters
+  return <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" teamName={teamName} params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters
     notices={sameFailure ? (
       <ErrorBanner error={error} retryText="重新加载明细和趋势" onRetry={() => { reload(); trend.reload(); }}
         retrying={loading || trend.loading} />
@@ -58,7 +61,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
       <ErrorBanner error={error} retryText="重新加载明细" onRetry={reload} retrying={loading} />
       <ErrorBanner error={trend.error} retryText="重新加载趋势" onRetry={trend.reload} retrying={trend.loading} />
     </>}>
-    <DailyTrendChart trend={trend} />
+    <DailyTrendChart periodEnd={range.params.to} trend={trend} changeEnd={setAnchor} inspect={setTrendDay} />
     <section className="daily-report__details" aria-label="每日经营明细">
       <h3>每日经营明细<HelpHint label="每日经营明细">入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
       <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records" columns={arrange(columns)} rows={rows} loading={loading} rowKey="date"
@@ -67,5 +70,11 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
         emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range}
           teamFocus={teamFocus} clearTeam={teamId != null ? onClearTeam : undefined} />} />
     </section>
-  </ListPanelCard>;
+  </ListPanelCard></div>{trendDay && !child && <BusinessActionModal open title={trendDay + " · 每日经营明细" + (teamName ? " · " + teamName : "")}
+    onCancel={() => setTrendDay(null)} footer={null} width={900}>
+    <DataTable<DailyPnlRow> rowKey="date" rows={(trend.data?.items ?? []).filter(row => row.date === trendDay)}
+      columns={arrange(columns.map(column => "dataIndex" in column && column.dataIndex === "date" ? { ...column, render: undefined } : column))}
+      h5Summary={["date", ...columns.flatMap(column => "dataIndex" in column && column.dataIndex !== "date" ? [String(column.dataIndex)] : [])]}
+      pagination={false} emptyText="当日无经营记录" />
+  </BusinessActionModal>}</>;
 }

@@ -16,7 +16,7 @@ import { type ReportRange, useReport } from "./shared";
 export type DetailSelection =
   | { title: string; metric: MonthlyDetailMetric | "sold_cost" }
   | { title: string; direction: "IN" | "OUT" }
-  | { title: string; dimension: AnalysisDimension; group: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
+  | { title: string; dimension: AnalysisDimension; group: string; day?: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
 
 export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel = "月报金额", onChanged }: {
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
@@ -36,7 +36,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     if (selection.dimension === "stock" || selection.dimension === "age") return reportsApi.inventoryOrders({
       ...period, dimension: selection.dimension, group: selection.group, overdue: selection.overdue,
     });
-    const items = await reportsApi.analysisOrders({ ...period, dimension: selection.dimension, group: selection.group,
+    const items = selection.dimension === "risk" && selection.day ? await reportsApi.lossOrders(selection.day) : await reportsApi.analysisOrders({ ...period, dimension: selection.dimension, group: selection.group,
         ...(selection.customerId ? { customer_id: selection.customerId } : {}), overdue: selection.overdue, cycle: selection.cycle, ...(selection.customerOrders ? { customer_orders: true } : {}) });
     return { items, total: null, by_source: {} as Record<string, string> };
   }, [selection, period.from, period.to], result => Array.isArray(result.items));
@@ -65,6 +65,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   ];
   return <><BusinessActionModal open={!record || !can(permission)} title={selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
+    {"day" in selection && selection.day && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText
+      value={formatHundredths(data.items.reduce((total, row) => total + (hundredths(row.profit ?? "") ?? 0n), 0n))} /></p>}
     {inventory && data && <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>}
     {capital && data && <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />
       {difference != null && difference !== 0n && <>　差额（报表减流水） <MoneyText value={formatHundredths(difference)} /></>}</p>}

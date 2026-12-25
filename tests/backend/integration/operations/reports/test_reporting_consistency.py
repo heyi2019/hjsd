@@ -147,6 +147,15 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
     cycles = analysis_orders(seeded_db, "efficiency", "HS", TODAY, TODAY, None, cycle=True)
     assert [row["days"] for row in cycles] == [7, 6]
     assert analysis_report(seeded_db, "efficiency", TODAY, TODAY, None)[0]["days"] == Decimal("6.50")
+    trend = seeded_client.get("/api/reports/analysis", headers=headers, params={
+        "dimension": "risk", "from": TODAY, "to": TODAY, "limit": 1, "offset": 1,
+    }).json()
+    assert trend["items"] == []
+    day, = trend["loss_days"]
+    details = seeded_client.get("/api/reports/loss-orders", headers=headers, params={"day": day["day"]}).json()
+    assert day["day"] == TODAY.isoformat()
+    assert day["count"] == len(details) == 1
+    assert Decimal(day["profit"]) == sum(Decimal(row["profit"]) for row in details) == Decimal("-20")
     for dimension, label in (("game", "old-game"), ("channel", "current-channel"),
                              ("customer", "期内复购"), ("risk", "HS")):
         with count_selects(seeded_db) as queries:

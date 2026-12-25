@@ -228,9 +228,10 @@ def order_profit(
     limit: int | None = Query(default=None, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     sort_desc: bool = Query(default=True),
+    team_id: int | None = Query(default=None, gt=0),
 ) -> OrderProfitOut:
     """订单利润明细：按核算日期筛选，金额汇总该订单全部收支。"""
-    return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc)
+    return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc, team_id=team_id)
 
 
 @router.get("/reports/analysis/{dimension}/export.csv")
@@ -265,6 +266,7 @@ def export_report(
     all_people: bool = Query(default=False),
     user_id: int | None = Query(default=None, gt=0),
     sort_desc: bool | None = Query(default=None),
+    team_id: int | None = Query(default=None, gt=0),
 ) -> Response:
     """导出当前权限范围内的报表；导出动作写入审计日志。
     mine/all_people/user_id 仅作用于分润对账，与 /reports/commission 列表同口径。
@@ -277,7 +279,7 @@ def export_report(
     filename = f"{report_name}-{date.today().isoformat()}.csv"
     if report_name.strip().lower() == "order-profit":
         output, export_meta = profit_csv_file(
-            db, from_date=from_date, to_date=to_date, user=user, sort_desc=sort_desc,
+            db, from_date=from_date, to_date=to_date, user=user, sort_desc=sort_desc, team_id=team_id,
         )
     else:
         report = report_for_export(
@@ -285,7 +287,7 @@ def export_report(
             report_name,
             from_date=from_date,
             to_date=to_date,
-            on=on,
+            on=on, team_id=team_id,
             mine=mine,
             all_people=all_people,
             user_id=user_id,
@@ -319,6 +321,7 @@ def export_report(
                 "all_people": all_people,
                 "user_id": user_id,
                 "sort_desc": sort_desc,
+                "team_id": team_id,
                 "column_count": export_meta["column_count"],
                 "translated_columns": export_meta["translated_columns"],
             },

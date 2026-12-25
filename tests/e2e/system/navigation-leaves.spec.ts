@@ -208,7 +208,7 @@ for (const center of CENTERS) {
         await expect(filters).toHaveAttribute("aria-expanded", "false");
         await filters.click();
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
-        await expect(pane.getByRole("img", { name: "近30日出库利润趋势" })).toBeVisible();
+        await expect(pane.getByRole("img", { name: "近30日已核算订单利润趋势" })).toBeVisible();
         const detailsHelp = pane.getByRole("button", { name: "每日经营明细说明" });
         await detailsHelp.hover();
         await expect(page.getByRole("tooltip")).toContainText("新增客户和需求按创建日期统计");
@@ -223,11 +223,11 @@ for (const center of CENTERS) {
         await expect(page.getByRole("tooltip")).toContainText("新增客户和需求按创建日期统计");
         await page.mouse.click(0, 0);
         if (dailyViewport) await page.setViewportSize(dailyViewport);
-        await pane.getByRole("img", { name: "近30日出库利润趋势" }).hover();
+        await pane.getByRole("img", { name: "近30日已核算订单利润趋势" }).hover();
         await expect(pane.locator(".desktop-trend__tooltip")).toContainText(/\d{4}-\d{2}-\d{2}：-?\d+\.\d{2} 元/);
         await filters.click();
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
-        for (const column of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) {
+        for (const column of ["入库订单", "入库资金占用", "出库订单", "已核算订单利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();
         }
         const originalStart = await pane.locator(".ant-tabs-tabpane-active .ant-picker-input input").nth(0).inputValue();
@@ -289,7 +289,7 @@ test.describe("每日经营手机布局", () => {
     await page.goto("/#/operations");
     await clickTab(page, "每日经营");
     const daily = page.getByRole("tabpanel", { name: "每日经营", exact: true });
-    const trend = daily.getByRole("img", { name: "近30日出库利润趋势" });
+    const trend = daily.getByRole("img", { name: "近30日已核算订单利润趋势" });
     await expect(trend).toBeVisible();
     const date = daily.getByRole("button", { name: day, exact: true });
     await expect(date).toBeVisible();
@@ -327,6 +327,10 @@ test.describe("每日经营手机布局", () => {
     await expect(readout).toHaveText(chosen, { useInnerText: true });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("daily-trend-320.png"), fullPage: true });
+    await record.locator('[data-field-key="outbound_profit"] button').tap();
+    await expect(daily.getByText(`已核算订单 · ${day}`, { exact: true })).toBeVisible();
+    await daily.getByRole("button", { name: "返回每日明细" }).tap();
+    await expect(date).toBeVisible();
     await record.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("daily-record-320.png"), fullPage: true });
     await record.getByRole("button", { name: "更多字段" }).tap();

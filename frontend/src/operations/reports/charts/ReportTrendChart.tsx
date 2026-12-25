@@ -6,7 +6,7 @@ import "./DesktopTrendChart.css";
 type Point = {
   date: string;
   offset: number;
-  value: number;
+  value: number | null;
   display: string;
 };
 
@@ -37,7 +37,7 @@ function nearestPoint(data: { x: number }[], x: number, ordered: boolean) {
 }
 
 function trendLayout(points: Point[], unit: string, width: number, mobile: boolean, monthly: boolean) {
-  const { ticks, y } = scaleFor(points.map(p => p.value), unit === "元");
+  const { ticks, y } = scaleFor(points.flatMap(p => p.value == null ? [] : [p.value]), unit === "元");
   const first = points[0];
   const last = points[points.length - 1];
   const span = last.offset - first.offset;
@@ -45,7 +45,7 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
   const data = points.map(point => ({
     ...point,
     x: span ? 30 + (point.offset - first.offset) * 540 / span : 300,
-    y: y(point.value),
+    y: point.value == null ? 87.5 : y(point.value),
   }));
   const ordered = data.every((point, i) => !i || point.x > data[i - 1].x);
   const ratio = 600 / width;
@@ -66,15 +66,16 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
   const area = data.map((p, i) => {
     const prev = data[i - 1];
     const next = data[i + 1];
-    const start = !prev || p.offset - prev.offset > 1;
-    const end = !next || next.offset - p.offset > 1;
+    if (p.value == null) return "";
+    const start = prev?.value == null || p.offset - prev.offset > 1;
+    const end = next?.value == null || next.offset - p.offset > 1;
     return `${start ? `M${p.x} ${baseline}` : ""} L${p.x} ${p.y} ${end ? `L${p.x} ${baseline} Z` : ""}`;
   }).join(" ");
   // SVG 横向自适应，文字、提示框和圆点保持原始像素比例。
   const centers = labels.map(p => center(p.x));
   const canShowValues = !mobile && monthly && labels.length === data.length && width >= spacing
     && centers.every((x, i) => !i || x - centers[i - 1] >= spacing - 8);
-  const description = data.map(p => p.date + "：" + p.display + " " + unit).join("；");
+  const description = data.map(p => p.date + "：" + p.display + (p.value == null ? "" : " " + unit)).join("；");
   return { ticks, y, first, multiYear, data, ordered, ratio, labels, baseline, area, centers, canShowValues, description };
 }
 
@@ -109,7 +110,7 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
     setCursor(nearestPoint(data, x, ordered));
   };
   const showValues = canShowValues && !active;
-  const tip = active ? `${active.date}：${active.display} ${unit}` : "";
+  const tip = active ? `${active.date}：${active.display}${active.value == null ? "" : " " + unit}` : "";
   const tipWidth = Math.min(width, tip.length * 8 + 24);
   const tipX = active ? Math.max(tipWidth / 2, Math.min(width - tipWidth / 2, active.x / ratio)) : 0;
   // 单月没有可比较的区间。保留原始读数，不把单个点连成一条线。
@@ -121,7 +122,7 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
   const reverse = mobile && baseline < 87.5;
   return <div className={scope}>
     {mobile && <div className={monthly ? "profit-trend__readout" : "daily-trend__readout"}>
-      <span aria-live="polite" aria-atomic="true"><span>{selected.date}：</span><strong>{selected.display} <small>{unit}</small></strong></span>
+      <span aria-live="polite" aria-atomic="true"><span>{selected.date}：</span><strong>{selected.display} {selected.value != null && <small>{unit}</small>}</strong></span>
       {selected.display.length <= 12 && <span className="h5-report-trend__hint">点按或滑动</span>}
     </div>}
     <div className={`${scope}__axis`} aria-hidden>
@@ -164,12 +165,13 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
         <path d={area} fill={`url(#${id})`} />
         {data.slice(1).map((p, index) => {
           const prev = data[index];
+          if (p.value == null || prev.value == null) return null;
           const gap = p.offset - prev.offset > 1;
           return <line key={p.date} x1={prev.x} y1={prev.y} x2={p.x} y2={p.y}
             className={`${scope}__line${gap ? " profit-trend__line--gap" : ""}`} />;
         })}
-        {marker && <line className="daily-trend__cursor" x1={marker.x} x2={marker.x} y1={mobile && active ? 25 : marker.y} y2="150" />}
-        {data.map(p => <circle key={p.date} cx={p.x} cy={p.y} r={marker === p ? 5 : 3}
+        {marker && marker.value != null && <line className="daily-trend__cursor" x1={marker.x} x2={marker.x} y1={mobile && active ? 25 : marker.y} y2="150" />}
+        {data.map(p => p.value != null && <circle key={p.date} cx={p.x} cy={p.y} r={marker === p ? 5 : 3}
           transform={`translate(${p.x} 0) scale(${ratio} 1) translate(${-p.x} 0)`}
           data-selected={mobile && selected === p ? true : undefined}
           className={`${scope}__dot`} opacity={monthly || marker === p ? 1 : 0} />)}
@@ -177,7 +179,7 @@ export function ReportTrendChart({ points, label, unit, monthly = false }: {
           <text y="171" x={mobile ? centers[index] - p.x / ratio : undefined} textAnchor="middle">
             {monthly ? (multiYear ? p.date : Number(p.date.slice(5)) + "月") : p.date.slice(5).replace("-", "/")}
           </text>
-          {showValues && <text className="desktop-trend__value" x={centers[index] - p.x / ratio}
+          {showValues && p.value != null && <text className="desktop-trend__value" x={centers[index] - p.x / ratio}
             y={p.value < 0 && p.y < 138 ? p.y + 18 : p.y - 10}>{p.display}</text>}
         </g>)}
         {!mobile && active && <g className="desktop-trend__tooltip" transform={`scale(${ratio} 1) translate(${tipX} ${active.y - 10})`}>

@@ -477,6 +477,14 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     assert (team_customer_day['new_customer_count'], team_customer_day['new_lead_count']) == (1, 1)
     team_row = next(item for item in team_daily.json()['items'] if item['date'] == D.isoformat())
     assert (Decimal(team_row['recognized_income']), Decimal(team_row['recognized_expense']), Decimal(team_row['net_profit'])) == (Decimal('160'), Decimal('100'), Decimal('60'))
+    params = {'from': D.isoformat(), 'to': D.isoformat(), 'team_id': team.id}
+    detail = seeded_client.get('/api/reports/order-profit', params={**params, 'limit': 10}, headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()['count'] == team_row['recognized_order_count']
+    assert Decimal(detail.json()['total']['net_profit']) == Decimal(team_row['outbound_profit'])
+    exported = seeded_client.get('/api/reports/daily-pnl/export.csv', params=params, headers=headers)
+    assert exported.status_code == 200, exported.text
+    assert '已核算订单数' in exported.text and '已核算订单利润' in exported.text
     from app.core.security import CurrentUser
     from app.operations.reports.daily_pnl import daily_pnl_report
     outsider = CurrentUser.build(id=8, username='seeduser8', roles=['OPERATOR'], owner_scope='SELF')

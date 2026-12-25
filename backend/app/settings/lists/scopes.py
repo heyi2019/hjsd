@@ -308,7 +308,8 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("inbound_order_count", "入库订单"),
             ListColumn("inbound_occupied", "入库资金占用"),
             ListColumn("outbound_order_count", "出库订单"),
-            ListColumn("outbound_profit", "出库利润"),
+            ListColumn("recognized_order_count", "已核算订单数"),
+            ListColumn("outbound_profit", "已核算订单利润"),
             ListColumn("new_customer_count", "新增客户数"),
             ListColumn("new_lead_count", "新增需求数"),
             ListColumn("recognized_income", "核算收入"),
@@ -576,6 +577,7 @@ def get_scope(code: str) -> ListScope | None:
 # 导出据此只导「当前可见列」，并沿用注册表里的中文表头与顺序，
 # 使「界面看到的列」与「导出的列」是同一份口径。
 REPORT_COLUMN_SCOPES: dict[str, str] = {
+    "daily-pnl": "RPT_DAILY_PNL",
     "monthly-pnl": "RPT_MONTHLY_PNL",
     "commission": "RPT_COMMISSION",
     "business-pnl": "RPT_BUSINESS_PNL",

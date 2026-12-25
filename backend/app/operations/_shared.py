@@ -28,6 +28,7 @@ REPORT_NAMES = frozenset(
         "commission",
         "business-pnl",
         "order-profit",
+        "daily-pnl",
     }
 )
 

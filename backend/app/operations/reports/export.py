@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from .._shared import REPORT_NAMES, ZERO
 
 from app.settings.lists.export import list_csv_renderer
+from .daily_pnl import daily_pnl_report
 from .profit import order_profit_detail, profit_export_batches
 from .monthly_pnl import monthly_pnl_report
 from .commission import commission_reconciliation
@@ -26,6 +27,7 @@ def report_for_export(
     from_date: date | None = None,
     to_date: date | None = None,
     on: date | None = None,
+    team_id: int | None = None,
     mine: bool = False,
     all_people: bool = False,
     user_id: int | None = None,
@@ -41,6 +43,8 @@ def report_for_export(
             "不支持导出的报表",
             details={"report_name": report_name, "allowed": sorted(REPORT_NAMES)},
         )
+    if name == "daily-pnl":
+        return {**daily_pnl_report(session, from_date=from_date, to_date=to_date, user=user, team_id=team_id), "total": {}}
     if name == "monthly-pnl":
         report = monthly_pnl_report(session, from_date=from_date, to_date=to_date, user=user)
         if sort_desc is not None:
@@ -67,20 +71,20 @@ def report_for_export(
         }
     if name == "business-pnl":
         return business_pnl_report(session, from_date=from_date, to_date=to_date, user=user)
-    report = order_profit_detail(session, from_date=from_date, to_date=to_date, user=user)
+    report = order_profit_detail(session, from_date=from_date, to_date=to_date, user=user, team_id=team_id)
     if sort_desc is not None:
         report["items"].sort(key=lambda row: (row["sale_date"], row["order_id"]), reverse=sort_desc)
     return report
 
 
-def profit_csv_file(session: Session, *, from_date, to_date, user, sort_desc):
+def profit_csv_file(session: Session, *, from_date, to_date, user, sort_desc, team_id=None):
     """先校验并生成完整文件，再交给下载响应，避免核算失败时返回半份报表。"""
     render = list_csv_renderer(session, "RPT_ORDER_PROFIT")
     total = dict.fromkeys(("income", "cost", "rebate", "net_profit"), ZERO)
 
     def batches():
         for batch in profit_export_batches(session, from_date=from_date, to_date=to_date,
-                                           user=user, sort_desc=sort_desc):
+                                           user=user, sort_desc=sort_desc, team_id=team_id):
             for row in batch:
                 row["trade_date"] = row["sale_date"]
                 for field in total:
@@ -97,7 +101,7 @@ def summary_csv_file(session: Session, scope_code, rows, total):
     ] if commission else None)
     # 月度和业务类别已是分组结果。分润明细按批翻译，合计专用列已在上方登记。
     batches = (rows[i:i + 500] for i in range(0, len(rows), 500)) if commission else [rows]
-    return _csv_file(render, batches, total)
+    return _csv_file(render, batches, total or None)
 
 
 def _csv_file(render, batches, total):

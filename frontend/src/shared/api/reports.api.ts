@@ -38,7 +38,7 @@ export const reportsApi = {
   },
   performanceOrders: (params: ReportPeriodParams & ReportPageParams & { view: PerformanceOrderView; team_id?: number; user_id?: number }) =>
     getFreshReport<PageResponse<PerformanceOrder>>("/reports/performance-orders", params),
-  orderProfit: (params?: ReportPeriodParams & ReportPageParams) =>
+  orderProfit: (params?: ReportPeriodParams & ReportPageParams & { team_id?: number }) =>
     getFreshReport<OrderProfitReport>("/reports/order-profit", params),
 };
 

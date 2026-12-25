@@ -14,11 +14,12 @@ import { useReport } from "../shared";
 import "./DailyTrendChart.css";
 
 const metrics = [
-  { key: "outbound_profit", label: "出库利润", money: true },
+  { key: "outbound_profit", label: "已核算订单利润", money: true },
   { key: "operating_profit", label: "经营利润", money: true },
   { key: "net_profit", label: "净利润", money: true },
   { key: "inbound_order_count", label: "入库订单", money: false },
   { key: "inbound_occupied", label: "入库资金占用", money: true },
+  { key: "recognized_order_count", label: "已核算订单数", money: false },
   { key: "outbound_order_count", label: "出库订单", money: false },
   { key: "new_customer_count", label: "新增客户数", money: false, customer: true },
   { key: "new_lead_count", label: "新增需求数", money: false, customer: true },
@@ -46,10 +47,11 @@ export function DailyTrendChart({ trend }: { trend: ReturnType<typeof useDailyTr
   const byDay = new Map((data?.items ?? []).map((item) => [item.date, item]));
   const points = Array.from({ length: 30 }, (_, index) => {
     const date = dayjs(start).add(index, "day").format("YYYY-MM-DD");
-    const raw = byDay.get(date)?.[metric.key] ?? 0;
-    const value = Number.isFinite(Number(raw)) ? Number(raw) : 0;
-    // 坐标使用数值，读数沿用接口金额的小数精度。
-    const display = metric.money ? money(raw) : String(value);
+    const row = byDay.get(date);
+    const raw = row ? row[metric.key] : 0;
+    const numeric = typeof raw === "number" || (typeof raw === "string" && /^-?\d+(?:\.\d+)?$/.test(raw)) ? Number(raw) : NaN;
+    const value = Number.isFinite(numeric) && (metric.money || (Number.isSafeInteger(numeric) && numeric >= 0)) ? numeric : null;
+    const display = value == null ? "数据缺失" : metric.money ? money(raw) : String(value);
     return { date, offset: index, value, display: mobile ? display : display.replace(/,/g, "") };
   });
   return <section className="daily-trend" aria-label="近30日经营趋势">

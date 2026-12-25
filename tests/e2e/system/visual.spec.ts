@@ -497,7 +497,7 @@ test.describe("UI visual baseline", () => {
         if (!desktop) await expect(scene).toHaveCSS("box-shadow", "none");
         await scene.screenshot({ path: testInfo.outputPath(`tech-black-topbar-${viewport.width}.png`), animations: "disabled" });
         await page.getByRole("tab", { name: "每日经营", exact: true }).click();
-        await expect(page.getByRole("img", { name: "近30日出库利润趋势", exact: true })).toBeVisible();
+        await expect(page.getByRole("img", { name: "近30日已核算订单利润趋势", exact: true })).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath(`tech-black-report-${viewport.width}.png`), animations: "disabled" });
         await openAppearance();
         await settings.getByRole("radio", { name: "深色", exact: true }).click();

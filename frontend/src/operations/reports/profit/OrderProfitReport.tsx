@@ -19,15 +19,16 @@ import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
-export function OrderProfit({ range }: { range: ReportRange }) {
+export function OrderProfit({ range, teamId, title }: { range: ReportRange; teamId?: number | null; title?: string }) {
   const mobile = useH5Viewport();
-  const { params, picker } = range;
+  const { picker } = range;
+  const params = { ...range.params, ...(teamId != null ? { team_id: teamId } : {}) };
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, sortDesc]), defaultPageSize);
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, sortDesc]), defaultPageSize);
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
-    [params.from, params.to, page, pageSize, sortDesc],
+    [params.from, params.to, teamId, page, pageSize, sortDesc],
     validOrderProfit,
   );
   const count = data?.count ?? data?.items.length ?? 0;
@@ -59,7 +60,8 @@ export function OrderProfit({ range }: { range: ReportRange }) {
           { label: mobile ? "返点（其中项）" : "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
           { label: "订单利润合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
-      />} title="订单利润明细" periodControl={picker}
+      />} title={title ?? "订单利润明细"} periodControl={picker}
+      primaryControl={mobile && title ? <><strong>{title}</strong>{range.toolbarAction}</> : range.toolbarAction}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}

@@ -584,7 +584,7 @@ describe("OrderFormFieldsPanel", () => {
 
     await ui.click(screen.getByRole("button", { name: "编辑资金账户" }));
 
-    expect(screen.getByLabelText("标签")).toBeDisabled();
+    expect(screen.getByLabelText("标签", { selector: "input" })).toBeDisabled();
     expect(screen.getByText("系统统一术语，全站统一显示，不可改名")).toBeInTheDocument();
   });
 

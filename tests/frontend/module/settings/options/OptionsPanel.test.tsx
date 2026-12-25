@@ -311,7 +311,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     const edit = await screen.findByRole("button", { name: "编辑" });
     await waitFor(() => expect(edit).toBeEnabled());
-    const input = screen.getByRole("spinbutton", { name: "每月起始日" });
+    const input = screen.getByRole("spinbutton", { name: /每月起始日/ });
     expect(input).toBeDisabled();
     fireEvent.click(edit);
     fireEvent.change(input, { target: { value: "20" } });
@@ -329,7 +329,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     const changed = vi.fn();
     window.addEventListener("business-period-config-changed", changed);
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
-    const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
+    const input = await screen.findByRole("spinbutton", { name: /每月起始日/ });
     await waitFor(() => expect(input).toHaveValue("16"));
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     expect(screen.getByText("每月 16 日开始")).toBeInTheDocument();
@@ -354,7 +354,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     vi.mocked(optionSetsApi.update).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "配置已被修改，请刷新" } } });
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
-    const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
+    const input = await screen.findByRole("spinbutton", { name: /每月起始日/ });
     await waitFor(() => expect(input).toHaveValue("16"));
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
@@ -372,7 +372,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     expect(await screen.findByText("当期起始日配置无效")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
-    await waitFor(() => expect(screen.getByRole("spinbutton", { name: "每月起始日" })).toHaveValue("16"));
+    await waitFor(() => expect(screen.getByRole("spinbutton", { name: /每月起始日/ })).toHaveValue("16"));
     expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled();
   });
   it("保存当期设置时显示进度并阻止重复提交", async () => {
@@ -382,7 +382,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     vi.mocked(optionSetsApi.update).mockReturnValue(new Promise(() => {}));
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
-    const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
+    const input = await screen.findByRole("spinbutton", { name: /每月起始日/ });
     await waitFor(() => expect(input).toHaveValue("16"));
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     const form = input.closest("form")!;

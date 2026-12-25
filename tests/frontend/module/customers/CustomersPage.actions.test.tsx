@@ -128,7 +128,7 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
       await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
-      const input = within(modal).getByLabelText("目标客户（需为有效客户）");
+      const input = within(modal).getByLabelText("目标客户（需为有效客户）", { selector: "input" });
       await ui.click(input);
       await screen.findByText("CUS-0002 旧候选", { selector: ".ant-select-item-option-content" });
       fireEvent.change(input, { target: { value: "李四" } });
@@ -146,14 +146,14 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
       await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
-      const input = within(modal).getByLabelText("目标客户（需为有效客户）");
+      const input = within(modal).getByLabelText("目标客户（需为有效客户）", { selector: "input" });
       await ui.click(input);
       await changeAndFlushMergeSearch(input, "李四");
       expect(await within(modal).findByText("候选加载失败")).toBeVisible();
       await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
       await waitFor(() => expect(customersApi.options).toHaveBeenLastCalledWith("李四", false, true));
       await waitFor(() => expect(within(modal).queryByText("候选加载失败")).not.toBeInTheDocument());
-      await ui.click(within(modal).getByLabelText("目标客户（需为有效客户）"));
+      await ui.click(within(modal).getByLabelText("目标客户（需为有效客户）", { selector: "input" }));
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
     it("H5 新建合作方可以从底部建档按钮提交当前表单", async () => {

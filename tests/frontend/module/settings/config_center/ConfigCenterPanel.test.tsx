@@ -152,7 +152,7 @@ describe("ConfigCenterPanel", () => {
     expect(screen.getByLabelText("消息标题")).toHaveValue("待办");
     expect(optionSetsApi.update).not.toHaveBeenCalled();
     await select("首页工作台");
-    expect(screen.getByText("自定义工作台")).toBeVisible();
+    expect(screen.getByText("首页工作台")).toBeVisible();
     await select("导入模板");
     expect(await screen.findByLabelText("业务类型来源列")).toBeVisible();
     expect(screen.queryByLabelText("业务模式来源列")).not.toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("ConfigCenterPanel", () => {
     await select("界面文案");
     expect(screen.getByLabelText("消息标题")).toHaveValue("待办");
     await select("导出模板");
-    await ui.click(screen.getByText("管理导出模板"));
+    await ui.click(await screen.findByText("管理导出模板"));
     expect(await screen.findByLabelText("文件名前缀")).toBeVisible();
     expect(screen.queryByText(/导出所选列/)).toBeNull();
   });

@@ -838,7 +838,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
     await ui.click(await screen.findByRole("button", { name: "合并" }));
     const dialog = await screen.findByRole("dialog");
-    await ui.click(within(dialog).getByLabelText("目标客户（需为有效客户）").closest(".ant-form-item")!.querySelector(".ant-select-selector") as Element);
+    await ui.click(within(dialog).getByLabelText("目标客户（需为有效客户）", { selector: "input" }).closest(".ant-form-item")!.querySelector(".ant-select-selector") as Element);
     await ui.click(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(dialog).getByLabelText("合并原因"), "重复建档，保留李四");
     await ui.click(dialog.querySelector(".ant-modal-close") as Element);

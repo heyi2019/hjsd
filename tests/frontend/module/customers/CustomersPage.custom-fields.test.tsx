@@ -226,7 +226,7 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     expect(await within(drawer).findByText(/字段配置加载失败/)).toBeInTheDocument();
     expect(within(drawer).queryByText(/已删除|未配置扩展字段/)).not.toBeInTheDocument();
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(liveFieldDefs);
-    await ui.click(within(drawer).getByRole("button", { name: "重新加载" }));
+    await ui.click(within(drawer).getAllByRole("button", { name: "重新加载" })[0]);
     expect(await within(drawer).findByText("信用评级")).toBeInTheDocument();
   });
 });

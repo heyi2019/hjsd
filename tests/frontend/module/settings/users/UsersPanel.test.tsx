@@ -355,7 +355,7 @@ describe("UsersPanel：用户管理动作", () => {
     await waitFor(() => expect(editor).toHaveFocus());
     expect(editor.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     for (const label of ["角色", "数据范围", "所属团队", "可见资金账户"]) {
-      expect(within(editor).getByText(label, { selector: "label" })).toBeVisible();
+      expect(within(editor).getByText(label, { selector: "label, label .ui-help-label" })).toBeVisible();
     }
     await ui.click(within(editor).getByRole("button", { name: "取消" }));
     expect(editor).not.toBeVisible();
@@ -510,7 +510,7 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.click(screen.getByRole("button", { name: /新增/ }));
     expect(screen.getByLabelText("用户名", { exact: true })).toHaveFocus();
     for (const label of ["角色", "数据范围", "所属团队", "可见资金账户"]) {
-      expect(screen.getByText(label, { selector: "label" })).toBeVisible();
+      expect(screen.getByText(label, { selector: "label, label .ui-help-label" })).toBeVisible();
     }
     await ui.click(screen.getByRole("button", { name: "取消" }));
     expect(screen.getByRole("button", { name: "新增" })).toHaveFocus();

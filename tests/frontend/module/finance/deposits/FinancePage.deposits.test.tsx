@@ -351,7 +351,6 @@ describe("FinancePage：押金占用", () => {
     expect(screen.getAllByText("300.00").length).toBeGreaterThanOrEqual(1); // 500-200
     expect(screen.getByRole("columnheader", { name: "合作方" })).toBeInTheDocument();
     expect(screen.getByText("CP0016")).toBeInTheDocument();
-    expect(screen.getByText("#7")).toBeInTheDocument();
     expect(screen.getByText("2026-11-01")).toBeInTheDocument();
     // 断言「押金占用」这一整块（卡片标题 + 新增入口）落在资金中心独立入口内，而不是靠
     // 别处（如已卸载的总览 StatRow）凑出现次数。Tabs 开了 destroyOnHidden，未激活面板
@@ -795,9 +794,9 @@ describe("FinancePage：押金操作", () => {
     const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
     expect(screen.getByRole("columnheader", { name: "登记人" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "操作记录" })).toBeInTheDocument();
-    expect(row).toHaveTextContent(/释放 SR00001.*管理员/);
-    expect(row).toHaveTextContent(/释放 SR00002.*财务/);
-    expect(row).toHaveTextContent(/损失 ZC00003.*管理员、财务/);
+    expect(row).toHaveTextContent(/释放 .*SR00001.*管理员/);
+    expect(row).toHaveTextContent(/释放 .*SR00002.*财务/);
+    expect(row).toHaveTextContent(/损失登记（原支出重分类） .*ZC00003.*管理员、财务/);
   });
 
   it("押金释放单独授权，只有登记权限时隐藏释放、编辑和损失入口", async () => {

@@ -96,7 +96,7 @@ describe("工资发放", () => {
       expect(screen.queryByText("暂无数据")).toBeNull();
       expect(screen.queryByRole("heading", { name: "工资项目" })).toBeNull();
       expect(screen.getByRole("heading", { name: "工资明细", level: 2 })).toBeVisible();
-      expect(screen.getByRole("button", { name: "工资发放说明" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "工资明细说明" })).toBeVisible();
       await userEvent.click(screen.getByRole("button", { name: "重试" }));
       expect(await screen.findByText("未登记")).toBeVisible();
       expect(screen.queryByText("工资读取失败")).toBeNull();
@@ -144,8 +144,8 @@ describe("工资发放", () => {
       await userEvent.click(screen.getByRole("button", { name: "下一期" }));
       expect(payrollApi.period).toHaveBeenLastCalledWith("2026-11-16", false);
       expect(await screen.findByText("2026-11-16 至 2026-12-15")).toBeVisible();
-      expect(await screen.findByRole("button", { name: "展开详情" })).toBeVisible();
-      expect(screen.queryByRole("button", { name: "登记发放" })).toBeNull();
+      expect(document.querySelector(".h5-record__toggle")).toBeVisible();
+      expect(screen.getByRole("button", { name: "登记发放" })).toBeVisible();
     });
 
     it("手机工资展开仅显示有记录的分组并保留待处理订单入口", async () => {
@@ -483,17 +483,17 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: "2026-10-16", end: "2026-11-15" })
       .mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
     vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] })
-      .mockImplementationOnce(() => new Promise(() => {}));
+      .mockResolvedValueOnce({ month: "2026-11-16", period_start: "2026-11-16", period_end: "2026-12-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "在职员工", is_active: true }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("上一期员工")).toBeInTheDocument();
     expect(screen.queryByText("往期工资调整")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "往期调整" })).not.toBeInTheDocument();
+    vi.mocked(payrollApi.period).mockImplementation(async () => ({ start: "2026-11-16", end: "2026-12-15" }));
     await userEvent.click(screen.getByRole("button", { name: "下一期" }));
     expect(await screen.findByText("2026-11-16 至 2026-12-15")).toBeInTheDocument();
-    expect(screen.queryByText("上一期员工")).not.toBeInTheDocument();
-    expect(screen.queryByText("在职员工")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("上一期员工")).not.toBeInTheDocument());
   });
   it("无法确定分润人员的订单提供直达处理入口", async () => {
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [],

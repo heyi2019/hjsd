@@ -252,6 +252,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     await screen.findByText("房租");
+    await ui.click(screen.getByRole("button", { name: "筛选" }));
     expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("结束日期")).toBeInTheDocument();
     expect(screen.getAllByLabelText("工作室支出日期区间")).toHaveLength(2);

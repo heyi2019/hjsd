@@ -69,7 +69,7 @@ it("手机直接打开铺货链接时管理员也只看到工作台", async () =
   }));
   onTestFinished(() => spy.mockRestore());
   visit();
-  expect(await screen.findByText("工作台首页")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "返回工作台" })).toBeVisible();
 });
 
 it("采集工作台只采集商品，批量入队须走审核入口", async () => {

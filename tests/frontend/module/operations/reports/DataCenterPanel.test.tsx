@@ -166,8 +166,8 @@ describe("DataCenterPanel：订单入口", () => {
     view.rerender(<DataCenterPanel onNavigate={onNavigate} range={{ params: {}, picker: null }} />);
     await waitFor(() => expect(activeCard).toHaveTextContent("1"));
     await userEvent.setup({ pointerEventsCheck: 0 }).click(activeCard);
-    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?status=IN_PROGRESS");
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?from_overview=1&filters=all&status=IN_PROGRESS");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(total);
-    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?filters=all");
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?from_overview=1&filters=all");
   });
 });

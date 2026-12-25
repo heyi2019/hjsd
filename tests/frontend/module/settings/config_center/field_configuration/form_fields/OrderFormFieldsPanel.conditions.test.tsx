@@ -133,7 +133,7 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     ]);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑说明" }));
-    await ui.click(screen.getByLabelText("建单前复核"));
+    await ui.click(screen.getByLabelText("建单前复核", { selector: "button[role=switch]" }));
     expect(screen.getByLabelText("最多字符数")).toHaveValue("20");
     expect(screen.getByLabelText("组合方式")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /保存字段/ }));

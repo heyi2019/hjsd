@@ -26,7 +26,7 @@ export function MonthlyAmountTrend({ title, months, inspect, permission = "repor
           date: month, offset: Number(month.slice(0, 4)) * 12 + Number(month.slice(5)),
           value: Number(amount), display: money(amount), annotation: count + " 单",
         }))} />
-      <div className="daily-trend__header"><ToolbarSelect aria-label="查账月份" value={active.month}
+      <div className="daily-trend__header monthly-amount-trend__controls"><ToolbarSelect aria-label="查账月份" value={active.month}
         options={months.map(({ month }) => ({ value: month, label: month }))} onChange={value => setSelected(String(value))} />
         <span>{money(active.amount)} 元 · {active.count} 单</span>
         <PermissionButton type="link" permission={permission} onClick={() => open(active.month)}>查看当月订单</PermissionButton>

@@ -1,5 +1,5 @@
 /* 日、月趋势公用坐标和手势。读数固定在图上方，手指不会遮住数值。 */
-.h5-reports .h5-report-trend {
+.h5-report-trend {
   --trend-color: var(--color-primary);
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
@@ -43,7 +43,8 @@
     filter: drop-shadow(0 1px 3px color-mix(in srgb, currentColor 45%, transparent));
   }
 }
-.h5-reports :is(.h5-report-trend__single, .daily-trend__readout, .profit-trend__readout) {
+.h5-report-trend__single,
+.h5-report-trend > :is(.daily-trend__readout, .profit-trend__readout) {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -72,6 +73,18 @@
   & .h5-report-trend__line { filter: drop-shadow(0 0 var(--space-1) var(--tech-glow)); }
 }
 
-.h5-reports button.h5-report-trend__single {
+button.h5-report-trend__single {
   width: 100%; min-height: 36px; border: 0; background: transparent; cursor: pointer;
+}
+
+
+:root[data-h5-period] .monthly-amount-trend__controls {
+  gap: var(--space-2);
+
+  & > .ui-toolbar-select {
+    flex: 0 0 auto;
+    min-inline-size: 8em;
+  }
+
+  & > .ant-btn { padding-inline: 0; }
 }

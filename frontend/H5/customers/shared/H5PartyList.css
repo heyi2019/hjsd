@@ -4,3 +4,8 @@
 .h5-party-row__description { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .h5-party-row .h5-card-button__summary .lead-followup-action { position: relative; z-index: 2; pointer-events: auto; }
+
+.h5-customers .lead-todo-dates .ant-segmented-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

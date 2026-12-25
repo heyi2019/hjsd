@@ -1,3 +1,6 @@
+import { leadsApi } from "@/shared/api/customers.api";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { appMessage } from "@/shared/ui/appFeedback";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { CloseCircleOutlined, ProfileOutlined, SwapOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
@@ -74,8 +77,25 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     convertTarget, setConvertTarget, closeConfig, convertConfig, closeLabels, convertLabels, countExtra,
     write, confirmationOrder, closeForm, convertForm, openCreate, closeLead, convertLead } = actions;
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
+  const claim = useAsyncAction();
+  const [claimingId, setClaimingId] = useState<number | null>(null);
+  const claimButton = (row: Lead) => row.status === "OPEN" && row.followup_user_id == null &&
+    <PermissionButton permission="lead.update" size="small" className="lead-followup-action"
+      loading={claim.pending && claimingId === row.id} disabled={loading || claim.pending} onClick={() => void claim.run(async () => {
+        setClaimingId(row.id);
+        try {
+          await leadsApi.claim(row.id);
+          appMessage.success("已认领，可在我的待办中查看");
+        } finally {
+          await load();
+          setDetailRevision(value => value + 1);
+          setClaimingId(null);
+        }
+      })}>我来跟进</PermissionButton>;
+  const dueLabel = (label: string, count?: number) => <span><span>{label}</span> {summaryLoading || summaryError || count == null ? "—" : count}</span>;
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2} wrap>
     <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" && (!row.customer_id || !row.request_type || !row.target) ? "补资料" : "编辑"}</PermissionButton>
+    {todo === "UNASSIGNED" && claimButton(row)}
     {row.status === "OPEN" && <>
       <PermissionButton permission="lead.update" size="small" onClick={() => setFollowup(row)}>记跟进</PermissionButton>
       <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
@@ -143,6 +163,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     });
   }
   return <section className="ui-stack">
+    <InlineError error={claim.error} />
     <div hidden={Boolean(h5Id)} className="ui-stack">
     <Segmented aria-label="需求视图" value={todo === "UNASSIGNED" ? "unassigned" : todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }, { value: "unassigned", label: "未分配待跟进" }]}
       onChange={value => { setTodo(value === "mine" ? "ALL" : value === "unassigned" ? "UNASSIGNED" : undefined); setOpenOnly(false); setPage(1); }} />
@@ -177,14 +198,14 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", onClick: () => filterOpen(true), kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
-      {todo && todo !== "UNASSIGNED" && <Segmented<LeadTodo> aria-label="待办日期" value={todo} options={[
-        { value: "ALL", label: "全部待办" }, { value: "TODAY", label: "今天要跟" }, { value: "OVERDUE", label: "已逾期" },
+      {todo && todo !== "UNASSIGNED" && <Segmented<LeadTodo> className="lead-todo-dates" aria-label="待办日期" value={todo} options={[
+        { value: "ALL", label: "全部待办" }, { value: "TODAY", label: dueLabel("今天要跟", summary?.today_count) }, { value: "OVERDUE", label: dueLabel("已逾期", summary?.overdue_count) }, { value: "UNDATED", label: "未排期" },
       ]} onChange={value => { setTodo(value); setPage(1); }} />}
       {openOnly && <ListFilterResetButton label="清除待跟进筛选" onReset={() => filterOpen(false)} />}
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
         number={(row) => visibleKeys.has("lead_no") ? row.lead_no : ""}
         status={visibleKeys.has("status") ? leadStatus : undefined} description={row => visibleKeys.has("target") && row.target}
-        rowAction={todo && todo !== "UNASSIGNED" && can("lead.update") && visibleKeys.has("actions") ? row =>
+        rowAction={todo && can("lead.update") && visibleKeys.has("actions") ? row => todo === "UNASSIGNED" ? claimButton(row) :
           <PermissionButton permission="lead.update" className="lead-followup-action" size="small" disabled={loading} onClick={() => setFollowup(row)}>记跟进</PermissionButton> : undefined}
         followup={row => <>
           {visibleKeys.has("followup_user_name") && row.followup_user_name && <span>跟进人 {row.followup_user_name}</span>}

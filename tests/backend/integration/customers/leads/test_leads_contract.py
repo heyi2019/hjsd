@@ -876,17 +876,28 @@ def test_my_lead_todos_filter_assignment_due_date_and_status(seeded_client, seed
     due = register(today, admin.id)
     future = register(today + timedelta(days=1), admin.id)
     undated = register(None, admin.id)
-    register(today, None)
+    unassigned = register(today, None)
     assert ids("ALL") == [overdue, due, future, undated]
     assert ids("TODAY") == [due]
     assert ids("OVERDUE") == [overdue]
+    assert ids("UNDATED") == [undated]
+    summary = seeded_client.get("/api/leads/summary", params={"todo": "ALL", "keyword": "跟进安排"}, headers=headers).json()
+    assert (summary["today_count"], summary["overdue_count"]) == (len(ids("TODAY")), len(ids("OVERDUE")))
+    claim_url = f"/api/leads/{unassigned}/claim"
+    claimed = seeded_client.post(claim_url, headers=headers)
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["next_followup_date"] == today.isoformat()
+    assert set(ids("TODAY")) == {due, unassigned}
+    assert ids("UNASSIGNED") == []
+    assert seeded_client.post(claim_url, headers=headers).status_code == 200
+    assert seeded_client.get(f"/api/leads/{unassigned}/followups", headers=headers).json() == []
     response = seeded_client.patch(f"/api/leads/{due}", headers=headers, json={"followup_user_id": None, "next_followup_date": None})
     assert response.status_code == 200, response.text
-    assert ids("TODAY") == []
+    assert ids("TODAY") == [unassigned]
     for status, lead_id in [("CLOSED", overdue), ("CONVERTED", future)]:
         seeded_db.get(CustomerLead, lead_id).status = status
     seeded_db.commit()
-    assert ids("ALL") == [undated]
+    assert ids("ALL") == [unassigned, undated]
 
 
 def test_followup_history_profile_reschedule_and_unassigned(seeded_client, seeded_db, headers):
@@ -913,3 +924,39 @@ def test_followup_history_profile_reschedule_and_unassigned(seeded_client, seede
     assert seeded_client.get(f"/api/wechat/customers/{customer.id}/latest-followup", headers=headers).json() == history[0]
     stale = seeded_client.post(base + "/followups", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert stale.status_code == 409
+
+
+def test_concurrent_lead_claim_has_single_winner(concurrent_customer_factory):
+    from app.core.security import CurrentUser
+    from app.customers.leads.leads_writes import claim_lead
+
+    factory = concurrent_customer_factory
+    with factory() as db:
+        customer = create_customer(db, display_name="认领并发", actor="pytest")
+        lead_id = create_lead(db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="并发", actor="pytest").id
+        accounts = [User(username=f"claim_{n}", display_name=f"跟进员工{n}", password_hash="unused", is_active=True) for n in (1, 2)]
+        db.add_all(accounts)
+        db.flush()
+        first, second = [CurrentUser.build(id=a.id, username=a.username, roles=["ADMIN"]) for a in accounts]
+        winner_name = accounts[0].display_name
+        db.commit()
+    waiting = Event()
+
+    def competitor():
+        with factory() as db:
+            waiting.set()
+            with pytest.raises(Conflict) as conflict:
+                claim_lead(db, lead_id, second)
+            assert winner_name in str(conflict.value)
+
+    with ThreadPoolExecutor(max_workers=1) as pool, factory() as db:
+        claim_lead(db, lead_id, first)
+        task = pool.submit(competitor)
+        assert waiting.wait(5)
+        with pytest.raises(FutureTimeout):
+            task.result(timeout=0.15)
+        db.commit()
+        task.result(timeout=5)
+    with factory() as db:
+        assert db.get(CustomerLead, lead_id).followup_user_id == first.id
+        assert len(db.scalars(select(AuditLog).where(AuditLog.action == "LEAD_CLAIM")).all()) == 1

@@ -24,7 +24,7 @@ from app.settings.auth.session import require_permissions
 from app.customers.leads.lead_schemas import LeadClose, LeadConvert, LeadCreate, LeadOut, LeadSummaryOut, LeadUpdate
 from app.customers.leads.leads_lifecycle import close_lead as parties_close_lead, convert_lead as parties_convert_lead
 from app.customers.leads.leads_writes import (
-    create_lead_with_customer,
+    claim_lead, create_lead_with_customer,
     update_lead_with_customer,
 )
 from app.customers.leads.leads_queries import (
@@ -78,7 +78,7 @@ def list_leads_page(
     )
 
 
-@router.get("/leads/summary", response_model=LeadSummaryOut)
+@router.get("/leads/summary", response_model=LeadSummaryOut, response_model_exclude_none=True)
 def lead_summary(
     keyword: str | None = Query(default=None, max_length=128),
     todo: TodoFilter | None = Query(default=None),
@@ -86,7 +86,7 @@ def lead_summary(
     db: Session = Depends(get_db),
     user: CurrentUser = read_leads,
 ) -> LeadSummaryOut:
-    return LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, todo=todo, **created_filter))
+    return LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, todo=todo, include_due_counts=todo == "ALL", **created_filter))
 
 
 @router.get("/leads/{lead_id}", response_model=LeadOut)
@@ -215,3 +215,8 @@ def close_lead(
         operator_user_ids=payload.operator_user_ids,
     )
     return _lead_output(db, item)
+
+
+@router.post("/leads/{lead_id}/claim", response_model=LeadOut)
+def claim(lead_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_LEAD_UPDATE)):
+    return _lead_output(db, claim_lead(db, lead_id, user))

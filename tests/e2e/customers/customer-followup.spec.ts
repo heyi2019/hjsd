@@ -280,3 +280,41 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+for (const width of [1440, 390]) {
+  test(`未分配需求一键认领并核对待办数量与未排期 ${width}`, { tag: ["@mock-ui", "@v-customers-leads"] }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 390) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    const lead = { ...uiContacts.lead, followup_user_id: null, next_followup_date: null };
+    let claims = 0;
+    await page.route(`**/api/leads/${lead.id}/claim`, route => {
+      expect(route.request().method()).toBe("POST");
+      claims++;
+      return route.fulfill({ json: { ...lead, followup_user_id: 1 } });
+    });
+    await page.route(/\/api\/leads\/summary(?:\?|$)/, route => route.fulfill({ json: {
+      total_count: 6, open_count: 6, today_count: 2, overdue_count: 3,
+    } }));
+    await page.route(/\/api\/leads\/page(?:\?|$)/, route => {
+      const bucket = new URL(route.request().url()).searchParams.get("todo");
+      const items = bucket === "UNASSIGNED" && claims ? [] : [{ ...lead, followup_user_id: claims ? 1 : null }];
+      return route.fulfill({ json: { items, total: items.length } });
+    });
+    await page.goto("/#/customers");
+    await page.getByRole("tab", { name: "客户需求池" }).click();
+    await page.getByText("未分配待跟进", { exact: true }).click();
+    const claim = page.getByRole("button", { name: "我来跟进" });
+    await claim.click();
+    await expect(claim).toBeHidden();
+    expect(claims).toBe(1);
+    await page.getByText("我的待办", { exact: true }).click();
+    const dates = page.locator(".lead-todo-dates");
+    await expect(dates).toContainText("今天要跟 2");
+    await expect(dates).toContainText("已逾期 3");
+    const request = page.waitForRequest(req => req.url().includes("/leads/page?") && req.url().includes("todo=UNDATED"));
+    await dates.getByText("未排期", { exact: true }).click();
+    await request;
+    await expect(page.getByText(lead.lead_no, { exact: true }).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

@@ -111,6 +111,8 @@ class LeadOut(BaseModel):
 
 
 class LeadSummaryOut(BaseModel):
+    today_count: int | None = None
+    overdue_count: int | None = None
     total_count: int
     open_count: int
 

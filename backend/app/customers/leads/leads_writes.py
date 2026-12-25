@@ -258,3 +258,23 @@ def update_lead(
         operator_user_ids=operator_user_ids,
     )
     return lead
+
+
+def claim_lead(session: Session, lead_id: int, user: CurrentUser) -> CustomerLead:
+    lead = get_lead(session, lead_id, user, for_update=True)
+    if lead.status != LeadStatus.OPEN.value:
+        raise Conflict("需求已结束，无法认领")
+    account = session.get(User, user.id)
+    if not account or not account.is_active or account.username != user.username:
+        raise PermissionDenied("请使用本人的在职员工账号认领")
+    if lead.followup_user_id == user.id:
+        return lead
+    if lead.followup_user_id is not None:
+        employee = session.get(User, lead.followup_user_id)
+        name = employee.display_name if employee else "其他员工"
+        raise Conflict(f"该需求已由{name}认领")
+    lead.followup_user_id = user.id
+    lead.updated_by = user.username
+    record_audit(session, action=AuditAction.LEAD_CLAIM, entity_type="lead", entity_id=lead.lead_no,
+                 actor=user.username, before={"followup_user_id": None}, after={"followup_user_id": user.id})
+    return lead

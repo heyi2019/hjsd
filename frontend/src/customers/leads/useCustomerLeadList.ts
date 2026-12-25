@@ -50,12 +50,13 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     }
   }, [keyword, todo, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted]);
 
+  const summaryTodo = todo && todo !== "UNASSIGNED" ? "ALL" : todo;
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
     const request = summaryRequest.start();
     setSummaryLoading(true);
     setSummaryError(null);
-    const dates = todo ? { todo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
+    const dates: Parameters<typeof leadsApi.summary>[0] = summaryTodo ? { todo: summaryTodo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     try {
       const result = await leadsApi.summary({ ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) });
       if (!result || !Number.isSafeInteger(result.total_count) || result.total_count < 0
@@ -70,7 +71,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     }
-  }, [keyword, todo, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted]);
+  }, [keyword, summaryTodo, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted]);
 
   const resetKey = JSON.stringify([createdPeriod?.from, createdPeriod?.to]);
   const load = useCustomerListRefresh({

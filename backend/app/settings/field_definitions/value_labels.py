@@ -169,6 +169,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "CUSTOMER_MERGE": "合并客户",
         "COUNTERPARTY_MERGE": "合并合作方",
         "LEAD_CREATE": "新建需求",
+        "LEAD_CLAIM": "认领需求",
         "LEAD_UPDATE": "编辑需求",
         "LEAD_CONVERT": "需求转化",
         "LEAD_CLOSE": "关闭需求",

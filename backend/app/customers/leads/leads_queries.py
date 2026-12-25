@@ -16,7 +16,7 @@ from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from .._common import apply_created_range
 
-TodoFilter = Literal["ALL", "TODAY", "OVERDUE", "UNASSIGNED"]
+TodoFilter = Literal["ALL", "TODAY", "OVERDUE", "UNASSIGNED", "UNDATED"]
 
 
 def get_lead(
@@ -69,6 +69,8 @@ def _lead_list_stmt(
         today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         if todo == "TODAY":
             stmt = stmt.where(CustomerLead.next_followup_date == today)
+        elif todo == "UNDATED":
+            stmt = stmt.where(CustomerLead.next_followup_date.is_(None))
         elif todo == "OVERDUE":
             stmt = stmt.where(CustomerLead.next_followup_date < today)
     if customer_id is not None:
@@ -115,10 +117,19 @@ def list_leads(session: Session, *, customer_id: int | None = None, status: str 
 
 def summarize_leads(session: Session, *, user: CurrentUser | None = None, customer_id: int | None = None,
                     status: str | None = None, keyword: str | None = None,
-                    created_from: date | None = None, created_to: date | None = None, todo: TodoFilter | None = None) -> dict[str, int]:
+                    created_from: date | None = None, created_to: date | None = None, todo: TodoFilter | None = None,
+                    include_due_counts: bool = False) -> dict[str, int]:
     """Return total and open lead counts within the same owner scope as the list."""
     filtered = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user, todo=todo,
                                created_from=created_from, created_to=created_to).subquery()
+    if include_due_counts:
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        due = filtered.c.next_followup_date
+        counts = session.execute(select(func.count().label("total_count"),
+            func.count().filter(filtered.c.status == LeadStatus.OPEN.value).label("open_count"),
+            func.count().filter(due == today).label("today_count"),
+            func.count().filter(due < today).label("overdue_count")).select_from(filtered)).mappings().one()
+        return dict(counts)
     stmt = select(filtered.c.status, func.count(filtered.c.id)).group_by(filtered.c.status)
     counts = dict(session.execute(stmt).all())
     return {

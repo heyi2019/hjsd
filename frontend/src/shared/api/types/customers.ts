@@ -34,6 +34,8 @@ export interface CustomerSummary {
 }
 
 export interface LeadSummary {
+  today_count?: number;
+  overdue_count?: number;
   total_count: number;
   open_count: number;
 }
@@ -141,7 +143,7 @@ export interface CounterpartyOrder {
   profit_recognized?: boolean;
 }
 
-export type LeadTodo = "ALL" | "TODAY" | "OVERDUE" | "UNASSIGNED";
+export type LeadTodo = "ALL" | "TODAY" | "OVERDUE" | "UNDATED" | "UNASSIGNED";
 export type LeadFollowup = { id: number; lead_id: number; created_by: string; created_at: string; note: string; next_followup_date: string | null };
 
 export interface Lead {

@@ -71,6 +71,7 @@ export const counterpartiesApi = {
 };
 
 export const leadsApi = {
+  claim: (id: number) => api.post<Lead>(`/leads/${id}/claim`).then(r => r.data),
   history: (id: number) => api.get<LeadFollowup[]>(`/leads/${id}/followups`).then(r => r.data),
   followup: (id: number, data: { note: string; expected_revision?: string; next_followup_date?: string | null }, key: string) =>
     api.post<LeadFollowup>(`/leads/${id}/followups`, data, { headers: { "Idempotency-Key": key } }).then(r => r.data),

@@ -10,6 +10,8 @@ export interface InvestmentRow {
 }
 
 export interface MonthlyPnlRow {
+  recognized_income?: string;
+  recognized_expense?: string;
   month: string;
   net_profit: string;
   sales_income: string;
@@ -149,4 +151,16 @@ export interface AnalysisRow {
   losses: number | null;
   average: string | null;
   rate: string | null;
+}
+
+export type PerformanceOrderView = "assigned" | "pending" | "unconfigured";
+export interface PerformanceOrder {
+  order_id: number;
+  order_no: string;
+  day: string;
+  reason: string | null;
+  profit: string | null;
+  rate: string | null;
+  staff_rate: string | null;
+  performance: string | null;
 }

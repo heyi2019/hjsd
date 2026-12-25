@@ -16,14 +16,15 @@ from .commission import _commission_rows_and_bases
 
 
 def _missing_allocations(session, from_date, to_date, user):
-    stmt = select(Order.id, Order.status).where(~select(OrderProfitAllocation.id).where(
+    stmt = select(Order.id, Order.status, Order.order_no).where(~select(OrderProfitAllocation.id).where(
         OrderProfitAllocation.order_id == Order.id).exists())
     candidates = session.execute(period_order_query(session, stmt, from_date=from_date, to_date=to_date,
         user=user, sale_date=allocation_date_expression())).all()
-    return sum(reason is None for reason in allocation_block_reasons(session, candidates).values())
+    reasons = allocation_block_reasons(session, candidates)
+    return [row for row in candidates if reasons[row.id] is None]
 
 
-def personnel_performance(session, detail, from_date, to_date, user, *, team_id=None, coverage=None):
+def _performance_basis(session, from_date, to_date, user):
     basis = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user,
                                        require_complete_amounts=True)
     excluded = basis.pending | basis.unconfigured
@@ -33,6 +34,11 @@ def personnel_performance(session, detail, from_date, to_date, user, *, team_id=
             continue
         weights[order][line.user_id] += line.allocation_rate
 
+    return basis, weights
+
+
+def personnel_performance(session, detail, from_date, to_date, user, *, team_id=None, coverage=None):
+    basis, weights = _performance_basis(session, from_date, to_date, user)
     members = team_member_ids(session, team_id) if team_id is not None else None
     groups = defaultdict(lambda: dict(count=0, income=ZERO, profit=ZERO, losses=0, days=0))
     covered_orders = 0
@@ -64,8 +70,36 @@ def personnel_performance(session, detail, from_date, to_date, user, *, team_id=
                          rate=to_money(100 * profit / income) if income > ZERO else None))
     if coverage is not None:
         visible = {order.id for line, order in basis.rows if members is None or line.user_id in members}
-        missing = _missing_allocations(session, from_date, to_date, user) if members is None else 0
+        missing = len(_missing_allocations(session, from_date, to_date, user)) if members is None else 0
         coverage.update(orders=covered_orders, profit=sum((row["profit"] for row in rows), ZERO),
                         pending=len(visible & basis.pending),
                         unconfigured=len(visible & basis.unconfigured) + missing)
     return sorted(rows, key=lambda row: (-row["profit"], row["key"]))
+
+def performance_orders(session, view, from_date, to_date, user, *, team_id, user_id):
+    basis, weights = _performance_basis(session, from_date, to_date, user)
+    members = team_member_ids(session, team_id) if team_id is not None else None
+    rows = []
+    if view in ("pending", "unconfigured"):
+        ids = basis.pending if view == "pending" else basis.unconfigured
+        orders = {order for line, order in basis.rows if order.id in ids
+                  and (members is None or line.user_id in members)}
+        reason = "已保存的人员分配与当前可分配份额不匹配" if view == "pending" else "未匹配分润规则或未配置公司比例"
+        for order in orders:
+            rows.append(dict(order_id=order.id, order_no=order.order_no, day=basis.sale_dates[order.id], reason=reason))
+        if view == "unconfigured" and members is None:
+            for order in _missing_allocations(session, from_date, to_date, user):
+                rows.append(dict(order_id=order.id, order_no=order.order_no, day=order.sale_date, reason="尚无分润记录"))
+    else:
+        for order, staff in weights.items():
+            selected = {uid: rate for uid, rate in staff.items() if members is None or uid in members}
+            if not selected or (user_id is not None and user_id not in selected):
+                continue
+            income, cost, _ = basis.cashflows.get(order.id, (ZERO, ZERO, ZERO))
+            profit = income - cost
+            margins = distribute_by_weight(profit, staff)
+            people = [user_id] if user_id is not None else selected
+            rows.append(dict(order_id=order.id, order_no=order.order_no, day=basis.sale_dates[order.id],
+                             profit=profit, rate=sum(staff[uid] for uid in people), staff_rate=sum(staff.values()),
+                             performance=sum(margins[uid] for uid in people)))
+    return sorted(rows, key=lambda row: (row["day"], row["order_id"]), reverse=True)

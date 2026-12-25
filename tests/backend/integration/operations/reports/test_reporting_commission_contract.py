@@ -189,6 +189,14 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
         csv_response = seeded_client.get(f"/api/reports/analysis/{dimension}/export.csv", headers=headers)
         assert csv_response.status_code == 200, csv_response.text
         assert next(csv.reader(io.StringIO(csv_response.text.lstrip("\ufeff")))) == captions
+    detail = seeded_client.get("/api/reports/performance-orders", params={
+        "view": "assigned", "user_id": 7, "from": EARLY.isoformat(), "to": EARLY.isoformat(),
+    }, headers=headers)
+    assert detail.status_code == 200, detail.text
+    row, = detail.json()["items"]
+    assert (row["order_no"], row["profit"], row["rate"], row["staff_rate"], row["performance"]) == (
+        orders[0].order_no, "60.00", "20.00", "60.00", "20.00",
+    )
     seeded_db.get(User, 8).team_ids = []
     seeded_db.flush()
     team_performance = seeded_client.get("/api/reports/analysis", params={

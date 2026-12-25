@@ -27,6 +27,8 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
   const { arrange: arrangeMonthlyPnl } = useListViewColumns("RPT_MONTHLY_PNL");
   const columns: ColumnsType<MonthlyPnlRow> = [
     { title: "月份", dataIndex: "month", width: 110 },
+    { title: "核算收入", dataIndex: "recognized_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "核算支出", dataIndex: "recognized_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "当期净利润", dataIndex: "net_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" strong /> },
     { title: "订单收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "工作室收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },

@@ -277,3 +277,14 @@ class PerformanceCoverage(ReportModel):
 
 class PersonnelAnalysisPage(PageOut[AnalysisRow]):
     coverage: PerformanceCoverage
+
+
+class PerformanceOrder(ReportModel):
+    order_id: int
+    order_no: str
+    day: date
+    reason: str | None = None
+    profit: Decimal | None = None
+    rate: Decimal | None = None
+    staff_rate: Decimal | None = None
+    performance: Decimal | None = None

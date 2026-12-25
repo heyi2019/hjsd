@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
@@ -33,6 +33,7 @@ from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import profit_csv_file, report_for_export, summary_csv_file
 from app.operations.reports.analysis import Dimension, analysis_csv, analysis_report
+from app.operations.reports.personnel_performance import performance_orders
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.investment import investment_report
@@ -42,7 +43,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.reports.finance_overview import finance_overview_summary
 from app.operations.schemas import (
-    AnalysisRow, PersonnelAnalysisPage,
+    AnalysisRow, PersonnelAnalysisPage, PerformanceOrder,
     FinanceOverviewOut,
     BusinessPnlOut,
     CommissionOut,
@@ -199,6 +200,23 @@ def analysis(
     if coverage is not None:
         return PersonnelAnalysisPage(**page, coverage=coverage)
     return PageOut[AnalysisRow](**page)
+
+
+@router.get("/reports/performance-orders", response_model=PageOut[PerformanceOrder])
+def ranking_orders(
+    view: Literal["assigned", "pending", "unconfigured"],
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = require_permissions(PERM_FINANCE_READ),
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+    team_id: int | None = Query(default=None, ge=1),
+    user_id: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    _check_analysis_grants(user, "ranking", export=False)
+    rows = performance_orders(db, view, from_date, to_date, user, team_id=team_id, user_id=user_id)
+    return PageOut[PerformanceOrder](items=rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
 
 
 @router.get("/reports/order-profit", response_model=OrderProfitOut)

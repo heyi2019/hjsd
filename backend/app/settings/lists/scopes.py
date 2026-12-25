@@ -273,6 +273,8 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         label="报表·月度损益",
         columns=(
             ListColumn("month", "月份"),
+            ListColumn("recognized_income", "核算收入"),
+            ListColumn("recognized_expense", "核算支出"),
             ListColumn("net_profit", "当期净利润"),
             ListColumn("sales_income", "订单收入"),
             ListColumn("studio_other_income", "工作室收入"),

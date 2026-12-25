@@ -244,6 +244,9 @@ class TestMonthlyPnl:
         exported_rows = list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))
         assert exported_rows[0]["工作室收入"] == "20.00"
         assert exported_rows[0]["经营利润"] == "50.00"
+        assert Decimal(exported_rows[0]["当期净利润"]) == (
+            Decimal(exported_rows[0]["核算收入"]) - Decimal(exported_rows[0]["核算支出"])
+        )
 
     @pytest.mark.parametrize("ledger_type", ["BUSINESS", "STUDIO"])
     def test_deposit_loss_does_not_increase_operating_expense(self, seeded_db, ledger_type):

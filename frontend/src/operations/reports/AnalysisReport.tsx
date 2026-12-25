@@ -1,3 +1,5 @@
+import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { PerformanceOrdersModal, type PerformanceSelection } from "./PerformanceOrdersModal";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useFilterPagination } from "../../shared/hooks/useFilterPagination";
 import { usePageCorrection } from "../../shared/hooks/usePageCorrection";
@@ -47,6 +49,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
   const params = teamId ? { ...range.params, team_id: teamId } : range.params;
   const resetKey = JSON.stringify([dimension, params]);
   const { page, pageSize, onPageChange } = useFilterPagination(resetKey, 20);
+  const [selection, setSelection] = useState<PerformanceSelection | null>(null);
   const offset = (page - 1) * pageSize;
   const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
     [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
@@ -80,9 +83,14 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
   const ranks = useMemo(() => dimension === "ranking" ? new Map(rows?.map((row, index) => [row.key, (paged ? offset : 0) + index + 1])) : null, [dimension, rows, paged, offset]);
   const numericAlign = mobile ? undefined : "right";
   const columns: ColumnsType<AnalysisRow> = [
-    { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => mobile
-      ? <H5AnalysisLabel dimension={dimension} name={label(row)} index={(ranks?.get(row.key) ?? index + 1) - 1} />
-      : <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{ranks?.get(row.key) ?? index + 1}</span>}{label(row)}</span> },
+    { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => {
+      const rank = ranks?.get(row.key) ?? index + 1;
+      const caption = mobile ? <H5AnalysisLabel dimension={dimension} name={label(row)} index={rank - 1} />
+        : <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{rank}</span>}{label(row)}</span>;
+      return dimension === "ranking" ? <PermissionButton permission="report.performance.read" type="link" onClick={() => setSelection({
+        view: "assigned", user_id: Number(row.key), title: row.name + "的业绩订单",
+      })}>{caption}</PermissionButton> : caption;
+    } },
   ];
   for (const [key, caption] of metrics) {
     if (key === "rate") {
@@ -96,16 +104,16 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       columns.push(money(caption, key));
     }
   }
-  return <ListPanelCard desktopLayout="report" title={title} help={mobile ? undefined : help}
+  return <><ListPanelCard desktopLayout="report" title={title} showH5Title={Boolean(titleOverride)} help={mobile ? undefined : help}
     titleExtra={!mobile && data && <span className="desk-count">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
     periodControl={picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
     primaryControl={mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
     stats={coverage && !error && <StatRow items={[
-      { label: "已归属订单数", amount: coverage.orders, kind: "count", hint: "同一订单按单去重" },
+      { label: "已归属订单数", amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
       { label: teamId ? "团队已归属业绩" : "已归属订单利润", amount: coverage.profit, kind: "money" },
-      { label: "待调整单数", amount: coverage.pending, kind: "count" },
-      { label: "未配置单数", amount: coverage.unconfigured, kind: "count",
+      { label: "待调整单数", amount: coverage.pending, onClick: coverage.pending ? () => setSelection({ view: "pending", title: "待调整订单" }) : undefined, kind: "count" },
+      { label: "未配置单数", amount: coverage.unconfigured, onClick: coverage.unconfigured ? () => setSelection({ view: "unconfigured", title: "未配置订单" }) : undefined, kind: "count",
         hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
     ]} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
@@ -114,5 +122,6 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
       {...(paged ? { controlledPaging: true as const, page, total: total ?? 0, pageSize, onPageChange } : { controlledPaging: false as const, pageSize })}
       pagination={(total ?? 0) > 20 ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
-  </ListPanelCard>;
+  </ListPanelCard>{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
+    teamId={teamId} onClose={() => setSelection(null)} />}</>;
 }

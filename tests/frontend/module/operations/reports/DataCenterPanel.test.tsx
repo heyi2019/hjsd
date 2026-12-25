@@ -97,9 +97,9 @@ describe("DataCenterPanel：经营指标", () => {
     expect(composition).toHaveTextContent(/利润\s*50\.00/);
 
     await ui.click(within(period).getByRole("button", { name: /订单总数.*2/ }));
-    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-16&trade_date_to=2026-12-15");
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?from_overview=1&filters=all&trade_date_from=2026-11-16&trade_date_to=2026-12-15");
     await ui.click(within(period).getByRole("button", { name: /进行中.*1/ }));
-    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-16&trade_date_to=2026-12-15&status=IN_PROGRESS");
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?from_overview=1&filters=all&trade_date_from=2026-11-16&trade_date_to=2026-12-15&status=IN_PROGRESS");
     expect(within(period).queryByRole("button", { name: /订单利润|经营损益|分润对账/ })).not.toBeInTheDocument();
   });
 
@@ -160,9 +160,9 @@ describe("DataCenterPanel：订单入口", () => {
     const activeCard = screen.getByText("进行中").closest(".ui-entry-card") as HTMLElement;
     expect(activeCard).toHaveTextContent("1");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(total);
-    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-01&trade_date_to=2026-11-15");
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?from_overview=1&filters=all&trade_date_from=2026-11-01&trade_date_to=2026-11-15");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(activeCard);
-    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-01&trade_date_to=2026-11-15&status=IN_PROGRESS");
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?from_overview=1&filters=all&trade_date_from=2026-11-01&trade_date_to=2026-11-15&status=IN_PROGRESS");
     view.rerender(<DataCenterPanel onNavigate={onNavigate} range={{ params: {}, picker: null }} />);
     await waitFor(() => expect(activeCard).toHaveTextContent("1"));
     await userEvent.setup({ pointerEventsCheck: 0 }).click(activeCard);

@@ -1,3 +1,5 @@
+import dayjs from "dayjs";
+import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import { ListFilterResetButton } from "@/shared/ui/ListFilterResetButton";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
@@ -27,17 +29,24 @@ export function OrderProfit(props: OrderProfitProps) {
   return <OrderProfitList key={JSON.stringify([props.game, props.channel, props.range.params])} {...props} />;
 }
 
-type OrderProfitProps = { range: ReportRange; teamId?: number | null; teamName?: string; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string; onChanged?: () => void };
+type OrderProfitProps = { isolatePeriod?: boolean; range: ReportRange; teamId?: number | null; teamName?: string; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string; onChanged?: () => void };
 
-function OrderProfitList({ range, teamId, teamName, orderType, game, channel, title, filterLabel, onChanged, monthly }: OrderProfitProps & { monthly?: boolean }) {
+function OrderProfitList({ range, teamId, teamName, orderType, game, channel, title, filterLabel, onChanged, isolatePeriod, monthly, initialSort }: OrderProfitProps & { monthly?: boolean; initialSort?: boolean }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
-  const { picker } = range;
+  const [localPeriod, setLocalPeriod] = useState(range.params);
+  const period = isolatePeriod ? localPeriod : range.params;
+  const picker = isolatePeriod ? <BusinessPeriodPicker label="报表日期区间"
+    value={period.from && period.to ? [dayjs(period.from), dayjs(period.to)] : null}
+    onChange={value => setLocalPeriod(value ? { from: value[0].format("YYYY-MM-DD"), to: value[1].format("YYYY-MM-DD") } : {})} /> : range.picker;
+  const effectiveRange = isolatePeriod ? { ...range, params: period, showAll: () => setLocalPeriod({}) } : range;
   const [draft, setDraft] = useState("");
   const [keyword, setKeyword] = useState("");
   const [month, setMonth] = useState("");
-  const params = { ...range.params, ...(keyword ? { keyword } : {}), ...(game ? { game } : {}), ...(channel ? { channel } : {}), ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
-  const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
+  const params = { ...period, ...(keyword ? { keyword } : {}), ...(game ? { game } : {}), ...(channel ? { channel } : {}), ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
+  const { sortDesc: defaultSort, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
+  const [manualSort, setSortDesc] = useState<boolean>();
+  const sortDesc = manualSort ?? initialSort ?? defaultSort;
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, game, channel, keyword, sortDesc]), defaultPageSize);
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
@@ -103,11 +112,11 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
          page={page}
          pageSize={pageSize}
          total={count}
-         emptyText={error ? "报表数据不可用，请点击重新加载" : keyword ? <div>当前条件下没有匹配的订单号<div><ListFilterResetButton label="清除订单号" onReset={() => { setDraft(""); setKeyword(""); }} /></div></div> : <ReportEmpty message="所选区间无订单" range={range} />}
+         emptyText={error ? "报表数据不可用，请点击重新加载" : keyword ? <div>当前条件下没有匹配的订单号<div><ListFilterResetButton label="清除订单号" onReset={() => { setDraft(""); setKeyword(""); }} /></div></div> : <ReportEmpty message="所选区间无订单" range={effectiveRange} />}
          onPageChange={onPageChange}
       />
     </ListPanelCard></div>
-    {month && <OrderProfitList monthly range={{ params: reportMonthPeriod(month, range.params), picker: null,
+    {month && <OrderProfitList monthly initialSort={sortDesc} range={{ params: reportMonthPeriod(month, period), picker: null,
       toolbarAction: <PermissionButton type="link" permission="report.read" onClick={() => setMonth("")}>返回期间明细</PermissionButton> }}
       title={title + " · " + month} filterLabel={filterLabel} teamId={teamId} teamName={teamName} orderType={orderType}
       game={game} channel={channel} onChanged={() => { reload(); onChanged?.(); }} />}</>

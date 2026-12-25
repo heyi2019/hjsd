@@ -345,8 +345,8 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     {filterCustomerError && <Alert type="error" showIcon message={filterCustomerError} />}
     <ErrorBanner error={error} onRetry={can("wechat.read") ? load : undefined} retrying={loading} />
     <DataTable<WechatConversation> loadFailed={Boolean(error)} className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
-      emptyText={mobile ? undefined : Object.keys(filters).length ? <FilteredListEmpty
-        subject="会话" focusTarget={searchRef} clearLabel="清空会话筛选条件" onClear={clearConversationFilters} /> : <div>暂无会话{canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
+      emptyText={Object.keys(filters).length ? <FilteredListEmpty
+        subject="会话" focusTarget={searchRef} clearLabel="清空会话筛选条件" onClear={clearConversationFilters} /> : <div>暂无会话{!mobile && canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
       onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : { x: "max-content" }} columns={arrange(wechatConversationColumns({
         mobile, selectedConversations, setSelectedConversations, open,
       }))} />

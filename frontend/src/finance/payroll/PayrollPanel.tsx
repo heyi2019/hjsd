@@ -295,7 +295,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const rows = remainingOnly ? displayRows.filter(row => compareMoney(row.remaining, "0") === 1) : displayRows;
   const pageSize = listView?.page_size ?? 20;
   const table = (!mobile || !error || rows.length > 0) && <DataTable<PayrollDisplayRow>
-    key={month + ":" + remainingOnly} rowKey={row => String(row.user_id)} loading={loading} rows={rows}
+    resetKey={month + ":" + remainingOnly} rowKey={row => String(row.user_id)} loading={loading} rows={rows}
     loadFailed={Boolean(error)} emptyText={error ? "工资数据不可用，请点击重试" : remainingOnly ? "该工资期次没有待发余额" : undefined}
     pageSize={pageSize} pagination={mobile ? h5FinancePagination(1, pageSize, rows.length) : undefined}
     {...(mobile ? h5PayrollLayout(visibleColumns, renderExpandedDetail) : {

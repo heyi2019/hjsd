@@ -18,10 +18,10 @@ export function EntryCard(props: {
   help?: string;
   tone?: EntryTone;
   disabled?: boolean;
-  onClick: () => void;
+  onClick: (target: HTMLElement) => void;
 }) {
-  const activate = () => {
-    if (!props.disabled) props.onClick();
+  const activate = (target: HTMLElement) => {
+    if (!props.disabled) props.onClick(target);
   };
   return (
     <div
@@ -29,13 +29,13 @@ export function EntryCard(props: {
       role="button"
       aria-disabled={props.disabled || undefined}
       tabIndex={props.disabled ? -1 : 0}
-      onClick={activate}
+      onClick={event => activate(event.currentTarget)}
       onKeyDown={(event) => {
         if (props.disabled) return;
         // 键盘可达性：div+role=button 不会自发响应 Enter/Space，必须显式处理。
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          activate();
+          activate(event.currentTarget);
         }
       }}
     >

@@ -496,7 +496,22 @@ test("亏损分析与两张人员业绩报表按端显示配置列", { tag: "@mo
       const table = page.locator(".analysis-records--" + report.id);
       await expect(page.getByText(report.id === "ranking" ? "共 1 人" : "共 1 项", { exact: true })).toBeVisible();
       if (width <= 640) {
-        await expect(table.locator(".h5-record__summary dt")).toHaveText(report.labels.filter((_, i) => report.fields[i] !== "average").reverse());
+        const summary = table.locator(".h5-record__summary");
+        if (report.id === "ranking") {
+          await expect(summary.locator("dt")).toHaveText(report.labels.filter((_, i) => report.fields[i] !== "average").reverse());
+        } else {
+          const labels = report.id === "risk" ? ["亏损业务", "亏损总额", "亏损单数"] : report.labels.slice(0, 3);
+          await expect(summary.locator("dt")).toHaveText(labels);
+          await expect(summary.locator(":scope > div").first()).toHaveCSS("text-align", "start");
+          await expect(summary.locator(":scope > div").nth(1)).toHaveCSS("text-align", "end");
+          if (report.id === "risk") {
+            await expect(page.getByText("所选期间无亏损订单")).toHaveClass("h5-period-empty");
+          } else {
+            await table.getByRole("button", { name: "更多字段" }).click();
+            await expect(table.getByText("分摊收入", { exact: true })).toBeVisible();
+            await expect(table.getByText("单均业绩", { exact: true })).toHaveCount(0);
+          }
+        }
       } else {
         await expect(table.locator("thead th")).toHaveText(report.labels.filter((_, i) => report.fields[i] !== "average").reverse());
       }
@@ -604,8 +619,12 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       await expect(search).toHaveValue("");
 
       expect((await download).suggestedFilename()).toContain("期内复购");
+      const all = page.getByRole("button", { name: "全部", exact: true });
+      await all.click();
+      await expect(all).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("button", { name: "返回" + tabName }).click();
       await expect(entry).toBeFocused();
+      await expect(page.getByRole("button", { name: "本期", exact: true })).toHaveAttribute("aria-pressed", "true");
       if (width <= 640) await expect(page.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "true");
     }
     await tab("客户分析");

@@ -1,3 +1,4 @@
+import { ListFilterResetButton } from "@/shared/ui/ListFilterResetButton";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { DesktopLedger } from "../../shared/DesktopLedger";
 import { OrderMetricArt } from "./OrderMetricArt";
@@ -5,7 +6,7 @@ import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useState, type ReactNode } from "react";
 import { LedgerExportTemplate } from "./LedgerExportTemplate";
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
-import { Dropdown, Segmented, Tag } from "antd";
+import { Dropdown, Segmented, Space, Tag } from "antd";
 import { SearchInput } from "../../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/toolbar/ToolbarMultiSelect";
@@ -21,7 +22,7 @@ import type { useLedgerList } from "./useLedgerList";
 
 type LedgerFilters = Pick<ReturnType<typeof useLedgerList>,
   | "allocationStatus" | "setAllocationStatus"
-  | "businessModeFilter" | "dateRange" | "exportLedger" | "exportLedgerXlsx"
+  | "businessModeFilter" | "dateRange" | "singleDateLabel" | "exportLedger" | "exportLedgerXlsx"
   | "gameTypeFilter" | "gameTypeOptions" | "inventoryOperatorIds" | "inventoryStatusFilter"
   | "inventoryStatusOptions" | "keyword" | "ledgerExporting" | "ledgerSortDesc"
   | "ledgerSummary" | "myOperator" | "orderBusinessModeOptions" | "orderBusinessOptions"
@@ -40,7 +41,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   employees: EmployeeOption[];
 }) {
   const {
-    allocationStatus, setAllocationStatus, businessModeFilter, dateRange, exportLedger, exportLedgerXlsx, gameTypeFilter, gameTypeOptions,
+    allocationStatus, setAllocationStatus, businessModeFilter, dateRange, singleDateLabel, exportLedger, exportLedgerXlsx, gameTypeFilter, gameTypeOptions,
     inventoryOperatorIds, inventoryStatusFilter, inventoryStatusOptions, keyword, ledgerExporting,
     ledgerSortDesc, ledgerSummary, myOperator, orderBusinessModeOptions, orderBusinessOptions,
     orderStatusFilter, orderTypeFilter, saleOperatorIds, setBusinessModeFilter, setDateRange,
@@ -61,7 +62,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
       : []),
   ];
   const operatorNames = indexEmployeeNames(operatorOptions.map((option) => ({ id: option.value, display_name: option.label })));
-  const activeFilterCount = [dateRange, orderStatusFilter !== "all", gameTypeFilter !== "all",
+  const activeFilterCount = [dateRange || singleDateLabel, orderStatusFilter !== "all", gameTypeFilter !== "all",
     allocationStatus !== "all", inventoryStatusFilter !== "all", inventoryOperatorIds.length, saleOperatorIds.length,
     orderTypeFilter !== "all", businessModeFilter !== "all"].filter(Boolean).length;
 
@@ -157,12 +158,16 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
       <ExportButton permission="order.export" loading={ledgerExporting} />
     </Dropdown>
   );
-  const statusFilter = orderStatusFilter !== "all" && (
-    <Tag closable closeIcon={<span aria-label="清除订单状态筛选">×</span>}
+  const statusFilter = (orderStatusFilter !== "all" || singleDateLabel) && <>
+    {singleDateLabel && <Space wrap size="small">
+      <span>交易日期 {singleDateLabel}</span>
+      <ListFilterResetButton compact label="清除交易日期筛选" onReset={() => { setDateRange(null); setPage(1); }} />
+    </Space>}
+    {orderStatusFilter !== "all" && <Tag closable closeIcon={<span aria-label="清除订单状态筛选">×</span>}
       onClose={() => { setOrderStatusFilter("all"); setPage(1); }}>
       订单状态：{orderStatusFilter === "IN_PROGRESS" ? "进行中" : ORDER_STATUS_LABEL[orderStatusFilter] ?? orderStatusFilter}
-    </Tag>
-  );
+    </Tag>}
+  </>;
   const stats = (
     <>
     {summaryLoading && ledgerSummary && <span role="status">统计更新中</span>}

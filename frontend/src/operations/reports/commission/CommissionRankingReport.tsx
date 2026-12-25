@@ -116,7 +116,7 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
           {mobile ? <><span className="analysis-rank" data-rank={person.rank} aria-label={`第 ${person.rank} 名`}>{person.rank}</span>{row}</> : <Tooltip title={readout} trigger={["hover", "focus"]}>{row}</Tooltip>}
         </li>;
       })}
-    </ol> : !error && (mobile ? <p className="muted">{empty}</p> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+    </ol> : !error && (mobile ? <ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
       description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
     {personId === 0 && data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">{teamId == null ? "全部人员" : "当前团队全部人员"}：待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}

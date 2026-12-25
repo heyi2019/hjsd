@@ -60,11 +60,17 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     ? activeEmployees.find((employee) => employee.username === username)
     : undefined;
   const myOperatorId = myOperator?.id;
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(() => (
+  const [dateRange, setCompleteDateRange] = useState<[Dayjs, Dayjs] | null>(() => (
     initialTradeDateFrom && initialTradeDateTo
       ? [dayjs(initialTradeDateFrom), dayjs(initialTradeDateTo)]
       : null
   ));
+  const [entryDates, setEntryDates] = useState({ from: initialTradeDateFrom, to: initialTradeDateTo });
+  const setDateRange = (value: [Dayjs, Dayjs] | null) => {
+    setEntryDates({ from: undefined, to: undefined });
+    setCompleteDateRange(value);
+  };
+  const singleDateLabel = !dateRange && (entryDates.from ? `${entryDates.from} 起` : entryDates.to ? `截至 ${entryDates.to}` : "");
   // 业务类型、业务模式、责任方和关联关系均来自后端选项词典。
   const orderBusinessOptions: Opt[] = useOptionSet("ORDER_BUSINESS") ?? [];
   const orderBusinessModeOptions: Opt[] = useOptionSet("ORDER_BUSINESS_MODE") ?? [];
@@ -89,8 +95,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     ...(dateRange ? {
       trade_date_from: dateRange[0].format("YYYY-MM-DD"),
       trade_date_to: dateRange[1].format("YYYY-MM-DD"),
-    } : {}),
-  }), [mineOrders, orderTypeFilter, businessModeFilter, gameTypeFilter, allocationStatus, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
+    } : { trade_date_from: entryDates.from, trade_date_to: entryDates.to }),
+  }), [entryDates, mineOrders, orderTypeFilter, businessModeFilter, gameTypeFilter, allocationStatus, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
   const queryFilters = useMemo(() => ({
     ...summaryFilters,
     ...(orderStatusFilter !== "all" ? { status: orderStatusFilter } : {}),
@@ -141,7 +147,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   useEffect(() => {
     if (active) {
-      const hasEntryFilters = initialMine || initialStatus || initialKeyword !== undefined || (initialTradeDateFrom && initialTradeDateTo);
+      const hasEntryFilters = initialMine || initialStatus || initialKeyword !== undefined || initialTradeDateFrom || initialTradeDateTo;
       if (!hasEntryFilters) {
         setInitializedQueryKey(initialQueryKey);
         return;
@@ -155,7 +161,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       setGameTypeFilter("all");
       setInventoryStatusFilter("all");
       setAllocationStatus("all");
-      setDateRange((previous) => {
+      setEntryDates({ from: initialTradeDateFrom, to: initialTradeDateTo });
+      setCompleteDateRange((previous) => {
         if (previous?.[0].format("YYYY-MM-DD") === initialTradeDateFrom && previous?.[1].format("YYYY-MM-DD") === initialTradeDateTo) return previous;
         return initialTradeDateFrom && initialTradeDateTo ? [dayjs(initialTradeDateFrom), dayjs(initialTradeDateTo)] : null;
       });
@@ -236,6 +243,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     setSaleOperatorIds,
     myOperator,
     dateRange,
+    singleDateLabel,
     setDateRange,
     keyword,
     setKeyword,

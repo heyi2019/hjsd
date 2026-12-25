@@ -950,7 +950,7 @@ describe("ReportsPage：经营中心报表", () => {
     await gotoTab("经营概况");
     await ui.click(screen.getByRole("button", { name: /订单总数/ }));
     const period = currentReportPeriod();
-    expect(onNavigate).toHaveBeenCalledWith(`business/ledger?trade_date_from=${period.from}&trade_date_to=${period.to}`);
+    expect(onNavigate).toHaveBeenCalledWith(`business/ledger?from_overview=1&filters=all&trade_date_from=${period.from}&trade_date_to=${period.to}`);
   });
 
   it("经营中心卸载后不再下载上一会话的订单利润报表", async () => {

@@ -90,7 +90,7 @@ function SampleList({ feature, resource, records }: {
     && [row.input, row.output, row.correction].some(text => text.includes(query.trim())));
   const { rows, setPage, pager } = useTrainingPagination(filtered, records ?? "训练样本", locked, feature);
   const gameLabel = (id: number | null) => id === null ? "通用" : games.data.find(g => g.id === id)?.name ?? "原游戏不可用";
-  const canClearFilters = !mobile && !!data?.items.length && (!records || status !== "all" || game !== -1 || !!query);
+  const canClearFilters = !!data?.items.length && (!records || status !== "all" || game !== -1 || !!query);
   const emptyHint = records ? "暂无符合条件的" + records : data?.items.length ? "没有符合条件的样本" : "暂无专项样本";
   const resetFilters = () => {
     setPage(1);

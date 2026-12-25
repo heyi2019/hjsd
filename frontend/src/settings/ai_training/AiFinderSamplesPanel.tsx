@@ -160,7 +160,7 @@ export function AiFinderSamplesPanel() {
     </Form></div>}
     {mobile && batch}
     {!mobile && !loading && !error && !data?.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无话术样本" />}
-    {(mobile ? data ?? [] : samples.rows).map((sample) => <div key={sample.id} className="ai-finder-samples__row">
+    {samples.rows.map((sample) => <div key={sample.id} className="ai-finder-samples__row">
       <p>{sample.requirement} · {group(sample.purpose)} · {status(sample.status)}</p>
       <p>游戏：{sample.expected.game || "不限"}；平台：{sample.expected.platform || "不限"}；区服：{sample.expected.region || "不限"}；预算：{sample.expected.price_min ?? "不限"} 至 {sample.expected.price_max ?? "不限"}；需要包含：{sample.expected.keywords.join("、") || "无"}；需要排除：{sample.expected.exclude_keywords.join("、") || "无"}</p>
       <H5Actions><PermissionButton permission="option-set.ai" id={triggerId(sample.id)} disabled={action.pending || batchRunning} onClick={() => open(sample)}>编辑样本</PermissionButton>
@@ -172,7 +172,7 @@ export function AiFinderSamplesPanel() {
         {sample.purpose !== "train" && (sample.status === "approved" || sample.status === "legacy" || !sample.status) && <Popconfirm title="将发送样本及相关词库至所选找号模型，最多调用 3 次并产生费用，确认测试？" okText="确认测试" onConfirm={() => { if (action.isPending()) return; const token = session.start(); setEvaluation(null); setEvaluatingId(sample.id); void action.run(async () => { try { const value = await aiFinderApi.samples.evaluate(sample.id, sample.version); if (session.isCurrent(token)) setEvaluation(value); } finally { if (session.isCurrent(token)) setEvaluatingId(null); } }); }}><PermissionButton permission="option-set.ai" disabled={batchRunning || (action.pending && evaluatingId !== sample.id)} loading={action.pending && evaluatingId === sample.id}>测试识别</PermissionButton></Popconfirm>}</H5Actions>
       {evaluation?.sample_id === sample.id && <Alert type={evaluation.success ? "info" : "warning"} showIcon message={evaluation.notice || `识别耗时 ${evaluation.elapsed_ms} 毫秒`} description={evaluation.success && evaluation.actual ? Object.entries({ game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" }).map(([key, label]) => { const field = key as keyof typeof evaluation.fields; const actual = evaluation.actual?.[field]; const expected = evaluation.expected[field]; const show = (v: unknown) => Array.isArray(v) ? v.join("、") || "不限" : v ?? "不限"; return <div key={key}>{label}：{evaluation.fields[field] ? "一致" : `期望 ${show(expected)}，识别为 ${show(actual)}`}</div>; }) : "本次未完成识别"} />}
     </div>)}
-    {!mobile && samples.pager}
+    {samples.pager}
   </ListCard>;
   const training = <AiTrainingPanel feature="finder" />;
   if (mobile) return <div className="ui-stack">{training}{phrases}</div>;

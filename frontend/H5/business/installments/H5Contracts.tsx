@@ -1,6 +1,6 @@
 import { Drawer } from "antd";
 import type { ColumnsType, ColumnType } from "antd/es/table";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { ContractAction } from "@/business/installments/contracts/ContractRowActions";
 import { ContractNumber } from "@/business/installments/contracts/ContractNumber";
 import { ContractProgress } from "@/business/installments/contracts/ContractProgress";
@@ -61,6 +61,17 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
       case "remaining": return { ...field, title: "剩余应收", render: (_value, contract) => <strong className="h5-contract-remaining">
         <MoneyText value={contract.remaining_receivable} yuan emptyText="—" />
       </strong> };
+  const openedContract = useRef<number | null>(null);
+  useEffect(() => {
+    if (selectedId === null || details) {
+      openedContract.current = selectedId;
+      return;
+    }
+    if (!loading && !error && openedContract.current === selectedId && recoveryNotice?.contractId !== selectedId) {
+      openedContract.current = null;
+      navigate(-1);
+    }
+  }, [details, error, loading, navigate, recoveryNotice?.contractId, selectedId]);
       default: return field;
     }
   });

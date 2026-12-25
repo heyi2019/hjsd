@@ -144,7 +144,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       columns.push(money(caption, key));
     }
   }
-  const profitDetail = profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read") && <OrderProfit onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
+  const profitDetail = profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read") && <OrderProfit isolatePeriod onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
       range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
         setProfitGroup(null);
         requestAnimationFrame(() => profitOrigin.current?.focus());

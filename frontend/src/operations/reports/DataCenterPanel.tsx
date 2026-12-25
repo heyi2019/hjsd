@@ -6,7 +6,7 @@ import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { OutstandingDepositsModal } from "./OutstandingDepositsModal";
 import { useSession } from "@/shared/state/session";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { OrderProfit } from "./profit/OrderProfitReport";
 import { MonthlyPnl } from "./profit/MonthlyPnlReport";
 import { ProfitWaterfall } from "./profit/ProfitWaterfall";
@@ -16,7 +16,7 @@ import { reportsApi } from "../../shared/api/reports.api";
 import { money } from "../../shared/lib/format";
 import type { DataCenterSummary } from "../../shared/api/types/reporting";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
-import { type ReportRange, useReport } from "./shared";
+import { ReportsActiveContext, type ReportRange, useReport } from "./shared";
 import {
   EntryCard,
   EntryRow,
@@ -47,14 +47,24 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   }, [summaryReport.reload]);
   const summary = summaryReport.data;
 
+  const reportActive = useContext(ReportsActiveContext);
+  const ordersOrigin = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!reportActive || !summary || !ordersOrigin.current) return;
+    const origin = ordersOrigin.current;
+    ordersOrigin.current = null;
+    const frame = requestAnimationFrame(() => origin.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [reportActive, summary]);
+
   const orderCardsUnavailable = summary === null;
   const unavailableValue = loading ? "加载中" : loadError ? "不可用" : "—";
-  const openOrders = (inProgress = false) => {
-    const params = new URLSearchParams();
+  const openOrders = (target: HTMLElement, inProgress = false) => {
+    ordersOrigin.current = target;
+    const params = new URLSearchParams({ from_overview: "1", filters: "all" });
     if (from) params.set("trade_date_from", from);
     if (to) params.set("trade_date_to", to);
     if (inProgress) params.set("status", "IN_PROGRESS");
-    if (!from && !to && !inProgress) params.set("filters", "all");
     const query = params.toString();
     onNavigate?.(`business/ledger${query ? `?${query}` : ""}`);
   };
@@ -66,7 +76,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
         icon={mobile && <ProfileOutlined aria-hidden />}
         value={summary === null ? unavailableValue : String(summary.order_count)}
         disabled={orderCardsUnavailable}
-        onClick={() => openOrders()}
+        onClick={target => openOrders(target)}
       />
       <EntryCard
         title="进行中"
@@ -74,7 +84,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
         value={summary === null ? unavailableValue : String(summary.active_order_count)}
         help="属于全部订单"
         disabled={orderCardsUnavailable}
-        onClick={() => openOrders(true)}
+        onClick={target => openOrders(target, true)}
       />
     </EntryRow>
   );
@@ -120,7 +130,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const error = <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />;
   const content = (
     <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
-      {showDeposits && canReadDeposits && <OutstandingDepositsModal onClose={() => setShowDeposits(false)} />}
+      {showDeposits && canReadDeposits && <OutstandingDepositsModal onChanged={reload} onClose={() => setShowDeposits(false)} />}
       {detail && (detail.metric === "sold_cost" ? canReadCosts : detail.metric.startsWith("studio_") ? canReadStudio : canReadRecognized) && <ReportDetailModal selection={detail} period={reportParams ?? {}}
         monthlyAmount={summary?.[detail.metric === "studio_expense" ? "studio_cost" : detail.metric]}
         amountLabel={"期间" + labels[detail.metric]} onChanged={reload} onClose={() => setDetail(null)} />}

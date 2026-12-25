@@ -69,8 +69,8 @@ export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnTyp
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 180);
     return () => window.clearTimeout(timer);
   }, [query]);
-  const { arrange, view: listView } = useListViewColumns("GAME_CATALOG", !mobile);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([game.id, kind, debouncedQuery]), mobile ? mobilePageSize : listView?.page_size ?? 12);
+  const { arrange, view: listView } = useListViewColumns("GAME_CATALOG");
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([game.id, kind, debouncedQuery]), listView?.page_size ?? mobilePageSize);
   const correcting = usePageCorrection(page, pageSize, pageInfo?.total, next => onPageChange(next, pageSize), { includeMobile: true });
   const [error, setError] = useState<NormalizedError | null>(null);
   const [loadError, setLoadError] = useState<NormalizedError | null>(null);
@@ -96,7 +96,7 @@ export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnTyp
     setLoading(true);
     const pending = firstRead.current;
     firstRead.current = undefined;
-    const useInitial = pending && mobile && kind === "hero" && page === 1 && !debouncedQuery && !refresh;
+    const useInitial = pending && mobile && pageSize === mobilePageSize && kind === "hero" && page === 1 && !debouncedQuery && !refresh;
     if (useInitial) signal.addEventListener("abort", () => pending.controller.abort(), { once: true });
     else pending?.controller.abort();
     const read = useInitial ? pending.request : gameCatalogApi.list(game.id, {
@@ -364,7 +364,6 @@ export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnTyp
       {!mobile && search}
       {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading || correcting} rows={filtered}
         {...(pageInfo ? { controlledPaging: true as const, page, total: pageInfo.total, pageSize, onPageChange } : { controlledPaging: false as const, pageSize })}
-        pagination={mobile ? { pageSize: mobilePageSize, showSizeChanger: false } : undefined}
         resetKey={JSON.stringify([kind, query])}
         emptyText={query.trim() && !error ? <FilteredListEmpty
           subject="资料" shortHint compact={mobile} clearLabel={mobile ? "清空搜索" : "清空筛选"} focusTarget={searchRef} onClear={() => setQuery("")} /> : "暂无" + labels[kind] + "资料"}

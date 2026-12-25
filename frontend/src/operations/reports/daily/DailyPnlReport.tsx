@@ -9,7 +9,7 @@ import { validDaily } from "../reportValidation";
 import type { ColumnsType } from "antd/es/table";
 import { OrderProfit } from "../profit/OrderProfitReport";
 import { ReportExportButton } from "../ReportExportButton";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { DailyPnlRow } from "../../../shared/api/types/reporting";
 import { useSession } from "../../../shared/state/session";
@@ -31,10 +31,11 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   const trend = useDailyTrend(teamId, anchor);
   const sameFailure = error && trend.error && error.code === trend.error.code && error.message === trend.error.message;
   const rows = data?.items ?? [];
+  const detailOrigin = useRef<HTMLElement | null>(null);
   const [detailDay, setDetailDay] = useState<string | null>(null);
   const canInspect = can("report.profit.read") && can("finance.read");
   const inspect = (row: DailyPnlRow, content: ReactNode) => canInspect && row.recognized_order_count > 0
-    ? <PermissionButton permission="report.profit.read" type="link" onClick={() => setDetailDay(row.date)}>{content}</PermissionButton> : content;
+    ? <PermissionButton permission="report.profit.read" type="link" onClick={event => { detailOrigin.current = event.currentTarget; setDetailDay(row.date); }}>{content}</PermissionButton> : content;
   const orderCount = (value: number | null | undefined) =>
     mobile && value === 0 ? <span className="h5-period-zero">{value}</span> : value ?? "—";
   const columns: ColumnsType<DailyPnlRow> = [
@@ -54,7 +55,10 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     { title: "净利润", dataIndex: "net_profit", align: "right", render: (value: string) => <MoneyText value={value} tone="auto" /> },
   ];
   const child = detailDay && canInspect && <OrderProfit onChanged={() => { reload(); trend.reload(); }} title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
-    params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setDetailDay(null)}>返回每日明细</PermissionButton>,
+    params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
+      setDetailDay(null);
+      if (!trendDay) requestAnimationFrame(() => detailOrigin.current?.focus());
+    }}>{trendDay ? "返回当日明细" : "返回每日明细"}</PermissionButton>,
   }} />;
   return <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" teamName={teamName} params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters
     notices={sameFailure ? (
@@ -73,8 +77,10 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
         emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range}
           teamFocus={teamFocus} clearTeam={teamId != null ? onClearTeam : undefined} />} />
     </section>
-  </ListPanelCard></div>{trendDay && !child && <BusinessActionModal open title={trendDay + " · 每日经营明细" + (teamName ? " · " + teamName : "")}
-    onCancel={() => setTrendDay(null)} footer={null} width={900}>
+  </ListPanelCard></div>{trendDay && <BusinessActionModal open={!child} title={trendDay + " · 每日经营明细" + (teamName ? " · " + teamName : "")}
+    onCancel={() => { setTrendDay(null); detailOrigin.current = null; }} afterOpenChange={open => {
+      if (open && detailOrigin.current?.isConnected) detailOrigin.current.focus();
+    }} footer={null} width={900}>
     <DataTable<DailyPnlRow> rowKey="date" rows={(trend.data?.items ?? []).filter(row => row.date === trendDay)}
       columns={arrange(columns.map(column => "dataIndex" in column && column.dataIndex === "date" ? { ...column, render: undefined } : column))}
       h5Summary={["date", ...columns.flatMap(column => "dataIndex" in column && column.dataIndex !== "date" ? [String(column.dataIndex)] : [])]}

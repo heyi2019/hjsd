@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { FieldTimeOutlined } from "@ant-design/icons";
 import "@h5/business/H5Business.css";
@@ -34,6 +35,8 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 } = {}) {
   const mobile = useH5Viewport();
+  const location = useLocation();
+  const fromOverview = new URLSearchParams(location.search).get("from_overview") === "1";
   const controller = useOrdersPageController({ initialTab, initialMine, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, active });
   const {
     activeTab,
@@ -113,6 +116,8 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
             label: preloadLabel("订单台账", OrdersLedgerPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
+                {fromOverview && location.pathname === "/business/ledger" && <PermissionButton permission="report.read" type="link"
+                  onClick={() => onNavigate?.("operations")}>返回经营总览</PermissionButton>}
                 <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} mobile={mobile} active={active} />
               </Suspense>
             ),

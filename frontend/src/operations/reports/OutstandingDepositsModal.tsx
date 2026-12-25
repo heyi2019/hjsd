@@ -1,3 +1,4 @@
+import "@h5/shared/ui/H5PeriodReport.css";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { CashflowRecordModal } from "@/finance/cashflow/CashflowRecordLink";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
@@ -11,7 +12,7 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useReport } from "./shared";
 
-export function OutstandingDepositsModal({ onClose }: { onClose: () => void }) {
+export function OutstandingDepositsModal({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const { can } = useSession();
   const [order, setOrder] = useState<number | null>(null);
   const [flow, setFlow] = useState<{ number: string; poolId: number; poolName: string; permission: string } | null>(null);
@@ -42,11 +43,11 @@ export function OutstandingDepositsModal({ onClose }: { onClose: () => void }) {
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data?.totals && <p>在押合计 <MoneyText value={data.totals.held} strong /></p>}
     <DataTable<Deposit> columns={columns} rows={data?.items ?? []} rowKey="id" loading={loading || correcting} loadFailed={!!error}
-      h5Summary={["flow_no", "held_as_of_today", "ledger_type", "paid_on", "party", "customer", "order"]} emptyText="当前无在押余额"
+      className="h5-paired-records" h5Summary={["flow_no", "held_as_of_today", "party", "paid_on"]} emptyText="当前无在押余额"
       controlledPaging page={page} pageSize={size} total={data?.total ?? 0}
       onPageChange={(next, nextSize) => { setSize(nextSize); setPage(nextSize === size ? next : 1); }} />
   </BusinessActionModal>
     {showFlow && <CashflowRecordModal {...flow} close={() => setFlow(null)} />}
-    {showOrder && <OrderDetailDialog orderId={order} onChanged={reload} onClose={() => setOrder(null)} />}
+    {showOrder && <OrderDetailDialog orderId={order} onChanged={() => { reload(); onChanged(); }} onClose={() => setOrder(null)} />}
   </>;
 }

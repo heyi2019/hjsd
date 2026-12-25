@@ -67,7 +67,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       render: (v: string, row) => drill(row, <MoneyText value={v} tone="auto" strong />),
     },
   ];
-  const detail = orderType && canInspect && <OrderProfit onChanged={reload} orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
+  const detail = orderType && canInspect && <OrderProfit isolatePeriod onChanged={reload} orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
     range={{ ...range, toolbarAction: <PermissionButton permission="report.profit.read" type="link" onClick={() => {
       setOrderType(null);
       requestAnimationFrame(() => origin.current?.focus());
@@ -101,7 +101,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         controlledPaging page={page} onPageChange={onPageChange}
         pageSize={pageSize}
         total={data?.items.length ?? 0}
-        emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} />}
+        emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} compact={mobile} />}
       />
     </ListPanelCard></div></>
   );

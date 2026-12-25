@@ -411,6 +411,24 @@ for (const mobile of [false, true]) {
       await expect(dialog.getByRole("button", { name: "确认终止分期" })).toBeVisible();
       await expect(dialog.getByText(/本次退款 ¥0.00，保留在订单中 ¥0.00/)).toBeVisible();
     });
+    test("收款后合约退出筛选时回到原列表", { tag: "@mock-ui" }, async ({ page }) => {
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      let paid = false;
+      await page.route(/\/api\/installments(?:\?|$)/, route => paid
+        ? route.fulfill({ json: { items: [], total: 0 } }) : route.fallback());
+      await page.route("**/api/installments/5/payments", route => {
+        paid = true;
+        return route.fulfill({ json: { installment: { id: 5 }, schedule: { id: 1 } } });
+      });
+      const dialog = await openBusinessAction(page, mobile, uiOrders, "登记收款");
+      await dialog.getByLabel("本次实收").fill("200");
+      const posted = page.waitForResponse(response => response.url().endsWith("/installments/5/payments"));
+      await dialog.getByRole("button", { name: "确认收款" }).click();
+      await posted;
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("dialog", { name: "合约详情" })).toBeHidden();
+      await expect(page.getByRole("tab", { name: "分期与回款" })).toHaveAttribute("aria-selected", "true");
+    });
     test("分期收款提示单期上限并校验超额", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       const dialog = await openBusinessAction(page, mobile, uiOrders, "登记收款");

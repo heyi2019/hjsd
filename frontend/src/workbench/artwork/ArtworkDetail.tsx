@@ -28,11 +28,10 @@ const detailRefresh = (job?: Detail) => !job ? 15_000
   : artworkJobActive(job.status) ? 6000 : job.status === "NEEDS_INPUT" ? 30_000 : null;
 
 export function ArtworkDetail({ id, runtime }: { id: number; runtime?: Runtime }) {
-  const mobile = useH5Viewport();
   const { pathname, search } = useLocation();
   const [refresh, setRefresh] = useState(0);
   const { data, error } = useArtworkData<Detail>("/jobs/" + id, refresh, detailRefresh);
-  if (error) return <ErrorBanner error={{ message: error }} retryPermission="artwork.use" showIcon={false} onRetry={!mobile ? () => setRefresh(n => n + 1) : undefined} />;
+  if (error) return <ErrorBanner error={{ message: error }} retryPermission="artwork.use" showIcon={false} onRetry={() => setRefresh(n => n + 1)} />;
   if (data?.kind === "DESCRIBE" && !pathname.includes("/describe/")) {
     return <Navigate replace to={"/workbench/artwork/describe/works/" + id + search} />;
   }

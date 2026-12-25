@@ -13,16 +13,16 @@ const scopes: Record<TrainingFeature, string> = {
 
 export function useTrainingPage(feature: TrainingFeature, label: string, disabled: boolean, count?: number, mobilePageSize = 10) {
   const mobile = useH5Viewport();
-  const { view } = useListViewColumns(scopes[feature], !mobile);
+  const { view } = useListViewColumns(scopes[feature]);
   const [size, setSize] = useState<number>();
   const [page, setPage] = useState(1);
-  const pageSize = mobile ? mobilePageSize : size ?? view?.page_size ?? 10;
+  const pageSize = size ?? view?.page_size ?? (mobile ? mobilePageSize : 10);
   const current = count === undefined ? page : Math.min(page, Math.max(1, Math.ceil(count / pageSize)));
   const renderPager = (total: number) => total > (mobile ? pageSize : 0) && (
     <ListPagination aria-label={label + "分页"}
       current={current} total={total} pageSize={pageSize} disabled={disabled}
       showTotal={paginationTotal}
-      showSizeChanger={!mobile} pageSizeOptions={[10, 20, 50, 100]}
+      showSizeChanger pageSizeOptions={[10, 20, 50, 100]}
       onChange={(next, nextSize) => {
         if (nextSize !== pageSize) { setSize(nextSize); setPage(1); }
         else setPage(next);

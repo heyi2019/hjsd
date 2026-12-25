@@ -738,7 +738,10 @@ test.describe("UI visual baseline", () => {
         provider: "测试模型", mode: "CLOUD", status: "READY", game_id: 1, game: "王者荣耀",
       } }));
       await page.route(/\/api\/artwork\/jobs(?:\?|$)/, route => route.fulfill({ json: { items: [listing], total: 1 } }));
-      await page.route("**/api/artwork/jobs/51", route => route.fulfill({ json: {
+      let failDetail = false;
+      await page.route("**/api/artwork/jobs/51", route => failDetail
+        ? route.fulfill({ status: 503, json: { message: "作品暂时无法读取" } })
+        : route.fulfill({ json: {
         ...listing, inputs: [], versions: [51], instructions: listing.description_preview,
         result: { description: listing.description_preview },
       } }));
@@ -767,7 +770,11 @@ test.describe("UI visual baseline", () => {
         await art.getByText("作品库", { exact: true }).click();
         const work = art.getByRole("link").filter({ hasText: listing.description_preview });
         await expect(work).toHaveCSS("background-image", /radial-gradient\(/);
+        failDetail = true;
         await work.click();
+        await expect(page.getByRole("button", { name: "重新加载", exact: true })).toBeVisible();
+        failDetail = false;
+        await page.getByRole("button", { name: "重新加载", exact: true }).click();
         await expect(art.getByRole("textbox", { name: "账号描述" })).toHaveValue(listing.description_preview);
         await expect(art.locator(".art-detail")).toHaveCSS("background-image", /radial-gradient\(/);
       }
@@ -792,10 +799,15 @@ test.describe("UI visual baseline", () => {
           source_url: "https://example.invalid/1", match_score: 100, matched_conditions: ["安卓QQ", "预算"], missed_conditions: [] }],
         scanned: 1, matched: 1, ai_parsed: true, notice: null,
       } }));
-      await page.route(/\/api\/wechat\/conversations(?:\?|$)/, route => route.fulfill({ json: {
+      await page.route(/\/api\/wechat\/conversations(?:\?|$)/, route => {
+        if ([...new URL(route.request().url()).searchParams.values()].includes("查不到的会话")) {
+          return route.fulfill({ json: { items: [], total: 0, limit: 20, offset: 0 } });
+        }
+        return route.fulfill({ json: {
         items: [{ id: 601, name: "演示会话", kind: "PRIVATE", account: "fixture", owner_id: 1, can_manage: false, customer_ids: [] }],
         limit: 20, offset: 0, total: 1,
-      } }));
+        } });
+      });
       await page.route(/\/api\/wechat\/conversations\/601\/messages(?:\?|$)/, route => route.fulfill({ json: {
         items: [{ id: 602, sent_at: 1797400800, sender: "演示客户", kind: "text", content: "测试会话内容" }],
         limit: 100, offset: 0, total: 1,
@@ -834,6 +846,12 @@ test.describe("UI visual baseline", () => {
           await expect(message.locator(".h5-record > .h5-record__fields:not(:first-child)")).toHaveCSS("background-image", /radial-gradient\(/);
         }
         await chat.locator(".ant-modal-close").click();
+        const search = acquisition.getByRole("textbox", { name: "搜索会话", exact: true });
+        if (!await search.isVisible()) await acquisition.getByRole("button", { name: /^筛选/ }).click();
+        await search.fill("查不到的会话");
+        await search.press("Enter");
+        await acquisition.getByRole("button", { name: "清空会话筛选条件" }).click();
+        await expect(conversation).toBeVisible();
         await acquisition.getByRole("tab", { name: "任务记录" }).click();
         await expect(acquisition.locator('.wechat-task-history[aria-label="同步历史"]')).toHaveCSS("background-image", /radial-gradient\(/);
       }
@@ -1589,6 +1607,15 @@ test.describe("UI visual baseline", () => {
     });
 
     test("两端设置共用科技黑样式，切换字典、AI 与配置项", { tag: ["@mock-ui", "@v-settings-config", "@v-settings-dictionary"] }, async ({ page }) => {
+      await page.route("**/api/ai-training/finder", route => route.fulfill({ json: {
+        items: [{ id: "training-1", version: 1, game_id: null, input: "示例输入", output: "示例结果",
+          correction: "", feedback: "sample", status: "pending", accurate: null, updated_at: "2026-12-16", updated_by: "测试人员" }],
+        stats: { total: 1, pending: 1, approved: 0, withdrawn: 0, adopted: 0, corrected: 0, evaluated: 0, accurate: 0 },
+      } }));
+      await page.route("**/api/ai-finder/samples", route => route.fulfill({ json: {
+        items: Array.from({ length: 13 }, (_, i) => ({ id: String(i), version: 1,
+          requirement: "话术样例 " + i, expected: { keywords: [], exclude_keywords: [] }, purpose: "train", status: "approved" })),
+      } }));
       await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.emulateMedia({ reducedMotion: "reduce" });
       const responses: Record<string, object> = {
@@ -1672,6 +1699,15 @@ test.describe("UI visual baseline", () => {
           await expect(ai.getByRole("switch", { name: "语音转写", exact: true })).toBeChecked();
           await ai.getByRole("tab", { name: "专项训练", exact: true }).click();
           await expect(ai.getByRole("heading", { name: "找号专项样本", exact: true })).toBeVisible();
+          const sampleSearch = ai.getByRole("textbox", { name: "搜索专项样本" });
+          await sampleSearch.fill("无结果测试");
+          await ai.getByRole("button", { name: "清空筛选", exact: true }).click();
+          await expect(sampleSearch).toHaveValue("");
+          if (!mobile) await ai.getByRole("tab", { name: "话术样本", exact: true }).click();
+          const phrases = ai.locator(".ai-finder-samples");
+          await expect(phrases.locator(".ai-finder-samples__row")).toHaveCount(10);
+          await phrases.locator(".ant-pagination-next button").click();
+          await expect(phrases.locator(".ai-finder-samples__row")).toHaveCount(3);
           await ai.getByRole("tab", { name: "AI 用量", exact: true }).click();
           await expect(ai.getByRole("region", { name: "AI 用量与费用", exact: true })).toBeVisible();
         });

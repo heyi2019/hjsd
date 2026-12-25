@@ -1,6 +1,6 @@
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { ReportTrendEmpty } from "@/shared/ui/charts/ReportTrendEmpty";
+import { ReportTrendControls } from "@/shared/ui/charts/ReportTrendControls";
 import { useSession } from "@/shared/state/session";
 import { Segmented } from "antd";
 import { useState } from "react";
@@ -9,10 +9,9 @@ import { formatHundredths, hundredths } from "@/shared/lib/money";
 import { money } from "@/shared/lib/format";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
-import { ReportTrendChart } from "./ReportTrendChart";
+import { ReportTrendChart } from "@/shared/ui/charts/ReportTrendChart";
 
 export function LossTrendChart({ days, longPeriod, inspect }: { days: LossDay[]; longPeriod: boolean; inspect: (day: string, monthly: boolean) => void }) {
-  const mobile = useH5Viewport();
   const { can } = useSession();
   const [metric, setMetric] = useState<"profit" | "count">("profit");
   const [selected, setSelected] = useState("");
@@ -43,10 +42,10 @@ export function LossTrendChart({ days, longPeriod, inspect }: { days: LossDay[];
         date: row.day, offset: monthly ? Number(row.day.slice(0, 4)) * 12 + Number(row.day.slice(5)) : Date.parse(row.day) / 86400000, value: Number(row[metric]),
         display: metric === "profit" ? money(row.profit) : String(row.count),
       }))} />
-      <div className="daily-trend__header"><ToolbarSelect aria-label={monthly ? "亏损月份" : "亏损核算日"} value={day.day}
-        options={points.map(row => ({ value: row.day, label: row.day }))} onChange={value => setSelected(String(value))} />
-        <span>{money(day.profit)} 元 · {day.count} 单</span>
-        <PermissionButton type="link" permission="report.profit.read" onClick={() => inspect(day.day, monthly)}>查看当{monthly ? "月" : "日"}亏损单</PermissionButton></div>
-    </> : mobile ? <H5PeriodTrendEmpty>所选期间无亏损订单</H5PeriodTrendEmpty> : <p>所选期间无亏损订单</p>}
+      <ReportTrendControls selector={<ToolbarSelect aria-label={monthly ? "亏损月份" : "亏损核算日"} value={day.day}
+        options={points.map(row => ({ value: row.day, label: row.day }))} onChange={value => setSelected(String(value))} />}
+        summary={<>{money(day.profit)} 元 · {day.count} 单</>}
+        action={<PermissionButton type="link" permission="report.profit.read" onClick={() => inspect(day.day, monthly)}>查看当{monthly ? "月" : "日"}亏损单</PermissionButton>} />
+    </> : <ReportTrendEmpty>所选期间无亏损订单</ReportTrendEmpty>}
   </section>;
 }

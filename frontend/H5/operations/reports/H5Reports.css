@@ -20,7 +20,7 @@
     font: var(--font-card-title);
     overflow-wrap: anywhere;
   }
-  & .daily-trend__header {
+  & .daily-trend__header:not(.report-trend-controls) {
     gap: var(--space-1);
     & .ant-select { width: min(100%, 8.5em); }
     & .ant-select-selector { background: var(--h5-accent-soft); border-color: transparent; }

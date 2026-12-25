@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import "@h5/operations/reports/charts/H5ReportTrend.css";
+import "@h5/shared/ui/charts/H5ReportTrend.css";
 import "./DesktopTrendChart.css";
 import "./ReportTrendChart.css";
 

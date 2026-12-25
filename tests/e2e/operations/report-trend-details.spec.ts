@@ -169,6 +169,13 @@ for (const width of [1440, 641, 640, 390, 360]) {
     await page.getByRole("button", { name: "全部", exact: true }).click();
     const cycle = page.getByRole("region", { name: "平均订单周期走势" });
     await expect(cycle).toContainText("区间平均 6.00 天 · 4 单");
+    const periodControls = cycle.locator(".report-trend-controls");
+    await expect(periodControls.getByRole("button", { name: "查看当月订单" })).toBeVisible();
+    if (width <= 640) {
+      const month = periodControls.locator(".ant-select-selection-item");
+      await expect(month).toHaveText("2026-11");
+      expect(await month.evaluate(label => label.scrollWidth <= label.clientWidth + 1)).toBe(true);
+    }
     const orders = page.waitForRequest(r => r.url().includes("/analysis-orders?"));
     await cycle.getByRole("img").click({ position: { x: 2, y: 40 } });
     expect(new URL((await orders).url()).searchParams.get("from")).toBe("2026-10-01");

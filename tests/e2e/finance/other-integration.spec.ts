@@ -542,6 +542,23 @@ test("总览的账户余额、本期流出和待核销差异在两端打开对�
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: "投资款荷包" }).click();
     const balanceChart = page.getByRole("img", { name: "每日可用余额" });
     await expect(balanceChart.locator("title")).toHaveText("2026-12-22 余额校准");
+    const trendClass = width === 390 ? "h5-report-trend" : "desktop-trend";
+    const trend = page.locator(`.${trendClass}`).filter({ has: balanceChart });
+    const axis = trend.locator(`.${trendClass}__axis`);
+    await expect(axis).toHaveCSS("flex-direction", "column-reverse");
+    await expect.poll(() => trend.evaluate((chart, prefix) => {
+      const labels = Array.from(chart.querySelectorAll(`.${prefix}__axis > span`));
+      const lines = Array.from(chart.querySelectorAll(`.${prefix}__grid`));
+      const readings = labels.map(label => ({
+        value: Number(label.textContent?.replaceAll(",", "")),
+        y: label.getBoundingClientRect().top,
+      }));
+      return readings.length >= 2 && readings.length === lines.length && readings.every((tick, index) => {
+        const line = lines[index].getBoundingClientRect();
+        const previous = readings[index - 1];
+        return Math.abs(tick.y - line.top) < 2 && (!previous || tick.value > previous.value && tick.y < previous.y);
+      });
+    }, trendClass)).toBe(true);
     if (width === 390) {
       await page.getByRole("combobox", { name: "查看余额明细日期" }).click();
       await page.getByRole("option", { name: "2026-12-22 · 余额校准" }).click();

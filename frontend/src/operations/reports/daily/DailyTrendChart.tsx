@@ -1,7 +1,7 @@
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { DateField } from "@/shared/ui/DateField";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
-import { ReportTrendChart } from "../charts/ReportTrendChart";
+import { ReportTrendChart } from "@/shared/ui/charts/ReportTrendChart";
 import { validDaily } from "../reportValidation";
 /** 每日经营趋势覆盖截止日及之前 29 天，沿用明细的团队筛选。 */
 import { useState } from "react";

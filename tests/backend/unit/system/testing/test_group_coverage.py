@@ -371,17 +371,13 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/settings/ai_configuration/artwork/ArtworkSettings.tsx",
         "frontend/src/operations/ReportsPage.tsx",
         "frontend/H5/operations/reports/data_center/H5DataCenter.css",
-        "frontend/H5/operations/reports/charts/H5ReportTrend.css",
         "frontend/H5/operations/reports/commission/H5Commission.css",
         "frontend/src/operations/reports/DataCenterPanel.tsx",
         "frontend/src/operations/reports/AnalysisReport.tsx",
         "frontend/src/operations/reports/commission/CommissionRankingReport.tsx",
-        "frontend/src/operations/reports/daily/DailyTrendChart.tsx",
         "frontend/src/operations/reports/daily/DailyPnlReport.tsx",
         "backend/app/operations/reports/daily_pnl.py",
         "backend/app/operations/reports/analysis.py",
-        "frontend/src/operations/reports/profit/ProfitTrendChart.tsx",
-        "frontend/src/operations/reports/charts/ReportTrendChart.tsx",
         "frontend/src/operations/reports/profit/OperatingPnlReport.tsx",
         "frontend/src/operations/reports/profit/MonthlyPnlReport.tsx",
         "frontend/src/operations/reports/profit/BusinessPnlReport.tsx",
@@ -562,6 +558,47 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ("tests/e2e/support/api-stub.ts", "false", "all", ""),
     ("tests/e2e/system/deleted.spec.ts", "false", "all", ""),
     ("frontend/src/finance/FinancePage.tsx", "true", "all", ""),
+    ("frontend/H5/shared/ui/charts/H5ReportTrend.css", "false", "all", ""),
+    ("frontend/src/shared/ui/charts/ReportTrendChart.tsx", "false", "all", ""),
+    ("frontend/src/shared/ui/charts/ReportTrendControls.tsx", "false", "all", ""),
+    ("frontend/src/shared/ui/charts/ReportTrendEmpty.tsx", "false", "all", ""),
+    ("frontend/src/shared/ui/charts/DesktopTrendChart.css", "false", "all", ""),
+    ("frontend/src/shared/ui/charts/ReportTrendChart.css", "false", "all", ""),
+    (
+        "frontend/src/operations/reports/daily/DailyTrendChart.tsx", "false", "selected",
+        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+        "tests/e2e/operations/report-trend-details.spec.ts",
+    ),
+    (
+        "frontend/src/operations/reports/profit/ProfitTrendChart.tsx", "false", "selected",
+        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/operations/analysis-details.spec.ts",
+    ),
+    (
+        "frontend/src/operations/reports/charts/BuyerTrendChart.tsx", "false", "selected",
+        "tests/e2e/operations/report-trend-details.spec.ts",
+    ),
+    (
+        "frontend/src/operations/reports/charts/CycleTrendChart.tsx", "false", "selected",
+        "tests/e2e/operations/report-trend-details.spec.ts",
+    ),
+    (
+        "frontend/src/operations/reports/charts/LossTrendChart.tsx", "false", "selected",
+        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+        "tests/e2e/operations/report-trend-details.spec.ts",
+    ),
+    (
+        "frontend/src/operations/reports/charts/MonthlyAmountTrend.tsx", "false", "selected",
+        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/operations/analysis-details.spec.ts",
+    ),
+    (
+        "frontend/src/operations/reports/profit/MonthlyCashflowChart.tsx", "false", "selected",
+        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/operations/analysis-details.spec.ts",
+    ),
+    (
+        "frontend/src/finance/overview/AvailableBalanceTrend.tsx", "false", "selected",
+        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"
+        "tests/e2e/finance/fund-actions.spec.ts",
+    ),
 ])
 def test_ci_selects_changed_e2e_specs(paths, full, mode, expected):
     script = REPO / "scripts/ops/e2e_test_scope.py"

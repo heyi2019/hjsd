@@ -1,4 +1,4 @@
-import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { ReportTrendEmpty } from "@/shared/ui/charts/ReportTrendEmpty";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useState } from "react";
 import { poolsApi, type DailyBalance } from "@/shared/api/pools.api";
@@ -8,7 +8,7 @@ import { money } from "@/shared/lib/format";
 import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
 import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
-import { ReportTrendChart } from "@/operations/reports/charts/ReportTrendChart";
+import { ReportTrendChart } from "@/shared/ui/charts/ReportTrendChart";
 
 export function AvailableBalanceTrend({ overview, onAccount }: {
   overview: FinanceOverview; onAccount?: (pool: number, day: string) => void;
@@ -44,8 +44,7 @@ export function AvailableBalanceTrend({ overview, onAccount }: {
       onChange={value => setPool(value === undefined ? undefined : Number(value))} />
     <ErrorBanner error={error} onRetry={() => setRevision(value => value + 1)} />
     {!days && !error && <span role="status">正在加载可用余额走势</span>}
-    {empty && (mobile ? <H5PeriodTrendEmpty>当前业务期间暂无余额数据</H5PeriodTrendEmpty>
-      : <span className="muted">当前业务期间暂无余额数据</span>)}
+    {empty && <ReportTrendEmpty>当前业务期间暂无余额数据</ReportTrendEmpty>}
     {last && <><span className="muted">截至 {last.date} · 期末余额 {last.display} 元 · ◆ 余额校准</span>
       <ReportTrendChart key={pool ?? "all"} points={points} label="每日可用余额" unit="元" selectedDate={last.date}
         onSelectDate={day => setDetail(days?.find(row => row.day === day))} />

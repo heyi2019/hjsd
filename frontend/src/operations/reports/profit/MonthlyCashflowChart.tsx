@@ -1,5 +1,4 @@
-import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { ReportTrendEmpty } from "@/shared/ui/charts/ReportTrendEmpty";
 import type { ReactNode } from "react";
 import type { MonthlyPnlRow } from "@/shared/api/types/reporting";
 import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
@@ -16,12 +15,10 @@ export function MonthlyCashflowChart({ rows, month, choose, amount }: {
   rows: MonthlyPnlRow[]; month: string | null; choose: (month: string) => void;
   amount: (metric: RecognizedMetric, label: string, row: MonthlyPnlRow) => ReactNode;
 }) {
-  const mobile = useH5Viewport();
   const months = rows.filter(row => /^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) && (row.recognized_income != null || row.recognized_expense != null))
     .slice().sort((a, b) => a.month.localeCompare(b.month));
   const active = months.find(row => row.month === month) ?? months[months.length - 1];
-  if (!active) return mobile ? <H5PeriodTrendEmpty>所选期间暂无核算收支</H5PeriodTrendEmpty>
-    : <p>所选期间暂无核算收支</p>;
+  if (!active) return <ReportTrendEmpty>所选期间暂无核算收支</ReportTrendEmpty>;
   if (months.length === 1) return <div className="monthly-cashflow__readout"><span>{active.month}</span>
     {series.map(({ key, label }) => <span key={key}>{label} {amount(key, label, active)}</span>)}</div>;
   const values = months.flatMap(row => series.flatMap(({ key }) => row[key] == null ? [] : [Number(row[key])]));

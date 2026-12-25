@@ -646,6 +646,7 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await expect(page.getByText("HZ00102", { exact: true })).toBeVisible();
     const chart = page.getByRole("region", { name: "押金账龄" });
     await expect(chart.getByRole("button")).toHaveCount(1);
+    await expect(chart.getByRole("button")).toHaveCSS("display", "grid");
     await expect(chart.getByText("61 天以上")).toHaveCount(0);
     const records = page.locator(".finance-deposit-records");
     if (width === 390) {
@@ -714,7 +715,10 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await summary.getByRole("button", { name: /5.00/ }).click();
     await expect(page.getByText("当前筛选：未核销")).toBeVisible();
     const aged = page.waitForRequest(req => new URL(req.url()).searchParams.get("age") === "2");
-    await page.getByRole("region", { name: "未核销差异账龄" }).getByRole("button", { name: /31–60 天.*5.00.*1 笔/ }).click();
+    const checkBucket = page.getByRole("region", { name: "未核销差异账龄" })
+      .getByRole("button", { name: /31–60 天.*5.00.*1 笔/ });
+    await expect(checkBucket).toHaveCSS("display", "grid");
+    await checkBucket.click();
     const params = new URL((await aged).url()).searchParams;
     expect(params.get("pool_id")).toBe("2");
     expect(params.has("start") && params.has("end")).toBe(true);

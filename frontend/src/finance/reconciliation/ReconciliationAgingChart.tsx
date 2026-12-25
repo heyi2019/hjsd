@@ -6,7 +6,7 @@ import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
-import "./ReconciliationAgingChart.css";
+import "../shared/FinanceAgingChart.css";
 
 const labels = ["0–7 天", "8–30 天", "31–60 天", "61 天以上"];
 const pageSize = 10;
@@ -19,10 +19,10 @@ export function ReconciliationAgingChart({ buckets, scope }: { buckets: CheckAge
     return <H5PeriodTrendEmpty label="未核销差异账龄">暂无未核销差异</H5PeriodTrendEmpty>;
   }
   const maximum = Math.max(1, ...buckets.map(bucket => Number(bucket.amount)));
-  return <section className="reconciliation-aging" aria-label="未核销差异账龄">
+  return <section className="finance-aging" aria-label="未核销差异账龄">
     <h3>未核销差异账龄</h3>
     <p className="muted">按登记日至今分档 · 逐笔差异绝对值合计</p>
-    {buckets.map(bucket => <button key={bucket.age} type="button" className="reconciliation-aging__bucket"
+    {buckets.map(bucket => <button key={bucket.age} type="button" className="finance-aging__bucket"
       title={labels[bucket.age] + "差异"} disabled={!bucket.count} onClick={() => setAge(bucket.age)}>
       <span>{labels[bucket.age]}</span>
       <svg aria-hidden="true" viewBox="0 0 100 8" preserveAspectRatio="none">

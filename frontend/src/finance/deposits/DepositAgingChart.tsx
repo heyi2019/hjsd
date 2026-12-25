@@ -5,7 +5,7 @@ import { depositsApi, type DepositAgeBucket } from "@/shared/api/deposits.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
-import "./DepositAgingChart.css";
+import "../shared/FinanceAgingChart.css";
 
 const labels = ["0–7 天", "8–30 天", "31–60 天", "61 天以上"];
 const pageSize = 10;
@@ -18,11 +18,11 @@ export function DepositAgingChart({ buckets, poolId }: { buckets: DepositAgeBuck
     return <H5PeriodTrendEmpty label="押金账龄">暂无在押记录</H5PeriodTrendEmpty>;
   }
   const maximum = Math.max(1, ...activeBuckets.map(bucket => Number(bucket.held)));
-  return <section className="deposit-aging" aria-label="押金账龄">
+  return <section className="finance-aging" aria-label="押金账龄">
     <h3>押金账龄</h3>
     <p className="muted">按交押日至今分档 · 当前账户范围内的剩余占用</p>
     {!activeBuckets.length && <p className="muted">暂无在押记录</p>}
-    {activeBuckets.map(bucket => <button key={bucket.age} type="button" className="deposit-aging__bucket"
+    {activeBuckets.map(bucket => <button key={bucket.age} type="button" className="finance-aging__bucket"
       title={labels[bucket.age] + "剩余占用"} onClick={() => setAge(bucket.age)}>
       <span>{labels[bucket.age]}</span>
       <svg aria-hidden="true" viewBox="0 0 100 8" preserveAspectRatio="none">

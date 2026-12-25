@@ -47,10 +47,15 @@ describe("InventoryPanel：写入与长路径", () => {
     clearOptionSetsCache();
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: alreadyListed ? [{ event_id: 1, platform: "default_platform", price: null, listed_at: "2026-10-12T09:10:00" }] : [] }] } as never);
     renderLight(<OrderConsignmentModal account={accounts[0] as Account} orderId={21} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    if (alreadyListed) {
+      expect(await screen.findByText("当前平台均已上架")).toBeVisible();
+      expect(screen.queryByRole("combobox", { name: "寄售平台" })).toBeNull();
+      expect(screen.getByRole("button", { name: "确认上架" })).toBeDisabled();
+      return;
+    }
     const platform = await screen.findByRole("combobox", { name: "寄售平台" });
     await waitFor(() => expect(platform).toBeEnabled());
-    if (alreadyListed) expect(platform.closest(".ant-select")).not.toHaveTextContent("默认平台");
-    else await waitFor(() => expect(platform.closest(".ant-select")).toHaveTextContent("默认平台"));
+    await waitFor(() => expect(platform.closest(".ant-select")).toHaveTextContent("默认平台"));
   });
   it.each(["上架", "下架"])("%s 的员工名单加载失败后可在弹窗内重试", async (action) => {
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工加载失败"))

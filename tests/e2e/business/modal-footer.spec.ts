@@ -304,3 +304,30 @@ for (const mobile of [false, true]) {
     });
   });
 }
+
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "手机寄售" : "桌面寄售", () => {
+    test.use({ hasTouch: mobile, isMobile: mobile });
+    test("关闭寄售弹窗时保护上架登记及历史编辑草稿", { tag: "@mock-ui" }, async ({ page }) => {
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      const dialog = await openBusinessAction(page, mobile, uiOrders, "寄售（上架）");
+      const close = dialog.locator(".ant-modal-close");
+      const records = dialog.getByLabel("已上架记录");
+      await records.getByRole("button", { name: "编辑", exact: true }).click();
+      const price = records.getByLabel("编辑寄售价格");
+      await price.fill("123");
+      await close.click();
+      const confirm = page.getByRole("dialog", { name: "放弃未保存的修改？" });
+      await confirm.getByRole("button", { name: "继续编辑" }).click();
+      await expect(price).toHaveValue(/^123(?:\.00)?$/);
+      await records.getByRole("button", { name: "取消", exact: true }).click();
+      await close.click();
+      await expect(dialog).toBeHidden();
+      const reopened = await openBusinessAction(page, mobile, uiOrders, "寄售（上架）");
+      await reopened.getByLabel("寄售价格", { exact: true }).fill("236");
+      await reopened.locator(".ant-modal-close").click();
+      await confirm.getByRole("button", { name: "放弃修改" }).click();
+      await expect(reopened).toBeHidden();
+    });
+  });
+}

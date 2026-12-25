@@ -3,6 +3,10 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-li
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/shared/render";
+import { OrderConsignmentModal } from "@/business/shared/operations/OrderConsignmentModal";
+import * as session from "@/shared/state/session";
+import * as download from "@/shared/api/download";
+import { today } from "@/shared/lib/format";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { consignmentListings } from "@/business/shared/operations/consignment-logic";
@@ -304,12 +308,33 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await waitFor(() => expect(message.warning).toHaveBeenCalledWith("导出已完成，明细完整性无法确认，请核对文件"));
   });
 
-  it("导出成功后给出完成反馈", async () => {
+  it("手机只读用户查看上架记录时隐藏操作字段", async () => {
+    mockH5Viewport();
+    const useSession = session.useSession;
+    vi.spyOn(session, "useSession").mockImplementation(() => {
+      const current = useSession();
+      return { ...current, can: permission => permission !== "order.update" && current.can(permission) };
+    });
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue(consignmentDetail);
+    renderLight(<OrderConsignmentModal account={consignmentRow} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    const records = within(await screen.findByLabelText("已上架记录"));
+    expect(await records.findByText("千寻")).toBeVisible();
+    expect(records.queryByText("操作", { exact: true })).toBeNull();
+    expect(records.queryByRole("button", { name: "编辑" })).toBeNull();
+  });
+
+  it.each([
+    ["导出页面可见列", "visible", "可见列", "csv"],
+    ["导出完整明细", "full", "完整明细", "csv"],
+    ["导出库存与逐行明细（工作簿）", "full", "逐行明细", "xlsx"],
+  ])("导出成功后给出完成反馈及对应文件名：%s", async (label, mode, content, format) => {
+    const save = vi.spyOn(download, "downloadBlob").mockImplementation(() => undefined);
     await openPanel([inStockRow]);
     vi.mocked(stocksApi.inventoryLedgerExport).mockResolvedValueOnce({ blob: new Blob(["csv"]), failedDetailCount: 0 });
     await ui.click(screen.getByRole("button", { name: /导出/ }));
-    await ui.click(await screen.findByRole("menuitem", { name: "导出页面可见列" }));
-    await waitFor(() => expect(stocksApi.inventoryLedgerExport).toHaveBeenCalledWith(expect.objectContaining({ mode: "visible" })));
+    await ui.click(await screen.findByRole("menuitem", { name: label }));
+    await waitFor(() => expect(stocksApi.inventoryLedgerExport).toHaveBeenCalledWith(expect.objectContaining({ mode, format })));
+    expect(save).toHaveBeenCalledWith(expect.any(Blob), `库存中心-${content}-${today()}.${format}`);
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("库存数据已导出"));
   });
 

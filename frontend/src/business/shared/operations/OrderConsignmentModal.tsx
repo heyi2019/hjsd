@@ -1,4 +1,5 @@
 import { RegistrationActions, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { useModalDiscard } from "@/shared/ui/modals/useModalDiscard";
 import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -45,6 +46,8 @@ export function OrderConsignmentModal(props: {
   const submitting = write.pending;
   const [listed, setListed] = useState<ListedPlatform[]>([]);
   const [editTarget, setEditTarget] = useState<ListedPlatform | null>(null);
+  const registrationChanged = useRef(false);
+  const editChanged = useRef(false);
   const [editForm] = Form.useForm();
   const [offsaleTarget, setOffsaleTarget] = useState<{ listing: ListedPlatform; sessionToken: number } | null>(null);
   const [listingReady, setListingReady] = useState(false);
@@ -70,6 +73,8 @@ export function OrderConsignmentModal(props: {
   const platformResource = useOptionSetResource("INTERMEDIARY_PLATFORM", open);
   const platforms = platformResource.options ?? [];
   const availablePlatforms = availableConsignmentPlatforms(platforms, listed);
+
+  const canSelectPlatform = availablePlatforms.some(option => !option.disabled);
 
   const refreshListed = async (orderId: number, generation: number) => {
     const detail = await ordersApi.executionDetail(orderId, { fresh: true });
@@ -99,6 +104,8 @@ export function OrderConsignmentModal(props: {
   useLayoutEffect(() => {
     listingKey.current = null;
     initializedPlatformKey.current = null;
+    registrationChanged.current = false;
+    editChanged.current = false;
     setOffsaleTarget(null);
     setEditTarget(null);
     if (!open) return;
@@ -128,7 +135,7 @@ export function OrderConsignmentModal(props: {
   const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
     if (!account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady || listingKey.current !== actionKey) return;
-    if (!values.platform_ids) return;
+    if (!availablePlatforms.some(option => !option.disabled && option.value === values.platform_ids)) return;
     if (!sourceOrderId) {
       setError({ message: "当前账号没有可关联的来源订单，无法登记寄售" });
       return;
@@ -173,9 +180,13 @@ export function OrderConsignmentModal(props: {
     props.onClose();
   };
 
+  const { requestClose, confirmation } = useModalDiscard(open, submitting, close,
+    () => registrationChanged.current || Boolean(editTarget && editChanged.current), actionKey);
+
   const startEdit = (row: ListedPlatform) => {
     if (!row.event) return;
     setError(null);
+    editChanged.current = false;
     editForm.resetFields();
     editForm.setFieldsValue({ platform: row.platform, price: row.price == null ? "" : String(row.price), listedAt: dayjs(row.listedAt), operatorIds: row.event.operator_user_ids ?? [] });
     setEditTarget(row);
@@ -226,7 +237,7 @@ export function OrderConsignmentModal(props: {
   const submitButton = (
     <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting}
       className={mobile ? "h5-form-submit" : undefined} onClick={() => form.submit()}
-      disabled={Boolean(editTarget) || !configReady || platformResource.loading || Boolean(platformResource.error)
+      disabled={!canSelectPlatform || Boolean(editTarget) || !configReady || platformResource.loading || Boolean(platformResource.error)
         || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey}>
       确认上架
     </PermissionButton>
@@ -243,7 +254,8 @@ export function OrderConsignmentModal(props: {
       cancelButtonProps={{ disabled: submitting }}
       open={open && !offsaleTarget}
       destroyOnHidden
-      onCancel={close}
+      ownDiscardCheck
+      onCancel={requestClose}
       footer={null}
       formProps={{
         className: "consignment-compact-form",
@@ -251,6 +263,7 @@ export function OrderConsignmentModal(props: {
         form,
         disabled: submitting,
         onFinish: submit,
+        onValuesChange: () => { registrationChanged.current = true; },
       }}
       renderContent={(registrationForm) => (
         <>
@@ -271,13 +284,14 @@ export function OrderConsignmentModal(props: {
         label="寄售平台"
         rules={[{ required: true, message: "请选择寄售平台" }]}
       >
-        {platforms.length ? (
+        {listingReady && !listingLoading && !listingError && !platformResource.loading && !platformResource.error && platforms.length > 0 && !canSelectPlatform ? (
+          <span className="muted">{availablePlatforms.length ? "当前没有可选择的寄售平台" : "当前平台均已上架"}</span>
+        ) : platforms.length ? (
           <Select
             aria-label="寄售平台"
             disabled={!listingReady || submitting}
             placeholder="请选择本次上架的平台"
             options={availablePlatforms}
-            notFoundContent="当前平台均已上架"
             popupMatchSelectWidth
             classNames={{ popup: { root: "consignment-platform-pop" } }}
           />
@@ -300,7 +314,7 @@ export function OrderConsignmentModal(props: {
       {!mobile && <RegistrationActions busy={submitting}>{submitButton}</RegistrationActions>}
       <RegistrationHistory title="已上架平台">
         <section ref={editRegion} aria-label="已上架记录">
-          <Form form={editForm} component={false} disabled={submitting}>
+          <Form form={editForm} component={false} disabled={submitting} onValuesChange={() => { editChanged.current = true; }}>
           <DataTable<ListedPlatform> loadFailed={Boolean(listingError)}
             className="inventory-consignment-records-table"
             size="small"
@@ -315,7 +329,7 @@ export function OrderConsignmentModal(props: {
               { title: "寄售价格", dataIndex: "price", width: 120, align: mobile ? "left" : "right", render: (value: number | string | null, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="price" rules={moneyRules("寄售价格")}><MoneyInput aria-label="编辑寄售价格" /></Form.Item> : value == null ? "-" : <MoneyText value={value} tone="plain" /> },
               { title: "上架时间", dataIndex: "listedAt", width: 210, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="listedAt" rules={[{ required: true, message: "请选择时间" }]}><DateField aria-label="编辑上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} /></Form.Item> : value },
               { title: "操作人", dataIndex: "operator", width: 120, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="operatorIds"><EmployeeSelectControl aria-label="编辑上架操作人" mode="multiple" employees={employees} /></Form.Item> : value },
-              ...(mobile || can("order.update") ? [{
+              ...(can("order.update") ? [{
                 title: "操作", key: "actions", width: 100,
                 render: (_: unknown, row: ListedPlatform) => editTarget?.id === row.id ? (
                   <Space className="consignment-record-actions" size={8}>
@@ -336,6 +350,7 @@ export function OrderConsignmentModal(props: {
       </RegistrationHistory>
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
+    {confirmation}
     <OrderPlatformOffsaleModal
       account={offsaleTarget ? props.account : null}
       records={offsaleTarget ? [offsaleTarget.listing] : []}

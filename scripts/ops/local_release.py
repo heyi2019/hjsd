@@ -664,6 +664,51 @@ def verify_resume_context(log: str, production: dict) -> None:
             raise ValueError("续跑环境或线上镜像、增量、迁移版本变化，禁止复用")
 
 
+def gate_environment(cache_module) -> dict:
+    base_env = cache_module.execution_environment(dict(os.environ))
+    for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
+                "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE"):
+        base_env.pop(key, None)
+    base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
+    return base_env
+
+
+def full_stage_logs(report: Path, text: str, output: str, previous: str, version: str, production: dict) -> dict:
+    """缓存命中的阶段必须回查当时绑定的原始证据，不能只看本轮的复用标记。"""
+    logs = {}
+    cached = []
+    for title in ('后端全量', '前端全量'):
+        statuses = re.findall(rf'^\| {title} \| (通过|复用通过|失败|未执行|运行中) \|$', text, re.M)
+        if statuses == ['通过']:
+            logs[title] = output
+        elif statuses == ['复用通过'] and f'==> {title}（复用已通过结果）' in output:
+            cached.append(title)
+        else:
+            raise ValueError('复用报告缺少唯一的全量通过记录')
+    if not cached:
+        return logs
+    plan = release_test_plan(previous, production)
+    if plan['mode'] != 'full':
+        raise ValueError('复用来源不是全量计划')
+    module = gate_cache_module()
+    cache = module.GateCache(ROOT, previous, version, plan, gate_environment(module), report.parent)
+    if text.splitlines().count(f"| 阶段缓存计划 SHA256 | `{cache.context['plan']}` |") != 1:
+        raise ValueError('复用阶段计划不一致')
+    commands = {name: (cwd, args) for name, cwd, args in gate_commands(plan, selection_dir=report.parent)}
+    for title in cached:
+        proof = cache.lookup(title, *commands[title])
+        if not proof:
+            raise ValueError(f'{title}复用来源缺失或已失效')
+        rows = re.findall(rf'^\| {title} \| ([^|\n]+) \| `([0-9a-f]{{64}})` \| `([0-9a-f]{{64}})` \|$', text, re.M)
+        batch = Path(proof.get('source_report', proof['report'])).parent.name
+        if rows != [(batch, proof['report_sha256'], proof['log_sha256'])]:
+            raise ValueError(f'{title}复用来源批次或摘要不一致')
+        source = Path(proof['log']).read_text(encoding='utf-8')
+        verify_resume_context(source, production)
+        logs[title] = source
+    return logs
+
+
 def resume_evidence(report: Path, log: Path, commit: str, version: str, production: dict) -> dict:
     """只复用有完整记录的已通过全量阶段；失败与未运行的浏览器规格重新执行。"""
     report_text = report.read_text(encoding='utf-8')
@@ -681,13 +726,14 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
             or f'全量测试报告：{report.resolve()}' not in log_text
             or not all(f'==> {stage}' in log_text for stage in ('后端全量', '前端全量', '浏览器 E2E'))):
         raise ValueError('复用日志与报告并非同一次发布验证')
-    for line in ('| 风险等级 | P0 |', '| 后端全量 | 通过 |', '| 前端全量 | 通过 |'):
-        if report_text.count(line) != 1:
-            raise ValueError('复用报告缺少已通过阶段或失败阶段记录')
+    if report_text.splitlines().count('| 风险等级 | P0 |') != 1:
+        raise ValueError('复用报告缺少唯一的 P0 记录')
+    logs = full_stage_logs(report, report_text, log_text, previous, version, production)
     browser_status = re.findall(r'^\| 浏览器 E2E \| (通过|失败) \|$', report_text, re.M)
     if len(browser_status) != 1:
         raise ValueError('复用报告缺少浏览器阶段结果')
-    if not re.search(r'(?m)^[ \t]*\d+ passed(?:, \d+ subtests? passed)? in [\d.]+s\b', log_text) or len(re.findall(r'Tests\s+\d+ passed \(\d+\)', log_text)) < 4:
+    if not re.search(r'(?m)^[ \t]*\d+ passed(?:, \d+ subtests? passed)? in [\d.]+s\b', logs['后端全量']) or len(
+            re.findall(r'Tests\s+\d+ passed \(\d+\)', logs['前端全量'])) < 4:
         raise ValueError('复用日志缺少完整前后端测试结果')
     paths = [] if previous == commit else release_diff_paths(previous, commit)
     if paths is None:
@@ -1289,11 +1335,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
                   started: datetime, run_dir: Path, *, preflight: bool = False) -> tuple[list[str], str]:
     cache_module = gate_cache_module()
-    base_env = cache_module.execution_environment(dict(os.environ))
-    for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
-                "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE"):
-        base_env.pop(key, None)
-    base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
+    base_env = gate_environment(cache_module)
     env = dict(base_env)
     env["PYTHONPATH"] = os.pathsep.join((str(ROOT / "dependencies/python313-runtime"), str(ROOT / "backend")))
     env["PYTHON"] = PY313

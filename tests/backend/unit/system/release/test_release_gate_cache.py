@@ -18,8 +18,8 @@ def cache_module():
     return module
 
 
-def evidence(root, cache, title='后端选测', status='通过'):
-    run = root / 'outputs/local-release/reports/first'
+def evidence(root, cache, title='后端选测', status='通过', *, batch='first'):
+    run = root / 'outputs/local-release/reports' / batch
     run.mkdir(parents=True, exist_ok=True)
     report, log = run / 'release-test-report.md', run / 'gate.log'
     report.write_text(f'| ERP 版本 | `1.2.3` |\n| 候选提交 | `{"a"*40}` |\n'
@@ -175,3 +175,60 @@ def test_gate_cache_ignores_invocation_labels_but_keeps_execution_constraints(tm
         constrained = dict(changed, **{key: 'changed'})
         three = module.GateCache(tmp_path, 'a'*40, '1.2.3', plan, module.execution_environment(constrained), tmp_path / 'three')
         assert three.lookup('后端选测', tmp_path, ['test']) is None
+
+
+@pytest.mark.parametrize('cached', [('后端全量',), ('前端全量',), ('后端全量', '前端全量')])
+def test_browser_resume_rechecks_original_cached_full_stages(tmp_path, monkeypatch, cached):
+    """模拟先缓存一端或两端，再发生浏览器失败，按失败声明行续跑。"""
+    spec = importlib.util.spec_from_file_location('resume_release', _repo.REPO_ROOT / 'scripts/ops/local_release.py')
+    release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release)
+    commit, version = 'a' * 40, '1.2.3'
+    production = {'version': '1.2.2', 'commit': 'b' * 40, 'backend_image': 'first'}
+    plan = {'mode': 'full', 'severity': 'P0', 'base': production['commit'], 'paths': ['scripts/example.py']}
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
+    monkeypatch.setattr(release, 'release_test_plan', lambda *_: plan.copy())
+    monkeypatch.setattr(release, 'check_locks', lambda *_: None)
+    monkeypatch.setattr(release, 'preflight_images', lambda *_: None)
+    failed = 'tests/e2e/system/smoke.spec.ts'
+    (tmp_path / failed).parent.mkdir(parents=True)
+    (tmp_path / failed).touch()
+    commands = {name: (cwd, args) for name, cwd, args in release.gate_commands(plan)}
+    results = {'后端全量': '10 passed in 3.0s', '前端全量': 'Tests  2 passed (2)\n' * 4}
+    module = cache_module()
+    cache = module.GateCache(tmp_path, commit, version, plan, release.gate_environment(module), tmp_path / 'initial')
+    for title in cached:
+        report, log = evidence(tmp_path, cache, title, batch=title)
+        log.write_text(f'续跑环境 SHA256: {release.resume_context(production)}\n'
+                       f'线上版本: 1.2.2；候选版本: {version}；提交: {commit}\n==> {title}\n'
+                       f'{results[title]}\n全量测试报告：{report}\n')
+        assert cache.record(title, *commands[title], report, log)
+
+    def run(_cwd, args, _env):
+        name = next(k for k, (_, command) in commands.items() if args == command)
+        assert name not in cached
+        if name == '浏览器 E2E':
+            print(f'Running 3 tests using 2 workers\n  1 failed\n    [chromium] › ../{failed}:31:5 › case\n  2 passed')
+            raise release.subprocess.CalledProcessError(1, args)
+        print(results.get(name, 'ok'))
+        return []
+
+    monkeypatch.setattr(release, 'run_serial_gate', run)
+    with pytest.raises(release.subprocess.CalledProcessError):
+        release.run_gates(commit, version, plan.copy(), production_version='1.2.2', production=production)
+    resume = release.find_resume_evidence(commit, version, production)
+    assert resume and resume['e2e_paths'] == [failed + ':31']
+    release.validate_resume_evidence({**plan, 'resume': resume}, commit, version, production)
+    report = next((tmp_path / 'outputs/local-release/reports').glob('1.2.3-*/release-test-report.md'))
+    original = report.read_text()
+    report.write_text(original.replace(f'| {cached[0]} | {cached[0]} |', f'| {cached[0]} | other |'))
+    assert release.find_resume_evidence(commit, version, production) is None
+    report.write_text(original)
+    with monkeypatch.context() as changed:
+        changed.setenv('ERP_E2E_MAC_GUI', 'changed')
+        assert release.find_resume_evidence(commit, version, production) is None
+    assert release.find_resume_evidence(commit, version, production) == resume
+    cache.invalidate(cached[0], *commands[cached[0]])
+    assert release.find_resume_evidence(commit, version, production) is None

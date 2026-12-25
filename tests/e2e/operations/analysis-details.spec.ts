@@ -265,6 +265,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       if (width === 844) await expect(page.locator(".h5-data-center__net")).toBeVisible();
       const past = page.waitForResponse(r => r.url().includes("/reports/data-center?") &&
         new URL(r.url()).searchParams.has("from"));
+      if (width <= 640 || width === 844) await page.getByRole("button", { name: /^筛选/ }).click();
       await page.getByRole("button", { name: "上期", exact: true }).click();
       const activePeriod = new URL((await past).url()).searchParams;
       await expect(page.getByRole("region", { name: "期间订单" })).toHaveCount(0);
@@ -397,8 +398,16 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       await page.locator(".ui-stat[role=button]").filter({ has: page.getByText("在库成本", { exact: true }) }).first().locator(".ui-stat__value").click();
       const stockParams = new URL((await inventory).url()).searchParams;
       await expect(page.getByRole("tab", { name: "库存分析" })).toHaveAttribute("aria-selected", "true");
+      if (width <= 640 || width === 844) {
+        const filter = page.getByRole("button", { name: /^筛选/ });
+        if (await filter.getAttribute("aria-expanded") === "false") await filter.click();
+      }
       await expect(page.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("button", { name: "返回经营总览", exact: true }).click();
+      if (width <= 640 || width === 844) {
+        const filter = page.getByRole("button", { name: /^筛选/ });
+        if (await filter.getAttribute("aria-expanded") === "false") await filter.click();
+      }
       await expect(page.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
       const monthly = page.waitForRequest(r => r.url().includes("/reports/monthly-pnl?"));
       await page.getByRole("region", { name: "期间经营" }).getByRole("button", { name: /经营利润.*12,345.67/ }).first().click();
@@ -615,14 +624,15 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       if (width < 641) {
         await page.getByRole("button", { name: /^筛选/ }).click();
         await expect(search).toBeHidden();
+        await expect(page.getByRole("button", { name: "导出", exact: true })).toBeHidden();
         await expect(page.getByText("订单号 HS00", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: /^筛选/ }).click();
       }
       const download = page.waitForEvent("download");
       const exported = page.waitForRequest(req => req.url().includes("/order-profit/export.csv?"));
       await page.getByRole("button", { name: "导出", exact: true }).click();
       const csvParams = new URL((await exported).url()).searchParams;
       expect([csvParams.get(dimension), csvParams.get("keyword")]).toEqual(["期内复购", "HS00"]);
-      if (width < 641) await page.getByRole("button", { name: /^筛选/ }).click();
       await search.fill("");
       await expect(search).toHaveValue("");
 
@@ -632,7 +642,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       await expect(all).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("button", { name: "返回" + tabName }).click();
       await expect(entry).toBeFocused();
-      await expect(page.getByRole("button", { name: "本期", exact: true })).toHaveAttribute("aria-pressed", "true");
+      if (width > 640) await expect(page.getByRole("button", { name: "本期", exact: true })).toHaveAttribute("aria-pressed", "true");
       if (width <= 640) await expect(page.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "true");
     }
     await tab("客户分析");
@@ -693,6 +703,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       return route.fulfill({ json: { total: rows.length, items: rows.slice(offset, offset + Number(params.get("limit"))) } });
     });
     await tab("游戏分析");
+    if (width <= 640) await page.getByRole("button", { name: /^筛选/ }).click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
     const records = page.locator(".analysis-records--game:visible");
     await expect(records.getByText("游戏15", { exact: true })).toBeVisible();
@@ -769,6 +780,8 @@ for (const width of [1440, 390, 320]) {
     await expect(ranking).toContainText(day);
     await expect(ranking.getByRole("region", { name: "个人已确认分润月度走势" })).toHaveCount(0);
     await ranking.getByRole("button", { name: "查看所选期间排行" }).click();
+    const rankingFilters = card.getByRole("button", { name: /^筛选/ });
+    if (width <= 640 && await rankingFilters.getAttribute("aria-expanded") === "false") await rankingFilters.click();
     await card.getByRole("button", { name: "全部", exact: true }).click();
     const person = page.getByRole("combobox", { name: "人员筛选" });
     if (!await person.isVisible()) await card.getByRole("button", { name: /^筛选/ }).click();

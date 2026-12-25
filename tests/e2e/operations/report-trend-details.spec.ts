@@ -164,6 +164,7 @@ for (const width of [1440, 641, 640, 390, 360]) {
     const tab = (name: string) => page.getByRole("tab", { name, exact: true }).first().click();
     await tab("资金与库存");
     await tab("资金效率");
+    if (width <= 640) await page.getByRole("button", { name: /^筛选/ }).click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
     const cycle = page.getByRole("region", { name: "平均订单周期走势" });
     await expect(cycle).toContainText("区间平均 6.00 天 · 4 单");
@@ -192,6 +193,7 @@ for (const width of [1440, 641, 640, 390, 360]) {
     await dialog.locator(".ant-modal-close").click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
     await tab("投资与收益");
+    if (width <= 640) await page.getByRole("button", { name: /^筛选/ }).click();
     const chart = page.getByRole("region", { name: "月度投资款与利润提取" });
     await expect(chart.getByRole("heading", { name: "月度走势", exact: true })).toBeVisible();
     await expect(chart.getByText("投资款", { exact: true })).toBeVisible();

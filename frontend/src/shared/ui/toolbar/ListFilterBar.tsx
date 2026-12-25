@@ -14,11 +14,10 @@ export type ListFilterOptions = {
   filterClassName?: string;
   filterLayout?: "space" | "flex";
   exportAction?: ReactNode;
-  pinMobileExport?: boolean;
   collapseDesktopFilters?: boolean;
 };
 
-export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, pinMobileExport, collapseDesktopFilters, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
+export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
   mobile: boolean;
   mobileAction?: ReactNode;
   expanded: boolean;
@@ -39,7 +38,7 @@ export function ListFilterBar({ primaryControl, periodControl, filters, shortcut
 
   const collapsible = Boolean(periodControl || filters || shortcuts || sortAction || exportAction);
   const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
-  const controls = <>{!collapsible && primaryControl}{range}{shortcuts}{filters}{sortAction}{!pinMobileExport && exportAction}</>;
+  const controls = <>{!collapsible && primaryControl}{presets}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
   const bar = filterLayout === "flex"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;
@@ -47,9 +46,8 @@ export function ListFilterBar({ primaryControl, periodControl, filters, shortcut
 
   return <>
     <div className="ui-h5-list-query">
-      {presets && primaryControl ? <Space wrap size="small">{presets}{primaryControl}</Space> : presets ?? primaryControl}
+      {primaryControl}
       {toggle}
-      {pinMobileExport && exportAction}
       {mobileAction}
     </div>
     {expanded && bar}

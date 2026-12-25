@@ -2365,6 +2365,7 @@ test.describe("UI visual baseline", () => {
         } });
       });
       await page.goto("/#/operations");
+      await page.getByRole("button", { name: /^筛选/ }).tap();
       await page.getByRole("button", { name: "上期", exact: true }).tap();
       for (const [group, tab] of [
         ["经营总览", "经营损益"], ["业务分析", "业务类型"], ["资金与库存", "资金效率"],
@@ -2373,11 +2374,11 @@ test.describe("UI visual baseline", () => {
         await page.getByRole("tab", { name: group, exact: true }).tap();
         await page.getByRole("tab", { name: tab, exact: true }).tap();
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
+        await panel.getByRole("button", { name: /^筛选/ }).tap();
         await expect(panel.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
         const amounts = panel.locator(".ui-stat .ui-money, .h5-record__summary .ui-money");
         await expect(amounts.first()).toHaveText(/\d\.\d{2}$/);
         if (tab === "资金效率" || tab === "分润对账") await expect(amounts.filter({ hasText: "-9,876,543.21" }).first()).toBeVisible();
-        await panel.getByRole("button", { name: /^筛选/ }).tap();
         const dates = panel.getByPlaceholder(/^(开始|结束)日期$/);
         for (const width of [320, 390]) {
           await page.setViewportSize({ width, height: 844 });
@@ -2852,7 +2853,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("资金列表收起次要筛选，经营报表首屏保留周期和汇总", { tag: ["@mock-ui", "@v-finance-overview", "@v-finance-cashflow", "@v-finance-studio", "@v-finance-deposits", "@v-finance-payroll", "@v-finance-reconciliation", "@v-operations-profit", "@v-operations-commission"] }, async ({ page }) => {
+    test("资金和经营列表将期间快捷项收进筛选", { tag: ["@mock-ui", "@v-finance-overview", "@v-finance-cashflow", "@v-finance-studio", "@v-finance-deposits", "@v-finance-payroll", "@v-finance-reconciliation", "@v-operations-profit", "@v-operations-commission"] }, async ({ page }) => {
       test.setTimeout(120000);
       for (const [path, tab, stat] of [
         ["/#/funds", "资金明细", "总收入"],
@@ -2876,7 +2877,8 @@ test.describe("UI visual baseline", () => {
         if (funds) {
           await expectH5Filter(toggle);
           await expect(page.getByRole("heading", { name: "资金中心", exact: true })).toBeVisible();
-          await expect(panel.locator(".ant-card-head")).toHaveCount(0);
+          const listCard = panel.locator(tab === "资金明细" ? ".finance-cashflow" : ".studio-expense-shell");
+          await expect(listCard.locator(":scope > .ant-card-head")).toHaveCount(0);
           await expect(panel.locator(".ui-toolbar-presets")).toHaveCount(0);
           if (tab === "资金明细") {
             await expect(panel.getByRole("searchbox", { name: "流水搜索" })).toBeVisible();
@@ -2893,9 +2895,8 @@ test.describe("UI visual baseline", () => {
             await expect(panel.getByRole("heading", { name: "收支明细", exact: true })).toBeVisible();
           }
           await expect(panel.getByRole("button", { name: "最旧在前" })).toBeVisible();
-        } else {
-          await expect(panel.getByRole("button", { name: "本期", exact: true })).toBeVisible();
         }
+        await expect(panel.getByRole("button", { name: "本期", exact: true })).toBeHidden();
         await toggle.click();
         const filterBar = panel.locator(".ui-filter-bar");
         await expect(filterBar.getByPlaceholder("开始日期")).toBeVisible();
@@ -3421,7 +3422,7 @@ test.describe("UI visual baseline", () => {
         if (tab === "分期与回款") {
           const filterBar = panel.locator(".ui-filter-bar");
           await expect(filterBar.locator(".ant-picker-range")).toBeVisible();
-          await expect(filterBar.locator(".ui-toolbar-presets")).toHaveCount(0);
+          await expect(filterBar.locator(".ui-toolbar-presets")).toHaveCount(1);
         }
         if (exportLabel) {
           await expect(panel.getByRole("button", { name: exportLabel, exact: true })).toHaveCount(1);
@@ -4062,13 +4063,15 @@ test.describe("UI visual baseline", () => {
       await expect(search).toHaveValue("HS0001");
       await page.goto("/#/workbench");
       const overview = page.locator(".workbench-overview:visible");
-      await expect(overview.getByRole("button", { name: "本期", exact: true })).toHaveAttribute("aria-pressed", "true");
+      const workbenchCurrent = overview.getByRole("button", { name: "本期", exact: true });
       if (width === 320) {
+        await expect(workbenchCurrent).toBeHidden();
         await expect(overview.getByPlaceholder("开始日期")).toHaveCount(0);
         await overview.getByRole("button", { name: /^筛选/ }).click();
         await expect(overview.locator(".ui-filter-bar").getByPlaceholder("开始日期")).toBeVisible();
-        await expect(overview.locator(".ui-filter-bar .ui-toolbar-presets")).toHaveCount(0);
+        await expect(overview.locator(".ui-filter-bar .ui-toolbar-presets")).toHaveCount(1);
       }
+      await expect(workbenchCurrent).toHaveAttribute("aria-pressed", "true");
     }
   });
 

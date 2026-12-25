@@ -52,6 +52,7 @@ function DataTableView<T>(props: {
   columns: ColumnsType<T>;
   /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
   h5Summary?: readonly string[];
+  showH5NoColumns?: boolean;
   /** 手机端随其他字段一并展开的业务详情，共用一个箭头。 */
   h5Details?: (row: T) => ReactNode;
   /** 手机端将业务明细展开入口放在记录右侧。 */
@@ -155,7 +156,7 @@ function DataTableView<T>(props: {
     });
   }, [props.columns, props.h5Details, recordLayout, rightExpand, desktopDetail, mobile]);
 
-  const noColumns = !mobile && !props.columns.length;
+  const noColumns = (!mobile || Boolean(props.showH5NoColumns)) && !props.columns.length;
   const initialLoading = loading && (!refreshing || noColumns);
   const emptyContent = noColumns ? <>
     <strong>当前没有可显示的列</strong>

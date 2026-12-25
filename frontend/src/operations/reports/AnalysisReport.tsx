@@ -194,7 +194,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
           }
         },
       }) : undefined}
-      h5Summary={arrange(columns).map(col => String(col.key))} resetKey={resetKey}
+      showH5NoColumns h5Summary={arrange(columns).map(col => String(col.key))} resetKey={resetKey}
       controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
       pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />

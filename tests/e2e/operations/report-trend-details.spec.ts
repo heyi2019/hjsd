@@ -106,6 +106,15 @@ for (const width of [1440, 641, 640, 390, 320]) {
 
     await tab("人员业绩");
     await tab("分润对账");
+    if (width <= 640) {
+      const row = page.locator(".commission-records .h5-record").first();
+      await row.locator(".h5-record__toggle").click();
+      const original = page.getByRole("dialog", { name: "订单详情" });
+      await row.getByRole("button", { name: "查看订单详情", exact: true }).click();
+      await expect(original).toBeVisible();
+      await original.locator(".ant-modal-close").click();
+      await expect(row.getByRole("button", { name: "查看订单详情", exact: true })).toBeVisible();
+    }
     const summary = button(/人员分润汇总.*共 1 人/);
     await expect(summary).toHaveAttribute("aria-expanded", width <= 640 ? "false" : "true");
     if (width <= 640) await summary.click();

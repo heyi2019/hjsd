@@ -133,3 +133,19 @@
 :root[data-h5-period] .page-content .h5-reports .ant-card.ui-list-card--h5 > .ant-card-body:has(> .analysis-records--ranking) {
   row-gap: var(--space-4);
 }
+
+.h5-reports .h5-order-profit-keyword { overflow-wrap: anywhere; min-width: 0; }
+
+.h5-reports .h5-detail-panel .commission-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.h5-reports .h5-detail-panel .commission-amounts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  & > div { display: flex; justify-content: space-between; gap: var(--space-2); }
+  & dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+}

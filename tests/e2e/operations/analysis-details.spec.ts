@@ -488,6 +488,17 @@ test("亏损分析与两张人员业绩报表按端显示配置列", { tag: "@mo
       }
     }
   }
+  await page.route("**/api/list-columns", route => route.fulfill({ json: [{
+    code: "RPT_ANALYSIS_RISK",
+    columns: reports[0].fields.map((key, index) => ({ key, sort_order: index, is_visible: false })),
+  }] }));
+  await page.reload();
+  await page.getByRole("tab", { name: "资金与库存", exact: true }).click();
+  await page.getByRole("tab", { name: "亏损分析", exact: true }).click();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByText("当前没有可显示的列", { exact: true })).toBeVisible();
+  }
 });
 
 for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
@@ -543,11 +554,17 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       await search.press("Enter");
       expect(new URL((await searched).url()).searchParams.get(dimension)).toBe("期内复购");
       await expect(trend).toBeHidden();
+      if (width < 641) {
+        await page.getByRole("button", { name: /^筛选/ }).click();
+        await expect(search).toBeHidden();
+        await expect(page.getByText("订单号 HS00", { exact: true })).toBeVisible();
+      }
       const download = page.waitForEvent("download");
       const exported = page.waitForRequest(req => req.url().includes("/order-profit/export.csv?"));
       await page.getByRole("button", { name: "导出", exact: true }).click();
       const csvParams = new URL((await exported).url()).searchParams;
       expect([csvParams.get(dimension), csvParams.get("keyword")]).toEqual(["期内复购", "HS00"]);
+      if (width < 641) await page.getByRole("button", { name: /^筛选/ }).click();
       await search.fill("");
       await expect(search).toHaveValue("");
 

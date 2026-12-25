@@ -22,7 +22,7 @@ import { normalizeError } from "../../../shared/api/client";
 import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow, StatusTag } from "../../../shared/ui";
 import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
-import { commissionDetailFields, CommissionDetailsTable } from "./CommissionDetailsTable";
+import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../../shared/state/session";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
@@ -104,7 +104,6 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     } },
   ];
   const renderDetails = (row: CommissionOrderGroup) => {
-    if (mobile) return <CommissionDetailsTable row={row} personName={personName} className="h5-detail-panel" />;
     const status = pendingLabel(row);
     const fullOrder = !mine && !selectedUserId;
     const company = fullOrder && row.orders.find(item => item.user_id == null &&
@@ -112,10 +111,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     const people = new Set(row.orders.flatMap(item => item.user_id == null ? [] : [item.user_id]));
     const showPeople = isVisible("user_name") && fullOrder;
     const showAmount = isVisible("profit_base");
-    return (
-      <ExpandedDetailSection title="分润明细" icon={<ApartmentOutlined />}
-        count={`${showPeople ? `${people.size} 人 · ` : ""}${row.orders.length} 笔`}
-        identifier={isVisible("order_no") && row.order_no ? { label: "订单编号", value: row.order_no } : undefined}>
+    const details = <>
         <div className="commission-context">
           {isVisible("inventory_date") && <span>入库 {dateText(row.inventory_date)}</span>}
           {isVisible("outbound_date") && <span>出库 {dateText(row.outbound_date)}</span>}
@@ -131,13 +127,20 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
                 <div><dt>人员分润</dt><dd><MoneyText value={row.personnel_profit_base} yuan emptyText="—" /></dd></div>
               </>}
             </dl>)}
-        <CommissionDetailsTable row={row} personName={personName} showRole />
+        <CommissionDetailsTable row={row} personName={personName} showRole={!mobile} />
+    </>;
+    if (mobile) return <div className="h5-detail-panel ui-stack">{details}</div>;
+    return (
+      <ExpandedDetailSection title="分润明细" icon={<ApartmentOutlined />}
+        count={`${showPeople ? `${people.size} 人 · ` : ""}${row.orders.length} 笔`}
+        identifier={isVisible("order_no") && row.order_no ? { label: "订单编号", value: row.order_no } : undefined}>
+        {details}
       </ExpandedDetailSection>
     );
   };
   const records = <DataTable<CommissionOrderGroup> loadFailed={Boolean(error)}
      h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
-     h5Details={mobile && commissionDetailFields.some(isVisible) ? renderDetails : undefined}
+     h5Details={mobile ? renderDetails : undefined}
      className="commission-records"
      columns={arrangeCommission(columns)}
      rows={data?.order_groups ?? []}

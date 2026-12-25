@@ -108,10 +108,10 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const child = profitView === "orders" && canReadOrders
     ? <OrderProfit range={childRange} title={"订单利润 · " + periodLabel} onChanged={reload} />
     : profitView === "operating" && canReadPnl && <MonthlyPnl range={childRange} initialMetric="operating_profit" onChanged={reload} />;
-  const costCaption = <>期间售出成本 <MoneyText value={summary?.sold_cost} emptyText="—" /></>;
+  const costCaption = <>售出成本 <MoneyText value={summary?.sold_cost} emptyText="—" /></>;
   const costEntry = <div>{summary && canReadCosts
     ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => openDetail("sold_cost")}>{costCaption}</PermissionButton>
-    : costCaption} <HelpHint label="期间售出成本">按所选期间查售出账号成本，订单利润已包含相应支出。</HelpHint></div>;
+    : costCaption} <HelpHint label="售出成本">按所选期间查售出账号成本，订单利润已包含相应支出。</HelpHint></div>;
   const ProfitAmount = openPnl ? "button" : "div";
   const flows = [
     { label: "核算收入", amount: summary?.recognized_income ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_income") : undefined },

@@ -2821,7 +2821,7 @@ test.describe("UI visual baseline", () => {
       for (const [path, tab, stat] of [
         ["/#/funds", "资金明细", "总收入"],
         ["/#/funds", "工作室运营", "净额"],
-        ["/#/operations", "订单利润", "订单利润合计"],
+        ["/#/operations", "订单利润", "订单利润"],
         ["/#/operations", "分润对账", "分润合计"],
       ]) {
         await page.goto(path);
@@ -4457,7 +4457,7 @@ test.describe("资金总览触屏布局", () => {
           return box.height <= parseFloat(getComputedStyle(share).lineHeight) + 1 && box.right <= cell.right + 1;
         })), { message: width + "px 下占比在本格内完整显示一行" }).toBe(true);
       await expect(period).toContainText("2026-11-21 至 2026-12-20");
-      const net = period.locator(".ui-stat").filter({ hasText: "本期净流入" }).locator(".ui-stat__value");
+      const net = period.locator(".ui-stat").filter({ has: period.getByText("净流入", { exact: true }) }).locator(".ui-stat__value");
       await expect(net).toHaveText("¥124,400.00");
       await expect.poll(() => net.evaluate(node =>
         getComputedStyle(node, "::before").content === '"+"' &&

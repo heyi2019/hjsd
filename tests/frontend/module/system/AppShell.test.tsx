@@ -504,8 +504,8 @@ describe("AppShell：角色展示与退出", () => {
     const topbar = document.querySelector(".topbar") as HTMLElement;
     const workbench = document.querySelector(".workbench-page") as HTMLElement;
 
-    expect(within(topbar).queryByRole("button", { name: "我的当期订单" })).toBeNull();
-    expect(within(topbar).queryByRole("button", { name: "我的当期收益" })).toBeNull();
+    expect(within(topbar).queryByRole("button", { name: "我的订单" })).toBeNull();
+    expect(within(topbar).queryByRole("button", { name: "我的收益" })).toBeNull();
 
     await waitFor(() => expect(within(workbench).getByTestId("workbench-personal-orders")).toHaveAttribute("role", "button"));
     await ui.click(within(workbench).getByTestId("workbench-personal-orders"));

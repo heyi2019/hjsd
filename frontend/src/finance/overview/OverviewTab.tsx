@@ -44,9 +44,9 @@ function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPendin
   const { period } = overview;
   const items = [
     { label: "期初余额", amount: period.opening },
-    { label: "本期流入", amount: period.inflow, onClick: onInflow },
-    { label: "本期流出", amount: period.outflow, onClick: onOutflow },
-    { label: "本期净流入", amount: period.net },
+    { label: "流入", amount: period.inflow, onClick: onInflow },
+    { label: "流出", amount: period.outflow, onClick: onOutflow },
+    { label: "净流入", amount: period.net },
   ];
   const periodHelp = <HelpHint label="本期资金变化">
     统计至 {period.as_of}，本期流入和流出均不含内部划转。

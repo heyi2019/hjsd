@@ -21,7 +21,6 @@ export function BusinessOverview({
   installmentCount,
   overdueInstallmentCount,
   loading,
-  allPeriods = false,
   personalOrders,
   personalCustomers,
   onPersonalOrdersClick,
@@ -44,7 +43,6 @@ export function BusinessOverview({
   installmentCount: number | null;
   overdueInstallmentCount: number | null;
   loading: boolean;
-  allPeriods?: boolean;
   personalOrders: number | null;
   personalCustomers: number | null;
   onPersonalOrdersClick?: () => void;
@@ -61,7 +59,7 @@ export function BusinessOverview({
   const amount = (value: number | null) => loading ? null : value;
   const whenAvailable = (value: number | null, onClick?: () => void) => loading || value === null ? undefined : onClick;
   const orderStat: StatItem = {
-    label: allPeriods ? "我的订单" : "我的当期订单",
+    label: "我的订单",
     kind: "count",
     amount: loading || personalOrders === null ? null : String(personalOrders),
     hint: mobile ? undefined : "入库 / 售出操作人",
@@ -73,10 +71,10 @@ export function BusinessOverview({
     testId: "workbench-personal-orders",
   };
   const earningsStat: StatItem = {
-    label: allPeriods ? "我的收益" : "我的当期收益",
+    label: "我的收益",
     amount: loading ? null : personalEarningsPending ? "待处理" : personalEarnings,
     kind: personalEarningsPending ? "count" : "money",
-    hint: personalEarningsPending ? "部分订单分润未配置或待调整" : mobile ? undefined : allPeriods ? "全部 · 本人分润基数" : "当期 · 本人分润基数",
+    hint: personalEarningsPending ? "部分订单分润未配置或待调整" : mobile ? undefined : "本人分润基数",
     hintPersistent: personalEarningsPending,
     onClick: loading || (personalEarnings === null && !personalEarningsPending) ? undefined : onPersonalEarningsClick,
     icon: mobile
@@ -85,7 +83,7 @@ export function BusinessOverview({
       : <DatabaseOutlined aria-hidden className="metric-icon" />,
     testId: "workbench-personal-earnings",
   };
-  const customerStat: StatItem = { label: allPeriods ? "我的客户数" : "我的当期客户数", kind: "count", amount: loading || personalCustomers === null ? null : String(personalCustomers), onClick: loading || personalCustomers === null ? undefined : onPersonalCustomersClick, icon: mobile ? <MetricArt illustration={["team", "purple"]} /> : <TeamOutlined aria-hidden className="metric-icon" />, testId: "workbench-personal-customers" };
+  const customerStat: StatItem = { label: "我的客户数", kind: "count", amount: loading || personalCustomers === null ? null : String(personalCustomers), onClick: loading || personalCustomers === null ? undefined : onPersonalCustomersClick, icon: mobile ? <MetricArt illustration={["team", "purple"]} /> : <TeamOutlined aria-hidden className="metric-icon" />, testId: "workbench-personal-customers" };
   const items: StatItem[] = [
     orderStat,
     earningsStat,

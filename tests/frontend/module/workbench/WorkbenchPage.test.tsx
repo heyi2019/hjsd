@@ -228,8 +228,8 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
 
   it("电脑工作台无报表权限时不展示收益卡片", async () => {
     renderLight(<WorkbenchPage />, { user: "employee" });
-    expect(await screen.findByText("我的当期订单")).toBeVisible();
-    expect(screen.getByText("我的当期客户数")).toBeVisible();
+    expect(await screen.findByText("我的订单")).toBeVisible();
+    expect(screen.getByText("我的客户数")).toBeVisible();
     expect(screen.queryByTestId("workbench-personal-earnings")).not.toBeInTheDocument();
   });
 
@@ -263,8 +263,8 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
   });
 
   it.each([
-    { user: "employee", second: "我的当期客户数" },
-    { user: "admin", second: "我的当期收益" },
+    { user: "employee", second: "我的客户数" },
+    { user: "admin", second: "我的收益" },
   ])("手机工作台按 $user 权限展示个人指标并打开对应的未读分润提醒", async ({ user, second }) => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -280,7 +280,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     const navigate = vi.fn();
     renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user });
     const reminder = await screen.findByRole("button", { name: /HS0002 待配置分润/ });
-    expect(screen.getByText("我的当期订单")).toBeVisible();
+    expect(screen.getByText("我的订单")).toBeVisible();
     expect(screen.getByText(second)).toBeVisible();
     expect(screen.getByText("在库账号")).not.toBeVisible();
     expect(screen.queryByRole("tab", { name: "售出消息" })).toBeNull();
@@ -440,7 +440,7 @@ it("工作台展示业务总览指标和业务提醒", async () => {
     for (const [label, value] of [
       ["在库账号", "1"],
       ["订单总量", "2"],
-      ["我的当期客户数", "0"],
+      ["我的客户数", "0"],
       ["分期合约", "1"],
       ["逾期合约", "1"],
       ["在库超期账号", "1"],

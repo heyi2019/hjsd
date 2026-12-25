@@ -69,10 +69,10 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
         ? [["wallet", "blue"], ["coins", "orange"], ["pie", "blue"], ["chart", "teal"]]
         : ["wallet", "coins", "coins", "chart"]}
         items={[
-          { label: "收入合计", amount: data?.total.income ?? "-" },
-          { label: "订单支出合计", amount: data?.total.cost ?? "-" },
-          { label: mobile ? "返点（其中项）" : "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
-          { label: "订单利润合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
+          { label: "收入", amount: data?.total.income ?? "-" },
+          { label: "订单支出", amount: data?.total.cost ?? "-" },
+          { label: "返点（其中项）", amount: data?.total.rebate ?? "-" },
+          { label: "订单利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />} title={title ?? "订单利润明细"} periodControl={picker}
       primaryControl={mobile && title ? <><strong>{title}</strong>{range.toolbarAction}</> : range.toolbarAction}

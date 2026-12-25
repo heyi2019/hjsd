@@ -530,8 +530,8 @@ test("总览的账户余额与本期收支在两端打开对应流水", {
     if (width === 390) await page.reload();
     for (const [button, endpoint, expected] of [
       ["查看投资款荷包账户明细", "cashflows", { pool_id: "1", occurred_to: "2026-12-23", balance_flows: "true" }],
-      [/本期流入/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "IN", exclude_transfers: "true" }],
-      [/本期流出/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "OUT", exclude_transfers: "true" }],
+      [/^流入/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "IN", exclude_transfers: "true" }],
+      [/^流出/, "cashflows", { occurred_from: "2026-12-16", occurred_to: "2026-12-23", direction: "OUT", exclude_transfers: "true" }],
       ["流入 12.00 元", "cashflows", { occurred_from: "2026-12-21", occurred_to: "2026-12-21", direction: "IN", exclude_transfers: "true" }],
       ["流出 12.00 元", "cashflows", { occurred_from: "2026-12-21", occurred_to: "2026-12-21", direction: "OUT", exclude_transfers: "true" }],
       ["累计待核销对账差异", "reconciliations/page", { pending_as_of: "2026-12-23" }],
@@ -540,7 +540,8 @@ test("总览的账户余额与本期收支在两端打开对应流水", {
         await page.getByRole("button", { name: "2026-12-21 收支" }).click();
       }
       const request = page.waitForRequest(req => new URL(req.url()).pathname === "/api/" + endpoint);
-      await page.getByRole("button", { name: button }).first().click();
+      const buttonScope = button instanceof RegExp ? page.getByRole("region", { name: "本期资金变化" }) : page;
+      await buttonScope.getByRole("button", { name: button }).first().click();
       const params = new URL((await request).url()).searchParams;
       for (const [key, value] of Object.entries(expected)) expect(params.get(key)).toBe(value);
       if ("pool_id" in expected) expect(params.has("occurred_from")).toBe(false);

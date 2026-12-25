@@ -65,7 +65,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       items={[
         { label: "客户总数", kind: "count", amount: summaryAmount(summary?.total_count) },
         { label: "本期新增", kind: "count", amount: error ? "不可用" : periodCount },
-        { label: "今日新增客户数", kind: "count", amount: summaryAmount(summary?.today_count) },
+        { label: "今日新增", kind: "count", amount: summaryAmount(summary?.today_count) },
       ]}
     />
   );

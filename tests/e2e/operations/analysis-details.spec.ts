@@ -386,7 +386,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       await page.getByRole("region", { name: "期间经营" }).getByRole("button", { name: /经营利润.*12,345.67/ }).first().click();
       const period = new URL((await monthly).url()).searchParams;
       expect([stockParams.get("from"), stockParams.get("to")]).toEqual([period.get("from"), period.get("to")]);
-      const totals = page.locator(".ui-stat").filter({ has: page.getByText("当期净利润", { exact: true }) });
+      const totals = page.locator(".ui-stat").filter({ has: page.getByText("净利润", { exact: true }) });
       await expect(totals).toContainText("-12,345.67");
       expect(period.get("from")!.slice(0, 7)).not.toBe(period.get("to")!.slice(0, 7));
       const value = page.getByRole("button", { name: "-12,345.67", exact: true });

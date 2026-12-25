@@ -79,7 +79,7 @@ export function DesktopFundsPeriod({ overview, items, help, onPending }: { onPen
     <div className="finance-period-transfers" role="group" aria-label="本期内部划转与校准">
       <span>转入 <MoneyText value={period.transfer_in} /> 元</span>
       <span>转出 <MoneyText value={period.transfer_out} /> 元</span>
-      <span>本期余额校准 <MoneyText value={period.adjustment} /> 元</span>
+      <span>余额校准 <MoneyText value={period.adjustment} /> 元</span>
     </div>
     <Difference onClick={onPending} type={onPending ? "button" : undefined} className="funds-difference" data-pending={open_count > 0 || undefined}>
       {open_count > 0 ? <ExclamationCircleFilled aria-hidden /> : <CheckCircleFilled aria-hidden />}

@@ -63,7 +63,7 @@ export function H5FundsPeriod({ overview, items, help, onPending }: { onPending?
     <div className="h5-funds-inline finance-period-transfers">
       <span>转入{movementAmount(period.transfer_in)}</span>
       <span>转出{movementAmount(period.transfer_out)}</span>
-      <span>本期余额校准{movementAmount(period.adjustment)}</span>
+      <span>余额校准{movementAmount(period.adjustment)}</span>
     </div>
     <Difference onClick={onPending} type={onPending ? "button" : undefined} className="h5-funds-open" data-pending={open_count > 0 || undefined}>
       {open_count > 0 ? <ExclamationCircleFilled aria-hidden /> : <CheckCircleFilled aria-hidden />}

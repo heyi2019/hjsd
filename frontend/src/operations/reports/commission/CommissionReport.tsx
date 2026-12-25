@@ -156,8 +156,8 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     <ListPanelCard desktopLayout="report" className="commission-layout" filterClassName="commission-filters" stats={<StatRow illustrations={mobile
         ? [["list", "blue"], ["coins", "teal"]] : ["list", "coins", "clock", "shield"]}
         items={[
-          { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
-          { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-", hint: mine ? undefined : "待调整和未配置订单不计入已确认分润合计。" },
+          { label: "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
+          { label: mine ? "收益合计" : "分润合计", amount: data?.total.profit_base ?? "-", hint: mine ? undefined : "待调整和未配置订单不计入已确认分润合计。" },
           ...(!mine && data ? [
             { label: "待调整", kind: "count" as const, onClick: () => setStatus("pending"), amount: data.pending_order_count ?? 0 },
             { label: "未配置", kind: "count" as const, onClick: () => setStatus("unconfigured"), amount: data.unconfigured_order_count ?? 0 },

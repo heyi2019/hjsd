@@ -230,7 +230,7 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     const alerts = screen.getByRole("region", { name: "我的消息" });
     expect(await within(alerts).findByText("暂无消息")).toBeInTheDocument();
     const totalCard = (await screen.findByText("订单总量")).closest(".ui-stat") as HTMLElement;
-    const customerCard = (await screen.findByText("我的当期客户数")).closest(".ui-stat") as HTMLElement;
+    const customerCard = (await screen.findByText("我的客户数")).closest(".ui-stat") as HTMLElement;
     expect(within(totalCard).getByText("-")).toBeInTheDocument();
     expect(within(customerCard).getByText("-")).toBeInTheDocument();
     expect(within(totalCard).queryByText("0")).toBeNull();
@@ -251,16 +251,16 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     renderLight(<WorkbenchPage />, { user: "operator" });
 
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledTimes(1));
-    const orderCard = (await screen.findByText("我的当期订单")).closest(".ui-stat") as HTMLElement;
+    const orderCard = (await screen.findByText("我的订单")).closest(".ui-stat") as HTMLElement;
     const totalCard = (await screen.findByText("订单总量")).closest(".ui-stat") as HTMLElement;
-    const customerCard = (await screen.findByText("我的当期客户数")).closest(".ui-stat") as HTMLElement;
-    const earningsCard = screen.getByText("我的当期收益").closest(".ui-stat") as HTMLElement;
+    const customerCard = (await screen.findByText("我的客户数")).closest(".ui-stat") as HTMLElement;
+    const earningsCard = screen.getByText("我的收益").closest(".ui-stat") as HTMLElement;
     expect(await within(orderCard).findByText("2")).toBeInTheDocument();
     expect(within(totalCard).getByText("3")).toBeInTheDocument();
     expect(within(customerCard).getByText("2")).toBeInTheDocument();
     expect(within(earningsCard).getByText("123.45")).toBeInTheDocument();
-    await ui.hover(within(earningsCard).getByRole("button", { name: "我的当期收益说明" }));
-    expect(await screen.findByText("当期 · 本人分润基数")).toBeInTheDocument();
+    await ui.hover(within(earningsCard).getByRole("button", { name: "我的收益说明" }));
+    expect(await screen.findByText("本人分润基数")).toBeInTheDocument();
     expect(within(earningsCard).queryByText("999.99")).toBeNull();
   });
 
@@ -272,11 +272,11 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     await setAntdDateRange(document.body, ui, "2026-11-01", "2026-11-16");
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenLastCalledWith({ from: "2026-11-01", to: "2026-11-16" }));
     await waitFor(() => expect(screen.getByTestId("workbench-personal-orders")).toHaveAttribute("role", "button"));
-    await ui.click((await screen.findByText("我的当期订单")).closest(".ui-stat") as HTMLElement);
-    await ui.click(screen.getByText("我的当期收益").closest(".ui-stat") as HTMLElement);
+    await ui.click((await screen.findByText("我的订单")).closest(".ui-stat") as HTMLElement);
+    await ui.click(screen.getByText("我的收益").closest(".ui-stat") as HTMLElement);
     await ui.click((await screen.findByText("在库账号")).closest(".ui-stat") as HTMLElement);
     await ui.click(screen.getByText("订单总量").closest(".ui-stat") as HTMLElement);
-    await ui.click(screen.getByText("我的当期客户数").closest(".ui-stat") as HTMLElement);
+    await ui.click(screen.getByText("我的客户数").closest(".ui-stat") as HTMLElement);
     await ui.click(screen.getByText("分期合约").closest(".ui-stat") as HTMLElement);
     await ui.click(screen.getByText("逾期合约").closest(".ui-stat") as HTMLElement);
     await ui.click(screen.getByText("在库超期账号").closest(".ui-stat") as HTMLElement);

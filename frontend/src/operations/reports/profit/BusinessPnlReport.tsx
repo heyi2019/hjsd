@@ -71,8 +71,8 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         items={[
           { label: "已核算订单数", kind: "count", amount: data?.total.order_count == null ? "—" : String(data.total.order_count), hint: "按利润核算日期统计" },
           { label: "订单收入", amount: data?.total.main_income ?? "-" },
-          { label: "订单支出合计", amount: data?.total.cost ?? "-" },
-          { label: "订单利润合计", amount: data?.total.main_profit ?? "-", tone: "auto" },
+          { label: "订单支出", amount: data?.total.cost ?? "-" },
+          { label: "订单利润", amount: data?.total.main_profit ?? "-", tone: "auto" },
         ]}
       />}
       title="业务级损益"

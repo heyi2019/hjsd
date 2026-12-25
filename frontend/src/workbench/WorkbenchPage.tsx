@@ -127,7 +127,6 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
           installmentCount={summary?.installments?.total_count ?? null}
           overdueInstallmentCount={summary?.installments?.overdue_count ?? null}
           loading={summaryLoading}
-          allPeriods={periodState.period === null}
           personalOrders={summary?.personal_orders ?? null}
           personalCustomers={can("customer.read") ? summary?.personal_customers ?? null : null}
           onPersonalOrdersClick={() => openWorkbenchPath(withPeriod("/business/ledger?mine=true"))}

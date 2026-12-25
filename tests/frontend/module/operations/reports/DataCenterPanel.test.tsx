@@ -36,8 +36,8 @@ describe("DataCenterPanel：经营指标", () => {
     renderLight(<DataCenterPanel />, { user: "admin" });
     expect(vi.mocked(reportsApi.dataCenter)).toHaveBeenCalledTimes(1);
     await act(async () => { resolveDataCenter(summary); });
-    expect(await screen.findByText("期间售出成本")).toBeInTheDocument();
-    expect(screen.getByText("期间售出成本").closest("button")?.textContent).toContain("100.00");
+    expect(await screen.findByText("售出成本")).toBeInTheDocument();
+    expect(screen.getByText("售出成本").closest("button")?.textContent).toContain("100.00");
     expect(screen.getByText("在库成本").closest(".ui-stat")?.textContent).toContain("70.00");
     expect(screen.getByText("押金占用").closest(".ui-stat")?.textContent).toContain("50.00");
     expect(screen.getByText("工作室支出").closest(".ui-stat")?.textContent).toContain("30.00");
@@ -89,7 +89,7 @@ describe("DataCenterPanel：经营指标", () => {
     expect(inventory).toHaveTextContent(/在库成本\s*70\.00/);
     expect(inventory).toHaveTextContent(/押金占用\s*50\.00/);
     const composition = screen.getByRole("region", { name: "经营利润构成" });
-    expect(composition).toHaveTextContent(/期间售出成本\s*100.00/);
+    expect(composition).toHaveTextContent(/售出成本\s*100.00/);
     expect(screen.queryByRole("region", { name: "订单成本明细" })).toBeNull();
     expect(composition).toHaveTextContent(/工作室支出\s*30\.00/);
     expect(composition).toHaveTextContent(/订单利润\s*60\.00/);
@@ -122,7 +122,7 @@ describe("DataCenterPanel：经营指标", () => {
     await waitFor(() => {
       expect(vi.mocked(reportsApi.dataCenter)).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByText("期间售出成本")).toBeInTheDocument();
+    expect(await screen.findByText("售出成本")).toBeInTheDocument();
   });
 
   it("经营总览重新加载订单数量后恢复订单入口", async () => {

@@ -110,7 +110,7 @@ test("工作台我的客户按订单期间查询档案和新增统计", async ({
       const url = new URL(response.url());
       return url.pathname === path && url.searchParams.get("mine_orders") === "true";
     }, { timeout: 10000 }));
-  await page.getByRole("button", { name: /^我的当期客户数/ }).click();
+  await page.getByRole("button", { name: /^我的客户数/ }).click();
   const results = await Promise.all(responses);
   const entry = new URLSearchParams(new URL(page.url()).hash.split("?")[1]);
   for (const result of results) {

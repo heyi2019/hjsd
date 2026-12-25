@@ -79,10 +79,10 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
   return (
     <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["coins", "orange"], ["chart", "teal"], ["chart", "blue"]] : ["wallet", "coins", "chart", "chart"]}
         items={[
-          { label: "期间核算收入", amount: data?.total.recognized_income ?? "-" },
-          { label: "期间核算支出", amount: data?.total.recognized_expense ?? "-" },
+          { label: "核算收入", amount: data?.total.recognized_income ?? "-" },
+          { label: "核算支出", amount: data?.total.recognized_expense ?? "-" },
           { label: "经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto", hint: "经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。" },
-          { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto", hint: "核算收入 − 核算支出，排除押金、内部划转和资本收支" },
+          { label: "净利润", amount: data?.total.net_profit ?? "-", tone: "auto", hint: "核算收入 − 核算支出，排除押金、内部划转和资本收支" },
         ]}
       />}
       title="月度经营损益"

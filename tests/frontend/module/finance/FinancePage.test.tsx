@@ -101,7 +101,7 @@ describe("FinancePage：资金总览", () => {
     const period = screen.getByRole("region", { name: "本期资金变化" });
     expect(period).toHaveTextContent("2026-11-21 至 2026-12-20");
     expect(screen.getByText(/截至 2026-12-15/)).toBeVisible();
-    expect(period).toHaveTextContent("本期净流入¥90.00");
+    expect(period).toHaveTextContent("净流入¥90.00");
     expect(period).toHaveTextContent(/转入\s*¥45\.01/);
     expect(period).toHaveTextContent(/转出\s*¥45(?![\d.])/);
     expect(period).toHaveTextContent(/累计待核销.*2 笔.*¥16.00/);
@@ -210,7 +210,7 @@ describe("FinancePage：资金总览", () => {
     expect(ring).toHaveTextContent("分期资金占用800.008.0%");
     const period = within(overview).getByRole("region", { name: "本期资金变化" });
     expect(period).toHaveTextContent("2026-11-21 至 2026-12-20");
-    expect(period).toHaveTextContent("本期净流入90.00");
+    expect(period).toHaveTextContent("净流入90.00");
     expect(period).toHaveTextContent("转入 45.00 元");
     expect(period).toHaveTextContent("2 笔，逐笔绝对值合计 16.00 元");
     expect(ring).toHaveTextContent("押金占用500.005.0%");

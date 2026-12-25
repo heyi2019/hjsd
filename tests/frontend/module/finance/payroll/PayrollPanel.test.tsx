@@ -120,9 +120,9 @@ describe("工资发放", () => {
       }));
       renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
       expect(await screen.findByText("部分发放")).toBeVisible();
-      const totals = screen.getByText("待发工资").closest(".payroll-totals");
+      const totals = screen.getByText("待发", { selector: ".payroll-totals .ui-stat__label" }).closest(".payroll-totals");
       expect(totals).toHaveTextContent("已到发薪日");
-      expect(totals).toHaveTextContent(/待发工资\s*¥90\.00/);
+      expect(totals).toHaveTextContent(/待发\s*¥90\.00/);
       expect(totals).toHaveTextContent(/应发\s*¥120\.00/);
       expect(totals).toHaveTextContent(/已发\s*¥30\.00/);
       expect(payrollApi.period).toHaveBeenLastCalledWith(undefined, true);

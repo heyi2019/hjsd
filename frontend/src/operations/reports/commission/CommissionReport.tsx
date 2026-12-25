@@ -8,7 +8,7 @@ import { useListDefaults, useListViewColumns } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validCommission } from "../reportValidation";
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
-import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
+import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 /** Commission：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
@@ -168,7 +168,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         ]}
       />} title={mine ? "我的收益" : "分润对账"} hideTitle={!mine} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} periodControl={picker}
       activeFilterCount={Number(mine || Boolean(selectedUserId)) + Number(Boolean(status))}
-      periodSuffix={<span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
+      periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       filters={
         <>

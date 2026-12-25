@@ -247,6 +247,7 @@ for (const width of [1440, 390, 320]) {
     await expect(button("37.00")).toBeFocused();
     await button("返回投资与收益").click();
     await expect(table.locator(".ant-pagination-item-active:visible")).toHaveText("2");
+    await expect(origin).toBeFocused();
 
   });
 }

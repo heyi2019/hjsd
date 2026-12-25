@@ -1138,6 +1138,11 @@ test.describe("资金明细筛选摘要", () => {
       await expect(studioCurrent).toHaveAttribute("aria-pressed", "true");
       await expect(category).toBeVisible();
       await expect(studio.getByPlaceholder("开始日期")).toHaveValue("2026-02-28");
+      if (mobile) {
+        const range = studio.locator(".ui-filter-bar--period-flex > .ui-toolbar-period")
+          .filter({ has: page.getByPlaceholder("开始日期") });
+        await expect(range).toHaveCSS("flex-basis", "100%");
+      }
       await studioToggle.click();
       await expect(category).toBeHidden();
       if (mobile) {

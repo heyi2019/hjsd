@@ -1,3 +1,4 @@
+import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 /** 数据中心：订单、三类成本与经营利润构成总览；资金明细仍归资金中心负责。 */
 import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
 import "@h5/operations/reports/data_center/H5DataCenter.css";
@@ -53,8 +54,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
     if (!reportActive || !summary || !ordersOrigin.current) return;
     const origin = ordersOrigin.current;
     ordersOrigin.current = null;
-    const frame = requestAnimationFrame(() => origin.focus());
-    return () => cancelAnimationFrame(frame);
+    return focusAfterRender(origin);
   }, [reportActive, summary]);
 
   const orderCardsUnavailable = summary === null;
@@ -113,7 +113,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const childRange = { params: reportParams ?? {}, picker: null, toolbarAction:
     <PermissionButton type="link" permission="report.read" onClick={() => {
       setProfitView(null);
-      requestAnimationFrame(() => origin.current?.focus());
+      focusAfterRender(origin.current);
     }}>返回经营总览</PermissionButton> };
   const child = profitView === "orders" && canReadOrders
     ? <OrderProfit range={childRange} title={"订单利润 · " + periodLabel} onChanged={reload} />

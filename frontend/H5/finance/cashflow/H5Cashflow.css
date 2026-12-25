@@ -1,11 +1,4 @@
 /* 搜索、筛选按钮和日期区间沿用 H5 列表工具栏。 */
-:root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .studio-expense-shell).ui-list-card--h5 {
-  & :is(.finance-cashflow-filters, .studio-expense-filters) {
-    & > .ui-toolbar-period { flex: 1 1 100%; max-width: 100%; }
-    & > .ui-toolbar-select { flex: 1 1 45%; }
-  }
-}
-
 :root[data-h5-period] .page-content .h5-finance .ant-tabs-tabpane-active .studio-expense-shell.ui-list-card--h5 {
   /* 占位符和实际金额沿用 H5 金额卡片的容器字号。 */
   & > .ant-card-body > .ui-stat-row > .ui-stat .ui-stat__value:not(:has(.ui-money)) {

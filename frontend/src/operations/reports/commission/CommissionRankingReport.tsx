@@ -1,3 +1,4 @@
+import { ChartLegend } from "@/shared/ui/charts/ChartLegend";
 /** 按选定期间或单日展示已确认的人员分润排行。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CommissionRankingOrdersModal } from "./CommissionRankingOrdersModal";
@@ -76,11 +77,10 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
   const help = <HelpHint label="分润排行榜" text={title}>按已确认的人员分润金额从高到低排列，待调整和未配置的订单不计入。条形长度表示分润金额，零线左侧为负值。{teamId != null ? "按分润人员当前所属团队筛选。" : ""}</HelpHint>;
   const resetDay = day && <PermissionButton permission="report.read" onClick={clearDay}>查看所选期间排行</PermissionButton>;
   const empty = `${personId ? "该人员在" : ""}${day ? "当天" : "所选期间"}暂无已确认人员分润`;
-  const legend = !loading && !error && !personId && ranked.length > 0 && <div className="commission-ranking-legend">
-    {high > 0 && <span>正分润</span>}
-    {low < 0 && <span className="commission-ranking-legend__negative">负分润</span>}
-    分润金额（元）
-  </div>;
+  const legend = !loading && !error && !personId && ranked.length > 0 && <ChartLegend className="commission-ranking-legend" detail="分润金额（元）" items={[
+    ...(high > 0 ? [{ label: "正分润", color: "var(--color-primary)" }] : []),
+    ...(low < 0 ? [{ label: "负分润", color: "var(--color-success)" }] : []),
+  ]} />;
   const content = <section aria-label="分润排行榜">
     {mobile ? <header className="h5-ranking-header">
       <h3 aria-label={title}>{help}</h3>

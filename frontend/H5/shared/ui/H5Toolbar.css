@@ -21,6 +21,11 @@
   gap: var(--space-1);
 }
 
+:root[data-h5-period] .page-content .ui-filter-bar--period-flex {
+  & > .ui-toolbar-period { flex: 1 1 100%; max-width: 100%; }
+  & > .ui-toolbar-select { flex: 1 1 45%; }
+}
+
 /* 客户和工作室的单行工具栏与展开的筛选项共用一张卡片。 */
 :root[data-h5-period] .page-content :is(.h5-customers.h5-report-layout .ant-card, .h5-finance.h5-report-layout .studio-expense-shell).ui-list-card--h5 > .ant-card-body {
   & > .ui-h5-list-query {
@@ -339,4 +344,13 @@
 
 :root[data-dark-surface="black"] :is(.h5-business, .h5-finance .finance-cashflow, .h5-customers.h5-report-layout) {
   --ledger-search-ink: var(--tech-cyan);
+}
+
+/* 独立筛选栏统一管理展开区间距，外层报表只负责区块间距。 */
+:root[data-h5-period] .ui-h5-list-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  & > :is(.ui-h5-list-query, .ui-filter-bar) { margin-block: 0; }
 }

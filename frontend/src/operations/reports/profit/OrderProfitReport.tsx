@@ -9,7 +9,7 @@ import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validOrderProfit } from "../reportValidation";
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
 import { useState } from "react";
-import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
+import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrderControl";
 /** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
 import { PermissionButton } from "@/shared/ui/PermissionButton";
@@ -86,7 +86,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
       />} title={title ?? "订单利润明细"} periodControl={picker}
       primaryControl={mobile ? <>{title && <strong>{title}</strong>}{range.toolbarAction}
         {keyword && <span className="muted h5-order-profit-keyword">订单号 {keyword}</span>}</> : range.toolbarAction}
-      periodSuffix={<span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
+      periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
       filters={<SearchInput aria-label="订单号搜索" placeholder="输入完整或部分订单号" maxLength={64} value={draft}
         onSearch={value => setKeyword(value.trim())} onChange={event => {
           setDraft(event.target.value);

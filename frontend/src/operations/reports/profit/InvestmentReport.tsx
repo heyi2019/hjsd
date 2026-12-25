@@ -1,3 +1,4 @@
+import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { InvestmentChart } from "./InvestmentChart";
@@ -14,7 +15,7 @@ import { useSession } from "@/shared/state/session";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "@/shared/ui";
 import { ListCard } from "@/shared/ui/ListCard";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
-import { TimeOrderControl } from "@/shared/ui/TimeOrderControl";
+import { TimeOrderControl, TimeOrderIndicator } from "@/shared/ui/TimeOrderControl";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 
@@ -65,14 +66,14 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
   const child = detail?.field === "operating_profit" && can("report.pnl.read") && can("finance.read") && <MonthlyPnl onChanged={reload} range={{ params: period, picker: null, toolbarAction: <>
     <PermissionButton permission="investment.read" type="link" onClick={() => {
       setDetail(null);
-      requestAnimationFrame(() => origin.current?.focus());
+      focusAfterRender(origin.current);
     }}>返回投资与收益</PermissionButton>
     <span>{period.from} 至 {period.to}</span>
   </> }} />;
   return (
     <div className="ui-stack">
       {child}<div hidden={Boolean(child)} className={child ? undefined : "ui-stack investment-report-stack"}><ListPanelCard desktopLayout="report" className="investment-report" title="月度投资与收益" showH5Title h5ToolbarAboveTitle periodControl={range.picker}
-        periodSuffix={<span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
+        periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
         sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
         createAction={actions}

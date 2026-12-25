@@ -1,10 +1,7 @@
 .investment-chart__months { display:flex; gap:12px; overflow-x:auto; max-width:100%; text-align:center; padding:4px; }
-.investment-chart__pair, .investment-chart__legend { display:flex; justify-content:center; }
-.investment-chart__pair button { background:transparent; border:0; padding:0; width:36px; cursor:pointer; color:var(--chart-1); }
-.investment-chart__pair button[data-series="withdrawal"] { color:var(--chart-5); }
+.investment-chart__pair { display:flex; justify-content:center; }
+.investment-chart__pair button { background:transparent; border:0; padding:0; width:36px; cursor:pointer; }
 .investment-chart__pair button[aria-pressed=true], .investment-chart__pair button:focus-visible { outline:2px solid var(--desk-blue); outline-offset:-2px; border-radius:6px; }
 .investment-chart__legend { justify-content:flex-start; gap:16px; }
-.investment-chart__legend span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; background:var(--chart-1); }
-.investment-chart__legend span + span::before { background:var(--chart-5); }
 
 .investment-chart__zero { align-self:flex-end; width:36px; color:var(--color-text-secondary); font:var(--font-caption); }

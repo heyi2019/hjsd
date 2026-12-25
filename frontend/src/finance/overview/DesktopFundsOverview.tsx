@@ -1,3 +1,4 @@
+import { ChartLegendMarker } from "@/shared/ui/charts/ChartLegend";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import type { ReactNode } from "react";
 import { CalendarOutlined, CheckCircleFilled, DownloadOutlined, ExclamationCircleFilled, FundOutlined, UploadOutlined, WalletOutlined } from "@ant-design/icons";
@@ -41,7 +42,7 @@ export function DesktopFundsCapital({ overview, items, help }: {
       <div className="funds-legend" data-long={longLegend || undefined}>
         {slices.map(({ label, value, precisePercent }, index) => (
           <StatCard key={label} label={label} hint={items[index].hint}
-            icon={<svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="5" fill={colors[index]} /></svg>}
+            icon={<ChartLegendMarker size={10} color={colors[index]} />}
             value={items[index].onClick ? <button type="button" className="funds-detail-link funds-share funds-occupation-link"
               aria-label={`查看${label}明细`} onClick={items[index].onClick}><MoneyText value={value} />
               {showShares && <span>{precisePercent}</span>}</button> : <Tooltip trigger={["focus", "hover"]}

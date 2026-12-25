@@ -280,7 +280,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   );
   return (
     <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} hideTitle={!detailTitle} className="finance-cashflow"
-      filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="flex"
+      filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="period"
       periodControl={!detailTitle ? <BusinessPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
       collapseDesktopFilters={!detailTitle}
       filterAfterPrimary

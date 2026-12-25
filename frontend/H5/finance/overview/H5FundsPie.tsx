@@ -1,3 +1,4 @@
+import { ChartLegendMarker } from "@/shared/ui/charts/ChartLegend";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useId, type ReactNode } from "react";
 import { fundsComposition } from "@/finance/overview/fundsComposition";
@@ -57,9 +58,7 @@ export function H5FundsPie({ total, items, asOf, help }: {
       items={slices.map(({ label, value, percent, color }, index) => ({
         label, amount: value, onClick: items[index].onClick, yuan: true,
         icon: showShares ? <>
-          <svg className="h5-funds-pie__dot" viewBox="0 0 11 11" width="11" height="11" aria-hidden>
-            <circle cx="5.5" cy="5.5" r="5.25" fill={color} />
-          </svg>
+          <ChartLegendMarker className="h5-funds-pie__dot" size={11} color={color} />
           <span className="h5-funds-pie__share">{percent}</span>
         </> : undefined,
       }))} />

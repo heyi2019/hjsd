@@ -1,3 +1,4 @@
+import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { Segmented } from "antd";
 import { CycleTrendChart } from "./charts/CycleTrendChart";
@@ -158,7 +159,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const profitDetail = profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read") && <OrderProfit isolatePeriod onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
       range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
         setProfitGroup(null);
-        requestAnimationFrame(() => profitOrigin.current?.focus());
+        focusAfterRender(profitOrigin.current);
       }}>返回{title}</PermissionButton> }} />;
   const hideRepeatedTitle = titleInTab && !inventory;
   return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}

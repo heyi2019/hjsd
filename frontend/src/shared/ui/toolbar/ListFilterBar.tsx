@@ -14,7 +14,7 @@ export type ListFilterOptions = {
   sortAction?: ReactNode;
   activeFilterCount?: number;
   filterClassName?: string;
-  filterLayout?: "space" | "flex";
+  filterLayout?: "space" | "flex" | "period";
   exportAction?: ReactNode;
   collapseDesktopFilters?: boolean;
 };
@@ -40,10 +40,14 @@ export function ListFilterBar({ primaryControl, filterAfterPrimary, periodContro
     </>} shortcuts={shortcuts} tools={<>{sortAction}{exportAction}</>} />;
 
   const collapsible = Boolean(periodControl || filters || shortcuts || sortAction || exportAction);
-  const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
+  const className = [
+    "ui-filter-bar ui-filter-bar--spaced",
+    filterLayout === "period" && "ui-filter-bar--period-flex",
+    filterClassName,
+  ].filter(Boolean).join(" ");
   const showPresets = periodControl?.props.showPresetsOutsideFilter;
   const controls = <>{!collapsible && <>{primaryControl}{periodSuffix}</>}{!showPresets && presets}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
-  const bar = filterLayout === "flex"
+  const bar = filterLayout !== "space"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;
   if (!collapsible) return bar;

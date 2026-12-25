@@ -1,3 +1,4 @@
+import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
@@ -57,7 +58,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   const child = detailDay && canInspect && <OrderProfit onChanged={() => { reload(); trend.reload(); }} title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
     params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
       setDetailDay(null);
-      if (!trendDay) requestAnimationFrame(() => detailOrigin.current?.focus());
+      if (!trendDay) focusAfterRender(detailOrigin.current);
     }}>{trendDay ? "返回当日明细" : "返回每日明细"}</PermissionButton>,
   }} />;
   return <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" teamName={teamName} params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters

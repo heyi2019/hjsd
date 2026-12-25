@@ -1,3 +1,4 @@
+import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { ReportDetailModal } from "../ReportDetailModal";
 import { useRef, useState } from "react";
 import { compareMoney } from "@/shared/lib/money";
@@ -8,7 +9,7 @@ import { useListDefaults } from "@/shared/lib/listColumns";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { validMonthly } from "../reportValidation";
-import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
+import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrderControl";
 /** MonthlyPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
 import type { ColumnsType } from "antd/es/table";
@@ -80,7 +81,7 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
   const child = period && <OrderProfit onChanged={changed} title={`订单利润 · ${period.from} 至 ${period.to}`} range={{
     params: period, picker: null, toolbarAction: <PermissionButton type="link" permission="report.pnl.read" onClick={() => {
       setMonth(null);
-      requestAnimationFrame(() => origin.current?.focus());
+      focusAfterRender(origin.current);
     }}>返回月度损益</PermissionButton>,
   }} />;
   return (
@@ -97,7 +98,7 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       periodControl={showPicker ? picker : null}
       primaryControl={range.toolbarAction}
-      periodSuffix={<span className="muted">{sortDesc ? "最新在前" : "最旧在前"}</span>}
+      periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
       collapseDesktopFilters
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}

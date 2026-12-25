@@ -1,3 +1,4 @@
+import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
@@ -70,7 +71,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
   const detail = orderType && canInspect && <OrderProfit isolatePeriod onChanged={reload} orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
     range={{ ...range, toolbarAction: <PermissionButton permission="report.profit.read" type="link" onClick={() => {
       setOrderType(null);
-      requestAnimationFrame(() => origin.current?.focus());
+      focusAfterRender(origin.current);
     }}>返回业务级损益</PermissionButton> }} />;
   return (
     <>{detail}<div hidden={Boolean(detail)}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile

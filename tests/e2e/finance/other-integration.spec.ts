@@ -624,8 +624,8 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
   await page.route(/\/api\/deposits\/page(?:\?|$)/, route => {
     const onlyHeld = new URL(route.request().url()).searchParams.has("outstanding_only");
     const items = onlyHeld ? [{ ...deposit, held_as_of_today: "40.00" }] : [deposit, { ...deposit, id: 2,
-      counterparty_no: "HZ00102", returned_amount: "100.00", remaining_amount: "0.00", status: "RELEASED" }];
-    return route.fulfill({ json: { items, total: items.length, totals: { paid: "200.00", held: "40.00", returned: "160.00", lost: "0.00", matched_held: onlyHeld ? "40.00" : null, aging: [{ age: 0, count: emptyAging ? 0 : 1, held: emptyAging ? "0.00" : "40.00" }] } } });
+      counterparty_no: "HZ00102", customer_name: "押金客户乙", expected_release_on: null, returned_amount: "100.00", remaining_amount: "0.00", status: "RELEASED" }];
+    return route.fulfill({ json: { items, total: items.length, totals: { paid: "200.00", held: "40.00", returned: "160.00", lost: "0.00", matched_held: onlyHeld ? "40.00" : null, aging: [{ age: 0, count: emptyAging ? 0 : 1, held: emptyAging ? "0.00" : "40.00" }, { age: 3, count: 0, held: "0.00" }] } } });
   });
   const totals = { matched: 21, open: 12, resolved: 3, calibrated: 1 };
   await page.route(/\/api\/reconciliations\/page(?:\?|$)/, route => {
@@ -644,6 +644,29 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await page.goto("/#/funds?tab=deposits");
     await page.reload();
     await expect(page.getByText("HZ00102", { exact: true })).toBeVisible();
+    const chart = page.getByRole("region", { name: "押金账龄" });
+    await expect(chart.getByRole("button")).toHaveCount(1);
+    await expect(chart.getByText("61 天以上")).toHaveCount(0);
+    const records = page.locator(".finance-deposit-records");
+    if (width === 390) {
+      const first = records.locator(".h5-record__summary").filter({ hasText: "HZ00101" });
+      const second = records.locator(".h5-record__summary").filter({ hasText: "HZ00102" });
+      await expect(first.locator('[data-field-key="counterparty"]')).toHaveCSS("text-align", "start");
+      await expect(first.locator('[data-field-key="remaining"]')).toHaveCSS("text-align", "end");
+      await expect(first.locator('[data-field-key="status"]')).toHaveCSS("text-align", "end");
+      await expect(first.locator('[data-field-key="customer"]')).toBeHidden();
+      await expect(first.locator('[data-field-key="paid_amount"]')).toHaveCount(0);
+      await expect(first.getByText("2020-01-01 · 已逾期")).toBeVisible();
+      await expect(second.getByText("押金客户乙")).toBeVisible();
+      await expect(second.locator('[data-field-key="expected_release_on"]')).toBeHidden();
+      const row = records.locator(".h5-record").filter({ hasText: "HZ00101" });
+      await row.locator(".h5-record__toggle").click();
+      await expect(row.getByText("实缴金额")).toBeVisible();
+      await row.locator(".h5-record__toggle").click();
+    } else {
+      await expect(records.getByRole("columnheader", { name: "占用金额" })).toBeVisible();
+      await expect(records.getByText("押金客户乙")).toBeVisible();
+    }
     const held = page.waitForRequest(r => r.url().includes("outstanding_only=true"));
     await page.getByRole("button", { name: /剩余占用/ }).click();
     await held;
@@ -711,8 +734,8 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await page.getByRole("tab", { name: "押金", exact: true }).click();
     const emptyDeposits = page.getByRole("region", { name: "押金账龄" });
     await expect(emptyDeposits).toBeVisible();
-    if (width === 390) await expect(emptyDeposits).toHaveText("暂无在押记录");
-    else await expect(emptyDeposits.getByRole("button")).toBeDisabled();
+    await expect(emptyDeposits).toContainText("暂无在押记录");
+    await expect(emptyDeposits.getByRole("button")).toHaveCount(0);
     emptyAging = false;
   }
 });

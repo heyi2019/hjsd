@@ -151,45 +151,37 @@
     border-color: color-mix(in srgb, var(--funds-muted) 12%, transparent);
   }
   & .h5-record > .h5-record__summary:first-child {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    min-height: 63px;
-    gap: var(--space-half) 7px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: baseline;
+    gap: var(--space-half) var(--space-2);
     color: var(--deposit-text);
     padding-block: var(--space-1-half);
-    & > div { max-width: 100%; align-items: center; }
+    & > div {
+      grid-column: 1;
+      align-items: baseline;
+      justify-content: start;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
     & > div > :is(dt, dd) { font: 400 var(--fs-caption-1)/1.5 var(--font-sans); color: var(--funds-muted); }
+    & > [data-field-key="counterparty"] dd,
     & > [data-field-key="ledger_type"] dd { font: 520 var(--fs-14)/1.57 var(--font-sans); color: inherit; }
+    & > :is([data-field-key="counterparty"], [data-field-key="remaining"]) { grid-row: 1; }
+    & > :is([data-field-key="ledger_type"], [data-field-key="status"]) { grid-row: 2; }
+    & > :is([data-field-key="customer"], [data-field-key="expected_release_on"]) { grid-row: 3; }
+    & > :is([data-field-key="remaining"], [data-field-key="status"], [data-field-key="expected_release_on"]) {
+      grid-column: 2;
+      justify-content: end;
+      text-align: end;
+    }
+    & > :is([data-field-key="customer"], [data-field-key="expected_release_on"]):has(> dd:empty) { display: none; }
+    & .deposit-overdue { color: var(--color-error); }
     & .ui-status-tag {
       min-height: var(--sz-20);
       padding-inline: 7px;
       font: 480 var(--fs-caption-1)/1.5 var(--font-sans);
       border-radius: var(--radius-2xs);
     }
-
-    /* 只在两行均有可见字段时换行。长名称、长金额可继续自然换行。 */
-    &:has(> :is([data-field-key="ledger_type"], [data-field-key="status"], [data-field-key="remaining"])):has(
-      > :is([data-field-key="counterparty"], [data-field-key="customer"], [data-field-key="paid_amount"])
-    )::after {
-      content: "";
-      flex-basis: 100%;
-      order: 1;
-    }
-    & > :is([data-field-key="counterparty"], [data-field-key="customer"], [data-field-key="paid_amount"]) { order: 2; }
-    & > :is([data-field-key="counterparty"], [data-field-key="customer"]) {
-      flex-wrap: nowrap;
-      align-items: baseline;
-      & dt { flex-shrink: 0; }
-    }
-    & > [data-field-key="counterparty"] + [data-field-key="customer"]::before { content: "·"; margin-inline-end: 3px; color: var(--funds-muted); }
-    & > :is([data-field-key="paid_amount"], [data-field-key="remaining"]) {
-      margin-inline-start: auto;
-      align-items: baseline;
-      justify-content: flex-end;
-      & dd { line-height: 1; text-align: end; }
-    }
-    & > [data-field-key="paid_amount"] .ui-money { font-size: var(--fs-caption-1); font-weight: 400; line-height: 1.5; }
     & > [data-field-key="remaining"] .ui-money {
       font-size: var(--fs-callout);
       font-weight: 600;

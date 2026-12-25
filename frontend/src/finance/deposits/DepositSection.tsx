@@ -38,14 +38,21 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   const { arrange: arrangeDepositColumns, isVisible } = useListViewColumns("DEPOSITS");
   const depositColumns: ColumnsType<Deposit> = [
     { title: "押金性质", dataIndex: "ledger_type", width: 120, render: (v: string) => v === "STUDIO" ? "工作室运营押金" : "业务押金" },
-    { title: mobile ? "占用" : "占用金额", dataIndex: "paid_amount", align: "right", render: (v: string) => <MoneyText value={v} yuan={mobile} /> },
+    { title: mobile ? "实缴金额" : "占用金额", dataIndex: "paid_amount", align: "right", render: (v: string) => <MoneyText value={v} yuan={mobile} /> },
     { title: "合作方", key: "counterparty", render: (_v, row) => row.counterparty_no ??
       (row.counterparty_id == null ? (mobile ? "待关联" : "待关联合作方") : `#${row.counterparty_id}`) },
-    { title: "客户", key: "customer", render: (_v, row) => [row.customer_no, row.customer_name].filter(Boolean).join(" · ") || "—" },
-    { title: "来源订单", key: "source_order", render: (_v, row) => row.source_order_id == null ? "—" : `#${row.source_order_id}` },
-    { title: "预计释放", dataIndex: "expected_release_on", render: (v: string | null | undefined) => ctrl.outstanding
-      ? !v ? "未填日期" : v < today() ? v + " · 已逾期" : v === today() ? v + " · 今日到期" : v
-      : v || "—" },
+    { title: "客户", key: "customer", render: (_v, row) => {
+      const customer = [row.customer_no, row.customer_name].filter(Boolean).join(" · ");
+      return customer || (mobile ? <></> : "—");
+    } },
+    { title: "来源订单", key: "source_order", render: (_v, row) => row.source_order_no && can("order.read")
+      ? <a href={`#/business/ledger?keyword=${encodeURIComponent(row.source_order_no)}`}>{row.source_order_no}</a> : "—" },
+    { title: mobile ? "预计退回" : "预计释放", dataIndex: "expected_release_on", render: (v: string | null | undefined, row) => {
+      if (!v) return mobile ? <></> : ctrl.outstanding ? "未填日期" : "—";
+      if (!ctrl.outstanding && !(mobile && Number(row.remaining_amount) > 0)) return v;
+      const current = today();
+      return v < current ? <span className={mobile ? "deposit-overdue" : undefined}>{v} · 已逾期</span> : v === current ? v + " · 今日到期" : v;
+    } },
     { title: "已释放", dataIndex: "returned_amount",
       shouldCellUpdate: (row, previous) => row.returned_amount !== previous.returned_amount, align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "已损失", dataIndex: "lost_amount",
@@ -137,7 +144,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   const table = <DataTable<Deposit>
     loadFailed={Boolean(depositsError)}
     className="finance-deposit-records"
-    {...(mobile ? h5FinanceRecordLayout(columns, [...(ctrl.outstanding ? ["remaining", "expected_release_on"] : ["remaining"]), "ledger_type", "status", "counterparty", "customer", "paid_amount"]) : { columns })}
+    {...(mobile ? h5FinanceRecordLayout(columns, ["counterparty", "remaining", "ledger_type", "status", "customer", "expected_release_on"]) : { columns })}
     rows={depositsUnavailable ? [] : deposits}
     controlledPaging page={page} pageSize={pageSize} total={depositsUnavailable ? 0 : total}
     pagination={mobile ? h5FinancePagination(page, pageSize, total) : undefined}

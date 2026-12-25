@@ -13,15 +13,17 @@ const pageSize = 10;
 export function DepositAgingChart({ buckets, poolId }: { buckets: DepositAgeBucket[]; poolId?: number }) {
   const mobile = useH5Viewport();
   const [age, setAge] = useState<number>();
-  if (mobile && buckets.every(bucket => bucket.count === 0)) {
+  const activeBuckets = buckets.filter(bucket => bucket.count > 0);
+  if (mobile && !activeBuckets.length) {
     return <H5PeriodTrendEmpty label="押金账龄">暂无在押记录</H5PeriodTrendEmpty>;
   }
-  const maximum = Math.max(1, ...buckets.map(bucket => Number(bucket.held)));
+  const maximum = Math.max(1, ...activeBuckets.map(bucket => Number(bucket.held)));
   return <section className="deposit-aging" aria-label="押金账龄">
     <h3>押金账龄</h3>
     <p className="muted">按交押日至今分档 · 当前账户范围内的剩余占用</p>
-    {buckets.map(bucket => <button key={bucket.age} type="button" className="deposit-aging__bucket"
-      title={labels[bucket.age] + "剩余占用"} disabled={!bucket.count} onClick={() => setAge(bucket.age)}>
+    {!activeBuckets.length && <p className="muted">暂无在押记录</p>}
+    {activeBuckets.map(bucket => <button key={bucket.age} type="button" className="deposit-aging__bucket"
+      title={labels[bucket.age] + "剩余占用"} onClick={() => setAge(bucket.age)}>
       <span>{labels[bucket.age]}</span>
       <svg aria-hidden="true" viewBox="0 0 100 8" preserveAspectRatio="none">
         <rect width={Number(bucket.held) / maximum * 100} height="8" />

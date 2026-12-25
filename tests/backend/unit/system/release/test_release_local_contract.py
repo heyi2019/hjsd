@@ -2347,3 +2347,64 @@ def test_parallel_case_report_requires_every_selected_location(tmp_path):
     specs.append({'file': 'one.spec.ts', 'line': 5})
     report.write_text(json.dumps({'suites': [{'suites': [{'specs': specs}]}]}))
     verify(groups, report)
+
+
+def test_selected_browser_report_checks_parameter_identity_and_skip_reason(monkeypatch):
+    import runpy
+    evidence = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/release/browser_evidence.py'))
+    compare = evidence['compare']
+    parse = evidence['cases']
+
+    def spec(name, status='passed'):
+        return dict(file='a.spec.ts', line=2, column=1, title=name, id=name, tests=[dict(
+            projectName='chromium', expectedStatus='passed', status='expected', results=[dict(status=status)])])
+
+    def rows(*items):
+        return parse(dict(suites=[dict(title='a.spec.ts', specs=list(items))]))
+
+    expected = rows(spec('one'), spec('two'), spec('three'))
+    pending, skipped = compare(expected, rows(spec('one'), spec('two', 'failed')))
+    assert pending == {('chromium', 'two'), ('chromium', 'three')} and skipped == 0
+    assert len(evidence['retry_lines'](expected, pending)) == 2
+    with pytest.raises(ValueError, match='重复'):
+        rows(spec('one'), spec('one'))
+    with pytest.raises(ValueError, match='计划外'):
+        compare(expected, rows(spec('extra')))
+    with pytest.raises(ValueError, match='名称'):
+        compare(expected, rows(dict(spec('one'), title='other')))
+    with pytest.raises(ValueError, match='全局错误'):
+        parse({'errors': ['setup failed']})
+    with pytest.raises(ValueError, match='中断'):
+        compare(expected, rows(spec('one', 'interrupted')))
+    gui = dict(spec('Mac 助手窗口通过真实 HTTP 重试合成图片', 'skipped'),
+               file='customers/wechat-association.spec.ts')
+    gui['tests'][0].update(expectedStatus='skipped', annotations=[dict(type='skip', description='任意原因')])
+    with pytest.raises(ValueError, match='未授权'):
+        compare(rows(gui), rows(gui))
+    monkeypatch.delenv('ERP_E2E_MAC_GUI', raising=False)
+    gui['tests'][0]['annotations'][0]['description'] = evidence['GUI_REASON']
+    assert compare(rows(gui), rows(gui)) == (set(), 1)
+    monkeypatch.setenv('ERP_E2E_MAC_GUI', '1')
+    with pytest.raises(ValueError, match='未授权'):
+        compare(rows(gui), rows(gui))
+
+
+def test_gate_preview_excludes_reused_stages_and_unmatched_browser_samples(tmp_path, monkeypatch):
+    import json
+    import runpy
+    estimate = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/release/gate_preview.py'))['estimate']
+    folder = tmp_path / 'frontend/test-results'
+    folder.mkdir(parents=True)
+    sample = dict(stats=dict(expected=2, skipped=0, unexpected=0, flaky=0, duration=10000),
+                  suites=[dict(specs=[dict(file='a.spec.ts', line=3, tests=[{}, {}])])])
+    (folder / 'playwright-report.json').write_text(json.dumps(sample))
+    plan = dict(mode='selected', severity='P2', tooling_only=True, e2e_cases={'tests/e2e/a.spec.ts': [3]})
+    stages = ['后端选测', '前端选测', '浏览器 E2E', '镜像架构和内容']
+    monkeypatch.delenv('HEIJIN_RELEASE_PARALLEL', raising=False)
+    preview = estimate(tmp_path, plan, stages, ['后端选测'])
+    assert preview['browser_declarations'] == 1 and preview['historical_browser_cases'] == 2
+    assert preview['estimated_known_seconds'] == 25
+    assert preview['excluded_from_estimate'] == ['镜像架构和内容']
+    assert '后端选测' not in preview['remaining']
+    plan['e2e_cases']['tests/e2e/a.spec.ts'] = [4]
+    assert '浏览器 E2E' in estimate(tmp_path, plan, stages, [])['excluded_from_estimate']

@@ -1037,8 +1037,7 @@ def tooling_commands(plan: dict) -> list[tuple[str, Path, list[str]]]:
         cases = plan.get('e2e_cases', {})
         specs = [str(PurePosixPath(path).relative_to('tests/e2e')) + (f':{line}' if line else '')
                  for path in plan['e2e_paths'] for line in cases.get(path, [None])]
-        args = (['python3', '../scripts/ops/test-e2e-parallel.py', '--selected-cases']
-                if cases or len(plan['e2e_paths']) > 1 else ['npm', 'run', 'test:e2e', '--'])
+        args = ['python3', '../scripts/ops/test-e2e-parallel.py', '--selected-cases']
         commands.append(('浏览器 E2E', frontend, [*args, *specs]))
     commands.append(('前端生产构建', frontend, ['npm', 'run', 'build']))
     return commands
@@ -1859,6 +1858,29 @@ def select_production_route(route: str, interface: str) -> dict[str, str]:
     raise RuntimeError("TUN 与可用物理网卡均无法完成生产预检")
 
 
+def gate_preview(candidate: dict, production: dict) -> dict:
+    """只对当前提交估时。脏工作区不声明任何阶段可复用。"""
+    commit = candidate['source_commit']
+    if candidate.get('production_in_source') != 'ancestor' or git('rev-parse', 'HEAD') != commit:
+        return {'unavailable': '本地 HEAD 与候选不一致或线上基准未确认'}
+    plan = release_test_plan(commit, production)
+    dirty = bool(git('status', '--porcelain', '--untracked-files=normal'))
+    reusable = []
+    version = candidate.get('suggested_patch_version')
+    if not dirty and version:
+        module = gate_cache_module()
+        directory = ROOT / '<RUN>'
+        cache = module.GateCache(ROOT, commit, version, plan, gate_environment(module), directory)
+        for title, cwd, args in gate_commands(plan, selection_dir=directory):
+            if cache.lookup(title, cwd, args) is not None:
+                reusable.append(title)
+    preview = runpy.run_path(str(ROOT / 'scripts/ops/release/gate_preview.py'))
+    result = preview['estimate'](ROOT, plan, required_gates(plan), reusable)
+    result['cache_check'] = ('工作区有未提交修改，不计复用' if dirty else
+                             '按建议版本核对阶段缓存，准备时重新校验' if version else '无建议版本，不计复用')
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("plan", "check", "prepare", "deploy"))
@@ -1885,6 +1907,7 @@ def main() -> int:
         plan = candidate_preflight_module().inspect_candidate(ROOT, args.source_commit or "HEAD", remote, production)
         if "increments" in production:
             plan["increments"] = RECONCILE(ROOT, production["increments"], args.source_commit or "HEAD")
+        plan['gate_preview'] = gate_preview(plan, production)
         plan["preflight_seconds"] = round(time.perf_counter() - preflight_started, 3)
         print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
         print("仅完成只读基准核对；未创建隔离目录、测试、构建、推送或部署。", flush=True)

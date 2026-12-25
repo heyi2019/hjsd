@@ -201,7 +201,7 @@ def shared_ui_scope(root: Path, paths: list[str]) -> dict | None:
 RELEASE_ENTRY = 'scripts/ops/local_release.py'
 SELECTION_TOOLS = {
     RELEASE_ENTRY, 'scripts/ops/release/impact_scope.py', 'frontend/scripts/testing/e2e-case-impact.mjs',
-    'scripts/ops/test-e2e-parallel.py',
+    'scripts/ops/test-e2e-parallel.py', 'scripts/ops/release/browser_evidence.py', 'scripts/ops/release/gate_preview.py',
     'frontend/scripts/testing/h5-layout-impact.mjs', 'frontend/scripts/testing/shared-ui-impact.mjs',
 }
 RULE_TESTS = [
@@ -239,7 +239,12 @@ def _release_contract(source: str) -> str:
             if ast.unparse(node) == hook:
                 body.pop(index)
                 break
-    allowed = {'classify_test_paths', 'resume_evidence', 'full_stage_logs', 'gate_environment', 'tooling_commands'}
+    for branch in functions['main'].body:
+        if isinstance(branch, ast.If) and ast.unparse(branch.test) == "args.action == 'plan'":
+            branch.body = [node for node in branch.body if ast.unparse(node) !=
+                           "plan['gate_preview'] = gate_preview(plan, production)"]
+    allowed = {'classify_test_paths', 'resume_evidence', 'full_stage_logs', 'gate_environment',
+               'tooling_commands', 'gate_preview'}
     tree.body = [n for n in tree.body if not (isinstance(n, ast.FunctionDef) and n.name in allowed)]
     return ast.dump(tree)
 

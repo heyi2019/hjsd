@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import json
 import math
+import runpy
 import signal
 import shutil
 import socket
@@ -230,6 +231,11 @@ def main() -> int:
         results_dir = FRONTEND / "test-results"
         results_dir.mkdir(parents=True, exist_ok=True)
         blobs = Path(tempfile.mkdtemp(prefix="e2e-merged-", dir=results_dir))
+        if groups:
+            evidence = runpy.run_path(str(ROOT / 'scripts/ops/release/browser_evidence.py'))
+            expected = evidence['collect'](sys.argv[2:], blobs / 'planned.json')
+            verify_selection(groups, blobs / 'planned.json')
+            print(f"专项清单：{len(expected)} 条，证据目录：{blobs}", flush=True)
         print(f"E2E 并发上限：{limit}，总分片：{count}", flush=True)
         processes = []
         try:
@@ -273,13 +279,14 @@ def main() -> int:
         for index, shard_reports in enumerate(reports):
             shutil.copy2(shard_reports[0], blobs / f"shard-{index + 1}.zip")
         env = os.environ.copy()
-        env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(FRONTEND / "test-results/playwright-report.json")
+        report = (blobs if groups else results_dir) / "playwright-report.json"
+        env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(report)
         merged = subprocess.run(
             ["npx", "playwright", "merge-reports", "--reporter=list,json", str(blobs)],
             cwd=FRONTEND, env=env, check=False,
         )
-        if groups and not any(results) and not merged.returncode:
-            verify_selection(groups, Path(env["PLAYWRIGHT_JSON_OUTPUT_FILE"]))
+        if groups and not merged.returncode:
+            return evidence['finish'](expected, report, work, results, ports[:2])
         return 1 if any(results) or merged.returncode else 0
 
 

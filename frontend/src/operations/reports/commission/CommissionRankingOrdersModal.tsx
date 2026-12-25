@@ -10,8 +10,8 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { validCommission } from "../reportValidation";
 import { useReport } from "../shared";
 
-export function CommissionRankingOrdersModal({ person, from, to, teamId, onClose, onChanged }: {
-  person: { id: number; name: string }; from?: string; to?: string; teamId: number | null; onClose: () => void; onChanged: () => void;
+export function CommissionRankingOrdersModal({ person, from, to, teamId, teamName, onClose, onChanged }: {
+  person: { id: number; name: string }; from?: string; to?: string; teamId: number | null; teamName?: string; onClose: () => void; onChanged: () => void;
 }) {
   const { can } = useSession();
   const [orderId, setOrderId] = useState<number | null>(null);
@@ -24,6 +24,10 @@ export function CommissionRankingOrdersModal({ person, from, to, teamId, onClose
   }), [person.id, from, to, teamId, page, size], validCommission);
   const correcting = usePageCorrection(page, size, data?.total.order_count, setPage, { includeMobile: true });
   return <><BusinessActionModal open={!showOrder} title={person.name + " · 已确认分润订单"} onCancel={onClose} footer={null} width={680}>
+    <p aria-label="查询范围">
+      {from && from === to ? from : from || to ? `${from ?? "最早"} 至 ${to ?? "今天"}` : "全部期间"}
+      {" · "}{teamId == null ? "全部团队" : teamName ?? `团队 ${teamId}`}
+    </p>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data && <p>共 {data.total.order_count} 单　个人分润合计 <MoneyText value={data.total.profit_base} strong /></p>}
     <DataTable<CommissionOrderGroup> rowKey="order_id" rows={data?.order_groups ?? []} loading={loading || correcting} loadFailed={!!error}

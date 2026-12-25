@@ -26,13 +26,14 @@ type RankingProps = {
   day: string | null;
   range: ReportRange;
   teamId: number | null;
+  teamName?: string;
   teamFilter: ReactNode;
   teamFocus?: FilterFocusTarget;
   clearDay: () => void;
   clearTeam?: () => void;
 };
 
-function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTeam }: RankingProps) {
+function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay, clearTeam }: RankingProps) {
   const mobile = useH5Viewport();
   const from = day ?? range.params.from;
   const to = day ?? range.params.to;
@@ -119,7 +120,7 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
       description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
     {personId === 0 && data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">{teamId == null ? "全部人员" : "当前团队全部人员"}：待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
-    {selected && <CommissionRankingOrdersModal person={selected} from={period.from} to={period.to} teamId={teamId} onClose={() => setSelected(null)} onChanged={reload} />}
+    {selected && <CommissionRankingOrdersModal person={selected} from={period.from} to={period.to} teamId={teamId} teamName={teamName} onClose={() => setSelected(null)} onChanged={reload} />}
   </section>;
   const filterCount = Number(teamId != null) + Number(personId !== 0);
   return mobile ? <ListPanelCard className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction}

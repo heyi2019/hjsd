@@ -9,7 +9,7 @@ import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { CustomerBuyersModal } from "./CustomerBuyersModal";
 import { PerformanceOrdersModal, type PerformanceSelection } from "./PerformanceOrdersModal";
 import { ReportDetailModal, type DetailSelection } from "./ReportDetailModal";
-import { cloneElement, useEffect, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFilterPagination } from "../../shared/hooks/useFilterPagination";
 import { usePageCorrection } from "../../shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -61,6 +61,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const { page, pageSize, onPageChange } = useFilterPagination(resetKey, view?.page_size ?? 20);
   const [selection, setSelection] = useState<PerformanceSelection | null>(null);
   const [buyerGroup, setBuyerGroup] = useState<{ group: string; month?: string } | null>(null);
+  const profitOrigin = useRef<HTMLElement | null>(null);
   const [profitGroup, setProfitGroup] = useState<AnalysisRow | null>(null);
   const [detail, setDetail] = useState<DetailSelection | null>(null);
   const [ageMetric, setAgeMetric] = useState<"cost" | "count">("cost");
@@ -90,7 +91,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const drill = (row: AnalysisRow, key: string, content: ReactNode) => {
     if ((dimension === "game" || dimension === "channel") && (key === "count" || key === "profit") && can("report.profit.read")) {
       return <PermissionButton className="report-value-link" type="link" permission="report.profit.read"
-        onClick={() => setProfitGroup(row)}>{content}</PermissionButton>;
+        onClick={event => { profitOrigin.current = event.currentTarget; setProfitGroup(row); }}>{content}</PermissionButton>;
     }
     if (dimension === "customer" && key === "buyer_count" && row.buyer_count && can("customer.read")) {
       return <PermissionButton className="report-value-link" type="link" permission="customer.read"
@@ -143,11 +144,12 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       columns.push(money(caption, key));
     }
   }
-  if (profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read")) {
-    return <OrderProfit onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
-      range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setProfitGroup(null)}>返回{title}</PermissionButton> }} />;
-  }
-  return <><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
+  const profitDetail = profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read") && <OrderProfit onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
+      range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
+        setProfitGroup(null);
+        requestAnimationFrame(() => profitOrigin.current?.focus());
+      }}>返回{title}</PermissionButton> }} />;
+  return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
     showH5Title hideTitle={titleInTab && !inventory} help={mobile ? undefined : help}
     titleExtra={total !== undefined && <span className="muted">共 {total} {dimension === "ranking" ? "人" : "项"}</span>}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
@@ -199,6 +201,6 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
       pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
-  </ListPanelCard>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup.group} period={buyerGroup.month ? reportMonthPeriod(buyerGroup.month, params) : params} onChanged={reload} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
+  </ListPanelCard></div>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup.group} period={buyerGroup.month ? reportMonthPeriod(buyerGroup.month, params) : params} onChanged={reload} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
     teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={"month" in detail && detail.month ? reportMonthPeriod(detail.month, params) : "day" in detail && detail.day ? { from: detail.day, to: detail.day } : params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
 }

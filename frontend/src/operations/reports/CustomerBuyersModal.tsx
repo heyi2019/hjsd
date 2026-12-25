@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useSession } from "@/shared/state/session";
@@ -19,19 +19,37 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
   const [selection, setSelection] = useState<DetailSelection | null>(null);
   const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([group, period]), 20);
   usePageCorrection(page, pageSize, data?.length, next => onPageChange(next, pageSize), { includeMobile: true });
-  if (selection && can("report.profit.read")) return <ReportDetailModal selection={selection} period={period}
-    onClose={() => setSelection(null)} onChanged={() => { reload(); onChanged(); }} />;
+  const list = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<{ customerId: number; positions: { element: HTMLElement; top: number }[] } | null>(null);
+  const showOrders = Boolean(selection && can("report.profit.read"));
+  const restoreBuyer = (open: boolean) => {
+    if (!open || !returnTo.current) return;
+    const { customerId, positions } = returnTo.current;
+    returnTo.current = null;
+    const button = list.current?.querySelector<HTMLElement>(`[data-buyer-orders="${customerId}"]`);
+    button?.focus({ preventScroll: true });
+    positions.forEach(({ element, top }) => { element.scrollTop = top; });
+  };
   const rows = (data ?? []).map((row, index) => ({ ...row, key: index }));
-  return <BusinessActionModal open title={group === "成交买家" ? period.from + " 至 " + period.to + " · 成交买家" : group + " · 买家明细"} onCancel={onClose} footer={null} width={680}>
+  return <><BusinessActionModal open={!showOrders} afterOpenChange={restoreBuyer} title={group === "成交买家" ? period.from + " 至 " + period.to + " · 成交买家" : group + " · 买家明细"} onCancel={onClose} footer={null} width={680}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    <DataTable<CustomerBuyer & { key: number }> rows={rows.slice((page - 1) * pageSize, page * pageSize)} rowKey="key" controlledPaging page={page} pageSize={pageSize} total={rows.length} onPageChange={onPageChange} loading={loading} loadFailed={!!error}
+    <div ref={list}><DataTable<CustomerBuyer & { key: number }> rows={rows.slice((page - 1) * pageSize, page * pageSize)} rowKey="key" controlledPaging page={page} pageSize={pageSize} total={rows.length} onPageChange={onPageChange} loading={loading} loadFailed={!!error}
       h5Summary={["name", "customer_no", "count"]} columns={[
         { title: "买家", key: "name", dataIndex: "name", render: name => name ?? "受限客户" },
         { title: "客户编号", key: "customer_no", dataIndex: "customer_no", render: number => number ?? "—" },
         { title: "期内订单数", key: "count", dataIndex: "count", align: "right", render: (count, row) => row.customer_id && can("report.profit.read")
-          ? <PermissionButton type="link" className="report-value-link" permission="report.profit.read" onClick={() => setSelection({
+          ? <PermissionButton type="link" className="report-value-link" permission="report.profit.read" data-buyer-orders={row.customer_id} onClick={event => {
+            const positions: { element: HTMLElement; top: number }[] = [];
+            let element = event.currentTarget.parentElement;
+            while (element && element !== document.body) {
+              if (element.scrollTop > 0) positions.push({ element, top: element.scrollTop });
+              element = element.parentElement;
+            }
+            returnTo.current = { customerId: row.customer_id!, positions };
+            setSelection({
             title: (row.name || row.customer_no) + " · 期内订单", dimension: "customer", group, customerOrders: true, customerId: row.customer_id!,
-          })}>{count}</PermissionButton> : count },
-      ]} emptyText="当前期间没有对应买家" />
-  </BusinessActionModal>;
+          }); }}>{count}</PermissionButton> : count },
+      ]} emptyText="当前期间没有对应买家" /></div>
+  </BusinessActionModal>{showOrders && selection && <ReportDetailModal selection={selection} period={period}
+    onClose={() => setSelection(null)} onChanged={() => { reload(); onChanged(); }} />}</>;
 }

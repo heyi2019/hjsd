@@ -273,13 +273,16 @@ for (const width of [1440, 641, 640, 390, 320]) {
     await expect(dialog).toContainText("受限客户");
     await expect(dialog.getByRole("button", { name: "1", exact: true })).toHaveCount(0);
     const orders = page.waitForRequest(r => r.url().includes("customer_id=7"));
-    await dialog.getByRole("button", { name: "3", exact: true }).click();
+    const entry = buyerList.getByRole("button", { name: "3", exact: true });
+    await entry.click();
     expect(new URL((await orders).url()).searchParams.get("from")).toBe(from);
-    await expect(dialog).toContainText("HS0077");
-    await dialog.locator(".ant-modal-close").click();
-    await expect(dialog).toContainText("按月买家");
-    await dialog.locator(".ant-modal-close").click();
+    const orderList = page.getByRole("dialog", { name: "按月买家 · 期内订单" });
+    await expect(orderList).toContainText("HS0077");
+    await orderList.locator(".ant-modal-close").click();
+    await expect(entry).toBeFocused();
+    await buyerList.locator(".ant-modal-close").click();
     await expect(buyers).toContainText(month);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
+    const buyerList = page.getByRole("dialog", { name: /成交买家$/ });

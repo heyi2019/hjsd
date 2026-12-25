@@ -1,7 +1,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { OrderProfit } from "./OrderProfitReport";
 import { BusinessCharts } from "./BusinessCharts";
@@ -35,10 +35,15 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
   const { arrange: arrangeBusinessPnl } = useListViewColumns("RPT_BUSINESS_PNL");
   const [orderType, setOrderType] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const inspect = (key: string) => { setSelected(key); setOrderType(key); };
+  const origin = useRef<HTMLElement | null>(null);
+  const inspect = (key: string, target: HTMLElement) => {
+    origin.current = target;
+    setSelected(key);
+    setOrderType(key);
+  };
   const canInspect = can("report.profit.read") && can("finance.read");
   const drill = (row: BusinessPnlRow, value: React.ReactNode) => canInspect && row.order_count
-    ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => inspect(row.order_type)}>{value}</PermissionButton> : value;
+    ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={event => inspect(row.order_type, event.currentTarget)}>{value}</PermissionButton> : value;
   const columns: ColumnsType<BusinessPnlRow> = [
     {
       title: "业务模式",
@@ -62,10 +67,13 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       render: (v: string, row) => drill(row, <MoneyText value={v} tone="auto" strong />),
     },
   ];
-  if (orderType && canInspect) return <OrderProfit onChanged={reload} orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
-    range={{ ...range, toolbarAction: <PermissionButton permission="report.profit.read" type="link" onClick={() => setOrderType(null)}>返回业务级损益</PermissionButton> }} />;
+  const detail = orderType && canInspect && <OrderProfit onChanged={reload} orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
+    range={{ ...range, toolbarAction: <PermissionButton permission="report.profit.read" type="link" onClick={() => {
+      setOrderType(null);
+      requestAnimationFrame(() => origin.current?.focus());
+    }}>返回业务级损益</PermissionButton> }} />;
   return (
-    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
+    <>{detail}<div hidden={Boolean(detail)}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
         ? [["list", "blue"], ["wallet", "blue"], ["coins", "orange"], ["chart", "teal"]]
         : ["list", "wallet", "coins", "chart"]}
         items={[
@@ -95,6 +103,6 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         total={data?.items.length ?? 0}
         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} />}
       />
-    </ListPanelCard>
+    </ListPanelCard></div></>
   );
 }

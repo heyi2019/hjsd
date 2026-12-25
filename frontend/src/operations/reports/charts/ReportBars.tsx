@@ -3,7 +3,7 @@ import { PermissionButton } from "@/shared/ui/PermissionButton";
 import type { Permission } from "@/shared/state/session";
 import "./ReportBars.css";
 
-export type ReportBar = { key: string; label: string; value: number; display: string; onOpen?: () => void };
+export type ReportBar = { key: string; label: string; value: number; display: string; onOpen?: (target: HTMLElement) => void };
 
 export function ReportBars({ title, rows, selected, centered, control, permission }: {
   permission: Permission; title: string; rows: ReportBar[]; selected?: string | null; centered?: boolean; control?: ReactNode;
@@ -21,7 +21,7 @@ export function ReportBars({ title, rows, selected, centered, control, permissio
           fill={row.value < 0 ? "var(--chart-5)" : "var(--chart-1)"} /></svg>
         <strong>{row.display}</strong></span>;
       return row.onOpen ? <PermissionButton permission={permission} key={row.key} type="text" className="report-bars__row" aria-pressed={row.key === selected}
-        onClick={row.onOpen}>{content}</PermissionButton> : <div className="report-bars__row" key={row.key}>{content}</div>;
+        onClick={event => row.onOpen?.(event.currentTarget)}>{content}</PermissionButton> : <div className="report-bars__row" key={row.key}>{content}</div>;
     })}
   </section>;
 }

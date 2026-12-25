@@ -546,14 +546,19 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
     await tab("业务类型");
     const scoped = page.waitForRequest(req => req.url().includes("/order-profit?") && req.url().includes("order_type=HS"));
     const profitBar = page.getByRole("region", { name: "各业务订单利润" }).getByRole("button", { name: /180.00 元/ });
+    if (width <= 640) await page.getByRole("button", { name: /^筛选/ }).click();
     await profitBar.click();
     await scoped;
     await page.getByRole("button", { name: "返回业务级损益" }).click();
     await expect(profitBar).toHaveAttribute("aria-pressed", "true");
+    await expect(profitBar).toBeFocused();
+    if (width <= 640) await expect(page.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "true");
     for (const [tabName, dimension] of [["游戏分析", "game"], ["渠道分析", "channel"]]) {
       await tab(tabName);
       const group = page.waitForRequest(req => req.url().includes("/order-profit?") && new URL(req.url()).searchParams.get(dimension) === "期内复购");
-      await page.getByRole("button", { name: "18", exact: true }).click();
+      const entry = page.getByRole("button", { name: "18", exact: true });
+      if (width <= 640) await page.getByRole("button", { name: /^筛选/ }).click();
+      await entry.click();
       await group;
       const trend = page.getByRole("region", { name: "月度订单利润走势" });
       await expect(trend).toContainText("180.00 元 · 18 单");
@@ -584,6 +589,8 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
 
       expect((await download).suggestedFilename()).toContain("期内复购");
       await page.getByRole("button", { name: "返回" + tabName }).click();
+      await expect(entry).toBeFocused();
+      if (width <= 640) await expect(page.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "true");
     }
     await tab("客户分析");
     await expect(page.getByText("买家数", { exact: true }).first()).toBeVisible();
@@ -592,6 +599,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       { customer_no: "KH001", name: "核对买家", count: 4 },
       ...Array.from({ length: 19 }, (_, i) => ({ customer_no: "KH00" + (i + 2), name: "买家" + i, count: i < 2 ? 3 : 2 })),
       { customer_no: null, name: null, count: 8 },
+      ...Array.from({ length: 12 }, (_, i) => ({ customer_no: "KH1" + i, name: "第二页样例" + i, count: 1 })),
       { customer_id: 22, customer_no: "KH022", name: "第二页买家", count: 5 },
     ] }));
     await page.getByRole("button", { name: "7", exact: true }).click();
@@ -604,13 +612,28 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
     await page.route("**/api/reports/analysis-orders?*", route => route.fulfill({ json: [
       { id: 1, number: "HS0199", day: "2026-10-07", income: "100", cost: "40", profit: "60" },
     ] }));
+    await page.setViewportSize({ width, height: 620 });
     const buyerRequest = page.waitForRequest(r => r.url().includes("customer_id=22"));
-    await dialog.getByRole("button", { name: "5", exact: true }).click();
+    const buyerList = page.getByRole("dialog", { name: "期内复购 · 买家明细" });
+    const buyerEntry = buyerList.getByRole("button", { name: "5", exact: true });
+    await buyerEntry.scrollIntoViewIfNeeded();
+    const buyerScroll = () => buyerEntry.evaluate(element => {
+      let ancestor = element.parentElement;
+      while (ancestor && ancestor.scrollTop === 0) ancestor = ancestor.parentElement;
+      return ancestor?.scrollTop ?? 0;
+    });
+    const scrollTop = await buyerScroll();
+    expect(scrollTop).toBeGreaterThan(0);
+    await buyerEntry.click();
     await buyerRequest;
-    await expect(dialog).toContainText("HS0199");
-    await dialog.locator(".ant-modal-close").click();
-    await expect(dialog.locator(".ant-pagination-item-active")).toHaveText("2");
-    await dialog.locator(".ant-modal-close").click();
+    const buyerOrders = page.getByRole("dialog", { name: "第二页买家 · 期内订单" });
+    await expect(buyerOrders).toContainText("HS0199");
+    await buyerOrders.locator(".ant-modal-close").click();
+    await expect(buyerList.locator(".ant-pagination-item-active")).toHaveText("2");
+    await expect(buyerEntry).toBeFocused();
+    await expect.poll(buyerScroll).toBeCloseTo(scrollTop, 0);
+    await buyerList.locator(".ant-modal-close").click();
+    await page.setViewportSize({ width, height: 860 });
     const orderRequest = page.waitForRequest(r => r.url().includes("customer_orders=true"));
     await page.getByRole("button", { name: "18", exact: true }).click();
     expect(new URL((await orderRequest).url()).searchParams.get("group")).toBe("期内复购");
@@ -654,6 +677,7 @@ for (const width of [1440, 390, 320]) {
       order_groups: [{ order_id: 5, order_no: "HS0123", profit_base: "-12.34", orders: [] }],
       total: { order_count: 1, profit_base: "-12.34" }, pending_order_count: 2, unconfigured_order_count: 1,
     } }));
+    await page.route("**/api/teams", route => route.fulfill({ json: [{ id: 2, name: "查账二组", is_active: true }] }));
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "每日经营", exact: true }).click();
     const details = page.getByRole("region", { name: "每日经营明细" });
@@ -666,6 +690,8 @@ for (const width of [1440, 390, 320]) {
     await expect(card.getByRole("heading", { name: /^分润排行榜/ })).toHaveCount(1);
     await expect(ranking.getByRole("heading", { name: `分润排行榜 · ${day}` })).toBeVisible();
     await card.getByRole("button", { name: /^筛选/ }).click();
+    await card.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "团队筛选" }) }).locator(".ant-select-selector").click();
+    await page.locator(".ant-select-item-option-content").getByText("查账二组", { exact: true }).click();
     await card.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "人员筛选" }) }).locator(".ant-select-selector").click();
     await page.locator(".ant-select-item-option-content").filter({ hasText: "核对员工" }).click();
     await expect(ranking).not.toContainText("待调整 2 单");
@@ -674,6 +700,8 @@ for (const width of [1440, 390, 320]) {
     const params = new URL((await request).url()).searchParams;
     expect([params.get("user_id"), params.get("from"), params.get("to")]).toEqual(["5", day, day]);
     const dialog = page.getByRole("dialog", { name: "核对员工 · 已确认分润订单" });
+    expect(params.get("team_id")).toBe("2");
+    await expect(dialog.locator('[aria-label="查询范围"]')).toHaveText(day + " · 查账二组");
     await expect(dialog).toContainText("个人分润合计 -12.34");
     await expect(dialog).toContainText("HS0123");
     await page.route("**/api/orders/5/cashflow-details*", route => route.fulfill({ json: {

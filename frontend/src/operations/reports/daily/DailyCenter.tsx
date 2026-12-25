@@ -46,7 +46,7 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const daily = <DailyPnl range={dailyRange}
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(true)} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
   const ranking = activeTab === "ranking" && <CommissionRanking range={rankingRange}
-    teamId={selectedTeam} teamFilter={teamFilter(false)} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
+    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
   const performance = activeTab === "performance" && showPerformance && <div className="ui-stack"><AnalysisReport dimension="ranking"
     titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={rankingRange}
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} /></div>;

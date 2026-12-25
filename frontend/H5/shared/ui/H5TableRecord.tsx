@@ -53,11 +53,12 @@ export function RecordFields<T>({ fields, row, index, className }: {
   })}</dl>;
 }
 
-function H5TableRecord<T>({ primary, actions, details, renderDetails, row, index }: {
+function H5TableRecord<T>({ primary, actions, details, renderDetails, defaultOpen, row, index }: {
   primary: ColumnType<T>[]; actions: ColumnType<T>[]; details: ColumnType<T>[]; row: T; index: number;
   renderDetails?: (row: T) => ReactNode;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen ?? false);
   const toggle = (details.length > 0 || renderDetails) && <H5DisclosureButton
     className="h5-record__toggle" expanded={open} onClick={() => setOpen(!open)}
     label={renderDetails ? undefined : (open ? "收起字段" : "更多字段")} />;
@@ -82,7 +83,7 @@ export function summaryFields<T>(fields: ColumnType<T>[], summary: readonly stri
 }
 
 /** 从配置过滤后的列生成手机摘要，复用该列现有的金额、权限按钮及自定义字段渲染。 */
-export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly string[], renderDetails?: (row: T) => ReactNode): ColumnsType<T> {
+export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly string[], renderDetails?: (row: T) => ReactNode, defaultOpen?: (row: T) => boolean): ColumnsType<T> {
   const fields = fieldsOf(columns);
   const primary = summaryFields(fields, summary);
   if (!primary.length && fields.length) primary.push(fields[0]);
@@ -93,6 +94,6 @@ export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly st
   }
   return [{
     key: "h5-record", title: "记录",
-    render: (_, row, index) => <H5TableRecord primary={primary} actions={actions} details={details} renderDetails={renderDetails} row={row} index={index} />,
+    render: (_, row, index) => <H5TableRecord primary={primary} actions={actions} details={details} renderDetails={renderDetails} defaultOpen={defaultOpen?.(row)} row={row} index={index} />,
   }];
 }

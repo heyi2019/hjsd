@@ -1,3 +1,7 @@
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
+import { useH5Back } from "@h5/shared/ui/useH5Back";
+import { LeadDetailFields } from "./LeadDetailFields";
+import { usePartyDetail } from "../shared/usePartyDetail";
 import { leadsApi } from "@/shared/api/customers.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { appMessage } from "@/shared/ui/appFeedback";
@@ -21,7 +25,7 @@ import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
 import { Checkbox, Descriptions, Segmented, Form, Input, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Lead, LeadTodo } from "../../shared/api/types/customers";
 import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -51,13 +55,18 @@ function LeadActionSummary({ lead }: { lead: Lead }) {
   </Descriptions>;
 }
 
-type CustomerLeadPanelProps = { active?: boolean; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
+type CustomerLeadPanelProps = { leadNo?: string; active?: boolean; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
   const routed = useInRouterContext();
   return routed ? <CustomerLeadPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CustomerLeadPanelContent {...props} /></MemoryRouter>;
 }
-function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreatedPeriod, createdPicker }: CustomerLeadPanelProps) {
+function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClearCreatedPeriod, createdPicker }: CustomerLeadPanelProps) {
   const { mobile, openH5, h5Id, parent } = useH5CustomerNavigation("leads");
+  const h5DetailId = mobile ? h5Id ?? leadNo : undefined;
+  const sourceParent = parent === "/customers" ? "/customers?tab=leads" : parent;
+  const closeSource = useH5Back(sourceParent);
+  const sourceSelection = useMemo(() => !mobile && leadNo ? { id: leadNo } : null, [leadNo, mobile]);
+  const source = usePartyDetail(sourceSelection, leadsApi.getByNumber);
   const [scheduleOnly, setScheduleOnly] = useState(false);
   const [followup, setFollowup] = useState<Lead | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
@@ -171,7 +180,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   }
   return <section className="ui-stack">
     <InlineError error={claim.error} />
-    <div hidden={Boolean(h5Id)} className="ui-stack">
+    <div hidden={Boolean(h5DetailId)} className="ui-stack">
     <Segmented aria-label="需求视图" value={todo === "UNASSIGNED" ? "unassigned" : todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }, { value: "unassigned", label: "未分配待跟进" }]}
       onChange={value => { setTodo(value === "mine" ? "ALL" : value === "unassigned" ? "UNASSIGNED" : undefined); setOpenOnly(false); setPage(1); }} />
     <ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
@@ -252,8 +261,14 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       />
       )}
     </ListPanelCard></div>
-    {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
-      status={leadStatus} actions={leadActions} />}
+    {h5DetailId && <H5LeadDetail key={`${h5DetailId}:${detailRevision}`}
+      id={h5DetailId} parent={leadNo ? sourceParent : parent} status={leadStatus} actions={leadActions} />}
+    {sourceSelection && <FeatureModal open presentation="detail" title="需求详情" onCancel={closeSource}
+      footer={(_, { CancelBtn }) => <CancelBtn />} cancelText="关闭">
+      {source.detailError ? <ErrorBanner error={source.detailError} onRetry={source.loadDetail} />
+        : source.detailLoading ? <div role="status">正在加载需求详情…</div>
+        : source.detailData && <LeadDetailFields row={source.detailData} status={leadStatus} />}
+    </FeatureModal>}
     {followup && <LeadFollowupModal key={followup.id} lead={followup} scheduleOnly={scheduleOnly} onClose={() => setFollowup(null)} onSaved={() => {
       setFollowup(null); setDetailRevision(value => value + 1); void load();
     }} />}

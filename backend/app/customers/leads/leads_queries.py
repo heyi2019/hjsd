@@ -20,9 +20,10 @@ TodoFilter = Literal["ALL", "TODAY", "OVERDUE", "UNASSIGNED", "UNDATED"]
 
 
 def get_lead(
-    session: Session, lead_id: int, user: CurrentUser | None = None, *, for_update: bool = False
+    session: Session, lead_id: int | str, user: CurrentUser | None = None, *, for_update: bool = False
 ) -> CustomerLead:
-    stmt = select(CustomerLead).where(CustomerLead.id == lead_id)
+    identity = CustomerLead.lead_no if isinstance(lead_id, str) else CustomerLead.id
+    stmt = select(CustomerLead).where(identity == lead_id)
     scope = owner_scope_filter(CustomerLead.owner_id, user, session) if user is not None else None
     if scope is not None:
         stmt = stmt.where(scope)
@@ -30,7 +31,7 @@ def get_lead(
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
     lead = session.scalar(stmt)
     if lead is None:
-        raise NotFound("客户需求不存在", details={"lead_id": lead_id})
+        raise NotFound("客户需求不存在", details={"lead_no" if isinstance(lead_id, str) else "lead_id": lead_id})
     return lead
 
 

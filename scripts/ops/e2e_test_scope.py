@@ -148,6 +148,7 @@ MOBILE_ORDER_LEDGER_SPECS = (
 MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 WEIBO_SPECS = (
     "tests/e2e/workbench/weibo-erp.spec.ts",
+    "tests/e2e/workbench/weibo-entry.spec.ts",
     "tests/e2e/workbench/weibo-workbench.spec.ts",
     "tests/e2e/workbench/weibo-chrome-reader.spec.ts",
     "tests/e2e/workbench/weibo-publisher.spec.ts",
@@ -157,6 +158,7 @@ SOURCE_PREFIXES = (
     ("desktop/workbench/weibo_publisher/", WEIBO_SPECS),
     ("backend/app/workbench/weibo_publisher/", WEIBO_SPECS),
     ("frontend/src/workbench/weibo_publisher/", WEIBO_SPECS),
+    ("frontend/H5/workbench/weibo_publisher/", WEIBO_SPECS),
     ("frontend/src/workbench/quick-access/ai_finder/", (VISUAL_SPEC,)),
     ("frontend/src/settings/ai_configuration/artwork/", (VISUAL_SPEC, NAVIGATION_SPEC)),
     ("frontend/src/business/installments/contracts/", (*FINANCE_SPECS, VISUAL_SPEC)),

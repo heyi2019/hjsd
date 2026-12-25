@@ -95,6 +95,15 @@ def lead_summary(
     return LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, todo=todo, include_due_counts=todo == "ALL", **created_filter))
 
 
+@router.get("/leads/by-number/{lead_no}", response_model=LeadOut)
+def get_lead_by_number(
+    lead_no: str,
+    db: Session = Depends(get_db),
+    user: CurrentUser = read_leads,
+) -> LeadOut:
+    return _lead_output(db, parties_get_lead(db, lead_no, user))
+
+
 @router.get("/leads/{lead_id}", response_model=LeadOut)
 def get_lead(
     lead_id: int,

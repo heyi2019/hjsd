@@ -49,7 +49,7 @@ for (const width of [1440, 390]) {
     if (width === 390) await page.getByRole("button", { name: "返回资金明细" }).click();
     else await page.getByRole("dialog", { name: "订单详情" }).locator(".ant-modal-close").click();
     await expect(page).toHaveURL(scopeUrl);
-    await expect(entry).toBeVisible();
+    await expect(entry).toBeFocused();
     await expect(page.locator(".finance-detail-context")).toContainText("截至 2026-12-23");
   });
 }

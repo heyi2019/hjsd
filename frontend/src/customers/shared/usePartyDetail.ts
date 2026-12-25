@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 
-type Selection = { id: number };
+type Selection<Id> = { id: Id };
 
-export function usePartyDetail<T>(selection: Selection | null, fetchDetail: (id: number) => Promise<T>) {
+export function usePartyDetail<T, Id extends string | number>(selection: Selection<Id> | null, fetchDetail: (id: Id) => Promise<T>) {
   const request = useRecoverableQuery(selection !== null);
   const [state, setState] = useState<{
-    selection: Selection;
+    selection: Selection<Id>;
     data: T | null;
     error: NormalizedError | null;
     loading: boolean;

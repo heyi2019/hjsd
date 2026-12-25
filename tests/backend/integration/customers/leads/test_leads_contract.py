@@ -970,3 +970,16 @@ def test_concurrent_lead_claim_has_single_winner(concurrent_customer_factory):
     with factory() as db:
         assert db.get(CustomerLead, lead_id).followup_user_id == first.id
         assert len(db.scalars(select(AuditLog).where(AuditLog.action == "LEAD_CLAIM")).all()) == 1
+
+
+def test_lead_by_number_matches_exact_original_record(seeded_client, seeded_db, headers):
+    customer = create_customer(seeded_db, display_name="审计查单客户", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="原始需求", actor="pytest")
+    seeded_db.commit()
+
+    by_number = seeded_client.get(f"/api/leads/by-number/{lead.lead_no}", headers=headers)
+    by_id = seeded_client.get(f"/api/leads/{lead.id}", headers=headers)
+    assert by_number.status_code == 200
+    assert by_number.json() == by_id.json()
+    missing = seeded_client.get(f"/api/leads/by-number/{lead.lead_no[:-1]}", headers=headers)
+    assert missing.status_code == 404

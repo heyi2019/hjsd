@@ -1,3 +1,4 @@
+import { H5WeiboPublisherNotice } from "@h5/workbench/weibo_publisher/H5WeiboPublisherNotice";
 import { Alert, Spin, Tabs } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -22,10 +23,9 @@ type Section = typeof sections[number]["key"];
 export function WeiboPublisherPage() {
   const { permissionsReady, can, dataOwnerKey } = useSession();
   const mobile = useH5Viewport();
-  if (mobile) return <Navigate to="/workbench" replace />;
   if (!permissionsReady) return <Spin />;
   return can("weibo.use")
-    ? <Publisher key={dataOwnerKey} />
+    ? mobile ? <H5WeiboPublisherNotice /> : <Publisher key={dataOwnerKey} />
     : <Navigate to="/workbench" replace />;
 }
 

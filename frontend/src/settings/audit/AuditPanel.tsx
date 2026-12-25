@@ -1,3 +1,7 @@
+import { useSession } from "@/shared/state/session";
+import { Link, MemoryRouter, useInRouterContext, useLocation } from "react-router-dom";
+import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
+import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { Popover, Typography } from "antd";
 import {
   auditFundFields, auditActorName, auditActorOption, auditConfigName, auditObjectName, auditObjectNames,
@@ -15,7 +19,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { auditApi } from "../../shared/api/reports.api";
 import type { AuditLogRow } from "../../shared/api/types/ops";
 import { normalizeError } from "../../shared/api/client";
@@ -30,26 +34,45 @@ import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import "./AuditPanel.css";
 
+type AuditReturn = {
+  owner: string; rowId: number; page: number; pageSize: number;
+  configItem: string; entityType: string; entityId: string;
+  action: string; actor: string; fromDate: string; toDate: string;
+};
+
 export function AuditPanel() {
+  const routed = useInRouterContext();
+  return routed ? <AuditPanelContent /> : <MemoryRouter><AuditPanelContent /></MemoryRouter>;
+}
+
+function AuditPanelContent() {
+  const location = useLocation();
+  const { can, dataOwnerKey } = useSession();
+  const [resume] = useState<AuditReturn | undefined>(() => {
+    const saved = location.state?.auditReturn as AuditReturn | undefined;
+    return saved?.owner === dataOwnerKey ? saved : undefined;
+  });
   const mobile = useH5Viewport();
   const [rows, setRows] = useState<AuditLogRow[]>([]);
-  const [page, setPage] = useState(1);
-  const { pageSize, setPageSize } = useListDefaults("AUDIT_LOG", 20);
+  const [page, setPage] = useState(resume?.page ?? 1);
+  const { pageSize: configuredPageSize } = useListDefaults("AUDIT_LOG", 20);
+  const [manualPageSize, setPageSize] = useState(resume?.pageSize);
+  const pageSize = manualPageSize ?? configuredPageSize;
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const requestRef = useRecoverableQuery(true);
-  const [configItem, setConfigItem] = useState("");
-  const [entityType, setEntityType] = useState("");
-  const [entityId, setEntityId] = useState("");
+  const [configItem, setConfigItem] = useState(resume?.configItem ?? "");
+  const [entityType, setEntityType] = useState(resume?.entityType ?? "");
+  const [entityId, setEntityId] = useState(resume?.entityId ?? "");
   const [entityKeyword, setEntityKeyword] = useState("");
   const [entityIds, setEntityIds] = useState<string[]>([]);
   const [entityIdsLoading, setEntityIdsLoading] = useState(false);
   const [entityIdsError, setEntityIdsError] = useState<{ message: string; code?: string } | null>(null);
   const [entityIdsAttempt, setEntityIdsAttempt] = useState(0);
-  const [action, setAction] = useState("");
-  const [actor, setActor] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [action, setAction] = useState(resume?.action ?? "");
+  const [actor, setActor] = useState(resume?.actor ?? "");
+  const [fromDate, setFromDate] = useState(resume?.fromDate ?? "");
+  const [toDate, setToDate] = useState(resume?.toDate ?? "");
   const [actionOptions, setActionOptions] = useState<string[]>(Object.keys(AUDIT_ACTION_LABEL));
   const [observedEntityTypes, setObservedEntityTypes] = useState<string[]>([]);
   const lists = useCachedListScopes();
@@ -95,7 +118,13 @@ export function AuditPanel() {
       if (requestRef.isCurrent(request)) setLoading(false);
     }
   }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize, invalidDateRange]);
-  useEffect(() => { setPage(1); }, [configItem, entityType, entityId, action, actor, fromDate, toDate]);
+  const filterKey = JSON.stringify([configItem, entityType, entityId, action, actor, fromDate, toDate]);
+  const previousFilter = useRef(filterKey);
+  useEffect(() => {
+    if (previousFilter.current === filterKey) return;
+    previousFilter.current = filterKey;
+    setPage(1);
+  }, [filterKey]);
   useEffect(() => { void load(); return () => { requestRef.invalidate(); }; }, [load]);
   useEffect(() => {
     auditApi.actions().then(setActionOptions).catch(() => undefined);
@@ -226,9 +255,18 @@ export function AuditPanel() {
       width: 88,
       render: (_v, row) => {
         const target = recoveryTarget(row);
-        return target
-          ? <a href={target.href} title="跳转到业务页处理（审计记录只读）">{target.label}</a>
-          : <span>—</span>;
+        if (!target || (row.entity_type === "lead" && !can("lead.read"))) return <span>—</span>;
+        const onFollow = (event: MouseEvent<HTMLAnchorElement>) => {
+          if (!mobile || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          const auditReturn: AuditReturn = { owner: dataOwnerKey, rowId: row.id, page, pageSize,
+            configItem, entityType, entityId, action, actor, fromDate, toDate };
+          saveHistoryEntryState({ auditReturn });
+        };
+        if (row.entity_type === "lead") {
+          return <Link to={target.href.slice(2)} state={h5ParentState(location.pathname, location.search)}
+            title="查看原始需求" onClick={onFollow}>{target.label}</Link>;
+        }
+        return <a href={target.href} title="跳转到业务页处理（审计记录只读）" onClick={onFollow}>{target.label}</a>;
       },
     },
   ];
@@ -297,7 +335,7 @@ export function AuditPanel() {
             options={actorOptions.map(({ username, display_name }) => ({ value: username, label: auditActorOption(username, display_name) }))} />
           {mobile && dateFilter}
         </>}>
-        <DataTable<AuditLogRow> loadFailed={Boolean(error)} className="settings-summary-records audit-records" h5Summary={["action", summaryKey, "actor"]} scroll={{ x: 1100 }}
+        <DataTable<AuditLogRow> loadFailed={Boolean(error)} className="settings-summary-records audit-records" h5Summary={["action", summaryKey, "actor"]} h5DefaultOpen={row => row.id === resume?.rowId} scroll={{ x: 1100 }}
           columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <FilteredListEmpty
             subject="审计记录" clearLabel="清空审计筛选条件" onClear={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setEntityKeyword(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }} /> : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>

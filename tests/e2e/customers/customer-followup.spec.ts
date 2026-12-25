@@ -187,7 +187,7 @@ async function inspectLatestFollowup(page: Page, width: number) {
   await expect(section).toContainText("2026-12-25");
   const text = section.locator(".customer-followup-note");
   await expect(text).toHaveText(note);
-  expect(await text.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth && el.getBoundingClientRect().height > 40)).toBe(true);
+  await expect.poll(() => text.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth && el.getBoundingClientRect().height > 40)).toBe(true);
   await section.getByRole("button", { name: "查看全部跟进" }).click();
   await section.getByRole("button", { name: "查看原会话" }).click();
   await expect(page.getByRole("dialog", { name: /原始交易群/ })).toBeVisible();
@@ -339,4 +339,32 @@ for (const width of [1440, 390]) {
     await expect(page.getByText(/逾期 12 天/).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
+}
+
+for (const width of [1440, 390]) {
+  for (const [bound, label] of [["from", "2026-10-03 起"], ["to", "截至 2026-10-03"]]) {
+    test(`客户订单单边期间与详情返回焦点（${width}，${bound}）`, { tag: ["@mock-ui", "@v-customers-profiles"] }, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const param = `trade_date_${bound}`;
+      const request = page.waitForRequest(req => {
+        const url = new URL(req.url());
+        return url.pathname === "/api/customers" && url.searchParams.has("limit") && url.searchParams.has(param);
+      });
+      await page.goto(`/#/customers?mine_orders=true&${param}=2026-10-03`);
+      expect(new URL((await request).url()).searchParams.get(param)).toBe("2026-10-03");
+      if (width === 390) await page.locator(".ui-filter-toggle:visible").click();
+      const scope = page.locator(".customer-order-filter");
+      await expect(scope).toContainText(label);
+      const entry = page.getByRole(width === 390 ? "button" : "link", { name: new RegExp(uiContacts.customer.customer_no) });
+      if (bound === "from") await entry.click();
+      else {
+        await entry.focus();
+        await page.keyboard.press("Enter");
+      }
+      if (width === 390) await page.getByRole("button", { name: "返回客户列表" }).click();
+      else await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
+      await expect(entry).toBeFocused();
+      await expect(scope).toBeVisible();
+    });
+  }
 }

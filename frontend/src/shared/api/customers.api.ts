@@ -77,6 +77,7 @@ export const leadsApi = {
   history: (id: number) => api.get<LeadFollowup[]>(`/leads/${id}/followups`).then(r => r.data),
   followup: (id: number, data: { note: string; expected_revision?: string; next_followup_date?: string | null }, key: string) =>
     api.post<LeadFollowup>(`/leads/${id}/followups`, data, { headers: { "Idempotency-Key": key } }).then(r => r.data),
+  getByNumber: (leadNo: string) => api.get<Lead>(`/leads/by-number/${encodeURIComponent(leadNo)}`).then(r => r.data),
   get: (id: number) => api.get<Lead>(`/leads/${id}`).then((r) => r.data),
   page: (params?: CreatedDateFilter & { limit?: number; offset?: number; status?: string; keyword?: string; todo?: LeadTodo; customer_id?: number; sort_desc?: boolean }) =>
     api.get<PageResponse<Lead>>("/leads/page", {

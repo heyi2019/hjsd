@@ -296,10 +296,12 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
 E2E_FILE_TO_FUNC: dict[str, str] = {
     "weibo-publisher.spec.ts": "A03",
     "weibo-erp.spec.ts": "A03",
+    "weibo-entry.spec.ts": "A03",
     "weibo-workbench.spec.ts": "A03",
     "weibo-chrome-reader.spec.ts": "A03",
     "merchant-collection.spec.ts": "A03",
     "modal-workflows.spec.ts": "C01",          # 客户、合作方、需求、跟进与跨板块补关联
+    "audit-recovery.spec.ts": "SYS05",
     "modal-settings.spec.ts": "SYS01",         # 配置、导入、账户管理与授权
     "modal-messages.spec.ts": "A01",           # 工作台消息、分润明细和找号
     "customer-followup.spec.ts": "C01",

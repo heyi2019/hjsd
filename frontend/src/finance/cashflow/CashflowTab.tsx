@@ -1,9 +1,10 @@
+import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { CashflowRecordLink } from "./CashflowRecordLink";
 import { CloseOutlined, SwapOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { useSession } from "../../shared/state/session";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
@@ -17,7 +18,7 @@ import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
 import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
 import { Typography } from "antd";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } from "../../shared/ui";
@@ -80,11 +81,27 @@ type CashflowTabResources = Pick<ReturnType<typeof useCashflowResources>,
   "submitCashflowSearch"
 > & { pools: Pool[]; fundsReady: boolean };
 
-function CashflowOrderLink({ orderId, orderNo }: { orderId: number; orderNo: string }) {
+function CashflowOrderLink({ orderId, orderNo, flowId }: { orderId: number; orderNo: string; flowId: number }) {
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const link = useRef<HTMLAnchorElement>(null);
+  const shouldRestore = navigationType === "POP" && location.pathname === "/funds"
+    && location.state?.cashflowOrderTrigger === flowId;
+  useEffect(() => {
+    if (!shouldRestore) return;
+    const frame = requestAnimationFrame(() => {
+      if (link.current?.getClientRects().length && document.activeElement === document.body) {
+        link.current.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.key, shouldRestore]);
   const parentQuery = new URLSearchParams(location.search);
   parentQuery.set("tab", "cashflows");
-  return <Link to={`/business/ledger/${orderId}`} state={h5ParentState(location.pathname, `?${parentQuery}`)}>{orderNo}</Link>;
+  return <Link ref={link} to={`/business/ledger/${orderId}`} state={h5ParentState(location.pathname, `?${parentQuery}`)}
+    onClick={(event) => {
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) saveHistoryEntryState({ cashflowOrderTrigger: flowId });
+    }}>{orderNo}</Link>;
 }
 
 function CashflowOrderDetail({ orderId, onClose, onChanged }: {
@@ -100,6 +117,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const { can, role, ownerScope } = useSession();
   const limited = !can("cashflow.read") || !can("cashflow.read.studio") || (role !== "admin" && role !== "custom_super_admin" && ownerScope !== "ALL");
   const [detailId, setDetailId] = useState<number | null>(null);
+  const orderTrigger = useRef<HTMLElement | null>(null);
   const canReadOrder = can("order.read");
   const {
     cashflowSortDesc, setCashflowSortDesc,
@@ -110,6 +128,15 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     fetchCashflows, exportCashflows, cashflowExporting, cashflowTotal, cashflowPage, cashflowPageSize, setCashflowPage, cashflowTotals,
     fundsReady, cashflowsReady, cashflowLoading, cashflowError,
   } = ctrl;
+  useEffect(() => {
+    if (detailId !== null || !orderTrigger.current) return;
+    const target = orderTrigger.current;
+    orderTrigger.current = null;
+    const frame = requestAnimationFrame(() => {
+      if (target.isConnected && document.activeElement === document.body) target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [detailId]);
   const { poolNames } = usePoolIndex(pools);
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
@@ -162,9 +189,10 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => {
       const orderId = row.order_id;
       if (!v || !orderId || !canReadOrder) return v || "—";
-      if (mobile) return <CashflowOrderLink orderId={orderId} orderNo={v} />;
+      if (mobile) return <CashflowOrderLink orderId={orderId} orderNo={v} flowId={row.id} />;
       return <PermissionButton permission="order.read" type="link" size="small" onClick={(event) => {
         event.stopPropagation();
+        orderTrigger.current = event.currentTarget;
         setDetailId(orderId);
       }}>{v}</PermissionButton>;
     } },

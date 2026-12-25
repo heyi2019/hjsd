@@ -57,6 +57,7 @@ function DataTableView<T>(props: {
   h5Details?: (row: T) => ReactNode;
   /** 手机端将业务明细展开入口放在记录右侧。 */
   h5ExpandRight?: boolean;
+  h5DefaultOpen?: (row: T) => boolean;
   rows: T[];
   loading?: boolean;
   /** 外部已有重试提示时，桌面端不再渲染失败的空表。 */
@@ -145,7 +146,7 @@ function DataTableView<T>(props: {
   const desktopDetail = !mobile && props.desktopDetail;
   const columns = useMemo<ColumnsType<T>>(() => {
     if (recordLayout) {
-      const records = h5RecordColumns(props.columns, recordLayout, props.h5Details);
+      const records = h5RecordColumns(props.columns, recordLayout, props.h5Details, props.h5DefaultOpen);
       return rightExpand ? [...records, Table.EXPAND_COLUMN] : records;
     }
     const source = desktopDetail ? desktopDetailColumns(props.columns) : props.columns;
@@ -154,7 +155,7 @@ function DataTableView<T>(props: {
       const actionClass = mobile ? "h5-table-actions" : "ui-table-actions";
       return { ...column, className: [column.className, actionClass].filter(Boolean).join(" ") };
     });
-  }, [props.columns, props.h5Details, recordLayout, rightExpand, desktopDetail, mobile]);
+  }, [props.columns, props.h5Details, props.h5DefaultOpen, recordLayout, rightExpand, desktopDetail, mobile]);
 
   const noColumns = (!mobile || Boolean(props.showH5NoColumns)) && !props.columns.length;
   const initialLoading = loading && (!refreshing || noColumns);

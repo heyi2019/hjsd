@@ -65,8 +65,8 @@ type Props<T extends Party> = Pick<DrawerProps, "title" | "open" | "onClose" | "
 
 export function PartyDetailDrawer<T extends Party>({ party, title, mobileWidth, extra, onEdit, loadingLabel, loading, error, onRetry, children, ...props }: Props<T>) {
   const mobile = useH5Viewport();
-  useOverlayFocusReturn(Boolean(props.open && !mobile));
-  return <Drawer {...props}
+  const restoreFocus = useOverlayFocusReturn(Boolean(props.open && !mobile));
+  return <Drawer {...props} afterOpenChange={(open) => { if (!open && !mobile) restoreFocus(); }}
     title={!mobile && party ? <PartyIdentity party={party} /> : title}
     width={mobile ? mobileWidth : "min(860px, 100%)"}
     closable={mobile ? true : { placement: "end" }}

@@ -78,7 +78,10 @@ export function recoveryTarget(row: AuditLogRow): { href: string; label: string 
   if (entityType === "reconciliation") {
     return { href: "/#/funds?tab=reconciliations", label: "去处理" };
   }
-  if (["customer", "counterparty", "lead"].includes(entityType)) {
+  if (entityType === "lead") {
+    return { href: `/#/customers/leads/by-number/${encodeURIComponent(id)}`, label: "去处理" };
+  }
+  if (["customer", "counterparty"].includes(entityType)) {
     return { href: "/#/customers", label: "去处理" };
   }
   return null;

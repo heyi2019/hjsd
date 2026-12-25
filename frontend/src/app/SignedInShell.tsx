@@ -65,8 +65,10 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const customerDetail = matchPath("/customers/profiles/:id", location.pathname)
     ?? matchPath("/customers/counterparties/:id", location.pathname)
     ?? matchPath("/customers/leads/:id", location.pathname);
+  const { displayName, username, dataOwnerKey, can } = useSession();
   const customerDetailId = Number(customerDetail?.params.id);
   const hideH5Nav = mobile && (Boolean(toolTitle) || active === "operations" || active === "settings"
+    || (can("lead.read") && Boolean(matchPath("/customers/leads/by-number/:leadNo", location.pathname)))
     || (Number.isSafeInteger(customerDetailId) && customerDetailId > 0)
     || (active === "me" && !matchPath("/me", location.pathname))
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
@@ -75,7 +77,6 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const showCenterTitle = mobile && !hideH5Nav && ["business", "customers", "funds"].includes(active);
   const showCenterHeader = showCenterTitle || (mobile && (active === "operations" || !!matchPath("/settings", location.pathname)));
   const [userCenterOpen, setUserCenterOpen] = useState(false);
-  const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
   const timingRootRef = useRef<HTMLElement>(null);

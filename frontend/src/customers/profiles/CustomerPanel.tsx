@@ -47,6 +47,9 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const tableLoading = loading || initialLoading;
   const visible = arrangeColumns(columns);
   const h5Columns = mobile ? visibleFieldKeys(visible) : null;
+  const orderDates = orderFilter?.from
+    ? orderFilter.to ? `${orderFilter.from} 至 ${orderFilter.to}` : `${orderFilter.from} 起`
+    : orderFilter?.to ? `截至 ${orderFilter.to}` : "全部时间";
   const activeFilterCount = [createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length;
   const emptyText = <CustomerListEmpty subject="客户" unavailable={Boolean(error) || rows === null}
     filtered={Boolean(keyword.trim() || activeFilterCount)}
@@ -106,7 +109,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         filters={
           <>
             {createdPicker}
-            {orderFilter ? <span className="customer-order-filter">订单操作人：{creatorLabels.get(username) || username} · 订单日期：{orderFilter.from && orderFilter.to ? `${orderFilter.from} 至 ${orderFilter.to}` : "全部时间"}<button type="button" aria-label="清除订单筛选" onClick={onClearOrderFilter}>×</button></span> : null}
+            {orderFilter ? <span className="customer-order-filter">订单操作人：{creatorLabels.get(username) || username} · 订单日期：{orderDates}<button type="button" aria-label="清除订单筛选" onClick={onClearOrderFilter}>×</button></span> : null}
             <CustomerStatusFilter
               aria-label="客户状态"
               value={statusFilter}

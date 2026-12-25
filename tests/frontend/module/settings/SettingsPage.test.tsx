@@ -181,7 +181,7 @@ it("手机设置中 AI 配置包含两个页面", async () => {
     expect(within(groups[0]).getAllByRole("button", { name: /^(编辑|测试连接)$/ }).map(button => button.textContent)).toEqual(["编辑", "测试连接"]);
     expect(within(groups[1]).getAllByRole("button", { name: /^(编辑|测试连接|停用)$/ }).map(button => button.textContent)).toEqual(["编辑", "测试连接", "停用"]);
     const testHint = screen.getByRole("button", { name: "测试连接说明" });
-    expect(testHint.parentElement).toBe(within(groups[0]).getByRole("button", { name: "测试连接", exact: true }).parentElement);
+    expect(testHint.parentElement).toBe(within(groups[0]).getByRole("button", { name: /^测试连接$/ }).parentElement);
     await ui.click(testHint);
     expect(await screen.findByText(/测试使用已保存的密钥和模型/)).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "image-test 测试连接说明" }));

@@ -17,7 +17,7 @@ const REPORT_NAMES: Record<string, string> = {
 
 const STATUS_LABELS: Record<string, string> = { confirmed: "已配置", pending: "待调整", unconfigured: "未配置" };
 
-export function ReportExportButton({ name, params, filename, filterLabel }: { name: string; filename?: string; filterLabel?: string; params?: ReportExportParams }) {
+export function ReportExportButton({ name, params, filename, filterLabel, teamName, personName }: { name: string; filename?: string; filterLabel?: string; teamName?: string; personName?: string; params?: ReportExportParams }) {
   const mounted = useMountedRef();
   const exportAction = useAsyncAction();
   const pageActive = useContext(ReportsActiveContext);
@@ -51,11 +51,11 @@ export function ReportExportButton({ name, params, filename, filterLabel }: { na
         if (!mounted.current || !isCurrent()) return;
         if (!blob?.size) throw new Error("导出文件为空，请重试");
         const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
-        const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
-        const scope = [filterLabel, params?.order_type && !filterLabel && (ORDER_TYPE_LABEL[params.order_type] ?? params.order_type),
+        const audience = params?.mine ? "我的收益" : params?.user_id ? personName || `人员${params.user_id}` : "";
+        const scope = [params?.team_id && (teamName || `团队${params.team_id}`), audience, filterLabel, params?.order_type && !filterLabel && (ORDER_TYPE_LABEL[params.order_type] ?? params.order_type),
           params?.allocation_status && STATUS_LABELS[params.allocation_status]].filter(Boolean).join("-");
         const suffix = scope ? "-" + scope.replace(/[\\/:*?"<>|]/g, "_") : "";
-        downloadBlob(blob, `${filename ?? REPORT_NAMES[name] ?? name}${audience}${suffix}-${period}.csv`);
+        downloadBlob(blob, `${filename ?? REPORT_NAMES[name] ?? name}${suffix}-${period}.csv`);
         appMessage.success("报表已导出");
       } catch (err) {
         if (mounted.current && isCurrent()) appMessage.error(normalizeError(err).message);

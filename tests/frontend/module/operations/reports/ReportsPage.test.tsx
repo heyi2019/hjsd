@@ -1,3 +1,5 @@
+import { AnalysisReport } from "@/operations/reports/AnalysisReport";
+import { ReportExportButton } from "@/operations/reports/ReportExportButton";
 import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -211,6 +213,39 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(await screen.findByRole("button", { name: "完成资金明细修改" }));
     expect(await screen.findByText("80.00")).toBeInTheDocument();
   });
+  it.each(["business", "game", "channel"] as const)("%s 查单修改后按原期间刷新汇总", async (dimension) => {
+    const params = { from: "2026-11-01", to: "2026-11-30" };
+    const range = { params, picker: null };
+    const business = (amount: string) => reportResponse([{ order_type: "HS", order_count: 1, main_profit: amount }], { main_profit: amount });
+    const analysis = (amount: string) => ({ items: [{ key: "sample", name: "样本", count: 1, profit: amount }], total: 1 });
+    resolveMockOnce(vi.mocked(reportsApi.businessPnl), business("50"));
+    resolveMock(vi.mocked(reportsApi.businessPnl), business("80"));
+    resolveMockOnce(vi.mocked(reportsApi.analysis), analysis("50"));
+    resolveMock(vi.mocked(reportsApi.analysis), analysis("80"));
+    const amounts = { income: "100", cost: "50", rebate: "0", net_profit: "50" };
+    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{ order_id: 42, order_no: "HS0042", ...amounts }], amounts));
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
+    renderLight(dimension === "business" ? <BusinessPnl range={range} /> : <AnalysisReport dimension={dimension} range={range} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "50.00" }));
+    await ui.click(await screen.findByRole("button", { name: "HS0042" }));
+    const changed = await screen.findByRole("button", { name: "完成资金明细修改" });
+    await ui.click(changed);
+    const dialog = screen.queryByRole("dialog", { name: "订单详情" });
+    if (dialog) fireEvent.click(dialog.querySelector(".ant-modal-close")!);
+    await ui.click(await screen.findByRole("button", { name: /^返回/ }));
+    expect(await screen.findByRole("button", { name: "80.00" })).toBeInTheDocument();
+    if (dimension === "business") expect(reportsApi.businessPnl).toHaveBeenLastCalledWith(params);
+    else expect(reportsApi.analysis).toHaveBeenLastCalledWith(dimension, expect.objectContaining(params));
+  });
+
+  it("导出文件名包含团队名和人员名并保留实际筛选编号", async () => {
+    const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => undefined);
+    renderLight(<ReportExportButton name="commission" params={{ team_id: 3, user_id: 5 }} teamName="华东/组" personName="小轩" />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "导出" }));
+    await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Blob), "分润对账-华东_组-小轩-全部时间.csv"));
+    expect(reportsApi.exportCsv).toHaveBeenCalledWith("commission", expect.objectContaining({ team_id: 3, user_id: 5 }));
+  });
+
   it("核算支出原单修改后月报与已打开的明细同步更新", async () => {
     const month = (amount: string) => reportResponse([{ month: "2026-11", recognized_expense: amount }], {});
     const details = (amount: string) => ({

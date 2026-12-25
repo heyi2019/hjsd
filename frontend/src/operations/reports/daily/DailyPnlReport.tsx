@@ -16,7 +16,7 @@ import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
 import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { DailyTrendChart, useDailyTrend } from "./DailyTrendChart";
 
-export function DailyPnl({ range, teamId, teamFilter, teamFocus, onClearTeam, onSelectDay }: { range: ReportRange; teamId: number | null; teamFilter: ReactNode; teamFocus?: FilterFocusTarget; onClearTeam?: () => void; onSelectDay?: (day: string) => void }) {
+export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onClearTeam, onSelectDay }: { range: ReportRange; teamId: number | null; teamName?: string; teamFilter: ReactNode; teamFocus?: FilterFocusTarget; onClearTeam?: () => void; onSelectDay?: (day: string) => void }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
   const { arrange, view } = useListViewColumns("RPT_DAILY_PNL", !mobile);
@@ -47,10 +47,10 @@ export function DailyPnl({ range, teamId, teamFilter, teamFocus, onClearTeam, on
     { title: "经营利润", dataIndex: "operating_profit", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "净利润", dataIndex: "net_profit", align: "right", render: (value: string) => <MoneyText value={value} tone="auto" /> },
   ];
-  if (detailDay && canInspect) return <OrderProfit title={`已核算订单 · ${detailDay}`} teamId={teamId} range={{
+  if (detailDay && canInspect) return <OrderProfit title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
     params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setDetailDay(null)}>返回每日明细</PermissionButton>,
   }} />;
-  return <ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters
+  return <ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" teamName={teamName} params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters
     notices={sameFailure ? (
       <ErrorBanner error={error} retryText="重新加载明细和趋势" onRetry={() => { reload(); trend.reload(); }}
         retrying={loading || trend.loading} />

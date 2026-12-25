@@ -45,7 +45,7 @@ const descriptions = {
   performance: ["业绩明细", "分润人员 / 业务", "按分润日期、人员和业务类型统计。收支与利润按员工之间的有效分润占比分摊，同一人每单计一次。", performanceMetrics],
 } as const;
 
-export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOverride }: { dimension: AnalysisDimension; range: ReportRange; teamId?: number | null; teamFilter?: ReactNode; titleOverride?: string }) {
+export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter, titleOverride }: { dimension: AnalysisDimension; range: ReportRange; teamId?: number | null; teamName?: string; teamFilter?: ReactNode; titleOverride?: string }) {
   const mobile = useH5Viewport();
   const { can } = useSession();
   const { picker } = range;
@@ -134,7 +134,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     }
   }
   if (profitGroup && (dimension === "game" || dimension === "channel") && can("report.profit.read")) {
-    return <OrderProfit filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
+    return <OrderProfit onChanged={reload} filterLabel={(dimension === "game" ? "游戏-" : "渠道-") + label(profitGroup)} game={dimension === "game" ? profitGroup.key : undefined} channel={dimension === "channel" ? profitGroup.key : undefined} title={label(profitGroup) + " · 订单利润"}
       range={{ ...range, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => setProfitGroup(null)}>返回{title}</PermissionButton> }} />;
   }
   return <><ListPanelCard desktopLayout="report" title={inventory ? title + " · 截至今天仍在库" : title} showH5Title={Boolean(titleOverride) || inventory} help={mobile ? undefined : help}
@@ -142,7 +142,7 @@ export function AnalysisReport({ dimension, range, teamId, teamFilter, titleOver
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
     primaryControl={inventory ? <><span>入库日期</span>{mobile && <HelpHint label={title}>{help}</HelpHint>}</>
       : mobile ? <>{range.toolbarAction}<HelpHint label={title}>{help}</HelpHint></> : undefined}
-    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
+    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={mobile ? params : { ...params, desktop_columns: true }} />}
     stats={coverage && !error && <StatRow items={[
       { label: "已归属订单数", amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
       { label: teamId ? "团队已归属业绩" : "已归属订单利润", amount: coverage.profit, kind: "money" },

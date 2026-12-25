@@ -1,4 +1,6 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
+import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useState } from "react";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { OrderProfit } from "./OrderProfitReport";
@@ -27,7 +29,9 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
     [params.from, params.to],
     validTotals,
   );
-  const { pageSize } = useListDefaults("RPT_BUSINESS_PNL");
+  const { pageSize: defaultSize } = useListDefaults("RPT_BUSINESS_PNL");
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to]), defaultSize);
+  const correcting = usePageCorrection(page, pageSize, data?.items.length, next => onPageChange(next, pageSize), { includeMobile: true });
   const { arrange: arrangeBusinessPnl } = useListViewColumns("RPT_BUSINESS_PNL");
   const [orderType, setOrderType] = useState<string | null>(null);
   const canInspect = can("report.profit.read") && can("finance.read");
@@ -56,7 +60,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       render: (v: string, row) => drill(row, <MoneyText value={v} tone="auto" strong />),
     },
   ];
-  if (orderType && canInspect) return <OrderProfit orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
+  if (orderType && canInspect) return <OrderProfit onChanged={reload} orderType={orderType} title={`订单利润 · ${ORDER_TYPE_LABEL[orderType] ?? orderType}`}
     range={{ ...range, toolbarAction: <PermissionButton permission="report.profit.read" type="link" onClick={() => setOrderType(null)}>返回业务级损益</PermissionButton> }} />;
   return (
     <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
@@ -82,9 +86,9 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         className="business-pnl-records"
         h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}
         columns={arrangeBusinessPnl(columns)}
-        rows={data?.items ?? []}
-        loading={loading}
-        resetKey={JSON.stringify([params.from, params.to])}
+        rows={data?.items.slice((page - 1) * pageSize, page * pageSize) ?? []}
+        loading={loading || correcting}
+        controlledPaging page={page} onPageChange={onPageChange}
         pageSize={pageSize}
         total={data?.items.length ?? 0}
         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} />}

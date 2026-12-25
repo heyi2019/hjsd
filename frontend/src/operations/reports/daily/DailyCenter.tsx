@@ -30,7 +30,8 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const { role, ownerScope, teamIds, can } = useSession();
   const teams = useReferenceList("teams", teamsApi.list);
   const visibleTeams = teams.items.filter((team) => (role === "admin" || ownerScope === "ALL" || teamIds.includes(team.id)));
-  const selectedTeam = teamId != null && visibleTeams.some((team) => team.id === teamId) ? teamId : null;
+  const team = visibleTeams.find(item => item.id === teamId);
+  const selectedTeam = team?.id ?? null;
   const showPerformance = can("report.performance.read") && can("finance.read");
   const day = rankingDay && (!range.params.from || rankingDay >= range.params.from) && (!range.params.to || rankingDay <= range.params.to) ? rankingDay : null;
   const clearRankingDay = () => setRankingDay(null);
@@ -52,12 +53,12 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   } : source;
   const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
   const daily = activeTab === "daily" && <DailyPnl range={mobileRange(dailyRange, "ranking", "分润排行")}
-    teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
+    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
   const ranking = activeTab === "ranking" && <CommissionRanking range={mobileRange(rankingRange, "daily", "返回明细")}
     teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
   const performance = activeTab === "performance" && showPerformance && <div className="ui-stack"><AnalysisReport dimension="ranking"
     titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={mobileRange(rankingRange, "daily", "返回明细")}
-    teamId={selectedTeam} teamFilter={teamFilter} /></div>;
+    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter} /></div>;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
     {activeTab !== "daily" && <div aria-label="当前排行范围">

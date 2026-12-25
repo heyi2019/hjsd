@@ -154,7 +154,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         ? [["list", "blue"], ["coins", "teal"]] : ["list", "coins", "clock", "shield"]}
         items={[
           { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
-          { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
+          { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-", hint: mine ? undefined : "待调整和未配置订单不计入已确认分润合计。" },
           ...(!mine && data ? [
             { label: "待调整", kind: "count" as const, onClick: () => setStatus("pending"), amount: data.pending_order_count ?? 0 },
             { label: "未配置", kind: "count" as const, onClick: () => setStatus("unconfigured"), amount: data.unconfigured_order_count ?? 0 },
@@ -182,7 +182,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
           ) : null}
         </>
       }
-      exportAction={<ReportExportButton name="commission" params={{ ...commissionParams, sort_desc: sortDesc }} />}
+      exportAction={<ReportExportButton name="commission" personName={employeeOptions.get(selectedUserId)?.name} params={{ ...commissionParams, sort_desc: sortDesc }} />}
       notices={<>
         <ErrorBanner error={error} onRetry={reload} retrying={loading} />
         <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
@@ -191,7 +191,6 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
 
       {!mine && data?.people_summary ? <section aria-label="人员分润汇总">
         {!showSummaryChart && <h3>人员分润汇总{summaryHelp}</h3>}
-        {((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0) ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单，未计入已确认金额。</p> : null}
         {showSummaryChart ? <MetricBars title="人员分润汇总" help={summaryHelp} items={data.people_summary.map(person => ({
           label: person.user_name + "（" + person.order_count + " 单）", value: person.profit_base,
         }))} /> : data.people_summary.length ? <StatRow items={data.people_summary.map((person) => ({

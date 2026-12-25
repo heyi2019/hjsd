@@ -337,9 +337,6 @@ for (const width of [1440, 390, 320]) {
     await tab("客户分析");
     await expect(page.getByText("买家数", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("7", { exact: true }).first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  });
-}
     await page.route("**/api/reports/customer-buyers?*", route => route.fulfill({ json: [
       { customer_no: "KH001", name: "核对买家", count: 4 },
       ...Array.from({ length: 6 }, (_, i) => ({ customer_no: "KH00" + (i + 2), name: "买家" + i, count: i < 2 ? 3 : 2 })),
@@ -374,3 +371,10 @@ for (const width of [1440, 390, 320]) {
     await records.locator(".ant-pagination-next button").click();
     await expect(records.getByText("游戏15", { exact: true })).toBeVisible();
     await expect(records.getByText("游戏10", { exact: true })).toHaveCount(0);
+    await records.getByRole("button", { name: "1.00", exact: true }).last().click();
+    await page.getByRole("button", { name: "返回游戏分析" }).click();
+    await expect(records.locator(".ant-pagination-item-active")).toHaveText("2");
+    await expect(records.getByText("游戏15", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}

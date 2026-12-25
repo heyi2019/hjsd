@@ -1,3 +1,4 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { useState, type ReactNode } from "react";
 import { MonthlyCashflowChart } from "./MonthlyCashflowChart";
 import { Segmented } from "antd";
@@ -36,7 +37,8 @@ export function ProfitTrendChart({ rows, amount, initialMetric = "net_profit" }:
       options={[{ label: "净利润", value: "net_profit" }, { label: "经营利润", value: "operating_profit" }, { label: "工作室净额", value: "studio_net" }, { label: "核算收支", value: "cashflow" }]} />
     {metric === "cashflow" ? <MonthlyCashflowChart rows={rows} amount={amount} month={month} choose={choose} /> : points.length === 1 ? <div className="daily-trend__header"><span>{points[0].month} · {money(points[0][metric])} 元</span>
       <PermissionButton type="link" permission="report.pnl.read" onClick={() => choose(points[0].month)}>查构成</PermissionButton></div> : points.length ? <ReportTrendChart selectedDate={month ?? undefined} onSelectDate={choose} key={metric} label={title} unit="元" monthly
-      points={points.map(row => ({ date: row.month, offset: monthIndex(row.month), value: Number(row[metric]), display: money(row[metric]) }))} /> : <p className="muted">所选期间暂无有效金额</p>}
+      points={points.map(row => ({ date: row.month, offset: monthIndex(row.month), value: Number(row[metric]), display: money(row[metric]) }))} /> : mobile ? <H5PeriodTrendEmpty>所选期间暂无有效金额</H5PeriodTrendEmpty>
+        : <p className="muted">所选期间暂无有效金额</p>}
     {active && metric !== "cashflow" && <section aria-label={title.slice(0, -2) + "构成"}><h4>{active.month} · {title.slice(0, -2)}构成</h4>
       <div className="daily-trend__header">{composition[metric].map(([key, label]) => <span key={key}>{label} {amount(key, label, active)}</span>)}</div></section>}
   </section>;

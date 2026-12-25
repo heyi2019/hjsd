@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useState } from "react";
 import { reconciliationsApi, type CheckAgeBucket } from "@/shared/api/reconciliations.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -11,7 +13,11 @@ const pageSize = 10;
 type AccountScope = { id: number; start: string; end: string };
 
 export function ReconciliationAgingChart({ buckets, scope }: { buckets: CheckAgeBucket[]; scope?: AccountScope }) {
+  const mobile = useH5Viewport();
   const [age, setAge] = useState<number>();
+  if (mobile && buckets.every(bucket => bucket.count === 0)) {
+    return <H5PeriodTrendEmpty label="未核销差异账龄">暂无未核销差异</H5PeriodTrendEmpty>;
+  }
   const maximum = Math.max(1, ...buckets.map(bucket => Number(bucket.amount)));
   return <section className="reconciliation-aging" aria-label="未核销差异账龄">
     <h3>未核销差异账龄</h3>

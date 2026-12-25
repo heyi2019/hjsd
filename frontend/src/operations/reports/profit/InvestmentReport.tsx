@@ -1,4 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import "@h5/shared/ui/H5PeriodReport.css";
 import { InvestmentChart } from "./InvestmentChart";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportDetailModal } from "../ReportDetailModal";
@@ -47,8 +48,10 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
   const [detail, setDetail] = useState<{ month: string; field: Field } | null>(null);
   const money = (field: Field) => (value: string, row: InvestmentRow) => {
     const permission = field === "operating_profit" ? "report.pnl.read" : "cashflow.read.studio";
+    const cashflowZero = field !== "operating_profit" && Number(value) === 0;
     const amount = <MoneyText value={value} tone={field === "operating_profit" ? "auto" : "plain"} />;
-    if ((field !== "operating_profit" && Number(value) === 0) || !can(permission) || (field === "operating_profit" && !can("finance.read"))) return amount;
+    if (mobile && cashflowZero) return <span className="h5-period-zero">{amount}</span>;
+    if (cashflowZero || !can(permission) || (field === "operating_profit" && !can("finance.read"))) return amount;
     return <PermissionButton className="report-value-link" type="link" permission={permission} onClick={event => { origin.current = event.currentTarget; setDetail({ month: row.month, field }); }}>{amount}</PermissionButton>;
   };
   const columns: ColumnsType<InvestmentRow> = [
@@ -79,12 +82,12 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
           { label: "净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
           { label: "利润提取", amount: data?.total.withdrawal ?? "-" },
         ]} />}>
-        {data && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows}
+        {data && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows} compactEmpty={mobile}
           inspect={can("cashflow.read.studio") ? (month, field) => setDetail({ month, field }) : undefined} />}
-        <DataTable<InvestmentRow> columns={arrange(columns)} rows={sortDesc ? [...rows].reverse() : rows}
+        <DataTable<InvestmentRow> className={mobile ? "h5-period-records" : undefined} columns={arrange(columns)} rows={sortDesc ? [...rows].reverse() : rows}
           rowKey="month" loading={loading} loadFailed={Boolean(error)} total={rows.length} pageSize={pageSize}
           resetKey={JSON.stringify([params.from, params.to, sortDesc])}
-          h5Summary={["month", "investment", "operating_profit", "withdrawal"]}
+          h5Summary={["month", "operating_profit", "investment", "withdrawal"]}
           emptyText={<ReportEmpty message="所选区间无数据" range={range} />} />
       </ListPanelCard></div>
       {detail && detail.field !== "operating_profit" && <ReportDetailModal selection={{ direction: detail.field === "investment" ? "IN" : "OUT", title: (detail.field === "investment" ? "投资款" : "利润提取") + " · " + period.from + " 至 " + period.to }} period={period} monthlyAmount={rows.find(row => row.month === detail.month)?.[detail.field]} onClose={() => setDetail(null)} />}

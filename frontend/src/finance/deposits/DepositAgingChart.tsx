@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useState } from "react";
 import { depositsApi, type DepositAgeBucket } from "@/shared/api/deposits.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -9,7 +11,11 @@ const labels = ["0–7 天", "8–30 天", "31–60 天", "61 天以上"];
 const pageSize = 10;
 
 export function DepositAgingChart({ buckets, poolId }: { buckets: DepositAgeBucket[]; poolId?: number }) {
+  const mobile = useH5Viewport();
   const [age, setAge] = useState<number>();
+  if (mobile && buckets.every(bucket => bucket.count === 0)) {
+    return <H5PeriodTrendEmpty label="押金账龄">暂无在押记录</H5PeriodTrendEmpty>;
+  }
   const maximum = Math.max(1, ...buckets.map(bucket => Number(bucket.held)));
   return <section className="deposit-aging" aria-label="押金账龄">
     <h3>押金账龄</h3>

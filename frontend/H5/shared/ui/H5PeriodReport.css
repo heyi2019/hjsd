@@ -33,7 +33,7 @@
       & dd, & button { font: var(--font-card-title); }
     }
     & > :is([data-field-key="operating_profit"], [data-field-key="outbound_profit"],
-      [data-field-key="studio_net"], [data-field-key="outbound_order_count"]) {
+      [data-field-key="studio_net"], [data-field-key="outbound_order_count"], [data-field-key="withdrawal"]) {
       justify-content: end;
       justify-self: stretch;
       text-align: end;

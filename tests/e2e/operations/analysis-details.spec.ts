@@ -544,6 +544,22 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
     await filtered;
     await tab("业务分析");
     await tab("业务类型");
+    if (width <= 640) {
+      const summary = page.locator(".business-pnl-records .h5-record__summary").first();
+      for (const key of ["order_type", "order_count", "cost"]) {
+        const field = summary.locator(`[data-field-key="${key}"]`);
+        await expect(field).toHaveCSS("text-align", "end");
+        await expect.poll(() => field.evaluate(node => {
+          const value = node.querySelector("dd")!.getBoundingClientRect();
+          return Math.abs(node.getBoundingClientRect().right - value.right) <= 1;
+        })).toBe(true);
+      }
+      await expect(summary).toContainText("280.00");
+      await expect(summary).toContainText("100.00");
+      await expect(summary).toContainText("180.00");
+    } else {
+      await expect(page.locator(".business-pnl-records").getByRole("columnheader", { name: "订单支出" })).toBeVisible();
+    }
     const scoped = page.waitForRequest(req => req.url().includes("/order-profit?") && req.url().includes("order_type=HS"));
     const profitBar = page.getByRole("region", { name: "各业务订单利润" }).getByRole("button", { name: /180.00 元/ });
     if (width <= 640) await page.getByRole("button", { name: /^筛选/ }).click();

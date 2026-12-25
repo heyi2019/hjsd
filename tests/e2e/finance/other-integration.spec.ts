@@ -513,7 +513,8 @@ test("总览的账户余额、每日收支和历史余额在两端打开对应�
       day: "2026-12-" + (16 + i), inflow: i === 5 ? "12.00" : "0.00", outflow: i === 5 ? "12.00" : "0.00",
     })),
   } } }));
-  await page.route("**/api/finance/overview/balance-trend", route => route.fulfill({ json: { days: [
+  let emptyBalance = false;
+  await page.route("**/api/finance/overview/balance-trend", route => route.fulfill({ json: { days: emptyBalance ? [] : [
     { day: "2026-12-22", balance: "2000.00", accounts: [{ pool_id: 1, balance: "2000.00", adjustment: "10.00", calibrated: true }] },
     { day: "2026-12-23", balance: overview.available, accounts: [{ pool_id: 1, balance: overview.available, adjustment: "10.00", calibrated: false }] },
   ] } }));
@@ -597,6 +598,14 @@ test("总览的账户余额、每日收支和历史余额在两端打开对应�
       }
       await page.getByRole("button", { name: "返回总览" }).click();
     }
+    emptyBalance = true;
+    await page.reload();
+    await page.locator(".ant-segmented-item-label").getByText("可用余额", { exact: true }).click();
+    const empty = page.getByText("当前业务期间暂无余额数据");
+    await expect(empty).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "余额趋势账户" })).toBeVisible();
+    await expect(empty).toHaveClass(width === 390 ? "h5-period-empty" : "muted");
+    emptyBalance = false;
   }
 });
 
@@ -607,6 +616,7 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
   await page.route(/\/api\/cashflows\?/, route => route.fulfill({ json: { total: 1, items: [{
     flow_no: "SR00321", pool_id: 1, amount: "60.00", direction: "IN", category: "DEPOSIT_RELEASE", occurred_on: "2026-12-20",
   }] } }));
+  let emptyAging = false;
   const deposit = { id: 1, pool_id: 1, paid_on: "2026-12-18", expected_release_on: "2020-01-01", action_history: [{
     flow_no: "SR00321", action: "RETURN", amount: "60.00", occurred_on: "2026-12-20", operator_user_ids: [],
   }], ledger_type: "BUSINESS", counterparty_id: 1, counterparty_no: "HZ00101",
@@ -615,7 +625,7 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     const onlyHeld = new URL(route.request().url()).searchParams.has("outstanding_only");
     const items = onlyHeld ? [{ ...deposit, held_as_of_today: "40.00" }] : [deposit, { ...deposit, id: 2,
       counterparty_no: "HZ00102", returned_amount: "100.00", remaining_amount: "0.00", status: "RELEASED" }];
-    return route.fulfill({ json: { items, total: items.length, totals: { paid: "200.00", held: "40.00", returned: "160.00", lost: "0.00", matched_held: onlyHeld ? "40.00" : null, aging: [{ age: 0, count: 1, held: "40.00" }] } } });
+    return route.fulfill({ json: { items, total: items.length, totals: { paid: "200.00", held: "40.00", returned: "160.00", lost: "0.00", matched_held: onlyHeld ? "40.00" : null, aging: [{ age: 0, count: emptyAging ? 0 : 1, held: emptyAging ? "0.00" : "40.00" }] } } });
   });
   const totals = { matched: 21, open: 12, resolved: 3, calibrated: 1 };
   await page.route(/\/api\/reconciliations\/page(?:\?|$)/, route => {
@@ -627,7 +637,7 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
       auto_matched: kind === "matched", adjust_balance: kind === "calibrated",
     }));
     const scoped = new URL(route.request().url()).searchParams.get("pool_id") === "2";
-    return route.fulfill({ json: { totals: scoped ? { ...totals, open: 1 } : totals, open_difference: scoped ? "5.00" : "60.00", aging: [{ age: 2, count: scoped ? 1 : 12, amount: scoped ? "5.00" : "60.00" }], items, total: state ? (scoped && state === "open" ? 1 : totals[state]) : 37, limit: 10, offset: 0 } });
+    return route.fulfill({ json: { totals: scoped ? { ...totals, open: 1 } : totals, open_difference: scoped ? "5.00" : "60.00", aging: [{ age: 2, count: emptyAging ? 0 : scoped ? 1 : 12, amount: emptyAging ? "0.00" : scoped ? "5.00" : "60.00" }], items, total: state ? (scoped && state === "open" ? 1 : totals[state]) : 37, limit: 10, offset: 0 } });
   });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -691,6 +701,19 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await checkAgingDialog.getByRole("button", { name: "返回对账" }).click();
     await expect(page.getByText("当前筛选：未核销")).toBeVisible();
     await expect(summary).toContainText("未核销 1 笔");
+    emptyAging = true;
+    await page.reload();
+    await page.getByRole("tab", { name: "对账", exact: true }).click();
+    const emptyChecks = page.getByRole("region", { name: "未核销差异账龄" });
+    await expect(emptyChecks).toBeVisible();
+    if (width === 390) await expect(emptyChecks).toHaveText("暂无未核销差异");
+    else await expect(emptyChecks.getByRole("button")).toBeDisabled();
+    await page.getByRole("tab", { name: "押金", exact: true }).click();
+    const emptyDeposits = page.getByRole("region", { name: "押金账龄" });
+    await expect(emptyDeposits).toBeVisible();
+    if (width === 390) await expect(emptyDeposits).toHaveText("暂无在押记录");
+    else await expect(emptyDeposits.getByRole("button")).toBeDisabled();
+    emptyAging = false;
   }
 });
 

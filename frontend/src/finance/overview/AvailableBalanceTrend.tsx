@@ -1,3 +1,5 @@
+import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useState } from "react";
 import { poolsApi, type DailyBalance } from "@/shared/api/pools.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -11,6 +13,7 @@ import { ReportTrendChart } from "@/operations/reports/charts/ReportTrendChart";
 export function AvailableBalanceTrend({ overview, onAccount }: {
   overview: FinanceOverview; onAccount?: (pool: number, day: string) => void;
 }) {
+  const mobile = useH5Viewport();
   const [pool, setPool] = useState<number>();
   const [days, setDays] = useState<DailyBalance[]>();
   const [detail, setDetail] = useState<DailyBalance>();
@@ -33,14 +36,16 @@ export function AvailableBalanceTrend({ overview, onAccount }: {
       display: balance == null ? "—" : money(balance),
       annotation: (pool === undefined ? row.accounts.some(item => item.calibrated) : account?.calibrated) ? "余额校准" : undefined };
   });
-  const last = points[points.length - 1];
+  const empty = Boolean(days) && (mobile ? points.every(point => point.value === null) : points.length === 0);
+  const last = empty ? undefined : points[points.length - 1];
   return <div className="daily-funds-trend">
     <ToolbarSelect aria-label="余额趋势账户" allowClear placeholder="全部可见账户" value={pool}
       options={accounts.map(account => ({ value: account.pool_id, label: account.pool_name }))}
       onChange={value => setPool(value === undefined ? undefined : Number(value))} />
     <ErrorBanner error={error} onRetry={() => setRevision(value => value + 1)} />
     {!days && !error && <span role="status">正在加载可用余额走势</span>}
-    {days && !last && <span className="muted">当前业务期间暂无余额数据</span>}
+    {empty && (mobile ? <H5PeriodTrendEmpty>当前业务期间暂无余额数据</H5PeriodTrendEmpty>
+      : <span className="muted">当前业务期间暂无余额数据</span>)}
     {last && <><span className="muted">截至 {last.date} · 期末余额 {last.display} 元 · ◆ 余额校准</span>
       <ReportTrendChart key={pool ?? "all"} points={points} label="每日可用余额" unit="元" selectedDate={last.date}
         onSelectDate={day => setDetail(days?.find(row => row.day === day))} />

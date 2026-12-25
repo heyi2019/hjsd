@@ -126,7 +126,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
           <span>未核销 {ctrl.checkTotals.open} 笔 · 逐笔差额绝对值合计</span>
           <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState("open")}><MoneyText value={ctrl.checkTotals.difference} yuan /></button>
         </div>;
-  const aging = openSummary && !!ctrl.checkTotals?.aging?.length &&
+  const aging = openSummary && ctrl.checkTotals?.aging && (mobile || ctrl.checkTotals.aging.length > 0) &&
     <ReconciliationAgingChart key={JSON.stringify(ctrl.checkAccount)}
       buckets={ctrl.checkTotals.aging} scope={ctrl.checkAccount} />;
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;

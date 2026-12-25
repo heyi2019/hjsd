@@ -203,10 +203,25 @@ for (const width of [1440, 641, 640, 390, 360]) {
     expect(new URL((await flows).url()).searchParams.get("direction")).toBe("OUT");
     await dialog.locator(".ant-modal-close").click();
     await expect(bar).toHaveAttribute("aria-pressed", "true");
+    await expect(bar).toBeFocused();
     await page.getByRole("button", { name: "本期", exact: true }).click();
     await expect(chart).toContainText("期间无投资款或利润提取");
     await expect(chart.getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "40.00", exact: true })).toBeVisible();
+    if (width <= 640) {
+      await expect(chart.getByRole("heading")).toHaveCount(0);
+      const record = page.locator(".h5-period-records .h5-record").first();
+      const fields = record.locator(".h5-record__summary > div");
+      await expect(fields).toHaveCount(4);
+      await expect(record.locator(".h5-period-zero")).toHaveCount(2);
+      await expect.poll(async () => fields.evaluateAll(nodes => {
+        const [month, profit, investment, withdrawal] = nodes.map(node => node.getBoundingClientRect());
+        return Math.abs(month.bottom - profit.bottom) <= 12 && month.right <= profit.left
+          && profit.bottom <= investment.top && investment.right <= withdrawal.left;
+      })).toBe(true);
+    } else {
+      await expect(chart.getByRole("heading", { name: "月度走势", exact: true })).toBeVisible();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
@@ -220,12 +235,13 @@ for (const width of [1440, 641, 640, 390, 320]) {
         "finance.read", "cashflow.read", "cashflow.read.studio"],
     } }));
     let from = "", month = "";
+    let emptyMetrics = false;
     await page.route("**/api/reports/monthly-pnl?*", r => {
       from = new URL(r.request().url()).searchParams.get("from")!;
       month = from.slice(0, 7);
       const row = { month, recognized_income: "120", recognized_expense: "40", net_profit: "80",
         order_profit: "60", studio_other_income: "30", studio_expense: "10", studio_net: "20", operating_profit: "80" };
-      return r.fulfill({ json: { items: [row], total: row } });
+      return r.fulfill({ json: { items: emptyMetrics ? [{ month, operating_profit: "0" }] : [row], total: row } });
     });
     await page.route("**/api/reports/monthly-details?*", r => r.fulfill({ json: { items: [], total: "40", by_source: {} } }));
     await page.route("**/api/reports/analysis?*", r => r.fulfill({ json: { total: 0, items: [],
@@ -281,6 +297,7 @@ for (const width of [1440, 641, 640, 390, 320]) {
     expect([params.get("from"), params.get("to")]).toEqual([from, period.get("to")]);
     await expect(dialog).toContainText("受限客户");
     await expect(dialog.getByRole("button", { name: "1", exact: true })).toHaveCount(0);
+    const buyerList = page.getByRole("dialog", { name: /成交买家$/ });
     const orders = page.waitForRequest(r => r.url().includes("customer_id=7"));
     const entry = buyerList.getByRole("button", { name: "3", exact: true });
     await entry.click();
@@ -291,7 +308,18 @@ for (const width of [1440, 641, 640, 390, 320]) {
     await expect(entry).toBeFocused();
     await buyerList.locator(".ant-modal-close").click();
     await expect(buyers).toContainText(month);
+    emptyMetrics = true;
+    await page.reload();
+    await tab("经营损益");
+    const metricSwitch = page.locator(".profit-trend .ant-segmented-item-label");
+    const empty = net.getByText("所选期间暂无有效金额");
+    await expect(empty).toHaveClass(width <= 640 ? "h5-period-empty" : "muted");
+    await metricSwitch.getByText("核算收支", { exact: true }).click();
+    const cashflowEmpty = page.getByRole("region", { name: "核算收支趋势" }).getByText("所选期间暂无核算收支");
+    await expect(cashflowEmpty).toBeVisible();
+    await expect(page.locator(".profit-trend .h5-period-empty")).toHaveCount(width <= 640 ? 1 : 0);
+    await metricSwitch.getByText("经营利润", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "经营利润趋势" })).toContainText("0.00 元");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
-    const buyerList = page.getByRole("dialog", { name: /成交买家$/ });

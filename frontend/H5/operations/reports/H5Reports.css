@@ -95,6 +95,12 @@
 .h5-reports .business-pnl-records .h5-record > .h5-record__summary:first-child {
   gap: var(--space-2) var(--space-3);
   & > div > dt { max-width: 100%; }
+  & > :is([data-field-key="order_type"], [data-field-key="order_count"], [data-field-key="cost"]) {
+    justify-self: stretch;
+    justify-content: end;
+    text-align: end;
+    & dd { margin-inline-start: auto; }
+  }
   & dd { font-size: var(--fs-subheadline); }
   & :is([data-field-key="business_mode"], [data-field-key="order_type"]) {
     align-items: center;
@@ -113,6 +119,9 @@
     gap: var(--space-2);
     & > div { flex-direction: column; align-items: start; gap: 0; }
     & dd { max-width: 100%; }
+  }
+  .h5-reports .business-pnl-records .h5-record > .h5-record__summary:first-child {
+    & > :is([data-field-key="order_type"], [data-field-key="order_count"], [data-field-key="cost"]) { align-items: end; }
   }
   .h5-reports .h5-record__summary { --report-caption: var(--fs-caption-1); }
 }

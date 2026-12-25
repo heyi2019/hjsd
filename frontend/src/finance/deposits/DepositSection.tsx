@@ -150,7 +150,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
       stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats}
         illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} />}
     >
-      {!!totals?.aging?.length && <DepositAgingChart buckets={totals.aging} poolId={poolId} />}
+      {totals?.aging && (mobile || totals.aging.length > 0) && <DepositAgingChart buckets={totals.aging} poolId={poolId} />}
       {ctrl.outstanding && <div className="finance-detail-context">
         <strong>仍有占用 · 截至今天</strong>
         {totals?.matched_held != null && <span>当前明细合计 <MoneyText value={totals.matched_held} yuan strong /></span>}

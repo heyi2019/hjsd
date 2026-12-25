@@ -200,12 +200,19 @@ def shared_ui_scope(root: Path, paths: list[str]) -> dict | None:
 
 RELEASE_ENTRY = 'scripts/ops/local_release.py'
 SELECTION_TOOLS = {
-    RELEASE_ENTRY, 'scripts/ops/release/impact_scope.py',
+    RELEASE_ENTRY, 'scripts/ops/release/impact_scope.py', 'frontend/scripts/testing/e2e-case-impact.mjs',
+    'scripts/ops/test-e2e-parallel.py',
     'frontend/scripts/testing/h5-layout-impact.mjs', 'frontend/scripts/testing/shared-ui-impact.mjs',
 }
 RULE_TESTS = [
     'tests/backend/unit/system/release/test_release_local_contract.py',
     'tests/backend/unit/system/release/test_release_gate_cache.py',
+]
+SHARD_TESTS = [
+    f'tests/backend/unit/system/testing/test_group_coverage.py::test_e2e_{name}' for name in (
+        'shards_cover_every_spec_once_and_balance_slow_files', 'default_shards_fit_cpu_and_explicit_override',
+        'weights_accept_only_complete_successful_report', 'cancel_requests_graceful_browser_cleanup',
+    )
 ]
 FRONTEND_RULE_TEST = 'tests/frontend/unit/system/test-changed.test.ts'
 
@@ -238,7 +245,7 @@ def _release_contract(source: str) -> str:
 
 
 def tooling_only(root: Path, base: str, commit: str | None, paths: list[str]) -> bool:
-    if not commit or not SELECTION_TOOLS.intersection(paths):
+    if not commit or not (SELECTION_TOOLS.intersection(paths) or any(p.startswith('tests/e2e/') for p in paths)):
         return False
     for path in paths:
         if path.startswith('docs/') and (path.endswith('.md') or path == 'docs/testing/测试用例库.csv'):
@@ -256,3 +263,33 @@ def tooling_only(root: Path, base: str, commit: str | None, paths: list[str]) ->
         return True
     except (SyntaxError, ValueError, IndexError, KeyError, OSError, subprocess.SubprocessError):
         return False
+
+
+def browser_cases(root: Path, base: str, commit: str, browser: list[str], specs: set[str]) -> dict | None:
+    """按提交读取两版测试，解析不完整时交回文件级选测。"""
+    if not browser:
+        return {}
+    try:
+        changed = {p: [_source(root, rev, p) for rev in (base, commit)] for p in browser}
+        consumers = {}
+        if 'tests/e2e/support/modal-workflows.ts' in changed:
+            matches = subprocess.check_output(
+                ['git', 'grep', '-lz', '-F', 'modal-workflows', commit, '--', 'tests/e2e'],
+                cwd=root, timeout=15).decode().strip('\0').split('\0')
+            for item in matches:
+                path = item.split(':', 1)[1]
+                if not path.endswith('.ts') or (path.endswith('.spec.ts') and path not in specs):
+                    return None
+                consumers[path] = _source(root, commit, path)
+        result = subprocess.run(['node', 'frontend/scripts/testing/e2e-case-impact.mjs'], cwd=root,
+                                input=json.dumps(dict(changed=changed, consumers=consumers)), text=True,
+                                capture_output=True, timeout=20, check=True)
+        lines = json.loads(result.stdout)
+        if (not isinstance(lines, dict) or not set(lines) <= specs
+                or not {p for p in browser if p.endswith('.spec.ts')} <= set(lines)
+                or not all(isinstance(items, list) and items and all(type(i) is int and i > 0 for i in items)
+                           for items in lines.values())):
+            return {}
+        return dict(sorted(lines.items()))
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return {}

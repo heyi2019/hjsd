@@ -46,11 +46,13 @@ SPEC_SECONDS = {
 }
 
 
-def shard_count(spec_count: int) -> int:
+def shard_count(spec_count: int, *, selected: bool = False) -> int:
     """六核以上默认三分片；四分片仅保留为显式对照选项。"""
     configured = os.environ.get("HEIJIN_E2E_SHARDS")
     cpus = os.cpu_count() or 2
     count = int(configured) if configured else (3 if cpus >= 6 else 2)
+    if selected and count in (2, 3, 4):
+        return min(count, spec_count)
     if configured is None:
         count = min(count, spec_count)
     if count not in (2, 3, 4) or count > spec_count:
@@ -162,17 +164,52 @@ def stop_shards(processes: list[subprocess.Popen]) -> None:
             process.wait()
 
 
+def selected_cases(args: list[str], available: list[str]) -> dict[str, list[str]]:
+    if args[:1] != ['--selected-cases']:
+        return {}
+    groups = {}
+    for arg in args[1:]:
+        path, sep, line = arg.partition(':')
+        if path not in available or (sep and (not line.isdecimal() or int(line) <= 0)):
+            raise ValueError(f'无效的浏览器专项位置：{arg}')
+        groups.setdefault(path, []).append(arg)
+    if not groups:
+        raise ValueError('专项清单不能为空')
+    return groups
+
+
+def verify_selection(groups: dict[str, list[str]], report: Path) -> None:
+    """某一声明行失效时，即使同分片其他用例通过也不接受部分结果。"""
+    pending = {arg for group in groups.values() for arg in group}
+    suites = list(json.loads(report.read_text())['suites'])
+    while suites:
+        suite = suites.pop()
+        suites.extend(suite.get('suites', []))
+        for spec in suite.get('specs', []):
+            path = spec['file']
+            pending.discard(path)
+            pending.discard(f"{path}:{spec['line']}")
+    if pending:
+        raise ValueError(f'专项报告缺少用例：{sorted(pending)}')
+
+
 def main() -> int:
     test_root = ROOT / "tests/e2e"
     specs = sorted(path.relative_to(test_root).as_posix() for path in test_root.rglob("*.spec.ts"))
-    count = shard_count(len(specs))
+    groups = selected_cases(sys.argv[1:], specs)
+    if groups:
+        specs = sorted(groups)
+    count = shard_count(len(specs), selected=bool(groups))
     reserved = ("--shard", "--workers", "--reporter", "--output", "--test-list", "--list", "--pass-with-no-tests")
     if any(arg == option or arg.startswith(option + "=") for arg in sys.argv[1:] for option in reserved):
         raise ValueError("不得覆盖分片、报告或测试列表参数")
     weights = spec_weights(FRONTEND / "test-results/playwright-report.json", specs)
+    if groups:
+        weights = {p: len(rows) * DEFAULT_SPEC_SECONDS if ':' in rows[0] else SPEC_SECONDS.get(p, DEFAULT_SPEC_SECONDS)
+                   for p, rows in groups.items()}
     limit = concurrent_shards(count)
-    shards = schedule_specs(specs, weights, count, limit)
-    print(f"E2E 调度：{count} 个独立分片；耗时来源：{'历史完整报告' if weights is not SPEC_SECONDS else '内置估算'}", flush=True)
+    shards = [specs] if count == 1 else schedule_specs(specs, weights, count, limit)
+    print(f"E2E 调度：{count} 个独立分片；耗时来源：{'专项估算' if groups else '历史完整报告' if weights is not SPEC_SECONDS else '内置估算'}", flush=True)
     def stop(_signal, _frame):
         raise KeyboardInterrupt
 
@@ -209,12 +246,13 @@ def main() -> int:
                     "ERP_E2E_BUILD_DIR": str(work / f"build-{index}"),
                     "PLAYWRIGHT_BLOB_OUTPUT_DIR": str(work / f"blob-{index}"),
                 })
+                targets = ([arg for p in shards[index] for arg in groups[p]] if groups
+                           else [f'--test-list={test_list}', *sys.argv[1:]])
                 command = [
                     "bash", str(ROOT / "scripts/ops/test-e2e.sh"),
                     "--workers=1", "--reporter=blob",
                     f"--output={FRONTEND / 'test-results' / f'shard-{index + 1}'}",
-                    f"--test-list={test_list}",
-                    *sys.argv[1:],
+                    *targets,
                 ]
                 estimated = sum(weights.get(path, DEFAULT_SPEC_SECONDS) for path in shards[index])
                 print(
@@ -240,6 +278,8 @@ def main() -> int:
             ["npx", "playwright", "merge-reports", "--reporter=list,json", str(blobs)],
             cwd=FRONTEND, env=env, check=False,
         )
+        if groups and not any(results) and not merged.returncode:
+            verify_selection(groups, Path(env["PLAYWRIGHT_JSON_OUTPUT_FILE"]))
         return 1 if any(results) or merged.returncode else 0
 
 

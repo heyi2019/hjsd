@@ -2288,3 +2288,62 @@ def test_selection_tooling_requires_rule_tests_and_preserves_release_checks(monk
                     source.replace('def deploy_package(', 'def other_deploy('), 'syntax error!'):
         revisions['candidate'] = changed
         assert plan()['mode'] == 'full'
+
+
+def test_browser_case_selection_traces_send_and_rejects_ambiguous_changes(monkeypatch):
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    impact = release['release_impact_module']()
+    spec = 'tests/e2e/cross/modal-workflows.spec.ts'
+    helper = 'tests/e2e/support/modal-workflows.ts'
+    old = 'test("a", () => first());\ntest("b", () => second());'
+    sources = {
+        spec: old.replace('first()', 'updated()'),
+        helper: 'export function workflow() { function send() { wait(); } return {send}; }',
+    }
+    before = {spec: old, helper: sources[helper].replace('wait()', 'click()')}
+    monkeypatch.setattr(impact, '_source', lambda root, rev, path: (before if rev == 'a' else sources)[path])
+    monkeypatch.setattr(impact.subprocess, 'check_output', lambda *a, **kw: f'b:{spec}\0'.encode())
+
+    def select(*paths):
+        return impact.browser_cases(PROJECT_ROOT, 'a', 'b', list(paths), {spec})
+
+    assert select(spec) == {spec: [1]}
+    sources[spec] += '\ntest.beforeEach(init);'
+    assert select(spec) == {}
+    sources[spec] = old.replace('test("b"', 'test("renamed"')
+    assert select(spec) == {}
+    sources[spec] = """import { workflow } from "../support/modal-workflows";
+function submit() { const { send: save } = workflow(); save(); }
+function browse() { const { go } = workflow(); go(); }
+test("read", () => browse());
+test("write", () => submit());"""
+    assert select(helper) == {spec: [5]}
+    before[spec] = sources[spec].replace('() => browse()', '() => check()')
+    assert select(helper, spec) == {spec: [4, 5]}
+    sources[spec] = sources[spec].replace('const { go }', 'const all')
+    assert select(helper) == {}
+    sources[helper] += '\nexport const api = "/api"'
+    assert select(helper) == {}
+
+
+def test_parallel_case_report_requires_every_selected_location(tmp_path):
+    import json
+    import runpy
+    runner = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/test-e2e-parallel.py'))
+    parse = runner['selected_cases']
+    verify = runner['verify_selection']
+    paths = ['one.spec.ts', 'two.spec.ts']
+    assert parse([], paths) == {}
+    with pytest.raises(ValueError):
+        parse(['--selected-cases', '../other.spec.ts', *paths], paths)
+    groups = parse(['--selected-cases', 'one.spec.ts:2', 'one.spec.ts:5', 'two.spec.ts'], paths)
+    assert list(groups) == paths
+    report = tmp_path / 'results.json'
+    specs = [{'file': 'one.spec.ts', 'line': 2}, {'file': 'two.spec.ts', 'line': 8}]
+    report.write_text(json.dumps({'suites': [{'specs': specs}]}))
+    with pytest.raises(ValueError, match='one.spec.ts:5'):
+        verify(groups, report)
+    specs.append({'file': 'one.spec.ts', 'line': 5})
+    report.write_text(json.dumps({'suites': [{'suites': [{'specs': specs}]}]}))
+    verify(groups, report)

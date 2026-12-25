@@ -470,11 +470,20 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                 if mode != 'selected' or not matches or (path.endswith('.spec.ts') and path not in matches):
                     return fallback(f'测试工具缺少浏览器映射：{path}')
                 specs.update(matches)
-        if not all((ROOT / path).is_file() for path in [*impact.RULE_TESTS, impact.FRONTEND_RULE_TEST, *specs]):
+        rules = list(impact.RULE_TESTS)
+        if 'scripts/ops/test-e2e-parallel.py' in paths:
+            rules.extend(impact.SHARD_TESTS)
+        if not all((ROOT / path.split('::')[0]).is_file() for path in [*rules, impact.FRONTEND_RULE_TEST, *specs]):
             return fallback('测试工具专项文件缺失')
+        cases = impact.browser_cases(ROOT, base, commit, browser, specs)
+        if cases is None:
+            return fallback('共享测试工具的调用方超出已登记范围')
+        if cases:
+            specs = set(cases)
         return {'mode': 'selected', 'severity': 'P2', 'base': base, 'paths': paths, 'tooling_only': True,
+                'e2e_cases': cases,
                 'impact_scope': '选测与续跑工具、关联浏览器规格',
-                'backend_paths': impact.RULE_TESTS, 'frontend_paths': [impact.FRONTEND_RULE_TEST],
+                'backend_paths': rules, 'frontend_paths': [impact.FRONTEND_RULE_TEST],
                 'e2e_mode': 'selected' if specs else 'none', 'e2e_paths': sorted(specs)}
     api_scope = impact.resource_api_scope(ROOT, paths)
     if api_scope is None:
@@ -1025,8 +1034,12 @@ def tooling_commands(plan: dict) -> list[tuple[str, Path, list[str]]]:
         ('前端选测', frontend, ['npm', 'run', 'test:unit', '--', *plan['frontend_paths']]),
     ]
     if plan['e2e_paths']:
-        specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['e2e_paths']]
-        commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
+        cases = plan.get('e2e_cases', {})
+        specs = [str(PurePosixPath(path).relative_to('tests/e2e')) + (f':{line}' if line else '')
+                 for path in plan['e2e_paths'] for line in cases.get(path, [None])]
+        args = (['python3', '../scripts/ops/test-e2e-parallel.py', '--selected-cases']
+                if cases or len(plan['e2e_paths']) > 1 else ['npm', 'run', 'test:e2e', '--'])
+        commands.append(('浏览器 E2E', frontend, [*args, *specs]))
     commands.append(('前端生产构建', frontend, ['npm', 'run', 'build']))
     return commands
 

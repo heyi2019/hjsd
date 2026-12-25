@@ -1,15 +1,19 @@
-import { Collapse, Empty, Pagination, Segmented, Spin } from "antd";
+import { Collapse, Empty, Pagination, Segmented, Space, Spin } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { leadsApi } from "@/shared/api/customers.api";
-import type { Lead } from "@/shared/api/types/customers";
+import type { Customer, Lead } from "@/shared/api/types/customers";
 import { assertPageResponse } from "@/shared/lib/pageResponse";
 import { useOptionSet } from "@/shared/lib/optionSets";
 import { ErrorBanner, MoneyText, StatusTag } from "@/shared/ui";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
+import { ProfileLeadRegistration } from "./ProfileLeadRegistration";
 import { LeadDetailFields } from "../leads/LeadDetailFields";
 import { usePartyDetail } from "../shared/usePartyDetail";
 
 const pageSize = 5;
-export function CustomerLeadSection({ customerId }: { customerId: number }) {
+export function CustomerLeadSection({ customer }: { customer: Customer }) {
+  const customerId = customer.id;
+  const [creating, setCreating] = useState(false);
   const [scope, setScope] = useState<"OPEN" | "ALL">("OPEN");
   const [page, setPage] = useState(1);
   const selection = useMemo(() => ({ id: customerId }), [customerId]);
@@ -25,7 +29,9 @@ export function CustomerLeadSection({ customerId }: { customerId: number }) {
   const status = (row: Lead) => <StatusTag status={row.status} optionSet="LEAD_STATUS" label={row.pending_conversion
     ? row.customer_id ? "待关联订单" : "待关联客户" : row.status === "OPEN" ? openLabel : undefined} />;
   return <section aria-label="客户需求" className="ui-stack">
-    <h3 className="ui-title-spaced customer-detail__section-title">客户需求</h3>
+    <Space wrap><h3 className="ui-title-spaced customer-detail__section-title">客户需求</h3>
+      {customer.status === "ACTIVE" && <ListActionButton permission="lead.create" onClick={() => setCreating(true)}>新增需求</ListActionButton>}
+    </Space>
     <Segmented<"OPEN" | "ALL"> value={scope} options={[{ value: "OPEN", label: openLabel }, { value: "ALL", label: "全部需求" }]}
       onChange={value => { setScope(value); setPage(1); }} />
     <ErrorBanner error={detailError} onRetry={loadDetail} />
@@ -36,5 +42,10 @@ export function CustomerLeadSection({ customerId }: { customerId: number }) {
     }))} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={scope === "OPEN" ? "暂无待跟进需求" : "暂无客户需求"} />)}
     {detailData && (detailData.total > pageSize || page > 1) && <Pagination size="small" current={page} total={detailData.total}
       pageSize={pageSize} showSizeChanger={false} onChange={setPage} />}
+    {creating && <ProfileLeadRegistration customer={customer} onDismiss={() => setCreating(false)} onCreated={async () => {
+      setCreating(false);
+      if (scope === "OPEN" && page === 1) await loadDetail();
+      else { setScope("OPEN"); setPage(1); }
+    }} />}
   </section>;
 }

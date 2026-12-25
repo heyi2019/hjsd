@@ -256,6 +256,8 @@ SOURCE_FILES = {
     "frontend/src/customers/counterparty/CounterpartyPanel.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/leads/CustomerLeadPanel.tsx": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC),
     "frontend/src/customers/leads/useCustomerLeadList.ts": (CUSTOMER_FOLLOWUP_SPEC,),
+    "frontend/src/customers/profiles/ProfileLeadRegistration.tsx": (CUSTOMER_FOLLOWUP_SPEC,),
+    "frontend/src/customers/leads/LeadRegistrationModal.tsx": (CUSTOMER_FOLLOWUP_SPEC, H5_MODAL_SELECT, MODAL_WORKFLOWS),
     "frontend/src/customers/profiles/CustomerLeadSection.tsx": (CUSTOMER_FOLLOWUP_SPEC,),
     "frontend/src/customers/leads/LeadDetailFields.tsx": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC),
     "frontend/src/customers/counterparty/CounterpartyMergeModal.tsx": (CUSTOMER_FOLLOWUP_SPEC,),

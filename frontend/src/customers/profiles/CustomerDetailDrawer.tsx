@@ -131,7 +131,7 @@ export function CustomerDetailDrawer({
           ]}
         />
       </>}
-      {can("lead.read") && <CustomerLeadSection key={customer.id} customerId={customer.id} />}
+      {can("lead.read") && <CustomerLeadSection key={customer.id} customer={customer} />}
       <h3 className="ui-title-spaced customer-detail__section-title">{(inline || desktop) && <UnorderedListOutlined aria-hidden />}关联订单</h3>
       <DataTable<CustomerBusiness>
         className="h5-customer-detail__orders"

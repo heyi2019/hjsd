@@ -115,3 +115,36 @@ test("仅有客户查看权限时档案不加载客户需求", { tag: ["@mock-ui
   await expect(page.getByRole("region", { name: "客户需求", exact: true })).toHaveCount(0);
   expect(requests).toEqual([]);
 });
+
+async function createFromProfile(page: Page, width: number) {
+  const { customer, lead } = uiContacts;
+  const target = "优先找可改绑的账号";
+  let submitted: Record<string, unknown> | undefined;
+  await page.setViewportSize({ width, height: 844 });
+  await page.route(/\/api\/leads\/page(?:\?|$)/, route => {
+    const items = submitted ? [{ ...lead, ...submitted, customer_id: customer.id }] : [];
+    return route.fulfill({ json: { items, total: items.length } });
+  });
+  await page.route("**/api/leads", route => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: { ...lead, ...submitted } });
+  });
+  await page.goto("/#/customers");
+  await page.getByRole(width === 390 ? "button" : "link", { name: new RegExp(customer.customer_no) }).click();
+  const section = page.getByRole("region", { name: "客户需求", exact: true });
+  await section.getByText("全部需求").click();
+  await section.getByRole("button", { name: "新增需求" }).click();
+  const dialog = page.getByRole("dialog", { name: "新增客户需求" });
+  await expect(dialog.getByText(customer.customer_no + " " + customer.display_name)).toBeVisible();
+  await dialog.getByLabel("需求类型").click();
+  await page.getByRole("option", { name: "找号", exact: true }).click();
+  await dialog.getByLabel("需求目标").fill(target);
+  await dialog.getByRole("button", { name: "创建需求" }).click();
+  await expect(dialog).toBeHidden();
+  expect(submitted).toMatchObject({ customer_id: customer.id, request_type: "FIND_ACCOUNT", target });
+  await expect(section.getByText(target, { exact: false })).toBeVisible();
+  await expect(section.getByRole("radio", { name: "待跟进" })).toBeChecked();
+}
+
+test("桌面从客户档案创建需求并刷新待跟进列表", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-leads"] }, async ({ page }) => createFromProfile(page, 1440));
+test("手机从客户档案创建需求并刷新待跟进列表", { tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-leads"] }, async ({ page }) => createFromProfile(page, 390));

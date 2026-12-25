@@ -1,5 +1,5 @@
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { CloseCircleOutlined, EditOutlined, FileAddOutlined, ProfileOutlined, SwapOutlined } from "@ant-design/icons";
+import { CloseCircleOutlined, ProfileOutlined, SwapOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
@@ -18,13 +18,12 @@ import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
 import { Checkbox, Descriptions, Form, Input, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
-import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
-import { moneyRules } from "../../shared/lib/validators";
+import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigBoundary, FieldConfigContext, FieldConfigStatus } from "../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary } from "../../shared/forms/configurable-field/context";
 import { configurableLabel, useOptionSet, useOptionSetResource } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
@@ -32,7 +31,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
 import { LeadOrderField } from "./LeadOrderField";
 import { useCustomerLeadActions } from "./useCustomerLeadActions";
-import { CustomerField } from "../../shared/forms/party-input/CustomerField";
+import { LeadRegistrationModal } from "./LeadRegistrationModal";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 // 加载期静态兜底：与下方 openStatusLabel 的「待跟进」默认文案一致。
@@ -65,20 +64,11 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && (canActOnLead || can("lead.create")));
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
-  const {
-    createFormId, closeFormId, convertFormId, customerSearch, convertCustomerSearch, createOpen, setCreateOpen, editTarget, openEdit,
-    config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
-    closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
-    closeLabels, convertLabels, countExtra, write, confirmationOrder, editConfirmationOrder,
-    createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
-  } = useCustomerLeadActions({ employeesReady, leadTypesReady, load: async () => { await load(); setDetailRevision((value) => value + 1); }, clearListError: () => setError(null) });
+  const actions = useCustomerLeadActions({ employeesReady, leadTypesReady, load: async () => { await load(); setDetailRevision((value) => value + 1); }, clearListError: () => setError(null) });
 
-  useEffect(() => {
-    if (!createOpen || createForm.isFieldTouched("request_type") || createForm.getFieldValue("request_type") !== undefined) return;
-    const defaultType = leadTypes.options?.find((option) => option.is_default && !option.disabled);
-    if (defaultType) createForm.setFieldValue("request_type", defaultType.value);
-  }, [createOpen, createForm, leadTypes.options]);
-
+  const { closeFormId, convertFormId, customerSearch, convertCustomerSearch, openEdit, closeTarget, setCloseTarget,
+    convertTarget, setConvertTarget, closeConfig, convertConfig, closeLabels, convertLabels, countExtra,
+    write, confirmationOrder, closeForm, convertForm, openCreate, closeLead, convertLead } = actions;
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
     {(row.status !== "OPEN" || !row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" ? "补资料" : "编辑"}</PermissionButton>}
@@ -107,10 +97,6 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     { title: "操作", key: "actions", render: (_v, row) => leadActions(row) },
   ];
-
-  const createAction = (
-    <PermissionButton permission={editTarget ? "lead.update" : "lead.create"} type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
-  );
 
   const closeExtraCount = countExtra(closeConfig.config);
   const convertExtraCount = countExtra(convertConfig.config);
@@ -219,55 +205,8 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     </ListPanelCard></div>
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
       status={leadStatus} actions={leadActions} />}
-    {createOpen ? <BusinessRegistrationModal
-        desktopMinWidth={900}
-      h5FormCards h5Sheet="adaptive"
-      desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
-      cancelButtonProps={{ disabled: write.pending }}
-      wrapClassName="customer-form-modal registration-design"
-      title={editTarget ? editTarget.status === "OPEN" ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
-      fieldCount={6 + activeExtraCount}
-      open={createOpen}
-      closable={!write.pending}
-      maskClosable={!write.pending}
-      onCancel={() => { if (write.isPending()) return; customerSearch.close(); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
-      footer={mobile ? null : createAction}
-      formProps={{
-        id: createFormId,
-        scope: "LEAD",
-        form: createForm,
-        onFinish: createLead,
-        disabled: write.pending,
-        onValuesChange: (changes) => { if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) { write.clearError(); createForm.setFieldValue("confirm_cross", false); } },
-      }}
-      renderContent={(registrationForm) => (
-        <>
-          <InlineError error={write.error} />
-          {employeeBanner}
-          <ErrorBanner error={leadTypes.error} onRetry={leadTypes.retry} retrying={leadTypes.loading} />
-          <ErrorBanner error={customerSearch.error} onRetry={customerSearch.retry} retrying={customerSearch.loading} />
-          <FieldConfigContext.Provider value={config}>
-            {registrationForm}
-          </FieldConfigContext.Provider>
-        </>
-      )}
-    >
-      <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
-      <BusinessRegistrationSection title="需求信息" h5Icon={<ProfileOutlined />} h5Submit={!activeExtraCount && createAction}>
-      <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />
-      <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
-      <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
-      <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-      {editTarget?.status === "CONVERTED" && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
-      {editConfirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="business-registration-section__field--full"
-        rules={[{ validator: async (_, checked) => { if (!checked) throw new Error("请先核对并勾选跨客户转单确认"); } }]}>
-        <Checkbox>已核对，确认关联其他客户的订单 {editConfirmationOrder}</Checkbox>
-      </Form.Item>}
-      <CfgItem name="target" label="需求目标" className="business-registration-section__field--full" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
-      <CfgItem name="note" fixedLabel="需求备注" className="business-registration-section__field--full"><Input.TextArea rows={2} /></CfgItem>
-      </BusinessRegistrationSection>
-      <CustomFieldSection testIdSuffix="lead-create" afterFields={mobile && createAction} />
-    </BusinessRegistrationModal> : null}
+    {actions.createOpen && <LeadRegistrationModal actions={actions} employees={employees} employeesReady={employeesReady}
+      employeeBanner={employeeBanner} leadTypes={leadTypes} />}
     {closeTarget ? <BusinessRegistrationModal
         desktopMinWidth={900}
       h5FormCards h5Sheet="adaptive"

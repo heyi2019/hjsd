@@ -9,7 +9,8 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
 
-export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, clearListError }: {
+export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, clearListError, fixedCustomerId }: {
+  fixedCustomerId?: number;
   employeesReady: boolean;
   leadTypesReady: boolean;
   load: () => Promise<void>;
@@ -20,7 +21,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const convertFormId = useId();
   const customerSearch = useLeadCustomerSearch();
   const convertCustomerSearch = useLeadCustomerSearch();
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(fixedCustomerId != null);
   const [editTarget, setEditTarget] = useState<Lead | null>(null);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
   const leadTypesUsable = leadTypesReady || Boolean(configReady && config.request_type && (!config.request_type.is_active || !config.request_type.required));
@@ -33,6 +34,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const { labels: convertLabels } = useOrderFormSectionLabels(convertTarget ? "LEADCONVERT" : undefined);
   const countExtra = (fields: typeof config) => countCustomFields(fields, "EXTRA");
   const write = useAsyncAction();
+  const createSession = useRequestSession(createOpen ? (fixedCustomerId ?? editTarget?.id ?? "new") : null);
   const convertSession = useRequestSession(convertTarget?.id);
   const conflict = write.error?.details;
   const confirmationOrder = conflict?.requires_confirmation === true && conflict.lead_id === convertTarget?.id
@@ -65,6 +67,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const createLead = async (values: Record<string, unknown>) => {
     if (!configReady || customerSearch.loading || !employeesReady || !leadTypesUsable) return;
     await write.run(async () => {
+      const token = createSession.current();
       const payload: Record<string, unknown> = { operator_user_ids: values.operator_user_ids as number[] | undefined };
       for (const key of ["customer_id", "request_type", "budget", "target", "note"]) {
         if (key in values) payload[key] = key === "customer_id" && values[key] != null ? Number(values[key]) : values[key] ?? null;
@@ -74,6 +77,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
         if (customer) payload.customer_input = { display_name: customer.display_name?.trim(), source: customer.source };
         delete payload.customer_id;
       }
+      if (fixedCustomerId != null) payload.customer_id = fixedCustomerId;
       if ("form_extra" in values) payload.extra_values = values.form_extra;
       const orderNo = String(values.order_id ?? "").trim().toUpperCase();
       if (editTarget?.status === "CONVERTED" && orderNo) {
@@ -83,6 +87,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
       }
       if (editTarget) await leadsApi.update(editTarget.id, { ...payload, expected_revision: editTarget.revision });
       else await leadsApi.create(payload);
+      if (!createSession.isCurrent(token)) return;
       appMessage.success(editTarget ? "客户需求已更新" : "客户需求已创建"); customerSearch.close(); setCreateOpen(false); setEditTarget(null); createForm.resetFields(); await load();
     });
   };

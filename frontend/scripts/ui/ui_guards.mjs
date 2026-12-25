@@ -453,6 +453,7 @@ const FORM_SCOPE_WHITELIST = new Map([
   ["src/settings/ai_training/AiFinderSamplesPanel.tsx", "找号话术样本为系统配置，不属于可扩展业务表单"],
   ["src/settings/ai_configuration/AiConfigurationPanel.tsx", "AI 服务密钥是受权限保护的系统配置，不是可扩展业务表单"],
   ["src/finance/payroll/PayrollPanel.tsx", "工资结算使用固定核算字段和资金账户；奖金扣款项目由工资项目配置管理，不能通过表单扩展字段改变核算"],
+  ["src/customers/leads/LeadRegistrationModal.tsx", "需求登记复用 useCustomerLeadActions 的字段配置，并通过 FieldConfigContext 提供给表单"],
   ["src/customers/leads/CustomerLeadPanel.tsx", "需求表单配置由 useCustomerLeadActions 获取，并通过 FieldConfigContext 提供给各表单"],
   ["src/settings/config_center/business_rules/profit_rules/CompanyProfitSettingsPanel.tsx", "公司分润比例为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],
   ["src/settings/config_center/business_rules/profit_rules/ProfitStartDateSettings.tsx", "分润起算日期为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],

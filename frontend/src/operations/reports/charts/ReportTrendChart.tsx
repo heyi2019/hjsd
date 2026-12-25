@@ -82,8 +82,8 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
 }
 
 /** 日、月报共享绘图区。日期按真实间隔定位，缺月只画虚线，不补零或填色。 */
-export function ReportTrendChart({ points, label, unit, monthly = false, selectedDate, onSelectDate }: {
-  points: Point[]; label: string; unit: string; monthly?: boolean; selectedDate?: string; onSelectDate?: (day: string) => void;
+export function ReportTrendChart({ points, label, unit, monthly = false, singlePointAction = false, selectedDate, onSelectDate }: {
+  points: Point[]; label: string; unit: string; monthly?: boolean; singlePointAction?: boolean; selectedDate?: string; onSelectDate?: (day: string) => void;
 }) {
   const id = useId();
   const mobile = useH5Viewport();
@@ -117,6 +117,10 @@ export function ReportTrendChart({ points, label, unit, monthly = false, selecte
   const tipWidth = Math.min(width, tip.length * 8 + 24);
   const tipX = active ? Math.max(tipWidth / 2, Math.min(width - tipWidth / 2, active.x / ratio)) : 0;
   // 单月没有可比较的区间。保留原始读数，不把单个点连成一条线。
+  if (single && singlePointAction && onSelectDate) return <button type="button" className="h5-report-trend__single"
+    aria-label={label + " " + first.date + " " + first.display + " " + unit} onClick={() => onSelectDate(first.date)}>
+    <span>仅 {first.date} 有记录</span><strong>{first.display} <small>{unit}</small></strong>
+  </button>;
   if (single) return <div className="h5-report-trend__single" role="img" aria-label={label} aria-description={`${first.date} ${first.display} ${unit}`}>
     <span>仅 {first.date} 有记录</span><strong>{first.display} <small>{unit}</small></strong>
   </div>;

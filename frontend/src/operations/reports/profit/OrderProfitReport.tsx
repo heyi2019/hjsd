@@ -18,16 +18,24 @@ import type { OrderProfitReport, OrderProfitRow } from "../../../shared/api/type
 import { ORDER_TYPE_LABEL } from "../../../shared/lib/labels";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../../shared/ui";
-import { ReportEmpty, type ReportRange, useReport } from "../shared";
+import { MonthlyAmountTrend } from "../charts/MonthlyAmountTrend";
+import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
-export function OrderProfit({ range, teamId, teamName, orderType, game, channel, title, filterLabel, onChanged }: { range: ReportRange; teamId?: number | null; teamName?: string; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string; onChanged?: () => void }) {
+export function OrderProfit(props: OrderProfitProps) {
+  return <OrderProfitList key={JSON.stringify([props.game, props.channel, props.range.params])} {...props} />;
+}
+
+type OrderProfitProps = { range: ReportRange; teamId?: number | null; teamName?: string; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string; onChanged?: () => void };
+
+function OrderProfitList({ range, teamId, teamName, orderType, game, channel, title, filterLabel, onChanged, monthly }: OrderProfitProps & { monthly?: boolean }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
   const { picker } = range;
   const [draft, setDraft] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [month, setMonth] = useState("");
   const params = { ...range.params, ...(keyword ? { keyword } : {}), ...(game ? { game } : {}), ...(channel ? { channel } : {}), ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
@@ -57,7 +65,7 @@ export function OrderProfit({ range, teamId, teamName, orderType, game, channel,
     },
   ];
   return (
-    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
+    <><div hidden={!!month}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
         ? [["wallet", "blue"], ["coins", "orange"], ["pie", "blue"], ["chart", "teal"]]
         : ["wallet", "coins", "coins", "chart"]}
         items={[
@@ -78,6 +86,9 @@ export function OrderProfit({ range, teamId, teamName, orderType, game, channel,
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
     >
 
+      {!monthly && (game || channel) && !keyword && <div hidden={!data || !!error}>
+        <MonthlyAmountTrend title="月度订单利润走势" months={data?.months ?? []} inspect={setMonth} />
+      </div>}
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={() => { reload(); onChanged?.(); }} />}
       <DataTable<OrderProfitRow> loadFailed={Boolean(error)}
         className="order-profit-records"
@@ -92,6 +103,10 @@ export function OrderProfit({ range, teamId, teamName, orderType, game, channel,
          emptyText={error ? "报表数据不可用，请点击重新加载" : keyword ? <div>当前条件下没有匹配的订单号<div><ListFilterResetButton label="清除订单号" onReset={() => { setDraft(""); setKeyword(""); }} /></div></div> : <ReportEmpty message="所选区间无订单" range={range} />}
          onPageChange={onPageChange}
       />
-    </ListPanelCard>
+    </ListPanelCard></div>
+    {month && <OrderProfitList monthly range={{ params: reportMonthPeriod(month, range.params), picker: null,
+      toolbarAction: <PermissionButton type="link" permission="report.read" onClick={() => setMonth("")}>返回期间明细</PermissionButton> }}
+      title={title + " · " + month} filterLabel={filterLabel} teamId={teamId} teamName={teamName} orderType={orderType}
+      game={game} channel={channel} onChanged={() => { reload(); onChanged?.(); }} />}</>
   );
 }

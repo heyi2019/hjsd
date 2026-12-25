@@ -799,7 +799,7 @@ describe("ReportsPage：经营中心报表", () => {
       return { items: ++tableCalls === 1 ? [] : rows };
     });
     resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 3, profit_base: "60.00" }), people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }, { user_id: 3, user_name: "丙", is_active: true }],
-      people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00" }, { user_id: 3, user_name: "丙", order_count: 1, profit_base: "-20.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
+      people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00", months: [{ month: "2026-11", amount: "30.00", count: 1 }] }, { user_id: 3, user_name: "丙", order_count: 1, profit_base: "-20.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
@@ -840,6 +840,7 @@ describe("ReportsPage：经营中心报表", () => {
     fireEvent.pointerLeave(trend, { pointerType: "touch" });
     expect(screen.getByText(`${today}：-20.00 元`)).toBeVisible();
     await ui.click(screen.getByRole("combobox", { name: "趋势指标" }));
+    expect(screen.queryByText("当日入库、至今仍占用")).toBeNull();
     await ui.click(await screen.findByText("出库订单", { selector: ".ant-select-item-option-content" }));
     expect(screen.getByRole("img", { name: "近30日出库订单趋势" })).toBeVisible();
     const dailyFilters = screen.getByRole("button", { name: "筛选" });
@@ -872,21 +873,20 @@ describe("ReportsPage：经营中心报表", () => {
     expect(Number(negative.querySelector("rect")?.getAttribute("x"))).toBeLessThan(zero);
     await ui.click(screen.getByRole("combobox", { name: "人员筛选" }));
     await ui.click(await screen.findByText("乙", { selector: ".ant-select-item-option-content" }));
-    expect(within(ranking).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(ranking).getByRole("listitem")).toHaveAttribute("value", "2");
-    expect(within(ranking).getByRole("listitem")).toHaveTextContent("乙（1 单）：30.00");
+    expect(within(ranking).queryAllByRole("listitem")).toHaveLength(0);
+    expect(within(ranking).getByRole("region", { name: "个人已确认分润月度走势" })).toBeVisible();
     expect(ranking).not.toHaveTextContent("待调整 1 单");
     resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([
       { order_id: 2, order_no: "HS0002", profit_base: "30.00", orders: [] },
     ], { order_count: 1, profit_base: "30.00" }));
-    await ui.click(within(ranking).getByRole("button", { name: "乙" }));
+    await ui.click(within(ranking).getByRole("button", { name: "查看当月订单" }));
     const confirmed = (await screen.findByText("HS0002")).closest<HTMLElement>("[role=dialog]")!;
     expect(await within(confirmed).findByText("HS0002")).toBeVisible();
     expect(confirmed).toHaveTextContent(/个人分润合计\s*30.00/);
-    expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2, all_people: true,
+    expect(reportsApi.commission).toHaveBeenLastCalledWith({ from: currentReportPeriod().from < "2026-11-01" ? "2026-11-01" : currentReportPeriod().from, to: currentReportPeriod().to > "2026-11-30" ? "2026-11-30" : currentReportPeriod().to, team_id: 2, all_people: true,
       user_id: 2, allocation_status: "confirmed", limit: 20, offset: 0, sort_desc: true });
     fireEvent.click(confirmed.querySelector(".ant-modal-close")!);
-    expect(within(ranking).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(ranking).queryAllByRole("listitem")).toHaveLength(0);
     await ui.click(screen.getByRole("combobox", { name: "人员筛选" }));
     await ui.click(await screen.findByText("全部人员", { selector: ".ant-select-item-option-content" }));
     expect(within(ranking).getAllByRole("listitem")).toHaveLength(3);

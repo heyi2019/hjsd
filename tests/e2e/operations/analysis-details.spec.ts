@@ -392,7 +392,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
     await page.route("**/api/reports/business-pnl*", route => route.fulfill({ json: {
       total: business, items: [{ ...business, order_type: "HS", business_mode: "SELF", business_type: "RECOVERY" }],
     } }));
-    await page.route("**/api/reports/order-profit?*", route => route.fulfill({ json: { items: [], count: 0,
+    await page.route("**/api/reports/order-profit?*", route => route.fulfill({ json: { items: [], count: 0, months: [{ month: new Date().toLocaleDateString("sv-SE").slice(0, 7), amount: "180.00", count: 18 }],
       total: { income: "0", cost: "0", net_profit: "0", rebate: "0" } } }));
     await page.route("**/api/reports/analysis?*", route => route.fulfill({ json: { total: 1, items: [
       { key: "期内复购", name: "期内复购", count: 18, buyer_count: 7, income: "280", cost: "100", profit: "180" },
@@ -417,6 +417,11 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       const group = page.waitForRequest(req => req.url().includes("/order-profit?") && new URL(req.url()).searchParams.get(dimension) === "期内复购");
       await page.getByRole("button", { name: "18", exact: true }).click();
       await group;
+      const trend = page.getByRole("region", { name: "月度订单利润走势" });
+      await expect(trend).toContainText("180.00 元 · 18 单");
+      await trend.getByRole("button", { name: "查看当月订单" }).click();
+      await page.getByRole("button", { name: "返回期间明细" }).click();
+      await expect(trend).toContainText("180.00 元 · 18 单");
       await page.route("**/api/reports/order-profit/export.csv?*", route => route.fulfill({ contentType: "text/csv", body: "订单号,订单利润" }));
       if (width < 641) await page.getByRole("button", { name: /^筛选/ }).click();
       const search = page.getByRole("searchbox", { name: "订单号搜索" });
@@ -424,6 +429,7 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       const searched = page.waitForRequest(req => req.url().includes("/order-profit?") && req.url().includes("keyword=HS00"));
       await search.press("Enter");
       expect(new URL((await searched).url()).searchParams.get(dimension)).toBe("期内复购");
+      await expect(trend).toBeHidden();
       const download = page.waitForEvent("download");
       const exported = page.waitForRequest(req => req.url().includes("/order-profit/export.csv?"));
       await page.getByRole("button", { name: "导出", exact: true }).click();
@@ -499,7 +505,8 @@ for (const width of [1440, 390, 320]) {
     await page.route("**/api/reports/daily-pnl?*", route => route.fulfill({ json: { items: [{ date: day, order_count: 1 }] } }));
     await page.route("**/api/reports/commission?*", route => route.fulfill({ json: {
       people: [{ user_id: 5, user_name: "核对员工", is_active: true }],
-      people_summary: [{ user_id: 5, user_name: "核对员工", order_count: 1, profit_base: "-12.34" }],
+      people_summary: [{ user_id: 5, user_name: "核对员工", order_count: 1, profit_base: "-12.34",
+        months: [{ month: "2026-10", count: 1, amount: "-12.34" }] }],
       order_groups: [{ order_id: 5, order_no: "HS0123", profit_base: "-12.34", orders: [] }],
       total: { order_count: 1, profit_base: "-12.34" }, pending_order_count: 2, unconfigured_order_count: 1,
     } }));
@@ -523,6 +530,23 @@ for (const width of [1440, 390, 320]) {
     await dialog.locator(".ant-modal-close").click();
     await expect(ranking).not.toContainText("待调整 2 单");
     await expect(ranking).toContainText(day);
+    await expect(ranking.getByRole("region", { name: "个人已确认分润月度走势" })).toHaveCount(0);
+    await ranking.getByRole("button", { name: "查看所选期间排行" }).click();
+    await card.getByRole("button", { name: "全部", exact: true }).click();
+    const person = page.getByRole("combobox", { name: "人员筛选" });
+    if (!await person.isVisible()) await card.getByRole("button", { name: /^筛选/ }).click();
+    await card.locator(".ant-select").filter({ has: person }).locator(".ant-select-selector").click();
+    await page.locator(".ant-select-item-option-content").filter({ hasText: "核对员工" }).click();
+    const trend = ranking.getByRole("region", { name: "个人已确认分润月度走势" });
+    await expect(trend).toContainText("-12.34 元 · 1 单");
+    const monthRequest = page.waitForRequest(req => req.url().includes("allocation_status=confirmed"));
+    if (width <= 640) await trend.getByRole("button", { name: /^个人已确认分润月度走势/ }).click();
+    else await trend.getByRole("img").click();
+    const monthParams = new URL((await monthRequest).url()).searchParams;
+    expect([monthParams.get("from"), monthParams.get("to"), monthParams.get("user_id")]).toEqual(["2026-10-01", "2026-10-31", "5"]);
+    await expect(dialog).toContainText("HS0123");
+    await dialog.locator(".ant-modal-close").click();
+    await expect(trend).toContainText("-12.34 元 · 1 单");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }

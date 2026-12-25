@@ -27,6 +27,7 @@ from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
+    _month_key,
     _validate_date_range,
     cashflow_totals_by_order,
     period_order_query,
@@ -226,9 +227,14 @@ def commission_reconciliation(
             if allocation.user_id is not None:
                 person = person_totals.setdefault(allocation.user_id, {
                     "user_id": allocation.user_id, "user_name": person_names.get(allocation.user_id),
-                    "profit_base": ZERO, "order_ids": set(),
+                    "profit_base": ZERO, "order_ids": set(), "months": {},
                 })
                 person["profit_base"] += base
+                if all_people and user_id is None:
+                    month = _month_key(result.sale_dates[order.id])
+                    point = person["months"].setdefault(month, {"month": month, "amount": ZERO, "count": 0})
+                    point["amount"] += base
+                    point["count"] += int(order.id not in person["order_ids"])
                 person["order_ids"].add(order.id)
         if order.id not in visible:
             continue
@@ -268,7 +274,8 @@ def commission_reconciliation(
 
     people_summary = [
         {"user_id": person["user_id"], "user_name": person["user_name"],
-         "profit_base": person["profit_base"], "order_count": len(person["order_ids"])}
+         "profit_base": person["profit_base"], "order_count": len(person["order_ids"]),
+         "months": [person["months"][month] for month in sorted(person["months"])]}
         for _, person in sorted(person_totals.items(), key=lambda entry: (-entry[1]["profit_base"], entry[0]))
     ]
     return {

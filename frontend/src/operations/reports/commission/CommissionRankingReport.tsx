@@ -17,7 +17,8 @@ import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansi
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 import { validCommission } from "../reportValidation";
-import { ReportEmpty, type ReportRange, useReport } from "../shared";
+import { MonthlyAmountTrend } from "../charts/MonthlyAmountTrend";
+import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 import "./CommissionRankingReport.css";
 import "@h5/operations/reports/commission/H5Commission.css";
 
@@ -35,7 +36,7 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
   const mobile = useH5Viewport();
   const from = day ?? range.params.from;
   const to = day ?? range.params.to;
-  const [selected, setSelected] = useState<{ id: number; name: string } | null>(null);
+  const [selected, setSelected] = useState<{ id: number; name: string; month?: string } | null>(null);
   const [personId, setPersonId] = useState(0);
   const { expanded, onToggle } = useListFilterExpansion();
   const { data, loading, error, reload } = useReport<CommissionReport>(
@@ -61,6 +62,8 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
     return { all, low, high, personOptions };
   }, [data]);
   const ranked = personId === 0 ? all : all.filter((person) => person.user_id === personId);
+  const person = personId ? ranked[0] : undefined;
+  const period = selected?.month ? reportMonthPeriod(selected.month, { from, to }) : { from, to };
   const span = high - low || 1;
   const position = (amount: number) => (amount - low) / span * 1000;
   const zero = position(0);
@@ -81,14 +84,19 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
     </header> : <div className="commission-ranking-heading">
       <h2 className="ui-card-heading" aria-label={title}>{title}{help}</h2>
       {resetDay}
-      {!!ranked.length && <div className="commission-ranking-legend">
+      {!personId && !!ranked.length && <div className="commission-ranking-legend">
         {high > 0 && <span>正分润</span>}
         {low < 0 && <span className="commission-ranking-legend__negative">负分润</span>}
         分润金额（元）
       </div>}
     </div>}
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {loading ? mobile ? <p>加载中</p> : <Skeleton active title={false} paragraph={{ rows: 3 }} /> : ranked.length ? <ol className="commission-ranking-chart">
+    {loading ? mobile ? <p>加载中</p> : <Skeleton active title={false} paragraph={{ rows: 3 }} /> : person ? <>
+      <p><PermissionButton type="link" permission="report.read" onClick={() => setSelected({ id: personId, name: person.user_name })}>{person.user_name}</PermissionButton>
+        （{person.order_count} 单） · <MoneyText value={person.profit_base} tone="auto" /> 元</p>
+      {!(from && from === to) && <MonthlyAmountTrend key={personId} title="个人已确认分润月度走势" months={person.months ?? []}
+        inspect={month => setSelected({ id: personId, name: person.user_name, month })} />}
+    </> : ranked.length ? <ol className="commission-ranking-chart">
       {ranked.map((person) => {
         const known = Number.isFinite(person.amount);
         const end = known ? position(person.amount) : zero;
@@ -109,7 +117,7 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
       description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
     {personId === 0 && data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">{teamId == null ? "全部人员" : "当前团队全部人员"}：待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
-    {selected && <CommissionRankingOrdersModal person={selected} from={from} to={to} teamId={teamId} onClose={() => setSelected(null)} />}
+    {selected && <CommissionRankingOrdersModal person={selected} from={period.from} to={period.to} teamId={teamId} onClose={() => setSelected(null)} />}
   </section>;
   const filterCount = Number(teamId != null) + Number(personId !== 0);
   return mobile ? <ListPanelCard className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction}

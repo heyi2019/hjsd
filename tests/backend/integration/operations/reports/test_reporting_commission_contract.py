@@ -372,6 +372,7 @@ class TestCommission:
         confirmed = commission_reconciliation(seeded_db, user=scoped_user, all_people=True, user_id=8,
                                                allocation_status="confirmed", limit=1, from_date=D, to_date=D)
         ranked = next(person for person in all_people["people_summary"] if person["user_id"] == 8)
+        assert ranked["months"] == [{"month": D.isoformat()[:7], "count": 1, "amount": confirmed["total"]["profit_base"]}]
         assert confirmed["total"]["order_count"] == ranked["order_count"]
         assert confirmed["total"]["profit_base"] == confirmed["order_groups"][0]["profit_base"] == ranked["profit_base"]
 

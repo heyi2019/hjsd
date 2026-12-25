@@ -71,3 +71,7 @@
   --trend-color: var(--tech-cyan);
   & .h5-report-trend__line { filter: drop-shadow(0 0 var(--space-1) var(--tech-glow)); }
 }
+
+.h5-reports button.h5-report-trend__single {
+  width: 100%; min-height: 36px; border: 0; background: transparent; cursor: pointer;
+}

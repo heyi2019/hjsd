@@ -103,13 +103,15 @@ def cashflow_totals_by_order(
     )
 
 
-def period_profit_groups(session: Session, period, *, limit=None, offset=0, sort_desc=True):
+def period_profit_groups(session: Session, period, *, limit=None, offset=0, sort_desc=True, dated=False):
     """普通订单直接分组。仅本页和需要核对非现金凭证的订单返回编号。"""
     orders = period.cte("recognized_orders")
     cash = posted_cashflow_query().where(Cashflow.order_id.in_(select(orders.c.id))).subquery()
     stmt = select().select_from(orders).outerjoin(cash, cash.c.order_id == orders.c.id)
     special = orders.c.id.in_(noncash_candidate_ids())
     keys = [orders.c.order_type]
+    if dated:
+        keys.append(orders.c.sale_date.label("recognized_on"))
     if limit is not None:
         ordering = (orders.c.sale_date, orders.c.id)
         if sort_desc:

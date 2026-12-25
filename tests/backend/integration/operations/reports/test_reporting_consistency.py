@@ -150,6 +150,14 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
     monthly = seeded_client.get("/api/reports/analysis", headers=headers, params={
         "dimension": "efficiency", "from": TODAY, "to": TODAY, "limit": 1, "offset": 1,
     }).json()
+    for dimension, group in [("game", "old-game"), ("channel", "current-channel")]:
+        report = seeded_client.get("/api/reports/order-profit", headers=headers, params={
+            dimension: group, "from": TODAY, "to": TODAY, "limit": 1, "offset": 1,
+        }).json()
+        month, = report["months"]
+        assert month["month"] == TODAY.isoformat()[:7]
+        assert month["count"] == report["count"] == 2
+        assert Decimal(month["amount"]) == Decimal(report["total"]["net_profit"]) == 30
     point, = monthly["cycle_months"]
     orders = seeded_client.get("/api/reports/analysis-orders", headers=headers, params={
         "dimension": "efficiency", "group": "", "cycle": True, "from": TODAY, "to": TODAY,

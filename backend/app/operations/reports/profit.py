@@ -25,6 +25,7 @@ from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
     ZERO,
     _apply_order_scope,
+    _month_key,
     analysis_group_value,
     _validate_date_range,
     cashflow_totals_by_order,
@@ -61,6 +62,8 @@ def order_profit_detail(
     )
     details = _profit_details()
     income_total = cost_total = ZERO
+    months = {}
+    dated = (game is not None or channel is not None) and not keyword
     if limit is None:
         period = period.subquery()
         orders = session.execute(details.join(period, period.c.id == Order.id).add_columns(period.c.sale_date)).all()
@@ -68,6 +71,13 @@ def order_profit_detail(
         dated_orders = ((row, row.sale_date) for row in orders)
         count = len(order_ids)
         cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
+        if dated:
+            for row in orders:
+                month = _month_key(row.sale_date)
+                point = months.setdefault(month, {"month": month, "count": 0, "amount": ZERO})
+                income, expense, _ = cashflow_by_order.get(row.id, (ZERO, ZERO, ZERO))
+                point["count"] += 1
+                point["amount"] += income - expense
         for income, expense, _ in cashflow_by_order.values():
             income_total += income
             cost_total += expense
@@ -77,8 +87,13 @@ def order_profit_detail(
         cashflow_by_order = {}
         order_ids = []
         for group, income, expense in period_profit_groups(
-            session, period, limit=limit, offset=offset, sort_desc=sort_desc,
+            session, period, limit=limit, offset=offset, sort_desc=sort_desc, dated=dated,
         ):
+            if dated:
+                month = _month_key(group.recognized_on)
+                point = months.setdefault(month, {"month": month, "amount": ZERO, "count": 0})
+                point["count"] += group.quantity
+                point["amount"] += income - expense
             count += group.quantity
             income_total += income
             cost_total += expense
@@ -97,6 +112,7 @@ def order_profit_detail(
     items = _profit_items(dated_orders, cashflow_by_order, rebate_by_order)
     return {
         "items": items,
+        "months": [months[key] for key in sorted(months)],
         "count": count,
         "total": {
             "income": income_total,

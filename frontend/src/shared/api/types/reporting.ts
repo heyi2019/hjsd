@@ -74,11 +74,13 @@ export interface CommissionOrderGroup {
   orders: CommissionRow[];
 }
 
+export type MonthlyAmount = { month: string; count: number; amount: string };
+
 export interface CommissionReport {
   total: { order_count: number; profit_base: string };
   order_groups: CommissionOrderGroup[];
   people: { user_id: number; user_name: string; is_active: boolean }[];
-  people_summary?: { user_id: number; user_name: string; order_count: number; profit_base: string }[];
+  people_summary?: { months?: MonthlyAmount[]; user_id: number; user_name: string; order_count: number; profit_base: string }[];
   pending_order_count?: number;
   unconfigured_order_count?: number;
 }
@@ -131,6 +133,7 @@ export interface OrderProfitRow {
 }
 
 export interface OrderProfitReport {
+  months?: MonthlyAmount[];
   from?: string | null;
   to?: string | null;
   total: { income: string; cost: string; rebate: string; net_profit: string };

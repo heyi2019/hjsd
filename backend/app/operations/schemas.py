@@ -149,7 +149,14 @@ class CommissionPersonOut(ReportModel):
     is_active: bool
 
 
+class MonthlyAmountOut(ReportModel):
+    month: str
+    count: int
+    amount: Decimal
+
+
 class CommissionPersonSummaryOut(ReportModel):
+    months: list[MonthlyAmountOut] = []
     user_id: int
     user_name: str
     order_count: int
@@ -288,6 +295,7 @@ class OrderProfitTotalOut(ReportModel):
 
 
 class OrderProfitOut(ReportModel):
+    months: list[MonthlyAmountOut] = []
     items: list[OrderProfitItemOut]
     count: int
     total: OrderProfitTotalOut

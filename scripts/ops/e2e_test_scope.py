@@ -290,7 +290,9 @@ SOURCE_FILES = {
     "frontend/src/business/installments/contracts/contractColumns.tsx": (VISUAL_SPEC,),
     "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx": MOBILE_INVENTORY_SPECS,
     "frontend/src/customers/profiles/CustomerCreateModal.tsx": (VISUAL_SPEC,),
-    "frontend/src/operations/reports/profit/OrderProfitReport.tsx": (
+    "frontend/src/operations/reports/charts/MonthlyAmountTrend.tsx": (ANALYSIS_DETAILS_SPEC,),
+    "frontend/src/operations/reports/commission/CommissionRankingReport.tsx": (ANALYSIS_DETAILS_SPEC, *REPORT_DETAIL_SPECS),
+    "frontend/src/operations/reports/profit/OrderProfitReport.tsx": (ANALYSIS_DETAILS_SPEC,
         *REPORT_DETAIL_SPECS, "tests/e2e/cross/business-write.spec.ts", "tests/e2e/finance/other-integration.spec.ts",
     ),
     "frontend/src/operations/reports/commission/CommissionReport.tsx": (REPORT_TREND_DETAILS_SPEC, *REPORT_DETAIL_SPECS, "tests/e2e/cross/orders-lifecycle.spec.ts"),

@@ -226,6 +226,16 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.getByRole("searchbox", { name: "搜索订单" })).toHaveValue("");
     expect(await screen.findByText("HS-2026-0001")).toBeVisible();
   });
+  it("手机订单搜索无结果可清空筛选并恢复原列表", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("max-width: 640px") }));
+    renderLight(<MemoryRouter initialEntries={["/business/ledger"]}><OrdersPage initialTab="ledger" /></MemoryRouter>, { user: "admin" });
+    await screen.findByText("HS-2026-0001");
+    fireEvent.change(screen.getByRole("searchbox", { name: "搜索订单" }), { target: { value: "无匹配" } });
+    expect(await screen.findByText("没有符合条件的订单")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空订单筛选条件" }));
+    expect(await screen.findByText("HS-2026-0001")).toBeVisible();
+  });
   it("订单列表和统计响应异常时显示错误并可重试", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValueOnce({ items: null, total: 1 } as never);
     vi.mocked(ordersApi.ledgerSummary).mockResolvedValueOnce({ ...orderLedgerSummary(), game_types: null } as never);

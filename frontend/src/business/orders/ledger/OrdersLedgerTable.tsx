@@ -25,9 +25,6 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
 }) {
   const { orders, loading, page, pageSize, pageTotal, setPage, setPageSize } = list;
   const { expandedOrderIds, handleLedgerExpand } = editor;
-  const filtered = Boolean(list.mineOrders || list.keyword.trim() || list.dateRange || list.orderStatusFilter !== "all" || list.orderTypeFilter !== "all"
-    || list.businessModeFilter !== "all" || list.gameTypeFilter !== "all" || list.allocationStatus !== "all"
-    || list.inventoryStatusFilter !== "all" || list.inventoryOperatorIds.length || list.saleOperatorIds.length);
   return (
     <DataTable
       columns={columns}
@@ -39,12 +36,7 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
       total={pageTotal}
       controlledPaging
       loadFailed={Boolean(list.loadError)}
-      emptyText={filtered ? <FilteredListEmpty
-        subject="订单" clearLabel="清空订单筛选条件" onClear={() => {
-          list.setKeyword(""); list.setDateRange(null); list.setOrderStatusFilter("all"); list.setOrderTypeFilter("all");
-          list.setBusinessModeFilter("all"); list.setGameTypeFilter("all"); list.setAllocationStatus("all");
-          list.setInventoryStatusFilter("all"); list.setInventoryOperatorIds([]); list.setSaleOperatorIds([]); list.setMineOrders(false); setPage(1);
-        }} /> : "暂无业务订单"}
+      emptyText={<OrdersLedgerEmpty list={list} />}
       pagination={list.loadError ? false : undefined}
       className="inventory-table orders-ledger"
       expandable={{
@@ -56,4 +48,16 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
       onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
     />
   );
+}
+
+export function OrdersLedgerEmpty({ list, mobile = false }: { list: LedgerTableList; mobile?: boolean }) {
+  const filtered = Boolean(list.mineOrders || list.keyword.trim() || list.dateRange || list.orderStatusFilter !== "all" || list.orderTypeFilter !== "all"
+    || list.businessModeFilter !== "all" || list.gameTypeFilter !== "all" || list.allocationStatus !== "all"
+    || list.inventoryStatusFilter !== "all" || list.inventoryOperatorIds.length || list.saleOperatorIds.length);
+  return filtered ? <FilteredListEmpty
+    shortHint={mobile} subject="订单" clearLabel="清空订单筛选条件" onClear={() => {
+      list.setKeyword(""); list.setDateRange(null); list.setOrderStatusFilter("all"); list.setOrderTypeFilter("all");
+      list.setBusinessModeFilter("all"); list.setGameTypeFilter("all"); list.setAllocationStatus("all");
+      list.setInventoryStatusFilter("all"); list.setInventoryOperatorIds([]); list.setSaleOperatorIds([]); list.setMineOrders(false); list.setPage(1);
+    }} /> : "暂无业务订单";
 }

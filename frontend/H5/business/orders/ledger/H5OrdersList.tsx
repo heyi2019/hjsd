@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { Order } from "@/shared/api/types/orders";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -15,16 +16,17 @@ import "./H5OrdersList.css";
 type Props = H5CardListProps<Order> & {
   columns: ColumnsType<Order>;
   error: boolean;
+  emptyText?: ReactNode;
   onOpen: (order: Order) => void;
 };
 
-export function H5OrdersList({ columns, error, onOpen, ...list }: Props) {
+export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务订单", ...list }: Props) {
   const visible = visibleFieldKeys(columns);
   const { gameLabel } = useGameReferences();
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
 
   return <H5CardList {...list} className="orders-h5-list" label="订单列表"
-    errorText={error ? "订单数据不可用" : undefined} emptyText="暂无业务订单">
+    errorText={error ? "订单数据不可用" : undefined} emptyText={emptyText}>
     {order => {
       const game = visible.has("account_game_type") && (order.account_game_type_label || (order.account_game_type && gameLabel(order.account_game_type)));
       const account = visible.has("account_game_account") && order.account_game_account;

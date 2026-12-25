@@ -3,7 +3,7 @@ import { useMatch } from "react-router-dom";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
-import type { OrdersLedgerTable } from "@/business/orders/ledger/OrdersLedgerTable";
+import { OrdersLedgerEmpty, type OrdersLedgerTable } from "@/business/orders/ledger/OrdersLedgerTable";
 import { H5OrderLedgerDetail } from "./H5OrderLedgerDetail";
 import { H5OrdersList } from "./H5OrdersList";
 
@@ -29,7 +29,7 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
 
   return <>
     <div hidden={Boolean(match)}>
-      {renderCard(<H5OrdersList rows={list.orders} columns={columns} loading={list.loading} error={Boolean(list.loadError)}
+      {renderCard(<H5OrdersList rows={list.orders} columns={columns} emptyText={<OrdersLedgerEmpty list={list} mobile />} loading={list.loading} error={Boolean(list.loadError)}
         page={list.page} pageSize={list.pageSize} total={list.pageTotal} onOpen={(order) => open(`/business/ledger/${order.id}`)}
         onPageChange={(page, size) => { list.setPage(page); list.setPageSize(size); }}
         onReload={list.load} />)}

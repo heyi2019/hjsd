@@ -12,12 +12,12 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { type ReportRange, useReport } from "./shared";
 
 export type DetailSelection =
-  | { title: string; metric: MonthlyDetailMetric }
+  | { title: string; metric: MonthlyDetailMetric | "sold_cost" }
   | { title: string; direction: "IN" | "OUT" }
   | { title: string; dimension: AnalysisDimension; group: string; cycle?: boolean; overdue?: boolean };
 
-export function ReportDetailModal({ selection, period, onClose, monthlyAmount, onChanged }: {
-  selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; onChanged?: () => void;
+export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel = "月报金额", onChanged }: {
+  selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
 }) {
   const [record, setRecord] = useState<ReportDetailRow | null>(null);
   const { can } = useSession();
@@ -51,7 +51,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, o
   ];
   return <><BusinessActionModal open={!record || !can(permission)} title={selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {monthly && data && <div><p>月报金额 <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} /></p>
+    {monthly && data && <div><p>{amountLabel} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} /></p>
       {Object.entries(data.by_source).map(([source, amount]) => <span key={source}>{CASHFLOW_CATEGORY_LABEL[source] ?? source} <MoneyText value={amount} />　</span>)}</div>}
     <DataTable<ReportDetailRow> columns={columns} rows={data?.items ?? []} rowKey={row => row.number} pageSize={20}
       h5Summary={columns.map(col => String(col.key))} loading={loading} loadFailed={!!error} />

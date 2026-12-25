@@ -36,7 +36,7 @@ export const reportsApi = {
     const query = { ...params, dimension };
     return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
   },
-  monthlyDetails: (params: ReportPeriodParams & { metric: MonthlyDetailMetric }) =>
+  monthlyDetails: (params: ReportPeriodParams & { metric: MonthlyDetailMetric | "sold_cost" }) =>
     getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/monthly-details", params),
   analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; overdue?: boolean; cycle?: boolean }) =>
     getFreshReport<ReportDetailRow[]>("/reports/analysis-orders", params),

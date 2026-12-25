@@ -75,6 +75,9 @@
       radial-gradient(ellipse at 90% 0%, var(--overview-hero-glow, color-mix(in srgb, var(--chart-2) 17%, transparent)), transparent 62%),
       var(--color-antd-bg-container);
   }
+  & button.h5-data-center__net {
+    appearance: none; border: 0; background: transparent; padding: 0; text-align: start; cursor: pointer; color: inherit;
+  }
   & .h5-data-center__net {
     display: grid;
     gap: var(--space-1);
@@ -160,25 +163,6 @@
   & [aria-label="库存与押金"] .ui-stat:last-child .ui-stat__label::after {
     right: 0;
     background-image: url("./DepositShield.svg");
-  }
-  & [aria-label="利润构成"] .ui-stat-row {
-    & .ui-stat:nth-child(n+3) {
-      margin-top: var(--space-2-half);
-      padding-top: var(--space-2-half);
-      border-top: var(--overview-line);
-    }
-    & .ui-stat:last-child {
-      grid-column: 1 / -1;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0;
-      align-items: baseline;
-      & .ui-stat__label { font: var(--font-card-title); color: var(--color-text-primary); }
-      & .ui-stat__value {
-        padding-inline-start: var(--overview-pad);
-        font-size: clamp(var(--fs-headline), 6.5cqi, var(--fs-title-2));
-      }
-    }
   }
   @container (width < 300px) {
     & .ui-entry-row { gap: var(--space-1); }

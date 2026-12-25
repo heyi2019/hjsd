@@ -33,6 +33,8 @@ def _remaining(seeded_client, headers, deposit_id: int) -> Decimal:
     response = seeded_client.get("/api/deposits/page", headers=headers)
     assert response.status_code == 200, response.text
     row = next(item for item in response.json()["items"] if item["id"] == deposit_id)
+    assert row["counterparty_name"] == "押金测试合作方"
+    assert row["pool_name"]
     return Decimal(row["remaining_amount"])
 
 

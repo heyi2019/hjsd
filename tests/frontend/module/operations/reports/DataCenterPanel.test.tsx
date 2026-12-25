@@ -52,14 +52,15 @@ describe("DataCenterPanel：经营指标", () => {
     expect(waterfall).toHaveTextContent("工作室收入 +20.00 元");
     expect(waterfall).toHaveTextContent("工作室支出 −30.00 元");
     expect(waterfall.querySelectorAll("rect")).toHaveLength(4);
-    expect(screen.getByRole("region", { name: "期间订单" })).toHaveTextContent("进行中订单1 单50.0%");
+    expect(screen.queryByRole("region", { name: "期间订单" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /订单总数.*2/ })).toBeVisible();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.hover(screen.getByRole("button", { name: "经营利润构成说明" }));
     expect(await screen.findByText(/经营利润 = 订单利润 \+ 工作室净额/)).toBeVisible();
     expect(screen.getByText(/工作室净额 = 工作室收入 − 工作室支出/)).toBeVisible();
     await ui.unhover(screen.getByRole("button", { name: "经营利润构成说明" }));
     await ui.hover(screen.getByRole("button", { name: "今日押金占用说明" }));
-    expect(await screen.findByText(/在押余额单独统计，不计入在途成本/)).toBeVisible();
+    expect(await screen.findByText(/截至今日的在押余额/)).toBeVisible();
     const period = screen.getByRole("region", { name: "期间经营" });
     const position = screen.getByRole("region", { name: "库存与押金" });
     expect(within(period).getByText("净利润")).toBeInTheDocument();
@@ -89,7 +90,8 @@ describe("DataCenterPanel：经营指标", () => {
     expect(inventory).toHaveTextContent(/期内入库仍在库成本\s*70\.00/);
     expect(inventory).toHaveTextContent(/押金占用\s*50\.00/);
     const composition = screen.getByRole("region", { name: "经营利润构成" });
-    expect(composition).toHaveTextContent(/售出成本\s*100\.00/);
+    expect(composition).not.toHaveTextContent("售出成本");
+    expect(screen.getByRole("region", { name: "订单成本明细" })).toHaveTextContent(/售出成本\s*100\.00/);
     expect(composition).toHaveTextContent(/工作室支出\s*30\.00/);
     expect(composition).toHaveTextContent(/订单利润\s*60\.00/);
     expect(composition).toHaveTextContent(/工作室收入\s*20\.00/);

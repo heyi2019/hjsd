@@ -2,7 +2,10 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.domain.foundation import Pool
 
 from app.shared.orders.order_access import get_order
 from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
@@ -40,7 +43,7 @@ from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
 from app.finance.cashflow.output import cashflow_model_out
-from app.finance.deposits.output import _deposit_action_histories, _deposit_counterparty_numbers, _deposit_customer_numbers, _deposit_out, _deposit_replay_out
+from app.finance.deposits.output import deposit_order_numbers, _deposit_action_histories, _deposit_counterparty_labels, _deposit_customer_numbers, _deposit_out, _deposit_replay_out
 
 router = APIRouter(tags=["商户押金"])
 read_access = require_permissions(PERM_DEPOSIT_READ, PERM_DEPOSIT_READ_STUDIO, require_all=False)
@@ -69,16 +72,21 @@ def page_deposits(
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
     histories = _deposit_action_histories(db, [item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
-    counterparty_numbers = _deposit_counterparty_numbers(db, items)
+    counterparty_labels = _deposit_counterparty_labels(db, items)
     customer_numbers = _deposit_customer_numbers(db, items, user)
     rows = [
         _deposit_out(item, db, operation_operators=operators.get(str(item.id), []),
                      action_history=histories.get(str(item.id), []), creator_names=creators,
-                     counterparty_numbers=counterparty_numbers, customer_numbers=customer_numbers, user=user)
+                     counterparty_labels=counterparty_labels, customer_numbers=customer_numbers, user=user)
         for item in items
     ]
     for row in rows:
+    order_numbers = deposit_order_numbers(db, items, user)
+    pool_ids = {row.pool_id for row in rows}
+    pool_names = dict(db.execute(select(Pool.id, Pool.name).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
         row.held_as_of_today = held.get(row.id)
+        row.pool_name = pool_names.get(row.pool_id)
+        row.source_order_no = order_numbers.get(row.source_order_id)
     totals = DepositTotals(**deposit_summary(db, pool_id=pool_id, user=user))
     return DepositPage(items=rows, total=total, limit=limit, offset=offset, totals=totals)
 

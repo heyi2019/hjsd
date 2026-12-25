@@ -1,3 +1,7 @@
+import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
+import { CashflowRecordModal } from "@/finance/cashflow/CashflowRecordLink";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { useSession } from "@/shared/state/session";
 import { useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { depositsApi } from "@/shared/api/deposits.api";
@@ -7,27 +11,42 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useReport } from "./shared";
 
-const columns: ColumnsType<Deposit> = [
-  { key: "flow_no", title: "占用流水号", render: (_, row) => row.action_history?.find(action => action.action === "HOLD")?.flow_no ?? "—" },
-  { key: "ledger_type", title: "押金性质", dataIndex: "ledger_type", render: value => value === "STUDIO" ? "工作室运营押金" : "业务押金" },
-  { key: "party", title: "合作方", dataIndex: "counterparty_no", render: value => value ?? "待关联" },
-  { key: "paid_on", title: "实缴日期", dataIndex: "paid_on" },
-  { key: "held_as_of_today", title: "今日在押", dataIndex: "held_as_of_today", align: "right", render: value => <MoneyText value={value} /> },
-];
-
 export function OutstandingDepositsModal({ onClose }: { onClose: () => void }) {
+  const { can } = useSession();
+  const [order, setOrder] = useState<number | null>(null);
+  const [flow, setFlow] = useState<{ number: string; poolId: number; poolName: string; permission: string } | null>(null);
+  const showOrder = order !== null && can("order.read");
+  const showFlow = flow && can(flow.permission);
+  const columns: ColumnsType<Deposit> = [
+    { key: "flow_no", title: "占用流水号", render: (_, row) => {
+      const number = row.action_history?.find(action => action.action === "HOLD")?.flow_no;
+      const permission = row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read";
+      return number && can(permission) ? <PermissionButton type="link" className="report-value-link" permission={permission}
+        onClick={() => setFlow({ number, poolId: row.pool_id, poolName: row.pool_name ?? "—", permission })}>{number}</PermissionButton> : number ?? "—";
+    } },
+    { key: "ledger_type", title: "押金性质", dataIndex: "ledger_type", render: value => value === "STUDIO" ? "工作室运营押金" : "业务押金" },
+    { key: "party", title: "合作方", render: (_, row) => row.counterparty_name || row.counterparty_no || "待关联" },
+    { key: "customer", title: "客户", render: (_, row) => row.customer_name || row.customer_no || "—" },
+    { key: "order", title: "来源订单", render: (_, row) => row.ledger_type === "BUSINESS" && row.source_order_no && row.source_order_id && can("order.read")
+      ? <PermissionButton type="link" className="report-value-link" permission="order.read" onClick={() => setOrder(row.source_order_id!)}>{row.source_order_no}</PermissionButton> : "—" },
+    { key: "paid_on", title: "实缴日期", dataIndex: "paid_on" },
+    { key: "held_as_of_today", title: "今日在押", dataIndex: "held_as_of_today", align: "right", render: value => <MoneyText value={value} /> },
+  ];
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const { data, loading, error, reload } = useReport(() => depositsApi.page({
     outstanding_only: true, by_amount: true, limit: size, offset: (page - 1) * size,
   }), [page, size]);
   const correcting = usePageCorrection(page, size, data?.total, setPage, { includeMobile: true });
-  return <BusinessActionModal open title="今日在押明细" onCancel={onClose} footer={null} width={760}>
+  return <><BusinessActionModal open={!showOrder && !showFlow} title="今日在押明细" onCancel={onClose} footer={null} width={760}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data?.totals && <p>在押合计 <MoneyText value={data.totals.held} strong /></p>}
     <DataTable<Deposit> columns={columns} rows={data?.items ?? []} rowKey="id" loading={loading || correcting} loadFailed={!!error}
-      h5Summary={["flow_no", "held_as_of_today", "ledger_type", "paid_on", "party"]} emptyText="当前无在押余额"
+      h5Summary={["flow_no", "held_as_of_today", "ledger_type", "paid_on", "party", "customer", "order"]} emptyText="当前无在押余额"
       controlledPaging page={page} pageSize={size} total={data?.total ?? 0}
       onPageChange={(next, nextSize) => { setSize(nextSize); setPage(nextSize === size ? next : 1); }} />
-  </BusinessActionModal>;
+  </BusinessActionModal>
+    {showFlow && <CashflowRecordModal {...flow} close={() => setFlow(null)} />}
+    {showOrder && <OrderDetailDialog orderId={order} onChanged={reload} onClose={() => setOrder(null)} />}
+  </>;
 }

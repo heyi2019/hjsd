@@ -36,7 +36,7 @@ from app.operations.reports.analysis import Dimension, analysis_orders, analysis
 from app.operations.reports.personnel_performance import performance_orders
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_details import monthly_details
-from app.operations.reports.monthly_pnl import monthly_pnl_report
+from app.operations.reports.monthly_pnl import monthly_pnl_report, sold_cost_details
 from app.finance.cashflow.reads.studio import studio_capital_details
 from app.operations._shared import _validate_date_range
 from app.operations.reports.investment import investment_report
@@ -94,7 +94,7 @@ def monthly_pnl(
 
 
 @router.get("/reports/monthly-details", response_model=MonthlyDetailOut, response_model_exclude_none=True)
-def monthly_detail_rows(metric: Literal["recognized_expense", "studio_other_income", "studio_expense"],
+def monthly_detail_rows(metric: Literal["sold_cost", "recognized_expense", "studio_other_income", "studio_expense"],
                         db: Annotated[Session, Depends(get_db)],
                         user: CurrentUser = require_permissions("report.pnl.read", PERM_FINANCE_READ),
                         from_date: date | None = Query(default=None, alias="from"),
@@ -102,9 +102,12 @@ def monthly_detail_rows(metric: Literal["recognized_expense", "studio_other_inco
     if metric == "recognized_expense":
         if not all(user.has(code) for code in ("cashflow.read", "cashflow.read.studio", "report.profit.read")):
             raise PermissionDenied("查看核算支出明细需要业务流水、工作室流水和订单利润权限")
+    elif metric == "sold_cost":
+        if not user.has("report.profit.read"):
+            raise PermissionDenied("查看售出成本明细需要订单利润权限")
     elif not user.has("cashflow.read.studio"):
         raise PermissionDenied("查看工作室明细需要工作室流水权限")
-    rows = monthly_details(db, metric, from_date, to_date, user)
+    rows = sold_cost_details(db, from_date, to_date, user) if metric == "sold_cost" else monthly_details(db, metric, from_date, to_date, user)
     by_source = {}
     for row in rows:
         key = row["source"] or "其他"

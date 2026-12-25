@@ -117,6 +117,7 @@ class DepositActionOut(BaseModel):
 
 
 class DepositOut(BaseModel):
+    source_order_no: str | None = None
     held_as_of_today: Decimal | None = None
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -129,6 +130,8 @@ class DepositOut(BaseModel):
     pool_id: int
     ledger_type: str
     counterparty_id: int | None = None
+    counterparty_name: str | None = None
+    pool_name: str | None = None
     counterparty_no: str | None = None
     customer_id: int | None = None
     customer_no: str | None = None

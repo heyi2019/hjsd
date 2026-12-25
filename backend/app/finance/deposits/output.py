@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.domain.enums import CashflowSourceType
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.parties import Counterparty, Customer
-from app.core.security import CurrentUser
+from app.core.security import PERM_ORDER_READ, CurrentUser
+from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
@@ -16,13 +17,24 @@ from app.shared.operation_operators import list_operation_operators
 from app.shared.user_identity import actor_display_names
 
 
-def _deposit_counterparty_numbers(db: Session, items: list[Deposit]) -> dict[int, str]:
+def deposit_order_numbers(db: Session, items: list[Deposit], user: CurrentUser) -> dict[int, str]:
+    ids = {item.source_order_id for item in items if item.source_order_id is not None}
+    if not ids or not user.has(PERM_ORDER_READ):
+        return {}
+    stmt = select(Order.id, Order.order_no).where(Order.id.in_(ids))
+    scope = owner_scope_filter(Order.owner_id, user, db)
+    if scope is not None:
+        stmt = stmt.where(scope)
+    return dict(db.execute(stmt).all())
+
+
+def _deposit_counterparty_labels(db: Session, items: list[Deposit]) -> dict[int, tuple[str, str]]:
     ids = {item.counterparty_id for item in items if item.counterparty_id is not None}
     if not ids:
         return {}
-    return dict(db.execute(
-        select(Counterparty.id, Counterparty.counterparty_no).where(Counterparty.id.in_(ids))
-    ).all())
+    rows = db.execute(select(Counterparty.id, Counterparty.counterparty_no, Counterparty.display_name)
+                      .where(Counterparty.id.in_(ids)))
+    return {key: (number, name) for key, number, name in rows}
 
 
 def _deposit_customer_numbers(db: Session, items: list[Deposit], user: CurrentUser | None) -> dict[int, tuple[str, str]]:
@@ -77,7 +89,7 @@ def _deposit_out(
     operation_operators: list[BusinessOperationOperator] | None = None,
     action_history: list[DepositActionOut] | None = None,
     creator_names: dict[str, str] | None = None,
-    counterparty_numbers: dict[int, str] | None = None,
+    counterparty_labels: dict[int, tuple[str, str]] | None = None,
     customer_numbers: dict[int, tuple[str, str]] | None = None,
     user: CurrentUser | None = None,
 ) -> DepositOut:
@@ -89,14 +101,15 @@ def _deposit_out(
         action_history = _deposit_action_histories(db, [item.id]).get(str(item.id), [])
     if creator_names is None:
         creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
-    if counterparty_numbers is None:
-        counterparty_numbers = _deposit_counterparty_numbers(db, [item])
+    if counterparty_labels is None:
+        counterparty_labels = _deposit_counterparty_labels(db, [item])
     if customer_numbers is None:
         customer_numbers = _deposit_customer_numbers(db, [item], user)
     return DepositOut.model_validate(
         {
             **vars(item),
-            "counterparty_no": counterparty_numbers.get(item.counterparty_id) if item.counterparty_id is not None else None,
+            "counterparty_no": counterparty_labels[item.counterparty_id][0] if item.counterparty_id in counterparty_labels else None,
+            "counterparty_name": counterparty_labels[item.counterparty_id][1] if item.counterparty_id in counterparty_labels else None,
             "customer_no": customer_numbers[item.customer_id][0] if item.customer_id in customer_numbers else None,
             "customer_name": customer_numbers[item.customer_id][1] if item.customer_id in customer_numbers else None,
             "created_at": item.created_at,

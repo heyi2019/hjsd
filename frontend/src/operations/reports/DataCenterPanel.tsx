@@ -8,7 +8,7 @@ import { OutstandingDepositsModal } from "./OutstandingDepositsModal";
 import { useSession } from "@/shared/state/session";
 import { useCallback, useState } from "react";
 import { ProfitWaterfall } from "./profit/ProfitWaterfall";
-import { MetricRing } from "../../shared/ui/MetricCharts";
+import { ReportDetailModal } from "./ReportDetailModal";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { reportsApi } from "../../shared/api/reports.api";
 import { money } from "../../shared/lib/format";
@@ -24,7 +24,7 @@ import {
   StatRow,
 } from "../../shared/ui";
 
-export function DataCenterPanel({ onNavigate, onOpenStock, range }: { onOpenStock?: () => void; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
+export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: { onOpenPnl?: () => void; onOpenStock?: () => void; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
   const { can } = useSession();
   const [showDeposits, setShowDeposits] = useState(false);
   const canReadDeposits = can("deposit.read") || can("deposit.read.studio");
@@ -75,14 +75,24 @@ export function DataCenterPanel({ onNavigate, onOpenStock, range }: { onOpenStoc
       />
     </EntryRow>
   );
+  const [detail, setDetail] = useState<{ title: string; metric: "sold_cost" | "recognized_expense" } | null>(null);
+  const openPnl = summary && can("finance.read") && can("report.pnl.read") ? onOpenPnl : undefined;
+  const canReadCosts = can("report.pnl.read") && can("finance.read") && can("report.profit.read");
+  const canReadExpense = canReadCosts && can("cashflow.read") && can("cashflow.read.studio");
+  const openExpense = summary && canReadExpense
+    ? () => setDetail({ metric: "recognized_expense", title: "核算支出 · " + (from || to ? (from ?? "最早") + " 至 " + (to ?? "今天") : "全部期间") }) : undefined;
+  const NetAmount = openPnl ? "button" : "div";
   const flows = [
-    { label: "核算收入", amount: summary?.recognized_income ?? "—" },
-    { label: "核算支出", amount: summary?.recognized_expense ?? "—" },
+    { label: "核算收入", amount: summary?.recognized_income ?? "—", onClick: openPnl },
+    { label: "核算支出", amount: summary?.recognized_expense ?? "—", onClick: openExpense },
   ];
   const error = <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />;
   const content = (
     <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
       {showDeposits && canReadDeposits && <OutstandingDepositsModal onClose={() => setShowDeposits(false)} />}
+      {detail && (detail.metric === "sold_cost" ? canReadCosts : canReadExpense) && <ReportDetailModal selection={detail} period={reportParams ?? {}}
+        monthlyAmount={detail.metric === "sold_cost" ? summary?.sold_cost : summary?.recognized_expense}
+        amountLabel={detail.metric === "sold_cost" ? "期间售出成本" : "期间核算支出"} onChanged={reload} onClose={() => setDetail(null)} />}
       {mobile && error}
       {mobile && range?.picker && <H5PeriodFilterBar periodControl={range.picker} />}
 
@@ -90,25 +100,18 @@ export function DataCenterPanel({ onNavigate, onOpenStock, range }: { onOpenStoc
         data-wide-net={mobile && money(summary?.net_profit).length > 10 ? "" : undefined}>
         <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；计入符合条件的独立收支和非现金项目，排除押金、内部划转和资本收支。</HelpHint></h3>
         {mobile ? <>
-          <div className="h5-data-center__net">
+          <NetAmount className="h5-data-center__net" onClick={openPnl}>
             <span>净利润</span>
             <MoneyText value={summary?.net_profit} tone="auto" emptyText="—" />
-          </div>
+          </NetAmount>
           <StatRow className="h5-data-center__flows" items={flows} />
           {orderLinks}
         </> : <>
           <StatRow illustrations={["wallet", "coins", "chart"]} items={[
-            ...flows, { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
+            ...flows, { label: "净利润", amount: summary?.net_profit ?? "—", onClick: openPnl, tone: "auto" },
           ]} />
-          <div className="desktop-visuals">
-            <ProfitWaterfall summary={summary} />
-            <MetricRing title="期间订单" caption="全部订单" total={summary?.order_count ?? unavailableValue} items={summary ? [
-              { label: "进行中订单", value: summary.active_order_count },
-              { label: "其他订单", value: summary.order_count - summary.active_order_count },
-            ] : []}>
-              {orderLinks}
-            </MetricRing>
-          </div>
+          {orderLinks}
+          <ProfitWaterfall summary={summary} />
         </>}
       </section>
 
@@ -123,15 +126,15 @@ export function DataCenterPanel({ onNavigate, onOpenStock, range }: { onOpenStoc
       {mobile ? <section className="ui-stack" aria-label="经营利润构成">
         <h3>经营利润构成<HelpHint label="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
         <StatRow items={[
-          { label: "售出成本", amount: summary?.sold_cost ?? "—" },
-          { label: "工作室支出", amount: summary?.studio_cost ?? "—" },
           { label: "订单利润", amount: summary?.account_sale_profit ?? "—" },
           { label: "工作室收入", amount: summary?.studio_other_income ?? "—" },
+          { label: "工作室支出", amount: summary?.studio_cost ?? "—" },
           { label: "经营利润", amount: summary?.operating_profit ?? "—", tone: "auto" },
         ]} />
-      </section> : <StatRow items={[
-        { label: "售出成本", amount: summary?.sold_cost ?? "—", hint: "辅助指标；订单利润已按订单全部收支计算，请勿重复扣减" },
-      ]} />}
+      </section> : null}
+      <section className="ui-stack" aria-label="订单成本明细"><h3>订单成本明细</h3><StatRow items={[
+        { label: "售出成本", amount: summary?.sold_cost ?? "—", onClick: summary && canReadCosts ? () => setDetail({ metric: "sold_cost", title: "售出成本明细" }) : undefined, hint: "辅助指标；订单利润已按订单全部收支计算，请勿重复扣减" },
+      ]} /></section>
 
     </section>
   );

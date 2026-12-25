@@ -64,6 +64,9 @@ export interface PoolBalanceTotals {
 }
 
 export interface Deposit {
+  counterparty_name?: string | null;
+  pool_name?: string | null;
+  source_order_no?: string | null;
   held_as_of_today?: string | null;
   revision?: string;
   id: number;

@@ -1,4 +1,4 @@
-import { ReportDetailModal, type DetailSelection } from "../ReportDetailModal";
+import { ReportDetailModal } from "../ReportDetailModal";
 import { useRef, useState } from "react";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { useSession } from "@/shared/state/session";
@@ -22,7 +22,7 @@ import { ProfitTrendChart } from "./ProfitTrendChart";
 export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: ReportRange; showPicker?: boolean; onChanged?: () => void }) {
   const { can } = useSession();
   const [month, setMonth] = useState<string | null>(null);
-  const [detail, setDetail] = useState<{ month: string; selection: Extract<DetailSelection, { metric: MonthlyDetailMetric }> } | null>(null);
+  const [detail, setDetail] = useState<{ month: string; selection: { title: string; metric: MonthlyDetailMetric } } | null>(null);
   const origin = useRef<HTMLElement | null>(null);
   const mobile = useH5Viewport();
   const { params, picker } = range;
@@ -75,8 +75,10 @@ export function MonthlyPnl({ range, showPicker = true, onChanged }: { range: Rep
     }}>返回月度损益</PermissionButton>,
   }} />;
   return (
-    <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["chart", "teal"]] : ["wallet", "chart"]}
+    <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["coins", "orange"], ["chart", "teal"], ["chart", "blue"]] : ["wallet", "coins", "chart", "chart"]}
         items={[
+          { label: "期间核算收入", amount: data?.total.recognized_income ?? "-" },
+          { label: "期间核算支出", amount: data?.total.recognized_expense ?? "-" },
           { label: "经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto", hint: "经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。" },
           { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto", hint: "核算收入 − 核算支出，排除押金、内部划转和资本收支" },
         ]}

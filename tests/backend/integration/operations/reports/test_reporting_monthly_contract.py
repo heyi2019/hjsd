@@ -266,6 +266,19 @@ class TestMonthlyPnl:
             assert summary.json()["studio_cost"] == cost
             assert summary.json()["profit"] == profit
 
+        interval = {"from": D.isoformat(), "to": later.isoformat()}
+        overview = seeded_client.get("/api/reports/data-center", params=interval, headers=headers)
+        monthly = seeded_client.get("/api/reports/monthly-pnl", params=interval, headers=headers)
+        assert overview.status_code == monthly.status_code == 200
+        assert [row["month"] for row in monthly.json()["items"]] == ["2026-10", "2026-11"]
+        costs = seeded_client.get("/api/reports/monthly-details", params={**interval, "metric": "sold_cost"}, headers=headers)
+        assert costs.status_code == 200, costs.text
+        assert [item["number"] for item in costs.json()["items"]] == [order.order_no]
+        assert Decimal(costs.json()["total"]) == Decimal(overview.json()["sold_cost"])
+        for field in ("net_profit", "recognized_income", "recognized_expense"):
+            total = sum(Decimal(row[field]) for row in monthly.json()["items"])
+            assert total == Decimal(monthly.json()["total"][field]) == Decimal(overview.json()[field])
+
         params = {"from": D.isoformat(), "to": D.isoformat()}
         api = seeded_client.get("/api/reports/monthly-pnl", params=params, headers=headers)
         assert api.status_code == 200, api.text

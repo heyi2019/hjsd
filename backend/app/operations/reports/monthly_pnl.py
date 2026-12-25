@@ -75,7 +75,7 @@ def _period_orders(
     if include_sold_cost:
         # 数据中心售出成本包含未完成分期，利润仍需等待分期结束。
         stmt = stmt.add_columns(
-            pending_installment_expression().label("pending"), Account.status.label("account_status"), Account.cost_amount,
+            Order.order_no, pending_installment_expression().label("pending"), Account.status.label("account_status"), Account.cost_amount,
         )
     if not group_by_day:
         return session.execute(period_order_query(
@@ -97,6 +97,17 @@ def _period_orders(
     return session.execute(select(
         dated, sold_in_period.label("sold_in_period"), outbound_in_period.label("outbound_in_period"),
     ).where(or_(sold_in_period, outbound_in_period)))
+
+
+def sold_cost_details(session, from_date, to_date, user):
+    """与总览共用售出日期、订单范围和账号成本，含未结清分期。"""
+    _validate_date_range(from_date, to_date)
+    orders = _period_orders(session, from_date=from_date, to_date=to_date, user=user,
+                            owner_ids=None, include_sold_cost=True, group_by_day=False)
+    rows = [dict(id=row.id, number=row.order_no, day=row.sale_date, source="售出成本",
+                 amount=to_money_or_zero(row.cost_amount))
+            for row in orders if row.account_status == AccountStatus.SOLD.value]
+    return sorted(rows, key=lambda row: (row["day"], row["number"]), reverse=True)
 
 
 def period_pnl(

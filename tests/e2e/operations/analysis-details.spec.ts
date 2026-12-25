@@ -213,21 +213,58 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 844]) {
       await expect(page.getByRole("region", { name: "期间订单" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /订单总数.*3/ })).toBeVisible();
       await expect(page.getByRole("button", { name: /进行中.*1/ })).toBeVisible();
+      await page.route("**/api/orders/1/cashflow-details*", route => route.fulfill({ json: {
+        items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" },
+      } }));
+      await page.route("**/api/orders/1/execution-detail*", route => route.fulfill({ json: {
+        account: { id: 1, source_order_id: 1, game_account: "收入来源核对" },
+        orders: [{ order_id: 1, order_no: "HS0123-20", order_type: "HS", active_consignments: [], events: [] }],
+        detail_view: { operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [], execution_rows: [] },
+      } }));
+      await page.route("**/api/cashflows?*", route => route.fulfill({ json: { total: 1, items: [
+        { flow_no: "ZC01234-20", pool_id: 1, amount: "1.00", direction: "OUT", category: "工资" },
+      ] } }));
       await page.route("**/api/reports/monthly-details?*", route => {
         const metric = new URL(route.request().url()).searchParams.get("metric");
         const cost = metric === "sold_cost";
-        const amount = cost ? "301.00" : metric === "recognized_income" ? "200.00" : "12545.67";
-        return route.fulfill({ json: { total: amount, by_source: {}, items: [{
-          id: 1, number: cost ? "HS0399" : metric === "recognized_income" ? "SR01234" : "ZC01234", amount, day: activePeriod.get("from"),
-        }] } });
+        const income = metric === "recognized_income";
+        const amount = cost ? "300.99" : income ? "200.01" : "12545.66";
+        const number = cost ? "HS0399" : income ? "HS0123" : "ZC01234";
+        const source = income ? "订单收入" : "已发放工资";
+        const row = { id: 1, number, amount: cost ? amount : "1.00", source, day: activePeriod.get("from"),
+          ...(income || cost ? {} : { pool_id: 1, pool_name: "工资账户" }) };
+        const remainder = income ? "179.01" : "12524.66";
+        return route.fulfill({ json: { total: amount, by_source: cost ? {} : { [source]: "21.00", 其他: remainder },
+          items: cost ? [row] : [row, ...Array.from({ length: 20 }, (_, i) => ({ ...row, number: number + "-" + (i + 1) })),
+            { ...row, number: "其他单据", source: "其他", amount: remainder }] } });
       });
-      for (const [name, metric, record] of [["售出成本", "sold_cost", "HS0399"], ["核算支出", "recognized_expense", "ZC01234"], ["核算收入", "recognized_income", "SR01234"]]) {
+      for (const [name, metric, record] of [["售出成本", "sold_cost", "HS0399"], ["核算支出", "recognized_expense", "ZC01234"], ["核算收入", "recognized_income", "HS0123"]]) {
         const query = page.waitForRequest(r => r.url().includes("/reports/monthly-details?"));
         const entryButton = page.getByRole("button", { name: new RegExp(name) }).first();
         await (metric === "sold_cost" ? entryButton : entryButton.locator(".ui-stat__value")).click();
         const params = new URL((await query).url()).searchParams;
         expect([params.get("metric"), params.get("from"), params.get("to")]).toEqual([metric, activePeriod.get("from"), activePeriod.get("to")]);
         await expect(page.getByRole("dialog")).toContainText(record);
+        const detail = page.getByRole("dialog");
+        await expect(detail).toContainText("差额（报表减明细） " + (metric === "recognized_income" ? "-0.01" : "0.01"));
+        if (metric !== "sold_cost") {
+          const income = metric === "recognized_income";
+          const filter = detail.getByRole("button", { name: income ? /订单收入/ : /已发放工资/ });
+          await filter.click();
+          await expect(detail).toContainText("当前来源合计 21.00");
+          await expect(detail).toContainText(income ? "200.00" : "12,545.67");
+          await detail.locator(".ant-pagination-next").click();
+          const last = detail.getByRole("button", { name: record + "-20", exact: true });
+          await last.click();
+          const child = page.getByRole("dialog", { name: income ? "订单详情" : "流水详情" });
+          await expect(child).toContainText(income ? "收入来源核对" : "工资账户");
+          if (income) await child.locator(".ant-modal-close").click();
+          else await child.getByRole("button", { name: "返回原记录" }).click();
+          await expect(last).toBeVisible();
+          await expect(filter).toHaveAttribute("aria-pressed", "true");
+          await detail.getByRole("button", { name: "全部来源" }).click();
+          await expect(detail.getByRole("button", { name: record, exact: true })).toBeVisible();
+        }
         await page.getByRole("dialog").locator(".ant-modal-close").click();
       }
       const deposit = page.getByRole("button", { name: /今日押金占用/ }).first();

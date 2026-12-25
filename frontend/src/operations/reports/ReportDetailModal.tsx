@@ -5,6 +5,7 @@ import { CashflowRecordModal } from "@/finance/cashflow/CashflowRecordLink";
 import { useSession } from "@/shared/state/session";
 import { CASHFLOW_CATEGORY_LABEL } from "@/shared/lib/labels";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { AnalysisDimension, MonthlyDetailMetric, ReportDetailRow } from "@/shared/api/types/reporting";
@@ -21,6 +22,9 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
 }) {
   const [record, setRecord] = useState<ReportDetailRow | null>(null);
+  const [source, setSource] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const { can } = useSession();
   const capital = "direction" in selection;
   const monthly = "metric" in selection;
@@ -36,8 +40,12 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
         ...(selection.customerId ? { customer_id: selection.customerId } : {}), overdue: selection.overdue, cycle: selection.cycle, ...(selection.customerOrders ? { customer_orders: true } : {}) });
     return { items, total: null, by_source: {} as Record<string, string> };
   }, [selection, period.from, period.to], result => Array.isArray(result.items));
-  const reported = capital && monthlyAmount != null ? hundredths(monthlyAmount) : null;
-  const flows = capital && data?.total != null ? hundredths(data.total) : null;
+  const filterSources = monthly && (selection.metric === "recognized_income" || selection.metric === "recognized_expense");
+  const compareAmounts = capital || filterSources || (monthly && selection.metric === "sold_cost");
+  const rows = filterSources && source !== null ? data?.items.filter(row => (row.source || "其他") === source) ?? [] : data?.items ?? [];
+  const chooseSource = (value: string | null) => { setSource(value); setPage(1); };
+  const reported = compareAmounts && monthlyAmount != null ? hundredths(monthlyAmount) : null;
+  const flows = compareAmounts && data?.total != null ? hundredths(data.total) : null;
   const difference = reported != null && flows != null ? reported - flows : null;
   const money = (title: string, key: keyof ReportDetailRow) => ({
     title, key, dataIndex: key, align: "right" as const, render: (v: string) => <MoneyText value={v} />,
@@ -60,9 +68,18 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     {inventory && data && <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>}
     {capital && data && <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />
       {difference != null && difference !== 0n && <>　差额（报表减流水） <MoneyText value={formatHundredths(difference)} /></>}</p>}
-    {monthly && data && <div><p>{amountLabel} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} /></p>
-      {Object.entries(data.by_source).map(([source, amount]) => <span key={source}>{CASHFLOW_CATEGORY_LABEL[source] ?? source} <MoneyText value={amount} />　</span>)}</div>}
-    <DataTable<ReportDetailRow> columns={columns} rows={data?.items ?? []} rowKey={row => row.number} pageSize={20}
+    {monthly && data && <div><p>{amountLabel} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} />
+      {difference != null && difference !== 0n && <>　差额（报表减明细） <MoneyText value={formatHundredths(difference)} /></>}</p>
+      {filterSources ? <><Space wrap role="group" aria-label="按来源筛选">
+        <PermissionButton permission="cashflow.read" type={source === null ? "primary" : "default"} aria-pressed={source === null} onClick={() => chooseSource(null)}>全部来源</PermissionButton>
+        {Object.entries(data.by_source).map(([key, amount]) => <PermissionButton permission="cashflow.read" key={key} aria-pressed={source === key}
+          type={source === key ? "primary" : "default"} onClick={() => chooseSource(key)}>
+          {CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} /></PermissionButton>)}
+      </Space>{source !== null && <p>当前来源合计 <MoneyText value={data.by_source[source] ?? "0.00"} /></p>}</> :
+      Object.entries(data.by_source).map(([source, amount]) => <span key={source}>{CASHFLOW_CATEGORY_LABEL[source] ?? source} <MoneyText value={amount} />　</span>)}</div>}
+    <DataTable<ReportDetailRow> columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
+      pagination={filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
+        showSizeChanger: true, onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } } : undefined}
       h5Summary={columns.map(col => String(col.key))} loading={loading} loadFailed={!!error} />
   </BusinessActionModal>
     {record && can(permission) && (record.pool_id != null

@@ -3,7 +3,8 @@ import { sumMoney } from "@/shared/lib/money";
 import type { Rebate } from "@/shared/api/types/finance";
 import { AccountBookOutlined, ShoppingOutlined, TagOutlined, PercentageOutlined } from "@ant-design/icons";
 import { Button, Spin } from "antd";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { useModalDiscard } from "@/shared/ui/modals/useModalDiscard";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BusinessActionModal, ErrorBanner, MoneyText, PermissionButton } from "../../../shared/ui";
@@ -20,7 +21,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
     loading, error, detailsError, retryDetails, employeesError, employeesLoading, retryEmployees,
     form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
-    showTotals, rebates, editTarget, editError, editSubmitting, submitting,
+    readRebates, showTotals, rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   } = useInventoryRebate(props);
   const target = `${props.account?.id}:${props.account?.source_order_id}`;
@@ -28,7 +29,11 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
   const entryChanged = useRef(false);
   const editChanged = useRef(false);
   useLayoutEffect(() => { entryChanged.current = false; }, [target]);
-  useLayoutEffect(() => { editChanged.current = false; }, [target, editTarget]);
+  const [pendingEdit, setPendingEdit] = useState<Rebate | null>(null);
+  useLayoutEffect(() => {
+    editChanged.current = false;
+    setPendingEdit(null);
+  }, [open, target, editTarget, readRebates]);
   const { requestClose, confirmation } = useModalDiscard(open, submitting || editSubmitting, close,
     () => entryChanged.current || Boolean(editTarget && editChanged.current), target);
 
@@ -72,19 +77,27 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       {!mobile && <RegistrationActions hint="确认登记后，返点将计入所选资金账户的收入" busy={submitting || editSubmitting}>
         {submitButton}
       </RegistrationActions>}
-      {!loading && !detailsError ? (
+      {readRebates && !loading && !detailsError ? (
         <RebateDetails
           onChange={() => { editChanged.current = true; }}
           mobile={mobile} summary={summary}
           rebates={rebates} employees={employees} editTarget={editTarget} editForm={editForm}
           editError={editError} editSubmitting={editSubmitting}
           configReady={configReady} formId={formId} onSave={submitEdit}
-          onStartEdit={startEdit} onCancelEdit={() => { setEditTarget(null); setEditError(null); }}
+          onStartEdit={row => {
+            if (editTarget && editChanged.current) setPendingEdit(row);
+            else startEdit(row);
+          }} onCancelEdit={() => { setEditTarget(null); setEditError(null); }}
         />
       ) : null}
     </BusinessActionModal>
   );
-  return <>{dialog}{confirmation}</>;
+  return <>{dialog}{confirmation}
+    {open && readRebates && pendingEdit && <ConfirmDialog open danger title="放弃未保存的修改？"
+      description="切换后，当前返点记录的修改将丢失。" okText="放弃修改" cancelText="继续编辑"
+      onCancel={() => setPendingEdit(null)}
+      onConfirm={async () => { startEdit(pendingEdit); setPendingEdit(null); }} />}
+  </>;
 }
 
 function summarizeRebates(rebates: Rebate[]) {
@@ -94,7 +107,7 @@ function summarizeRebates(rebates: Rebate[]) {
   };
   const buy = byKind("BUY");
   const sell = byKind("SELL");
-  return { buy, sell, total: sumMoney([buy.amount, sell.amount]) };
+  return { buy, sell, total: sumMoney(rebates.map(row => row.amount)) };
 }
 
 function RebateOverview({ summary }: { summary: ReturnType<typeof summarizeRebates> }) {

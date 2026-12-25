@@ -15,6 +15,7 @@ import { rebatesApi } from "@/shared/api/rebates.api";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { resolveMock } from "@fixtures/shared/api/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import * as session from "@/shared/state/session";
 import * as format from "@/shared/lib/format";
 
 vi.mock("@/shared/api/cashflows.api");
@@ -41,6 +42,50 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("历史返点保留类型，累计涵盖所有可见记录，切换编辑保护当前草稿", async () => {
+    const rows = ["BUY", "SELL", "UNSPECIFIED", "LEGACY"].map((kind, index) => ({
+      id: index + 1, rebate_no: `RB0${index + 1}`, source_order_id: 21, rebate_type: kind,
+      status: "OPEN", amount: ["1.01", "2.02", "3.03", "4.04"][index],
+      collected_on: "2026-10-17", collected_at: "2026-10-17T11:00:00", created_at: "2026-10-17T11:00:00",
+    }));
+    vi.mocked(rebatesApi.list).mockResolvedValueOnce(rows);
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await within(table).findByText("LEGACY");
+    expect(within(table).getByText("未注明类型")).toBeVisible();
+    const summary = within(screen.getByRole("region", { name: "返点汇总" }));
+    for (const [label, amount] of [["买号返点", "1.01"], ["卖号返点", "2.02"], ["累计返点", "10.10"]]) {
+      expect(summary.getByText(label).parentElement).toHaveTextContent(amount);
+    }
+    const row = (number: string) => within(within(table).getByText(number).closest("tr")!);
+    await ui.click(row("RB01").getByRole("button", { name: "编辑" }));
+    await ui.click(row("RB02").getByRole("button", { name: "编辑" }));
+    expect(screen.queryByText("放弃未保存的修改？")).toBeNull();
+    const amount = row("RB02").getByLabelText("编辑返点金额");
+    fireEvent.change(amount, { target: { value: "77" } });
+    await ui.click(row("RB03").getByRole("button", { name: "编辑" }));
+    await ui.click(await screen.findByRole("button", { name: "继续编辑" }));
+    expect(amount).toHaveValue("77");
+    await ui.click(row("RB03").getByRole("button", { name: "编辑" }));
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
+    expect(row("RB03").getByLabelText("编辑返点金额")).toHaveValue("3.03");
+    expect(rebatesApi.update).not.toHaveBeenCalled();
+  });
+
+  it("只有登记权限时保留表单，隐藏历史、空提示和累计", async () => {
+    const useSession = session.useSession;
+    vi.spyOn(session, "useSession").mockImplementation(() => {
+      const current = useSession();
+      return { ...current, can: permission => permission !== "rebate.read" && current.can(permission) };
+    });
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    await screen.findByLabelText("返点金额");
+    expect(screen.getByRole("button", { name: "确认登记" })).toBeEnabled();
+    expect(rebatesApi.list).not.toHaveBeenCalled();
+    expect(screen.queryByRole("table", { name: "返点明细表" })).toBeNull();
+    expect(screen.queryByText("暂无返点明细")).toBeNull();
+    expect(screen.queryByText("累计返点")).toBeNull();
+  });
   it("切换账号后旧员工加载错误不显示在新返点表单", async () => {
     let rejectOld!: (reason: Error) => void;
     vi.mocked(employeesApi.list).mockReset()
@@ -137,8 +182,10 @@ describe("InventoryRebateModal", () => {
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const table = await screen.findByRole("table", { name: "返点明细表" });
     await waitFor(() => expect(within(table).getByText("1,000.00")).toBeInTheDocument());
+    expect(within(table).getByRole("button", { name: "复制返点编号" })).toBeVisible();
     act(() => updateListColumnScope({
       code: "REBATE_DETAIL", label: "返点明细", columns: [
+        { key: "rebate_no", label: "返点编号", locked: false, is_visible: false, sort_order: 50 },
         { key: "operator", label: "操作人", locked: false, is_visible: true, sort_order: 0 },
         { key: "rebate_type", label: "类型", locked: false, is_visible: true, sort_order: 10 },
         { key: "collected_on", label: "返点时间", locked: false, is_visible: true, sort_order: 20 },

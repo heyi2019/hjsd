@@ -10,6 +10,7 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { StatusTag, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { operatorDisplayName } from "../../../shared/lib/operatorDisplay";
@@ -39,9 +40,11 @@ export function RebateDetails({ mobile, summary, rebates, employees, editTarget,
   const { triggerId } = useInlineEditorFocus(mobile, editTarget ? String(editTarget.id) : null, editSubmitting, editRegion);
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
+    { title: "返点编号", dataIndex: "rebate_no", width: 165, render: (value: string) =>
+      value ? <CopyableValue inline label="返点编号" value={value} /> : "—" },
     { title: "类型", dataIndex: "rebate_type", width: mobile ? 150 : 94, render: (value: string) => {
-      const label = value === "BUY" ? "买号返点" : "卖号返点";
-      return <StatusTag status={value} label={label} color={value === "BUY" ? "blue" : "green"} />;
+      const label = value === "BUY" ? "买号返点" : value === "SELL" ? "卖号返点" : value === "UNSPECIFIED" ? "未注明类型" : value;
+      return <StatusTag status={value} label={label} color={value === "BUY" ? "blue" : value === "SELL" ? "green" : "default"} />;
     } },
     { title: "金额", dataIndex: "amount", width: mobile ? 150 : 126, align: "right", render: (value: string, row) => editTarget?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("返点金额")}><MoneyInput aria-label="编辑返点金额" /></Form.Item>

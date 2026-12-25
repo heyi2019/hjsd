@@ -285,3 +285,22 @@ test.describe("业务中心手机入口", () => {
     await inspectBusiness(page, info, true);
   });
 });
+
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "手机返点编号" : "桌面返点编号", () => {
+    test.use({ hasTouch: mobile, isMobile: mobile });
+    test("复制历史记录的返点编号", { tag: "@mock-ui" }, async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      const dialog = await openBusinessAction(page, mobile, uiOrders, "返点");
+      const history = dialog.getByLabel("返点明细", { exact: true });
+      const copy = history.getByRole("button", { name: "复制返点编号" });
+      if (mobile) {
+        await expect(copy).toBeHidden();
+        await history.getByRole("button", { name: "更多字段" }).click();
+      }
+      await copy.click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("HS0009-RB01");
+    });
+  });
+}

@@ -101,6 +101,7 @@ def test_retired_rebate_scope_is_not_exposed_and_historical_settings_remain(seed
     assert seeded_db.scalar(select(ListColumnConfig).where(ListColumnConfig.scope == "REBATE")).is_visible is False
     assert seeded_db.scalar(select(ListCustomColumn).where(ListCustomColumn.scope == "REBATE")).label == "旧配置"
     page = _scope(seeded_client, headers, "REBATE_DETAIL")
+    assert any(column["key"] == "rebate_no" and column["is_visible"] for column in page["columns"])
     saved = _save(seeded_client, headers, "REBATE_DETAIL", [
         {"column_key": column["key"], "is_visible": column["key"] != "operator", "sort_order": index * 10}
         for index, column in enumerate(page["columns"])

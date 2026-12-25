@@ -1,6 +1,5 @@
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { validDaily } from "../reportValidation";
@@ -19,8 +18,7 @@ import { DailyTrendChart, useDailyTrend } from "./DailyTrendChart";
 
 export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onClearTeam, onSelectDay }: { range: ReportRange; teamId: number | null; teamName?: string; teamFilter: ReactNode; teamFocus?: FilterFocusTarget; onClearTeam?: () => void; onSelectDay?: (day: string) => void }) {
   const { can } = useSession();
-  const mobile = useH5Viewport();
-  const { arrange, view } = useListViewColumns("RPT_DAILY_PNL", !mobile);
+  const { arrange, view } = useListViewColumns("RPT_DAILY_PNL");
   const { data, loading, error, reload } = useReport<{ items: DailyPnlRow[] }>(
     () => reportsApi.dailyPnl({ ...range.params, ...(teamId != null ? { team_id: teamId } : {}) }), [range.params.from, range.params.to, teamId],
     validDaily,

@@ -363,7 +363,8 @@ test.describe("每日经营手机布局", () => {
     await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "dark"));
     await page.reload();
     await clickTab(page, "每日经营");
-    await daily.getByRole("button", { name: "分润排行", exact: true }).tap();
+    await expect(daily.getByRole("tab", { name: "每日明细" })).toHaveAttribute("aria-selected", "true");
+    await daily.getByRole("tab", { name: "分润排行榜", exact: true }).tap();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(ranking.getByRole("img", { name: "长姓名测试人员甲 分润 12345.67" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

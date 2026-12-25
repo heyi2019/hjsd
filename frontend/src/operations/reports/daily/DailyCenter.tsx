@@ -42,22 +42,13 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const teamFilter = <><ToolbarSelect ref={teamFocus} aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
     onChange={(value) => setTeamId(Number(value) || null)}
     options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />{selectedTeam != null && <span className="muted">{activeTab === "daily" ? "按订单负责人筛选" : "按分润人员筛选"}</span>}</>;
-  const mobileRange = (source: ReportRange, target: string, label: string) => mobile ? {
-    ...source,
-    toolbarAction: <><PermissionButton permission="report.read" className="h5-daily-switch" type="link" onClick={() => {
-      if (target === "daily") setRankingDay(null);
-      setActiveTab(target);
-    }}>{label}</PermissionButton>{showPerformance && <PermissionButton permission="report.performance.read" type="link"
-      onClick={() => setActiveTab(activeTab === "performance" ? "ranking" : "performance")}>
-      {activeTab === "performance" ? "分润排行" : "业绩排行榜"}</PermissionButton>}</>,
-  } : source;
   const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
-  const daily = activeTab === "daily" && <DailyPnl range={mobileRange(dailyRange, "ranking", "分润排行")}
+  const daily = activeTab === "daily" && <DailyPnl range={dailyRange}
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
-  const ranking = activeTab === "ranking" && <CommissionRanking range={mobileRange(rankingRange, "daily", "返回明细")}
+  const ranking = activeTab === "ranking" && <CommissionRanking range={rankingRange}
     teamId={selectedTeam} teamFilter={teamFilter} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
   const performance = activeTab === "performance" && showPerformance && <div className="ui-stack"><AnalysisReport dimension="ranking"
-    titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={mobileRange(rankingRange, "daily", "返回明细")}
+    titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={rankingRange}
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter} /></div>;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
@@ -68,10 +59,13 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
       {activeTab === "performance" && day && <PermissionButton permission="report.performance.read" type="link"
         onClick={clearRankingDay}>查看所选期间排行</PermissionButton>}
     </div>}
-    {mobile ? daily || ranking || performance : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+    <Tabs className={mobile ? "report-subtabs" : undefined} activeKey={activeTab} onChange={key => {
+      if (mobile && key === "daily") clearRankingDay();
+      setActiveTab(key);
+    }} items={[
       { key: "daily", label: "每日明细", children: daily },
       { key: "ranking", label: "分润排行榜", children: ranking },
       ...(showPerformance ? [{ key: "performance", label: "业绩排行榜", children: performance }] : []),
-    ]} />}
+     ]} />
   </div>;
 }

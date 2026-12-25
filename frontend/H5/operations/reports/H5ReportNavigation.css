@@ -11,21 +11,10 @@
     font-size: var(--fs-14);
     min-width: var(--period-preset-width, var(--sz-52));
   }
-  & .ant-btn.h5-daily-switch {
-    padding-inline: var(--space-2);
-    min-height: var(--ui-control-height);
-    font-weight: 550;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--color-antd-bg-container) 80%, transparent);
-  }
-  & > .ant-space:has(.h5-daily-switch) {
-    --period-preset-width: clamp(var(--ui-control-height), 12vw, var(--sz-52));
-  }
 }
 @media (max-width: 374px) {
   :root[data-h5-period] .h5-reports .ui-list-card--h5 .ui-h5-list-query {
     --period-preset-width: var(--ui-control-height);
-    & .ant-btn.h5-daily-switch { padding-inline: var(--space-1); font-size: var(--fs-footnote); }
   }
 }
 

@@ -313,9 +313,10 @@ def order_profit(
     order_type: str | None = Query(default=None),
     game: str | None = Query(default=None),
     channel: str | None = Query(default=None),
+    keyword: str | None = Query(default=None, max_length=64),
 ) -> OrderProfitOut:
     """订单利润明细：按核算日期筛选，金额汇总该订单全部收支。"""
-    return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc, team_id=team_id, order_type=order_type, game=game, channel=channel)
+    return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc, team_id=team_id, order_type=order_type, game=game, channel=channel, keyword=keyword)
 
 
 @router.get("/reports/analysis/{dimension}/export.csv")
@@ -355,6 +356,7 @@ def export_report(
     order_type: str | None = Query(default=None),
     game: str | None = Query(default=None),
     channel: str | None = Query(default=None),
+    keyword: str | None = Query(default=None, max_length=64),
 ) -> Response:
     """导出当前权限范围内的报表；导出动作写入审计日志。
     mine/all_people/user_id 仅作用于分润对账，与 /reports/commission 列表同口径。
@@ -367,7 +369,7 @@ def export_report(
     filename = f"{report_name}-{date.today().isoformat()}.csv"
     if report_name.strip().lower() == "order-profit":
         output, export_meta = profit_csv_file(
-            db, from_date=from_date, to_date=to_date, user=user, sort_desc=sort_desc, team_id=team_id, order_type=order_type, game=game, channel=channel,
+            db, from_date=from_date, to_date=to_date, user=user, sort_desc=sort_desc, team_id=team_id, order_type=order_type, game=game, channel=channel, keyword=keyword,
         )
     else:
         report = report_for_export(
@@ -410,7 +412,7 @@ def export_report(
                 "user_id": user_id,
                 "sort_desc": sort_desc,
                 "team_id": team_id,
-                "game": game, "channel": channel, "order_type": order_type, "allocation_status": allocation_status,
+                "game": game, "channel": channel, "keyword": keyword, "order_type": order_type, "allocation_status": allocation_status,
                 "column_count": export_meta["column_count"],
                 "translated_columns": export_meta["translated_columns"],
             },

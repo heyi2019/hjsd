@@ -238,6 +238,19 @@ describe("ReportsPage：经营中心报表", () => {
     else expect(reportsApi.analysis).toHaveBeenLastCalledWith(dimension, expect.objectContaining(params));
   });
 
+  it("订单号搜索和导出复用当前范围，清除只移除订单号", async () => {
+    const period = { from: "2026-11-08", to: "2026-11-15" };
+    const scope = { ...period, team_id: 3, order_type: "HS", game: "测试游戏", channel: "测试渠道" };
+    renderLight(<OrderProfit range={{ params: period, picker: null }} teamId={3} orderType="HS" game={scope.game} channel={scope.channel} />, { user: "admin" });
+    const input = screen.getByRole("searchbox", { name: "订单号搜索" });
+    await ui.type(input, " hs00 {Enter}");
+    await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith({ ...firstReportPage, ...scope, keyword: "hs00" }));
+    await ui.click(screen.getByRole("button", { name: "导出" }));
+    expect(reportsApi.exportCsv).toHaveBeenLastCalledWith("order-profit", { ...scope, keyword: "hs00", sort_desc: true });
+    await ui.clear(input);
+    await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith({ ...firstReportPage, ...scope }));
+  });
+
   it("导出文件名包含团队名和人员名并保留实际筛选编号", async () => {
     const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => undefined);
     renderLight(<ReportExportButton name="commission" params={{ team_id: 3, user_id: 5 }} teamName="华东/组" personName="小轩" />, { user: "admin" });
@@ -851,6 +864,7 @@ describe("ReportsPage：经营中心报表", () => {
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2, all_people: true, limit: 1, offset: 0 }));
     expect(within(ranking).getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
     expect(within(ranking).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["甲（1 单）：50.00", "乙（1 单）：30.00", "丙（1 单）：-20.00"]);
+    expect(ranking).toHaveTextContent("当前团队全部人员：待调整 1 单");
     const positive = within(ranking).getByRole("img", { name: "甲 分润 50.00" });
     const negative = within(ranking).getByRole("img", { name: "丙 分润 -20.00" });
     const zero = Number(positive.querySelector("line")?.getAttribute("x1"));
@@ -861,6 +875,18 @@ describe("ReportsPage：经营中心报表", () => {
     expect(within(ranking).getAllByRole("listitem")).toHaveLength(1);
     expect(within(ranking).getByRole("listitem")).toHaveAttribute("value", "2");
     expect(within(ranking).getByRole("listitem")).toHaveTextContent("乙（1 单）：30.00");
+    expect(ranking).not.toHaveTextContent("待调整 1 单");
+    resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([
+      { order_id: 2, order_no: "HS0002", profit_base: "30.00", orders: [] },
+    ], { order_count: 1, profit_base: "30.00" }));
+    await ui.click(within(ranking).getByRole("button", { name: "乙" }));
+    const confirmed = (await screen.findByText("HS0002")).closest<HTMLElement>("[role=dialog]")!;
+    expect(await within(confirmed).findByText("HS0002")).toBeVisible();
+    expect(confirmed).toHaveTextContent(/个人分润合计\s*30.00/);
+    expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2, all_people: true,
+      user_id: 2, allocation_status: "confirmed", limit: 20, offset: 0, sort_desc: true });
+    fireEvent.click(confirmed.querySelector(".ant-modal-close")!);
+    expect(within(ranking).getAllByRole("listitem")).toHaveLength(1);
     await ui.click(screen.getByRole("combobox", { name: "人员筛选" }));
     await ui.click(await screen.findByText("全部人员", { selector: ".ant-select-item-option-content" }));
     expect(within(ranking).getAllByRole("listitem")).toHaveLength(3);

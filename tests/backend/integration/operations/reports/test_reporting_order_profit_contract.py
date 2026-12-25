@@ -159,6 +159,17 @@ def test_order_profit_pages_keep_full_totals_and_export(seeded_db, seeded_client
     exported = seeded_client.get("/api/reports/order-profit/export.csv", params={"sort_desc": "true"}, headers=headers)
     rows = [row for row in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))) if row["行类型"] == "明细"]
     assert [row["订单号"] for row in rows] == [order.order_no for order in reversed(orders)]
+    search = {"keyword": " " + orders[1].order_no.lower() + " ", "from": D, "to": D, "order_type": orders[1].order_type}
+    matched = seeded_client.get("/api/reports/order-profit", params={**search, "limit": 1}, headers=headers).json()
+    assert [row["order_id"] for row in matched["items"]] == [orders[1].id]
+    assert matched["count"] == 1 and Decimal(matched["total"]["net_profit"]) == 60
+    exported = seeded_client.get("/api/reports/order-profit/export.csv", params=search, headers=headers)
+    rows = list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))
+    assert [row["订单号"] for row in rows if row["行类型"] == "明细"] == [orders[1].order_no]
+    for keyword in ("%", "_", "UNKNOWN"):
+        empty = seeded_client.get("/api/reports/order-profit", params={**search, "keyword": keyword}, headers=headers).json()
+        assert empty["count"] == 0 and Decimal(empty["total"]["net_profit"]) == 0
+
 
 def test_order_profit_custom_columns_use_order_and_current_account_fields(seeded_db, seeded_client, headers):
     from app.domain.lists import ListCustomColumn

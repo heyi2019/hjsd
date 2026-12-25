@@ -27,7 +27,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     net_profit: money(sum(rows, income) - sum(rows, cost)),
   });
   if (path === "reports/order-profit") {
-    const rows = sold.filter(e => (!q.keyword || e.no.includes(q.keyword)) && (!q.game || (e.game || "未填写") === q.game)
+    const rows = sold.filter(e => (!q.keyword || e.no.toLowerCase().includes(q.keyword.trim().toLowerCase())) && (!q.game || (e.game || "未填写") === q.game)
       && (!q.channel || q.channel === "模拟区服"));
     return { total: profit(rows), count: rows.length, items: page(rows).map(e => ({
       order_id: e.id, order_no: e.no, order_type: e.type.code, trade_date: e.date, sale_date: e.soldOn,

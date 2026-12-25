@@ -1,3 +1,4 @@
+import { useListFilterFocus } from "@/shared/ui/ListFilterFocus";
 import dayjs from "dayjs";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 经营中心各报表共用的取数壳、激活态上下文、统计周期类型与说明块。
@@ -29,10 +30,11 @@ export function ReportEmpty({ message, range, clearPerson, clearTeam, personFocu
   personFocus?: FilterFocusTarget;
   teamFocus?: FilterFocusTarget;
 }) {
+  const focus = useListFilterFocus();
   return <div>
     <div>{message}</div>
     {(range.params.from || range.params.to) && range.showAll &&
-      <div><ListFilterResetButton label="查看全部时间" onReset={range.showAll} /></div>}
+      <div><ListFilterResetButton label="查看全部时间" onReset={range.showAll} focusTarget={focus?.allPeriods} /></div>}
     {clearPerson && <div><ListFilterResetButton label="清空人员筛选" onReset={clearPerson} focusTarget={personFocus} /></div>}
     {clearTeam && <div><ListFilterResetButton label="清空团队筛选" onReset={clearTeam} focusTarget={teamFocus} /></div>}
   </div>;

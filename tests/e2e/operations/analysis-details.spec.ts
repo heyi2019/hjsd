@@ -329,10 +329,19 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
       await group;
       await page.route("**/api/reports/order-profit/export.csv?*", route => route.fulfill({ contentType: "text/csv", body: "订单号,订单利润" }));
       if (width < 641) await page.getByRole("button", { name: /^筛选/ }).click();
+      const search = page.getByRole("searchbox", { name: "订单号搜索" });
+      await search.fill("HS00");
+      const searched = page.waitForRequest(req => req.url().includes("/order-profit?") && req.url().includes("keyword=HS00"));
+      await search.press("Enter");
+      expect(new URL((await searched).url()).searchParams.get(dimension)).toBe("期内复购");
       const download = page.waitForEvent("download");
       const exported = page.waitForRequest(req => req.url().includes("/order-profit/export.csv?"));
       await page.getByRole("button", { name: "导出", exact: true }).click();
-      expect(new URL((await exported).url()).searchParams.get(dimension)).toBe("期内复购");
+      const csvParams = new URL((await exported).url()).searchParams;
+      expect([csvParams.get(dimension), csvParams.get("keyword")]).toEqual(["期内复购", "HS00"]);
+      await search.fill("");
+      await expect(search).toHaveValue("");
+
       expect((await download).suggestedFilename()).toContain("期内复购");
       await page.getByRole("button", { name: "返回" + tabName }).click();
     }
@@ -388,6 +397,42 @@ for (const width of [1440, 720, 641, 640, 480, 390, 360, 320]) {
     await page.getByRole("button", { name: "返回游戏分析" }).click();
     await expect(records.locator(".ant-pagination-item-active")).toHaveText("2");
     await expect(records.getByText("游戏15", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}
+
+for (const width of [1440, 390, 320]) {
+  test(`分润排行按原范围核对个人订单（${width}）`, { tag: "@mock-ui" }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    if (width === 320) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+    await page.route("**/api/reports/daily-pnl?*", route => route.fulfill({ json: { items: [{ date: day, order_count: 1 }] } }));
+    await page.route("**/api/reports/commission?*", route => route.fulfill({ json: {
+      people: [{ user_id: 5, user_name: "核对员工", is_active: true }],
+      people_summary: [{ user_id: 5, user_name: "核对员工", order_count: 1, profit_base: "-12.34" }],
+      order_groups: [{ order_id: 5, order_no: "HS0123", profit_base: "-12.34", orders: [] }],
+      total: { order_count: 1, profit_base: "-12.34" }, pending_order_count: 2, unconfigured_order_count: 1,
+    } }));
+    await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "每日经营", exact: true }).click();
+    await page.getByRole("button", { name: day, exact: true }).click();
+    const ranking = page.getByRole("region", { name: "分润排行榜" });
+    await expect(ranking).toContainText("全部人员：待调整 2 单");
+    const card = ranking.locator("xpath=ancestor::div[contains(concat(' ',normalize-space(@class),' '),' ant-card ')][1]");
+    await card.getByRole("button", { name: /^筛选/ }).click();
+    await card.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "人员筛选" }) }).locator(".ant-select-selector").click();
+    await page.locator(".ant-select-item-option-content").filter({ hasText: "核对员工" }).click();
+    await expect(ranking).not.toContainText("待调整 2 单");
+    const request = page.waitForRequest(req => req.url().includes("allocation_status=confirmed"));
+    await ranking.getByRole("button", { name: "核对员工", exact: true }).click();
+    const params = new URL((await request).url()).searchParams;
+    expect([params.get("user_id"), params.get("from"), params.get("to")]).toEqual(["5", day, day]);
+    const dialog = page.getByRole("dialog", { name: "核对员工 · 已确认分润订单" });
+    await expect(dialog).toContainText("个人分润合计 -12.34");
+    await expect(dialog).toContainText("HS0123");
+    await dialog.locator(".ant-modal-close").click();
+    await expect(ranking).not.toContainText("待调整 2 单");
+    await expect(ranking).toContainText(day);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }

@@ -1,3 +1,5 @@
+import { ListFilterResetButton } from "@/shared/ui/ListFilterResetButton";
+import { SearchInput } from "@/shared/ui/SearchInput";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListDefaults } from "@/shared/lib/listColumns";
@@ -24,13 +26,15 @@ export function OrderProfit({ range, teamId, teamName, orderType, game, channel,
   const { can } = useSession();
   const mobile = useH5Viewport();
   const { picker } = range;
-  const params = { ...range.params, ...(game ? { game } : {}), ...(channel ? { channel } : {}), ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
+  const [draft, setDraft] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const params = { ...range.params, ...(keyword ? { keyword } : {}), ...(game ? { game } : {}), ...(channel ? { channel } : {}), ...(orderType ? { order_type: orderType } : {}), ...(teamId != null ? { team_id: teamId } : {}) };
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, game, channel, sortDesc]), defaultPageSize);
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, game, channel, keyword, sortDesc]), defaultPageSize);
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
-    [params.from, params.to, teamId, orderType, game, channel, page, pageSize, sortDesc],
+    [params.from, params.to, teamId, orderType, game, channel, keyword, page, pageSize, sortDesc],
     validOrderProfit,
   );
   const count = data?.count ?? data?.items.length ?? 0;
@@ -64,6 +68,11 @@ export function OrderProfit({ range, teamId, teamName, orderType, game, channel,
         ]}
       />} title={title ?? "订单利润明细"} periodControl={picker}
       primaryControl={mobile && title ? <><strong>{title}</strong>{range.toolbarAction}</> : range.toolbarAction}
+      filters={<SearchInput aria-label="订单号搜索" placeholder="输入完整或部分订单号" maxLength={64} value={draft}
+        onSearch={value => setKeyword(value.trim())} onChange={event => {
+          setDraft(event.target.value);
+          if (!event.target.value.trim()) setKeyword("");
+        }} />} activeFilterCount={Number(Boolean(keyword))}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="order-profit" teamName={teamName} filterLabel={filterLabel} params={{ ...params, sort_desc: sortDesc }} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
@@ -80,7 +89,7 @@ export function OrderProfit({ range, teamId, teamName, orderType, game, channel,
          page={page}
          pageSize={pageSize}
          total={count}
-         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无订单" range={range} />}
+         emptyText={error ? "报表数据不可用，请点击重新加载" : keyword ? <div>当前条件下没有匹配的订单号<div><ListFilterResetButton label="清除订单号" onReset={() => { setDraft(""); setKeyword(""); }} /></div></div> : <ReportEmpty message="所选区间无订单" range={range} />}
          onPageChange={onPageChange}
       />
     </ListPanelCard>

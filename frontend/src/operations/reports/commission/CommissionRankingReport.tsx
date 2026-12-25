@@ -1,5 +1,6 @@
 /** 按选定期间或单日展示已确认的人员分润排行。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { CommissionRankingOrdersModal } from "./CommissionRankingOrdersModal";
 import { RightOutlined } from "@ant-design/icons";
 import { Card, Empty, Skeleton, Tooltip } from "antd";
 import { useEffect, useMemo, useRef, useState, type ElementRef, type ReactNode } from "react";
@@ -34,13 +35,14 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
   const mobile = useH5Viewport();
   const from = day ?? range.params.from;
   const to = day ?? range.params.to;
+  const [selected, setSelected] = useState<{ id: number; name: string } | null>(null);
   const [personId, setPersonId] = useState(0);
   const { expanded, onToggle } = useListFilterExpansion();
   const { data, loading, error, reload } = useReport<CommissionReport>(
     () => reportsApi.commission({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(teamId != null ? { team_id: teamId } : {}), all_people: true, limit: 1, offset: 0 }), [from, to, teamId],
     validCommission,
   );
-  useEffect(() => { setPersonId(0); }, [from, to, teamId]);
+  useEffect(() => { setPersonId(0); setSelected(null); }, [from, to, teamId]);
   // 仅在报表更新时计算全榜名次和坐标范围，筛选不改变原始金额。
   const { all, low, high, personOptions } = useMemo(() => {
     const people = new Map((data?.people ?? []).map((person) => [person.user_id, { name: person.user_name, active: person.is_active }]));
@@ -92,7 +94,7 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
         const end = known ? position(person.amount) : zero;
         const readout = `第 ${person.rank} 名 · ${person.user_name} · ${person.order_count} 单 · ${known ? money(person.profit_base) + " 元" : "暂无金额"}`;
         const row = <div className="commission-ranking-chart__row" tabIndex={mobile ? undefined : 0}>
-          <span>{person.user_name}<small className="commission-ranking-chart__orders">（{person.order_count} 单）{!mobile && "："}</small></span>
+          <span><PermissionButton type="link" className="report-value-link" permission="report.read" onClick={() => setSelected({ id: person.user_id, name: person.user_name })}>{person.user_name}</PermissionButton><small className="commission-ranking-chart__orders">（{person.order_count} 单）{!mobile && "："}</small></span>
           {known ? <svg role="img" aria-label={`${person.user_name} 分润 ${person.profit_base}`} viewBox="0 0 1000 24" preserveAspectRatio="none">
             <rect x={Math.min(zero, end)} y="5" width={Math.abs(end - zero)} height="14" rx="6" className={person.amount < 0 ? "commission-ranking-chart__negative" : "commission-ranking-chart__positive"} />
             <line x1={zero} x2={zero} y1="0" y2="24" className="commission-ranking-chart__zero" />
@@ -105,8 +107,9 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
       })}
     </ol> : !error && (mobile ? <p className="muted">{empty}</p> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
       description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
-    {data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
-      ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
+    {personId === 0 && data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
+      ? <p className="muted">{teamId == null ? "全部人员" : "当前团队全部人员"}：待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
+    {selected && <CommissionRankingOrdersModal person={selected} from={from} to={to} teamId={teamId} onClose={() => setSelected(null)} />}
   </section>;
   const filterCount = Number(teamId != null) + Number(personId !== 0);
   return mobile ? <ListPanelCard className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction}

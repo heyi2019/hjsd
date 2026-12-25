@@ -123,8 +123,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     await gotoTab("分润对账");
     expect(await screen.findByText("人员分润汇总")).toBeInTheDocument();
     expect(screen.getByText("300.00")).toBeInTheDocument();
-    expect(screen.getByText(/待调整 2 单/)).toBeInTheDocument();
-    expect(screen.getByText(/未配置 1 单/)).toBeInTheDocument();
+    expect(screen.getByText("待调整", { selector: ".ui-stat *" }).closest(".ui-stat")).toHaveTextContent(/待调整\s*2/);
+    expect(screen.getByText("未配置", { selector: ".ui-stat *" }).closest(".ui-stat")).toHaveTextContent(/未配置\s*1/);
     await screen.findAllByText("HS-2026-0010");
     expect(screen.getByText("张三、李四、未配置人员")).toBeVisible();
     expect(screen.getAllByText("HS-2026-0010")).toHaveLength(1);

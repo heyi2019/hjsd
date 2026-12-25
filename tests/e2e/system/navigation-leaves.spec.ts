@@ -346,7 +346,7 @@ test.describe("每日经营手机布局", () => {
       await page.setViewportSize(viewport);
       await expect.poll(() => rows.evaluateAll((nodes) => nodes.every((node) => {
         const name = node.querySelector("span:first-child")!.getBoundingClientRect();
-        const amount = node.querySelector("span:last-child")!.getBoundingClientRect();
+        const amount = node.querySelector(":scope > .ui-money")!.getBoundingClientRect();
         const bar = node.querySelector("svg")!.getBoundingClientRect();
         const bounds = node.getBoundingClientRect();
         return name.right <= amount.left + 1 && bar.top >= Math.max(name.bottom, amount.bottom) - 1

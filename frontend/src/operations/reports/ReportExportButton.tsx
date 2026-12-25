@@ -35,6 +35,7 @@ export function ReportExportButton({ name, params, filename, filterLabel, teamNa
       to,
       ...(params?.desktop_columns ? { desktop_columns: true } : {}),
       ...(params?.team_id ? { team_id: params.team_id } : {}),
+      ...(params?.keyword ? { keyword: params.keyword } : {}),
       ...(params?.game ? { game: params.game } : {}),
       ...(params?.channel ? { channel: params.channel } : {}),
       ...(params?.order_type ? { order_type: params.order_type } : {}),
@@ -52,7 +53,7 @@ export function ReportExportButton({ name, params, filename, filterLabel, teamNa
         if (!blob?.size) throw new Error("导出文件为空，请重试");
         const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
         const audience = params?.mine ? "我的收益" : params?.user_id ? personName || `人员${params.user_id}` : "";
-        const scope = [params?.team_id && (teamName || `团队${params.team_id}`), audience, filterLabel, params?.order_type && !filterLabel && (ORDER_TYPE_LABEL[params.order_type] ?? params.order_type),
+        const scope = [params?.team_id && (teamName || `团队${params.team_id}`), audience, filterLabel, params?.keyword, params?.order_type && !filterLabel && (ORDER_TYPE_LABEL[params.order_type] ?? params.order_type),
           params?.allocation_status && STATUS_LABELS[params.allocation_status]].filter(Boolean).join("-");
         const suffix = scope ? "-" + scope.replace(/[\\/:*?"<>|]/g, "_") : "";
         downloadBlob(blob, `${filename ?? REPORT_NAMES[name] ?? name}${suffix}-${period}.csv`);

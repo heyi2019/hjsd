@@ -3,7 +3,7 @@ import { amount, income, rebateTotal, type Entry } from "./ledger";
 import type { finance } from "./finance";
 import { types } from "./references";
 
-export function report(path: string, q: Record<string, string | undefined>, entries: Entry[], book: ReturnType<typeof finance>) {
+export function report(path: string, q: Record<string, string | undefined>, entries: Entry[], book: ReturnType<typeof finance>, customers: Map<string, number>) {
   const within = (date: string) => date >= (q.from || "") && date <= (q.to || "9999-12-31");
   const sold = entries.filter(e => e.soldOn && !e.pending && within(e.soldOn) && (!q.order_type || e.type.code === q.order_type));
   const inbound = entries.filter(e => within(e.date));
@@ -39,6 +39,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     const cycleDays = (e: Entry) => Math.round((Date.parse(e.soldOn) - Date.parse(e.date)) / 86400000);
     const groups = new Map<string, Entry[]>();
     const inventory = dimension === "stock" || dimension === "age";
+    const buyerNumber = (name: string) => customers.has(name) ? "KH" + String(customers.get(name)).padStart(4, "0") : null;
     const frequency = new Map<string, number>();
     for (const e of sold) frequency.set(e.buyer, (frequency.get(e.buyer) ?? 0) + 1);
     for (const e of inventory ? stock : sold) {
@@ -50,7 +51,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     }
     if (path === "reports/customer-buyers") {
       const names = new Set((groups.get(q.group || "") ?? []).map(e => e.buyer).filter(Boolean));
-      return Array.from(names, name => ({ name, customer_no: null, count: frequency.get(name)! }))
+      return Array.from(names, name => ({ name, customer_id: customers.get(name), customer_no: buyerNumber(name), count: frequency.get(name)! }))
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     }
     if (path === "reports/analysis-orders") {
@@ -61,7 +62,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       if (inventory) return group.filter(() => q.overdue !== "true").map(e => ({
         id: e.id, number: e.no, day: e.date, days: 0, cost: money(cost(e) - income(e)),
       }));
-      return group.filter(e => (dimension === "customer" && String(q.customer_orders) === "true") || income(e) < cost(e)).map(e => ({
+      return group.filter(e => !q.customer_id || Number(q.customer_id) === customers.get(e.buyer)).filter(e => (dimension === "customer" && String(q.customer_orders) === "true") || income(e) < cost(e)).map(e => ({
         id: e.id, number: e.no, day: e.soldOn, ...profit([e]), profit: money(income(e) - cost(e)),
       }));
     }
@@ -115,9 +116,12 @@ export function report(path: string, q: Record<string, string | undefined>, entr
   }
   if (path === "reports/investment" || path === "reports/investment-flows") {
     const capital = book.movements.filter(m => m.source_type === "CAPITAL" && within(m.occurred_on));
-    if (path === "reports/investment-flows") return capital.filter(m => m.direction === q.direction).map(m => ({
+    if (path === "reports/investment-flows") {
+      const items = capital.filter(m => m.direction === q.direction).map(m => ({
       id: m.id, number: m.flow_no, pool_id: m.pool_id, pool_name: m.pool_name, day: m.occurred_on, amount: m.amount,
-    }));
+      }));
+      return String(q.include_total) === "true" ? { items, total: money(items.reduce((n, m) => n + amount(m.amount), 0n)), by_source: {} } : items;
+    }
     const months = [...new Set([...dates, ...capital.map(m => m.occurred_on)].map(d => d.slice(0, 7)))].sort();
     function investment(prefix: string) {
       const total = (direction: string) => money(capital.reduce((n, m) =>

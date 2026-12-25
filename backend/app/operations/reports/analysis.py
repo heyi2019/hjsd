@@ -86,7 +86,7 @@ def customer_buyers(session, group, from_date, to_date, user):
     rows = []
     for buyer in sorted(counts, key=lambda key: (-counts[key], key)):
         number, name = visible.get(buyer, (None, None))
-        rows.append(dict(customer_no=number, name=name, count=counts[buyer]))
+        rows.append(dict(customer_id=buyer if buyer in visible else None, customer_no=number, name=name, count=counts[buyer]))
     return rows
 
 
@@ -145,8 +145,15 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user, *, 
     return sorted(groups.values(), key=lambda row: row["profit"], reverse=dimension != "risk")
 
 
-def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False, cycle=False, customer_orders=False):
+def analysis_orders(session, dimension, group, from_date, to_date, user, *, overdue=False, cycle=False, customer_orders=False, customer_id=None):
     _validate_date_range(from_date, to_date)
+    if customer_id is not None:
+        query = select(Customer.id).where(Customer.id == customer_id)
+        scope = owner_scope_filter(Customer.owner_id, user, session)
+        if scope is not None:
+            query = query.where(scope)
+        if session.scalar(query) is None:
+            return []
     if dimension in ("stock", "age"):
         rows = [row for name, row in _inventory_orders(session, dimension, from_date, to_date, user)
                 if name == group and (not overdue or row["days"] > 30)]
@@ -160,7 +167,7 @@ def analysis_orders(session, dimension, group, from_date, to_date, user, *, over
     else:
         rows = [dict(id=order.id, number=order.order_no, day=order.sale_date, income=income, cost=cost, profit=profit)
                 for name, order, income, cost, profit, buyer_id in _recognized_orders(session, dimension, from_date, to_date, user)
-                if name == group and (profit < ZERO or (dimension == "customer" and customer_orders))]
+                if name == group and (customer_id is None or buyer_id == customer_id) and (profit < ZERO or (dimension == "customer" and customer_orders))]
     return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 
 

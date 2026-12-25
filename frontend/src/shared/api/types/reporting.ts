@@ -185,6 +185,7 @@ export interface PerformanceOrder {
 }
 
 export interface CustomerBuyer {
+  customer_id?: number | null;
   customer_no: string | null;
   name: string | null;
   count: number;

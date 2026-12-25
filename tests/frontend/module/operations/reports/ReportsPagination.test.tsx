@@ -1,3 +1,5 @@
+import { ordersApi } from "@/shared/api/orders-api/orders";
+import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +11,9 @@ import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";
 import { reportsApi } from "@/shared/api/reports.api";
 import { employeesApi } from "@/shared/api/org.api";
 
+vi.mock("@/business/shared/order_detail/OrderDetail", () => ({
+  OrderDetail: ({ onCashflowChanged }: { onCashflowChanged: () => void }) => <button onClick={onCashflowChanged}>完成资金明细修改</button>,
+}));
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/orders-api/orders");
 vi.mock("@/shared/api/orders-api/order-types");
@@ -22,6 +27,29 @@ beforeEach(() => {
 });
 
 describe("经营报表服务端分页", () => {
+  it.each(["risk", "efficiency", "customer"] as const)("%s 修改原单后按原期间和页码重查分析", async dimension => {
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    const period = { from: "2026-11-03", to: "2026-11-19" };
+    const group = { key: "HS", name: "分组", count: 4, days: "7", profit: "-50" };
+    resolveMockOnce(vi.mocked(reportsApi.analysis), { items: [group], total: 21 });
+    resolveMockOnce(vi.mocked(reportsApi.analysis), { items: [group], total: 21 });
+    if (dimension === "risk") resolveMockOnce(vi.mocked(reportsApi.analysis), { items: [], total: 20 });
+    resolveMock(vi.mocked(reportsApi.analysis), { items: [{ ...group, count: 3, days: "6", profit: "-40" }], total: dimension === "risk" ? 20 : 21 });
+    resolveMock(vi.mocked(reportsApi.analysisOrders), [{ id: 42, number: "HS0042", day: period.to }]);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
+    const view = renderLight(<AnalysisReport dimension={dimension} range={{ params: period, picker: null }} />, { user: "admin" });
+    await screen.findByText("分组");
+    await ui.click(view.container.querySelector(".ant-pagination-next")!);
+    await waitFor(() => expect(reportsApi.analysis).toHaveBeenCalledTimes(2));
+    await ui.click(await screen.findByRole("button", { name: dimension === "efficiency" ? "7" : "4" }));
+    await ui.click(await screen.findByRole("button", { name: "HS0042" }));
+    await ui.click(await screen.findByRole("button", { name: "完成资金明细修改" }));
+    await waitFor(() => expect(reportsApi.analysis).toHaveBeenCalledTimes(dimension === "risk" ? 4 : 3));
+    expect(reportsApi.analysis).toHaveBeenNthCalledWith(3, dimension, { ...period, limit: 20, offset: 20 });
+    expect(reportsApi.analysis).toHaveBeenLastCalledWith(dimension, { ...period, limit: 20, offset: dimension === "risk" ? 0 : 20 });
+    expect(await screen.findByText("-40.00")).toBeInTheDocument();
+  });
+
   it("人员排名翻到第二页仍使用全局名次和服务端总数", async () => {
     vi.mocked(reportsApi.analysis).mockImplementation(async (_dimension, { offset = 0, limit = 20 }) => ({
       items: Array.from({ length: Math.min(limit, 21 - offset) }, (_, i) => {

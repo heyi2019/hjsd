@@ -175,10 +175,26 @@ def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_join
             period = {"from": TODAY, "to": TODAY, "group": label}
             buyers = seeded_client.get("/api/reports/customer-buyers", params=period, headers=headers)
             assert buyers.status_code == 200, buyers.text
-            assert buyers.json() == [{"name": "复购买家", "customer_no": "analysis-buyer", "count": 2}]
+            assert buyers.json() == [{"customer_id": buyer.id, "name": "复购买家", "customer_no": "analysis-buyer", "count": 2}]
             orders = seeded_client.get("/api/reports/analysis-orders", headers=headers,
                                        params={**period, "dimension": "customer", "customer_orders": True})
             assert orders.status_code == 200, orders.text
+            filters = {**period, "dimension": "customer", "customer_orders": True}
+            for customer_id, expected in [(buyer.id, orders.json()), (buyer.id + 10000, [])]:
+                scoped = seeded_client.get("/api/reports/analysis-orders", headers=headers, params={**filters, "customer_id": customer_id})
+                assert scoped.status_code == 200 and scoped.json() == expected
+            from app.core.security import CurrentUser
+            from app.operations.reports.analysis import customer_buyers
+            viewer = CurrentUser(id=1, username="scope-test", pool_ids=frozenset({1}),
+                                 permissions=frozenset({"finance.read", "customer.read", "report.profit.read"}))
+            buyer.owner_id = None
+            seeded_db.flush()
+            assert customer_buyers(seeded_db, label, TODAY, TODAY, viewer) == [
+                {"customer_id": None, "customer_no": None, "name": None, "count": 2}]
+            assert analysis_orders(seeded_db, "customer", label, TODAY, TODAY, viewer,
+                                   customer_orders=True, customer_id=buyer.id) == []
+            buyer.owner_id = 1
+            seeded_db.flush()
             assert len(orders.json()) == row["count"]
             assert {Decimal(item["profit"]) for item in orders.json()} == {Decimal("-20"), Decimal("50")}
         assert row["name"] == label

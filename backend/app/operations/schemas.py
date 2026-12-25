@@ -14,6 +14,7 @@ class ReportModel(BaseModel):
 
 
 class CustomerBuyerRow(ReportModel):
+    customer_id: int | None = None
     customer_no: str | None
     name: str | None
     count: int

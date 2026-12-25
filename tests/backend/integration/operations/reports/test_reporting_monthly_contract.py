@@ -585,3 +585,8 @@ def test_investment_report_combines_capital_only_months_and_operating_profit(see
         assert flow["pool_id"] == 1 and flow["pool_name"]
         assert flow["number"] and flow["day"] == day.isoformat()
         assert Decimal(flow["amount"]) == Decimal(expected)
+        reconciliation = seeded_client.get("/api/reports/investment-flows", headers=headers,
+            params={"from": day, "to": day, "direction": direction, "include_total": True})
+        assert reconciliation.status_code == 200, reconciliation.text
+        assert reconciliation.json()["items"] == [flow]
+        assert Decimal(reconciliation.json()["total"]) == Decimal(expected)

@@ -41,10 +41,12 @@ export const reportsApi = {
     getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/monthly-details", params),
   customerBuyers: (params: ReportPeriodParams & { group: string }) =>
     getFreshReport<CustomerBuyer[]>("/reports/customer-buyers", params),
-  analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; customer_orders?: boolean; overdue?: boolean; cycle?: boolean }) =>
+  analysisOrders: (params: ReportPeriodParams & { dimension: AnalysisDimension; group: string; customer_orders?: boolean; customer_id?: number; overdue?: boolean; cycle?: boolean }) =>
     getFreshReport<ReportDetailRow[]>("/reports/analysis-orders", params),
-  investmentFlows: (params: ReportPeriodParams & { direction: "IN" | "OUT" }) =>
-    getFreshReport<ReportDetailRow[]>("/reports/investment-flows", params),
+  investmentFlows: (params: ReportPeriodParams & { direction: "IN" | "OUT" }) => {
+    const query = { ...params, include_total: true };
+    return getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/investment-flows", query);
+  },
   performanceOrders: (params: ReportPeriodParams & ReportPageParams & { view: PerformanceOrderView; order_type?: string; team_id?: number; user_id?: number }) =>
     getFreshReport<PageResponse<PerformanceOrder>>("/reports/performance-orders", params),
   orderProfit: (params?: ReportPeriodParams & ReportPageParams & { game?: string; channel?: string; order_type?: string; team_id?: number }) =>

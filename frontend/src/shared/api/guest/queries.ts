@@ -15,7 +15,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
   const page = <T,>(rows: T[]) => ({ items: rows.slice(offset, offset + limit), total: rows.length, offset, limit });
   const keyword = q.keyword?.trim().toLowerCase() ?? "";
   const matches = (text: string) => text.toLowerCase().includes(keyword);
-  if (path.startsWith("reports/")) return report(path, q, entries, book);
+  if (path.startsWith("reports/")) return report(path, q, entries, book, ledger.customers);
   if (path === "rebates") return entries.filter(e => !q.source_order_id || e.id === Number(q.source_order_id)).flatMap(e => e.rebates);
   if (path === "installments" || path === "installments/totals") {
     const rows = book.contracts.filter(({ e, data }) => (!q.order_id || e.id === Number(q.order_id))

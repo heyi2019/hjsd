@@ -125,16 +125,20 @@ def investment(
     return investment_report(db, from_date=from_date, to_date=to_date, user=user)
 
 
-@router.get("/reports/investment-flows", response_model=list[ReportDetailRow], response_model_exclude_none=True)
+@router.get("/reports/investment-flows", response_model=list[ReportDetailRow] | MonthlyDetailOut, response_model_exclude_none=True)
 def investment_flows(
     direction: Literal["IN", "OUT"],
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = require_permissions(PERM_INVESTMENT_READ, "cashflow.read.studio"),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
+    include_total: bool = False,
 ):
     _validate_date_range(from_date, to_date)
-    return studio_capital_details(db, occurred_from=from_date, occurred_to=to_date, direction=direction, user=user)
+    rows = studio_capital_details(db, occurred_from=from_date, occurred_to=to_date, direction=direction, user=user)
+    if include_total:
+        return {"items": rows, "total": sum(row["amount"] for row in rows), "by_source": {}}
+    return rows
 
 
 @router.get("/reports/daily-pnl", response_model=DailyPnlOut)
@@ -268,11 +272,14 @@ def analysis_order_details(
     overdue: bool = False,
     cycle: bool = False,
     customer_orders: bool = False,
+    customer_id: int | None = Query(default=None, gt=0),
 ):
     permission = "inventory.read" if dimension in ("stock", "age") else "report.profit.read"
     if not user.has(permission):
         raise PermissionDenied("当前角色无权查看该组明细")
-    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle, customer_orders=customer_orders)
+    if customer_id is not None and (dimension != "customer" or not customer_orders or not user.has("customer.read")):
+        raise PermissionDenied("当前角色无权查看该买家明细")
+    return analysis_orders(db, dimension, group, from_date, to_date, user, overdue=overdue, cycle=cycle, customer_orders=customer_orders, customer_id=customer_id)
 
 
 @router.get("/reports/performance-orders", response_model=PageOut[PerformanceOrder])

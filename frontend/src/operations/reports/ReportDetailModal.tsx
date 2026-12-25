@@ -1,3 +1,4 @@
+import { formatHundredths, hundredths } from "@/shared/lib/money";
 import { useState } from "react";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { CashflowRecordModal } from "@/finance/cashflow/CashflowRecordLink";
@@ -14,7 +15,7 @@ import { type ReportRange, useReport } from "./shared";
 export type DetailSelection =
   | { title: string; metric: MonthlyDetailMetric | "sold_cost" }
   | { title: string; direction: "IN" | "OUT" }
-  | { title: string; dimension: AnalysisDimension; group: string; customerOrders?: boolean; cycle?: boolean; overdue?: boolean };
+  | { title: string; dimension: AnalysisDimension; group: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
 
 export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel = "月报金额", onChanged }: {
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
@@ -27,12 +28,14 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const inventory = !monthly && !capital && (selection.dimension === "stock" || selection.dimension === "age");
   const { data, error, loading, reload } = useReport(async () => {
     if (monthly) return reportsApi.monthlyDetails({ ...period, metric: selection.metric });
-    const items = capital
-      ? await reportsApi.investmentFlows({ ...period, direction: selection.direction })
-      : await reportsApi.analysisOrders({ ...period, dimension: selection.dimension, group: selection.group,
-        overdue: selection.overdue, cycle: selection.cycle, ...(selection.customerOrders ? { customer_orders: true } : {}) });
+    if (capital) return reportsApi.investmentFlows({ ...period, direction: selection.direction });
+    const items = await reportsApi.analysisOrders({ ...period, dimension: selection.dimension, group: selection.group,
+        ...(selection.customerId ? { customer_id: selection.customerId } : {}), overdue: selection.overdue, cycle: selection.cycle, ...(selection.customerOrders ? { customer_orders: true } : {}) });
     return { items, total: null, by_source: {} as Record<string, string> };
   }, [selection, period.from, period.to], result => Array.isArray(result.items));
+  const reported = capital && monthlyAmount != null ? hundredths(monthlyAmount) : null;
+  const flows = capital && data?.total != null ? hundredths(data.total) : null;
+  const difference = reported != null && flows != null ? reported - flows : null;
   const money = (title: string, key: keyof ReportDetailRow) => ({
     title, key, dataIndex: key, align: "right" as const, render: (v: string) => <MoneyText value={v} />,
   });
@@ -51,6 +54,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   ];
   return <><BusinessActionModal open={!record || !can(permission)} title={selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
+    {capital && data && <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />
+      {difference != null && difference !== 0n && <>　差额（报表减流水） <MoneyText value={formatHundredths(difference)} /></>}</p>}
     {monthly && data && <div><p>{amountLabel} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} /></p>
       {Object.entries(data.by_source).map(([source, amount]) => <span key={source}>{CASHFLOW_CATEGORY_LABEL[source] ?? source} <MoneyText value={amount} />　</span>)}</div>}
     <DataTable<ReportDetailRow> columns={columns} rows={data?.items ?? []} rowKey={row => row.number} pageSize={20}

@@ -17,7 +17,6 @@ import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } fr
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { ConsignmentListing } from "./consignment-logic";
 import type { SystemOffsaleInput } from "./system-offsale";
-import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { countCustomFields, formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
@@ -25,18 +24,6 @@ import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import "./offsale-modal.css";
 import "@h5/business/shared/operations/H5OffsaleModal.css";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
-
-type SystemConsignment = {
-  id: "SYSTEM";
-  orderId: "SYSTEM";
-  orderNo: "ERP";
-  platform: "本系统";
-  platformLabel?: string;
-  price: null;
-  listedAt: string;
-  operator: string;
-};
-type DisplayConsignment = ConsignmentListing | SystemConsignment;
 
 function OffsaleFormInitializer({ form, open, accountKey, initialListingId }: {
   form: FormInstance; open: boolean; accountKey: string; initialListingId?: string;
@@ -71,28 +58,15 @@ export function OrderPlatformOffsaleModal(props: {
   const { data: employees, error: employeeError, loading: employeesLoading, retry: loadEmployees } =
     useScopedEmployeeOptions(open ? accountKey : undefined);
   const canSystemOffsale = !props.platformOnly && props.account?.inventory_type === "CONSIGNMENT";
-  const systemRecord: SystemConsignment | null = canSystemOffsale && props.account
-    ? {
-      id: "SYSTEM",
-      orderId: "SYSTEM",
-      orderNo: "ERP",
-      platform: "本系统",
-      price: null,
-      listedAt: formatDateTimeMinute(String(props.account.created_at ?? props.account.buy_date ?? "")),
-      operator: props.account.inventory_operator || "-",
-    }
-    : null;
-  const displayRecords: DisplayConsignment[] = systemRecord ? [...props.records, systemRecord] : props.records;
   const initialSelection = useRef<{ key: string; explicit?: string; id?: string } | null>(null);
   if (initialSelection.current?.key !== accountKey || initialSelection.current.explicit !== props.initialListingId) {
     initialSelection.current = {
       key: accountKey,
       explicit: props.initialListingId,
-      id: props.initialListingId ?? (!mobile && displayRecords.length === 1 ? displayRecords[0].id : undefined),
+      id: props.initialListingId ?? (!canSystemOffsale && props.records.length === 1 ? props.records[0].id : undefined),
     };
   }
   const preferredListingId = initialSelection.current.id;
-  const [selectedMode, setSelectedMode] = useState<"PLATFORM" | "SYSTEM">("PLATFORM");
   const fieldConfig = useOrderFormConfig(open ? "INVOID" : undefined);
   const { config, ready: configReady } = fieldConfig;
   const customFieldCount = countCustomFields(config);
@@ -101,7 +75,6 @@ export function OrderPlatformOffsaleModal(props: {
   useEffect(() => {
     if (!open) return;
     setError(null);
-    setSelectedMode(preferredListingId === "SYSTEM" ? "SYSTEM" : props.records.length ? "PLATFORM" : canSystemOffsale ? "SYSTEM" : "PLATFORM");
   }, [accountKey, canSystemOffsale, open, preferredListingId]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
@@ -109,6 +82,7 @@ export function OrderPlatformOffsaleModal(props: {
     if (!account || !configReady) return;
     const submittedSession = session.current();
     if (values.listing_id === "SYSTEM") {
+      if (!canSystemOffsale) return;
       await write.run(async () => {
         setError(null);
         try {
@@ -171,22 +145,26 @@ export function OrderPlatformOffsaleModal(props: {
   };
 
   const selectedListingId = Form.useWatch("listing_id", form);
-  const selectedRecord = displayRecords.find((record) => record.id === selectedListingId);
-  const system = selectedMode === "SYSTEM";
+  const selectedRecord = props.records.find((record) => record.id === selectedListingId);
+  const system = canSystemOffsale && selectedListingId === "SYSTEM";
   const title = system ? "出库" : "下架";
   const objectLabel = system ? "出库对象" : "下架平台";
-  const platformName = selectedRecord?.platformLabel ?? selectedRecord?.platform;
+  const platformName = system ? "本系统" : selectedRecord?.platformLabel ?? selectedRecord?.platform;
   const icon = system ? <ExportOutlined aria-hidden /> : <StopOutlined aria-hidden />;
   const confirmLabel = mobile && platformName ? `确认${title} · ${platformName}` : `确认${title}`;
   const submitButton = (
     <PermissionButton permission="order.update" danger type="primary" aria-label={confirmLabel}
-      className={mobile ? "h5-form-submit" : undefined} loading={submitting} disabled={!configReady} onClick={() => form.submit()}>
+      className={mobile ? "h5-form-submit" : undefined} loading={submitting} disabled={!configReady || (!system && !selectedRecord)} onClick={() => form.submit()}>
       {confirmLabel}
     </PermissionButton>
   );
+  type OffsaleRow = Pick<ConsignmentListing, "id" | "platform" | "platformLabel" | "listedAt" | "operator">;
+  const rows: OffsaleRow[] = canSystemOffsale
+    ? [...props.records, { id: "SYSTEM", platform: "本系统", listedAt: "—", operator: props.account?.inventory_operator || "—" }]
+    : props.records;
   const platformHistory = (
     <RegistrationHistory title="已上架平台">
-      {!mobile && <div className="offsale-history-heading">已上架平台 <span>共 {displayRecords.length} 条</span></div>}
+      {!mobile && <div className="offsale-history-heading">已上架平台 <span>共 {rows.length} 条</span></div>}
       <DataTable
         className="offsale-platforms"
         size="small"
@@ -194,14 +172,14 @@ export function OrderPlatformOffsaleModal(props: {
         h5Summary={["platform", "listedAt", "operator", "actions"]}
         scroll={{ x: "max-content" }}
         rowKey="id"
-        onRow={(row: DisplayConsignment) => ({ className: !mobile && row.id === selectedListingId ? "offsale-selected-row" : "" })}
-        rows={displayRecords}
+        onRow={(row: OffsaleRow) => ({ className: !mobile && row.id === selectedListingId ? "offsale-selected-row" : "" })}
+        rows={rows}
         emptyText="暂无可下架的平台"
         columns={[
-          { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => <>{row.platformLabel ?? value}{!mobile && row.id === selectedListingId && <span className="offsale-selected-badge">已选</span>}</> },
+          { title: "上架平台", dataIndex: "platform", render: (value: string, row: OffsaleRow) => <>{row.platformLabel ?? value}{!mobile && row.id === selectedListingId && <span className="offsale-selected-badge">已选</span>}</> },
           { title: "上架时间", dataIndex: "listedAt" },
           { title: "操作人", dataIndex: "operator", render: (value?: string) => value || "-" },
-          { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{row.id === selectedListingId ? "✓ 已选择" : row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
+          { title: "操作", key: "actions", render: (_: unknown, row: OffsaleRow) => <PermissionButton permission="order.update" type="link" disabled={submitting} onClick={() => form.setFieldValue("listing_id", row.id)}>{row.id === selectedListingId ? "✓ 已选择" : row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
         ]}
       />
     </RegistrationHistory>
@@ -229,7 +207,7 @@ export function OrderPlatformOffsaleModal(props: {
       }}
       renderContent={(registrationForm) => (
         <>
-          <ErrorBanner error={error} />
+          <ErrorBanner error={selectedListingId && !selectedRecord && !system ? { message: "该上架记录已不存在，请重新选择下架平台" } : error} />
           <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
           {props.account ? <InventoryAccountSummary account={props.account} showYuan={!mobile} /> : null}
           {mobile ? (
@@ -253,13 +231,12 @@ export function OrderPlatformOffsaleModal(props: {
             <Select
               aria-label={mobile ? objectLabel : "下架平台"}
               placeholder={`请选择${objectLabel}`}
-              onChange={(value) => setSelectedMode(value === "SYSTEM" ? "SYSTEM" : "PLATFORM")}
               optionLabelProp="platformName"
-              options={displayRecords.map((record) => ({
+              options={[...props.records.map((record) => ({
                 value: record.id,
                 platformName: record.platformLabel ?? record.platform,
                 label: `${record.platformLabel ?? record.platform}（上架于 ${record.listedAt}）`,
-              }))}
+              })), ...(canSystemOffsale ? [{ value: "SYSTEM", platformName: "本系统", label: "本系统出库" }] : [])]}
             />
           </CfgItem>
           <CfgItem name="unlisted_at" label={`${title}时间`} fixedLabel={mobile ? `${title}时间` : undefined} rules={[{ required: true, message: `请选择${title}时间` }]}>

@@ -118,7 +118,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
 
   it.each([
     { option: /千寻（上架于/, button: "确认下架" },
-    { option: /本系统（上架于/, button: "确认出库" },
+    { option: /^本系统出库$/, button: "确认出库" },
   ])("同一账号刷新后 $button 完成仍正常关闭", async ({ option, button }) => {
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => { finish = resolve; });
@@ -223,15 +223,13 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(await within(modal).findByRole("img", { name: "作图1" })).toHaveAttribute("src", "data:image/png;base64,cHJvZmlsZQ==");
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(21, { fresh: true });
     await ui.click(within(modal).getByRole("button", { name: "编辑" }));
-    await ui.click(within(modal).getByRole("button", { name: "保存图片" }));
-    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
-      profile: { account_images: ["data:image/png;base64,cHJvZmlsZQ=="] },
-    })));
+    expect(within(modal).getByRole("button", { name: "保存图片" })).toBeDisabled();
+    expect(ordersApi.updateExecution).not.toHaveBeenCalled();
   });
 
   it.each([
     { mode: "平台下架", option: /千寻（上架于/, button: "确认下架" },
-    { mode: "代挂出库", option: /本系统（上架于/, button: "确认出库" },
+    { mode: "代挂出库", option: /^本系统出库$/, button: "确认出库" },
   ])("$mode 显示其他板块字段并过滤清空的值", async ({ button, option }) => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({ FINANCE: "下架补充资料" });
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "INVOID" ? [
@@ -263,7 +261,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
 
   it.each([
     { label: "平台下架", option: /千寻（上架于/, button: "确认下架", request: ordersApi.postEvent },
-    { label: "代挂出库", option: /本系统（上架于/, button: "确认出库", request: ordersApi.inventoryOffsale },
+    { label: "代挂出库", option: /^本系统出库$/, button: "确认出库", request: ordersApi.inventoryOffsale },
   ])("$label 提交期间防止重复操作", async ({ option, button, request }) => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(consignmentDetail);
     let finish!: (value: never) => void;

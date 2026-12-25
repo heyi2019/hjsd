@@ -57,18 +57,23 @@ export function OrderProfileModal({
   const employeesReadyRef = useRef(employeesReady);
   employeesReadyRef.current = employeesReady;
   const [form] = Form.useForm();
-  const operatorChanged = useRef(false);
-  const { requestClose, confirmation } = useModalDiscard(Boolean(target), saving, close, () => {
-    if (!editing || !target) return false;
-    if (operatorChanged.current) return true;
-    if (target.mode === "description") return description !== (initialProfile.current.description ?? "");
-    const original = initialProfile.current.images ?? [];
-    return images.length !== original.length || images.some((image, index) => image.url !== original[index]);
-  }, targetKey);
+  const operators: number[] = Form.useWatch("operator_user_ids", form) ?? [];
+  const initialOperators = useRef<number[] | undefined>(undefined);
+  const operatorsChanged = initialOperators.current !== undefined && (
+    operators.length !== initialOperators.current.length || operators.some(id => !initialOperators.current?.includes(id))
+  );
+  const originalImages = (initialProfile.current.images ?? []).slice(0, 9);
+  const contentChanged = target?.mode === "description"
+    ? description !== (initialProfile.current.description ?? "")
+    : images.length !== originalImages.length || images.some((image, index) => image.url !== originalImages[index]);
+  const dirty = editing && (contentChanged || operatorsChanged);
+  const canSave = dirty && (target?.mode === "description" ? hasExisting || Boolean(description.trim()) : images.length > 0);
+  const { requestClose, confirmation } = useModalDiscard(Boolean(target), saving, close, () => dirty, targetKey);
+  const cancelEditing = useModalDiscard(editing, saving, cancelEdit, () => dirty, targetKey);
 
   useLayoutEffect(() => {
     if (!target) return;
-    operatorChanged.current = false;
+    initialOperators.current = undefined;
     const { account } = target;
     const existing = target.mode === "images" ? Boolean(account.account_images?.length) : Boolean(account.account_description?.trim());
     setHasExisting(existing);
@@ -89,7 +94,7 @@ export function OrderProfileModal({
   }, [form, targetKey]);
 
   function cancelEdit() {
-    operatorChanged.current = false;
+    initialOperators.current = undefined;
     setDescription(initialProfile.current.description ?? "");
     setImages((initialProfile.current.images ?? []).slice(0, 9).map((url, index) => ({
       uid: `${target?.account.id}-${index}`, name: `作图${index + 1}`, status: "done", url,
@@ -109,7 +114,7 @@ export function OrderProfileModal({
 
   async function save() {
     const submittedTarget = target;
-    if (!submittedTarget || !employeesReadyRef.current) return;
+    if (!canSave || !submittedTarget || !employeesReadyRef.current) return;
     const submittedSession = session.current();
     await write.run(async () => {
       setValidationError(null);
@@ -169,9 +174,9 @@ export function OrderProfileModal({
   const title = isImages ? "作图" : "描述";
   const orderNo = target.account.source_order_no;
   const actionLabel = viewOnly ? "编辑" : mobile ? "保存" : isImages ? "保存图片" : "保存描述";
-  const actionDisabled = saving || (editing && !employeesReady);
+  const actionDisabled = saving || (editing && (!employeesReady || !canSave));
   const handleAction = () => { if (viewOnly) setEditing(true); else void save(); };
-  const cancelButton = hasExisting && editing ? <Button disabled={saving} onClick={cancelEdit}>取消</Button> : null;
+  const cancelButton = hasExisting && editing ? <Button disabled={saving} onClick={cancelEditing.requestClose}>取消</Button> : null;
   const submitButton = mobile && (
     <PermissionButton permission="order.update" type="primary" className="h5-form-submit"
       disabled={actionDisabled} loading={saving} onClick={handleAction}>
@@ -203,7 +208,7 @@ export function OrderProfileModal({
       onOk={handleAction}
       formProps={{
         form,
-        onValuesChange: () => { operatorChanged.current = true; },
+        onValuesChange: () => { initialOperators.current ??= [...operators]; },
         disabled: saving || !editing,
       }}
       renderContent={(registrationForm) => (
@@ -269,5 +274,5 @@ export function OrderProfileModal({
       </BusinessRegistrationSection>
     </BusinessRegistrationModal>
   );
-  return <>{dialog}{confirmation}</>;
+  return <>{dialog}{confirmation}{cancelEditing.confirmation}</>;
 }

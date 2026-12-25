@@ -71,6 +71,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   it("上架记录显示操作人并可选择对应平台下架", async () => {
     const records = consignmentListings(consignmentDetail.orders);
     renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />, { user: "admin" });
+    expect(screen.getByRole("button", { name: "确认下架" })).toBeDisabled();
+    expect(screen.getByText("共 2 条")).toBeVisible();
+    const systemRow = screen.getByText("本系统", { selector: "td" }).closest("tr")!;
+    expect(within(systemRow).getByRole("button", { name: "选择出库" })).toBeVisible();
     const row = screen.getByText("千寻", { selector: "td" }).closest("tr")!;
     expect(within(row).getByText("李四")).toBeInTheDocument();
     await ui.click(within(row).getByRole("button", { name: "选择下架" }));
@@ -83,7 +87,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const records = consignmentListings(consignmentDetail.orders);
     const { rerender } = renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />, { user: "admin" });
     await ui.click(screen.getByRole("combobox", { name: "下架平台" }));
-    await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
+    await ui.click(await screen.findByText(/^本系统出库$/, { selector: ".ant-select-item-option-content" }));
     expect(screen.getByRole("button", { name: "确认出库" })).toBeInTheDocument();
     rerender(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />);
     expect(screen.getByRole("button", { name: "确认出库" })).toBeInTheDocument();
@@ -93,7 +97,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const onSystemOffsale = vi.fn().mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce(undefined);
     renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={onSystemOffsale} />, { user: "admin" });
     await ui.click(screen.getByRole("combobox", { name: "下架平台" }));
-    await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
+    await ui.click(await screen.findByText(/^本系统出库$/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "交易结束");
     await ui.click(screen.getByRole("button", { name: "确认出库" }));
     expect(await screen.findByText(/网络超时/)).toBeInTheDocument();
@@ -111,7 +115,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(await screen.findByText(/千寻（上架于/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "交易结束");
     rerender(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />);
-    await ui.click(screen.getByRole("button", { name: "确认下架" }));
+    expect(screen.getByRole("button", { name: "确认下架" })).toBeDisabled();
     expect(await screen.findByText("该上架记录已不存在，请重新选择下架平台")).toBeInTheDocument();
     expect(ordersApi.postEvent).not.toHaveBeenCalled();
   });
@@ -156,7 +160,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
 
     const modal = await screen.findByRole("dialog");
     await ui.click(modal.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText(/本系统（上架于 2026-10-01 09:30）/, { selector: ".ant-select-item-option-content" }));
+    await ui.click(await screen.findByText(/^本系统出库$/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "代挂结束");
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
     const unlistedAt = await selectDifferentDay("下架时间");
@@ -242,7 +246,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await clickOperation(rowOf(1), "下架");
     const modal = await screen.findByRole("dialog");
     await ui.click(modal.querySelector(".ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
+    await ui.click(await screen.findByText(/^本系统出库$/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "代挂结束");
     await ui.click(screen.getByRole("button", { name: "确认出库" }));
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(88, expect.objectContaining({ reason: "代挂结束" }), expect.stringMatching(/^[0-9a-f]{32}$/)));

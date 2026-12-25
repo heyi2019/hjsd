@@ -1152,7 +1152,7 @@ describe("OrdersPage：四类订单台账", () => {
     await openOperations(row);
     await ui.click(await screen.findByRole("menuitem", { name: "下架" }));
     await ui.click(await screen.findByRole("combobox", { name: "下架平台" }));
-    await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
+    await ui.click(await screen.findByText(/^本系统出库$/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "代挂结束");
     await ui.click(screen.getByRole("button", { name: "确认出库" }));
 

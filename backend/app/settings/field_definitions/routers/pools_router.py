@@ -27,7 +27,7 @@ _POOL_READ_PERMISSIONS = (
     "pool.manage", "finance.read", "finance.overview.read", "finance.center",
     "studio.invest", "studio.withdraw", "studio.read", "reconciliation.read", "payroll.pay", "inventory.sale",
 )
-read_access = require_permissions(*_POOL_READ_PERMISSIONS, PERM_INVENTORY_CANCEL, PERM_ORDER_CANCEL, require_all=False)
+read_access = require_permissions(*_POOL_READ_PERMISSIONS, PERM_INVENTORY_CANCEL, PERM_ORDER_CANCEL, PERM_ORDER_EVENT_POST, require_all=False)
 
 router = APIRouter(tags=["BAS-02/03 业务与资金主数据"])
 
@@ -38,16 +38,16 @@ def list_pools(
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> list[schemas.PoolOut]:
-    # 单独授权的退款岗只取可选账户，不开放停用账户、备注、余额及管理权限。
-    refund_only = not _user.has_any(_POOL_READ_PERMISSIONS)
-    if refund_only:
+    # 单独授权的退款和收支岗只取可选账户，不开放停用账户、备注、余额及管理权限。
+    options_only = not _user.has_any(_POOL_READ_PERMISSIONS)
+    if options_only:
         inventory = _user.has(PERM_INVENTORY_CANCEL) and _user.has_any((PERM_INVENTORY_READ, PERM_ORDER_READ))
-        orders = _user.has(PERM_ORDER_CANCEL) and _user.has(PERM_ORDER_READ)
+        orders = _user.has(PERM_ORDER_READ) and (_user.has(PERM_ORDER_CANCEL) or not include_disabled)
         if not _user.has(PERM_ORDER_EVENT_POST) or not (inventory or orders):
-            raise PermissionDenied("当前角色无权查看退款账户")
-    pools = foundation_list_pools(db, include_disabled=include_disabled and not refund_only, user=_user)
+            raise PermissionDenied("当前角色无权查看业务账户")
+    pools = foundation_list_pools(db, include_disabled=include_disabled and not options_only, user=_user)
     options = [schemas.PoolOut.model_validate(pool) for pool in pools]
-    if refund_only:
+    if options_only:
         for option in options:
             option.note = None
     return options

@@ -99,7 +99,8 @@ def create_installment(
         ).order_by(Installment.id)).all()
         validate_installment_sale_dates(session, order.id, contracts, {installment.id: sold_on})
         resale = len(contracts) > 1 or session.scalar(select(repeated_sale_condition(order.id)))
-    if contract_type == InstallmentContractType.STOCK_SALE.value and not session.scalar(
+    # 再售沿用已确认分润，办理分期的经办人不替换原销售人员。
+    if not resale and contract_type == InstallmentContractType.STOCK_SALE.value and not session.scalar(
         select(PayrollOrderLock.id).where(PayrollOrderLock.order_id == order.id)
     ):
         actor_id = user_id_for_actor(session, actor)

@@ -1401,3 +1401,134 @@ def test_imported_consignment_refunds_use_total_commission_not_sale_price(seeded
         assert not preview.json()["detail_errors"]
         assert result.status_code == 200 and order.status == "ACTIVE", result.text
         assert order_cashflow_profit(seeded_db, order.id) == 0
+
+
+def _check_funding_import(client, headers, content, *, existing="update", valid=True, rebates=True):
+    files = {"file": ("订单.xlsx", content)}
+    data = {"existing": existing, "sections": ["events", "cashflows"] + (["rebates"] if rebates else [])}
+    preview = client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    result = client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    if valid:
+        assert not preview.json()["detail_errors"], preview.text
+        assert result.status_code == 200, result.text
+    else:
+        assert any("手工流水" in item["message"] for item in preview.json()["detail_errors"]), preview.text
+        assert result.status_code == 422, result.text
+    return result.json()
+
+
+@pytest.mark.parametrize("scenario", ["initial", "category", "rebate_first", "manual_first", "inactive"])
+def test_full_import_preserves_cost_category_pool_and_manual_number(seeded_client, seeded_db, headers, scenario):
+    """完整回流匹配建单费用、小写类别和历史停用账户，同批返点不得占用指定手工号。"""
+    from datetime import date
+    from sqlalchemy import select
+    from app.domain.foundation import Pool, DocumentSequence
+    from app.domain.enums import SequenceKey
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
+    from app.finance.rebates.rebate_create import create_rebate
+
+    pack = {"order_type": "HS", "trade_date": "2026-10-17", "account_snapshot": {"game_account": "initial-expense"},
+            "initial_buy": {"amount": "100", "occurred_on": "2026-10-17", "pool_id": 1}}
+    if scenario == "initial":
+        pack.update(initial_costs=[{"amount": "15", "occurred_on": "2026-10-17", "pool_id": 1}])
+    response = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json=pack)
+    assert response.status_code == 201, response.text
+    order = seeded_db.get(Order, response.json()["id"])
+
+    def rebate():
+        create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="12.50",
+                      collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
+        seeded_db.commit()
+
+    if scenario == "rebate_first":
+        rebate()
+    if scenario != "initial":
+        manual = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"pool_id": 1, "occurred_on": "2026-10-17", "direction": "IN", "amount": "10",
+                  "category": "tip_01" if scenario == "category" else "OTHER", "note": "手工收入"})
+        assert manual.status_code == 201, manual.text
+    if scenario == "manual_first":
+        rebate()
+    if scenario == "inactive":
+        seeded_db.get(Pool, 1).status = "DISABLED"
+        seeded_db.commit()
+    exp = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": order.order_no})
+    assert exp.status_code == 200
+    if scenario not in ("manual_first", "rebate_first"):
+        result = _check_funding_import(seeded_client, headers, exp.content)
+        assert result["cashflows_matched"] == 2 and result["cashflows_created"] == 0
+        if scenario in {"initial", "inactive"}:
+            modified = load_workbook(BytesIO(exp.content))
+            sheet = modified["资金明细"]
+            columns = {cell.value: cell.column for cell in sheet[1]}
+            target_type = "ORDER" if scenario == "initial" else "MANUAL"
+            row = next(idx for idx in range(2, sheet.max_row + 1)
+                       if sheet.cell(idx, columns["来源类型"]).value == target_type)
+            sheet.cell(row, columns["流水号"]).value = "ZC09899" if scenario == "initial" else "SR09899"
+            output = BytesIO()
+            modified.save(output)
+            rejected = seeded_client.post("/api/order-imports/execute", headers=headers,
+                data={"existing": "update", "sections": ["events", "cashflows", "rebates"]},
+                files={"file": ("订单.xlsx", output.getvalue())})
+            assert rejected.status_code == 422 and ("建单费用" if scenario == "initial" else "停用") in rejected.text
+            assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 2
+        return
+
+    current = seeded_db.scalar(select(DocumentSequence.current_value).where(
+        DocumentSequence.sequence_key == SequenceKey.CASHFLOW_IN.value))
+    wb = load_workbook(BytesIO(exp.content))
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["HS0985", "2026-10-17", "回收"])
+    for title in ("操作明细", "资金明细", "返点明细"):
+        sheet = book.create_sheet(title)
+        for cells in wb[title].values:
+            row = [cell.replace(order.order_no, "HS0985") if isinstance(cell, str) else cell for cell in cells]
+            if title == "资金明细" and row[0] == "HS0985":
+                row[1] = f"SR{current + int(row[1][2:]):05d}" if row[1].startswith("SR") else "ZC09850"
+            sheet.append(row)
+    out = BytesIO()
+    book.save(out)
+    _check_funding_import(seeded_client, headers, out.getvalue(), existing="skip")
+    target = seeded_db.scalar(select(Order).where(Order.order_no == "HS0985"))
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == target.id)).all()
+    assert len(flows) == 3
+    assert next(f for f in flows if f.source_type == "MANUAL").flow_no == f"SR{current + int(manual.json()['flow_no'][2:]):05d}"
+
+
+@pytest.mark.parametrize("source", ["manual", "event", "manual_fake_rebate"])
+def test_import_rejects_manual_sale_and_rebate_without_source(seeded_client, seeded_db, headers, source):
+    """交易和返点不能伪装手工收入重复计利，预检和执行一致，非法整单回滚。"""
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.order import Order
+    from app.shared.orders.order_amounts import order_cashflow_profit
+
+    pool = seeded_db.get(Pool, 1)
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["TH0986", "2026-10-01", "提号"])
+    events = book.create_sheet("操作明细")
+    events.append(["订单号", "事件号", "动作", "动作时间", "金额", "金额归属", "资金账户编码"])
+    events.append(["TH0986", "TH0986-EV-BUY-01", "BUY", "2026-10-01", "80", "本金", pool.code])
+    events.append(["TH0986", "TH0986-EV-SELL-01", "SELL", "2026-10-03", "100", "总额", pool.code])
+    flows = book.create_sheet("资金明细")
+    flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "来源编号"])
+    flows.append(["TH0986", "ZC09860", "BUY", "支出", "80", "2026-10-01", pool.code,
+                  "TH_DIRECT_COST", "ORDER_EVENT", "TH0986-EV-BUY-01"])
+    flows.append(["TH0986", "SR09860", "SELL", "收入", "100", "2026-10-03", pool.code, "TH_REVENUE",
+                  "MANUAL" if source == "manual" else "ORDER_EVENT", "" if source == "manual" else "TH0986-EV-SELL-01"])
+    if source == "manual_fake_rebate":
+        flows.append(["TH0986", "SR09861", "REBATE", "收入", "20", "2026-10-03", pool.code, "REBATE_INCOME", "MANUAL", ""])
+    out = BytesIO()
+    book.save(out)
+    _check_funding_import(seeded_client, headers, out.getvalue(), existing="skip", valid=source == "event", rebates=False)
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "TH0986"))
+    if source == "event":
+        assert order_cashflow_profit(seeded_db, order.id) == 20
+    else:
+        assert order is None

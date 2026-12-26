@@ -15,11 +15,28 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.forms.form_field_rules import validate_form_extra
-from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn, InventoryRefundOption
 from app.business.orders.event_processing.events import post_event as orders_post_event
-from app.business.shared.cancellation.cancellation_model import cancel_order as orders_cancel_order
+from app.business.shared.cancellation.cancellation_model import cancel_order as orders_cancel_order, cancellable_by_event
 from app.business.shared.cancellation.consignment_return_validation import can_offsale_after_returned_sales
 from app.business.shared.listing_state import active_listings_from_events
+
+
+def inventory_refund_option(db: Session, order: Order) -> InventoryRefundOption | None:
+    """按详情同一口径计算余额，不返回原付款账户或其他交易明细。"""
+    account = db.get(Account, order.account_id) if order.account_id else None
+    if order.order_type not in {"HS", "TH"} or not account or account.status != AccountStatus.WAITING.value:
+        raise Validation("只有在库的回收或提号账号才能取消入库")
+    events = list(db.scalars(select(OrderEvent).where(
+        OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True), OrderEvent.event_type.in_(("BUY", "CANCEL")),
+    ).order_by(OrderEvent.id)))
+    buy = next((item for item in reversed(events) if item.event_type == "BUY"), None)
+    if buy is None:
+        return None
+    amount = cancellable_by_event(events, {})[buy.id]
+    if not amount:
+        return None
+    return InventoryRefundOption(event_id=buy.id, amount=amount, portion=buy.portion or "PRINCIPAL")
 
 
 def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsaleIn, user: CurrentUser) -> None:

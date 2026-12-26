@@ -5,11 +5,9 @@ orders / installments 双方引用 domain 不再有反向依赖）；本文件�
 """
 from __future__ import annotations
 
-import re
-
 from app.core.errors import Validation
 from app.core.security import STUDIO_CAPITAL
-from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
+from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE, normalize_cashflow_category
 from app.domain.enums import AccountingAttribute
 
 # ------------------------------------------------------------- 订单成本科目白名单
@@ -56,12 +54,6 @@ STUDIO_EXPENSE_ATTRIBUTE = AccountingAttribute.OPERATING_EXPENSE.value
 STUDIO_INCOME_ATTRIBUTE = AccountingAttribute.SELF_REVENUE.value
 
 
-def normalize_cashflow_category(value: str) -> str:
-    """字典编码保留小写；系统科目继续使用大写编码。"""
-    value = value.strip()
-    return value if re.fullmatch(r"[a-z][a-z0-9_]*_\d{2,}", value) else value.upper()
-
-
 def accounting_attribute_for_manual_cashflow(
     *, category: str, direction: str, order_attached: bool = False
 ) -> str:
@@ -88,6 +80,7 @@ def accounting_attribute_for_manual_cashflow(
 
 
 __all__ = [
+    "normalize_cashflow_category",
     "MANUAL_EXCLUDED_CATEGORIES",
     "STUDIO_EXPENSE_ATTRIBUTE",
     "STUDIO_INCOME_ATTRIBUTE",

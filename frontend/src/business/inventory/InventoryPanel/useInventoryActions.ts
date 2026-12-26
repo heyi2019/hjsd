@@ -143,7 +143,7 @@ export function useInventoryActions(params: {
       return;
     }
     try {
-      await withActionDetail(account, request, Promise.all([poolsApi.list(), employeesApi.list()]), (detail, [poolList, employeeList]) => {
+      await withActionDetail(account, request, Promise.all([poolsApi.list({ activeOnly: true }), employeesApi.list()]), (detail, [poolList, employeeList]) => {
         const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
         if (!sourceOrder) {
           appMessage.warning("当前账号没有可关联的业务订单");

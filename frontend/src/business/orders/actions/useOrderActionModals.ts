@@ -50,7 +50,7 @@ export function useOrderActionModals({
       const [order, employeeList, poolList] = await Promise.all([
         sourceOrder ? ordersApi.get(target.id) : Promise.resolve(target),
         employeesApi.list(),
-        poolsApi.list(),
+        poolsApi.list({ activeOnly: true }),
       ]);
       if (!actionRequest.isCurrent(request)) return;
       const activeEmployees = activeEmployeeList(employeeList);

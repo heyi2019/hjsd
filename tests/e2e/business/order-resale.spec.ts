@@ -373,6 +373,7 @@ async function enterWithRole(page: Page, request: APIRequestContext, info: TestI
   const user = await (await me).json();
   expect(user.username).toBe(username);
   expect([...user.permissions].sort()).toEqual(permissions.sort());
+  return token;
 }
 
 async function verifyStockRole(page: Page, request: APIRequestContext, info: TestInfo) {
@@ -525,8 +526,87 @@ async function verifyDelayedCashflow(page: Page, request: APIRequestContext, inf
   await expect(page.getByRole("dialog")).toContainText(order.order_no);
 }
 
+async function verifyIndependentAction(page: Page, request: APIRequestContext, info: TestInfo,
+  mode: "普通编辑" | "收支登记" | "独立退款") {
+  test.setTimeout(90000);
+  const { call, click, mobile, dialog, tag } = workflow(page, request, info);
+  const key = crypto.randomUUID().slice(0, 8);
+  const pool = await fundingAccount(request, api);
+  const order: Order = await call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-11-01",
+    account_snapshot: { game_account: tag, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
+    initial_buy: { amount: "100", pool_id: pool, occurred_on: "2026-11-01" },
+    form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+  });
+  const path = "/orders/" + order.id;
+  const permissions = ["inventory.read", ...(mode === "独立退款" ? ["inventory.cancel", "order.event.post"]
+    : ["order.read", mode === "普通编辑" ? "order.update" : "order.event.post"])];
+  const forbiddenRequests: string[] = [];
+  page.on("request", req => {
+    const url = new URL(req.url()).pathname;
+    if ((mode === "独立退款" && url.endsWith("/execution-detail"))
+      || (mode === "普通编辑" && url.endsWith("/users/options"))) forbiddenRequests.push(url);
+  });
+  const token = await enterWithRole(page, request, info, "staff_" + key, pool, permissions);
+  const auth = { Authorization: "Bearer " + token };
+  const submit = async (button: Locator, endpoint: string) => {
+    const saved = page.waitForResponse(r => r.url().endsWith(path + endpoint) && r.request().method() !== "GET");
+    await click(button);
+    const result = await saved;
+    expect(result.ok(), (await result.text()).slice(0, 250)).toBeTruthy();
+    return result.request().postDataJSON();
+  };
+  if (mode === "普通编辑") {
+    await openLedgerAction(page, order, mobile, "编辑");
+    await page.getByLabel("编辑账号备注", { exact: true }).fill(tag);
+    await submit(page.getByRole("button", { name: "保存修改", exact: true }), "/execution-edit");
+    expect((await call(path + "/execution-detail")).account.note).toBe(tag);
+  } else {
+    const refund = mode === "独立退款";
+    if (refund) {
+      expect((await request.get(api + path + "/execution-detail", { headers: auth })).status()).toBe(403);
+      await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(tag);
+      const row = page.locator(mobile ? ".inventory-h5-row" : "tr.ant-table-row").filter({ hasText: tag });
+      if (mobile) {
+        await click(row.getByRole("button", { name: "操作", exact: true }));
+        await click(page.getByRole("menuitem", { name: "取消", exact: true }));
+      } else await click(row.getByRole("button", { name: "取消", exact: true }));
+      await dialog.getByLabel("取消原因").fill("库存退回");
+      await expect(dialog.getByLabel("退回金额")).toHaveValue(/^100(\.00)?$/);
+      await dialog.getByLabel("退回金额").fill("20");
+    } else {
+      await openLedgerAction(page, order, mobile, "资金收支");
+      await click(dialog.getByText("收入", { exact: true }).last());
+      await dialog.getByPlaceholder(/请输入(资金)?金额/).fill("10");
+      await dialog.getByPlaceholder("请输入收支备注").fill(tag);
+    }
+    const selector = dialog.locator(".ant-select-selector").filter({ has: page.getByRole("combobox", {
+      name: refund ? /收款账户/ : /资金账户/,
+    }) });
+    await click(selector);
+    const options = page.locator(".ant-select-dropdown:visible .ant-select-item-option");
+    await expect(options).toHaveCount(1);
+    await click(options.first());
+    const button = dialog.getByRole("button", { name: refund ? "确认退款" : "保存", exact: true }).last();
+    await captureDialog(dialog, button, info.outputPath("action.png"));
+    const data = await submit(button, refund ? "/inventory-offsale" : "/cashflows");
+    expect(data.pool_id).toBe(pool);
+    expect(Number(data.amount)).toBe(refund ? 20 : 10);
+    if (refund) expect((await call(path + "/ledger-row")).status).toBe("CANCELLED");
+    else expect(data.direction).toBe("IN");
+    await expect(dialog).toBeHidden();
+  }
+  expect(forbiddenRequests).toEqual([]);
+}
+
 test.describe("PC 订单闭环", () => {
   test.use({ viewport: { width: 1440, height: 900 }, actionTimeout: 15000 });
+  test("PC 最小权限普通编辑保存与回读", async ({ page, request }, info) =>
+    verifyIndependentAction(page, request, info, "普通编辑"));
+  test("PC 最小权限收支登记保存与回读", async ({ page, request }, info) =>
+    verifyIndependentAction(page, request, info, "收支登记"));
+  test("PC 最小权限独立退款保存与回读", async ({ page, request }, info) =>
+    verifyIndependentAction(page, request, info, "独立退款"));
   test("PC 切换页签后忽略旧订单的资金弹窗响应", async ({ page, request }, info) =>
     verifyDelayedCashflow(page, request, info));
   test("PC 独立库存查看与订单编辑不触发未授权详情或新增运营", async ({ page, request }, info) =>
@@ -541,6 +621,12 @@ test.describe("PC 订单闭环", () => {
 });
 test.describe("H5 订单闭环", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, actionTimeout: 15000 });
+  test("H5 最小权限普通编辑保存与回读", async ({ page, request }, info) =>
+    verifyIndependentAction(page, request, info, "普通编辑"));
+  test("H5 最小权限收支登记保存与回读", async ({ page, request }, info) =>
+    verifyIndependentAction(page, request, info, "收支登记"));
+  test("H5 最小权限独立退款保存与回读", async ({ page, request }, info) =>
+    verifyIndependentAction(page, request, info, "独立退款"));
   test("H5 独立库存查看与订单编辑不触发未授权详情或新增运营", async ({ page, request }, info) =>
     verifyIndependentRead(page, request, info));
   test("H5 重新入库后独立授权寄售、退回与已出库菜单", async ({ page, request }, info) =>

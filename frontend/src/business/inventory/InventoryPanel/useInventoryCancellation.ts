@@ -15,6 +15,7 @@ import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import type { InventoryCancellationValues } from "../../shared/cancellation/InventoryCancellationDialog";
+import { useSession } from "@/shared/state/session";
 import { findCancelableBuy } from "./helpers";
 
 type InventoryCancellationTarget = {
@@ -44,6 +45,7 @@ export function useInventoryCancellation({
     onReady: (detail: AccountExecutionDetail, pools: Pool[]) => void,
   ) => Promise<void>;
 }) {
+  const { can } = useSession();
   const [voidTarget, setVoidTarget] = useState<InventoryCancellationTarget | null>(null);
   const [voidPools, setVoidPools] = useState<Pool[]>([]);
   const [voidForm] = Form.useForm<InventoryCancellationValues>();
@@ -59,14 +61,20 @@ export function useInventoryCancellation({
       return;
     }
     try {
-      await withActionDetail(account, request, poolsApi.list(), (detail, poolList) => {
+      const show = (buy: ReturnType<typeof findCancelableBuy>, poolList: Pool[]) => {
+        if (!actionRequest.isCurrent(request)) return;
         setVoidError(null);
         setVoidPools(activePoolList(poolList));
-        const buy = findCancelableBuy(detail, orderId);
         setVoidTarget({ account, ...(buy ?? { orderId, amount: "0.00", portion: "PRINCIPAL" }) });
         voidForm.resetFields();
         voidForm.setFieldsValue({ amount: buy?.amount ?? "0.00", pool_id: activePoolList(poolList).find(pool => pool.id === buy?.poolId)?.id, reason: undefined });
-      });
+      };
+      if (can("order.read")) {
+        await withActionDetail(account, request, poolsApi.list(), (detail, pools) => show(findCancelableBuy(detail, orderId), pools));
+      } else {
+        const [buy, pools] = await Promise.all([ordersApi.inventoryRefundOption(orderId), poolsApi.list()]);
+        show(buy && { orderId, eventId: buy.event_id, amount: buy.amount, portion: buy.portion, poolId: undefined }, pools);
+      }
     } catch (cause) {
       if (actionRequest.isCurrent(request)) setError(normalizeError(cause));
     }

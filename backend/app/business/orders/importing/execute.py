@@ -22,7 +22,7 @@ from app.business.orders.importing.references.account_reference import account_r
 from app.business.orders.importing.parsing.parser import ImportTable
 from .preview.orders import preview_order_import
 from app.business.orders.importing.parsing.custom_columns import configured_order_columns, read_custom_order_values
-from app.business.orders.importing.writes.cashflows import import_cashflows
+from app.business.orders.importing.writes.cashflows import import_cashflows, prepare_cashflows
 from app.business.orders.importing.writes.events import import_events
 from app.business.orders.importing.references.operator_reference import resolve_operators
 from app.business.orders.importing.parsing.ledger_finance import historical_finance
@@ -221,6 +221,7 @@ def _import_detail_sections(
 ) -> tuple[int, int, int, int, int, int, list[dict[str, str]]]:
     """按返点 → 事件 → 资金顺序导入明细，返回汇总计数与改号清单。"""
     # 返点服务会生成对应事件与流水，先恢复来源凭证，再匹配文件中的事件和流水。
+    batch = prepare_cashflows(session, tables, records, actions, user) if "cashflows" in sections else None
     rebate_created, rebate_updated = counts.auto_rebates, 0
     if "rebates" in sections:
         detail_rebates, rebate_updated = import_rebates(session, tables, records, actions, user,
@@ -236,7 +237,7 @@ def _import_detail_sections(
     flow_renumbered: list[dict[str, str]] = []
     if "cashflows" in sections:
         detail_flows, flow_matched, flow_renumbered = import_cashflows(session, tables, records, actions, user,
-                                                                     deferred_events=deferred_events)
+                                                                     deferred_events=deferred_events, batch=batch)
         flow_created += detail_flows
     return rebate_created, rebate_updated, events_created, events_matched, flow_created, flow_matched, flow_renumbered
 

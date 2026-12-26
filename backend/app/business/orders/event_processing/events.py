@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
-from app.business.orders.inventory_dates import validate_inventory_dates, validate_repurchase
+from app.business.orders.inventory_dates import validate_inventory_dates
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
@@ -141,7 +141,7 @@ def post_event(
     )
 
     if event_type == EventType.BUY.value:
-        validate_repurchase(session, order.id, occurred_on)
+        validate_inventory_dates(session, order, buy_on=occurred_on)
     if inventory_refund and (offset is None or offset.event_type != EventType.BUY.value):
         raise Validation("取消入库必须选择本订单的买入流水")
     if event_type == EventType.SELL.value and not installment_sale:
@@ -237,6 +237,9 @@ def post_event(
     )
     session.add(event)
     session.flush()
+
+    if event_type == "OPERATE" and (event.form_extra or {}).get("operation_type") == "CONSIGNMENT":
+        validate_inventory_dates(session, order, listing_id=event.id)
 
     flow = None if historical_cashflows_supplied else post_event_cashflow(session, event, funding)
     apply_event_state(

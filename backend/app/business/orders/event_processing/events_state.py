@@ -103,15 +103,20 @@ def apply_event_state(
         before = {"order_status": order.status, "account_status": account.status if account else None}
     close_transaction = cancel_fully_consumed or finalized
     buy_at = None
+    new_inventory_cycle = can_reopen_for_buy
     if event.event_type == EventType.BUY.value:
+        new_inventory_cycle = new_inventory_cycle or session.scalar(select(OrderEvent.id).where(
+            OrderEvent.order_id == order.id, OrderEvent.event_type == "BUY",
+            OrderEvent.is_posted.is_(True), OrderEvent.id < event.id,
+        ).limit(1)) is not None
         if not historical_import:
             buy_at = business_timestamp(event.occurred_on, event.posted_at)
-        elif can_reopen_for_buy:
+        elif new_inventory_cycle:
             # 首轮导入保留主表入库时刻，重开时明细只提供日期，不能沿用首轮时间。
             buy_at = datetime.combine(event.occurred_on, datetime.min.time())
     _apply_account_effect(
         session, order, account, event.event_type, event.amount, buy_at=buy_at,
-        reopening=can_reopen_for_buy,
+        reopening=new_inventory_cycle,
         offset_event=offset, cancel_fully_consumed=close_transaction, actor=actor,
     )
     if event.event_type == EventType.SELL.value and not installment_sale:

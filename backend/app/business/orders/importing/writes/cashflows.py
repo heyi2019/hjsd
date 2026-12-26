@@ -107,17 +107,21 @@ def _prepare_cashflow_rows(
     return prepared
 
 
-def _lock_cashflow_sequences(session: Session, prepared: list[PreparedCashflow]) -> dict[str, Cashflow]:
+def _lock_cashflow_sequences(session: Session, prepared: list[PreparedCashflow]) -> None:
     """按资金账户 → 编号锁序推进序列，并复查现有流水。"""
     # 保持订单 → 资金账户 → 编号的锁序，避免与普通资金操作互相等待。
-    for pool_id in sorted({item.pool.id for item in prepared}):
+    # 已入账的历史流水仅核对，停用账户不可新增。新增落账仍由资金服务复核账户状态。
+    known = set(session.scalars(select(Cashflow.flow_no).where(
+        Cashflow.flow_no.in_([item.number for item in prepared]), Cashflow.deleted_at.is_(None),
+    )))
+    for pool_id in sorted({item.pool.id for item in prepared if item.number not in known}):
         assert_pool_usable(session, pool_id)
-    existing_by_no = {flow.flow_no: flow for flow in session.scalars(select(Cashflow).where(
+    existing_numbers = set(session.scalars(select(Cashflow.flow_no).where(
         Cashflow.flow_no.in_([item.number for item in prepared])
-    ).with_for_update().execution_options(populate_existing=True)).all()}
+    ).with_for_update()))
     grouped: dict[str, list[int]] = {}
     for item in prepared:
-        if item.source == "MANUAL" and item.number not in existing_by_no:
+        if item.source == "MANUAL" and item.number not in existing_numbers:
             key = SequenceKey.CASHFLOW_IN.value if item.direction == "IN" else SequenceKey.CASHFLOW_OUT.value
             grouped.setdefault(key, []).append(int(item.number[2:]))
     for key in sorted(grouped):
@@ -126,10 +130,6 @@ def _lock_cashflow_sequences(session: Session, prepared: list[PreparedCashflow])
             raise Validation("资金流水编号序列未初始化")
         sequence.current_value = max(sequence.current_value, max(grouped[key]))
     session.flush()
-    # 发号器和导入持有同一序列锁；等待之后再次确认编号未被并发占用。
-    return {flow.flow_no: flow for flow in session.scalars(select(Cashflow).where(
-        Cashflow.flow_no.in_([item.number for item in prepared])
-    ).with_for_update().execution_options(populate_existing=True)).all()}
 
 
 def _load_cashflow_event_context(
@@ -224,15 +224,18 @@ def _apply_order_event_cashflow(
     return 0, 1
 
 
-def _apply_manual_cashflow(
+def _apply_non_event_cashflow(
     session: Session, item: PreparedCashflow, user: CurrentUser,
     existing: Cashflow | None, entry_sources: dict[str, str | None],
 ) -> tuple[int, int]:
-    """处理手工资金明细，返回 (created, matched) 增量。"""
+    """核对建单费用或处理手工资金明细，返回 (created, matched) 增量。"""
     details, order, pool = item.details, item.order, item.pool
+    if item.source == "ORDER" and (existing is None or item.source_id != order.order_no
+                                   or existing.source_id != item.source_id or item.direction != "OUT"):
+        raise Validation("建单费用须匹配本订单原始支出，不能新增或改挂", details=details)
     if existing is not None:
-        if (not user.can_see_pool(existing.pool_id) or existing.order_id != order.id or existing.pool_id != pool.id
-                or existing.source_type != "MANUAL" or existing.direction != item.direction or existing.category != item.category
+        if (existing.deleted_at is not None or not user.can_see_pool(existing.pool_id) or existing.order_id != order.id or existing.pool_id != pool.id
+                or existing.source_type != item.source or existing.direction != item.direction or existing.category != item.category
                 or existing.accounting_attribute != item.attribute or existing.amount != item.amount or existing.occurred_on != item.occurred
                 or (item.note is not None and existing.note != item.note)
                 or (item.operators is not None and existing.operator_user_ids != item.operators)
@@ -252,13 +255,19 @@ def _apply_manual_cashflow(
     return 1, 0
 
 
-def import_cashflows(
+class CashflowBatch(NamedTuple):
+    prepared: list[PreparedCashflow]
+    entry_sources: dict[str, str | None]
+    order_ids: list[int]
+
+
+def prepare_cashflows(
     session: Session, tables: dict[str, ImportTable], records: list[dict[str, str]],
-    actions: dict[str, str], user: CurrentUser, *, deferred_events: set[str] | None = None,
-) -> tuple[int, int, list[dict[str, str]]]:
+    actions: dict[str, str], user: CurrentUser,
+) -> CashflowBatch:
+    """在返点与交易自动发号前预留手工流水号，失败随整批回滚。"""
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记订单资金明细")
-    deferred_events = deferred_events or set()
     rows = detail_records(tables, records, actions, section="cashflows", label="资金明细")
     order_numbers = sorted({item[2].get("订单号", "").strip().upper() for item in rows})
     orders = {order.order_no: order for order in session.scalars(select(Order).where(
@@ -271,9 +280,22 @@ def import_cashflows(
     prepared = _prepare_cashflow_rows(
         session, rows, user, orders, seen, entry_sources, pools_by_code, operators_by_name,
     )
-    existing_by_no = _lock_cashflow_sequences(session, prepared)
+    _lock_cashflow_sequences(session, prepared)
+    return CashflowBatch(prepared, entry_sources, [order.id for order in orders.values()])
+
+
+def import_cashflows(
+    session: Session, tables: dict[str, ImportTable], records: list[dict[str, str]],
+    actions: dict[str, str], user: CurrentUser, *, deferred_events: set[str] | None = None, batch: CashflowBatch | None = None,
+) -> tuple[int, int, list[dict[str, str]]]:
+    deferred_events = deferred_events or set()
+    prepared, entry_sources, order_ids = batch or prepare_cashflows(session, tables, records, actions, user)
+    # 等待序列锁及生成来源凭证后，按实际流水号重新核对。
+    existing_by_no = {flow.flow_no: flow for flow in session.scalars(select(Cashflow).where(
+        Cashflow.flow_no.in_([item.number for item in prepared])
+    ).with_for_update().execution_options(populate_existing=True))}
     events, offset_types, by_source = _load_cashflow_event_context(
-        session, prepared, deferred_events, [order.id for order in orders.values()],
+        session, prepared, deferred_events, order_ids,
     )
     created = matched = 0
     renumbered: list[dict[str, str]] = []
@@ -286,7 +308,7 @@ def import_cashflows(
                 deferred_events, claimed, renumbered,
             )
         else:
-            created_delta, matched_delta = _apply_manual_cashflow(
+            created_delta, matched_delta = _apply_non_event_cashflow(
                 session, item, user, existing, entry_sources,
             )
         created += created_delta

@@ -6,15 +6,24 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import PermissionDenied
-from app.core.security import PERM_INVENTORY_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentUser
+from app.core.security import PERM_INVENTORY_CANCEL, PERM_INVENTORY_READ, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from app.shared.orders.order_access import get_order as orders_get_order
-from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn, InventoryOffsaleOut
-from app.business.orders.actions.inventory_offsale import execute_inventory_offsale
+from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn, InventoryOffsaleOut, InventoryRefundOption
+from app.business.orders.actions.inventory_offsale import execute_inventory_offsale, inventory_refund_option
 
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
 update_orders = require_permissions(PERM_ORDER_UPDATE, PERM_INVENTORY_CANCEL, require_all=False)
+
+
+@router.get("/orders/{order_id}/inventory-refund-option")
+def read_inventory_refund_option(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: CurrentUser = require_permissions(PERM_INVENTORY_READ, PERM_INVENTORY_CANCEL, PERM_ORDER_EVENT_POST),
+) -> InventoryRefundOption | None:
+    return inventory_refund_option(db, orders_get_order(db, order_id, user))
 
 
 @router.post("/orders/{order_id}/inventory-offsale")

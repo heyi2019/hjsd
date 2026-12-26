@@ -977,3 +977,53 @@ def test_unlisting_respects_linked_listing_time(seeded_db, seeded_client, header
         result = seeded_client.patch(url + "/execution-edit", headers=headers, json={
             "events": [later, move(removal, "2026-11-09T10:10:00")]})
         assert result.status_code == 200, result.text
+
+
+@pytest.mark.parametrize("case", ["prebuy", "shift_buy", "overlap", "same_day", "shift_end", "exit", "dg_exit"])
+def test_platform_listing_interval_and_inventory_boundaries(seeded_db, seeded_client, headers, case):
+    """上架不得越过入库、上次下架或库存退出，修改历史端点同样核验。"""
+    db = seeded_db
+    if case == "dg_exit":
+        order = create_order(db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                             account_snapshot={"game_account": "dg-exit", "game_type": "王者荣耀"})
+        listing, _ = post_event(db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
+                                actor="pytest", occurred_on=date(2026, 11, 8), form_extra={"consignment_platforms": ["平台甲"]})
+        db.commit()
+    else:
+        order, buy, listing = _listed_purchase(db)
+    url = f"/api/orders/{order.id}"
+
+    def add(stamp, platform, unlist=False):
+        extra = {"consignment_platforms": [platform]}
+        if unlist:
+            extra.update(platform_unlist_scope="PLATFORM", consignment_event_id=listing.id)
+        return seeded_client.patch(url + "/execution-edit", headers=headers, json={"events": [], "new_events": [{
+            "operation_type": "UNLIST" if unlist else "CONSIGNMENT", "occurred_at": stamp, "form_extra": extra}]})
+
+    def move(event, stamp):
+        return seeded_client.patch(url + "/execution-edit", headers=headers, json={"events": [{
+            "id": event.id, "expected_amount": str(event.amount), "amount": str(event.amount), "occurred_at": stamp,
+            "expected": event_original(db, event.id, "occurred_at")}]})
+
+    if case == "prebuy":
+        response = add("2026-10-10T08:00:00", "平台乙")
+    elif case == "shift_buy":
+        response = move(buy, "2026-11-14T08:00:00")
+    else:
+        assert add("2026-11-15T11:00:00", "平台甲", True).is_success
+        db.commit()
+        if case in {"exit", "dg_exit"}:
+            response = seeded_client.post(url + "/inventory-offsale", headers={**headers, "Idempotency-Key": uuid4().hex},
+                json={"amount": "0", "occurred_on": "2026-11-03", "unlisted_at": "2026-11-03T08:00", "reason": "退出"})
+        elif case == "shift_end":
+            end = db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.id > listing.id))
+            assert add("2026-11-18T12:00", "平台甲").is_success
+            db.commit()
+            response = move(end, "2026-11-22T08:00:00")
+        else:
+            response = add("2026-11-15T10:59" if case == "same_day" else "2026-11-10T12:00", "平台甲")
+    assert response.status_code == 422 and "早于" in response.text, response.text
+    db.rollback()
+    assert order.status == "ACTIVE"
+    if case == "same_day":
+        assert add("2026-11-15T11:00", "平台甲").is_success

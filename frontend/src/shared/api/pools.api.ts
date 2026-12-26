@@ -21,8 +21,12 @@ export const poolsApi = {
   overview: () => api.get<FinanceOverview>("/finance/overview", { refreshCache: true } as CacheAwareRequestConfig).then((response) => response.data),
   update: (id: number, data: Partial<Pool> & { expected: { name: string; note: string | null; is_default: boolean } }) => api.patch<Pool>(`/pools/${id}`, data).then(r => poolChanged(r.data)),
   setStatus: (id: number, status: string) => api.patch<Pool>(`/pools/${id}/status`, {status}).then(r => poolChanged(r.data)),
-  list: (options?: { fresh?: boolean }) => {
+  list: (options?: { fresh?: boolean; activeOnly?: boolean }) => {
     const config: CacheAwareRequestConfig = { refreshCache: true };
+    if (options?.activeOnly) {
+      return api.get<Pool[]>("/pools", { params: { include_disabled: false }, refreshCache: true } as CacheAwareRequestConfig)
+        .then((r) => r.data);
+    }
     const request = options?.fresh ? api.get<Pool[]>("/pools", config) : api.get<Pool[]>("/pools");
     return request.then((r) => r.data);
   },

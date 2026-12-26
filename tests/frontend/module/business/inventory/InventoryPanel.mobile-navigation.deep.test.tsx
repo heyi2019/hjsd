@@ -8,6 +8,7 @@ import { renderLight } from "@fixtures/shared/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { ordersApi } from "@/shared/api/orders-api/orders";
+import { poolsApi } from "@/shared/api/pools.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -87,9 +88,23 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(ordersApi.executionDetail).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("独立库存退款只查询本轮可退金额，手机模式 %s", async (mobile) => {
+    if (mobile) mockH5Viewport();
+    grantInventoryWithoutOrderRead("inventory.cancel", "order.event.post");
+    await openPanel([inStockRow]);
+    vi.mocked(poolsApi.list).mockResolvedValueOnce([{ id: 1, code: "POOL1", name: "授权账户", status: "ACTIVE" }]);
+    vi.mocked(ordersApi.inventoryRefundOption).mockResolvedValue({ event_id: 34, amount: "70.00", portion: "PRINCIPAL" });
+    if (mobile) await ui.click(await screen.findByRole("button", { name: "操作" }));
+    await ui.click(await screen.findByRole(mobile ? "menuitem" : "button", { name: "取消" }));
+    const dialog = within(await screen.findByRole("dialog", { name: /取消入库登记/ }));
+    expect(dialog.getByLabelText("退回金额")).toHaveValue("70.00");
+    expect(ordersApi.inventoryRefundOption).toHaveBeenCalledWith(21);
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])("未授权订单查看时保留描述，隐藏依赖详情的操作，手机模式 %s", async (mobile) => {
     if (mobile) mockH5Viewport();
-    grantInventoryWithoutOrderRead("order.update", "order.event.post", "inventory.cancel");
+    grantInventoryWithoutOrderRead("order.update", "order.event.post");
     await openPanel([inStockRow]);
     await ui.click(await screen.findByRole("button", { name: mobile ? "操作" : "运营" }));
     const menu = within(await screen.findByRole("menu"));

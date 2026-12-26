@@ -109,3 +109,26 @@ def validate_edited_listing_times(db: Session, order_id: int, changed: set[int])
             listing = listings.get(str(extra.get("consignment_event_id")))
             if listing is not None and (row.id in changed or listing.id in changed):
                 check_unlisting_time(listing, row.occurred_on, extra)
+
+
+def check_listing_intervals(events: Iterable[OrderEvent], exit_on: date | None) -> None:
+    """按登记顺序逐平台核对再次上架，已结束的寄售也不能晚于整单退出。"""
+    ends: dict[str, tuple[date, time | None]] = {}
+    for event in events:
+        if event.event_type != "OPERATE":
+            continue
+        extra = event.form_extra or {}
+        action = extra.get("operation_type")
+        if action not in {"CONSIGNMENT", "UNLIST"}:
+            continue
+        if action == "CONSIGNMENT" and exit_on and event.occurred_on > exit_on:
+            raise Validation("退出库存日期不能早于上架日期")
+        for code in extra.get("consignment_platforms") or []:
+            platform = code.strip()
+            if action == "UNLIST":
+                ends[platform] = event.occurred_on, _explicit_time(extra.get("platform_unlisted_at"))
+            elif platform in ends:
+                day, end = ends[platform]
+                start = _explicit_time(extra.get("listed_at"))
+                if event.occurred_on < day or (event.occurred_on == day and start and end and start < end):
+                    raise Validation("同一平台再次上架时间不能早于上次下架时间", details={"field": "listed_at"})

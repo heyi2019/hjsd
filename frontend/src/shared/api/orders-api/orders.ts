@@ -151,6 +151,10 @@ export const ordersApi = {
   },
   cancel: (orderId: number, payload: { reason: string; form_extra?: Record<string, unknown> }) =>
     api.post<Order>(`/orders/${orderId}/cancel`, payload).then((r) => r.data),
+  inventoryRefundOption: (orderId: number) =>
+    api.get<{ event_id: number; amount: string; portion: string } | null>(
+      `/orders/${orderId}/inventory-refund-option`, { refreshCache: true } as CacheAwareRequestConfig,
+    ).then((r) => r.data),
   inventoryOffsale: (orderId: number, payload: {
     proof_images?: string[];
     reason: string; occurred_on: string; unlisted_at: string; operator_user_ids?: number[];

@@ -10,5 +10,5 @@ export function canViewOrderAllocation(can: (permission: string) => boolean): bo
 export function canActOnInventory(can: (permission: string) => boolean): boolean {
   const canEdit = can("order.update");
   const canPost = can("order.event.post");
-  return canSellInventory(can) || (can("order.read") ? canEdit || canPost : canEdit && canPost);
+  return canSellInventory(can) || (can("inventory.cancel") && canPost) || (can("order.read") ? canEdit || canPost : canEdit && canPost);
 }

@@ -22,3 +22,10 @@ class InventoryOffsaleIn(PaymentProofInput):
 
 class InventoryOffsaleOut(BaseModel):
     ok: bool
+
+
+class InventoryRefundOption(BaseModel):
+    """独立库存退款只提供本轮可退的买入标识、余额及金额归属。"""
+    event_id: int
+    amount: Decimal
+    portion: str

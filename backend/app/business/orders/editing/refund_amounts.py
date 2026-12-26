@@ -100,6 +100,16 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         previous = previous_amounts.get(original.id, limit)
         if (old == previous) == (total == limit):
             continue
+        # 后续已再售，旧售出的全退回库已发生。更正实退额时保留该事实，供代挂退出核对。
+        if (order.order_type == "DG" and original.event_type == "SELL" and later
+                and old == previous and total < limit
+                and not any((item.form_extra or {}).get("sale_cancel_finalized") for item in refunds)):
+            returned = max(refunds, key=lambda item: item.id)
+            returned.form_extra = {**(returned.form_extra or {}), "sale_cancel_finalized": True}
+            returned.updated_by = actor
+            record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=returned.id,
+                         actor=actor, before={"sale_cancel_finalized": False}, after={"sale_cancel_finalized": True})
+            continue
         # 明确办理取消入库、系统下架或退货回库后，改实退额不撤销已办理的业务。
         if order.status == "CANCELLED" and ((order.form_extra or {}).get("platform_unlisted_at") or old < previous):
             continue

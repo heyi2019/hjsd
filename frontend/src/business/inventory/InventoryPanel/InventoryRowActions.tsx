@@ -65,8 +65,8 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
       { key: "cashflow", label: "资金收支", permission: "order.event.post", run: () => void context.openCashflow(account) },
     );
   }
-  if (canReadOrder && isEditableAccountType(row.inventory_type)) {
-    if (can("order.update")) otherActions.push({
+  if (isEditableAccountType(row.inventory_type)) {
+    if (canReadOrder && can("order.update")) otherActions.push({
       key: "edit", label: "编辑", permission: "order.update", disabled: context.editingAccount !== null,
       run: () => void context.openEditor(account, row.id),
     });

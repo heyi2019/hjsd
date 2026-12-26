@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.foundation import Pool
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order
 
 from app.business.orders.importing.parsing.cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from app.business.orders.importing.parsing.date_values import parse_date_only, parse_optional_local_time
@@ -16,6 +18,22 @@ from app.business.orders.importing.parsing.event_funding import event_cashflow_t
 from app.business.orders.importing.parsing.event_codes import EVENT_CODES
 from app.business.orders.importing.parsing.parser import ImportTable
 from .details import SECTION_LABELS
+
+
+def _original_expenses(session: Session, rows: list[tuple[str, int, dict[str, str]]]) -> dict:
+    """建单费用仅允许在原订单上核对，按批次读取以免反复查询。"""
+    numbers = {row.get("流水号", "").strip().upper() for _, _, row in rows
+               if row.get("来源类型", "").strip().upper() == "ORDER"}
+    if not numbers:
+        return {}
+    return {flow.flow_no: (order_no, code, flow) for flow, order_no, code in session.execute(
+        select(Cashflow, Order.order_no, Pool.code).join(Order, Order.id == Cashflow.order_id)
+        .join(Pool, Pool.id == Cashflow.pool_id).where(
+            Cashflow.flow_no.in_(numbers), Cashflow.source_type == "ORDER", Cashflow.source_id == Order.order_no,
+            Cashflow.direction == "OUT", Cashflow.deleted_at.is_(None),
+        )
+    )}
+
 
 def validate_financial_details(
     session: Session,
@@ -44,6 +62,7 @@ def validate_financial_details(
             continue
         if pools is None:
             pools = {code for code, pool_id in session.execute(select(Pool.code, Pool.id)) if user.can_see_pool(pool_id)}
+        expenses = _original_expenses(session, detail_rows) if name == "cashflows" else {}
         for sheet, row_number, item in detail_rows:
             code = item.get("资金账户编码", "").strip()
             if (name == "cashflows" or code) and code not in pools:
@@ -54,6 +73,7 @@ def validate_financial_details(
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{old_column}不是此表的字段，请使用{current_column}"})
             date_column = {"events": "动作时间", "cashflows": "时间", "rebates": "收到日期"}[name]
             raw_date = item.get(date_column, "").strip()
+            parsed_date = None
             try:
                 parsed_date = parse_date_only(raw_date)
             except ValueError:
@@ -93,7 +113,16 @@ def validate_financial_details(
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": source_error})
                 try:
                     source = item.get("来源类型", "").strip().upper()
-                    category, _, _ = parse_cashflow_values(item, source)
+                    category, attribute, amount = parse_cashflow_values(item, source)
+                    if source == "ORDER":
+                        number = item.get("流水号", "").strip().upper()
+                        order_no = item.get("订单号", "").strip().upper()
+                        original = expenses.get(number)
+                        if (not original or original[:2] != (order_no, code) or code not in pools
+                                or item.get("来源编号", "").strip().upper() != order_no
+                                or (category, attribute, amount) != (original[2].category, original[2].accounting_attribute, original[2].amount)
+                                or original[2].occurred_on != parsed_date):
+                            raise Validation("建单费用须匹配本订单原始支出，不能新增或改挂")
                     if source == "ORDER_EVENT" and not user.can_change_action(category):
                         detail_errors.append({"sheet": sheet, "row": row_number, "message": "无权登记该售出或退款流水"})
                 except Validation as exc:

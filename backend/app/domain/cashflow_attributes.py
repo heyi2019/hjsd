@@ -7,6 +7,8 @@ orders 落账（orders/event_processing/events_funding.py）、installments 分�
 """
 from __future__ import annotations
 
+import re
+
 from app.domain.enums import AccountingAttribute, EventType, OrderType
 
 COST_ATTRIBUTES_BY_ORDER_TYPE: dict[str, str] = {
@@ -26,6 +28,12 @@ _ORDER_EVENT_ATTRIBUTES: dict[tuple[str, str], str] = {
 }
 
 
+def normalize_cashflow_category(value: str) -> str:
+    """字典编码保留小写；系统科目继续使用大写编码。"""
+    value = value.strip()
+    return value if re.fullmatch(r"[a-z][a-z0-9_]*_\d{2,}", value) else value.upper()
+
+
 def accounting_attribute_for_order_event(
     order_type: str, event_type: str
 ) -> str:
@@ -39,4 +47,4 @@ def accounting_attribute_for_order_event(
     return attribute
 
 
-__all__ = ["COST_ATTRIBUTES_BY_ORDER_TYPE", "accounting_attribute_for_order_event"]
+__all__ = ["normalize_cashflow_category", "COST_ATTRIBUTES_BY_ORDER_TYPE", "accounting_attribute_for_order_event"]

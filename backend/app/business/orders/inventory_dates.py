@@ -6,18 +6,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
 from app.business.shared.installment_sale_dates import latest_termination_day
+from app.business.shared.listing_state import check_listing_intervals
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 
 
 def inventory_events(db: Session, order_id: int) -> Sequence[OrderEvent]:
-    """同一次编辑共用按登记顺序排列的有效买入、售出、退款和交付事件。"""
+    """同一次编辑共用按登记顺序排列的有效买入、售出、退款、交付和寄售事件。"""
     return db.scalars(select(OrderEvent).options(load_only(
         OrderEvent.id, OrderEvent.event_type, OrderEvent.occurred_on, OrderEvent.offset_event_id,
         OrderEvent.is_posted, OrderEvent.form_extra,
     )).where(OrderEvent.order_id == order_id, OrderEvent.is_posted.is_(True),
-             OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL", "DELIVER"))).order_by(OrderEvent.id)).all()
+             OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL", "DELIVER", "OPERATE"))).order_by(OrderEvent.id)).all()
 
 
 def _check(day: date, action: str, entered: date, returned: date | None, terminated: date | None = None) -> None:
@@ -26,24 +27,19 @@ def _check(day: date, action: str, entered: date, returned: date | None, termina
             raise Validation(f"{action}日期不能早于{label}", details={"field": "occurred_on"})
 
 
-def _check_repurchase(day: date, previous_sale: date | None) -> None:
+def _check_repurchase(day: date, previous_sale: date | None, returned: date | None) -> None:
+    if returned and day < returned:
+        raise Validation("重新买入日期不能早于上次退款回库日期")
     if previous_sale is not None and day < previous_sale:
         raise Validation("重新买入日期不能早于上次售出日期", details={"field": "occurred_on"})
 
 
-def validate_repurchase(db: Session, order_id: int, day: date) -> None:
-    previous_sale = db.scalar(select(OrderEvent.occurred_on).where(
-        OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
-    ).order_by(OrderEvent.id.desc()).limit(1))
-    _check_repurchase(day, previous_sale)
-
-
 def validate_inventory_dates(
     db: Session, order: Order, *, sale_on: date | None = None, exit_on: date | None = None,
-    events: Sequence[OrderEvent] | None = None,
+    events: Sequence[OrderEvent] | None = None, buy_on: date | None = None, listing_id: int | None = None,
 ) -> None:
     """登记时只核对新动作。编辑时以同一事务内最终日期核对前后交易，允许当日回库再售。"""
-    editing = sale_on is None and exit_on is None
+    editing = sale_on is None and exit_on is None and buy_on is None and listing_id is None
     if events is None:
         events = inventory_events(db, order.id)
     last_buy = next((item for item in reversed(events) if item.event_type == "BUY"), None)
@@ -58,21 +54,31 @@ def validate_inventory_dates(
             entered = max(entered, explicit)
 
     current_sale = returned = purchase_refund = previous_sale = None
+    originals = {}
     for event in events:
+        if event.event_type in {"BUY", "SELL"}:
+            originals[event.id] = event.occurred_on
         if event.event_type == "BUY":
             if editing:
-                _check_repurchase(event.occurred_on, previous_sale)
+                _check_repurchase(event.occurred_on, previous_sale, returned)
             entered = event.occurred_on
             if event is last_buy and explicit:
                 entered = max(entered, explicit)
-            current_sale = returned = purchase_refund = None
+            # 连续追加买入也不能抹去既有回库边界。
+            current_sale = purchase_refund = None
         elif event.event_type == "SELL":
             current_sale = event.id
             previous_sale = event.occurred_on
             # 分期终止前再售由共享的合约日期校验处理。
             if editing and (event.form_extra or {}).get("sale_mode") != "INSTALLMENT":
                 _check(event.occurred_on, "全款售出", entered, returned)
+            returned = None
+        elif event.event_type == "OPERATE" and (editing or event.id == listing_id):
+            if (event.form_extra or {}).get("operation_type") == "CONSIGNMENT":
+                _check(event.occurred_on, "上架", entered, returned)
         elif event.event_type == "CANCEL":
+            if editing and event.offset_event_id in originals and event.occurred_on < originals[event.offset_event_id]:
+                raise Validation("退款日期不能早于原交易")
             if current_sale is not None and event.offset_event_id == current_sale:
                 returned = event.occurred_on
                 # 已确认退货后补退的只是差额。后续流水不得再次改变回库日期。
@@ -81,6 +87,8 @@ def validate_inventory_dates(
             elif last_buy and event.offset_event_id == last_buy.id:
                 purchase_refund = event.occurred_on
 
+    if buy_on is not None:
+        _check_repurchase(buy_on, previous_sale, returned)
     if sale_on is not None:
         _check(sale_on, "全款售出", entered, returned)
     if editing and order.status == "CANCELLED":
@@ -92,6 +100,8 @@ def validate_inventory_dates(
                 raise Validation("库存退出日期无效，请先核对") from exc
         else:
             exit_on = purchase_refund
+    if editing or listing_id is not None or exit_on is not None:
+        check_listing_intervals(events, exit_on)
     if exit_on is not None:
         action = "本系统下架" if order.order_type == "DG" else "取消入库"
         _check(exit_on, action, entered, returned, latest_termination_day(db, order.id))

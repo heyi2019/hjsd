@@ -499,3 +499,121 @@ def test_prior_full_sale_refund_does_not_touch_resale_installment(seeded_db, sub
     assert _state(seeded_db, order) == after
     profit = [row["net_profit"] for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
     assert profit == ([50] if settled else [])
+
+
+def test_zero_sale_return_must_follow_sale(seeded_db, submit):
+    """零退款也要约束退货时间，不能借修改事件提前再售。"""
+    from integration.shared.execution_snapshot import event_original
+
+    order, _ = _stock(seeded_db)
+    sale = _sell(seeded_db, order)
+    target = _refund(submit, sale, 0, finalize=True).json()["event"]["id"]
+    before = _state(seeded_db, order)
+    edit = submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[{
+        "id": target, "expected_amount": "0", "amount": "0", "occurred_at": "2026-11-01T11:00:00",
+        "expected": event_original(seeded_db, target, "occurred_at"),
+    }])
+    assert edit.status_code == 422 and "退款日期" in edit.text, edit.text
+    assert _state(seeded_db, order) == before
+    assert seeded_db.get(OrderEvent, target).occurred_on == date(2026, 11, 3)
+
+
+def test_dg_corrected_previous_refund_preserves_return_on_exit(seeded_db, submit):
+    """代挂旧退款更正不丢失回库事实，再次取消后可按实际收支下架结转。"""
+    order, _ = _stock(seeded_db, "DG")
+    sale = _sell(seeded_db, order)
+    assert _refund(submit, sale, 150).is_success
+    first = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == "CANCEL"))
+    sold = submit(f"orders/{order.id}/stock-sale", amount="180", pool_id=1, occurred_on="2026-11-04")
+    edit = submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[], cashflows=[
+        {"flow_no": first.flow_no, "expected": {"amount": "150"}, "amount": "120"}])
+    assert edit.is_success, edit.text
+    assert submit(f"orders/{order.id}/events", event_type="CANCEL", amount="0", occurred_on="2026-11-05",
+                  offset_event_id=sold.json()["event"]["id"], finalize_sale_cancel=True, reason="取消").is_success
+    exit_result = submit(f"orders/{order.id}/inventory-offsale", reason="下架",
+                         occurred_on="2026-11-06", unlisted_at="2026-11-06T12:00")
+    assert exit_result.is_success, exit_result.text
+    assert [row["net_profit"] for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id] == [210]
+
+
+@pytest.mark.parametrize("recipients", [[2], [1, 2]])
+def test_installment_resale_preserves_confirmed_sales_recipients(seeded_db, submit, recipients):
+    """分期再售保留单人或多人原分润，不能将份额转给代录人。"""
+    from app.domain.trade_models.cashflow import OrderProfitAllocation
+
+    order, _ = _stock(seeded_db)
+    sale = _sell(seeded_db, order)
+    rows = [{"allocation_type": kind, "employee_ids": ids, "role": role, "allocation_rate": rate}
+            for kind, ids, role, rate in [("BUY", [1], "BUYER", "0"), ("SELL", recipients, "SALES", "60"),
+                                         ("OPERATION", [], "SERVICE", "0"), ("COMPANY", [], "OWNER", "40")]]
+    allocation = submit(f"orders/{order.id}/profit-allocations", method="PUT", items=rows, amounts_changed=False,
+                        rates_changed=True, remainder_recipient={"allocation_type": "SELL", "user_id": recipients[-1]})
+    assert allocation.is_success, allocation.text
+    query = select(OrderProfitAllocation.user_id, OrderProfitAllocation.allocation_rate).where(
+        OrderProfitAllocation.order_id == order.id, OrderProfitAllocation.allocation_type == "SELL",
+    ).order_by(OrderProfitAllocation.user_id)
+    expected = seeded_db.execute(query).all()
+    assert [uid for uid, _ in expected] == recipients
+    assert _refund(submit, sale, 110, finalize=True).is_success
+    res = submit("installments/stock-sale", order_id=order.id, principal="150", down_payment="50", periods=1,
+                 per_period="100", first_due_on="2026-12-04", paid_on="2026-11-05", pool_id=1, operator_user_ids=[2])
+    assert res.status_code == 201, res.text
+    payment = submit(f"installments/{res.json()['id']}/payments", period_no=1, amount="100", paid_on="2026-11-06", pool_id=1)
+    assert payment.is_success, payment.text
+    assert seeded_db.execute(query).all() == expected
+
+
+def test_repurchase_respects_return_and_restarts_age(seeded_db, submit):
+    """重买不得绕开退款回库边界，成功后买入和库龄采用本轮日期。"""
+    order, _ = _stock(seeded_db)
+    sale = _sell(seeded_db, order)
+    assert _refund(submit, sale, 150).is_success
+    before = _state(seeded_db, order)
+    def buy(day):
+        return submit(f"orders/{order.id}/events", event_type="BUY", occurred_on=day, amount="90", pool_id=1)
+
+    denied = buy("2026-11-02")
+    assert denied.status_code == 422 and "回库" in denied.text, denied.text
+    assert _state(seeded_db, order) == before
+    assert buy("2026-11-12").is_success
+    assert buy("2026-11-02").status_code == 422
+    seeded_db.expire_all()
+    account = seeded_db.get(Account, order.account_id)
+    assert account.inventory_entry_at.date() == account.buy_date == date(2026, 11, 12)
+
+
+def test_inventory_refund_option_requires_scoped_role_and_current_purchase(seeded_db, seeded_client, submit, monkeypatch):
+    """独立库存岗仅读本轮剩余额度，订单详情和其他账户仍不可见。"""
+    from dataclasses import replace
+    from app.core.security import CurrentUser
+    from app.domain.foundation import Pool
+    from app.settings.auth.session import get_current_user
+
+    order, buy = _stock(seeded_db)
+    assert _refund(submit, buy, 30).is_success
+    pool = seeded_db.get(Pool, 1)
+    pool.note = "内部备注"
+    seeded_db.commit()
+    permissions = {"inventory.read", "inventory.cancel", "order.event.post"}
+    actor = CurrentUser(id=2, username="staff", permissions=frozenset(permissions), owner_scope="ALL",
+                        pool_ids=frozenset({1}), legacy_grants=False)
+    monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: actor)
+    path = f"/api/orders/{order.id}/inventory-refund-option"
+    data = seeded_client.get(path).json()
+    assert data == {"event_id": buy.id, "amount": "70.00", "portion": "PRINCIPAL"}
+    assert seeded_client.get(f"/api/orders/{order.id}/execution-detail").status_code == 403
+    for missing in permissions:
+        actor = replace(actor, permissions=frozenset(permissions - {missing}))
+        assert seeded_client.get(path).status_code == 403
+    actor = replace(actor, permissions=frozenset(permissions), owner_scope="SELF", id=99999)
+    assert seeded_client.get(path).status_code == 404
+    actor = replace(actor, permissions=frozenset({"order.read", "order.event.post"}))
+    assert seeded_client.get("/api/pools").status_code == 403
+    choices = "/api/pools?include_disabled=false"
+    options = seeded_client.get(choices).json()
+    assert [(row["id"], row["note"]) for row in options] == [(1, None)]
+    assert seeded_client.get(path).status_code == 403
+    actor = replace(actor, pool_ids=frozenset())
+    assert seeded_client.get(choices).json() == []
+    actor = replace(actor, permissions=frozenset({"order.event.post"}))
+    assert seeded_client.get(choices).status_code == 403

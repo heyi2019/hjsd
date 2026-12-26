@@ -144,7 +144,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     retired = was_in_stock and account.status == "VOID"
     if retired:
         require_unlisted_inventory(db, order_id)
-    if (retired or system_offsale_change is not None or shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
+    if (retired or changed_listings or system_offsale_change is not None or shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
             or any(c.item.occurred_at is not None and c.event.event_type in {"BUY", "SELL", "CANCEL", "DELIVER"}
                    for c in event_changes)):
         validate_edited_installment_dates(db, order_id)

@@ -494,7 +494,7 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
     assert (data["available"], data["open_count"], data["open_difference"]) == ("590.10", 2, "16.00")
 
 
-def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seeded_db, headers, viewer_headers):
+def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seeded_db, headers, viewer_headers, monkeypatch):
     """分期逐单核算未回本投入，排除在库、已结束、未来回款和其他订单的超额回款。"""
     from app.business.installments.creation.create import create_installment
     from app.business.installments.repayments.pay import pay
@@ -532,8 +532,17 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
     other, second = contract("occupied-second", "100")
     seeded_db.get(Account, other.account_id).inventory_status = "OUT_OF_STOCK"
     pay(seeded_db, second.id, amount="350", paid_on=TODAY, actor="pytest", pool_id=pool.id, period_no=0)
-    pay(seeded_db, first.id, amount="485", paid_on=date.today() + timedelta(days=1),
-        actor="pytest", pool_id=pool.id, period_no=1)
+    import pytest
+    from app.core.errors import Validation
+    from app.business.installments.repayments import pay as payments
+
+    tomorrow = payments.now_second() + timedelta(days=1)
+    with pytest.raises(Validation, match="收款日期不能晚于今天"):
+        pay(seeded_db, first.id, amount="485", paid_on=tomorrow.date(), actor="pytest", pool_id=pool.id, period_no=1)
+    # 模拟次日实际收款，恢复今天的时钟后核对资金截止日。
+    with monkeypatch.context() as clock:
+        clock.setattr(payments, "now_second", lambda: tomorrow)
+        pay(seeded_db, first.id, amount="485", paid_on=tomorrow.date(), actor="pytest", pool_id=pool.id, period_no=1)
     assert summary()["installment_occupied"] == "800.00"
     for status in ("OVERDUE", "DEFAULTED", "SETTLED", "DELIVERED", "CLOSED", "CANCELLED"):
         first.status = status

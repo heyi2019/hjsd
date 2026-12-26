@@ -1,4 +1,4 @@
-"""合约催收跟进沿用客户需求的追加式历史，最新一条决定下次提醒。"""
+"""合约催收跟进沿用客户需求的追加式历史，每人最新一条决定本人的下次提醒。"""
 from sqlalchemy import String, cast, func, select
 
 from app.domain.foundation import AuditLog
@@ -16,7 +16,8 @@ def records():
 
 
 def active_followups(db, user):
-    latest = records().with_only_columns(func.max(AuditLog.id)).group_by(AuditLog.entity_id)
+    latest = (records().where(AuditLog.after_json["user_id"].as_integer() == user.id)
+              .with_only_columns(func.max(AuditLog.id)).group_by(AuditLog.entity_id))
     stmt = (
         select(AuditLog, Installment.inst_no)
         .join(Installment, cast(Installment.id, String) == AuditLog.entity_id)

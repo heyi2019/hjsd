@@ -365,6 +365,20 @@ it("自动标记已读且无新消息时也刷新列表", async () => {
     expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
   });
 
+  it("部分回款只更新未读提醒金额时也刷新工作台", async () => {
+    let finishSync!: (result: { created: number; updated: number }) => void;
+    vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise(resolve => { finishSync = resolve; }));
+    const notice = { id: 19, notification_type: "INSTALLMENT_MISSED", title: "承诺还款失约提醒",
+      message: "合约 HS0011-FQ · 尚欠 100.00", entity_type: "installment_followup", entity_id: "19", read_at: null };
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce({ items: [notice], next_cursor: null })
+      .mockResolvedValue({ items: [{ ...notice, message: "合约 HS0011-FQ · 尚欠 60.00" }], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText(/尚欠 100.00/)).toBeVisible();
+    await act(async () => { finishSync({ created: 0, updated: 1 }); });
+    expect(await screen.findByText(/尚欠 60.00/)).toBeVisible();
+    expect(screen.queryByText(/尚欠 100.00/)).toBeNull();
+  });
+
   it("承诺补足只刷新已处理的失约提醒，其他未读消息保留", async () => {
     let finishSync!: (result: { created: number; resolved: number }) => void;
     vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise(resolve => { finishSync = resolve; }));

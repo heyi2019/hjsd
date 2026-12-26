@@ -50,6 +50,7 @@ class FulfillmentOut(BaseModel):
 
 
 class FollowupOut(BaseModel):
+    is_mine: bool
     rescheduled_from: int | None = None
     fulfillment: FulfillmentOut | None = None
     id: int
@@ -67,8 +68,8 @@ def _history(installment_id):
     return records().where(AuditLog.entity_id == str(installment_id)).order_by(AuditLog.id.desc())
 
 
-def _output(row, state=None):
-    return FollowupOut(fulfillment=state, id=row.id, created_at=row.occurred_at, **row.after_json)
+def _output(row, state, user_id: int):
+    return FollowupOut(is_mine=row.after_json.get("user_id") == user_id, fulfillment=state, id=row.id, created_at=row.occurred_at, **row.after_json)
 
 
 @router.get("/installments/{installment_id}/followups", response_model=list[FollowupOut])
@@ -76,7 +77,7 @@ def history(installment_id: int, db: Session = Depends(get_db), user: CurrentUse
     item = get_installment(db, installment_id, user)
     rows = db.scalars(_history(installment_id)).all()
     states = fulfillment(db, [item], rows, now_second().date())
-    return [_output(row, states.get(row.id)) for row in rows]
+    return [_output(row, states.get(row.id), user.id) for row in rows]
 
 
 @router.post("/installments/{installment_id}/followups", status_code=201, response_model=FollowupOut)
@@ -128,5 +129,5 @@ def add_followup(installment_id: int, payload: FollowupIn, db: Session = Depends
                        after={**data, "employee": employee, "user_id": user.id, "inst_no": item.inst_no})
     state = {"status": "待履约", "paid": Decimal("0.00"), "remaining": to_money(payload.promised_amount),
              "late": False} if payload.promised_amount else None
-    record.response = _output(row, state).model_dump(mode="json")
+    record.response = _output(row, state, user.id).model_dump(mode="json")
     return record.response

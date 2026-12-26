@@ -36,11 +36,11 @@ def sync_reminders(
     user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
 ) -> dict[str, int]:
     created = sync_inventory_notifications_for_user(db, user)
-    installment_created, resolved = sync_overdue_installment_notifications_for_user(db, user)
+    installment_created, resolved, updated = sync_overdue_installment_notifications_for_user(db, user)
     created += installment_created
     created += sync_deposit_notifications_for_user(db, user)
     resolved += resolve_completed_reminders(db, user)
-    return {"created": created, **({"resolved": resolved} if resolved else {})}
+    return {"created": created, **({"resolved": resolved} if resolved else {}), **({"updated": updated} if updated else {})}
 
 @router.get("/notifications/pending-order", response_model=schemas.PendingProfitOrderOut, response_model_exclude_unset=True)
 def pending_profit_order(

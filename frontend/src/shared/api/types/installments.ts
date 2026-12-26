@@ -121,6 +121,7 @@ export interface CollectionFollowupDraft {
 }
 
 export interface CollectionFollowup extends CollectionFollowupDraft {
+  is_mine?: boolean;
   fulfillment?: {
     status: "待履约" | "部分履约" | "已履约" | "已失约" | "无需催收" | "已重新约期";
     paid: string;

@@ -403,6 +403,15 @@ class TestListAndGetCustomers:
         assert any(item["action"] == AuditAction.CUSTOMER_CREATE.value for item in detail["audit"])
         assert any(item["request_id"] == request_id for item in detail["audit"])
 
+        installment.status = "DEFAULTED"
+        second.received_amount = 100
+        installment.paid_amount = 100
+        seeded_db.flush()
+        detail = get_customer_detail(seeded_db, customer.id)
+        assert detail["overview"]["overdue_period_count"] == 1
+        assert detail["installments"][0]["overdue_periods"] == 1
+        assert detail["installments"][0]["display_status"] == "DEFAULTED"
+
     def test_customer_detail_includes_cumulative_profit(self, seeded_db, seeded_client):
         customer = _customer(seeded_db, "利润客户")
         profitable_account = create_account(

@@ -1452,6 +1452,13 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
     assert unread() == {"INSTALLMENT_MISSED", "INSTALLMENT_FOLLOWUP", "INSTALLMENT_OVERDUE"}
     today = now.date().isoformat()
     assert post("payments", paid_on=today, pool_id=1, amount="40").status_code == 200
+    sync = seeded_client.post("/api/notifications/sync-reminders", headers=headers).json()
+    assert sync == {"created": 0, "updated": 2}
+    inbox = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+    messages = {n["notification_type"]: n["message"] for n in inbox}
+    assert messages["INSTALLMENT_MISSED"].endswith("尚欠 60.00")
+    assert messages["INSTALLMENT_OVERDUE"].endswith("待还 60.00")
+    assert seeded_client.post("/api/notifications/sync-reminders", headers=headers).json() == {"created": 0}
     row, = listing("OVERDUE")
     assert row["display_status"] == "DEFAULTED" and set(row["available_actions"]) == {"pay", "recover"}
     assert not listing("ACTIVE")
@@ -1480,3 +1487,33 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
     assert not unread()
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == item.inst_no)).all()
     assert len(flows) == 2 and sum(flow.amount for flow in flows) == Decimal("100")
+
+
+def test_followup_reminders_are_personal_but_history_is_shared(seeded_db):
+    from app.business.installments.followups import active_followups
+    from app.business.installments.routers.followups_router import FollowupIn, add_followup, history
+    from app.core.security import CurrentUser
+    from app.core.time import now_second
+
+    db = seeded_db
+    item = _contract(db, _order(db, owner_id=1).id, down_payment="0", periods=1, per_period="100")
+    a, b = [CurrentUser(id=i, username=f"collector-{i}", owner_scope="ALL",
+                        permissions=frozenset({"installment.read", "installment.pay", "notification.read"}))
+            for i in (1, 2)]
+    later = now_second() + timedelta(days=1)
+
+    def add(user, previous, when):
+        data = FollowupIn(result="已联系", note="电话沟通", previous_id=previous, next_at=when)
+        return add_followup(item.id, data, db, user, f"personal-{user.id}-{previous}")["id"]
+
+    def pending(user):
+        return [row.id for row, _ in db.execute(active_followups(db, user))]
+
+    first = add(a, None, later)
+    second = add(b, first, None)
+    assert pending(a) == [first] and pending(b) == []
+    third = add(b, second, later)
+    assert pending(a) == [first] and pending(b) == [third]
+    assert [(row.id, row.is_mine) for row in history(item.id, db, a)] == [(third, False), (second, False), (first, True)]
+    add(a, third, None)
+    assert pending(a) == [] and pending(b) == [third]

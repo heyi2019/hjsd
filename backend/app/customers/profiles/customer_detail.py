@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status, period_is_overdue
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, installment_display_status, period_is_overdue
 from app.domain.enums import OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
@@ -137,7 +137,7 @@ def _load_installment_items(
             .order_by(Installment.id.desc())
         ).all()
     ) if order_ids else []
-    collectible_ids = [item.id for item in installments if item.status in COLLECTIBLE_STATUSES]
+    collectible_ids = [item.id for item in installments if item.status in FOLLOWUP_STATUSES]
     overdue_by_installment = dict(session.execute(
         select(InstallmentSchedule.installment_id, func.count(InstallmentSchedule.id))
         .where(

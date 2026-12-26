@@ -42,6 +42,7 @@ function FollowupHistory({ contract }: { contract: Installment }) {
   const [form] = Form.useForm<CollectionFollowupDraft>();
   const promise = Form.useWatch("result", form) === "承诺还款" || Boolean(source);
   const draft = useIdempotencyDraft();
+  const latestMine = rows.find(row => row.is_mine !== false);
   const action = useAsyncAction();
   const [loadError, setLoadError] = useState<NormalizedError | null>(null);
   const writable = can("installment.pay") && contract.available_actions.includes("pay")
@@ -90,7 +91,7 @@ function FollowupHistory({ contract }: { contract: Installment }) {
       <CfgItem alwaysActive alwaysRequired label="跟进结果" name="result" rules={[{ required: true, message: "请选择跟进结果" }]}>
         <Select disabled={Boolean(source) || action.pending} options={["已联系", "未接通", "承诺还款", "拒绝还款"].map(value => ({ value, label: value }))} />
       </CfgItem>
-      {can("notification.read") && <Form.Item label="下次跟进时间" name="next_at" extra="到时在工作台提醒你，留空取消上次安排">
+      {can("notification.read") && <Form.Item label="下次跟进时间" name="next_at" extra="到时在工作台提醒你，留空取消我上次的安排，不影响其他员工">
         <Input type="datetime-local" />
       </Form.Item>}
       {promise && <>
@@ -108,7 +109,7 @@ function FollowupHistory({ contract }: { contract: Installment }) {
       </Space>
     </Form></FieldConfigScope>}
     {loaded && !rows.length && <Typography.Paragraph type="secondary">暂无跟进记录</Typography.Paragraph>}
-    {rows.map((row, index) => <article key={row.id}>
+    {rows.map(row => <article key={row.id}>
       <strong>{row.result}</strong> · {row.employee} · {formatDateTimeMinute(row.created_at)}
       <div className="contract-followups__note">{row.note}</div>
       {buildFormExtraDisplay(row.form_extra, Object.values(config)).map(field =>
@@ -125,7 +126,7 @@ function FollowupHistory({ contract }: { contract: Installment }) {
       </div>}
       {writable && !editing && row.fulfillment?.status === "已失约" &&
         <PermissionButton permission="installment.pay" onClick={() => setEditor(row)}>重新约期</PermissionButton>}
-      {row.next_at && <div>{index || !writable ? "当时安排" : "下次跟进"} {formatDateTimeMinute(row.next_at)}</div>}
+      {row.next_at && <div>{writable && row.id === latestMine?.id ? "我的下次跟进" : "当时安排"} {formatDateTimeMinute(row.next_at)}</div>}
     </article>)}
   </>;
 }

@@ -390,6 +390,7 @@ it("业务字典读取失败时不显示未经确认的默认说明，重试后�
     : Promise.resolve({ data: [] }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   expect(screen.queryByText("本方承担资金、库存和利润。")).not.toBeInTheDocument();
+  await waitFor(() => expect(fail).toBeTypeOf("function"));
   await act(async () => fail(new Error("读取失败")));
   expect(await screen.findByText(/业务字典加载失败/)).toBeInTheDocument();
   expect(screen.queryByText("本方承担资金、库存和利润。")).not.toBeInTheDocument();

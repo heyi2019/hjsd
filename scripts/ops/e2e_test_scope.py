@@ -135,6 +135,7 @@ H5_SELECT_SOURCES = BUSINESS_MODAL_SOURCES + (
 )
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
 BUSINESS_SEARCH_SPEC = "tests/e2e/business/ledger-entry-scope.spec.ts"
+MODEL_CATALOG_SPEC = "tests/e2e/settings/model-and-catalog.spec.ts"
 AUDIT_RECOVERY_SPEC = "tests/e2e/settings/audit-recovery.spec.ts"
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
 CUSTOMER_FOLLOWUP_SPEC = "tests/e2e/customers/customer-followup.spec.ts"
@@ -162,7 +163,10 @@ SOURCE_PREFIXES = (
     ("frontend/src/workbench/weibo_publisher/", WEIBO_SPECS),
     ("frontend/H5/workbench/weibo_publisher/", WEIBO_SPECS),
     ("frontend/src/workbench/quick-access/ai_finder/", (VISUAL_SPEC,)),
-    ("frontend/src/settings/ai_configuration/artwork/", (VISUAL_SPEC, NAVIGATION_SPEC)),
+    ("frontend/src/settings/ai_configuration/", (VISUAL_SPEC, NAVIGATION_SPEC, MODEL_CATALOG_SPEC)),
+    ("frontend/src/settings/config_center/business_categories/games/", (MODEL_CATALOG_SPEC,)),
+    ("frontend/src/settings/audit/", (VISUAL_SPEC, AUDIT_RECOVERY_SPEC)),
+    ("backend/app/settings/ai_configuration/", (MODEL_CATALOG_SPEC,)),
     ("frontend/src/business/installments/contracts/", (*FINANCE_SPECS, VISUAL_SPEC)),
     ("frontend/H5/customers/shared/", CUSTOMER_LIST_SPECS),
     ("frontend/H5/customers/wechat/", CUSTOMER_LIST_SPECS),

@@ -1,9 +1,6 @@
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
-import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
-import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
-import { assertPageResponse, isValidFacetCounts } from "@/shared/lib/pageResponse";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
 import { SearchField } from "@/shared/ui/SearchInput";
@@ -18,69 +15,39 @@ import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { Checkbox, Drawer, Dropdown, Input, type InputRef, Space, Tabs, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { gameCatalogApi, type CatalogEntry, type CatalogKind, type CatalogPage } from "../../../../shared/api/gameCatalog.api";
-import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
-import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
+import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
 import { DataTable, ErrorBanner, FormField, HelpHint, PermissionButton, Select, StatusTag } from "../../../../shared/ui";
+import { useGameCatalog, type startMobileCatalog } from "./useGameCatalog";
+import { useGameCatalogEditor } from "./useGameCatalogEditor";
 import "@/shared/ui/GameRecordEditor.css";
 
 const labels = { hero: "英雄", skin: "皮肤", item: "道具", term: "行业术语" };
 
-const mobilePageSize = 12;
-
-// 只供本次打开的第一页消费，不跨抽屉缓存游戏资料。
-export function startMobileCatalog(game: number) {
-  const controller = new AbortController();
-  const request = gameCatalogApi.list(game, { kind: "hero", limit: mobilePageSize, offset: 0 }, controller.signal);
-  // 在抽屉挂载前也能接住拒绝，读取时仍由列表统一显示错误。
-  void request.catch(() => {});
-  return { request, controller };
-}
-
 export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnType<typeof startMobileCatalog>; game: { id: number; name: string; is_active: boolean }; close: () => void }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
+  const { arrange, view: listView } = useListViewColumns("GAME_CATALOG");
+  const catalog = useGameCatalog(game, mobile, initial, listView?.page_size);
+  const {
+    setRefresh, rows, setRows, kind, setKind, pageInfo, query, setQuery, page, pageSize, onPageChange,
+    correcting, loadError, loading, setLoading, heroes, inactiveHeroes, heroOptions, groups, fullName,
+    filtered
+  } = catalog;
+  const {
+    adding, setAdding, editing, name, setName, aliases, setAliases, rarity, setRarity, grade, setGrade,
+    active, setActive, heroQuery, setHeroQuery, hero, setHero, error, setError, saving, setSaving, edit,
+    unavailable, actionsDisabled, save, drafting, editorOpen
+  } = useGameCatalogEditor(game, catalog);
   useOverlayFocusReturn(!mobile);
   const [priority, setPriority] = useState<CatalogEntry>();
   const [imageEntry, setImageEntry] = useState<number>();
-  const session = useRequestSession(game.id);
-  const listSession = useRequestSession(game.id);
-  const firstRead = useRef(initial);
   const [suggest, setSuggest] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  const [rows, setRows] = useState<CatalogEntry[]>([]);
-  const [kind, setKind] = useState<CatalogKind>("hero");
-  const [pageInfo, setPageInfo] = useState<Pick<CatalogPage, "counts" | "heroes" | "total">>();
-  const legacyLoad = useRef<{ game: number; refresh: number }>();
-  const [adding, setAdding] = useState(false);
   // 手机端首次展开才挂载导入导出区，收起后保留已选文件。
   const [transferOpen, setTransferOpen] = useState<boolean | undefined>(mobile ? undefined : false);
-  const [editing, setEditing] = useState<CatalogEntry>();
-  const [name, setName] = useState("");
-  const [aliases, setAliases] = useState("");
-  const [rarity, setRarity] = useState("");
-  const [grade, setGrade] = useState("");
-  const [active, setActive] = useState(true);
-  const [heroQuery, setHeroQuery] = useState("");
-  const [hero, setHero] = useState<number>();
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 180);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-  const { arrange, view: listView } = useListViewColumns("GAME_CATALOG");
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([game.id, kind, debouncedQuery]), listView?.page_size ?? mobilePageSize);
-  const correcting = usePageCorrection(page, pageSize, pageInfo?.total, next => onPageChange(next, pageSize), { includeMobile: true });
-  const [error, setError] = useState<NormalizedError | null>(null);
-  const [loadError, setLoadError] = useState<NormalizedError | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const transfer = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (transferOpen) transfer.current?.scrollIntoView?.({ block: "nearest" });
   }, [transferOpen]);
-  const lock = useRef(false);
   const searchRef = useRef<InputRef>(null);
   const editor = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
@@ -89,124 +56,9 @@ export function GameCatalogPanel({ game, close, initial }: { initial?: ReturnTyp
     priority ? `priority-${priority.id}` : imageEntry != null ? `images-${imageEntry}` : suggest ? "suggest" : null,
     saving || loading, detail);
 
-  useEffect(() => {
-    if (legacyLoad.current?.game === game.id && legacyLoad.current.refresh === refresh) return;
-    if (query.trim().toLowerCase() !== debouncedQuery) return;
-    const { token, signal } = listSession.startRead();
-    setLoading(true);
-    const pending = firstRead.current;
-    firstRead.current = undefined;
-    const useInitial = pending && mobile && pageSize === mobilePageSize && kind === "hero" && page === 1 && !debouncedQuery && !refresh;
-    if (useInitial) signal.addEventListener("abort", () => pending.controller.abort(), { once: true });
-    else pending?.controller.abort();
-    const read = useInitial ? pending.request : gameCatalogApi.list(game.id, {
-      kind, limit: pageSize, offset: (page - 1) * pageSize,
-      ...(debouncedQuery ? { keyword: debouncedQuery } : {}),
-    }, signal);
-    read.then(data => {
-      if (!listSession.isCurrent(token)) return;
-      if (Array.isArray(data)) {
-        legacyLoad.current = { game: game.id, refresh };
-        setPageInfo(undefined);
-        setRows(data);
-      } else {
-        assertPageResponse(data, "游戏资料分页数据不完整");
-        if (!Array.isArray(data.heroes) || !isValidFacetCounts(data.total, data.counts)) {
-          throw new Error("游戏资料分页数据不完整");
-        }
-        setPageInfo({ counts: data.counts, heroes: data.heroes, total: data.total });
-        setRows(data.items);
-      }
-      setLoadError(null);
-    }).catch(reason => {
-      if (!listSession.isCurrent(token)) return;
-      setLoadError(normalizeError(reason));
-    }).finally(() => {
-      if (listSession.isCurrent(token)) setLoading(false);
-    });
-  }, [game.id, mobile, listSession, refresh, kind, page, pageSize, query, debouncedQuery]);
-
-  function edit(row?: CatalogEntry) {
-    setAdding(false);
-    setEditing(row);
-    setName(row?.name ?? "");
-    setAliases(row?.aliases.join("，") ?? "");
-    setRarity(row?.rarity ?? "");
-    setGrade(row?.value_grade ?? "");
-    setActive(row?.is_active ?? true);
-    setHeroQuery("");
-    setHero(row?.hero_id ?? undefined);
-    setError(null);
-  }
-
-  const unavailable = loading || Boolean(loadError);
-  const actionsDisabled = unavailable || saving;
-
-  async function save() {
-    if (lock.current || actionsDisabled) return;
-    lock.current = true;
-    const token = session.start();
-    setSaving(true);
-    setError(null);
-    try {
-      const saved = await gameCatalogApi.save(game.id, {
-        id: editing?.id, revision: editing?.revision ?? 0, kind, name: name.trim(),
-        aliases: aliases.split(/[,，、]/).map(a => a.trim()).filter(Boolean), hero_id: hero ?? null,
-        rarity: rarity.trim(), value_grade: grade.trim(), is_active: active,
-      });
-      if (!session.isCurrent(token)) return;
-      setRows(old => editing ? old.map(r => r.id === saved.id ? saved : r) : [saved, ...old]);
-      edit();
-      if (pageInfo) {
-        listSession.invalidate();
-        if (!editing && !query.trim()) onPageChange(Math.ceil((pageInfo.total + 1) / pageSize), pageSize);
-        setLoading(true);
-        setRefresh(n => n + 1);
-      }
-    } catch (reason) {
-      if (session.isCurrent(token)) setError(normalizeError(reason));
-    } finally {
-      lock.current = false;
-      if (session.isCurrent(token)) setSaving(false);
-    }
-  }
-
-  const { heroes, inactiveHeroes, heroOptions, groups } = useMemo(() => {
-    const heroes = new Map<number, string>();
-    const inactiveHeroes = new Set<number>();
-    const groups = new Map<string, CatalogEntry[]>();
-    for (const row of rows) {
-      const group = groups.get(row.kind);
-      if (group) group.push(row);
-      else groups.set(row.kind, [row]);
-    }
-    for (const row of pageInfo?.heroes ?? groups.get("hero") ?? []) {
-      heroes.set(row.id, row.name);
-      if (row.is_active === false) inactiveHeroes.add(row.id);
-    }
-    const heroOptions = Array.from(heroes, ([value, label]) => ({ value, label }));
-    return { heroes, inactiveHeroes, heroOptions, groups };
-  }, [rows, pageInfo]);
-  const fullName = (row: CatalogEntry) => row.hero_id ? heroes.get(row.hero_id) + "·" + row.name : row.name;
   const imageRow = imageEntry == null ? undefined : rows.find(r => r.id === imageEntry);
-  const entries = groups.get(kind);
-  const keyword = query.trim().toLowerCase();
-  const searching = Boolean(keyword);
-  // 仅在搜索时整理当前页签，保留字段边界，避免名称与别名拼接后误匹配。
-  const searchFields = useMemo(() => {
-    if (pageInfo || !searching || !entries) return null;
-    return entries.map(row =>
-      [row.name, ...row.aliases, row.rarity, row.value_grade, heroes.get(row.hero_id ?? 0)]
-        .map(value => value?.toLowerCase()));
-  }, [entries, heroes, searching, pageInfo]);
-  const filtered = useMemo(() => {
-    if (!entries || !searchFields) return entries ?? [];
-    return entries.filter((_, index) => searchFields[index].some(value => value?.includes(keyword)));
-  }, [entries, searchFields, keyword]);
   const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
-  const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
-  const editorOpen = adding || drafting;
   useEffect(() => {
     if (mobile && editorOpen && !suggest) editor.current?.scrollIntoView?.({ block: "nearest" });
   }, [mobile, editorOpen, editing, suggest]);

@@ -1,7 +1,7 @@
 """库存出库：取消平台上架并处理订单、账户和退款。"""
 from sqlalchemy import select
 from app.shared.forms.payment_proof import validate_payment_proof
-from app.settings.attachments.service import attach_order_payment
+from app.settings.attachments.proofs import attach_order_payment
 from app.business.orders.inventory_dates import validate_inventory_dates
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session

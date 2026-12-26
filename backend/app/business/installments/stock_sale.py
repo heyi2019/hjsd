@@ -1,7 +1,7 @@
 """分期售出、合约与首付款的事务编排。"""
 from sqlalchemy.orm import Session
 
-from app.settings.attachments.service import attach_sale_business_proofs
+from app.settings.attachments.proofs import attach_sale_business_proofs
 from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
 from app.core.time import now_second

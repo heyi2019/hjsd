@@ -1,6 +1,6 @@
 """订单事件登记及取消售出的事务编排。"""
 from app.shared.forms.payment_proof import validate_payment_proof
-from app.settings.attachments.service import attach_order_payment
+from app.settings.attachments.proofs import attach_order_payment
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

@@ -1,13 +1,12 @@
 """DeepSeek 接口配置：加密保存，响应和审计均不包含密钥。"""
-import base64
-import hashlib
 import json
 import socket
 from typing import Annotated
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
+from app.settings.ai_configuration.credentials import cipher
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import func, select
@@ -17,7 +16,6 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_AI_SETTINGS
-from app.core.settings import get_settings
 from app.domain.options import OptionSet
 from app.settings.ai_configuration.model_selection import CODE, DEFAULT_MODEL, update_deepseek_references
 from app.settings.auth.session import require_permissions
@@ -31,10 +29,6 @@ class ConfigurationIn(BaseModel):
     api_key: SecretStr | None = None
     model: str = Field(default=DEFAULT_MODEL, min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
 
-
-def cipher() -> Fernet:
-    secret = get_settings().jwt_secret_key.encode()
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"erp:ai-configuration:" + secret).digest()))
 
 
 def output(row: OptionSet | None) -> dict:

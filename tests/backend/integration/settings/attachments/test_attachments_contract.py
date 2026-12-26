@@ -16,9 +16,9 @@ from app.domain.options import OptionSet
 
 @pytest.fixture(autouse=True)
 def isolate_attachment_files(monkeypatch, tmp_path):
-    from app.settings.attachments import service
+    from app.settings.attachments import files
 
-    monkeypatch.setattr(service, "get_settings", lambda: type("Settings", (), {"attachment_storage_path": tmp_path})())
+    monkeypatch.setattr(files, "get_settings", lambda: type("Settings", (), {"attachment_storage_path": tmp_path})())
 
 
 def test_new_database_does_not_initialize_attachment_numbering(seeded_db):
@@ -146,9 +146,9 @@ def test_attachment_requires_existing_entity_and_read_permission(seeded_client, 
 
 
 def test_duplicate_attachment_prompts_before_upload_and_can_continue(seeded_client, seeded_db, headers, monkeypatch, tmp_path):
-    from app.settings.attachments import service
+    from app.settings.attachments import files
 
-    monkeypatch.setattr(service, "get_settings", lambda: type("Settings", (), {"attachment_storage_path": Path(tmp_path)})())
+    monkeypatch.setattr(files, "get_settings", lambda: type("Settings", (), {"attachment_storage_path": Path(tmp_path)})())
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
     payload = {"entity_type": "order", "entity_id": order.order_no, "file_name": "receipt.txt",
         "content_type": "text/plain", "content_base64": base64.b64encode(b"same content").decode()}

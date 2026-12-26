@@ -71,7 +71,7 @@
     "new_id": "IT-B01-2016"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_product_account_fields.py::test_product_contract_uses_canonical_account_fields_only",
+    "nodeid": "tests/backend/unit/business/shared/test_product_account_fields.py::test_product_contract_uses_canonical_account_fields_only",
     "previous_nodeid": "tests/backend/unit/settings/test_product_alias_compat.py::test_product_contract_uses_canonical_account_fields_only",
     "old_id": "UT-F04-003",
     "new_id": "UT-F04-2001"
@@ -327,37 +327,37 @@
     "new_id": "IT-D02-2158"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_decode_data_url_rejects_invalid_base64",
+    "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_decode_data_url_rejects_invalid_base64",
     "old_id": "UT-SYS12-2109",
     "new_id": "UT-SYS08-001"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_decode_data_url_rejects_video",
+    "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_decode_data_url_rejects_video",
     "old_id": "UT-SYS12-2110",
     "new_id": "UT-SYS08-002"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_decode_data_url_strips_prefix",
+    "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_decode_data_url_strips_prefix",
     "old_id": "UT-SYS12-2111",
     "new_id": "UT-SYS08-003"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_extract_amounts_ignores_integer_without_decimal",
+    "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_extract_amounts_ignores_integer_without_decimal",
     "old_id": "UT-SYS12-2112",
     "new_id": "UT-SYS08-004"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_extract_amounts_normalizes_two_decimals",
+    "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_extract_amounts_normalizes_two_decimals",
     "old_id": "UT-SYS12-2113",
     "new_id": "UT-SYS08-005"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_extract_amounts_prefers_marked_and_dedupes",
+    "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_extract_amounts_prefers_marked_and_dedupes",
     "old_id": "UT-SYS12-2114",
     "new_id": "UT-SYS08-006"
   },
   {
-    "nodeid": "tests/backend/unit/settings/test_attachments_ocr.py::test_recognize_amount_end_to_end",
+    "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_recognize_amount_end_to_end",
     "old_id": "UT-SYS12-2115",
     "new_id": "UT-SYS08-007"
   }

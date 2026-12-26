@@ -41,7 +41,7 @@ export const fastTests = [
   "tests/frontend/unit/settings/config_center/business_categories/order_types/orderTypesApi.test.ts",
   "tests/frontend/unit/settings/version_history/versionHistory.test.ts",
   "tests/frontend/unit/shared/state/antdTheme.test.ts",
-  "tests/frontend/unit/settings/business_reminders/businessReminderConfig.test.ts",
+  "tests/frontend/unit/settings/config_center/business_rules/reminders/businessReminderConfig.test.ts",
   // 共享层 API 客户端与工具函数
   "tests/frontend/unit/shared/api/catalog.orders.test.ts",
   "tests/frontend/unit/shared/api/catalog.test.ts",

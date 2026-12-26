@@ -357,6 +357,10 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
         "frontend/H5/settings/config_center/MobileConfigCenterPanel.tsx",
     )),
+    ("frontend/src/settings/ai_configuration/artwork/ArtworkSettings.tsx", "false", "selected",
+     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/settings/model-and-catalog.spec.ts"),
+    ("frontend/src/settings/audit/useAuditColumns.tsx", "false", "selected",
+     "tests/e2e/system/visual.spec.ts,tests/e2e/settings/audit-recovery.spec.ts"),
     ("frontend/src/customers/profiles/CustomerCreateModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/customers/customer-followup.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/workbench/quick-access/ai_finder/AiFinderModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/workbench/modal-messages.spec.ts"),
     *((path, "false", "selected", "tests/e2e/system/visual.spec.ts"
@@ -368,7 +372,6 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/H5/business/installments/H5Contracts.css",
     )),
     *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts") for path in (
-        "frontend/src/settings/ai_configuration/artwork/ArtworkSettings.tsx",
         "frontend/src/operations/ReportsPage.tsx",
         "frontend/H5/operations/reports/data_center/H5DataCenter.css",
         "frontend/H5/operations/reports/commission/H5Commission.css",

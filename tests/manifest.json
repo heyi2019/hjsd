@@ -15,6 +15,7 @@
     "backend": {
       "root": "tests/backend",
       "featurePaths": {
+        "test_product_account_fields.py": { "feature": "F04", "path": "unit/business/shared/test_product_account_fields.py" },
         "test_pools_api.py": { "feature": "D01", "path": "integration/settings/field_definitions/test_pools_api.py" },
         "test_openai_network_authorization.py": { "feature": "A01", "path": "integration/settings/ai_configuration/test_openai_network_authorization.py" },
         "test_openai_network_transport.py": { "feature": "A01", "path": "integration/shared/test_openai_network_transport.py" },

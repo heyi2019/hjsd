@@ -57,7 +57,7 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db):
         )
     ).all()
     from dataclasses import replace
-    from app.settings.attachments.service import list_proofs, proof_thumbnail
+    from app.settings.attachments.reads import list_proofs, proof_thumbnail
 
     assert len(rows) == 2
     viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read"})
@@ -91,7 +91,7 @@ def test_create_cashflow_without_user_rejects_proofs(seeded_db):
 def test_payment_proof_required_only_for_configured_manual_form(seeded_client, seeded_db, headers, scope, tmp_path, monkeypatch):
     from app.core.errors import Validation
 
-    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
     response = seeded_client.post("/api/order-form-fields", headers=headers, json={
         "order_type_code": scope, "field_key": "proof_images", "label": "支付凭证", "required": False,
     })

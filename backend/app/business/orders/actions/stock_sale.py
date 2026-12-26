@@ -1,7 +1,7 @@
 """全款售出事务编排。"""
 from sqlalchemy.orm import Session
 
-from app.settings.attachments.service import attach_sale_business_proofs, attach_sale_proofs
+from app.settings.attachments.proofs import attach_sale_business_proofs, attach_sale_proofs
 from app.core.actor import actor_name as _actor
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow

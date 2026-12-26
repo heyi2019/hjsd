@@ -21,7 +21,7 @@ from app.core.time import now_second
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.shared.operation_operators import operator_validation_scope, upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
-from app.settings.attachments.service import attach_sale_proofs
+from app.settings.attachments.proofs import attach_sale_proofs
 from app.domain.enums import AccountStatus, AuditAction, EventType, InstallmentStatus, OrderStatus, ScheduleStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule

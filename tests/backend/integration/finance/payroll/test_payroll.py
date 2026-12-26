@@ -318,7 +318,7 @@ def test_historical_period_salary_is_manual_and_posts_account_expense(seeded_cli
 
 def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded_client, seeded_db, headers, monkeypatch, tmp_path):
     from app.domain.trade_models.form_config import OrderFormField
-    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
     seeded_db.add(OrderFormField(order_type_code="FUNDPAYROLL", field_key="proof_images", label="发放凭证",
                                  field_type="TEXT", section="FINANCE", required=True, is_custom=False))
     seeded_db.commit()

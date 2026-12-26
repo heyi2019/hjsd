@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from app.settings.attachments import ocr, schemas, service
+from app.settings.attachments import deletion, files, ocr, reads, schemas, service, validation
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import CurrentUser
@@ -32,7 +32,7 @@ def list_attachments(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ) -> schemas.AttachmentListOut:
-    items = service.list_attachments(
+    items = reads.list_attachments(
         db, entity_type=entity_type, entity_id=entity_id, user=user
     )
     return schemas.AttachmentListOut(
@@ -48,7 +48,7 @@ def list_proofs(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ) -> schemas.AttachmentListOut:
-    rows = service.list_proofs(db, entity_type, entity_id, user)
+    rows = reads.list_proofs(db, entity_type, entity_id, user)
     return schemas.AttachmentListOut(items=[schemas.AttachmentOut.model_validate(row) for row in rows], total=len(rows))
 
 
@@ -62,8 +62,8 @@ def proof_thumbnail(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ) -> Response:
-    item = service.get_attachment(db, attachment_id, user)
-    return Response(service.proof_thumbnail(item), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+    item = reads.get_attachment(db, attachment_id, user)
+    return Response(reads.proof_thumbnail(item), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @router.post("/attachments", response_model=schemas.AttachmentOut, status_code=201)
@@ -95,8 +95,8 @@ async def upload_catalog_image(
 ) -> schemas.AttachmentOut:
     content = bytearray()
     async for chunk in request.stream():
-        if len(content) + len(chunk) > service.MAX_ATTACHMENT_BYTES:
-            raise Validation("附件大小不能超过 20MB", details={"field": "file", "max_bytes": service.MAX_ATTACHMENT_BYTES})
+        if len(content) + len(chunk) > validation.MAX_ATTACHMENT_BYTES:
+            raise Validation("附件大小不能超过 20MB", details={"field": "file", "max_bytes": validation.MAX_ATTACHMENT_BYTES})
         content.extend(chunk)
 
     def save() -> schemas.AttachmentOut:
@@ -121,9 +121,9 @@ def download_attachment(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ) -> FileResponse:
-    item = service.get_attachment(db, attachment_id, user)
+    item = reads.get_attachment(db, attachment_id, user)
     return FileResponse(
-        service.attachment_path(item),
+        files.attachment_path(item),
         media_type=item.content_type,
         filename=item.file_name,
     )
@@ -135,7 +135,7 @@ def delete_attachment(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ) -> schemas.AttachmentOut:
-    item = service.delete_attachment(db, attachment_id, user=user)
+    item = deletion.delete_attachment(db, attachment_id, user=user)
     return schemas.AttachmentOut.model_validate(item)
 
 

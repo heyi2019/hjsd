@@ -180,7 +180,7 @@ GROUPS = {
         "tests/backend/unit/finance/shared/test_finance_attributes.py",
         "tests/backend/unit/finance/payroll/test_payroll_calculation.py",
         "tests/backend/unit/finance/rebates/test_rebate_current_contract.py",
-        "tests/backend/unit/settings/test_product_account_fields.py",
+        "tests/backend/unit/business/shared/test_product_account_fields.py",
         "tests/backend/unit/workbench/overview/test_day_schedule.py",
         # 列表列「界面↔注册表」守卫：纯静态读前端源码，无 DB/HTTP，0.04s。
         # 曾长期游离在所有分组之外 —— 前端把报表视图拆成 ./reports/*.tsx 后它指错文件、
@@ -267,7 +267,7 @@ GROUPS = {
         "tests/backend/integration/settings/ai_training/test_ai_training.py",
         "tests/backend/integration/settings/ai_configuration/test_openai_network_authorization.py",
         "tests/backend/integration/settings/options/test_option_sets_concurrency.py",
-        "tests/backend/unit/settings/test_product_account_fields.py",
+        "tests/backend/unit/business/shared/test_product_account_fields.py",
         "tests/backend/unit/system/contracts/test_core_contract.py",
     ],
     "accounts": [
@@ -457,7 +457,7 @@ GROUPS = {
         "tests/backend/integration/settings/attachments/test_attachments_contract.py",
         "tests/backend/integration/settings/audit/test_audit_contract.py",
         "tests/backend/integration/settings/attachments/test_attachments_service.py",
-        "tests/backend/unit/settings/test_attachments_ocr.py",
+        "tests/backend/unit/settings/attachments/test_attachments_ocr.py",
         "tests/backend/integration/workbench/notifications/test_contract_message_visibility.py",
         "tests/backend/integration/workbench/notifications/test_notifications_service.py",
         "tests/backend/integration/workbench/notifications/test_profit_notifications.py",

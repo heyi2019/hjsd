@@ -114,7 +114,7 @@ class TestInstallmentsApi:
         from io import BytesIO
         from PIL import Image
 
-        monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+        monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
         image = BytesIO()
         Image.new("RGB", (2, 2)).save(image, "PNG")
         proof = base64.b64encode(image.getvalue()).decode()

@@ -27,7 +27,7 @@ from app.settings.field_definitions.router import router as foundation_router
 from app.business.inventory_ledger.inventory_ledger_router import router as stocks_router
 from app.settings.audit.router import router as audit_router
 from app.business.profit_allocation.router import router as profit_allocation_router
-from app.settings.ai_configuration.artwork import router as artwork_settings_router
+from app.settings.ai_configuration.artwork.router import router as artwork_settings_router
 from app.settings.ai_configuration.openai_network import assistant_router as openai_assistant_router
 from app.workbench.artwork.executor_router import router as artwork_executor_router
 from app.workbench.artwork.skin_values import router as artwork_values_router

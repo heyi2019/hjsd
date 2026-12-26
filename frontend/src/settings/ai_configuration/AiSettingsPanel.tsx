@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { TrainingTabs } from "../ai_training/TrainingTabs";
 import { AiModelSelection } from "./AiModelSelection";
-import { ArtworkSettings, ArtworkUsage } from "./artwork/ArtworkSettings";
+import { ArtworkUsage } from "./artwork/ArtworkUsage";
+import { ArtworkSettings } from "./artwork/ArtworkSettings";
 import { useSession } from "@/shared/state/session";
 import { Card, Tabs } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";

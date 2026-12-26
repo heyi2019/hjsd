@@ -6,7 +6,7 @@ from app.domain.options import OptionSet
 from app.shared.ai.ai_training import training_hint
 from app.shared.games.game_terms import term_hint
 from app.settings.ai_configuration.model_selection import resolve
-from app.settings.ai_configuration.deepseek import cipher
+from app.settings.ai_configuration.credentials import cipher
 from app.settings.ai_configuration.model_selection import CODE
 
 def _settings(db):

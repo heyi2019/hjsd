@@ -116,7 +116,7 @@ def test_ai_configuration_requires_permission_and_never_returns_key(client, head
     from sqlalchemy import select
     from app.domain.foundation import AuditLog
     from app.domain.options import OptionSet
-    from app.settings.ai_configuration.deepseek import cipher
+    from app.settings.ai_configuration.credentials import cipher
     from app.settings.ai_configuration.model_selection import CODE
     url = "/api/ai-configuration"
     assert client.get(url, headers=viewer_headers).status_code == 403
@@ -143,7 +143,7 @@ def test_ai_configuration_requires_permission_and_never_returns_key(client, head
 def test_ai_configuration_model_can_change_without_reentering_saved_key(client, headers, db):
     from sqlalchemy import select
     from app.domain.options import OptionSet
-    from app.settings.ai_configuration.deepseek import cipher
+    from app.settings.ai_configuration.credentials import cipher
     from app.settings.ai_configuration.model_selection import CODE
     url = "/api/ai-configuration"
     assert client.put(url, headers=headers, json={"model": "deepseek-flash"}).status_code == 422

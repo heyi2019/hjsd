@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.settings.attachments import access
-from app.settings.attachments import service as svc
+from app.settings.attachments import deletion, files, reads, service as svc, validation
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import (
@@ -71,7 +71,7 @@ def test_validate_entity_type_rejects_unknown():
 
 
 def test_decode_content_strips_data_uri_prefix():
-    assert svc._decode_content("data:image/png;base64,QUFB") == b"AAA"
+    assert validation._decode_content("data:image/png;base64,QUFB") == b"AAA"
 
 
 @pytest.mark.parametrize(
@@ -80,13 +80,13 @@ def test_decode_content_strips_data_uri_prefix():
 )
 def test_decode_content_rejects_invalid_attachment(content, message):
     with pytest.raises(Validation, match=message):
-        svc._decode_content(content)
+        validation._decode_content(content)
 
 
 def test_decode_content_rejects_oversize(monkeypatch):
-    monkeypatch.setattr(svc, "MAX_ATTACHMENT_BYTES", 10)
+    monkeypatch.setattr(validation, "MAX_ATTACHMENT_BYTES", 10)
     with pytest.raises(Validation, match="附件大小不能超过"):
-        svc._decode_content(base64.b64encode(b"x" * 20).decode())
+        validation._decode_content(base64.b64encode(b"x" * 20).decode())
 
 
 def test_validate_file_rejects_paths_and_blank_content_type():
@@ -96,7 +96,7 @@ def test_validate_file_rejects_paths_and_blank_content_type():
         ("x.txt", "  ", "附件类型不能为空"),
     ):
         with pytest.raises(Validation, match=message):
-            svc._validate_file(filename, content_type)
+            validation._validate_file(filename, content_type)
 
 
 # ---- _load_target 各 entity_type 分支 ----
@@ -271,23 +271,23 @@ def test_assert_visible_cashflow_without_pool(seeded_db):
 
 def test_get_attachment_not_found(seeded_db):
     with pytest.raises(NotFound, match="附件不存在"):
-        svc.get_attachment(seeded_db, 999999, ADMIN)
+        reads.get_attachment(seeded_db, 999999, ADMIN)
 
 
 def test_attachment_path_rejects_traversal(monkeypatch, tmp_path):
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     with pytest.raises(Validation, match="附件存储路径无效"):
-        svc.attachment_path(Attachment(storage_key="../evil"))
+        files.attachment_path(Attachment(storage_key="../evil"))
 
 
 def test_attachment_path_rejects_missing_file(monkeypatch, tmp_path):
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     with pytest.raises(NotFound, match="附件文件不存在"):
-        svc.attachment_path(Attachment(storage_key="nope.bin"))
+        files.attachment_path(Attachment(storage_key="nope.bin"))
 
 
 def test_create_attachment_unlinks_file_on_audit_error(seeded_db, monkeypatch, tmp_path):
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     monkeypatch.setattr(
         svc, "record_audit",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")),
@@ -314,7 +314,7 @@ def _upload_for_transaction(session, order):
 
 
 def test_attachment_file_follows_rollback_and_commit(seeded_db, monkeypatch, tmp_path):
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     order = _order(seeded_db)
     seeded_db.commit()
     rolled_back = _upload_for_transaction(seeded_db, order)
@@ -330,7 +330,7 @@ def test_attachment_file_follows_rollback_and_commit(seeded_db, monkeypatch, tmp
 
 
 def test_attachment_savepoint_rollback_does_not_remove_outer_file(seeded_db, monkeypatch, tmp_path):
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     order = _order(seeded_db)
     seeded_db.commit()
     outer = _upload_for_transaction(seeded_db, order)
@@ -346,7 +346,7 @@ def test_attachment_savepoint_rollback_does_not_remove_outer_file(seeded_db, mon
 
 
 def test_attachment_savepoint_commit_then_outer_rollback_removes_file(seeded_db, monkeypatch, tmp_path):
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     order = _order(seeded_db)
     seeded_db.commit()
     nested = seeded_db.begin_nested()
@@ -360,7 +360,7 @@ def test_attachment_savepoint_commit_then_outer_rollback_removes_file(seeded_db,
 
 def test_attachment_session_close_without_commit_removes_file(seeded_db, monkeypatch, tmp_path):
     from sqlalchemy.orm import Session
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     order = _order(seeded_db)
     seeded_db.commit()
     with Session(seeded_db.get_bind()) as session:
@@ -371,7 +371,7 @@ def test_attachment_session_close_without_commit_removes_file(seeded_db, monkeyp
 
 
 def test_duplicate_warning_respects_existing_attachment_visibility(seeded_db, monkeypatch, tmp_path):
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     other_order = _order(seeded_db, owner_id=9)
     my_order = _order(seeded_db, owner_id=2)
     _upload_for_transaction(seeded_db, other_order)
@@ -397,7 +397,7 @@ def test_catalog_reference_images_are_private_validated_and_deduplicated(seeded_
     from app.settings.field_definitions.game_types import list_game_types
     from app.shared.games.game_knowledge import active_entries
 
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(tmp_path))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(tmp_path))
     game, other = list_game_types(seeded_db)
     entry = save_entry(seeded_db, game.id, CatalogDraft(kind="item", name="水晶"), "pytest")
     manager = _user(perms=(PERM_ORDER_TYPE_MANAGE,))
@@ -421,10 +421,10 @@ def test_catalog_reference_images_are_private_validated_and_deduplicated(seeded_
     assert not active_entries(seeded_db, other.id)
     assert list_entries(seeded_db, game.id)[0]["reference_images"] == [a.id, b.id]
     with pytest.raises(PermissionDenied):
-        svc.get_attachment(seeded_db, a.id, outsider)
+        reads.get_attachment(seeded_db, a.id, outsider)
     with pytest.raises(PermissionDenied):
-        svc.delete_attachment(seeded_db, a.id, user=outsider)
-    svc.delete_attachment(seeded_db, a.id, user=manager)
+        deletion.delete_attachment(seeded_db, a.id, user=outsider)
+    deletion.delete_attachment(seeded_db, a.id, user=manager)
     assert active_entries(seeded_db)[0].reference_images == [b.id]
 
 
@@ -442,10 +442,10 @@ def test_repeat_delete_returns_original_attachment_and_one_audit(seeded_db, monk
     from sqlalchemy import select
     from app.domain.foundation import AuditLog
 
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     item = _upload_for_transaction(seeded_db, _order(seeded_db))
-    first = svc.delete_attachment(seeded_db, item.id, user=ADMIN).deleted_at
-    assert svc.delete_attachment(seeded_db, item.id, user=ADMIN).deleted_at == first
+    first = deletion.delete_attachment(seeded_db, item.id, user=ADMIN).deleted_at
+    assert deletion.delete_attachment(seeded_db, item.id, user=ADMIN).deleted_at == first
     assert len(seeded_db.scalars(select(AuditLog).where(AuditLog.action == "ATTACHMENT_DELETE")).all()) == 1
 
 
@@ -453,7 +453,7 @@ def test_attachment_upload_rechecks_order_while_holding_reference(seeded_db, mon
     from sqlalchemy import delete
     from app.domain.trade_models.order import Order
 
-    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(str(tmp_path)))
+    monkeypatch.setattr(files, "get_settings", lambda: _Settings(str(tmp_path)))
     order = _order(seeded_db)
     original = svc.load_target
 

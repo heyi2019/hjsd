@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
 from app.shared.team_scope import current_team
-from app.settings.ai_configuration.deepseek import cipher
+from app.settings.ai_configuration.credentials import cipher
 from app.settings.ai_configuration.model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
 from app.shared.ai.ai_usage import finder_event
 from app.shared.ai.openai_network import URLS, open_model

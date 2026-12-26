@@ -43,7 +43,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
         "business/installments/contracts/contractColumns.tsx",
     ),
     "CUSTOMER": "customers/profiles/useCustomerColumns.tsx",  # 列数组已拆到专用 hook，锚点随列定义走
-    "COUNTERPARTY": "customers/counterparty/CounterpartyPanel.tsx",
+    "COUNTERPARTY": "customers/counterparty/useCounterpartyColumns.tsx",
     "LEAD": "customers/leads/CustomerLeadPanel.tsx",
     "REBATE_DETAIL": "business/shared/rebate/RebateDetails.tsx",
     # 资金中心各 Tab 按功能归位，锚点与列数组同处各自 Tab。
@@ -65,7 +65,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "ORDER_TYPES": "settings/config_center/business_categories/order_types/OrderTypesPanel.tsx",
     "GAME_CATALOG": "settings/config_center/business_categories/games/GameCatalogPanel.tsx",
     "OPTION_DICTIONARY": "settings/config_center/shared/OptionDictionarySection.tsx",
-    "AUDIT_LOG": "settings/audit/AuditPanel.tsx",
+    "AUDIT_LOG": "settings/audit/useAuditColumns.tsx",
     # 报表视图已从 ReportsPage.tsx 拆到 ./reports/*.tsx（壳文件只剩 Tab 与批量导出），
     # 列定义在各子文件里，映射必须落到子文件，否则这条守卫对 7 张报表形同不存在。
     "RPT_INVESTMENT": "operations/reports/profit/InvestmentReport.tsx",

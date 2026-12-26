@@ -55,7 +55,7 @@ def test_account_evidence_mixed_media_roundtrip(seeded_client, headers, order_ty
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_creation_proof_required_and_download(seeded_client, seeded_db, headers, order_type, tmp_path, monkeypatch):
-    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
     field = seeded_client.post("/api/order-form-fields", headers=headers, json={
         "order_type_code": order_type, "field_key": "business_proof_images", "label": "业务凭证", "required": True,
     })
@@ -707,7 +707,7 @@ def test_sell_completes_non_installment_orders(seeded_db, order_type):
 @pytest.mark.parametrize("order_type", ["HS", "TH"])
 def test_purchase_payment_proof_links_only_buy_flow(seeded_client, seeded_db, headers, order_type, tmp_path, monkeypatch):
     """回收和提号的支付凭证只关联初始买入流水，独立于订单和附加支出。"""
-    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
     image = BytesIO()
     Image.new("RGB", (2, 2)).save(image, "PNG")
     encoded = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()

@@ -3,27 +3,20 @@ from collections import defaultdict, deque
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import String, cast, select
+from sqlalchemy import select
 
 from app.core.money import to_money
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import Order
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
-from app.shared.scope import owner_scope_filter
-from .followups import records
+from .followups import records, visible_followups
 from app.business.shared.installment_payments import valid_payment_condition
 
 
 def visible_promises(db, user):
-    stmt = (records().join(Installment, cast(Installment.id, String) == AuditLog.entity_id)
-            .join(Order, Order.id == Installment.order_id)
-            .where(AuditLog.after_json["user_id"].as_integer() == user.id,
-                   AuditLog.after_json["promised_on"].as_string().is_not(None)))
-    scope = owner_scope_filter(Order.owner_id, user, db)
-    return stmt.where(scope) if scope is not None else stmt
+    return visible_followups(db, user).where(AuditLog.after_json["promised_on"].as_string().is_not(None))
 
 
 def _payment_and_waiver_history(db, targets, receipts):

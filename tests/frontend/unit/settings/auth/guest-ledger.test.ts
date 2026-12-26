@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import axios from "axios";
 import { createGuestAdapter } from "@/shared/api/guest/adapter";
 import type { DemoOrder } from "@/shared/api/guest.api";
@@ -97,13 +97,13 @@ it("模拟分期结清才计利润，返点在经营和资金明细各只计一�
   const row = (await api.get("/installments")).data.items[0];
   await api.post("/rebates", { source_order_id: row.order_id, rebate_type: "SELL", amount: "5.50" });
   const followups = "/installments/" + row.id + "/followups";
-  const promise = (promised_amount: string) => api.post(followups, {
+  const promise = (promised_amount: string, previous_id: number | null = null) => api.post(followups, { previous_id,
     result: "承诺还款", promised_on: "2099-01-01", promised_amount, note: "测试多次承诺",
   });
   await promise("80.10");
   await api.post("/installments/" + row.id + "/payments", { amount: "50" });
-  await expect(promise("69.91")).rejects.toThrow();
-  await promise("69.90");
+  await expect(promise("69.91", 1)).rejects.toThrow();
+  await promise("69.90", 1);
   expect((await report()).total).toEqual(before.total);
   await api.post("/installments/" + row.id + "/payments", { amount: "100" });
   expect((await api.get(followups)).data).toMatchObject([
@@ -177,4 +177,59 @@ it("游客按合约编号精确筛选，逾期提醒和下一期随收款更新"
   expect.soft(await get("/installments/totals", "FQ00001")).toMatchObject({ overdue_count: 1, reminders: { OVERDUE: { amount: "75.00" } } });
   await api.post("/installments/1/payments", { amount: "75" });
   expect((await get("/installments", "FQ00001", "ACTIVE")).items[0].next_payment).toMatchObject({ period_no: 2, is_overdue: false });
+});
+
+async function collectionDemo() {
+  const api = open();
+  const terms = { sale_amount: "200", down_payment: "50", periods: 1 };
+  const { data } = await api.post("/installments/plan", terms);
+  await api.post("/installments/stock-sale", { ...data, order_id: 1, paid_on: "2025-01-01",
+    schedule: [{ period_no: 1, due_on: "2025-02-01" }] });
+  const path = "/installments/1/followups";
+  return {
+    add: (fields: object) => api.post(path, { result: "承诺还款", note: "跟进", previous_id: null, ...fields }),
+    pay: (amount: string, paid_on?: string) => api.post("/installments/1/payments", { amount, paid_on }),
+    history: async () => (await api.get(path)).data,
+  };
+}
+
+it("游客跨天按实际登记日判断失约，补录收款只压减可催余额，重新约期按顺序抵扣", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(2027, 2, 1, 10));
+    const c = await collectionDemo();
+    await c.add({ promised_on: "2027-03-01", promised_amount: "100" });
+    await c.add({ previous_id: 1, promised_on: "2027-03-06", promised_amount: "50" });
+    await c.pay("20", "2027-02-28");
+    await c.pay("30");
+    expect(await c.history()).toMatchObject([
+      { fulfillment: { paid: "0.00", remaining: "30.00" } },
+      { fulfillment: { status: "部分履约", paid: "30.00", remaining: "70.00" } },
+    ]);
+    vi.setSystemTime(new Date(2027, 2, 2, 10));
+    expect((await c.history())[1].fulfillment.status).toBe("已失约");
+    await expect(c.add({ previous_id: 2, rescheduled_from: 1, promised_on: "2027-03-01", promised_amount: "70" }))
+      .rejects.toMatchObject({ response: { status: 422 } });
+    await expect(c.add({ previous_id: 2, rescheduled_from: 1, promised_on: "2027-03-04", promised_amount: "100" }))
+      .rejects.toMatchObject({ response: { status: 409 } });
+    await c.add({ previous_id: 2, rescheduled_from: 1, promised_on: "2027-03-04", promised_amount: "70" });
+    await c.pay("40");
+    expect(await c.history()).toMatchObject([
+      { fulfillment: { paid: "10.00", remaining: "60.00" } },
+      { fulfillment: { status: "无需催收", paid: "30.00", remaining: "0.00" } },
+      { fulfillment: { status: "已重新约期", paid: "30.00" } },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("游客拒绝旧版催收表单及普通跟进夹带承诺字段，失败不追加记录", async () => {
+  const c = await collectionDemo();
+  await c.add({ result: "已联系" });
+  await expect(c.add({ result: "未接通" })).rejects.toMatchObject({ response: { status: 409 } });
+  for (const extra of [{ promised_on: "2099-01-01" }, { promised_amount: "1" }, { rescheduled_from: 1 }]) {
+    await expect(c.add({ result: "已联系", previous_id: 1, ...extra })).rejects.toMatchObject({ response: { status: 422 } });
+  }
+  expect(await c.history()).toHaveLength(1);
 });

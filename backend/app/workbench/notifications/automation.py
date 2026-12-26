@@ -9,6 +9,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.shared.audit import record_audit
+from app.shared.orders.installment_amounts import period_unpaid
 from app.shared.reminder_config import read_reminder_config
 from ._writes import lock_recipient
 from .query import visibility_filter
@@ -28,7 +29,7 @@ def resolve_completed_reminders(db: Session, user: CurrentUser) -> int:
                             Notification.entity_id.in_(departed)))
     if rules["auto_read_installment"]:
         paid = select(cast(InstallmentSchedule.id, String)).where(
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount >= InstallmentSchedule.due_amount,
+            ~period_unpaid(InstallmentSchedule),
         )
         matches.append(and_(Notification.notification_type.in_((INSTALLMENT_DUE, INSTALLMENT_OVERDUE)),
                             Notification.entity_id.in_(paid)))

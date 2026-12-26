@@ -1,3 +1,5 @@
+import { today as localToday } from "../../lib/format";
+import { installmentFollowups } from "./installmentFollowups";
 import { formatHundredths as money } from "../../lib/money";
 import { amount, type Entry } from "./ledger";
 
@@ -41,7 +43,7 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
   // 延期后按到期日收款，同日保留期号顺序。
   const byDue = [...schedules].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.period_no - b.period_no);
   function snapshot() {
-    const asOf = new Date().toLocaleDateString("sv-SE");
+    const asOf = localToday();
     const next = byDue.find(row => rest(row) > 0n);
     const overdue = next != null && next.due_on < asOf;
     let late = 0n;
@@ -82,38 +84,5 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
       data.available_actions = [];
     }
   }
-  const followups: Record<string, unknown>[] = [];
-  function history() {
-    const receipts = e.receipts.map(row => ({ ...row }));
-    return [...followups].reverse().map(row => {
-      if (!row.promised_on) return row;
-      const promised = amount(String(row.promised_amount));
-      let remaining = promised;
-      let late = false;
-      const replacement = followups.find(item => item.rescheduled_from === row.id);
-      for (const receipt of receipts.slice(Number(row.receiptIndex), replacement ? Number(replacement.receiptIndex) : undefined)) {
-        if (!remaining || !receipt.value || receipt.date > today) continue;
-        const used = remaining < receipt.value ? remaining : receipt.value;
-        remaining -= used;
-        receipt.value -= used;
-        if (receipt.date > String(row.promised_on)) late = true;
-      }
-      if (replacement) return { ...row, fulfillment: {
-        status: "已重新约期", paid: money(promised - remaining), remaining: "0.00", late: false,
-      } };
-      return { ...row, fulfillment: {
-        status: !remaining ? "已履约" : today > String(row.promised_on) ? "已失约" : remaining < promised ? "部分履约" : "待履约",
-        paid: money(promised - remaining), remaining: money(remaining), late: !remaining && late,
-      } };
-    }).reverse();
-  }
-  function availablePromise() {
-    const reserved = history().reduce((sum, row) => {
-      const state = row.fulfillment as { remaining: string } | null;
-      return sum + (state ? amount(state.remaining, true) : 0n);
-    }, 0n);
-    const available = amount(data.remaining_receivable, true) - reserved;
-    return available > 0n ? available : 0n;
-  }
-  return { get data() { return snapshot(); }, pay, e, followups, history, availablePromise };
+  return { get data() { return snapshot(); }, pay, e, ...installmentFollowups(e, total) };
 }

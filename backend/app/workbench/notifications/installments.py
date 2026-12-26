@@ -18,6 +18,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
+from app.shared.orders.installment_amounts import period_balance, period_unpaid
 from app.shared.reminder_config import read_reminder_config
 from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, mark_read_batch
 from ._writes import add_numbered_notifications, lock_recipient
@@ -136,7 +137,7 @@ def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
             Notification.entity_type == "installment_schedule",
             Installment.status.in_((InstallmentStatus.CANCELLED.value, InstallmentStatus.CLOSED.value))
             | superseded
-            | (recovered & (InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount >= InstallmentSchedule.due_amount))
+            | (recovered & ~period_unpaid(InstallmentSchedule))
             | (Notification.message.contains(" · 到期日 ") & ~_same_due_date()),
         )
     )
@@ -148,7 +149,7 @@ def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
 
 
 def _period_message(schedule: InstallmentSchedule, inst_no: str, order_no: str) -> str:
-    remaining = to_money(schedule.due_amount - schedule.received_amount - schedule.waived_amount)
+    remaining = to_money(period_balance(schedule))
     return (f"订单 {order_no} · 合约 {inst_no} · 第 {schedule.period_no} 期"
             f" · 到期日 {schedule.due_on} · 待还 {remaining}")
 
@@ -177,7 +178,7 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
     kind = INSTALLMENT_OVERDUE if lead is None else INSTALLMENT_DUE
     timing = period_is_overdue(InstallmentSchedule, today) if lead is None else (
         InstallmentSchedule.due_on.between(today, today + timedelta(days=lead))
-        & (InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount)
+        & period_unpaid(InstallmentSchedule)
     )
     matching_period = and_(
         Notification.recipient_user_id == user.id,

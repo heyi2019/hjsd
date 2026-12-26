@@ -1,3 +1,5 @@
+import { today as localToday } from "../../lib/format";
+import { FollowupConflict } from "./installmentFollowups";
 import { finance } from "./finance";
 import { AxiosError, type AxiosAdapter } from "axios";
 import type { DemoOrder } from "../guest.api";
@@ -7,7 +9,7 @@ import { read } from "./queries";
 // 唯一出口为本页账本。未知请求直接拒绝，不尝试 HTTP。
 export function createGuestAdapter(seed: DemoOrder[]): AxiosAdapter {
   const base = createLedger(seed);
-  const book = finance(base.entries, new Date().toLocaleDateString("sv-SE"));
+  const book = finance(base.entries, localToday());
   const ledger = { ...base, book };
   return async config => {
     const path = (config.url ?? "").replace(/^\//, "");
@@ -21,8 +23,9 @@ export function createGuestAdapter(seed: DemoOrder[]): AxiosAdapter {
       return { ...response, data: structuredClone(data) };
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "体验数据不可用";
+      const conflict = cause instanceof FollowupConflict;
       throw new AxiosError(message, "ERR_BAD_REQUEST", config, undefined,
-        { ...response, status: 422, data: { code: "VALIDATION", message } });
+        { ...response, status: conflict ? 409 : 422, data: { code: conflict ? "CONFLICT" : "VALIDATION", message } });
     }
   };
 }

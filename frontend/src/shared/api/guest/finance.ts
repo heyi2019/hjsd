@@ -1,3 +1,4 @@
+import { today as localToday } from "../../lib/format";
 import { formatHundredths as money, hundredths, sumMoney } from "../../lib/money";
 import type { Deposit, Reconciliation } from "../types/finance";
 import { amount, income, type Entry } from "./ledger";
@@ -60,24 +61,9 @@ export function finance(entries: Entry[], today: string) {
   function write(path: string, b: Input) {
     const followup = /^installments\/(\d+)\/followups$/.exec(path);
     if (followup) {
-      const c = contracts.find(item => item.data.id === Number(followup[1]));
-      if (!c || !["ACTIVE", "OVERDUE"].includes(c.data.status)) throw new Error("合约当前无法跟进");
-      if (b.result === "承诺还款" && (!b.promised_on || b.promised_on < today ||
-          amount(b.promised_amount) > amount(c.data.remaining_receivable))) throw new Error("请核对承诺日期和金额");
-      if (b.rescheduled_from) {
-        const source = c.history().find(item => item.id === Number(b.rescheduled_from));
-        const state = source?.fulfillment as { status: string; remaining: string } | undefined;
-        if (b.result !== "承诺还款" || state?.status !== "已失约" || amount(state.remaining) !== amount(b.promised_amount))
-          throw new Error("请重新确认失约记录与待催收金额");
-      } else if (b.result === "承诺还款") {
-        const available = c.availablePromise();
-        if (amount(b.promised_amount) > available) throw new Error(`本次最多可承诺 ${money(available)} 元`);
-      }
-      const row = { ...b, rescheduled_from: Number(b.rescheduled_from) || null, receiptIndex: c.e.receipts.length,
-        fulfillment: b.promised_on ? { status: "待履约", paid: "0.00", remaining: b.promised_amount, late: false } : null,
-        id: c.followups.length + 1, employee: "演示员工", created_at: new Date().toISOString() };
-      c.followups.unshift(row);
-      return row;
+      const c = contracts.find(item => item.e.id === Number(followup[1]));
+      if (!c) throw new Error("合约当前无法跟进");
+      return c.addFollowup(b as unknown as Parameters<typeof c.addFollowup>[0]);
     }
     if (path === "installments/plan") return plan(b);
     if (path === "installments/stock-sale") {
@@ -87,7 +73,7 @@ export function finance(entries: Entry[], today: string) {
       const schedule = b.schedule as unknown as { due_on: string }[];
       if (schedule?.length !== terms.periods) throw new Error("请核对分期计划");
       const c = contract(e, amount(b.principal), amount(b.down_payment, true), schedule.map(s => s.due_on),
-        b.paid_on || today, amount(terms.service_fee, true), amount(terms.per_period));
+        b.paid_on || localToday(), amount(terms.service_fee, true), amount(terms.per_period));
       contracts.unshift(c);
       return c.data;
     }
@@ -144,9 +130,9 @@ export function finance(entries: Entry[], today: string) {
     }
     const payment = /^installments\/(\d+)\/payments$/.exec(path);
     if (payment) {
-      const c = contracts.find(item => item.data.id === Number(payment[1]));
+      const c = contracts.find(item => item.e.id === Number(payment[1]));
       if (!c || b.expected_revision && b.expected_revision !== c.data.revision) throw new Error("请刷新合约");
-      c.pay(amount(b.amount), b.paid_on || today, b.period_no == null ? undefined : Number(b.period_no));
+      c.pay(amount(b.amount), b.paid_on || localToday(), b.period_no == null ? undefined : Number(b.period_no));
       return { installment: c.data };
     }
     if (path === "reconciliations") {

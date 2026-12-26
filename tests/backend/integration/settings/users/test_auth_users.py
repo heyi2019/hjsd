@@ -697,6 +697,13 @@ def test_user_deactivation_handover_moves_active_orders_and_records_audit(seeded
     )
 
     assert updated.is_active is False
+    audit_ids = set(seeded_db.scalars(select(AuditLog.id)))
+    for fields in ({"handover_user_id": 3}, {"handover_note": "改为保留"}, {"handover_user_id": None}):
+        with pytest.raises(Validation, match="用户已停用"):
+            service.update_user(seeded_db, 1, changes={"is_active": False, **fields}, actor="admin")
+    seeded_db.expire_all()
+    assert set(seeded_db.scalars(select(AuditLog.id))) == audit_ids
+    assert updated.handover_note is None
     assert updated.handover_user_id == 2
     assert updated.deactivated_on == date.today()
     assert seeded_db.get(Order, order.id).owner_id == 2

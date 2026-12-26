@@ -134,6 +134,8 @@ def update_user(
     handover_fields = {"handover_user_id", "handover_note"} & set(changes)
     if handover_fields and changes.get("is_active") is not False:
         raise Validation("交接字段只能随停用提交", details={"fields": sorted(handover_fields)})
+    if (handover_fields or handovers is not None) and not user.is_active:
+        raise Validation("用户已停用，请刷新后重试")
     if "pool_ids" in changes:
         changes = {**changes, "pool_ids": _validate_id_list(changes["pool_ids"], label="资金账户")}
     if "team_ids" in changes:
@@ -170,8 +172,6 @@ def update_user(
             normalized_changes["handover_note"], message="交接说明不能为空"
         )
     deactivating = normalized_changes.get("is_active") is False and user.is_active
-    if handovers is not None and not deactivating:
-        raise Validation("用户已停用，请刷新后重试")
     before = user_snapshot(user)
     if deactivating:
         process_deactivation(session, user, normalized_changes, actor, handovers=handovers, delegated=delegated)

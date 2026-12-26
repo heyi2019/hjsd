@@ -206,7 +206,7 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   });
   const suffix = username.slice(-8);
   await member("blocked_" + suffix, limited.code);
-  await member("allowed_" + suffix, "OPERATOR");
+  const recipient = await member("allowed_" + suffix, "OPERATOR");
   const employee = await member(username, "OPERATOR");
   const createOrder = (account: string) => call("/orders", {
     order_type: "HS", ...orderParticipant("HS"), owner_id: employee.id, trade_date: "2026-10-17",
@@ -249,6 +249,15 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   expect(response.status(), await response.text()).toBe(200);
   expect((await response.json()).is_active).toBe(false);
   await expect(row.getByRole("button", { name: /启\s*用/ })).toBeVisible();
+  // 模拟旧客户端在停用完成后重放交接请求，不能把已确认的保留改为转交。
+  const replay = await request.patch(api + "/users/" + employee.id, {
+    headers: { "X-Dev-User": "admin", "Idempotency-Key": crypto.randomUUID() },
+    data: { is_active: false, handover_user_id: recipient.id },
+  });
+  expect(replay.status()).toBe(422);
+  expect((await replay.json()).message).toContain("用户已停用");
+  const saved = (await call("/users")).find((u: { id: number }) => u.id === employee.id);
+  expect(saved).toMatchObject({ is_active: false, handover_user_id: null, handover_note: "保留历史订单归属" });
   expect((await call("/orders/" + order.id)).owner_id).toBe(employee.id);
   expect((await call("/orders/" + incoming.id)).owner_id).toBe(employee.id);
 }

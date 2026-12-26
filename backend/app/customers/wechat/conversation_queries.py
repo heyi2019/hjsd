@@ -124,7 +124,19 @@ def manageable_ids(db: Session, user: CurrentUser, params: ConversationFilters) 
 
 
 def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) -> dict:
-    query = visible_conversation_ids(db, user, params)
+    filtered = visible_conversation_ids(db, user, params)
+    # 仅在会话编号上统计和分页，分析、识别及跟进详情只装配当前页。
+    page = (filtered.add_columns(func.count().over().label("total"))
+            .order_by(WechatConversation.id.desc()).limit(params.limit).offset(params.offset).subquery())
+    rows = _conversation_details(db, user, params, page)
+    if not rows:
+        total = db.scalar(filtered.with_only_columns(func.count())) if params.offset else 0
+        return {"items": [], "total": total, "limit": params.limit, "offset": params.offset}
+    return {"items": _conversation_items(db, user, rows), "total": rows[0].total,
+            "limit": params.limit, "offset": params.offset}
+
+
+def _conversation_details(db: Session, user: CurrentUser, params: ConversationPage, page):
     confirmed_table = WechatAnalysis.__table__.alias('confirmed_analysis')
     latest_confirmed = (select(WechatAnalysis.id).where(WechatAnalysis.conversation_id == WechatConversation.id,
                         WechatAnalysis.status == 'COMPLETE', WechatAnalysis.kind == 'BATCH_SUMMARY',
@@ -147,18 +159,19 @@ def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) 
                      .where(WechatMessage.conversation_id == WechatConversation.id, WechatImage.status == 'COMPLETE',
                             WechatImage.recognition_text.is_not(None), WechatImage.updated_at >= WechatAnalysis.created_at)
                      .correlate(WechatConversation, WechatAnalysis).exists())
-    total = db.scalar(query.with_only_columns(func.count())) or 0
-    page = query.order_by(WechatConversation.id.desc()).limit(params.limit).offset(params.offset)
     query = _join_summaries(
-        select(WechatConversation.id).where(WechatConversation.id.in_(page)), params, for_display=True,
+        select(WechatConversation.id).join(page, page.c.id == WechatConversation.id), params, for_display=True,
     )
-    rows = db.execute(
+    return db.execute(
         query.outerjoin(confirmed_table, confirmed_table.c.id == latest_confirmed).with_only_columns(
             WechatConversation, _can_manage(user), WechatAnalysis, _LAST_MESSAGE, uncovered, or_(updated_voice, updated_image),
             WechatFollowup, confirmed_table.c.id, confirmed_table.c.manual_summary,
-            confirmed_table.c.updated_by, confirmed_table.c.updated_at,
+            confirmed_table.c.updated_by, confirmed_table.c.updated_at, page.c.total,
         ).order_by(WechatConversation.id.desc())
     ).all()
+
+
+def _conversation_items(db: Session, user: CurrentUser, rows) -> list[dict]:
     grouped: dict[int, list[int]] = {row.id: [] for row, *_ in rows}
     links = db.execute(
         select(WechatConversationCustomer.conversation_id, WechatConversationCustomer.customer_id)
@@ -167,14 +180,16 @@ def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) 
     )
     for conversation_id, customer_id in links:
         grouped[conversation_id].append(customer_id)
-    status_set = db.scalar(select(OptionSet).where(OptionSet.code == WECHAT_FOLLOWUP_STATUS_CODE))
+    status_set = None
+    if any(row.WechatFollowup and row.WechatFollowup.status_code for row in rows):
+        status_set = db.scalar(select(OptionSet).where(OptionSet.code == WECHAT_FOLLOWUP_STATUS_CODE))
     status_labels = {
         item.get("value"): item.get("label")
         for item in (status_set.options or []) if isinstance(item, dict)
     } if status_set else {}
 
     items = []
-    for row, can_manage, analysis, last_at, has_new, updated, followup, confirmed_id, summary, actor, confirmed_at in rows:
+    for row, can_manage, analysis, last_at, has_new, updated, followup, confirmed_id, summary, actor, confirmed_at, _total in rows:
         lead = analysis.lead_data if analysis and isinstance(analysis.lead_data, dict) else {}
         items.append({
             "id": row.id, "source_id": row.source_id, "name": row.name, "kind": row.kind,
@@ -202,4 +217,4 @@ def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) 
                 "is_latest_analysis": analysis is not None and analysis.id == confirmed_id,
             },
         })
-    return {"items": items, "total": total, "limit": params.limit, "offset": params.offset}
+    return items

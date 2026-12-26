@@ -842,3 +842,44 @@ def test_sync_task_status_distinguishes_all_failed_from_partial(seeded_client, s
     assert {item['id']: item['status'] for item in response.json()['items'] if item['id'] in expected} == expected
     failed_id = next(task_id for task_id, status in expected.items() if status == 'FAILED')
     assert seeded_client.get(f'/api/wechat/sync-tasks/{failed_id}', headers=headers).json()['status'] == 'FAILED'
+
+
+def test_conversation_search_filters_once_and_skips_unused_details(seeded_client, seeded_db, headers):
+    from sqlalchemy import event
+
+    for i in range(3):
+        payload = {
+            'account': 'wx-page', 'conversation': f'page-{i}', 'name': f'客户{i}', 'kind': 'PRIVATE',
+            'messages': [{'server_id': str(i + 1), 'sent_at': 100 + i, 'sender': 'p', 'kind': 'text',
+                          'content': '确认报价' if i < 2 else '其他'}],
+        }
+        saved = post_wechat_import(seeded_client, json=payload, headers=headers)
+        assert saved.status_code == 201, saved.text
+
+    reads = []
+
+    def capture(_conn, _cursor, statement, *_args):
+        if statement.lstrip().startswith('SELECT'):
+            reads.append(statement)
+
+    def search(keyword, offset):
+        reads.clear()
+        result = seeded_client.get('/api/wechat/conversations', headers=headers,
+                                   params={'message_keyword': keyword, 'limit': 1, 'offset': offset})
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    engine = seeded_db.get_bind().engine
+    event.listen(engine, 'before_cursor_execute', capture)
+    try:
+        for offset in (0, 1):
+            page = search('报价', offset)
+            assert page['total'] == 2 and [row['name'] for row in page['items']] == [f'客户{1 - offset}']
+            assert sum('FROM wechat_conversations' in sql for sql in reads) == 1
+            assert not any('FROM option_sets' in sql for sql in reads)
+        for keyword, offset, total in [('无匹配', 0, 0), ('报价', 3, 2)]:
+            page = search(keyword, offset)
+            assert page['total'] == total and page['items'] == []
+            assert not any('FROM wechat_conversation_customers' in sql or 'FROM option_sets' in sql for sql in reads)
+    finally:
+        event.remove(engine, 'before_cursor_execute', capture)

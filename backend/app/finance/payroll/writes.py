@@ -7,12 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.errors import NotFound, Validation
-from app.core.money import to_money
+from app.core.money import ZERO, to_money
 from app.core.time import now_second
 from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, PayrollProject, PayrollSettings, PayrollStatement
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.domain.trade_models.order import Order
-from app.domain.trade_models.cashflow import Cashflow
 from app.domain.users import User
 from app.core.security import CurrentUser
 from app.finance.cashflow.writes.create import create_cashflow
@@ -22,8 +21,8 @@ from app.shared.orders.profit_allocation import allocation_date_expression
 from app.core.write_revision import check_revision
 from .order_locks import lock_orders
 from .calculation import PAYROLL_START_DATE, calculate_payroll
-from .reading import _prior_carry, period_commissions
-from .periods import earlier_period_starts, period_bounds
+from .reading import _prior_carry, locked_payment_revision, payment_totals, period_commissions
+from .periods import CommissionPeriod, commission_period
 from .commission_orders import shares_by_period
 
 
@@ -40,8 +39,9 @@ def save_payday(db: Session, *, payday: int, actor: str) -> int:
     return payday
 
 
-def _lock_employee_period(db: Session, user_id: int, period: str, *, allow_locked_payment: bool = False) -> None:
-    start, end = period_bounds(db, period)
+def _lock_employee_period(db: Session, user_id: int, month: str, *, allow_locked_payment: bool = False) -> CommissionPeriod:
+    period = commission_period(db, month)
+    start, end = period.start, period.end
     db.execute(text("SELECT pg_advisory_xact_lock(:namespace, :key)"),
                {"namespace": 197805, "key": user_id})
     if db.get(User, user_id) is None:
@@ -54,6 +54,8 @@ def _lock_employee_period(db: Session, user_id: int, period: str, *, allow_locke
             PayrollStatement.locked_at.is_not(None)).limit(1))
         if not current_locked:
             raise Validation("后续期次工资已结算，不能修改本期工资")
+
+    return period
 
 
 def delete_item(db: Session, *, item_id: int, actor: str) -> None:
@@ -77,8 +79,7 @@ def delete_item(db: Session, *, item_id: int, actor: str) -> None:
 
 def add_item(db: Session, *, month: str, user_id: int, project_id: int, amount: Decimal,
              note: str | None, actor: str) -> PayrollItem:
-    _lock_employee_period(db, user_id, month)
-    start, _ = period_bounds(db, month)
+    start = _lock_employee_period(db, user_id, month).start
     statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,
                                                          PayrollStatement.user_id == user_id).with_for_update().execution_options(populate_existing=True))
     if statement and statement.locked_at:
@@ -103,40 +104,50 @@ def add_item(db: Session, *, month: str, user_id: int, project_id: int, amount: 
 
 
 def settle_nonpositive(db: Session, *, month: str, user_id: int, actor: str, expected_revision: str | None = None) -> dict:
-    _lock_employee_period(db, user_id, month)
-    start, end = period_bounds(db, month)
+    period = _lock_employee_period(db, user_id, month)
+    statement = _lock_draft(db, period, user_id, actor, expected_revision, for_payment=False)
+    record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", entity_id=statement.id,
+                 actor=actor, after=statement.snapshot)
+    return statement.snapshot
+
+
+def _lock_draft(db: Session, period: CommissionPeriod, user_id: int, actor: str,
+                expected_revision: str | None, *, for_payment: bool) -> PayrollStatement:
+    """首次结算与首次发放共用订单锁、往期校验和整单分润快照。"""
+    start, end = period.start, period.end
     _lock_month_orders(db, PAYROLL_START_DATE, end)
-    _assert_earlier_statements_settled(db, user_id, start)
-    statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,
-                                                         PayrollStatement.user_id == user_id).with_for_update().execution_options(populate_existing=True))
+    _assert_earlier_statements_settled(db, user_id, period)
+    statement = db.scalar(select(PayrollStatement).where(
+        PayrollStatement.month == start, PayrollStatement.user_id == user_id,
+    ).with_for_update().execution_options(populate_existing=True))
     if statement and statement.locked_at:
         raise Validation("工资已结算")
-    view = period_commissions(db, month)
-    row = next((item for item in view["items"] if item["user_id"] == user_id), None)
-    if row is None:
-        raise Validation("没有可结算的工资")
+    view = period_commissions(db, period, employee_id=user_id)
+    if not view["items"]:
+        raise Validation("没有可发放的工资" if for_payment else "没有可结算的工资")
+    row, = view["items"]
     check_revision(expected_revision, row.pop("revision"), "工资明细")
     if row["pending_orders"] or view["unidentified_pending_orders"]:
         raise Validation("存在未配置或待调整的分润，请先处理")
-    if Decimal(row["payable"]) > 0:
-        raise Validation("正数工资应登记发放")
+    if for_payment != (Decimal(row["payable"]) > 0):
+        raise Validation("零或负数工资应确认结算" if for_payment else "正数工资应登记发放")
     if end <= PAYROLL_START_DATE and Decimal(row["next_carry"]) > 0 and db.scalar(
         select(PayrollStatement.id).where(PayrollStatement.user_id == user_id, PayrollStatement.month > start,
                                           PayrollStatement.locked_at.is_not(None)).limit(1)
     ):
         raise Validation("后续工资已锁定，无法结转这笔历史负工资，请核对后再结算")
     lock_orders(db, row["order_ids"], month=start, actor=actor,
-                    deferred={item["order_id"]: item["deferred_from"] for item in row["orders"] if item.get("deferred_from")})
+                deferred={item["order_id"]: item["deferred_from"] for item in row["orders"] if item.get("deferred_from")})
     if statement is None:
         statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
         db.add(statement)
         db.flush()
+    if for_payment:
+        row["deduction_income_policy"] = "proportional"
     statement.locked_at = now_second()
     statement.snapshot = {**row, "locked_at": statement.locked_at.isoformat()}
     statement.updated_by = actor
-    record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", entity_id=statement.id,
-                 actor=actor, after=statement.snapshot)
-    return statement.snapshot
+    return statement
 
 
 def _lock_month_orders(db: Session, start: date, end: date) -> None:
@@ -174,8 +185,8 @@ def _assert_historical_carry_settled(db: Session, user_id: int, before: date) ->
             raise Validation(f"请先结算 {month.isoformat()} 起的历史负工资，再办理后期工资")
 
 
-def _assert_earlier_statements_settled(db: Session, user_id: int, start: date) -> None:
-    starts = earlier_period_starts(db, start)
+def _assert_earlier_statements_settled(db: Session, user_id: int, period: CommissionPeriod) -> None:
+    start, starts = period.start, period.earlier
     _assert_historical_carry_settled(db, user_id, starts[0] if starts else start)
     if not starts:
         return
@@ -202,36 +213,22 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
         amount: Decimal, note: str | None, actor: str, user: CurrentUser, expected_revision: str | None = None,
         proof_images: list[str] | None = None) -> dict:
     validate_payment_proof(db, "FUNDPAYROLL", proof_images)
-    _lock_employee_period(db, user_id, month, allow_locked_payment=True)
-    start, end = period_bounds(db, month)
-    _lock_month_orders(db, PAYROLL_START_DATE, end)
-    statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,
-                                                         PayrollStatement.user_id == user_id).with_for_update().execution_options(populate_existing=True))
-    if not statement or not statement.locked_at:
-        _assert_earlier_statements_settled(db, user_id, start)
-    view = period_commissions(db, month)
-    row = next((item for item in view["items"] if item["user_id"] == user_id), None)
-    if row is None:
-        raise Validation("没有可发放的工资")
-    check_revision(expected_revision, row.pop("revision"), "工资明细")
-    if not statement or not statement.locked_at:
-        if row["pending_orders"] or view["unidentified_pending_orders"]:
-            raise Validation("存在未配置或待调整的分润，请先处理")
-        if Decimal(row["payable"]) <= 0:
-            raise Validation("零或负数工资应确认结算")
-        lock_orders(db, row["order_ids"], month=start, actor=actor,
-                    deferred={item["order_id"]: item["deferred_from"] for item in row["orders"] if item.get("deferred_from")})
-        if statement is None:
-            statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
-            db.add(statement)
-            db.flush()
-        statement.locked_at = now_second()
-        statement.snapshot = {**row, "locked_at": statement.locked_at.isoformat(), "deduction_income_policy": "proportional"}
-        statement.updated_by = actor
-    payments = list(db.scalars(select(PayrollPayment).where(PayrollPayment.statement_id == statement.id,
-                                                            PayrollPayment.voided_at.is_(None))))
-    paid = sum((payment.amount for payment in payments), Decimal("0.00"))
-    remaining = Decimal(statement.snapshot["payable"]) - paid
+    period = _lock_employee_period(db, user_id, month, allow_locked_payment=True)
+    # 员工锁已串行化同一员工的写入。续发只锁已结算的工资单，不再锁整期业务订单。
+    statement = db.scalar(select(PayrollStatement).where(
+        PayrollStatement.month == period.start, PayrollStatement.user_id == user_id,
+        PayrollStatement.locked_at.is_not(None),
+    ).with_for_update().execution_options(populate_existing=True))
+    if statement is None:
+        statement = _lock_draft(db, period, user_id, actor, expected_revision, for_payment=True)
+        paid = credited = ZERO
+    else:
+        paid, credited = payment_totals(db, statement.id)
+        if expected_revision is not None:
+            revision = locked_payment_revision(db, period, statement.snapshot, paid)
+            check_revision(expected_revision, revision, "工资明细")
+    payable = Decimal(statement.snapshot["payable"])
+    remaining = payable - paid
     money = to_money(amount)
     if money <= 0 or money > remaining:
         raise Validation("发放金额必须大于零且不超过待发金额")
@@ -240,16 +237,9 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
     assert_pool_usable(db, pool_id)
     if occurred_on > date.today():
         raise Validation("发放日期不能晚于今天")
-    deduction = Decimal("0.00")
-    payable = Decimal(statement.snapshot["payable"])
+    deduction = ZERO
     if statement.snapshot.get("deduction_income_policy") == "proportional":
         total_deduction = max(-payable, Decimal(statement.snapshot["deduction"]) - Decimal(statement.snapshot.get("deduction_adjustment", "0")))
-        credited = Decimal("0.00")
-        for payment in payments:
-            flow_id = payment.deduction_cashflow_id or payment.cashflow_id
-            prior_flow = db.get(Cashflow, flow_id)
-            if payment.deduction_cashflow_id or prior_flow.category == "工资扣款退回":
-                credited += -prior_flow.amount if prior_flow.category == "工资扣款退回" else prior_flow.amount
         with localcontext() as context:
             context.prec = 50
             deduction = to_money(total_deduction * (paid + money) / payable) - credited

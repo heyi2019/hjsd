@@ -12,10 +12,12 @@ from app.business.inventory.account_create import create_account
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation.write import set_allocations
-from app.core.errors import Validation
+from app.core.errors import Conflict, Validation
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
+from app.domain.trade_models.order import Order
 from app.domain.users import User
+from app.finance.payroll.reading import period_commissions
 from app.finance.payroll.writes import pay
 from app.settings.field_definitions.seeds import seed_foundation
 
@@ -56,9 +58,10 @@ def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
             from app.finance.payroll.periods import payroll_period
-            pay(first, month=payroll_period(first, day)[0].isoformat(), user_id=user_id, pool_id=pool_id, occurred_on=day,
-                amount="100", note=None, actor="pytest",
-                user=CurrentUser.build(id=user_id, username="payrollrace", roles=["ADMIN"]))
+            month = payroll_period(first, day)[0].isoformat()
+            user = CurrentUser.build(id=user_id, username="payrollrace", roles=["ADMIN"])
+            pay(first, month=month, user_id=user_id, pool_id=pool_id, occurred_on=day,
+                amount="100", note=None, actor="pytest", user=user)
             future = executor.submit(rewrite)
             try:
                 assert reached.wait(10)
@@ -68,6 +71,37 @@ def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_
                 first.commit()
             with pytest.raises(Validation, match="锁定"):
                 future.result(timeout=10)
+
+        # 续发不再占用订单行锁，两笔同版本的余款仍只能成功一笔。
+        with factory() as first, factory() as second:
+            row, = period_commissions(first, month, employee_id=user_id)["items"]
+            request = dict(month=month, user_id=user_id, pool_id=pool_id, occurred_on=day,
+                           amount="100", note=None, actor="pytest", user=user, expected_revision=row["revision"])
+            assert pay(first, **request)["remaining"] == "100.00"
+            assert second.scalar(select(Order.id).where(Order.id == order_id).with_for_update(nowait=True)) == order_id
+            second.rollback()
+            reached.clear()
+
+            def repeat():
+                with factory() as other:
+                    def on_lock(_conn, _cursor, sql, _params, _context, _many):
+                        if "pg_advisory_xact_lock(" in sql:
+                            reached.set()
+                    event.listen(other.connection(), "before_cursor_execute", on_lock)
+                    pay(other, **request)
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(repeat)
+                try:
+                    assert reached.wait(10)
+                    with pytest.raises(TimeoutError):
+                        future.result(timeout=0.3)
+                finally:
+                    first.commit()
+                with pytest.raises(Conflict, match="工资明细"):
+                    future.result(timeout=10)
+            row, = period_commissions(second, month, employee_id=user_id)["items"]
+            assert (row["paid"], row["remaining"]) == ("200.00", "100.00")
     finally:
         engine.dispose()
         with admin.connect() as connection:

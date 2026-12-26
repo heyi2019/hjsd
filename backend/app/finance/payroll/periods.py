@@ -1,6 +1,8 @@
 """工资周期计算：配置变更按生效日衔接，不重叠、不漏日。"""
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import cached_property
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -16,13 +18,31 @@ def payroll_period(session: Session, day: date, *, previous: bool = False) -> tu
     return calendar(start - timedelta(days=1)) if previous else (start, end)
 
 
+@dataclass(frozen=True)
+class CommissionPeriod:
+    """一次事务内校验过的工资期次，end 为不含当日的上界。"""
+    key: str
+    start: date
+    end: date
+    calendar: Callable[[date], tuple[date, date]]
+
+    @cached_property
+    def earlier(self) -> list[date]:
+        # 登记明细和已锁工资续发无需展开历史；首次结算与分润核算共享同一组边界。
+        current = self.calendar(PAYROLL_START_DATE)[0]
+        starts = []
+        while current < self.start:
+            starts.append(current)
+            current = self.calendar(current)[1] + timedelta(days=1)
+        return starts
+
+
 def period_bounds(session: Session, key: str) -> tuple[date, date]:
-    start, end, _ = commission_period(session, key)
-    return start, end
+    period = commission_period(session, key)
+    return period.start, period.end
 
 
-def commission_period(session: Session, key: str) -> tuple[date, date, list[date]]:
-    """在期次锁内只读一次配置，计算本期边界和参与补录、结转的往期。"""
+def commission_period(session: Session, key: str) -> CommissionPeriod:
     session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": PAYROLL_PERIOD_LOCK})
     try:
         day = date.fromisoformat(key)
@@ -32,18 +52,4 @@ def commission_period(session: Session, key: str) -> tuple[date, date, list[date
     start, end = calendar(day)
     if start != day:
         raise Validation("请选择有效的工资期次起始日期")
-    return start, end + timedelta(days=1), _earlier_starts(calendar, start)
-
-
-def earlier_period_starts(session: Session, start: date) -> list[date]:
-    """发薪事务已持有周期配置共享锁，沿生效日变更依次展开往期。"""
-    return _earlier_starts(payroll_calendar(session), start)
-
-
-def _earlier_starts(calendar: Callable[[date], tuple[date, date]], start: date) -> list[date]:
-    current = calendar(PAYROLL_START_DATE)[0]
-    starts = []
-    while current < start:
-        starts.append(current)
-        current = calendar(current)[1] + timedelta(days=1)
-    return starts
+    return CommissionPeriod(key, start, end + timedelta(days=1), calendar)

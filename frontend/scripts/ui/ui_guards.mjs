@@ -154,7 +154,7 @@ const READ_ONLY_BUTTONS = new Map([
     '<Button disabled={write.pending} onClick={cancelEditing}>取消</Button>',
   ]],
   ["src/business/shared/operations/profile-modal.tsx", [
-    '<Button disabled={saving} onClick={cancelEdit}>取消</Button>',
+    '<Button disabled={saving} onClick={cancelEditing.requestClose}>取消</Button>',
   ]],
   ["src/business/shared/order_detail/OrderDetailExecutionSection.tsx", [
     // 仅更新编辑草稿，实际保存由外层写操作及权限控制负责。

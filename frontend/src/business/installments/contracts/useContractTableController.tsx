@@ -17,8 +17,8 @@ import { useContractModalState } from "./useContractModalState";
 import { buildContractColumns } from "./contractColumns";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 
-export function useContractTableController(params: { contractType?: string; reloadKey: number; active?: boolean; dateRange?: [string, string] | null; status?: string; keyword?: string }) {
-  const { contractType, reloadKey, active = true, dateRange, status, keyword } = params;
+export function useContractTableController(params: { contractType?: string; reloadKey: number; active?: boolean; dateRange?: [string, string] | null; status?: string; keyword?: string; instNo?: string }) {
+  const { contractType, reloadKey, active = true, dateRange, status, keyword, instNo } = params;
   // 上层每次渲染都会新建 [from, to] 数组，直接当 useCallback 依赖会每次变化 →
   // load 变 → useEffect 触发 → 无限重拉。这里只依赖两个原始字符串。
   const dateFrom = dateRange?.[0] ?? "";
@@ -55,9 +55,10 @@ export function useContractTableController(params: { contractType?: string; relo
     contract_type: contractType,
     status: status || undefined,
     keyword: keyword || undefined,
+    inst_no: instNo || undefined,
     trade_date_from: dateFrom || undefined,
     trade_date_to: dateTo || undefined,
-  }), [contractType, status, keyword, dateFrom, dateTo]);
+  }), [contractType, status, keyword, instNo, dateFrom, dateTo]);
   const loadList = useCallback(async () => {
     if (!mounted.current) return;
     const seq = listSeqRef.start();

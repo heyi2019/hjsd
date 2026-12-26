@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation, ErrorCode
 from app.core.money import to_money
 from app.core.time import now_second
+from app.business.shared.order_detail.timestamps import business_timestamp
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from ..transaction_dates import validate_sale_date
+from app.business.shared.installment_dates import validate_sale_date
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
 from app.shared.orders.installment_amounts import total_receivable
 
@@ -42,7 +43,7 @@ def waive_schedule(
     if waived_on > now_second().date():
         raise Validation("减免日期不能晚于今天", details={"field": "waived_on"})
     validate_sale_date(session, installment, waived_on, "waived_on", "减免日期")
-    _merge_form_extra(
+    checked = _merge_form_extra(
         session, installment, scope="INSTWAIVE", values=form_extra,
         context={"amount": amount, "waived_on": waived_on, "reason": reason,
                  "period_no": period_no, "operator_user_ids": operator_user_ids},
@@ -109,6 +110,7 @@ def waive_schedule(
             "waived_amount": str(schedule.waived_amount),
             "status": schedule.status,
             "waived_on": waived_on.isoformat(),
+            **({"form_extra": checked} if checked else {}),
         },
         reason=text_reason,
     )
@@ -117,6 +119,7 @@ def waive_schedule(
         entity_type="installment",
         entity_id=installment.inst_no,
         operation_key=f"WAIVE:{period_no}:{audit.id}",
+        occurred_at=business_timestamp(waived_on, audit.occurred_at),
         actor=actor,
         operator_user_ids=operator_user_ids,
     )

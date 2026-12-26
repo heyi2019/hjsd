@@ -462,3 +462,143 @@ def test_refund_correction_cannot_change_stock_after_cancel_grant_removed(seeded
     with pytest.raises(PermissionDenied):
         sync_linked_amounts(seeded_db, order, {}, seller, {}, {sale.id: Decimal("200")})
     assert (order.status, account.status) == original
+
+
+def _installment_date_case(db, client, headers):
+    """建真实分期售出，首期在第 5 天到期，保留完整收款动作。"""
+    started = date.today() - timedelta(days=12)
+    order, _ = _recovery_order(db, trade_date=started)
+    post_event(db, order.id, pool_id=1, event_type="BUY", amount=Decimal("70"), occurred_on=started, actor="pytest")
+    db.commit()
+
+    def day(offset):
+        return started + timedelta(days=offset)
+
+    def post(path, **data):
+        response = client.post(f"/api/installments/{path}", json=data,
+                               headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    sale = post("stock-sale", order_id=order.id, principal="100", down_payment="0", periods=1,
+                per_period="100", first_due_on=day(5).isoformat(), paid_on=day(2).isoformat())
+    return order, db.get(Installment, sale["id"]), day, post
+
+
+def _shift_edit(client, headers, order, target):
+    original = datetime.combine(order.trade_date, order.created_at.time())
+    return client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "orders": [{"order_id": order.id, "expected": {"occurred_at": original.isoformat()},
+                                  "occurred_at": datetime.combine(target, original.time()).isoformat()}],
+    })
+
+
+@pytest.mark.parametrize(("entry", "offset", "message"), [
+    ("child", 1, "售出"), ("child", 6, "收款"), ("child", 7, "减免"), ("child", 13, "今天"),
+    ("parent", -4, "逾期"), ("parent", 4, "今天"), ("parent", -2, "减免"),
+])
+def test_recovery_date_edit_obeys_source_contract(seeded_db, seeded_client, headers, entry, offset, message):
+    db = seeded_db
+    order, item, day, post = _installment_date_case(db, seeded_client, headers)
+    if message not in {"逾期", "收款"}:
+        post(f"{item.id}/schedules/1/waive", amount="10", waived_on=day(8).isoformat(), reason="减免")
+    post(f"{item.id}/payments", amount="20", paid_on=day(7).isoformat(), pool_id=1)
+    recovery = post(f"{item.id}/recover", occurred_on=day(9).isoformat(), recovery_cost="30", note="回收")
+    child = db.get(Order, recovery["related_order_id"])
+    db.commit()
+    result = _shift_edit(seeded_client, headers, child if entry == "child" else order, day(offset))
+    assert result.status_code == 422 and message in result.text, result.text
+    db.rollback()
+    assert order.trade_date == day(0) and child.trade_date == day(9)
+    assert db.get(InstallmentDisposition, recovery["id"]).occurred_on == day(9)
+    # 可更正为同一天，子单入库和原合约回收同步。
+    changed = _shift_edit(seeded_client, headers, child, day(8))
+    assert changed.status_code == 200, changed.text
+    db.expire_all()
+    assert child.trade_date == db.get(InstallmentDisposition, recovery["id"]).occurred_on == day(8)
+    assert db.get(Account, child.account_id).buy_date == day(8)
+
+
+@pytest.mark.parametrize(("mode", "offset", "message"), [
+    ("pay", 1, "售出"), ("pay", 13, "今天"), ("deliver", 10, "交付"),
+    ("recover", 10, "回收"), ("settle-early", 10, "结清"),
+])
+def test_installment_receipt_edit_respects_business_dates(seeded_db, seeded_client, headers, mode, offset, message):
+    from app.domain.trade_models.installment import InstallmentSchedule
+
+    db = seeded_db
+    order, item, day, post = _installment_date_case(db, seeded_client, headers)
+    post(f"{item.id}/payments", amount="100" if mode == "deliver" else "20", paid_on=day(7).isoformat(), pool_id=1)
+    if mode == "deliver":
+        post(f"{item.id}/deliver", delivered_on=day(9).isoformat(), note="交付")
+    elif mode == "recover":
+        post(f"{item.id}/recover", occurred_on=day(9).isoformat(), recovery_cost="30", note="回收")
+    elif mode == "settle-early":
+        post(f"{item.id}/settle-early", paid_on=day(9).isoformat(), pool_id=1)
+    db.commit()
+    flow = db.scalar(select(Cashflow).where(Cashflow.source_id == item.inst_no).order_by(Cashflow.id))
+
+    def correct(target):
+        return seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "cashflows": [{"flow_no": flow.flow_no, "occurred_at": f"{target}T11:25:00",
+                "expected": {"occurred_at": datetime.combine(day(7), flow.created_at.time()).isoformat()}}],
+        })
+
+    result = correct(day(offset))
+    assert result.status_code == 422 and message in result.text, result.text
+    db.rollback()
+    assert flow.occurred_on == day(7)
+    result = correct(day(9))
+    assert result.status_code == 200, result.text
+    db.expire_all()
+    assert flow.occurred_on == day(9)
+    assert db.scalar(select(InstallmentSchedule.received_on).where(
+        InstallmentSchedule.installment_id == item.id, InstallmentSchedule.period_no == 1,
+    )) == day(9)
+
+
+@pytest.mark.parametrize(("event_type", "offset", "message"), [
+    ("SELL", 6, "到期"), ("SELL", 8, "售出"), ("DELIVER", 6, "结清"), ("DELIVER", 13, "今天"),
+])
+def test_installment_event_edit_keeps_payment_and_delivery_order(seeded_db, seeded_client, headers, event_type, offset, message):
+    from app.domain.foundation import BusinessOperationOperator
+
+    db = seeded_db
+    order, item, day, post = _installment_date_case(db, seeded_client, headers)
+    post(f"{item.id}/payments", amount="100", paid_on=day(7).isoformat(), pool_id=1)
+    post(f"{item.id}/deliver", delivered_on=day(9).isoformat(), note="交付")
+    db.commit()
+    event = db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == event_type))
+
+    def correct(target):
+        return seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+            "id": event.id, "expected_amount": str(event.amount), "amount": str(event.amount),
+            "expected": event_original(db, event.id, "occurred_at"), "occurred_at": f"{target}T14:00:00",
+        }]})
+
+    result = correct(day(offset))
+    assert result.status_code == 422 and message in result.text, result.text
+    db.rollback()
+    assert item.delivered_on == day(9)
+    allowed = day(5 if event_type == "SELL" else 7)
+    result = correct(allowed)
+    assert result.status_code == 200, result.text
+    db.expire_all()
+    assert event.occurred_on == allowed
+    if event_type == "DELIVER":
+        assert item.delivered_on == day(7)
+        assert db.scalar(select(BusinessOperationOperator.occurred_at).where(
+            BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == item.inst_no,
+            BusinessOperationOperator.operation_key == "DELIVER",
+        )) == datetime.combine(day(7), datetime.min.time()).replace(hour=14)
+
+
+def test_delivery_uses_shifted_settlement_date(seeded_db, seeded_client, headers):
+    order, item, day, post = _installment_date_case(seeded_db, seeded_client, headers)
+    post(f"{item.id}/settle-early", paid_on=day(9).isoformat(), pool_id=1)
+    seeded_db.commit()
+    update_order(seeded_db, order.id, actor="pytest", trade_date=day(-1))
+    seeded_db.commit()
+    post(f"{item.id}/deliver", delivered_on=day(8).isoformat(), note="交付")
+    seeded_db.expire_all()
+    assert item.delivered_on == day(8)

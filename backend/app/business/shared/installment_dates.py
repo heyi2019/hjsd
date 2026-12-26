@@ -5,13 +5,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
+from app.core.time import now_second
 from app.domain.enums import AuditAction, EventType, SaleMode
-from app.domain.foundation import AuditLog
+from app.domain.foundation import AuditLog, BusinessOperationOperator
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import OrderEvent
+from app.shared.orders.installment_overdue import period_is_overdue
 
-from .queries import valid_payment_condition
+from app.business.shared.installment_payments import valid_payment_condition
 
 
 def validate_sale_date(session: Session, item: Installment, day: date, field: str, label: str) -> None:
@@ -55,9 +57,34 @@ def validate_delivery_date(session: Session, item: Installment, day: date, today
         AuditLog.entity_type == "installment", AuditLog.entity_id == item.inst_no,
         AuditLog.action.in_((AuditAction.INSTALLMENT_WAIVE.value, AuditAction.INSTALLMENT_EARLY_SETTLE.value)),
     )).one()
+    # 整单改期同步结清动作，原始审计日期仅用于没有动作记录的旧单。
+    current_settlement = session.scalar(select(func.max(BusinessOperationOperator.occurred_at)).where(
+        BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == item.inst_no,
+        BusinessOperationOperator.operation_key.in_(("SETTLE", "CONFIRM_RECOVERY")),
+    ))
+    if current_settlement:
+        settled = current_settlement.date().isoformat()
     dates = [date.fromisoformat(value) for value in (waived, settled) if value]
     last_payment = latest_payment_date(session, item)
     if last_payment:
         dates.append(last_payment)
     if dates and day < max(dates):
         raise Validation("交付日期不能早于结清日期", details={"field": "delivered_on", "settled_on": max(dates).isoformat()})
+
+
+def validate_recovery_date(session: Session, installment: Installment, occurred_on: date) -> None:
+    if occurred_on > now_second().date():
+        raise Validation("回收日期不能晚于今天", details={"field": "occurred_on"})
+    validate_closure_date(session, installment, occurred_on, "occurred_on", "回收日期")
+    latest = latest_payment_date(session, installment)
+    if latest and occurred_on < latest:
+        raise Validation("回收日期不能早于最后收款日期",
+                         details={"field": "occurred_on", "last_paid_on": latest.isoformat()})
+
+
+def validate_recovery_overdue(session: Session, installment: Installment, occurred_on: date) -> None:
+    if session.scalar(select(InstallmentSchedule.id).where(
+        InstallmentSchedule.installment_id == installment.id,
+        period_is_overdue(InstallmentSchedule, occurred_on),
+    ).limit(1)) is None:
+        raise Validation("回收日期当日须有逾期未收期次（到期次日起可回收）", details={"field": "occurred_on"})

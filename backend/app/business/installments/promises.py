@@ -14,7 +14,7 @@ from app.shared.orders.installment_amounts import remaining_receivable, total_re
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.scope import owner_scope_filter
 from .followups import records
-from .queries import valid_payment_condition
+from app.business.shared.installment_payments import valid_payment_condition
 
 
 def visible_promises(db, user):

@@ -17,6 +17,7 @@ from app.domain.trade_models.order import Order
 from app.business.inventory.profile import update_account_profile
 
 from .schemas import ExecutionEditRequest
+from .installment_dates import validate_edited_installment_dates
 from .cashflows import apply_cashflow_edits, check_linked_cashflow_snapshots, lock_edit_pools
 from .cashflow_event_edits import prepare_cashflow_event_edits
 from .events import validate_event_edits
@@ -129,6 +130,9 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         db.flush()
     cost_delta += apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows,
                                        previous_amounts=previous_amounts)
+    if (shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
+            or any(c.item.occurred_at is not None and c.event.event_type in {"SELL", "DELIVER"} for c in event_changes)):
+        validate_edited_installment_dates(db, order_id)
     if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule
         from app.shared.orders.profit_allocation import allocation_dates

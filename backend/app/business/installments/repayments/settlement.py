@@ -32,7 +32,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from app.settings.field_definitions.pools import require_pool_id
 from .pay import pay
-from ..transaction_dates import latest_payment_date, validate_closure_date
+from app.business.shared.installment_dates import latest_payment_date, validate_closure_date
 
 from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
 
@@ -63,6 +63,10 @@ def settle_early(
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
     installment = get_installment(session, installment_id, user, for_update=True)
     _validate_settlement_date(session, installment, paid_on)
+    checked = _merge_form_extra(
+        session, installment, scope="INSTSETTLE", values=form_extra,
+        context={"paid_on": paid_on, "pool_id": pool_id, "note": note, "operator_user_ids": operator_user_ids},
+    )
     if confirm_recovery:
         if proof_images:
             raise Validation("确认追偿结清没有新增收款流水")
@@ -79,10 +83,6 @@ def settle_early(
         installment.updated_by = actor
     else:
         validate_payment_proof(session, "INSTSETTLE", proof_images)
-        _merge_form_extra(
-            session, installment, scope="INSTSETTLE", values=form_extra,
-            context={"paid_on": paid_on, "pool_id": pool_id, "note": note, "operator_user_ids": operator_user_ids},
-        )
         if installment.status in (
             InstallmentStatus.CANCELLED.value,
             InstallmentStatus.DELIVERED.value,
@@ -147,6 +147,7 @@ def settle_early(
         entity_id=installment.inst_no,
         actor=actor,
         after={
+            **({"form_extra": checked} if checked else {}),
             "action": "CONFIRM_RECOVERY" if confirm_recovery else "SETTLE_EARLY",
             "paid_on": paid_on.isoformat(), "note": note,
             "paid_total": str(to_money(installment.paid_amount)),

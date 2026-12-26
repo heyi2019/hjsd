@@ -640,3 +640,57 @@ def test_inventory_cancellation_allocation_without_sale(seeded_client, seeded_db
     assert saved.status_code == 200, saved.text
     row, = seeded_client.get("/api/orders", headers=headers, params={"allocation_status": "allocated"}).json()["items"]
     assert row["id"] == order.id and row["status"] == "CANCELLED"
+
+
+@pytest.mark.parametrize("valuation", ["30", "0"])
+def test_final_cancellation_of_recovered_inventory_recognizes_noncash_loss(seeded_db, seeded_client, headers, valuation):
+    """分期回收新单零退款退出，按实际退出日确认非现金成本及工资，保留原单估值。"""
+    from app.finance.payroll.commission_orders import shares_by_period
+    from app.shared.orders.profit_allocation import allocation_dates, order_allocation_block_reason
+
+    db = seeded_db
+    account = create_account(db, game_account="cancel-recovered", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(db, order_type="HS", owner_id=1, trade_date=D, actor="pytest", account_id=account.id)
+    post_event(db, order.id, event_type="BUY", amount=Decimal("70"), occurred_on=D, actor="pytest", pool_id=1)
+
+    def post(url, **values):
+        response = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=values)
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    contract = post("/api/installments/stock-sale", order_id=order.id, principal="100", down_payment="0",
+                    periods=1, per_period="100", paid_on="2026-10-18", first_due_on="2026-11-01")
+    recovery = post(f"/api/installments/{contract['id']}/recover", occurred_on="2026-11-24",
+                    recovery_cost=valuation, note="逾期回收")
+    child = db.get(Order, recovery["related_order_id"])
+    cost = Decimal(valuation)
+    original, = order_profit_detail(db)["items"]
+    assert original["order_id"] == order.id and original["net_profit"] == cost - 70
+    assert not allocation_dates(db, [child.id])
+    end = date(2026, 12, 18)
+    post(f"/api/orders/{child.id}/inventory-offsale", reason="零退回", amount="0",
+         occurred_on=end.isoformat(), unlisted_at="2026-12-18T12:00")
+    db.refresh(child)
+    assert child.status == "CANCELLED"
+    assert not db.scalar(select(Cashflow.id).where(Cashflow.order_id == child.id))
+    assert not order_profit_detail(db, from_date=date(2026, 11, 1), to_date=date(2026, 12, 17))["items"]
+    rows = order_profit_detail(db, from_date=end, to_date=end, limit=10)["items"]
+    if not cost:
+        assert not rows and not allocation_dates(db, [child.id])
+        assert order_allocation_block_reason(db, child)
+        return
+    row, = rows
+    assert (row["order_id"], row["sale_date"], row["income"], row["cost"], row["net_profit"]) == (
+        child.id, end.isoformat(), 0, cost, -cost)
+    assert monthly_pnl_report(db, from_date=end, to_date=end)["total"]["net_profit"] == -cost
+    assert business_pnl_report(db)["total"]["main_profit"] == -70
+    assert allocation_dates(db, [child.id]) == {child.id: end}
+    assert order_allocation_block_reason(db, child) is None
+    policy_allocations.set_allocations(db, child.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "50"}])
+    group, = commission_reconciliation(db, from_date=end, to_date=end)["order_groups"]
+    assert group["order_id"] == child.id
+    before, current = date(2026, 11, 16), date(2026, 12, 16)
+    shares = shares_by_period(db, [before, current], date(2027, 1, 16))
+    assert child.id not in shares[before].directions
+    assert shares[current].directions[child.id] == "LOSS" and shares[current].amounts[1] == Decimal("-15")

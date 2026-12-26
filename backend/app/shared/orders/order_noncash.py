@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.domain.enums import EventType
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.rebate_postings import validate_rebate_postings
 
@@ -31,6 +31,13 @@ def _recovery_events():
         Installment, Installment.inst_no == OrderEvent.source_id,
     ).where(OrderEvent.source_type == "INSTALLMENT_RECOVERY",
             OrderEvent.event_type == EventType.BUY.value, OrderEvent.is_posted.is_(True))
+
+
+def has_recovery_cost():
+    """取消归期与非现金成本汇总共用已过账的回收入库事件。"""
+    return _recovery_events().where(
+        OrderEvent.order_id == Order.id, OrderEvent.amount > 0,
+    ).correlate(Order).exists()
 
 
 def may_have_noncash(order_ids: list[int]):

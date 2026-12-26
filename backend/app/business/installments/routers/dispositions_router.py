@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import Validation
 from app.core.security import (
     PERM_INSTALLMENT_RECOVER,
     PERM_ORDER_EVENT_POST,
@@ -123,6 +124,8 @@ def mark_overdue(
     db: Session = Depends(get_db),
     user: CurrentUser = post_delivery,
 ) -> MarkOverdueOut:
+    if as_of > date.today():
+        raise Validation("标记逾期日期不能晚于今天", details={"field": "as_of"})
     return MarkOverdueOut(
         marked=inst_overdue.mark_overdue(db, as_of=as_of, actor=_actor(user), user=user)
     )

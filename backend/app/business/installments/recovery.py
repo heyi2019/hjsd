@@ -30,11 +30,10 @@ from app.domain.enums import (
     InstallmentStatus,
 )
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.installment import InstallmentDisposition, InstallmentSchedule
-from app.shared.orders.installment_overdue import period_is_overdue
+from app.domain.trade_models.installment import InstallmentDisposition
 from app.domain.trade_models.order import Order, OrderEvent
 
-from .transaction_dates import latest_payment_date, validate_closure_date
+from app.business.shared.installment_dates import validate_recovery_date, validate_recovery_overdue
 from ._shared import MissingInstallmentOrder, _merge_form_extra, get_installment, prepare_overdue_action
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.inventory.identity import check_inventory_return
@@ -67,13 +66,7 @@ def recover_account(
         installment = get_installment(session, installment_id, user, for_update=True)
     except MissingInstallmentOrder as exc:
         raise Validation("分期合约没有所属订单") from exc
-    if occurred_on > now_second().date():
-        raise Validation("回收日期不能晚于今天", details={"field": "occurred_on"})
-    validate_closure_date(session, installment, occurred_on, "occurred_on", "回收日期")
-    latest = latest_payment_date(session, installment)
-    if latest and occurred_on < latest:
-        raise Validation("回收日期不能早于最后收款日期",
-                         details={"field": "occurred_on", "last_paid_on": latest.isoformat()})
+    validate_recovery_date(session, installment, occurred_on)
     _merge_form_extra(
         session, installment, scope="INSTRECOVER", values=form_extra,
         context={"occurred_on": occurred_on, "recovery_cost": cost, "note": note, "operator_user_ids": operator_user_ids},
@@ -102,11 +95,7 @@ def recover_account(
     )
     if existing is not None:
         raise Conflict("该分期合约已登记回收")
-    if session.scalar(select(InstallmentSchedule.id).where(
-        InstallmentSchedule.installment_id == installment.id,
-        period_is_overdue(InstallmentSchedule, occurred_on),
-    ).limit(1)) is None:
-        raise Validation("回收日期当日须有逾期未收期次（到期次日起可回收）", details={"field": "occurred_on"})
+    validate_recovery_overdue(session, installment, occurred_on)
     # 原库存保留已售状态，回收形成独立的库存和订单，避免重售改写原账。
     transition(ACCOUNT_TRANSITIONS, account.status, "RECOVER", entity="账号")
     check_inventory_return(session, account)

@@ -28,7 +28,7 @@ from app.shared.operation_operators import (
 )
 from app.shared.user_identity import actor_display_names
 
-from .operation_details import populate_operation_details
+from .operation_details import populate_operation_details, without_mirrored_fields
 
 
 def check_installment_revision(db: Session, installment_id: int, user: CurrentUser, expected: str | None,
@@ -201,5 +201,8 @@ def visible_replay(db: Session, item: InstallmentOut, user: CurrentUser) -> Inst
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == item.inst_no,
         Cashflow.order_id == item.order_id, Cashflow.deleted_at.is_(None), Cashflow.flow_no.in_(numbers),
     )) if user.can_see_pool(pool_id)} if numbers else set()
+    for op in item.operation_operators:
+        if op.flow_no and op.flow_no not in allowed:
+            item.form_extra = without_mirrored_fields(item.form_extra, op.form_extra)
     item.operation_operators = [op for op in item.operation_operators if not op.flow_no or op.flow_no in allowed]
     return item

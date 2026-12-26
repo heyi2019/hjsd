@@ -24,8 +24,8 @@ from app.settings.attachments.service import attach_sale_proofs
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from ..transaction_dates import validate_sale_date
-from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
+from app.business.shared.installment_dates import validate_sale_date
+from .._shared import _restore_when_overdue_cleared, get_installment
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 
 
@@ -59,11 +59,6 @@ def pay(
     # 售出首付和提前结清内部生成的收款不对应单独的收款表单。
     if validate_form_fields:
         validate_payment_proof(session, "INSTPAY", proof_images)
-        _merge_form_extra(
-            session, installment, scope="INSTPAY", values=form_extra,
-            context={"amount": amount, "paid_on": paid_on, "period_no": period_no, "pool_id": pool_id,
-                     "note": note, "operator_user_ids": operator_user_ids},
-        )
     if installment.status in (
         InstallmentStatus.CANCELLED.value,
         InstallmentStatus.DELIVERED.value,
@@ -121,10 +116,15 @@ def pay(
         operator_user_ids=operator_user_ids,
         order_id=order.id,
         note=note,
-        form_extra_scope=None,
+        form_extra_scope="INSTPAY" if validate_form_fields else None,
+        form_extra=form_extra if validate_form_fields else None,
+        form_extra_context={"period_no": period_no, "paid_on": paid_on},
         proof_images=proof_images, proof_scope="INSTPAY" if validate_form_fields else "INSTSETTLE",
         user=user,
     )
+    # 合约保留最近填写值；逐笔明细以本次收款流水的已校验字段为准。
+    if flow.form_extra:
+        installment.form_extra = {**(installment.form_extra or {}), **flow.form_extra}
     attach_sale_proofs(session, flow, sale_proofs, user)
     schedule.received_amount = to_money(schedule.received_amount) + money
     schedule.received_on = max(schedule.received_on or paid_on, paid_on)

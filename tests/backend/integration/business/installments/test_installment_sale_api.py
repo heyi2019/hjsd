@@ -6,7 +6,7 @@ from integration.shared.installment_service_data import _account, _order, _buy
 
 from uuid import uuid4
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import pytest
 from integration.shared.execution_snapshot import event_original
@@ -642,3 +642,31 @@ class TestInstallmentsApi:
         assert response.status_code == 201, response.text
         assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id))
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id, Cashflow.category == "INSTALLMENT_PAYMENT")) is None
+
+    @pytest.mark.parametrize("case", ["zero", "adjusted_zero", "future", "first_due", "custom_due"])
+    def test_invalid_installment_sale_keeps_stock_and_order(self, seeded_client, seeded_db, headers, case):
+        account = _account(seeded_db, "invalid-installment-" + case)
+        order = _order(seeded_db, order_type="HS", account_id=account.id)
+        _buy(seeded_db, order.id, "100")
+        seeded_db.commit()
+        _use_sale_transaction(seeded_client, seeded_db)
+        today = date.today()
+        yesterday = (today - timedelta(days=1)).isoformat()
+        tomorrow = (today + timedelta(days=1)).isoformat()
+        data = dict(order_id=order.id, principal="100", down_payment="0", periods=2, per_period="50",
+                    first_due_on=tomorrow, paid_on=today.isoformat())
+        changes, error = {
+            "zero": (dict(principal="0", per_period="0"), "总应收"),
+            "adjusted_zero": (dict(principal="0", periods=1, adjust_final_period=True), "总应收"),
+            "future": (dict(paid_on=tomorrow), "今天"),
+            "first_due": (dict(first_due_on=yesterday), "早于售出"),
+            "custom_due": (dict(schedule=[{"period_no": 2, "due_on": yesterday}]), "早于售出"),
+        }[case]
+        result = seeded_client.post("/api/installments/stock-sale", json={**data, **changes},
+                                    headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert result.status_code == 422 and error in result.text, result.text
+        seeded_db.expire_all()
+        assert order.status == "ACTIVE" and account.status == "WAITING"
+        assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id)) is None
+        assert seeded_db.scalar(select(OrderEvent.id).where(
+            OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL")) is None

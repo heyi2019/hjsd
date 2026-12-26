@@ -27,8 +27,8 @@ from app.business.shared.cancellation.installment_cancellation import (
 from app.domain.enums import AuditAction
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
-from ..queries import valid_payment_condition
-from ..transaction_dates import validate_closure_date
+from app.business.shared.installment_payments import valid_payment_condition
+from app.business.shared.installment_dates import validate_closure_date
 from .._shared import _merge_form_extra, configured_reason, get_installment, validate_refund_pool
 
 def cancel_installment(

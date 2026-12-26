@@ -8,6 +8,7 @@ import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/shared/render";
 import { installmentTotals } from "@fixtures/shared/api/api-responses";
 import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
+import { BusinessSearch } from "@/business/shared/businessSearch";
 import { useContractTableController } from "@/business/installments/contracts/useContractTableController";
 import type { Installment } from "@/shared/api/types/installments";
 
@@ -282,6 +283,7 @@ describe("InstallmentsPanel：分期合约", () => {
         { operation_key: "RESELL:history:81", historical_action: true, audit_actor: "王一", operator_user_ids: [], occurred_at: "2026-10-01T09:29:00" },
         { operation_key: "PAY:0:SR00002", period_no: 0, flow_no: "SR00002", amount: "123.45", direction: "IN", pool_name: "回款账户", note: "首笔收款", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T09:30:00" },
         { operation_key: "PAY:1:SR00001", period_no: 1, flow_no: "SR00001", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" },
+        { operation_key: "PAY:1:SR00003", period_no: 1, flow_no: "SR00003", is_reversed: true, amount: "15.00", direction: "IN", form_extra: { receipt: "原收款附言" }, operator_user_ids: [1], occurred_at: "2026-10-01T10:30:00" },
         { operation_key: "PAY:987", period_no: 2, flow_no: null, historical_summary: true, operator_user_ids: [2], occurred_at: "2026-10-01T11:00:00" },
       ],
     }]));
@@ -296,6 +298,11 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(within(screen.getByText("转售").closest("tr")!).getByText("登记人：王一")).toBeVisible();
     expect(screen.getByText("2026-10-01 09:30")).toBeVisible();
     expect(within(screen.getByText("SR00001").closest("tr")!).getByText("第 1 期")).toBeVisible();
+    const reversed = within(screen.getByText("SR00003").closest("tr")!);
+    expect(reversed.getByText("已冲销")).toBeVisible();
+    expect(reversed.queryByText("收入")).toBeNull();
+    expect(reversed.getByText(/原收款附言/)).toBeVisible();
+    expect(reversed.queryByRole("combobox")).toBeNull();
     expect(within(screen.getByText("历史汇总").closest("tr")!).getByText("第 2 期")).toBeVisible();
     expect(within(screen.getByText("历史汇总").closest("tr")!).queryByRole("combobox")).toBeNull();
     expect(screen.getByText(/历史汇总无法确定对应的单笔流水/)).toBeVisible();
@@ -501,6 +508,30 @@ describe("InstallmentsPanel：分期合约", () => {
     vi.mocked(installmentsApi.exportCsv).mockResolvedValueOnce(new Blob(["csv"]));
     await userEvent.click(screen.getByRole("button", { name: "连续导出" }));
     expect(installmentsApi.exportCsv).toHaveBeenCalledTimes(2);
+  });
+
+  it("通知按合约号精确查询列表、合计和导出，手动搜索仍支持模糊查询", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(installmentsApi.exportCsv).mockResolvedValue(new Blob(["csv"]));
+    const panel = (exactContract: boolean) =>
+      <BusinessSearch.Provider value={{ keyword: "HS0001-FQ", exactContract, setKeyword: vi.fn() }}>
+        <InstallmentsPanel initialStatus="" />
+      </BusinessSearch.Provider>;
+    const view = renderLight(panel(true), { user: "admin" });
+    await screen.findByText("HS0001-INS01");
+    await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
+    await user.click(await screen.findByRole("menuitem", { name: "导出完整表格（CSV）" }));
+    for (const query of [installmentsApi.page, installmentsApi.totals, installmentsApi.exportCsv]) {
+      await waitFor(() => expect(query).toHaveBeenLastCalledWith(expect.objectContaining({
+        inst_no: "HS0001-FQ", keyword: undefined, contract_type: undefined,
+      })));
+    }
+    view.rerender(panel(false));
+    for (const query of [installmentsApi.page, installmentsApi.totals]) {
+      await waitFor(() => expect(query).toHaveBeenLastCalledWith(expect.objectContaining({
+        inst_no: undefined, keyword: "HS0001-FQ",
+      })));
+    }
   });
 
   it("从工作台进入全部合约时列表和合计不沿用原日期", async () => {

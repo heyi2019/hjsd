@@ -26,6 +26,7 @@ from app.shared.games.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
 from ._access import read_access
 from ._filters import installment_filters
+from .operation_details import populate_operation_details, without_mirrored_fields
 from ._router_shared import _installment_outputs, INSTALLMENT_DETAIL_EXPORT_COLUMNS
 
 router = APIRouter(tags=["HS-01 分期合约"])
@@ -50,6 +51,7 @@ def export_installments_csv(
     )
     is_workbook = request.url.path.endswith(".xlsx")
     outputs = _installment_outputs(db, items, include_details=True)
+    populate_operation_details(db, outputs, _user)
     rows = [output.model_dump(mode="python") for output in outputs]
     value_labels = list_labels.get_value_labels(db, "INSTALLMENT")
     extra_labels = extra_field_value_labels(value_labels)
@@ -74,7 +76,18 @@ def export_installments_csv(
         row["installment_note"] = row.get("note")
         row["installment_delivered_on"] = row.get("delivered_on")
         row["installment_first_due_on"] = row.get("first_due_on")
-        row["installment_form_extra"] = detail_json(row.get("form_extra") or {}, extra_labels)
+        snapshot = output.form_extra
+        extras = {}
+        for index, operation in enumerate(output.operation_operators, 1):
+            if not operation.form_extra:
+                continue
+            snapshot = without_mirrored_fields(snapshot, operation.form_extra)
+            action = operation.operation_key.split(":")[0]
+            label = {"PAY": "收款", "SETTLE": "提前结清", "CONFIRM_RECOVERY": "确认追偿结清",
+                     "WAIVE": "减免", "EXTEND": "延期"}.get(action, action)
+            suffix = "（已冲销）" if operation.is_reversed else ""
+            extras[f"{label} {operation.flow_no or index}{suffix}"] = operation.form_extra
+        row["installment_form_extra"] = detail_json({**(snapshot or {}), **extras}, extra_labels)
         if not is_workbook:
             row["installment_schedule"] = detail_json(
                 [{**item.model_dump(mode="json", exclude={"display_status"}), "status": item.display_status,

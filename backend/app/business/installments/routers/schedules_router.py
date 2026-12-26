@@ -29,6 +29,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments.operation_schema import OperationOperatorsUpdateIn, ScheduleExtendIn, ScheduleWaiveIn
+from app.business.shared.installment_payments import reversed_cashflow_condition
 from app.business.installments.output_schema import InstallmentOut, ScheduleOut
 from app.business.installments import _shared as inst__shared
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
@@ -63,7 +64,7 @@ def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser)
         if len(parts) != 3:
             raise Validation("历史收款汇总无法定位单笔流水，不能修改操作人")
         query = query.where(Cashflow.flow_no == parts[2], Cashflow.category == "INSTALLMENT_PAYMENT")
-    flows = db.scalars(query.with_for_update().execution_options(populate_existing=True)).all()
+    flows = db.scalars(query.where(~reversed_cashflow_condition()).with_for_update().execution_options(populate_existing=True)).all()
     if any(not user.can_see_pool(flow.pool_id) for flow in flows):
         raise NotFound("关联资金流水不存在")
     if refund and not flows:

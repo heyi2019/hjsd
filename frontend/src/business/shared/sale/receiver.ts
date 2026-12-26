@@ -7,6 +7,7 @@
  */
 import { installmentsApi } from "../../../shared/api/installments.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
+import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { sumMoney } from "../../../shared/lib/money";
 import { serializeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
@@ -53,15 +54,26 @@ export async function collectFullPayment(input: CollectPaymentInput): Promise<vo
   }, idempotencyKey);
 }
 
-/** 分期收款：建立库存分期出售合同（STOCK_SALE），并在确立时收首付（期次 0）。 */
-export async function collectInstallmentPayment(input: Omit<CollectPaymentInput, "isConsignment">): Promise<void> {
-  const { sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey, draftDate } = input;
-  const schedule = serializeInstallmentSchedule(
+function saleSchedule(values: Record<string, unknown>, draftDate: string) {
+  return serializeInstallmentSchedule(
     values.installment_schedule as Array<{ due_on?: unknown }> | undefined,
     (value) => value && typeof value === "object" && "format" in value
       ? (value as { format: (template: string) => string }).format("YYYY-MM-DD")
       : draftDate,
   );
+}
+
+export function installmentSaleError(values: Record<string, unknown>, draftDate: string) {
+  if (draftDate > today()) return "分期售出日期不能晚于今天";
+  if (sumMoney([values.amount, values.service_fee]) === "0.00") return "分期总应收必须大于 0";
+  const early = saleSchedule(values, draftDate).find((term) => term.due_on < draftDate);
+  if (early) return `第 ${early.period_no} 期到期日不能早于售出日期`;
+}
+
+/** 分期收款：建立库存分期出售合同（STOCK_SALE），并在确立时收首付（期次 0）。 */
+export async function collectInstallmentPayment(input: Omit<CollectPaymentInput, "isConsignment">): Promise<void> {
+  const { sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey, draftDate } = input;
+  const schedule = saleSchedule(values, draftDate);
   const firstDueOn = schedule[0]?.due_on ?? draftDate;
   await installmentsApi.stockSale({
     ...saleProofs(values, values.down_payment),

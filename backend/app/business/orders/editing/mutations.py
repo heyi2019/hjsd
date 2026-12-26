@@ -18,6 +18,7 @@ from app.domain.enums import AuditAction
 from app.business.orders.editing.system_offsale_metadata import SYSTEM_OFFSALE_METADATA_KEYS, validate_system_offsale_metadata_edit
 
 from app.business.orders.editing.date_shift import shift_accounting_dates
+from .installment_dates import validate_edited_installment_dates
 
 _UNSET = object()
 
@@ -85,6 +86,7 @@ def update_order(
         shift_info = shift_accounting_dates(
             session, order, actor=actor, user=user, new_trade_date=trade_date  # type: ignore[arg-type]
         )
+        validate_edited_installment_dates(session, order.id)
     if trade_date is not _UNSET:
         order.trade_date = trade_date
     if note is not _UNSET:

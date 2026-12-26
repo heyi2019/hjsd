@@ -46,15 +46,17 @@ function RoutedOrdersPage(props: OrdersPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const query = new URLSearchParams(location.search);
+  const exactContract = location.pathname === "/business/collections" && query.get("exact_contract") === "1";
   const keyword = query.get("search") ?? query.get("keyword") ?? props.initialInventoryKeyword ?? props.initialLedgerFilters?.keyword ?? "";
   const setKeyword = (next: string) => {
-    if (props.active === false || !location.pathname.startsWith("/business") || next === keyword) return;
+    if (props.active === false || !location.pathname.startsWith("/business") || (next === keyword && !exactContract)) return;
     const params = new URLSearchParams(location.search);
+    params.delete("exact_contract");
     if (next || params.has("keyword") || props.initialInventoryKeyword !== undefined || props.initialLedgerFilters?.keyword !== undefined) params.set("search", next);
     else params.delete("search");
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true, state: location.state });
   };
-  return <BusinessSearch.Provider value={{ keyword, setKeyword }}>
+  return <BusinessSearch.Provider value={{ keyword, setKeyword, exactContract }}>
     <OrdersPageContent {...props} />
   </BusinessSearch.Provider>;
 }

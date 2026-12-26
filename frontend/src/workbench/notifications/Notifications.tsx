@@ -105,7 +105,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         {contractNo && can("installment.read") && props.onPartyNavigate && (
           <p><Typography.Link onClick={() => {
             setSelected(null);
-            props.onPartyNavigate?.(`/business/collections?filters=all&search=${encodeURIComponent(contractNo)}`);
+            props.onPartyNavigate?.(`/business/collections?filters=all&search=${encodeURIComponent(contractNo)}&exact_contract=1`);
           }}>查看分期合约</Typography.Link></p>
         )}
         {historicalReminder(selected.notification_type) && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}

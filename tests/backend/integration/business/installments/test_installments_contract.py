@@ -1737,7 +1737,7 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
     from app.core.time import now_second
     from app.shared import audit
     from app.business.installments.routers import followups_router
-    from app.business.installments.transaction_dates import latest_payment_date
+    from app.business.shared.installment_dates import latest_payment_date
 
     db = seeded_db
     now = now_second()
@@ -1790,7 +1790,13 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
     db.commit()
     row, = seeded_client.get("/api/installments", headers=headers, params={"order_id": order.id}).json()["items"]
     assert row["last_payment_pool_id"] == (1 if valid_paid else None)
-    assert any(op["flow_no"] == flow.flow_no for op in row["operation_operators"])
+    reversed_op, = [op for op in row["operation_operators"] if op["flow_no"] == flow.flow_no]
+    assert reversed_op["is_reversed"] and Decimal(reversed_op["amount"]) == flow.amount
+    target = path + "operation-operators/" + reversed_op["operation_key"]
+    changed = seeded_client.put(target, headers=headers, json={"operator_user_ids": [2]})
+    assert changed.status_code == 409, changed.text
+    db.refresh(flow)
+    assert flow.operator_user_ids != [2]
     assert latest_payment_date(db, item) == (yesterday.date() if valid_paid else None)
     promise, = seeded_client.get(path + "followups", headers=headers).json()
     assert promise["fulfillment"] == {"status": "已失约", "paid": f"{valid_paid}.00",
@@ -1812,3 +1818,124 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
     cancelled = post("cancel", cancelled_on=yesterday.date().isoformat(), reason="终止",
                      refund_amount=str(valid_paid), refund_pool_id=1 if valid_paid else None)
     assert cancelled["installment"]["status"] == "CANCELLED"
+
+
+@pytest.mark.parametrize("recovery", [True, False])
+def test_settlement_keeps_required_custom_fields_and_operation_note(seeded_db, seeded_client, headers, recovery):
+    from uuid import uuid4
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+    from app.business.installments.repayments.settlement import mark_default
+
+    day = date.today()
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100",
+                     first_due_on=day - timedelta(days=3))
+    if recovery:
+        mark_default(seeded_db, item.id, reason="失联", actor="pytest")
+        inst_pay(seeded_db, item.id, amount="100", paid_on=day, pool_id=1, actor="pytest")
+    create_order_form_field(seeded_db, order_type_code="INSTSETTLE", field_key="voucher", label="结清凭据",
+                            actor="pytest", required=True)
+    seeded_db.commit()
+    data = {"paid_on": day.isoformat(), "note": "确认备注", "confirm_recovery": recovery}
+    if not recovery:
+        data["pool_id"] = 1
+    url = f"/api/installments/{item.id}/settle-early"
+    missing = seeded_client.post(url, json=data, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422 and "结清凭据" in missing.text
+    result = seeded_client.post(url, json={**data, "form_extra": {"voucher": "结清明细"}},
+                                headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert result.status_code == 200, result.text
+    row, = seeded_client.get("/api/installments", params={"order_id": item.order_id}, headers=headers).json()["items"]
+    assert row["status"] == "SETTLED" and row["form_extra"]["voucher"] == "结清明细"
+    key = "CONFIRM_RECOVERY" if recovery else "SETTLE"
+    op, = [op for op in row["operation_operators"] if op["operation_key"] == key]
+    assert op["note"] == "确认备注" and op["form_extra"] == {"voucher": "结清明细"}
+    assert len([op for op in row["operation_operators"] if op["flow_no"]]) == 1
+
+
+def test_installment_action_details_keep_waiver_day_and_each_payment_extra(seeded_db, seeded_client, headers, monkeypatch):
+    import io
+    from uuid import uuid4
+    from openpyxl import load_workbook
+    from app.core.security import CurrentUser
+    from app.business.installments.output_schema import InstallmentOut
+    from app.business.installments.routers._router_shared import visible_replay
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+
+    db = seeded_db
+    day = date.today()
+    waived = (day - timedelta(days=2)).isoformat()
+    item = _contract(db, _order(db).id, down_payment="0", periods=1, per_period="100")
+    create_order_form_field(db, order_type_code="INSTPAY", field_key="voucher", label="回款凭据",
+                            actor="pytest", required=True)
+    db.commit()
+
+    def post(action, **payload):
+        result = seeded_client.post(f"/api/installments/{item.id}/{action}", json=payload,
+                                    headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert result.status_code == 200, result.text
+
+    post("schedules/1/waive", amount="10", waived_on=waived, reason="协商")
+    for pool_id, value in enumerate(("第一笔回款", "第二笔回款"), 1):
+        post("payments", amount="20", paid_on=day.isoformat(), pool_id=pool_id, form_extra={"voucher": value})
+    row, = seeded_client.get("/api/installments", headers=headers).json()["items"]
+    operations = row["operation_operators"]
+    assert next(op["occurred_at"] for op in operations if op["operation_key"].startswith("WAIVE:"))[:10] == waived
+    payments = sorted((op for op in operations if op["flow_no"]), key=lambda op: op["flow_no"])
+    assert [op["form_extra"]["voucher"] for op in payments] == ["第一笔回款", "第二笔回款"]
+    csv = seeded_client.get("/api/installments/export.csv", headers=headers).content.decode("utf-8-sig")
+    xlsx = seeded_client.get("/api/installments/export.xlsx", headers=headers)
+    book = load_workbook(io.BytesIO(xlsx.content), read_only=True)
+    supplement = str(list(book["补充明细"].values))
+    for op in payments:
+        for data in (csv, supplement):
+            assert op["flow_no"] in data and op["form_extra"]["voucher"] in data
+            assert data.count(op["form_extra"]["voucher"]) == 1
+
+    # 收回第二个账户的可见权限后，旧响应和合约上的最近一次值也不得泄露该笔回款。
+    monkeypatch.setattr(CurrentUser, "can_see_pool", lambda self, pool_id: pool_id == 1)
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    replay = visible_replay(db, InstallmentOut.model_validate(row), user)
+    for data in (replay.model_dump_json(), seeded_client.get("/api/installments", headers=headers).text,
+                 seeded_client.get("/api/installments/export.csv", headers=headers).content.decode("utf-8-sig")):
+        assert "第一笔回款" in data and "第二笔回款" not in data
+
+
+def test_installment_notice_exact_contract_filter_preserves_manual_search(seeded_db, seeded_client, headers):
+    import csv
+    import io
+
+    db = seeded_db
+    order = _order(db, order_type="HS", account_id=_account(db, "notice-replacement").id)
+    _buy(db, order.id, "70")
+    first = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="100")
+    inst_cancel(db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消", refund_amount=Decimal("0"), refund_pool_id=None)
+    _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="120")
+    db.commit()
+    url = "/api/installments"
+    assert seeded_client.get(url, params={"keyword": first.inst_no}, headers=headers).json()["total"] == 2
+    params = {"inst_no": first.inst_no}
+    row, = seeded_client.get(url, params=params, headers=headers).json()["items"]
+    assert row["id"] == first.id
+    totals = seeded_client.get(url + "/totals", params=params, headers=headers).json()
+    assert totals["total_count"] == 1 and Decimal(totals["total_remaining"]) == 0
+    assert all(x["count"] == 0 for x in totals["reminders"].values())
+    exported = seeded_client.get(url + "/export.csv", params=params, headers=headers).content.decode("utf-8-sig")
+    assert len(list(csv.DictReader(io.StringIO(exported)))) == 1
+
+
+def test_mark_overdue_rejects_future_and_audits_each_new_period(seeded_db, seeded_client, headers):
+    today = date.today()
+    first = today - timedelta(days=45)
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="50", first_due_on=first)
+    seeded_db.commit()
+
+    def mark(day):
+        return seeded_client.post("/api/installments/mark-overdue", params={"as_of": day.isoformat()}, headers=headers)
+
+    assert mark(today + timedelta(days=1)).status_code == 422
+    assert mark(first + timedelta(days=1)).json() == {"marked": 1}
+    assert mark(today).json() == {"marked": 1}
+    assert mark(today).json() == {"marked": 0}
+    row, = seeded_client.get("/api/installments", params={"order_id": item.order_id}, headers=headers).json()["items"]
+    actions = [op for op in row["operation_operators"] if op["operation_key"].startswith("OVERDUE:")]
+    assert len(actions) == 2

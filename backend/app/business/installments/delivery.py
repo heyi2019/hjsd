@@ -17,7 +17,7 @@ from app.shared.audit import record_audit
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
-from .transaction_dates import validate_delivery_date
+from app.business.shared.installment_dates import validate_delivery_date
 from ._shared import _merge_form_extra, get_installment
 
 

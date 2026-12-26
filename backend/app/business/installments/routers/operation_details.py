@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.shared.order_detail.timestamps import business_timestamp
+from app.business.shared.installment_payments import reversed_cashflow_condition
 from app.business.installments.output_schema import InstallmentOut, OperationOperatorOut
 from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, Pool
@@ -66,6 +67,8 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
                 historical.append(op)
             op.period_no = period
             op.occurred_at = log.occurred_at
+            if action == "WAIVE" and after.get("waived_on"):
+                op.occurred_at = business_timestamp(date.fromisoformat(after["waived_on"]), log.occurred_at)
             if action == "WAIVE" and "waived_amount" in after and "waived_amount" in before:
                 op.amount = Decimal(str(after["waived_amount"])) - Decimal(str(before["waived_amount"]))
             if action == "EXTEND":
@@ -83,8 +86,16 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
                 op.amount = Decimal(str(after["recovery_cost"]))
             if action == "CANCEL" and after.get("refund_amount") is not None and Decimal(str(after["refund_amount"])) == 0:
                 op.amount = Decimal("0.00")
-        op.note = log.reason
+        op.note = log.reason or after.get("note")
+        op.form_extra = after.get("form_extra")
     item.operation_operators = sorted([*reversed(historical), *item.operation_operators], key=lambda op: op.occurred_at)
+
+
+def without_mirrored_fields(snapshot: dict | None, fields: dict | None) -> dict | None:
+    """合约保留的最近一次值不能重复导出，也不能绕过逐笔流水权限。"""
+    if not snapshot or not fields:
+        return snapshot
+    return {key: value for key, value in snapshot.items() if key not in fields or fields[key] != value} or None
 
 
 def populate_operation_details(db: Session, items: list[InstallmentOut], user: CurrentUser) -> None:
@@ -100,13 +111,20 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
     names = actor_display_names(db, [log.actor for logs in audits.values() for log in logs if log.action in _AUDIT_ONLY])
     flows = defaultdict(list)
     receipts = defaultdict(list)
-    for flow, pool_name in db.execute(select(Cashflow, Pool.name).join(Pool, Pool.id == Cashflow.pool_id).where(
+    contracts = {(item.inst_no, item.order_id): item for item in items}
+    for flow, pool_name, reversed_flow in db.execute(select(
+        Cashflow, Pool.name, reversed_cashflow_condition(),
+    ).join(Pool, Pool.id == Cashflow.pool_id).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id.in_(numbers), Cashflow.deleted_at.is_(None),
         Cashflow.category.in_(("INSTALLMENT_PAYMENT", "REFUND")),
     )):
         key = flow.flow_no if flow.category == "INSTALLMENT_PAYMENT" else "CANCEL"
-        flows[flow.source_id, flow.order_id, key].append((flow, pool_name))
-        if key != "CANCEL" and user.can_see_pool(flow.pool_id):
+        flows[flow.source_id, flow.order_id, key].append((flow, pool_name, reversed_flow))
+        if not user.can_see_pool(flow.pool_id):
+            contract = contracts.get((flow.source_id, flow.order_id))
+            if contract and flow.form_extra:
+                contract.form_extra = without_mirrored_fields(contract.form_extra, flow.form_extra)
+        elif key != "CANCEL":
             receipts[flow.source_id, flow.order_id].append(flow)
     deliveries = defaultdict(list)
     delivered = [item.order_id for item in items if item.delivered_on]
@@ -145,14 +163,16 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
             if not op.flow_no and op.operation_key != "CANCEL":
                 continue
             matches = flows[item.inst_no, item.order_id, op.flow_no or "CANCEL"]
-            if matches and any(not user.can_see_pool(flow.pool_id) for flow, _ in matches):
+            if matches and any(not user.can_see_pool(flow.pool_id) for flow, _, _ in matches):
                 hidden.add(op.operation_key)
                 continue
             if len(matches) != 1:
                 if op.flow_no or matches:
                     hidden.add(op.operation_key)
                 continue
-            flow, name = matches[0]
+            flow, name, op.is_reversed = matches[0]
+            if flow.form_extra:
+                op.form_extra = flow.form_extra
             op.flow_no, op.pool_name = flow.flow_no, name
             op.amount, op.direction = flow.amount, flow.direction
             op.occurred_at = business_timestamp(flow.occurred_on, flow.created_at)

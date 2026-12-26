@@ -66,8 +66,8 @@ def mark_overdue(
         # 是 O(合约数 × 期次数)；Counter 单趟线性。
         overdue_counts = Counter(row.installment_id for row in rows)
         for installment_id, overdue_periods in overdue_counts.items():
-            installment = installments.get(installment_id)
-            if installment and installment.status in {
+            installment = installments[installment_id]
+            if installment.status in {
                 InstallmentStatus.PENDING.value,
                 InstallmentStatus.ACTIVE.value,
             }:
@@ -77,18 +77,18 @@ def mark_overdue(
                     "MARK_OVERDUE",
                     entity="分期合约",
                 )
-                installment.updated_by = actor
-                record_audit(
-                    session,
-                    action=AuditAction.INSTALLMENT_OVERDUE,
-                    entity_type="installment",
-                    entity_id=installment.inst_no,
-                    actor=actor,
-                    after={
-                        "status": installment.status,
-                        "as_of": as_of.isoformat(),
-                        "overdue_periods": overdue_periods,
-                    },
-                )
+            installment.updated_by = actor
+            record_audit(
+                session,
+                action=AuditAction.INSTALLMENT_OVERDUE,
+                entity_type="installment",
+                entity_id=installment.inst_no,
+                actor=actor,
+                after={
+                    "status": installment.status,
+                    "as_of": as_of.isoformat(),
+                    "overdue_periods": overdue_periods,
+                },
+            )
     session.flush()
     return count

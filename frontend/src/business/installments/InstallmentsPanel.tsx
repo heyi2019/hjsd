@@ -1,4 +1,6 @@
 import { useBusinessSearch } from "@/business/shared/businessSearch";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
+import { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
 import { periodLabel } from "./contracts/schedule";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
@@ -35,6 +37,16 @@ import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton, Sele
 import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
 
+const operationScopes: Record<string, string> = {
+  PAY: "INSTPAY", SETTLE: "INSTSETTLE", CONFIRM_RECOVERY: "INSTSETTLE", WAIVE: "INSTWAIVE", EXTEND: "INSTEXTEND",
+};
+
+function OperationExtra({ operation }: { operation: InstallmentOperationOperator }) {
+  const { config } = useOrderFormConfig(operationScopes[operation.operation_key.split(":")[0]]);
+  return <>{buildFormExtraDisplay(operation.form_extra, Object.values(config)).map(field =>
+    <div key={field.key}>{field.label} {formatExtraDisplayValue(field.value, config[field.key]?.options)}</div>)}</>;
+}
+
 function ContractTable({
   contractType,
   reloadKey,
@@ -52,13 +64,15 @@ function ContractTable({
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [detailContractId, setDetailContractId] = useState<number | null>(null);
-  const { keyword, setKeyword, shared } = useBusinessSearch();
+  const { keyword, setKeyword, shared, exactContract } = useBusinessSearch();
+  const instNo = exactContract ? keyword : undefined;
   const [searchText, setSearchText] = useState(keyword);
   useEffect(() => {
     if (shared) setSearchText(keyword);
   }, [keyword, shared]);
   const [status, setStatus] = useState(initialStatus);
   const [appliedStatus, setAppliedStatus] = useState(initialStatus);
+  const [appliedInstNo, setAppliedInstNo] = useState(instNo);
   useEffect(() => {
     setStatus(initialStatus);
     if (initialStatus !== undefined) {
@@ -69,15 +83,17 @@ function ContractTable({
       }
     }
     setAppliedStatus(initialStatus);
-  }, [initialStatus]);
+    setAppliedInstNo(instNo);
+  }, [initialStatus, instNo]);
   const controller = useContractTableController({
     // 消息深链使用 filters=all 和合约号，兼容历史提号、代挂合约。
     contractType: initialStatus === "" && keyword ? undefined : contractType,
     reloadKey,
     // 工作台切入逾期合约时，等入口状态与日期同时就绪再查列表和合计。
-    active: active && appliedStatus === initialStatus,
+    active: active && appliedStatus === initialStatus && appliedInstNo === instNo,
     status,
-    keyword,
+    keyword: exactContract ? undefined : keyword,
+    instNo,
     dateRange: dateRange ? [dateRange[0].format("YYYY-MM-DD"), dateRange[1].format("YYYY-MM-DD")] : null,
   });
   const {
@@ -159,14 +175,15 @@ function ContractTable({
       columns={[
         { title: "动作", dataIndex: "operation_key", key: "operation_key", width: mobile ? 100 : 94, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, false) },
         { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : periodLabel(op.period_no) },
-        { title: "收支方向", key: "direction", width: mobile ? 88 : 80, render: (_, op) => op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
+        { title: "收支方向", key: "direction", width: mobile ? 88 : 80, render: (_, op) => op.is_reversed ? "已冲销" : op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
         { title: "动作金额", key: "amount", width: mobile ? 115 : 104, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
         { title: "资金账户", key: "pool_name", width: mobile ? 120 : 106, render: (_, op) => op.pool_name || "—" },
         { title: "流水编号", key: "flow_no", width: 110, render: (_, op) => op.historical_summary ? "历史汇总"
           : op.flow_no ? <CopyableValue inline label="流水编号" value={op.flow_no} /> : "—" },
         { title: "备注／原因", key: "note", width: mobile ? undefined : 152, className: "ui-table-note", render: (_, op) => <>
           {(op.old_due_on || op.new_due_on) && <div>原到期日 {op.old_due_on ?? "—"}<br />新到期日 {op.new_due_on ?? "—"}</div>}
-          {op.note || (!op.old_due_on && !op.new_due_on ? "—" : null)}
+          {op.note || (!op.old_due_on && !op.new_due_on && !op.form_extra ? "—" : null)}
+          {op.form_extra && <OperationExtra operation={op} />}
         </> },
         {
           title: "操作人",
@@ -174,7 +191,7 @@ function ContractTable({
           dataIndex: "operator_user_ids",
           key: "operator_user_ids",
           render: (ids: number[], operation) => {
-            const readOnly = operation.historical_action || operation.historical_summary || !can("order.update")
+            const readOnly = operation.is_reversed || operation.historical_action || operation.historical_summary || !can("order.update")
               || (operation.flow_no && !can("order.event.post") && !can("finance.order.event.post"));
             if (readOnly) {
               const names = ids.map(id => employeeNames.get(id) ?? `#${id}`).join("、");

@@ -33,7 +33,7 @@ def extend_schedule(
     installment = get_installment(session, installment_id, user, for_update=True)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能延期")
-    _merge_form_extra(
+    checked = _merge_form_extra(
         session, installment, scope="INSTEXTEND", values=form_extra,
         context={"new_due_on": new_due_on, "reason": reason, "period_no": period_no,
                  "operator_user_ids": operator_user_ids},
@@ -70,7 +70,8 @@ def extend_schedule(
         entity_id=installment.inst_no,
         actor=actor,
         before={"period_no": period_no, "due_on": original_due_on.isoformat()},
-        after={"period_no": period_no, "due_on": new_due_on.isoformat()},
+        after={"period_no": period_no, "due_on": new_due_on.isoformat(),
+               **({"form_extra": checked} if checked else {})},
         reason=text_reason,
     )
     upsert_operation_operators(

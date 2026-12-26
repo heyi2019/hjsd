@@ -9,12 +9,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Integer, and_, Select, any_, case, cast, func, or_, select
+from sqlalchemy import Integer, Select, any_, case, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
+from app.business.shared.installment_payments import valid_payment_condition
 from app.business.shared.party_search import order_party_keyword_conditions
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, FOLLOWUP_STATUSES, overdue_contract_condition
 from app.shared.scope import owner_scope_filter
@@ -64,7 +65,7 @@ def _apply_installment_filters(
     stmt: Select[Any],
     *,
     session: Session,
-    keyword: str | None = None,
+    keyword: str | None = None, inst_no: str | None = None,
     status: str | None = None,
     order_id: int | None = None,
     contract_type: str | None = None,
@@ -91,6 +92,8 @@ def _apply_installment_filters(
         else:
             # 内部 PENDING 查询保留“尚未收款”的存储状态，界面“还款中”使用 ACTIVE。
             stmt = stmt.where(Installment.status == status)
+    if inst_no:
+        stmt = stmt.where(Installment.inst_no == inst_no)
     if keyword and (term := keyword.strip()):
         stmt = stmt.where(or_(
             Installment.inst_no.icontains(term, autoescape=True),
@@ -112,19 +115,6 @@ def _apply_installment_filters(
     return stmt
 
 
-def valid_payment_condition():
-    """有效分期实收。历史冲销仅保留在流水和操作明细，不参与收款计算。"""
-    reversal = aliased(Cashflow)
-    reversed_flow = select(reversal.id).where(
-        reversal.source_type == "REVERSAL", reversal.source_id == Cashflow.flow_no,
-        reversal.deleted_at.is_(None),
-    ).exists()
-    return and_(
-        Cashflow.source_type == "INSTALLMENT", Cashflow.category == "INSTALLMENT_PAYMENT",
-        Cashflow.direction == "IN", Cashflow.deleted_at.is_(None), ~reversed_flow,
-    )
-
-
 def last_payment_pools(session: Session, contract_numbers: list[str]) -> dict[str, int]:
     """按登记顺序取各合约最近一笔实际分期收款账户，包含首付款。"""
     if not contract_numbers:
@@ -138,7 +128,7 @@ def last_payment_pools(session: Session, contract_numbers: list[str]) -> dict[st
 def list_installments(
     session: Session,
     *,
-    keyword: str | None = None,
+    keyword: str | None = None, inst_no: str | None = None,
     status: str | None = None,
     order_id: int | None = None,
     contract_type: str | None = None,
@@ -151,7 +141,7 @@ def list_installments(
 ) -> list[Installment]:
     stmt = _apply_installment_filters(
         select(Installment).join(Order, Order.id == Installment.order_id),
-        session=session, keyword=keyword,
+        session=session, keyword=keyword, inst_no=inst_no,
         status=status,
         order_id=order_id,
         contract_type=contract_type,
@@ -164,13 +154,13 @@ def list_installments(
 
 
 def count_installments(
-    session: Session, *, keyword: str | None = None, status: str | None = None, order_id: int | None = None,
+    session: Session, *, keyword: str | None = None, inst_no: str | None = None, status: str | None = None, order_id: int | None = None,
     contract_type: str | None = None, trade_date_from: date | None = None,
     trade_date_to: date | None = None, user: CurrentUser | None = None,
 ) -> int:
     stmt = _apply_installment_filters(
         select(func.count(Installment.id)).join(Order, Order.id == Installment.order_id),
-        session=session, keyword=keyword, status=status, order_id=order_id, contract_type=contract_type,
+        session=session, keyword=keyword, inst_no=inst_no, status=status, order_id=order_id, contract_type=contract_type,
         trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=user,
     )
     return int(session.scalar(stmt) or 0)
@@ -271,7 +261,7 @@ def list_installment_export_details(
 def installment_totals(
     session: Session,
     *,
-    keyword: str | None = None,
+    keyword: str | None = None, inst_no: str | None = None,
     status: str | None = None,
     order_id: int | None = None,
     contract_type: str | None = None,
@@ -304,7 +294,7 @@ def installment_totals(
             func.count(Installment.id),
             func.count(Installment.id).filter(overdue_contract_condition(date.today(), include_defaulted=True)),
         ).join(Order, Order.id == Installment.order_id),
-        session=session, keyword=keyword,
+        session=session, keyword=keyword, inst_no=inst_no,
         status=status,
         order_id=order_id,
         contract_type=contract_type,

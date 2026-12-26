@@ -191,7 +191,7 @@ it("合约提醒可查看并标记已读", async () => {
     expect(screen.getByRole("dialog", { name: "分期逾期提醒" })).toBeInTheDocument();
     expect(notificationsApi.markReadBatch).toHaveBeenCalledWith([12], "contract");
     fireEvent.click(screen.getByText("查看分期合约"));
-    expect(navigate).toHaveBeenCalledWith("/business/collections?filters=all&search=HS12-FQ");
+    expect(navigate).toHaveBeenCalledWith("/business/collections?filters=all&search=HS12-FQ&exact_contract=1");
     expect(within(item).getByText("已读")).toBeInTheDocument();
     await act(async () => { finish({ read_ids: [12], read_at: "2026-11-21T10:00:00", next_read_id: null }); });
   });

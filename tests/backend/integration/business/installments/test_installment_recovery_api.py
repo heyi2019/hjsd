@@ -6,7 +6,7 @@ from integration.shared.installment_service_data import _account, _order, _buy, 
 
 from uuid import uuid4
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import pytest
 from sqlalchemy import select
@@ -181,12 +181,23 @@ class TestInstallmentsApi:
         assert response.status_code == 200, response.text
         new_order_id = response.json()["related_order_id"]
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "order_id": new_order_id, "principal": "500", "down_payment": "100", "periods": 1,
-            "per_period": "400", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
-            "pool_id": pool.id, "operator_user_ids": [1],
-        })
+        seeded_db.commit()
+        resale_day = TODAY + timedelta(days=2)
+
+        def sell(day):
+            return seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+                "order_id": new_order_id, "principal": "500", "down_payment": "100", "periods": 1,
+                "per_period": "400", "first_due_on": resale_day.isoformat(), "paid_on": day.isoformat(),
+                "pool_id": pool.id, "operator_user_ids": [1],
+            })
+
+        rejected = sell(TODAY - timedelta(days=1))
+        assert rejected.status_code == 422 and "早于回收日" in rejected.text
+        seeded_db.rollback()  # seeded_client 共用会话，按真实接口的异常路径结束事务。
+        assert seeded_db.get(Order, new_order_id).status == "ACTIVE"
+        sale = sell(resale_day)
         assert sale.status_code == 201, sale.text
         assert order_cashflow_profit_by_order(seeded_db, order_ids=[new_order_id])[new_order_id] == Decimal("-100.00")
         dispositions = seeded_client.get(f"/api/installments/{contract.id}/dispositions", headers=headers).json()
-        assert sum(row["action"] == "RESELL" and row["related_order_id"] == new_order_id for row in dispositions) == 1
+        resale, = [row for row in dispositions if row["action"] == "RESELL"]
+        assert resale["related_order_id"] == new_order_id and resale["occurred_on"] == resale_day.isoformat()

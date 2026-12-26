@@ -9,6 +9,7 @@ from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.core.money import ZERO
+from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.domain.enums import (
@@ -42,6 +43,7 @@ def create_installment(
     per_period_service_fee: Any = 0,
     per_period: Any = 0,
     first_due_on: date,
+    sold_on: date | None = None,
     actor: str,
     note: str | None = None,
     schedule: list[dict[str, Any]] | None = None,
@@ -82,6 +84,8 @@ def create_installment(
         created_by=actor,
         updated_by=actor,
     )
+    if contract_type == InstallmentContractType.STOCK_SALE.value and total_receivable(installment) <= ZERO:
+        raise Validation("分期总应收必须大于 0", details={"field": "principal"})
     session.add(installment)
     session.flush()
     if contract_type == InstallmentContractType.STOCK_SALE.value and not session.scalar(
@@ -121,7 +125,7 @@ def create_installment(
     link_recovered_sale(
         session,
         order,
-        occurred_on=order.trade_date,
+        occurred_on=sold_on or order.trade_date,
         actor=actor,
         note=note,
     )

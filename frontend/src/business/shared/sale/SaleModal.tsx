@@ -24,7 +24,7 @@ import { CustomerSection } from "../forms/CustomerSection";
 import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
-import { collectFullPayment, collectInstallmentPayment } from "./receiver";
+import { collectFullPayment, collectInstallmentPayment, installmentSaleError } from "./receiver";
 import { ConfirmDialog } from "../../../shared/ui/modals/ConfirmDialog";
 import { SaleFinanceCard } from "./SaleFinanceCard";
 import { useSaleInstallmentPlan } from "./useSaleInstallmentPlan";
@@ -198,6 +198,11 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         const draft = idempotency.get(submittedSession);
         const draftDate = dayjs(draft.startedAt).format("YYYY-MM-DD");
         if (values.payment_method === "INSTALLMENT") {
+          const validationError = installmentSaleError(values, draftDate);
+          if (validationError) {
+            setError({ message: validationError });
+            return;
+          }
           const periodServiceFee = await resolvePeriodServiceFee(values);
           if (!session.isCurrent(submittedSession)) return;
           await collectInstallmentPayment({ sourceOrderId, values: { ...values, per_period_service_fee: periodServiceFee }, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });

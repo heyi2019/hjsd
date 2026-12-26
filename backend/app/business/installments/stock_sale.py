@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.settings.attachments.service import attach_sale_business_proofs
 from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
+from app.core.time import now_second
 from app.core.security import CurrentUser
 from app.domain.trade_models.installment import Installment
 from app.business.installments.creation import create as inst_create
@@ -15,6 +16,14 @@ from app.business.orders.actions.sale_details import apply_sale_details, sale_fo
 
 def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> Installment:
     """在调用方事务中写入售出、分期合约及首付款。"""
+    if payload.paid_on > now_second().date():
+        raise Validation("分期售出日期不能晚于今天", details={"field": "paid_on"})
+    if payload.first_due_on < payload.paid_on:
+        raise Validation("首期到期日不能早于售出日期", details={"field": "first_due_on"})
+    for term in payload.schedule or ():
+        if term.due_on < payload.paid_on:
+            raise Validation(f"第 {term.period_no} 期到期日不能早于售出日期",
+                             details={"field": "schedule", "period_no": term.period_no})
     if payload.down_payment > 0 and payload.pool_id is None:
         raise Validation("请选择首付收款资金账户", details={"field": "pool_id"})
     apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
@@ -27,7 +36,7 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
         "periods": payload.periods, "per_period_service_fee": payload.per_period_service_fee,
         "per_period": payload.per_period, "note": payload.note,
     })
-    orders_post_event(
+    sale, _ = orders_post_event(
         db, payload.order_id, event_type="SELL", sale_mode="INSTALLMENT",
         amount=payload.principal, occurred_on=payload.paid_on, actor=_actor(user),
         portion="PROFIT", operator_user_ids=payload.operator_user_ids, note=payload.note,
@@ -37,6 +46,7 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
     )
     item = inst_create.create_installment(
         db, order_id=payload.order_id, contract_type="STOCK_SALE", principal=payload.principal,
+        sold_on=sale.occurred_on,
         down_payment=payload.down_payment, service_fee=payload.service_fee, periods=payload.periods,
         per_period_service_fee=payload.per_period_service_fee, per_period=payload.per_period,
         adjust_final_period=payload.adjust_final_period, first_due_on=payload.first_due_on,

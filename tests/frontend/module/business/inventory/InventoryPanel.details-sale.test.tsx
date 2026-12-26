@@ -1,12 +1,13 @@
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
+import dayjs from "dayjs";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
-import { collectFullPayment, collectInstallmentPayment } from "@/business/shared/sale/receiver";
+import { collectFullPayment, collectInstallmentPayment, installmentSaleError } from "@/business/shared/sale/receiver";
 import * as format from "@/shared/lib/format";
 import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
 import { appMessage } from "@/shared/ui/appFeedback";
@@ -790,6 +791,31 @@ describe("库存售出三表单分支", () => {
     vi.mocked(installmentsApi.previewSalePlan).mockReturnValue(new Promise(() => {}));
     fireEvent.change(screen.getByLabelText("售出金额"), { target: { value: "120" } });
     await waitFor(() => expect(screen.queryByText("最后一期：49.99 元")).not.toBeInTheDocument());
+  });
+
+  it.each(["PC", "H5"])("%s 分期售出总应收为零时在弹窗拦截", async (device) => {
+    const viewport = device === "H5" ? mockSaleMobileViewport() : undefined;
+    try {
+      vi.mocked(installmentsApi.previewSalePlan).mockReturnValue(new Promise(() => {}));
+      renderLight(<RecoverySaleModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+      fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "0" } });
+      await ui.click(screen.getByText("分期付款"));
+      fireEvent.change(screen.getByLabelText("每期金额"), { target: { value: "0" } });
+      await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+      expect(await screen.findByText("分期总应收必须大于 0")).toBeVisible();
+      expect(installmentsApi.stockSale).not.toHaveBeenCalled();
+    } finally {
+      viewport?.mockRestore();
+    }
+  });
+
+  it("逐期核对分期售出草稿日期，允许零首付零服务费和售出当天到期", () => {
+    const due = { due_on: dayjs("2025-02-03") };
+    const values = { amount: "100", down_payment: "0", service_fee: "0", installment_schedule: [due] };
+    expect(installmentSaleError(values, "2025-02-03")).toBeUndefined();
+    expect(installmentSaleError(values, "2999-01-01")).toBe("分期售出日期不能晚于今天");
+    expect(installmentSaleError({ ...values, installment_schedule: [due, { due_on: dayjs("2025-02-02") }] }, "2025-02-03"))
+      .toBe("第 2 期到期日不能早于售出日期");
   });
 
   it("分期服务费计算失败时显示错误且不登记售出", async () => {

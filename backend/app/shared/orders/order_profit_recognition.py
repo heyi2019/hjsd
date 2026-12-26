@@ -9,6 +9,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.orders.order_noncash import has_recovery_cost
 from app.shared.orders.order_sale import recognized_sale_date_expression
 
 
@@ -45,9 +46,18 @@ def cancelled_profit_date_expression():
         AuditLog.entity_type == "order", AuditLog.entity_id == Order.order_no,
         AuditLog.action == AuditAction.ORDER_CANCEL.value,
     ).order_by(AuditLog.id.desc()).limit(1).correlate(Order).scalar_subquery())
+    # 回收新单零退款退出时可能完全没有现金流水，实际退出库存后仍应结转回收成本。
+    recovered_exit = and_(
+        Order.order_type != CONSIGNMENT_ORDER_TYPE,
+        has_recovery_cost(),
+        exists(select(Account.id).where(
+            Account.id == Order.account_id, Account.status == AccountStatus.VOID.value,
+            Account.inventory_status == InventoryStatus.OUT_OF_STOCK.value,
+        ).correlate(Order)),
+    )
     return (select(func.coalesce(inventory_cancel, event_date, audit_date, func.max(Cashflow.occurred_on))).where(
         Cashflow.order_id == Order.id, Cashflow.deleted_at.is_(None),
-    ).having(func.count() > 0).correlate(Order).scalar_subquery())
+    ).having(or_(func.count() > 0, recovered_exit)).correlate(Order).scalar_subquery())
 
 
 def recognized_profit_date_expression(*, include_unfinished_installments: bool = False, sale_date=None):

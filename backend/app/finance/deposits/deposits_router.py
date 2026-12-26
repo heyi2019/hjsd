@@ -200,7 +200,7 @@ def update_deposit(
         expected_revision=payload.expected_revision,
         actor=_actor(user),
         ledger_type=payload.ledger_type,
-        counterparty_id=payload.counterparty_id,
+        **({"counterparty_id": payload.counterparty_id} if "counterparty_id" in payload.model_fields_set else {}),
         **({"customer_id": payload.customer_id} if "customer_id" in payload.model_fields_set else {}),
         customer_input=payload.customer_input,
         counterparty_input=payload.counterparty_input,

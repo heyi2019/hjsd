@@ -184,4 +184,4 @@ def upload_batch(task_id: int, item_id: int, payload: ImportIn, db: Session = De
     source_ids = [message.server_id for message in payload.messages]
     rows = db.execute(select(WechatMessage.source_id, WechatMessage.id).where(
         WechatMessage.conversation_id == conversation.id, WechatMessage.source_id.in_(source_ids))).all()
-    return {**output(db, conversation), 'message_ids': dict(rows)}
+    return {**output(db, conversation, user), 'message_ids': dict(rows)}

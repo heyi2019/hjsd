@@ -42,7 +42,8 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
   const missingRequiredCustomer = fixedCustomerId == null && !editTarget?.customer_id && !canPickCustomer
     && (!config.customer_id || (config.customer_id.is_active && config.customer_id.required));
-  const leadTypesUsable = leadTypesReady || Boolean(configReady && config.request_type && (!config.request_type.is_active || !config.request_type.required));
+  const leadTypesUsable = leadTypesReady || Boolean(editTarget?.request_type)
+    || Boolean(configReady && config.request_type && (!config.request_type.is_active || !config.request_type.required));
   const activeExtraCount = countCustomFields(config, "EXTRA");
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);

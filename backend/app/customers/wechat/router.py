@@ -86,14 +86,14 @@ def export_messages(conversation_id: int, db: Session = Depends(get_db), user: C
     item = get_conversation(db, conversation_id, user)
     rows = db.scalars(select(WechatMessage).where(WechatMessage.conversation_id == item.id).order_by(WechatMessage.sent_at, WechatMessage.id)).all()
     record_audit(db, action=AuditAction.WECHAT_EXPORT, entity_type="wechat_conversation", entity_id=item.id, actor=user.username, after={"export": True, "count": len(rows)})
-    return JSONResponse(content={"conversation": output(db, item), "messages": [{"id": r.id, "source_id": r.source_id, "sent_at": r.sent_at, "sender": r.sender, "kind": r.kind, "content": r.content} for r in rows]}, headers={"Content-Disposition": f"attachment; filename=wechat-{item.id}.json", "Cache-Control": "no-store"})
+    return JSONResponse(content={"conversation": output(db, item, user), "messages": [{"id": r.id, "source_id": r.source_id, "sent_at": r.sent_at, "sender": r.sender, "kind": r.kind, "content": r.content} for r in rows]}, headers={"Content-Disposition": f"attachment; filename=wechat-{item.id}.json", "Cache-Control": "no-store"})
 
 
 @router.post("/wechat/contact-links")
 def confirm_contact_link(payload: ContactLink, db: Session = Depends(get_db),
                          user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE,
                                                                  PERM_CUSTOMER_READ)) -> dict:
-    return output(db, link_local_contact(db, payload, user))
+    return output(db, link_local_contact(db, payload, user), user)
 
 
 @router.get("/wechat/customer-options")
@@ -176,9 +176,10 @@ def register_customer_card(conversation_id: int, db: Session = Depends(get_db),
 
 
 @router.put("/wechat/conversations/{conversation_id}/customers")
-def set_customers(conversation_id: int, payload: CustomerLinks, db: Session = Depends(get_db), user: CurrentUser = manage_wechat) -> dict:
+def set_customers(conversation_id: int, payload: CustomerLinks, db: Session = Depends(get_db),
+                  user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE, PERM_CUSTOMER_READ)) -> dict:
     item = get_conversation(db, conversation_id, user)
     if not user.is_admin and item.owner_id != user.id:
         raise PermissionDenied("只能维护自己的会话")
     link_customers(db, item, payload.customer_ids, payload.expected_customer_ids, user)
-    return output(db, item)
+    return output(db, item, user)

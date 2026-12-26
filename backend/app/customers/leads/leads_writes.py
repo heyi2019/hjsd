@@ -26,12 +26,12 @@ from app.shared.forms.form_field_value import field_is_required, has_field_value
 from .._common import _UNSET, _normalize_extra_values, _validate_owner_id
 from ..profiles.customer_merge import assert_customer_usable
 from ..profiles.customer_ops.writes import create_customer
-from .lead_assignment import check_followup_assignment, lock_followup_employee
+from .lead_assignment import check_followup_assignment
 from .leads_queries import get_lead, require_lead_customer_access
 from .leads_lifecycle import reassign_lead_order
 
 
-def resolve_lead_customer(session: Session, draft: Mapping[str, str], user: CurrentUser) -> int:
+def resolve_lead_customer(session: Session, draft: Mapping[str, str], user: CurrentUser, *, allow_reuse: bool = True) -> int:
     require_lead_customer_access(user)
     if not user.has(PERM_CUSTOMER_CREATE):
         raise PermissionDenied("当前角色无权新建客户")
@@ -48,6 +48,9 @@ def resolve_lead_customer(session: Session, draft: Mapping[str, str], user: Curr
     if matches:
         if len(matches) != 1 or matches[0].status != "ACTIVE":
             raise Conflict("存在同名客户，请搜索并选择已有客户")
+        if not allow_reuse:
+            # 草稿只确认新建。两次提交之间出现同名档案时不能将确认移到另一位客户。
+            raise Conflict(f"同名客户 {matches[0].customer_no} 已存在，请搜索并选择已有客户后重新核对订单")
         return matches[0].id
     customer = create_customer(session, display_name=name, source=draft["source"],
         owner_id=None if user.is_admin or user.owner_scope == "ALL" else user.id, actor=user.username)
@@ -71,7 +74,7 @@ def update_lead_with_customer(session: Session, lead_id: int, *, customer_input:
         raise PermissionDenied("修改关联订单需要需求转单权限")
     with session.begin_nested():
         if customer_input is not None:
-            values["customer_id"] = resolve_lead_customer(session, customer_input, user)
+            values["customer_id"] = resolve_lead_customer(session, customer_input, user, allow_reuse=conversion is None)
         if conversion is not None:
             conversion = dict(conversion)
             confirmed_input = conversion.pop("confirmed_customer_input", None)
@@ -218,7 +221,7 @@ def update_lead(
                 raise Conflict("更换已转单需求的客户时，请同时核对关联订单")
         if fields["customer_id"] is not None:
             assert_customer_usable(session, fields["customer_id"], user=user)
-    if "request_type" in fields:
+    if "request_type" in fields and fields["request_type"] != lead.request_type:
         _validate_request_type(session, fields["request_type"])
     _validate_core_fields(session, {**(lead.form_extra or {}), **(extra_values if isinstance(extra_values, Mapping) else {}),
         "customer_id": lead.customer_id, "request_type": lead.request_type, "target": lead.target,
@@ -281,7 +284,7 @@ def claim_lead(session: Session, lead_id: int, user: CurrentUser) -> CustomerLea
     lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("需求已结束，无法认领")
-    account = lock_followup_employee(session, user.id)
+    account = check_followup_assignment(session, user.id, lead.owner_id)
     if not account or not account.is_active or account.username != user.username:
         raise PermissionDenied("请使用本人的在职员工账号认领")
     if lead.followup_user_id == user.id:

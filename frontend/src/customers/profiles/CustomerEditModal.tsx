@@ -64,6 +64,7 @@ export function CustomerEditModal({
           disabled: pending,
           scope: "CUSTOMER",
           form: editForm,
+          clearOnDestroy: true,
           colon: false,
           className: "form-no-colon",
           onFinish: onSubmit,

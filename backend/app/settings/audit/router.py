@@ -19,7 +19,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.foundation import AuditLog
-from app.settings.audit.visibility import audit_snapshot, visible_audit
+from app.settings.audit.visibility import audit_snapshot, visible_audit, visible_link_customers
 from app.domain.users import User
 from app.shared.user_identity import actor_display_names, actor_names
 from app.settings.audit import schemas
@@ -113,6 +113,7 @@ def list_audit_logs(
     total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     rows = db.scalars(stmt.order_by(AuditLog.id.desc()).limit(limit).offset(offset)).all()
     actor_labels = actor_display_names(db, [row.actor for row in rows if row.actor])
+    link_customers = visible_link_customers(db, user, rows)
     return schemas.AuditLogListOut(
         items=[
             schemas.AuditLogOut(
@@ -122,8 +123,8 @@ def list_audit_logs(
                 entity_id=row.entity_id,
                 actor=row.actor,
                 actor_display_name=actor_labels.get(row.actor, row.actor),
-                before=audit_snapshot(user, row, row.before_json),
-                after=audit_snapshot(user, row, row.after_json),
+                before=audit_snapshot(user, row, row.before_json, link_customers),
+                after=audit_snapshot(user, row, row.after_json, link_customers),
                 reason=row.reason,
                 request_id=row.request_id,
                 occurred_at=row.occurred_at,

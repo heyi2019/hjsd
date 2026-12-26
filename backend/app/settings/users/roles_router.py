@@ -12,6 +12,7 @@ from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import RequestModel
 from app.core.security import ALL_PERMISSIONS, ADMIN_ROLES, CAPITAL_PERMISSIONS, ROLE_PERMISSIONS, SYSTEM_ROLE_LABELS, CurrentUser, configured_role_name, effective_grants, stored_grants
 from app.domain.users import CustomRole, User
+from app.settings.users.lead_access import release_inaccessible_followups
 from app.domain.enums import AuditAction
 from app.settings.auth.schemas import OkOut
 from app.settings.auth.session import get_current_user
@@ -149,6 +150,8 @@ def update_role(code: str, payload: RoleInput, actor: CurrentUser = Depends(get_
     role.name, role.permissions = name, permissions
     db.flush()
     result = _data(role)
+    if (set(before["permissions"]) - set(result["permissions"])) & {"lead.read", "lead.update"}:
+        release_inaccessible_followups(db, db.scalars(select(User).where(User.role == code)), actor=actor.username)
     record_audit(db, action=AuditAction.ROLE_UPDATE, entity_type="role", entity_id=code, actor=actor.username, before=before, after=result)
     return result
 
@@ -169,6 +172,8 @@ def set_role_status(code: str, payload: RoleStatus, actor: CurrentUser = Depends
     role.is_active = payload.is_active
     db.flush()
     result = _data(role)
+    if before["is_active"] and not role.is_active:
+        release_inaccessible_followups(db, db.scalars(select(User).where(User.role == code)), actor=actor.username)
     record_audit(db, action=AuditAction.ROLE_STATUS_CHANGE, entity_type="role", entity_id=code, actor=actor.username, before=before, after=result)
     return result
 

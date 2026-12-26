@@ -10,13 +10,23 @@ from sqlalchemy.orm import Session
 from app.business.orders.participant_schema import ContactSnapshot, CounterpartyIdentityInput, CustomerDraftInput
 from app.core.errors import Conflict, ErrorCode, PermissionDenied
 from app.core.security import (
-    CurrentUser, PERM_COUNTERPARTY_MANAGE, PERM_COUNTERPARTY_READ, PERM_CUSTOMER_CONTACT_WRITE,
+    CurrentUser, PERM_COUNTERPARTY_READ, PERM_COUNTERPARTY_UPDATE, PERM_CUSTOMER_CONTACT_WRITE,
     PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ, PERM_CUSTOMER_UPDATE,
 )
 from app.customers.counterparty.counterparties import create_counterparty, update_counterparty
 from app.customers.profiles.customer_ops.writes import create_customer, update_customer
 from app.domain.parties import Counterparty, Customer
 from app.shared.scope import owner_scope_filter
+
+
+def require_party_read(user: CurrentUser | None, *, customer: bool, counterparty: bool) -> None:
+    """引用已有档案须能查看对应档案，随业务新建不额外要求查看权。"""
+    if user is None:
+        return
+    if customer and not user.has(PERM_CUSTOMER_READ):
+        raise PermissionDenied("选择已有客户需要客户查看权限")
+    if counterparty and not user.has(PERM_COUNTERPARTY_READ):
+        raise PermissionDenied("选择已有合作方需要合作方查看权限")
 
 
 def _choose[T: (Customer, Counterparty)](
@@ -42,9 +52,11 @@ def _choose[T: (Customer, Counterparty)](
             raise PermissionDenied("当前角色无权新建档案")
         return None, {}
 
+    # 自动匹配同名档案与明确点选使用同一权限，确认冲突也不能返回不可查看的候选。
+    if candidates or resolution is not None:
+        require_party_read(user, customer=model is Customer, counterparty=model is Counterparty)
+
     def require_choice() -> Never:
-        if not user.has(PERM_CUSTOMER_READ if model is Customer else PERM_COUNTERPARTY_READ):
-            raise PermissionDenied("当前角色无权核对同名档案")
         raise Conflict("请核对同名档案并选择处理方式", code=ErrorCode.PARTICIPANT_CHOICE_REQUIRED, details={
             "kind": kind, "allow_new": allow_new, "allow_update": allow_update,
             "candidates": [{"id": row.id, "number": row.customer_no if isinstance(row, Customer) else row.counterparty_no,
@@ -112,7 +124,7 @@ def resolve_counterparty(
 ) -> int:
     counterparty, changes = _choose(
         session, Counterparty, draft, user=user, allow_new=True,
-        allow_update=update_contacts and user.has(PERM_COUNTERPARTY_MANAGE), fill_contacts=update_contacts,
+        allow_update=update_contacts and user.has(PERM_COUNTERPARTY_UPDATE), fill_contacts=update_contacts,
         confirm_disabled_match=not update_contacts,
     )
     if counterparty is None:

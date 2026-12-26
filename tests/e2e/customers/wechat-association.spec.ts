@@ -76,3 +76,70 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   await dialog.getByRole("button", { name: "关闭" }).click();
   await expect(page.getByText("微信联测私信", { exact: true }).first()).toBeVisible();
 });
+
+test("群聊切换保留未放弃的草稿，解绑后两端从档案只读回看原客户", async ({ page, request }) => {
+  const key = randomUUID().slice(0, 8);
+  const createCustomer = async (name: string) => {
+    const response = await request.post(`${base}/customers`, { headers, data: { display_name: name + key } });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()).customer;
+  };
+  const first = await createCustomer("群聊甲");
+  const second = await createCustomer("群聊乙");
+  const imported = await importWechat(request, { headers, data: {
+    account: "group-" + key, conversation: "history-" + key, name: "档案回看群", kind: "GROUP", messages: [],
+  } });
+  expect(imported.status(), await imported.text()).toBe(201);
+  const conversation = await imported.json();
+  const path = `${base}/wechat/conversations/${conversation.id}`;
+  const link = async (customerIds: number[], expectedIds: number[]) => {
+    const response = await request.put(path + "/customers", {
+      headers, data: { customer_ids: customerIds, expected_customer_ids: expectedIds },
+    });
+    expect(response.status(), await response.text()).toBe(200);
+  };
+  const both = [first.id, second.id];
+  await link(both, []);
+  const saved = await request.post(path + "/followups", {
+    headers: { ...headers, "Idempotency-Key": randomUUID() },
+    data: { customer_id: first.id, expected_latest_id: null, change_status: false, note: "甲的历史沟通记录" },
+  });
+  expect(saved.status(), await saved.text()).toBe(201);
+  const panel = page.getByRole("region", { name: "人工跟进" });
+  const note = panel.getByRole("textbox", { name: "跟进内容" });
+  const history = panel.getByText("甲的历史沟通记录", { exact: true });
+  const chooseOther = async () => {
+    await panel.getByRole("combobox", { name: "跟进对象" }).press("ArrowDown");
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: second.display_name }).click();
+  };
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("about:blank");
+    await page.goto(`/#/workbench/acquisition?customer_id=${first.id}&conversation_id=${conversation.id}`);
+    await expect(history).toBeVisible();
+    await note.fill("甲的新草稿");
+    await chooseOther();
+    await page.getByRole("button", { name: "继续编辑" }).click();
+    await expect(note).toHaveValue("甲的新草稿");
+    await expect(history).toBeVisible();
+    await chooseOther();
+    await page.getByRole("button", { name: "放弃并切换" }).click();
+    await expect(note).toBeEnabled();
+    await expect(note).toHaveValue("");
+    await expect(history).toHaveCount(0);
+  }
+  await link([second.id], both);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("about:blank");
+    await page.goto(width > 640 ? `/#/customers?customer_id=${first.id}` : `/#/customers/profiles/${first.id}`);
+    const latest = page.getByRole("region", { name: "最近一次人工跟进" });
+    await expect(latest.getByText("甲的历史沟通记录")).toBeVisible();
+    await latest.getByRole("button", { name: "查看原会话" }).click();
+    await expect(history).toBeVisible();
+    await expect(panel.getByText(/已解除关联.*只读/)).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "添加跟进" })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});

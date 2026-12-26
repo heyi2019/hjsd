@@ -13,11 +13,12 @@
 """
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, cast, or_, select
+from sqlalchemy import ColumnElement, Select, cast, false, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_CUSTOMER_READ
+from app.domain.parties import Customer
 from app.domain.users import Team, User
 
 
@@ -41,6 +42,15 @@ def owner_scope_filter(
     """返回 owner-scoped 表的 SQL 谓词；None 表示不受限。"""
     ids = owner_scope_ids(session, user)
     return None if ids is None else column.in_(ids)
+
+
+def visible_customer_ids(session: Session, user: CurrentUser) -> Select[tuple[int]]:
+    """会话与审计引用档案时，读取权限和客户负责人范围同时生效。"""
+    stmt = select(Customer.id)
+    if not user.has(PERM_CUSTOMER_READ):
+        return stmt.where(false())
+    scope = owner_scope_filter(Customer.owner_id, user, session)
+    return stmt if scope is None else stmt.where(scope)
 
 
 def wechat_owner_ids(session: Session, user: CurrentUser) -> set[int] | None:
@@ -74,4 +84,4 @@ def visible_pool_ids(
     return sorted(user.pool_ids)
 
 
-__all__ = ["owner_scope_filter", "owner_scope_ids", "team_member_ids", "wechat_owner_ids", "visible_pool_ids"]
+__all__ = ["owner_scope_filter", "owner_scope_ids", "team_member_ids", "wechat_owner_ids", "visible_customer_ids", "visible_pool_ids"]

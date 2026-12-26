@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.finance.write_revisions import check_deposit_revision
-from app.business.orders.participants import resolve_counterparty, resolve_customer_role
+from app.business.orders.participants import require_party_read, resolve_counterparty, resolve_customer_role
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
@@ -50,7 +50,7 @@ from ._shared import (
 
 
 # --------------------------------------------------------------------- 押金
-_CUSTOMER_UNSET = object()
+_PARTY_UNSET = object()
 
 
 def link_deposit_counterparty(session: Session, deposit_id: int, counterparty_id: int, *, actor: str, user: CurrentUser | None = None) -> Deposit:
@@ -152,6 +152,7 @@ def create_deposit(
     user: CurrentUser | None = None,
     proof_images: list[str] | None = None,
 ) -> Deposit:
+    require_party_read(user, customer=customer_id is not None, counterparty=counterparty_id is not None)
     if customer_input is not None:
         if customer_id is not None:
             raise Validation("客户只能选择已有档案或填写新建资料", details={"field": "customer_id"})
@@ -253,8 +254,8 @@ def update_deposit(
     paid_on: date,
     actor: str,
     ledger_type: str = CashflowLedgerType.BUSINESS.value,
-    counterparty_id: int | None = None,
-    customer_id: int | None | object = _CUSTOMER_UNSET,
+    counterparty_id: int | None | object = _PARTY_UNSET,
+    customer_id: int | None | object = _PARTY_UNSET,
     customer_input: DepositCustomerInput | None = None,
     counterparty_input: DepositCounterpartyInput | None = None,
     source_order_id: int | None = None,
@@ -267,15 +268,27 @@ def update_deposit(
 ) -> Deposit:
     deposit = _editable_deposit(session, deposit_id, user=user)
     check_deposit_revision(session, deposit, expected_revision)
+    if customer_id is _PARTY_UNSET:
+        customer_id = deposit.customer_id if customer_input is None else None
+    if counterparty_id is _PARTY_UNSET:
+        # 有权选择的旧版表单省略合作方表示清空。无查看权的表单缺少字段时必须保留原关联。
+        hidden = user is not None and not user.has(PERM_COUNTERPARTY_READ)
+        counterparty_id = deposit.counterparty_id if hidden and counterparty_input is None else None
     if user is not None and deposit.counterparty_id is None and (counterparty_id is not None or counterparty_input is not None):
         if not user.has("deposit.link.studio" if deposit.ledger_type == "STUDIO" else PERM_DEPOSIT_LINK) or not user.has(PERM_COUNTERPARTY_READ):
             raise PermissionDenied("无权补关联押金合作方")
+    # 原样回填的档案不算重新选择，避免仅改备注时要求额外的查看权。
+    require_party_read(
+        user,
+        customer=customer_id != deposit.customer_id,
+        counterparty=counterparty_id != deposit.counterparty_id,
+    )
     if customer_input is not None:
-        if customer_id is not _CUSTOMER_UNSET and customer_id is not None:
+        if customer_id is not None:
             raise Validation("客户只能选择已有档案或填写新建资料", details={"field": "customer_id"})
         effective_customer_id = _deposit_customer_id(session, customer_input, user)
     else:
-        effective_customer_id = deposit.customer_id if customer_id is _CUSTOMER_UNSET else customer_id
+        effective_customer_id = customer_id
     if customer_input is None and effective_customer_id is not None and effective_customer_id != deposit.customer_id:
         assert_customer_usable(session, effective_customer_id, user=user)
     money, normalized_ledger_type, pool, counterparty_id = _validate_deposit_input(

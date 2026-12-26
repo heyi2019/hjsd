@@ -9,15 +9,16 @@ export const INTENTION_LABELS: Record<WechatIntention, string> = { HIGH: "高意
 
 type Options = {
   mobile: boolean;
+  canReadCustomers: boolean;
   selectedConversations: number[];
   setSelectedConversations: Dispatch<SetStateAction<number[]>>;
   open: (row: WechatConversation) => void;
 };
 
-export function wechatConversationColumns({ mobile, selectedConversations, setSelectedConversations, open }: Options): TableColumnsType<WechatConversation> {
+export function wechatConversationColumns({ mobile, canReadCustomers, selectedConversations, setSelectedConversations, open }: Options): TableColumnsType<WechatConversation> {
   const selectedIds = new Set(selectedConversations);
   const selectRow = (row: WechatConversation) => <Checkbox disabled={!row.can_manage} aria-label={`选择会话 ${row.name}`} checked={selectedIds.has(row.id)} onChange={(event) => setSelectedConversations((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} />;
-  const customers = (row: WechatConversation) => row.customer_ids.length ? `已关联 ${row.customer_ids.length} 位客户` : "待关联";
+  const customers = (row: WechatConversation) => !canReadCustomers ? "无档案查看权限" : row.customer_ids.length ? `已关联 ${row.customer_ids.length} 位客户` : "待关联";
   const lastMessage = (row: WechatConversation) => row.last_message_at != null ? formatWechatTime(new Date(row.last_message_at * 1000)) : "无消息";
   const business = (row: WechatConversation) => row.latest_analysis ? row.latest_analysis.business_types.map((value) => row.latest_analysis?.business_type_labels?.[value] ?? BUSINESS_LABELS[value] ?? value).join("、") || "待确认" : "待分析";
   const intention = (row: WechatConversation) => row.latest_analysis ? <Space direction={mobile ? "vertical" : "horizontal"} size={mobile ? 0 : 8}><span>{INTENTION_LABELS[row.latest_analysis.intention] ?? row.latest_analysis.intention}</span>{row.latest_analysis.has_new_messages && <Typography.Text type="warning">有新消息待分析</Typography.Text>}{row.latest_analysis.has_updated_recognition && <Typography.Text type="warning">识别结果可能已更新，请核对分析</Typography.Text>}</Space> : "—";

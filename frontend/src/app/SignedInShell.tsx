@@ -1,6 +1,7 @@
 import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
+import { isH5CustomerDetail } from "@h5/customers/shared/useH5CustomerNavigation";
 import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, UserOutlined } from "@ant-design/icons";
@@ -61,16 +62,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   } = useAppRoute(location.pathname, location.search);
   const tool = active === "workbench" ? workbenchTool(location.pathname) : null;
   const toolTitle = tool?.title;
-  // 客户详情只在编号有效时挂载，错误的直链仍显示列表和底部导航。
-  const customerDetail = matchPath("/customers/profiles/:id", location.pathname)
-    ?? matchPath("/customers/counterparties/:id", location.pathname)
-    ?? matchPath("/customers/leads/:id", location.pathname);
   const { displayName, username, dataOwnerKey, can } = useSession();
-  const customerDetailId = Number(customerDetail?.params.id);
   const hideH5Nav = mobile && (Boolean(toolTitle) || active === "operations" || active === "settings"
-    || (can("counterparty.read") && Boolean(matchPath("/customers/counterparties/by-number/:number", location.pathname)))
-    || (can("lead.read") && Boolean(matchPath("/customers/leads/by-number/:leadNo", location.pathname)))
-    || (Number.isSafeInteger(customerDetailId) && customerDetailId > 0)
+    || isH5CustomerDetail(location.pathname, can)
     || (active === "me" && !matchPath("/me", location.pathname))
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
   const fromWorkbench = readH5Parent(location.state) === "/workbench";

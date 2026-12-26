@@ -11,7 +11,7 @@ from app.customers.profiles.customer_merge import assert_customer_usable
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatMessage
 from app.shared.audit import record_audit
-from app.shared.scope import wechat_owner_ids
+from app.shared.scope import visible_customer_ids, wechat_owner_ids
 
 
 def get_conversation(db: Session, conversation_id: int, user: CurrentUser) -> WechatConversation:
@@ -22,8 +22,11 @@ def get_conversation(db: Session, conversation_id: int, user: CurrentUser) -> We
     return item
 
 
-def output(db: Session, item: WechatConversation) -> dict:
-    ids = db.scalars(select(WechatConversationCustomer.customer_id).where(WechatConversationCustomer.conversation_id == item.id).order_by(WechatConversationCustomer.customer_id)).all()
+def output(db: Session, item: WechatConversation, user: CurrentUser) -> dict:
+    links = WechatConversationCustomer
+    ids = db.scalars(select(links.customer_id).where(
+        links.conversation_id == item.id, links.customer_id.in_(visible_customer_ids(db, user)),
+    ).order_by(links.customer_id)).all()
     return {"id": item.id, "name": item.name, "kind": item.kind, "customer_ids": list(ids)}
 
 
@@ -62,10 +65,20 @@ def link_customers(db: Session, item: WechatConversation, customer_ids: list[int
     for customer_id in sorted(customer_ids):
         assert_customer_usable(db, customer_id, user=user)
     db.scalar(select(WechatConversation).where(WechatConversation.id == item.id).with_for_update())
-    current = set(db.scalars(select(WechatConversationCustomer.customer_id).where(WechatConversationCustomer.conversation_id == item.id)).all())
+    # 客户端只持有可见部分的快照。按差集增删，未展示的关联不参加编辑。
+    links = WechatConversationCustomer
+    rows = db.execute(select(links.customer_id, links.customer_id.in_(visible_customer_ids(db, user)))
+                      .where(links.conversation_id == item.id)).all()
+    current = {cid for cid, visible in rows if visible}
     if current != set(expected_customer_ids):
         raise Conflict("客户关联已变化，请重新加载")
-    db.execute(delete(WechatConversationCustomer).where(WechatConversationCustomer.conversation_id == item.id))
-    db.add_all([WechatConversationCustomer(conversation_id=item.id, customer_id=cid) for cid in customer_ids])
+    selected = set(customer_ids)
+    removed = current - selected
+    if removed:
+        db.execute(delete(links).where(links.conversation_id == item.id, links.customer_id.in_(removed)))
+    db.add_all([links(conversation_id=item.id, customer_id=cid) for cid in sorted(selected - current)])
     db.flush()
-    record_audit(db, action=AuditAction.WECHAT_CUSTOMER_LINK, entity_type="wechat_conversation", entity_id=item.id, actor=user.username, after={"customer_ids": customer_ids})
+    previous = {cid for cid, _ in rows}
+    record_audit(db, action=AuditAction.WECHAT_CUSTOMER_LINK, entity_type="wechat_conversation",
+                 entity_id=item.id, actor=user.username, before={"customer_ids": sorted(previous)},
+                 after={"customer_ids": sorted((previous - removed) | selected)})

@@ -117,16 +117,22 @@ def merge_customers(
             details={"source_customer_no": source.customer_no},
         )
 
-    # 改绑需求时可能先锁需求再校验客户。合并已持有客户锁，不等待反向锁，
-    # 也不能跳过正在改绑的记录，否则客户已合并而需求仍可能指向来源档案。
+    # 改绑时先锁业务记录再校验客户。合并已持有客户锁，遇到反向锁时整笔退回；
+    # 跳过上锁记录会让需求或押金仍指向已合并的来源，沿用旧值则可能覆盖改绑。
+    locking = "需求"
     try:
         leads = session.scalars(
             select(CustomerLead).where(CustomerLead.customer_id == source.id)
             .order_by(CustomerLead.id).with_for_update(nowait=True).execution_options(populate_existing=True)
         ).all()
+        locking = "押金"
+        deposits = session.scalars(
+            select(Deposit).where(Deposit.customer_id == source.id)
+            .order_by(Deposit.id).with_for_update(nowait=True).execution_options(populate_existing=True)
+        ).all()
     except OperationalError as exc:
         if getattr(exc.orig, "sqlstate", None) == "55P03":
-            raise Conflict("关联需求正在更新，请稍后重试合并") from exc
+            raise Conflict(f"关联{locking}正在更新，请稍后重试合并") from exc
         raise
 
     # 迁移参与关系：目标已有同订单同角色则跳过（UNIQUE(order, customer, role)）
@@ -151,7 +157,6 @@ def merge_customers(
         lead.customer_id = target.id
         lead.updated_by = actor
 
-    deposits = session.scalars(select(Deposit).where(Deposit.customer_id == source.id)).all()
     for deposit in deposits:
         deposit.customer_id = target.id
         deposit.updated_by = actor

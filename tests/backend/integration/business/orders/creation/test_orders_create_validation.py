@@ -31,6 +31,65 @@ from app.business.orders.event_processing.events import post_event
 D = date(2026, 10, 4)
 
 
+@pytest.mark.parametrize("kind", ["customer", "counterparty"])
+@pytest.mark.parametrize("selection", ["role", "match", "use", "new"])
+def test_order_existing_party_requires_its_read_grant_but_new_draft_remains_available(
+    seeded_client, seeded_db, kind, selection,
+):
+    from app.settings.auth.session import get_current_user
+    from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
+
+    if kind == "customer":
+        party = create_customer(seeded_db, display_name="既有委托人", actor="pytest")
+        order_type, role, model, other_read = "DG", "CONSIGNOR", OrderCustomerRole, "counterparty.read"
+    else:
+        party = create_counterparty(seeded_db, display_name="既有供货方", type="PEER", actor="pytest")
+        order_type, role, model, other_read = "TH", "PEER", OrderCounterpartyRole, "customer.read"
+    seeded_db.commit()
+    user = CurrentUser(id=9, username="operator", owner_scope="ALL", legacy_grants=False,
+                       permissions=frozenset({"order.create", other_read}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "account_snapshot": {"game_account": "档案权限"}}
+    if selection == "role":
+        payload[f"{kind}_roles"] = [{f"{kind}_id": party.id, "role": role}]
+    else:
+        draft = {"display_name": "全新档案" if selection == "new" else party.display_name, "role": role}
+        if kind == "counterparty":
+            draft["type"] = "PEER"
+        if selection == "use":
+            draft["resolution"] = {"action": "USE", "record_id": party.id}
+        payload[f"{kind}_input"] = draft
+    result = seeded_client.post("/api/orders", json=payload, headers={"Idempotency-Key": uuid4().hex})
+    if selection == "new":
+        assert result.status_code == 201, result.text
+        linked = seeded_db.scalars(select(model).where(model.order_id == result.json()["id"])).one()
+        assert getattr(linked, f"{kind}_id") != party.id
+    else:
+        assert result.status_code == 403, result.text
+        assert seeded_db.scalar(select(Order.id)) is None
+
+
+@pytest.mark.parametrize(("grant", "allowed"), [("counterparty.manage", False), ("counterparty.update", True)])
+def test_order_supplier_contact_correction_uses_edit_not_status_grant(seeded_client, seeded_db, grant, allowed):
+    from app.settings.auth.session import get_current_user
+
+    party = create_counterparty(seeded_db, display_name="供货方", type="PEER", phone="旧电话", actor="pytest")
+    seeded_db.commit()
+    user = CurrentUser(id=9, username="operator", owner_scope="ALL", legacy_grants=False,
+                       permissions=frozenset({"order.create", "counterparty.read", grant}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+    draft = {"display_name": party.display_name, "type": "PEER", "role": "PEER", "phone": "新电话"}
+    payload = {"order_type": "TH", "trade_date": D.isoformat(), "counterparty_input": draft}
+    conflict = seeded_client.post("/api/orders", json=payload, headers={"Idempotency-Key": uuid4().hex})
+    assert conflict.status_code == 409, conflict.text
+    assert conflict.json()["details"]["allow_update"] is allowed
+    draft["resolution"] = {"action": "UPDATE", "record_id": party.id, "expected_contacts": {"phone": "旧电话"}}
+    saved = seeded_client.post("/api/orders", json=payload, headers={"Idempotency-Key": uuid4().hex})
+    assert saved.status_code == (201 if allowed else 403), saved.text
+    seeded_db.refresh(party)
+    assert party.phone == ("新电话" if allowed else "旧电话")
+
+
 def test_unsupported_existing_business_type_cannot_create_orders(seeded_db):
     from app.domain.foundation import OrderTypeDef
 

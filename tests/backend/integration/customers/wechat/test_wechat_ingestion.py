@@ -731,7 +731,7 @@ def test_custom_manage_permission_still_respects_conversation_owner(seeded_clien
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
     from app.domain.users import CustomRole, User
-    role=CustomRole(code='CUSTOM_WX_MANAGE',name='自定义微信维护',permissions=['wechat.read','wechat.manage'],is_active=True,is_deleted=False)
+    role=CustomRole(code='CUSTOM_WX_MANAGE',name='自定义微信维护',permissions=['wechat.read','wechat.manage','customer.read'],is_active=True,is_deleted=False)
     user=User(username='wx_custom_manager',display_name='自定义维护',password_hash='x',role=role.code,owner_scope='SELF',pool_ids=[],team_ids=[],is_active=True)
     seeded_db.add_all([role,user]); seeded_db.commit()
     auth={'Authorization':'Bearer '+build_access_token(CurrentUser(id=user.id,username=user.username,display_name=user.display_name,roles=(role.code,)))}

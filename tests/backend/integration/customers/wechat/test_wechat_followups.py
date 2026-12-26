@@ -470,3 +470,98 @@ def test_customer_followup_pages_include_visible_lead_and_conversation(followup_
     sources = {row["note"]: row for row in (latest, earlier)}
     assert sources["需求预算"]["lead_id"] == lead["id"]
     assert sources["微信回访"]["conversation_id"] == cid
+
+
+@pytest.fixture
+def scoped_wechat_owner(followup_context):
+    """会话属于本人，已关联的两位客户只有一位归本人。"""
+    from app.core.security import CurrentUser, stored_grants
+    from app.core.tokens import build_access_token
+    from app.domain.parties import Customer
+    from app.domain.users import CustomRole, User
+    from app.domain.wechat import WechatConversation
+
+    client, db, admin, cid, own, hidden, new = followup_context
+    role = CustomRole(code="CUSTOM_CHAT_OWNER", name="会话维护", permissions=[], is_active=True, is_deleted=False)
+    owner = User(username="chat_owner", display_name="会话维护人", password_hash="x", role=role.code,
+                 owner_scope="SELF", pool_ids=[], team_ids=[], is_active=True)
+    db.add_all([role, owner])
+    db.flush()
+    db.get(WechatConversation, cid).owner_id = owner.id
+    for customer_id in (own, new):
+        db.get(Customer, customer_id).owner_id = owner.id
+
+    def authorize(*grants):
+        role.permissions = stored_grants(["audit.read", *grants])
+        db.commit()
+        token = build_access_token(CurrentUser(id=owner.id, username=owner.username, roles=(role.code,)))
+        return {"Authorization": "Bearer " + token}
+
+    return client, admin, authorize, cid, own, hidden, new
+
+
+@pytest.mark.parametrize("can_read", [False, True])
+def test_wechat_link_scope_filters_directory_export_and_audit(scoped_wechat_owner, can_read):
+    client, admin, authorize, cid, own, hidden, _ = scoped_wechat_owner
+    auth = authorize("wechat.read", "wechat.export", *(["customer.read"] if can_read else []))
+    path = "/api/wechat/conversations"
+    expected = [own] if can_read else []
+    assert client.get(path, headers=auth).json()["items"][0]["customer_ids"] == expected
+    assert client.get(f"{path}/{cid}/export", headers=auth).json()["conversation"]["customer_ids"] == expected
+    params = {"action": "WECHAT_CUSTOMER_LINK", "entity_id": str(cid)}
+    logs = client.get("/api/audit-logs", headers=auth, params=params).json()["items"]
+    assert logs[0]["after"]["customer_ids"] == expected
+    full = client.get("/api/audit-logs", headers=admin, params=params).json()["items"]
+    assert full[0]["after"]["customer_ids"] == [own, hidden]
+
+
+def test_wechat_link_scope_requires_read_even_for_removal(scoped_wechat_owner):
+    client, admin, authorize, cid, own, hidden, _ = scoped_wechat_owner
+    auth = authorize("wechat.read", "wechat.manage")
+    path = f"/api/wechat/conversations/{cid}/customers"
+    result = client.put(path, headers=auth, json={"customer_ids": [], "expected_customer_ids": [own, hidden]})
+    assert result.status_code == 403
+    assert client.get("/api/wechat/conversations", headers=admin).json()["items"][0]["customer_ids"] == [own, hidden]
+
+
+def test_wechat_link_scope_saves_only_visible_changes_and_retains_concurrent_check(scoped_wechat_owner):
+    client, admin, authorize, cid, own, hidden, new = scoped_wechat_owner
+    auth = authorize("wechat.read", "wechat.manage", "customer.read")
+    root = "/api/wechat/conversations"
+    path = f"{root}/{cid}/customers"
+    assert client.put(path, headers=auth, json={"customer_ids": [own], "expected_customer_ids": [own, hidden]}).status_code == 409
+    payload = {"customer_ids": [new], "expected_customer_ids": [own]}
+    result = client.put(path, headers=auth, json=payload)
+    assert result.status_code == 200 and result.json()["customer_ids"] == [new]
+    assert client.put(path, headers=auth, json=payload).status_code == 409
+    assert client.get(root, headers=admin).json()["items"][0]["customer_ids"] == [hidden, new]
+    assert client.put(path, headers=auth, json={"customer_ids": [], "expected_customer_ids": [new]}).status_code == 200
+    assert client.get(root, headers=auth, params={"linked": True}).json()["total"] == 0
+    assert client.get(root, headers=admin).json()["items"][0]["customer_ids"] == [hidden]
+
+
+def test_wechat_followup_audit_respects_both_scopes_in_rows_candidates_and_stats(scoped_wechat_owner):
+    client, admin, authorize, cid, own, hidden, _ = scoped_wechat_owner
+    authorize()
+    ids = []
+    for customer in (None, own, hidden):
+        saved = post_followup(client, admin, cid, f"audit-{customer}", customer_id=customer,
+                              expected_latest_id=None, change_status=False, note="沟通记录")
+        assert saved.status_code == 201
+        ids.append(str(saved.json()["id"]))
+    other = post_wechat_import(client, headers=admin, json={
+        "account": "other", "conversation": "other", "name": "其他会话", "kind": "GROUP", "messages": []})
+    assert post_followup(client, admin, other.json()["id"], "other", expected_latest_id=None,
+                         change_status=False, note="其他会话记录").status_code == 201
+    path = "/api/audit-logs"
+    params = {"entity_type": "wechat_followup"}
+    for grants, expected in [((), []), (("wechat.read",), ids[:1]),
+                             (("wechat.read", "customer.read"), ids[:2])]:
+        auth = authorize(*grants)
+        page = client.get(path, headers=auth, params=params).json()
+        candidates = client.get(path + "/entity-ids", headers=auth, params=params).json()
+        stats = client.get(path + "/stats", headers=auth, params={"entity_types": "wechat_followup"}).json()
+        assert sorted(row["entity_id"] for row in page["items"]) == sorted(expected)
+        assert sorted(candidates["items"]) == sorted(expected)
+        assert page["total"] == stats["items"][0]["count"] == len(expected)
+    assert client.get(path, headers=admin, params=params).json()["total"] == 4

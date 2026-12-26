@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from sqlalchemy import select, text
+from sqlalchemy import cast, select, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
@@ -12,6 +13,7 @@ from app.settings.field_definitions.seeds import seed_foundation
 from app.settings.field_definitions.catalog_seed import seed_catalog
 from app.core.write_revision import check_revision
 from app.settings.users.schemas import TeamOut
+from app.settings.users.lead_access import release_inaccessible_followups
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.users import Team, User
@@ -111,6 +113,9 @@ def update_team(
     for key, value in normalized_changes.items():
         setattr(team, key, value)
     session.flush()
+    if before["is_active"] != team.is_active or before["enabled_modules"] != team.enabled_modules:
+        members = session.scalars(select(User).where(cast(User.team_ids, JSONB).contains([team.id])))
+        release_inaccessible_followups(session, members, actor=actor)
     record_audit(
         session,
         action=AuditAction.TEAM_UPDATE,

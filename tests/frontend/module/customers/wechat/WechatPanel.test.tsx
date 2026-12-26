@@ -739,3 +739,56 @@ it("获客反馈使用人工纠正结果和手填情境，不带入聊天原文�
   expect(screen.queryByLabelText("资料标准名")).not.toBeInTheDocument();
   expect(wechatApi.confirm).not.toHaveBeenCalled();
 });
+
+it("微信管理角色没有客户查看权时隐藏关联筛选和写入口", async () => {
+  access.canReadCustomers = false;
+  const row = { id: 7, name: "本人会话", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, customer_ids: [] };
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [row], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
+  render(<WechatPanel active />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看聊天" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).queryByRole("combobox", { name: "关联客户" })).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "保存关联" })).not.toBeInTheDocument();
+  expect(customersApi.options).not.toHaveBeenCalled();
+});
+
+it("已解除关联的客户回看原跟进时只读，主动切换到会话整体后才可填写", async () => {
+  render(<WechatFollowupPanel conversationId={7} canManage canReadCustomers initialCustomerId={42}
+    customerIds={[]} customers={[]} statuses={[]} statusesError="" onReloadStatuses={vi.fn()}
+    onDirtyChange={vi.fn()} onPendingChange={vi.fn()} onSaved={vi.fn()} />);
+  await waitFor(() => expect(wechatApi.followups).toHaveBeenCalledWith(7, { limit: 50, offset: 0, customer_id: 42 }));
+  expect(screen.getByText(/已解除关联.*只读/)).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "跟进内容" })).not.toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "跟进对象" }));
+  fireEvent.click(await screen.findByText("会话整体 / 待关联"));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "跟进内容" })).toBeEnabled());
+  expect(wechatApi.followups).toHaveBeenLastCalledWith(7, { limit: 50, offset: 0 });
+});
+
+it("切换跟进对象须确认放弃草稿，取消保留，确认后不串到另一位客户", async () => {
+  const feedback = await import("@/shared/ui/appFeedback");
+  const confirm = vi.spyOn(feedback, "appConfirm").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  try {
+    render(<WechatFollowupPanel conversationId={7} canManage canReadCustomers initialCustomerId={1}
+      customerIds={[1, 2]} customers={[]} statuses={[]} statusesError="" onReloadStatuses={vi.fn()}
+      onDirtyChange={vi.fn()} onPendingChange={vi.fn()} onSaved={vi.fn()} />);
+    const note = screen.getByRole("textbox", { name: "跟进内容" });
+    await waitFor(() => expect(note).toBeEnabled());
+    fireEvent.change(note, { target: { value: "甲的草稿" } });
+    const selectOther = async () => {
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: "跟进对象" }));
+      fireEvent.click(await screen.findByText("客户 #2"));
+    };
+    await selectOther();
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(note).toHaveValue("甲的草稿");
+    expect(wechatApi.followups).toHaveBeenCalledTimes(1);
+    await selectOther();
+    await waitFor(() => expect(wechatApi.followups).toHaveBeenLastCalledWith(7, { limit: 50, offset: 0, customer_id: 2 }));
+    expect(note).toHaveValue("");
+    expect(wechatApi.createFollowup).not.toHaveBeenCalled();
+  } finally {
+    confirm.mockRestore();
+  }
+});

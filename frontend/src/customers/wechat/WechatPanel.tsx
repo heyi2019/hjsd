@@ -60,6 +60,7 @@ const loadCustomerOptions = (keyword: string) => customersApi.options(keyword);
 type Props = { active?: boolean; initialCustomerId?: number; initialConversation?: WechatConversation };
 export function WechatPanel({ active = true, initialCustomerId, initialConversation }: Props) {
   const { can } = useSession();
+  const canReadCustomers = can("customer.read");
   const searchRef = useRef<InputRef>(null);
   const mobile = useH5Viewport();
   const { arrange, view: listView } = useListViewColumns("WECHAT_CONVERSATIONS", !mobile);
@@ -85,9 +86,9 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   const filterPanelId = useId();
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [ownerId, setOwnerId] = useState<number | undefined>();
-  const [customerId, setCustomerId] = useState<number | undefined>(initialCustomerId);
+  const [customerId, setCustomerId] = useState<number | undefined>(canReadCustomers ? initialCustomerId : undefined);
   const [filterSearchOpen, setFilterSearchOpen] = useState(false);
-  const customerFilter = usePartyOptionSearch(loadCustomerOptions, active && filterSearchOpen);
+  const customerFilter = usePartyOptionSearch(loadCustomerOptions, active && canReadCustomers && filterSearchOpen);
   const filterCustomers = customerFilter.rows;
   const filterCustomerError = customerFilter.error?.message;
   const { employees, error: employeesError } = useEmployeeOptions(active);
@@ -121,7 +122,7 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   const [messagePage, setMessagePage] = useState(1);
   const [messageSize, setMessageSize] = useState(100);
   const [messageError, setMessageError] = useState<NormalizedError | null>(null);
-  const customerSearch = usePartyOptionSearch(loadCustomerOptions, active && Boolean(target?.can_manage));
+  const customerSearch = usePartyOptionSearch(loadCustomerOptions, active && canReadCustomers && Boolean(target?.can_manage));
   const options = customerSearch.rows;
   const [knownCustomers, setKnownCustomers] = useState<CustomerOption[]>([]);
   const [customerIds, setCustomerIds] = useState<number[]>([]);
@@ -245,7 +246,7 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   const open = (row: WechatConversation) => {
     setFollowupDirty(false);
     const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(null); setTarget(row);
-    if (can("customer.read")) {
+    if (canReadCustomers) {
       customerSearch.search("");
       void (row.customer_ids.length ? customersApi.optionsByIds(row.customer_ids) : Promise.resolve([])).then((loaded) => {
         if (!knownCustomersRequest.isCurrent(token)) return;
@@ -262,9 +263,9 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   });
   const close = () => { if (replyAction.isPending() || action.isPending() || exportAction.isPending() || followupPendingRef.current) return; knownCustomersRequest.invalidate(); detailSession.invalidate(); messageRequest.invalidate(); setTarget(null); setChatFullscreen(false); };
   const save = async () => {
-    if (!target) return;
+    if (!canReadCustomers || !target?.can_manage || followupPendingRef.current || followupDirty) return;
     const id = target.id; const token = detailSession.current();
-    await action.run(async () => { const result = await wechatApi.linkCustomers(id, customerIds, target.customer_ids); if (detailSession.isCurrent(token)) { setTarget({ ...target, customer_ids: result.customer_ids }); await load(); } });
+    await action.run(async () => { const result = await wechatApi.linkCustomers(id, customerIds, target.customer_ids); if (detailSession.isCurrent(token)) { setCustomerIds(result.customer_ids); setTarget({ ...target, customer_ids: result.customer_ids }); await load(); } });
   };
 
   const exportChat = async () => {
@@ -325,8 +326,8 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     {showMoreFilters && <Space id={filterPanelId} wrap className={mobile ? "h5-toolbar-filters" : "wechat-filters ui-filter-bar"}>
       <Select aria-label="会话类型" allowClear placeholder="全部类型" value={kind} options={[{ value: "PRIVATE", label: "私信" }, { value: "GROUP", label: "交易群" }]} onChange={(value) => { setPage(1); setKind(value as "PRIVATE" | "GROUP" | undefined); }} />
       <Select aria-label="来源员工" allowClear showSearch optionFilterProp="label" placeholder="全部员工" value={ownerId} options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))} onChange={(value) => { setPage(1); setOwnerId(value as number | undefined); }} />
-      <Select aria-label="关联客户筛选" allowClear showSearch filterOption={false} placeholder="搜索客户" value={customerId} options={[...(customerId && !filterCustomers.some((customer) => customer.id === customerId) ? [{ value: customerId, label: `客户 #${customerId}` }] : []), ...filterCustomers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))]} onSearch={customerFilter.search} onFocus={() => { setFilterSearchOpen(true); customerFilter.search(""); }} onChange={(value) => { setPage(1); setCustomerId(value as number | undefined); }} />
-      <Select aria-label="客户关联状态" allowClear placeholder="全部关联状态" value={linked === undefined ? undefined : linked ? "yes" : "no"} options={[{ value: "yes", label: "已关联" }, { value: "no", label: "待关联" }]} onChange={(value) => { setPage(1); setLinked(value === undefined ? undefined : value === "yes"); }} />
+      {canReadCustomers && <Select aria-label="关联客户筛选" allowClear showSearch filterOption={false} placeholder="搜索客户" value={customerId} options={[...(customerId && !filterCustomers.some((customer) => customer.id === customerId) ? [{ value: customerId, label: `客户 #${customerId}` }] : []), ...filterCustomers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))]} onSearch={customerFilter.search} onFocus={() => { setFilterSearchOpen(true); customerFilter.search(""); }} onChange={(value) => { setPage(1); setCustomerId(value as number | undefined); }} />}
+      {canReadCustomers && <Select aria-label="客户关联状态" allowClear placeholder="全部关联状态" value={linked === undefined ? undefined : linked ? "yes" : "no"} options={[{ value: "yes", label: "已关联" }, { value: "no", label: "待关联" }]} onChange={(value) => { setPage(1); setLinked(value === undefined ? undefined : value === "yes"); }} />}
       <Select aria-label="业务类型" allowClear placeholder="全部业务类型" value={businessType} options={businessRules ? businessRules.map((rule) => ({ value: rule.code, label: `${rule.label}${rule.enabled ? "" : "（已停用）"}` })) : Object.entries(BUSINESS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setBusinessType(value as WechatBusinessType | undefined); }} />
       <Select aria-label="跟进情况" allowClear placeholder="全部跟进情况" value={followupState} options={[{ value: "UNRECORDED", label: "未记录" }, { value: "UNSET", label: "未设置状态" }, { value: "SET", label: "已设置状态" }]} onChange={(value) => { setPage(1); setFollowupState(value as WechatFollowupState | undefined); if (value !== "SET") setFollowupStatus(undefined); }} />
       <Select aria-label="跟进状态" allowClear placeholder="全部跟进状态" value={followupStatus} disabled={!followupStatuses} options={(followupStatuses ?? []).map((item) => ({ value: item.value, label: `${item.label}${item.disabled ? "（已停用）" : ""}` }))} onChange={(value) => { setPage(1); setFollowupStatus(value as string | undefined); if (value && followupState && followupState !== "SET") setFollowupState(undefined); }} />
@@ -347,7 +348,7 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
       emptyText={Object.keys(filters).length ? <FilteredListEmpty
         subject="会话" focusTarget={searchRef} clearLabel="清空会话筛选条件" onClear={clearConversationFilters} /> : <div>暂无会话{!mobile && canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
       onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : { x: "max-content" }} columns={arrange(wechatConversationColumns({
-        mobile, selectedConversations, setSelectedConversations, open,
+        mobile, canReadCustomers, selectedConversations, setSelectedConversations, open,
       }))} />
     </div>
     </div>
@@ -356,7 +357,8 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
       onCancel={close} cancelText="关闭" cancelButtonProps={{ disabled: chatBusy, "aria-label": "关闭" }}
       footer={(_, { CancelBtn }) => <Space>
         {can("wechat.read") && <CancelBtn />}
-        {target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending}
+        {canReadCustomers && target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending || followupDirty}
+          title={followupDirty ? "请先处理未保存的跟进" : undefined}
           loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}
       </Space>} destroyOnHidden>
       {action.error && <Alert ref={chatErrorRef} type="error" showIcon message={action.error.message} />}
@@ -367,12 +369,12 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
       <div className="wechat-chat-dialog__toolbar"><Space wrap>
         {assistantSession && target?.can_manage && <PermissionButton permission="wechat.manage" loading={replyAction.pending} onClick={openReply}>打开 AI 小窗</PermissionButton>}
         <PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton>{can("wechat.export") && <HelpHint label="导出" text={<PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton>}>导出不含附件原文件。</HelpHint>}</Space>
-        <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage || action.pending || followupPending} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => selectedCustomerIds.has(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={customerSearch.search} onChange={(value) => {
+        {canReadCustomers && <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage || action.pending || followupPending} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => selectedCustomerIds.has(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={customerSearch.search} onChange={(value) => {
           const ids = value as number[];
           const selected = new Set([...ids, ...(target?.customer_ids ?? [])]);
           setKnownCustomers(current => [...new Map([...current, ...options].filter(option => selected.has(option.id)).map(option => [option.id, option])).values()]);
           setCustomerIds(ids);
-        }} /></div>
+        }} /></div>}
       </div>
       <ErrorBanner error={messageError} onRetry={can("wechat.read") ? loadMessages : undefined}
         retryText={mobile ? "重新加载聊天" : undefined} retrying={messageLoading} />
@@ -385,7 +387,7 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
         { title: "内容", dataIndex: "content", render: (content: string, row) => <>{content}{(row.kind === "voice" || row.kind === "image") && <WechatMedia key={row.id} message={row} settings={recognition} canManage={Boolean(target?.can_manage)} onRecognitionChanged={() => void load()} />}{(row.kind === "file" || row.kind === "video") && <Typography.Text type="secondary">（附件不保存、不分析）</Typography.Text>}</> },
       ]} />
       {target && <WechatAnalysisPanel key={`analysis-${target.id}`} conversationId={target.id} selectedIds={selectedIds} canManage={target.can_manage} displaySender={displaySender} onConfirmed={() => void load()} />}
-      {target && <WechatFollowupPanel key={`followup-${target.id}`} conversationId={target.id} canManage={target.can_followup && can("wechat.followup")} canReadCustomers={can("customer.read")} customerIds={target.customer_ids} initialCustomerId={customerId} customers={knownCustomers} statuses={followupStatuses} statusesError={followupStatusError} onReloadStatuses={() => void loadFollowupStatuses()}
+      {target && <WechatFollowupPanel key={`followup-${target.id}`} conversationId={target.id} canManage={target.can_followup && can("wechat.followup")} canReadCustomers={canReadCustomers} associationPending={action.pending} customerIds={target.customer_ids} initialCustomerId={customerId} customers={knownCustomers} statuses={followupStatuses} statusesError={followupStatusError} onReloadStatuses={() => void loadFollowupStatuses()}
         onDirtyChange={setFollowupDirty} onPendingChange={setFollowupPending} onSaved={() => void load()} />}
     </FeatureModal>
   </section>;

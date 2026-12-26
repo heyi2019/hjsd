@@ -8,7 +8,7 @@ import { CfgItem } from "@/shared/forms/configurable-field/items";
 import { CustomFieldSection } from "@/shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus } from "@/shared/forms/configurable-field/context";
 import type { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
-import type { useOptionSetResource } from "@/shared/lib/optionSets";
+import { useOptionSetWithHistory, type useOptionSetResource } from "@/shared/lib/optionSets";
 import { moneyRules } from "@/shared/lib/validators";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, MoneyInput, PermissionButton, Select } from "@/shared/ui";
 import type { Customer } from "@/shared/api/types/customers";
@@ -29,6 +29,9 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
   const { createFormId, customerSearch, createOpen, setCreateOpen, editTarget, config, configReady, configError,
     retryConfig, activeExtraCount, leadTypesUsable, write, editConfirmationOrder, createForm, createLead,
     canPickCustomer, canChangeOrder, missingRequiredCustomer } = actions;
+  const typeHistory = useOptionSetWithHistory("LEAD_TYPE", Boolean(editTarget?.request_type));
+  const typeOptions = typeHistory?.filter(item => !item.disabled || item.value === editTarget?.request_type)
+    ?? leadTypes.options ?? [];
   const clearConfirmation = () => {
     if (!editConfirmationOrder) return;
     write.clearError();
@@ -83,7 +86,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
         : canPickCustomer ? <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)}
             selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} onInteraction={clearConfirmation} />
         : <Form.Item label="客户">{editTarget?.customer_display_name || (editTarget?.customer_id ? "已关联客户" : "无客户档案查看权限，无法选择客户")}</Form.Item>}
-      <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
+      <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={typeOptions} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
       <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
       <CfgItem name="followup_user_id" label="跟进人">
         <Select allowClear showSearch optionFilterProp="label" placeholder="选择跟进员工" options={[

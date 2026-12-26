@@ -66,11 +66,13 @@ export function CustomerCreateModal({
         wrapClassName="customer-create-modal customer-form-modal registration-design"
         fieldCount={6 + activeDefs.length}
         footer={mobile ? null : createAction}
+        destroyOnHidden
         formProps={{
           disabled: pending,
           id: CUSTOMER_CREATE_FORM_ID,
           scope: "CUSTOMER",
           form,
+          clearOnDestroy: true,
           colon: false,
           className: "form-no-colon customer-create-form",
           onFinish: onSubmit,

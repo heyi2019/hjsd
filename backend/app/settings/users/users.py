@@ -20,6 +20,7 @@ from app.domain.trade_models.order import Order
 from app.domain.users import CustomRole, User
 from app.settings.auth.account_output import user_snapshot
 from app.settings.auth.account_validation import claim_username, required_password, required_text
+from app.settings.users.lead_access import release_inaccessible_followups
 from app.settings.users.teams import check_capacity
 from app.settings.users._validation import (
     _USER_MUTABLE_FIELDS,
@@ -233,9 +234,19 @@ def update_user(
         target = normalized_changes.get("team_ids", user.team_ids) or []
         previous = user.team_ids if user.is_active else []
         check_capacity(session, sorted(set(target) - set(previous)))
+    former_teams = set(user.team_ids or [])
+    access_changed = any(
+        key in normalized_changes and normalized_changes[key] != getattr(user, key)
+        for key in ("owner_scope", "role", "team_ids")
+    )
     for key, value in normalized_changes.items():
         setattr(user, key, value)
     session.flush()
+    if access_changed:
+        release_inaccessible_followups(
+            session, [user], actor=actor, former_teams=former_teams - set(user.team_ids or []),
+            departing_owner=user.id,
+        )
     record_audit(
         session,
         action=AuditAction.USER_UPDATE,

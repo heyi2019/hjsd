@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { installUiMock, uiContacts } from "../support/ui-mock";
 import { fundingAccount } from "../support/funding-account";
 import { defaultWorkspace } from "../support/default-workspace";
@@ -111,15 +111,13 @@ for (const width of [1440]) {
   });
 }
 
-test("电脑认领后在手机详情排期，返回未排期列表不再显示该需求", async ({ page, request }, info) => {
+async function signInWithPermissions({ page, request }: { page: Page; request: APIRequestContext }, info: TestInfo, permissions: string[]) {
   const { call, tag } = workflow(page, request, info);
   const team = await defaultWorkspace(request);
   const username = "lead_" + crypto.randomUUID().slice(0, 8);
-  const role = await call("/roles", { name: tag + "跟进", permissions: ["lead.read", "lead.update", "customer.read"] });
+  const role = await call("/roles", { name: tag + "客户中心", permissions });
   await call("/users", { username, display_name: username, password: "first-pass-1", role: role.code,
     owner_scope: "ALL", team_ids: [team.id] });
-  const lead = await call("/leads", { customer_input: { display_name: tag + "跨端客户", source: "INTRO" },
-    request_type: "FIND_ACCOUNT", target: "跨端排期联测" });
   const login = await call("/auth/login", { username, password: "first-pass-1" });
   const changed = await request.post(api + "/auth/change-password", {
     headers: { Authorization: "Bearer " + login.access_token },
@@ -129,6 +127,27 @@ test("电脑认领后在手机详情排期，返回未排期列表不再显示�
   const headers = { Authorization: "Bearer " + (await changed.json()).access_token };
   await page.addInitScript(() => localStorage.setItem("hj.dev-user", "operator"));
   await page.route("**/api/**", route => route.continue({ headers: { ...route.request().headers(), ...headers } }));
+  return headers;
+}
+
+test("手机无权查看数字详情时可通过底部导航返回工作台", async ({ page, request }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInWithPermissions({ page, request }, info, ["account.self"]);
+  for (const section of ["profiles", "counterparties", "leads"]) {
+    await page.goto("/#/customers/" + section + "/2");
+    await expect(page.getByText("暂无可查看的客户资料")).toBeVisible();
+    const home = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "工作台" });
+    await expect(home).toBeInViewport();
+    await home.click();
+    await expect(page).toHaveURL(/#\/workbench$/);
+  }
+});
+
+test("电脑认领后在手机详情排期，返回未排期列表不再显示该需求", async ({ page, request }, info) => {
+  const { call, tag } = workflow(page, request, info);
+  const headers = await signInWithPermissions({ page, request }, info, ["lead.read", "lead.update", "customer.read"]);
+  const lead = await call("/leads", { customer_input: { display_name: tag + "跨端客户", source: "INTRO" },
+    request_type: "FIND_ACCOUNT", target: "跨端排期联测" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/customers?tab=leads");
   await page.getByText("未分配待跟进", { exact: true }).click();
@@ -164,6 +183,84 @@ test("电脑认领后在手机详情排期，返回未排期列表不再显示�
 });
 
 for (const width of [1440, 390]) {
+  test(`客户和合作方放弃新建后重开为空白档案 ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 390) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    await page.goto("/#/customers");
+    for (const kind of ["客户", "合作方"]) {
+      if (kind === "合作方") await page.getByRole("tab", { name: /合作方/ }).click();
+      const create = page.getByRole("button", { name: /新建/ });
+      await create.click();
+      const modal = page.getByRole("dialog", { name: "新建" + kind });
+      const name = modal.getByLabel(kind === "客户" ? "名字" : "名称", { exact: true });
+      const phone = modal.getByLabel("手机号", { exact: true });
+      await name.fill("已放弃草稿");
+      await phone.fill("13000000000");
+      await modal.locator(".ant-modal-close").click();
+      await page.getByRole("button", { name: "继续编辑" }).click();
+      await expect(name).toHaveValue("已放弃草稿");
+      await modal.locator(".ant-modal-close").click();
+      await page.getByRole("button", { name: "放弃修改" }).click();
+      await expect(modal).toBeHidden();
+      await create.click();
+      await expect(name).toHaveValue("");
+      await expect(phone).toHaveValue("");
+      await modal.locator(".ant-modal-close").click();
+      await expect(modal).toBeHidden();
+    }
+  });
+
+  for (const kind of ["客户", "合作方"]) {
+    test(`${kind}连续编辑只更新第二份档案并回读联系方式与备注 ${width}`, async ({ page, request }, info) => {
+      await page.setViewportSize({ width, height: 844 });
+      const { call, tag, mobile, go } = workflow(page, request, info);
+      if (mobile) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
+      const customer = kind === "客户";
+      const path = customer ? "/customers" : "/counterparties";
+      const create = async (suffix: string, phone: string) => {
+        const values = { display_name: tag + suffix, phone, note: tag + "备注" + suffix };
+        const result = await call(path, customer ? values : { ...values, type: "PEER" });
+        const { id, revision } = customer ? result.customer : result;
+        return { id, revision, ...values };
+      };
+      const first = await create("甲", "13000000001");
+      const second = await create("乙", "13000000002");
+      await go(customer ? "customers" : "customers?tab=counterparties");
+      const modal = page.getByRole("dialog", { name: /编辑/ });
+      const name = modal.getByLabel(customer ? "名字" : "名称", { exact: true });
+      const edit = async (source: typeof first) => {
+        if (mobile) {
+          await page.locator(".h5-party-row").filter({ hasText: source.display_name }).click();
+          await page.getByRole("button", { name: "操作", exact: true }).click();
+          await expect(page.getByRole("navigation", { name: "主导航" })).toBeHidden();
+          await page.getByRole("menuitem", { name: "编辑" }).click();
+        } else {
+          const row = page.getByRole("row").filter({ hasText: source.display_name });
+          await row.getByRole("button", { name: customer ? "详情" : "编辑" }).click();
+          if (customer) await page.getByRole("button", { name: "编辑", exact: true }).click();
+        }
+        await expect(name).toHaveValue(source.display_name);
+        await expect(modal.getByLabel("手机号", { exact: true })).toHaveValue(source.phone);
+      };
+      await edit(first);
+      await modal.locator(".ant-modal-close").click();
+      await expect(modal).toBeHidden();
+      if (mobile && !customer) await page.getByRole("button", { name: "返回合作方列表" }).click();
+      await edit(second);
+      const renamed = tag + "乙改名";
+      await name.fill(renamed);
+      const endpoint = path + "/" + second.id;
+      const patched = page.waitForResponse(res => res.request().method() === "PATCH" && new URL(res.url()).pathname === "/api" + endpoint);
+      await modal.getByRole("button", { name: /保\s*存/ }).click();
+      const result = await patched;
+      expect(result.status(), await result.text()).toBe(200);
+      expect(result.request().postDataJSON()).toMatchObject({ expected_revision: second.revision, display_name: renamed, phone: second.phone, note: second.note });
+      await expect(modal).toBeHidden();
+      expect(await call(endpoint)).toMatchObject({ id: second.id, display_name: renamed, phone: second.phone, note: second.note });
+      expect(await call(path + "/" + first.id)).toMatchObject(first);
+    });
+  }
+
   test(`档案保留订单和合并跟进，按查看权限隐藏分期 ${width}`, {
     tag: ["@mock-ui", "@v-customers-profiles"],
   }, async ({ page }) => {
@@ -231,5 +328,36 @@ test("分期售出后电脑和手机只在还款人档案显示合约应收与�
         await expect(detail).not.toContainText(/1,?200\.00|逾期 1 期/);
       }
     }
+  }
+});
+
+test("两端编辑历史需求只改备注仍保留停用类型", async ({ page, request }, info) => {
+  const { call, tag, go } = workflow(page, request, info);
+  const dictionary = "/option-sets/LEAD_TYPE";
+  const label = "旧类型" + tag;
+  const { options } = await call(dictionary + "/items", { label });
+  const type = options.find((item: { label: string }) => item.label === label).value;
+  const lead = await call("/leads", { customer_input: { display_name: tag + "历史资料", source: "INTRO" },
+    request_type: type, target: "保留原类型" });
+  await call(dictionary, {
+    expected_options: options,
+    options: options.map((item: { value: string }) => item.value === type ? { ...item, disabled: true } : item),
+  }, "PUT");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await go(width > 640 ? "customers?tab=leads" : `customers/leads/${lead.id}`);
+    const target = width > 640 ? page.getByRole("row").filter({ hasText: lead.lead_no })
+      : page.getByRole("region", { name: "需求详情" });
+    await target.getByRole("button", { name: "编辑", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "编辑客户需求" });
+    await expect(dialog).toContainText(label);
+    const note = tag + "更新备注" + width;
+    await dialog.getByLabel("需求备注").fill(note);
+    const response = page.waitForResponse(res => res.url().endsWith(`/leads/${lead.id}`) && res.request().method() === "PATCH");
+    await dialog.getByRole("button", { name: "保存资料" }).click();
+    const saved = await response;
+    expect(saved.status(), await saved.text()).toBe(200);
+    await expect(dialog).toBeHidden();
+    expect(await call("/leads/" + lead.id)).toMatchObject({ note, request_type: type });
   }
 });

@@ -16,7 +16,7 @@ from app.business.orders.creation.create_schema import OrderCreate
 from app.business.orders.creation.create_inputs import order_create_form_context
 from app.business.orders.creation.initial_costs import post_initial_costs
 from app.business.orders.event_processing.events import post_event
-from app.business.orders.participants import resolve_counterparty, resolve_customer_role
+from app.business.orders.participants import require_party_read, resolve_counterparty, resolve_customer_role
 
 
 def create_order_transaction(db: Session, payload: OrderCreate, *, user: CurrentUser) -> Order:
@@ -35,6 +35,7 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         if user.is_admin or user.owner_scope == "ALL"
         else user.id
     )
+    require_party_read(user, customer=bool(payload.customer_roles), counterparty=bool(payload.counterparty_roles))
     customer_roles = [(role.customer_id, role.role) for role in payload.customer_roles]
     counterparty_roles = [
         (role.counterparty_id, role.role) for role in payload.counterparty_roles

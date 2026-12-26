@@ -3,7 +3,7 @@ from sqlalchemy import Select, and_, case, cast, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
-from app.shared.scope import wechat_owner_ids
+from app.shared.scope import visible_customer_ids, wechat_owner_ids
 from app.core.errors import PermissionDenied, Validation
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_FOLLOWUP, PERM_WECHAT_MANAGE
@@ -75,6 +75,7 @@ def visible_conversation_ids(
         get_customer(db, params.customer_id, user)
         filters.append(relation.where(WechatConversationCustomer.customer_id == params.customer_id).exists())
     if params.linked is not None:
+        relation = relation.where(WechatConversationCustomer.customer_id.in_(visible_customer_ids(db, user)))
         filters.append(relation.exists() if params.linked else ~relation.exists())
     if params.business_type is not None:
         filters.append(cast(WechatAnalysis.lead_data['business_types'], JSONB).contains([params.business_type]))
@@ -161,7 +162,8 @@ def conversation_page(db: Session, user: CurrentUser, params: ConversationPage) 
     grouped: dict[int, list[int]] = {row.id: [] for row, *_ in rows}
     links = db.execute(
         select(WechatConversationCustomer.conversation_id, WechatConversationCustomer.customer_id)
-        .where(WechatConversationCustomer.conversation_id.in_(grouped.keys()))
+        .where(WechatConversationCustomer.conversation_id.in_(grouped.keys()),
+               WechatConversationCustomer.customer_id.in_(visible_customer_ids(db, user)))
     )
     for conversation_id, customer_id in links:
         grouped[conversation_id].append(customer_id)

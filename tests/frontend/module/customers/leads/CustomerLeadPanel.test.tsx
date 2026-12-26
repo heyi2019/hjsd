@@ -78,6 +78,32 @@ beforeEach(() => {
 });
 
 describe("客户需求双端权限", () => {
+  it.each([true, false])("已删除的需求类型可保留但不可重新选择（有可选类型 %s）", async (hasCurrent) => {
+    const historical = { ...leads[0], request_type: "OLD_RENT" };
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([historical]));
+    vi.mocked(leadsApi.update).mockResolvedValue(historical);
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      optionSet({ code: "LEAD_TYPE", options: hasCurrent ? [{ value: "FIND_ACCOUNT", label: "找号" }] : [] }),
+      optionSet({ code: "OPTION_ITEM_ARCHIVE", options: [{ value: "LEAD_TYPE:OLD_RENT", label: "历史租号" }] }),
+    ] });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(await modal.findByText("历史租号")).toBeVisible();
+    if (hasCurrent) {
+      await ui.click(modal.getByLabelText("需求类型"));
+      await ui.click(await screen.findByText("找号", { selector: ".ant-select-item-option-content" }));
+      await ui.click(modal.getByLabelText("需求类型"));
+      await ui.click(await screen.findByText("历史租号", { selector: ".ant-select-item-option-content" }));
+      await ui.keyboard("{Escape}");
+    }
+    await ui.type(modal.getByLabelText("需求备注"), "补录");
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    await waitFor(() => expect(leadsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({
+      note: "补录", request_type: hasCurrent ? "FIND_ACCOUNT" : "OLD_RENT",
+    })));
+  });
+
   it("仅有需求编辑权时保留客户和关联订单，仍能保存备注", async () => {
     const converted = { ...leads[0], status: "CONVERTED", converted_order_id: 10, converted_order_no: "HS0001" };
     vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([converted]));

@@ -15,8 +15,8 @@ from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.rebate_links import rebate_pool_filter
-from app.shared.scope import owner_scope_ids, wechat_owner_ids
-from app.domain.wechat import WechatConversation
+from app.shared.scope import owner_scope_ids, visible_customer_ids, wechat_owner_ids
+from app.domain.wechat import WechatConversation, WechatFollowup
 
 
 def visible_audit(db: Session, stmt, user: CurrentUser):
@@ -50,10 +50,18 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
     if not user.has(PERM_COUNTERPARTY_READ):
         stmt = stmt.where(entity != "counterparty")
     if not user.has(PERM_WECHAT_READ):
-        stmt = stmt.where(entity != "wechat_conversation")
-    elif (chat_owners := wechat_owner_ids(db, user)) is not None:
-        stmt = stmt.where(restrict(("wechat_conversation",), select(cast(WechatConversation.id, String)).where(
-            WechatConversation.owner_id.in_(chat_owners))))
+        stmt = stmt.where(entity.not_in(("wechat_conversation", "wechat_followup")))
+    else:
+        chats = select(WechatConversation.id)
+        chat_owners = wechat_owner_ids(db, user)
+        if chat_owners is not None:
+            chats = chats.where(WechatConversation.owner_id.in_(chat_owners))
+            stmt = stmt.where(restrict(("wechat_conversation",), chats.with_only_columns(cast(WechatConversation.id, String))))
+        followups = select(cast(WechatFollowup.id, String)).where(
+            WechatFollowup.conversation_id.in_(chats),
+            or_(WechatFollowup.customer_id.is_(None), WechatFollowup.customer_id.in_(visible_customer_ids(db, user))),
+        )
+        stmt = stmt.where(restrict(("wechat_followup",), followups))
     for kind, permission in (("stock", "inventory.read"), ("account", "inventory.read"),
                              ("installment_followup", "installment.read"),
                              ("installment", "installment.read"), ("installment_operation_operators", "installment.read"),
@@ -120,9 +128,23 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
     return stmt
 
 
-def audit_snapshot(user: CurrentUser, row: AuditLog, snapshot: dict | None) -> dict | None:
+def visible_link_customers(db: Session, user: CurrentUser, rows: list[AuditLog]) -> set[int]:
+    """按页一次读取微信关联快照中仍可查看的档案，不改写历史记录。"""
+    if user.is_admin or not user.has(PERM_CUSTOMER_READ):
+        return set()
+    ids = {cid for row in rows if row.entity_type == "wechat_conversation"
+           for snapshot in (row.before_json, row.after_json)
+           for cid in ((snapshot or {}).get("customer_ids") or []) if isinstance(cid, int)}
+    return set(db.scalars(visible_customer_ids(db, user).where(Customer.id.in_(ids)))) if ids else set()
+
+
+def audit_snapshot(user: CurrentUser, row: AuditLog, snapshot: dict | None,
+                   link_customers: set[int] | None = None) -> dict | None:
     if snapshot is None or user.is_admin:
         return snapshot
+    if row.entity_type == "wechat_conversation" and "customer_ids" in snapshot:
+        snapshot = {**snapshot, "customer_ids": [cid for cid in snapshot["customer_ids"] or []
+                                                 if link_customers and cid in link_customers]}
     if row.entity_type == "order_import_batch":
         return {key: snapshot[key] for key in ("created", "updated", "skipped", "inventories_created") if key in snapshot}
     if row.entity_type in {"user", "role"}:

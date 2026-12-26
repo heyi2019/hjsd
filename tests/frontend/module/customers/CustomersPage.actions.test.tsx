@@ -8,6 +8,7 @@ import { CustomersPage } from "@/customers/CustomersPage";
 
 import * as sessionApi from "@/shared/api/client";
 import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
+import { wechatApi } from "@/shared/api/wechat.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { customerDetail, pageResponse } from "@fixtures/shared/api/api-responses";
@@ -23,6 +24,7 @@ async function changeAndFlushMergeSearch(input: HTMLElement, value: string) {
 }
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/wechat.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/options.api");
@@ -82,6 +84,7 @@ describe("CustomersPage：行内动作", () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fieldDefs as unknown as never);
     vi.mocked(customersApi.detail).mockResolvedValue(detail as unknown as never);
+    vi.mocked(wechatApi.latestCustomerFollowup).mockResolvedValue(null);
     vi.mocked(counterpartiesApi.get).mockResolvedValue(counterparties[0] as unknown as never);
   });
 
@@ -156,6 +159,59 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(within(modal).getByLabelText("目标客户（需为有效客户）", { selector: "input" }));
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
+    it.each(["客户", "合作方"])("%s连续编辑时只提交当前档案及其版本", async (kind) => {
+      const customer = kind === "客户";
+      const partner = { ...counterparties[0], id: 12, counterparty_no: "CP-0002", display_name: "同行乙", phone: "135", note: "乙方" };
+      const current = { ...(customer ? customers[1] : partner), revision: "第二版" };
+      vi.mocked(customersApi.detail).mockImplementation(async id =>
+        customerDetail(id === 1 ? customers[0] : { ...customers[1], revision: current.revision }));
+      vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([counterparties[0], { ...partner, revision: current.revision }]));
+      renderLight(<CustomersPage />, { user: "admin" });
+      if (!customer) await ui.click(await screen.findByRole("tab", { name: /合作方/ }));
+      const edit = async (index: number) => {
+        const code = (customer ? "CUS-000" : "CP-000") + index;
+        const row = (await screen.findByText(code, {}, { timeout: 10_000 })).closest("tr")!;
+        await ui.click(within(row).getByRole("button", { name: customer ? "详情" : "编辑" }));
+        if (customer) await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "编辑" }));
+        return within(await screen.findByRole("dialog", { name: new RegExp(code) }));
+      };
+      const first = await edit(1);
+      expect(first.getByLabelText("手机号")).toHaveValue(customer ? "138" : "136");
+      await ui.click(first.getByRole("button", { name: /Close|关闭/ }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const second = await edit(2);
+      expect(second.getByLabelText(customer ? "名字" : "名称")).toHaveValue(current.display_name);
+      expect(second.getByLabelText("手机号")).toHaveValue(current.phone);
+      expect(second.getByLabelText(customer ? "客户备注" : "备注")).toHaveValue(current.note);
+      if (customer) expect(second.queryByText("优质")).toBeNull();
+      await ui.click(second.getByRole("button", { name: "保存" }));
+      await waitFor(() => expect(customer ? customersApi.patch : counterpartiesApi.patch)
+        .toHaveBeenCalledWith(current.id, expect.objectContaining({
+          display_name: current.display_name, phone: current.phone, expected_revision: current.revision,
+        })));
+    });
+
+    it.each(["客户", "合作方"])("%s放弃新建后再次建档不保留上次输入", async (kind) => {
+      renderLight(<CustomersPage />, { user: "admin" });
+      if (kind === "合作方") await ui.click(await screen.findByRole("tab", { name: /合作方/ }));
+      const open = async () => {
+        const button = await screen.findByRole("button", { name: "新建" + kind });
+        await waitFor(() => expect(button).toBeEnabled());
+        await ui.click(button);
+        return within(await screen.findByRole("dialog"));
+      };
+      const label = kind === "客户" ? "名字" : "名称";
+      const modal = await open();
+      await ui.type(modal.getByLabelText(label), "待建档");
+      await ui.type(modal.getByLabelText("手机号"), "13000000000");
+      await ui.click(modal.getByRole("button", { name: /Close|关闭/ }));
+      await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const next = await open();
+      expect(next.getByLabelText(label)).toHaveValue("");
+      expect(next.getByLabelText("手机号")).toHaveValue("");
+    });
+
     it("H5 新建合作方可以从底部建档按钮提交当前表单", async () => {
       const media = window.matchMedia("(max-width: 640px)");
       vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

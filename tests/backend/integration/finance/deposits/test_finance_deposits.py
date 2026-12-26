@@ -707,6 +707,128 @@ class TestDepositLedgerType:
         seeded_db.refresh(deposit)
         assert deposit.customer_id == target.id
 
+    def test_merge_conflicts_with_deposit_reassignment_and_rechecks_on_retry(self, v1_engine, concurrency_schema_template):
+        """改绑与合并交错时先退回合并，重试只迁移仍属于来源客户的押金。"""
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from app.core.errors import Conflict
+        from app.customers.profiles.customer_merge import merge_customers
+        from app.customers.profiles.customer_ops.writes import create_customer
+        from app.domain.foundation import AuditLog
+        from app.domain.parties import Customer
+        from app.domain.users import User
+        from app.settings.field_definitions.seeds import seed_foundation
+
+        database = f"heijin_deposit_merge_test_{uuid4().hex}"
+        admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+        with admin.connect() as conn:
+            conn.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+        engine = create_engine(v1_engine.url.set(database=database))
+        try:
+            factory = sessionmaker(bind=engine, autoflush=False)
+            args = dict(pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
+            with factory() as db:
+                seed_foundation(db, actor="pytest", include_example_data=True)
+                db.add(User(username="pytest", display_name="经办人", password_hash="unused"))
+                db.flush()
+                source, target, other = [create_customer(db, display_name=name, actor="pytest").id
+                                         for name in ("来源客户", "合并目标", "改绑目标")]
+                moving = create_deposit(db, customer_id=source, **args).id
+                staying = create_deposit(db, customer_id=source, **args).id
+                db.commit()
+            merge_args = dict(source_customer_id=source, target_customer_id=target, reason="重复", actor="pytest")
+            with factory() as editing, factory() as merging:
+                update_deposit(editing, moving, customer_id=other, **args)
+                merging.connection().exec_driver_sql("SET LOCAL statement_timeout = '3s'")
+                with pytest.raises(Conflict, match="押金"):
+                    merge_customers(merging, **merge_args)
+                merging.rollback()
+                editing.commit()
+            with factory() as db:
+                assert db.get(Customer, source).status == "ACTIVE"
+                assert db.get(Deposit, staying).customer_id == source
+                assert db.scalar(select(AuditLog.id).where(AuditLog.action == "CUSTOMER_MERGE")) is None
+                merge_customers(db, **merge_args)
+                db.commit()
+                assert db.get(Deposit, moving).customer_id == other
+                assert db.get(Deposit, staying).customer_id == target
+                audit = db.scalars(select(AuditLog).where(AuditLog.action == "CUSTOMER_MERGE")).one()
+                assert audit.after_json["migrated_deposits"] == 1
+        finally:
+            engine.dispose()
+            with admin.connect() as conn:
+                conn.exec_driver_sql(f'DROP DATABASE "{database}"')
+            admin.dispose()
+
+    @pytest.mark.parametrize("kind", ["customer", "counterparty"])
+    @pytest.mark.parametrize("selection", ["id", "match", "new"])
+    def test_deposit_party_read_required_only_for_existing_selection(self, seeded_db, seeded_client, kind, selection):
+        from app.core.security import CurrentUser
+        from app.customers.profiles.customer_ops.writes import create_customer
+        from app.settings.auth.session import get_current_user
+
+        if kind == "customer":
+            existing = create_customer(seeded_db, display_name="押金客户", actor="pytest")
+            other_read, source = "counterparty.read", "CUSTOMER_SOURCE"
+        else:
+            existing = create_counterparty(seeded_db, display_name="押金合作方", type="PEER", actor="pytest")
+            other_read, source = "customer.read", "SUPPLIER_SOURCE"
+        user = CurrentUser(id=9, username="operator", owner_scope="ALL", pool_ids=frozenset({1}), legacy_grants=False,
+                           permissions=frozenset({"deposit.post", other_read}))
+        seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "operator_user_ids": [1]}
+        if selection == "id":
+            payload[f"{kind}_id"] = existing.id
+        else:
+            _source_option(seeded_db, source, "referral")
+            draft = {"display_name": existing.display_name if selection == "match" else "随押金新建", "source": "referral"}
+            if kind == "counterparty":
+                draft["type"] = "PEER"
+            payload[f"{kind}_input"] = draft
+        seeded_db.commit()
+        result = seeded_client.post("/api/deposits", json=payload, headers={"Idempotency-Key": uuid4().hex})
+        if selection == "new":
+            assert result.status_code == 201, result.text
+            assert result.json()[f"{kind}_id"] not in (None, existing.id)
+        else:
+            assert result.status_code == 403, result.text
+            assert seeded_db.scalar(select(Deposit.id)) is None
+            assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.category == "DEPOSIT_HOLD")) is None
+
+    @pytest.mark.parametrize("kind", ["customer", "counterparty"])
+    @pytest.mark.parametrize("change", ["replace", "clear", "keep", "omit"])
+    def test_deposit_edit_requires_read_for_changed_party_only(self, seeded_db, seeded_client, kind, change):
+        from app.core.security import CurrentUser
+        from app.customers.profiles.customer_ops.writes import create_customer
+        from app.settings.auth.session import get_current_user
+
+        customer = create_customer(seeded_db, display_name="原客户", actor="pytest")
+        party = create_counterparty(seeded_db, display_name="原合作方", type="PEER", actor="pytest")
+        deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest",
+                                 customer_id=customer.id, counterparty_id=party.id)
+        other_read = "counterparty.read" if kind == "customer" else "customer.read"
+        user = CurrentUser(id=9, username="operator", owner_scope="ALL", pool_ids=frozenset({1}), legacy_grants=False,
+                           permissions=frozenset({"deposit.update", other_read}))
+        seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "operator_user_ids": [1],
+                   "customer_id": customer.id, "counterparty_id": party.id, "note": "修正备注"}
+        key = f"{kind}_id"
+        if change == "omit":
+            payload.pop(key)
+        elif change == "clear":
+            payload[key] = None
+        elif change == "replace":
+            payload[key] = (create_customer(seeded_db, display_name="新客户", actor="pytest").id if kind == "customer" else
+                            create_counterparty(seeded_db, display_name="新合作方", type="PEER", actor="pytest").id)
+        seeded_db.commit()
+        result = seeded_client.put(f"/api/deposits/{deposit.id}", json=payload)
+        accepted = change in {"keep", "omit"}
+        assert result.status_code == (200 if accepted else 403), result.text
+        seeded_db.refresh(deposit)
+        assert deposit.counterparty_id == party.id
+        assert deposit.customer_id == customer.id
+        assert deposit.note == ("修正备注" if accepted else None)
+
     def test_new_customer_reference_must_exist_and_be_active(self, seeded_client, seeded_db, headers):
         from app.customers.profiles.customer_ops.writes import create_customer
         customer = create_customer(seeded_db, display_name="停用客户", actor="pytest")

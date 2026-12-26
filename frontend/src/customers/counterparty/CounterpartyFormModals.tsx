@@ -131,11 +131,13 @@ export function CounterpartyFormModals({
         desktopPresentation={{ icon: <TeamOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: write.pending }}
         title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={mobile ? null : createAction}
+        destroyOnHidden
         formProps={{
           id: createFormId,
           disabled: write.pending,
           scope: "COUNTERPARTY",
           form,
+          clearOnDestroy: true,
           colon: false,
           className: "form-no-colon",
           onFinish: submit,
@@ -189,6 +191,7 @@ export function CounterpartyFormModals({
           disabled: write.pending,
           scope: "COUNTERPARTY",
           form: editForm,
+          clearOnDestroy: true,
           colon: false,
           className: "form-no-colon",
           onFinish: submitEdit,

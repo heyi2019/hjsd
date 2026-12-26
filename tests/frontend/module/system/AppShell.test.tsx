@@ -397,6 +397,14 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(nav.style.getPropertyValue("--edge-top")).toBe("");
   });
 
+  it.each(["profiles", "counterparties", "leads"])("手机无权查看 %s 数字详情时仍可从底部导航返回", async (section) => {
+    await renderShell({ user: "viewer", mobile: true, initialPath: `/customers/${section}/2` });
+    const notice = await screen.findByText("暂无可查看的客户资料", {}, { timeout: 10_000 });
+    expect(notice.closest(".h5-report-layout")).toBeVisible();
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    expect(within(nav).getByRole("button", { name: "工作台" })).toBeVisible();
+  });
+
   it("员工手机底栏隐藏资金并保留其余四个入口的顺序", async () => {
     await renderShell({ user: "employee", mobile: true });
     const nav = screen.getByRole("navigation", { name: "主导航" });

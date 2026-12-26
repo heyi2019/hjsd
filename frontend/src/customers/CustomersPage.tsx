@@ -1,4 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { isH5CustomerDetail } from "@h5/customers/shared/useH5CustomerNavigation";
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
 import { MemoryRouter, useInRouterContext, useLocation, useMatch } from "react-router-dom";
@@ -46,7 +47,8 @@ function CustomersPageContent({
   const leadDetail = useMatch("/customers/leads/:id");
   const leadByNumber = useMatch("/customers/leads/by-number/:leadNo")?.params.leadNo;
   const counterpartyByNumber = useMatch("/customers/counterparties/by-number/:number")?.params.number;
-  const entryTab = new URLSearchParams(useLocation().search).get("tab");
+  const { pathname, search } = useLocation();
+  const entryTab = new URLSearchParams(search).get("tab");
   const leadListEntry = entryTab === "leads";
   const customerDetail = useMatch("/customers/profiles/:id");
   const focusedCustomerId = focusCustomerId;
@@ -76,7 +78,7 @@ function CustomersPageContent({
     else if (counterpartyDetail) setActiveTab("counterparties");
     else if (customerDetail) setActiveTab("customers");
   }, [mobile, leadDetail?.pathname, counterpartyDetail?.pathname, customerDetail?.pathname]);
-  const showingList = !customerDetail && !counterpartyDetail && !leadDetail && !leadByNumber && !counterpartyByNumber;
+  const showingList = !mobile || !isH5CustomerDetail(pathname, can);
   const waitingForPeriod = active && !periodState.ready && !periodState.error;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>

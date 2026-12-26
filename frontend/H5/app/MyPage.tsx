@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { SafetyCertificateFilled } from "@ant-design/icons";
 import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { LogoutButton } from "@/settings/auth/LogoutButton";
@@ -9,6 +11,24 @@ import "./MyPage.css";
 import { prefetchOnIntent } from "@/app/pagePrefetch";
 import { canAccessOperations, navigation } from "@/app/navigation";
 import h5Version from "@h5/VERSION?raw";
+
+const profileIcons = {
+  account: <><circle cx="12" cy="7" r="5" /><path d="M2 21a10 8 0 0 1 20 0q0 1-1 1H3q-1 0-1-1" /></>,
+  operations: <><rect x="2" y="14" width="5" height="8" rx="1.5" /><rect x="9.5" y="8" width="5" height="14" rx="1.5" /><rect x="17" y="2" width="5" height="20" rx="1.5" /></>,
+  settings: <path fillRule="evenodd" d="M10 1h4l.8 2.5 2 .9 2.4-1.1 2.5 3.3-1.5 2.2.5 2.1 2.3 1.4-.8 4-2.7.4-1.4 1.8.4 2.5-3.7 1.8-1.8-2h-2l-1.8 2L5.5 21l.4-2.5-1.4-1.8-2.7-.4-.8-4 2.3-1.4.5-2.1-1.5-2.2 2.5-3.3 2.4 1.1 2-.9ZM12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8" />,
+};
+
+function ProfileIcon({ code }: { code: keyof typeof profileIcons }) {
+  const id = useId();
+  return <span className="h5-menu-icon" data-profile-icon={code} aria-hidden>
+    <svg viewBox="0 0 24 24" width="1em" height="1em" fill={`url(#${id})`}>
+      <defs><linearGradient id={id} x2="100%" y2="65%">
+        <stop stopColor="currentColor" /><stop offset="1" stopColor="var(--profile-icon-end)" />
+      </linearGradient></defs>
+      {profileIcons[code]}
+    </svg>
+  </span>;
+}
 
 function ProfileHome() {
   const { can, displayName, username, employeeCode, role, roleName } = useSession();
@@ -25,7 +45,7 @@ function ProfileHome() {
         <div className="h5-profile__identity-text">
           <div className="h5-profile__name">
             <strong>{name}</strong>
-            <span className="h5-profile__role">{roleLabel}</span>
+            <span className="h5-profile__role"><SafetyCertificateFilled aria-hidden />{roleLabel}</span>
           </div>
           <div className="h5-profile__affiliation">
             {employeeCode && <span className="h5-profile__employee-code">{employeeCode}</span>}
@@ -34,8 +54,10 @@ function ProfileHome() {
         </div>
       </div>
       <H5Menu label="个人与业务入口">
-        {can("account.self") && <H5NavLink code="account" to="/me/account">{accountTitles.account}</H5NavLink>}
-        {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} preload={() => prefetchOnIntent(entry.key, can)} to={`/${entry.key}`}>
+        {can("account.self") && <H5NavLink code="account" icon={<ProfileIcon code="account" />} to="/me/account">{accountTitles.account}</H5NavLink>}
+        {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key}
+          icon={<ProfileIcon code={entry.key === "operations" ? "operations" : "settings"} />}
+          preload={() => prefetchOnIntent(entry.key, can)} to={`/${entry.key}`}>
           {entry.label}
         </H5NavLink>)}
       </H5Menu>

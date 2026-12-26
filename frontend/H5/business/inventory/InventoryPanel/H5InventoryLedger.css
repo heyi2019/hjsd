@@ -2,12 +2,28 @@
   --h5-card-status-width: 6em;
   & .h5-card-button__fields { container-type: inline-size; }
 
-  /* 双编号和常规成本能并排时才放大，长库龄标签占位后仍用紧凑模式。 */
+  & .h5-card-button__status {
+    justify-items: end;
+    text-align: end;
+    row-gap: var(--space-1);
+    & .ui-status-tag { width: auto; min-width: var(--h5-card-status-width); }
+    &:has(.ui-status-tag + .h5-card-amount) {
+      align-self: stretch;
+      align-content: space-between;
+    }
+  }
+  & .h5-card-amount { display: flex; flex-wrap: wrap; justify-content: end; gap: 0 var(--space-1); }
+  & .h5-card-amount .ui-money { font-size: var(--fs-14); }
   @container (min-width: 230px) {
-    & .h5-card-meta { column-gap: var(--space-1-half); }
     & .h5-card-number { font-size: var(--fs-14); }
-    & .h5-card-amount { font-size: var(--fs-footnote); }
-    & .h5-card-amount .ui-money { font-size: var(--fs-subheadline); }
+  }
+}
+
+@media (max-width: 360px) {
+  .inventory-h5-list .inventory-h5-row:has(.h5-card-button),
+  .inventory-h5-list .inventory-h5-row__main {
+    column-gap: var(--space-1);
+    & .h5-card-number { font-size: var(--fs-caption-1); }
   }
 }
 

@@ -18,6 +18,7 @@ export function H5InventoryListRow({ row, icon, visible, gameLabel, ageLevels, l
   const game = visible.has("account_game_type") && (row.account_game_type_label || (row.account_game_type && gameLabel(row.account_game_type)));
   const account = visible.has("account_game_account") && row.account_game_account;
   const age = visible.has("inventory_age") ? row.account.inventory_age_days : null;
+  const showCost = visible.has("cost_amount");
   const level = row.account.inventory_age_level;
   const tone = level ? INVENTORY_AGE_COLOR[level] : inventoryAgeLevel(age, ageLevels);
   const identifiers = [visible.has("stock_no") && row.stock_no, visible.has("order_no") && row.order_no].filter(Boolean).join("·");
@@ -27,10 +28,12 @@ export function H5InventoryListRow({ row, icon, visible, gameLabel, ageLevels, l
     : null;
   return <H5AccountCard className="inventory-h5-row" game={game} icon={icon} account={account}
     fallback="库存详情" loading={loading} onOpen={onOpen} footer={footer}
-    status={age != null && <StatusTag status="IN_STOCK" label={`在手 ${age} 天`} color={tone === "yellow" ? "orange" : tone ?? "default"} />}>
-    <span className="h5-card-meta h5-card-meta--compact">
-      {identifiers && <span className="h5-card-number">{identifiers}</span>}
-      {visible.has("cost_amount") && <H5CardAmount label="成本" value={row.cost_amount} />}
-    </span>
+    status={(age != null || showCost) && <>
+      {age != null && <StatusTag status="IN_STOCK" label={`在手 ${age} 天`} color={tone === "yellow" ? "orange" : tone ?? "default"} />}
+      {showCost && <H5CardAmount label="成本" value={row.cost_amount} />}
+    </>}>
+    {identifiers && <span className="h5-card-meta h5-card-meta--compact">
+      <span className="h5-card-number">{identifiers}</span>
+    </span>}
   </H5AccountCard>;
 }

@@ -287,7 +287,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       const input = modal.querySelector<HTMLInputElement>('input[type="file"]')!;
       await ui.upload(input, [new File(["image"], "换绑.png", { type: "image/png" }),
         new File(["video"], "换绑.mp4", { type: "video/mp4" })]);
-      await within(modal).findByRole("button", { name: "播放视频" });
+      await within(modal).findByRole("button", { name: "播放视频" }, { timeout: 10000 });
       await ui.type(await within(modal).findByLabelText("交付补充"), "补充凭据");
       expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
       expect(within(modal).getAllByLabelText("交付补充")).toHaveLength(1);

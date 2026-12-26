@@ -13,6 +13,7 @@ from app.business.installments.repayments.cancel import cancel_installment as in
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.creation.create import create_order
 from integration.shared.installment_service_data import TODAY, _account, _buy, _contract, _order
+from integration.shared.query_counts import count_selects
 
 
 def test_installments_page_limits_results_and_preserves_total(seeded_client, seeded_db, headers):
@@ -20,16 +21,23 @@ def test_installments_page_limits_results_and_preserves_total(seeded_client, see
     contracts[0].status = "CANCELLED"
     seeded_db.flush()
 
-    first = seeded_client.get("/api/installments", params={"limit": 2, "offset": 0, "sort_desc": "true"}, headers=headers)
+    with count_selects(seeded_db) as queries:
+        first = seeded_client.get("/api/installments", params={"limit": 2, "offset": 0, "sort_desc": "true"}, headers=headers)
     assert first.status_code == 200, first.text
     assert first.json()["total"] == 11
     assert [item["id"] for item in first.json()["items"]] == [contracts[10].id, contracts[9].id]
     assert first.json()["items"][0]["schedules"]
+    # 列表页和总笔数只执行一次合约筛选，排除后续按本页 ID 批量读取的明细。
+    assert sum(n for (sql, _), n in queries.items() if "from installments join orders" in " ".join(sql.lower().split())) == 1
     second = seeded_client.get("/api/installments", params={"limit": 2, "offset": 10, "sort_desc": "true"}, headers=headers)
     assert [item["id"] for item in second.json()["items"]] == [contracts[0].id]
     ascending = seeded_client.get("/api/installments", params={"limit": 2, "sort_desc": "false", "status": "PENDING"}, headers=headers)
     assert ascending.json()["total"] == 10
     assert [item["id"] for item in ascending.json()["items"]] == [contracts[1].id, contracts[2].id]
+    past_end = seeded_client.get("/api/installments", params={"offset": 10, "status": "PENDING"}, headers=headers)
+    assert past_end.json()["items"] == [] and past_end.json()["total"] == 10
+    empty = seeded_client.get("/api/installments", params={"inst_no": "NO-SUCH-CONTRACT"}, headers=headers)
+    assert empty.json()["items"] == [] and empty.json()["total"] == 0
     exported = seeded_client.get("/api/installments/export.csv", headers=headers)
     assert exported.status_code == 200, exported.text
     assert all(contract.inst_no in exported.text for contract in contracts)

@@ -28,7 +28,7 @@ from app.business.installments.output_schema import InstallmentOut, InstallmentT
 from app.business.installments.creation import create as inst_create
 from app.business.installments.stock_sale import execute_stock_sale
 from app.business.installments.creation.create_details.plan import sale_installment_plan
-from app.business.installments.queries.contracts import count_installments, list_installments
+from app.business.installments.queries.contracts import installment_page
 from app.business.installments.queries.totals import collection_reminders, installment_totals as query_installment_totals
 from app.core.actor import actor_name as _actor
 
@@ -52,10 +52,10 @@ def list_installments_page(
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> PageOut[InstallmentOut]:
-    items = list_installments(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
+    items, total = installment_page(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
     rows = installment_details(db, items, _user)
-    return PageOut(items=rows,
-                   total=count_installments(db, **filters, user=_user), limit=limit, offset=offset)
+    return PageOut(items=rows, total=total, limit=limit, offset=offset)
+
 
 @router.get("/installments/totals", response_model=InstallmentTotalsOut)
 def installment_totals(

@@ -1074,6 +1074,36 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await act(async () => finish({} as never));
     });
 
+    it("收款失败原样重试沿用请求键，同合约重新发起收款清空错误并换键", async () => {
+      const pay = vi.mocked(installmentsApi.pay);
+      pay.mockRejectedValueOnce(new Error("收款失败"))
+        .mockRejectedValueOnce(new Error("重试失败"))
+        .mockResolvedValueOnce({} as never);
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      const row = (await screen.findByText("HS0001-INS01", {}, { timeout: 10000 })).closest("tr")!;
+      const open = within(row).getByRole("button", { name: /登记收款/ });
+      await ui.click(open);
+      const first = within(openModal("分期收款"));
+      await ui.type(first.getByLabelText("本次实收"), "50");
+      await ui.click(first.getByRole("button", { name: /确认收款/ }));
+      await first.findByText(/收款失败/);
+      await ui.click(first.getByRole("button", { name: /确认收款/ }));
+      await first.findByText(/重试失败/);
+      const key = pay.mock.calls[0][2];
+      expect(key).toBeTruthy();
+      expect(pay.mock.calls[1][2]).toBe(key);
+
+      await ui.click(open);
+      const next = within(openModal("分期收款"));
+      expect(next.queryByText(/重试失败/)).toBeNull();
+      await ui.type(next.getByLabelText("本次实收"), "30");
+      await ui.click(next.getByRole("button", { name: /确认收款/ }));
+      await waitFor(() => expect(pay).toHaveBeenCalledTimes(3));
+      expect(pay.mock.calls[2][1].amount).toBe("30");
+      expect(pay.mock.calls[2][2]).toBeTruthy();
+      expect(pay.mock.calls[2][2]).not.toBe(key);
+    });
+
     it("收款提交失败 → Modal 内 InlineError 展示错误", async () => {
       vi.mocked(installmentsApi.pay).mockRejectedValueOnce(new Error("pay boom"));
       renderLight(<InstallmentsPanel />, { user: "admin" });

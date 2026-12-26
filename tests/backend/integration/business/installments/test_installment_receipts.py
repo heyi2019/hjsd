@@ -14,6 +14,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.shared.orders.installment_amounts import total_receivable
 from integration.shared.installment_service_data import TODAY, _contract, _order
+from integration.shared.query_counts import count_selects
 
 
 @pytest.mark.parametrize("scope,action", [("INSTPAY", "payments"), ("INSTSETTLE", "settle-early")])
@@ -107,6 +108,30 @@ def test_payment_retry_and_settlement_use_confirmed_pool(seeded_db, seeded_clien
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no,
     ).order_by(Cashflow.id)).all()
     assert payments == [(2, Decimal("20")), (2, Decimal("80"))]
+
+
+@pytest.mark.parametrize("action", ["payments", "settle-early", "cancel"])
+def test_versioned_receipt_locks_contract_once_and_preserves_period_amounts(seeded_client, seeded_db, headers, action):
+    """收款、终止及提前结清只锁定一次合约，实际流水笔数和每期金额正确。"""
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=3, per_period="50")
+    before = seeded_client.get("/api/installments", params={"order_id": contract.order_id}, headers=headers).json()["items"][0]
+    payload = {
+        "payments": {"paid_on": TODAY.isoformat(), "pool_id": 1, "amount": "20"},
+        "settle-early": {"paid_on": TODAY.isoformat(), "pool_id": 1},
+        "cancel": {"cancelled_on": TODAY.isoformat(), "refund_amount": "0", "reason": "终止合约"},
+    }[action]
+    with count_selects(seeded_db) as queries:
+        response = seeded_client.post(
+            f"/api/installments/{contract.id}/{action}", headers={**headers, "Idempotency-Key": "one-lock"},
+            json={**payload, "expected_revision": before["revision"]},
+        )
+    assert response.status_code == 200, response.text
+    amounts = seeded_db.scalars(select(Cashflow.amount).where(
+        Cashflow.order_id == contract.order_id, Cashflow.category == "INSTALLMENT_PAYMENT",
+    ).order_by(Cashflow.id)).all()
+    assert amounts == {"payments": [Decimal("20")], "settle-early": [Decimal("50")] * 3, "cancel": []}[action]
+    assert sum(n for (sql, _), n in queries.items()
+               if "from installments " in " ".join(sql.lower().split()) and "FOR UPDATE" in sql) == 1
 
 
 @pytest.mark.parametrize("action", ["payments", "settle-early", "cancel"])

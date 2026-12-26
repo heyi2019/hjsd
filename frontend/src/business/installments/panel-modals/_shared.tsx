@@ -9,7 +9,6 @@ import { BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGro
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useOpenVersion } from "../../../shared/hooks/useOpenVersion";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
@@ -30,7 +29,7 @@ const contractActions = {
   INSTDEFAULT: { section: "违约信息", fieldCount: 2, icon: <WarningOutlined aria-hidden /> },
 };
 
-export type WriteState = { error: NormalizedError | null; pending: boolean };
+export type WriteState = { error: NormalizedError | null; pending: boolean; draft: number };
 
 export interface InstallmentActionModalProps {
   title: string;
@@ -77,7 +76,6 @@ export function InstallmentActionModal({
   children,
   contract,
 }: InstallmentActionModalProps) {
-  const openVersion = useOpenVersion(open);
   const mobile = useH5Viewport();
   const formId = useId();
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
@@ -171,9 +169,10 @@ export function InstallmentActionModal({
 
       <BusinessRegistrationSection className="registration-design-fields" title={mobile ? action.section : <>{action.icon}{action.section}</>} h5Icon={action.icon}
         h5Submit={!showProof && sectionSubmit}>
-        <BusinessRegistrationGroup>
+        {/* 重新发起同一合约的操作也要重新带出默认收款账户和操作人。 */}
+        <BusinessRegistrationGroup key={write.draft}>
           {children}
-          <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
+          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           {!mobile && desktopProof}
         </BusinessRegistrationGroup>
       </BusinessRegistrationSection>

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 
 from decimal import Decimal
+from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
@@ -27,13 +28,12 @@ from app.settings.auth.session import (
 from app.domain.enums import AuditAction, CashflowSourceType
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.installment import InstallmentSchedule
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.business.installments.operation_schema import OperationOperatorsUpdateIn, ScheduleExtendIn, ScheduleWaiveIn
 from app.business.shared.installment_payments import reversed_cashflow_condition
 from app.business.shared.installment_reopen import settlement_superseded
 from app.business.installments.output_schema import InstallmentOut, ScheduleOut
-from app.business.installments import _shared as inst__shared
+from app.business.installments._shared import get_installment
 from app.business.installments.delivery import delivery_event_for_update
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
@@ -46,7 +46,6 @@ from app.shared.operation_operators import (
 from ._access import read_access
 from .operation_access import can_view_current_settlement
 from .responses import installment_output, schedule_output
-from .revision import check_installment_revision
 
 
 router = APIRouter(tags=["HS-01 分期合约"])
@@ -102,7 +101,7 @@ def update_installment_operation_operators(
 ) -> InstallmentOut:
     """详情页只更新动作操作人，不改建单人和动作发生时间。"""
     # 与同一合约的收款及其他操作人修改串行，避免并发覆盖及错误审计前值。
-    item = inst__shared.get_installment(db, installment_id, user, for_update=True)
+    item = get_installment(db, installment_id, user, for_update=True)
     if ":history:" in operation_key or (
         operation_key in {"SETTLE", "CONFIRM_RECOVERY"} and settlement_superseded(db, item.inst_no, operation_key)
     ):
@@ -162,13 +161,42 @@ def list_schedules(
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> list[ScheduleOut]:
-    installment = inst__shared.get_installment(db, installment_id, _user)
+    installment = get_installment(db, installment_id, _user)
     rows = db.scalars(
         select(InstallmentSchedule)
         .where(InstallmentSchedule.installment_id == installment_id)
         .order_by(InstallmentSchedule.period_no)
     ).all()
     return [schedule_output(row, installment.status) for row in rows]
+
+
+def _change_schedule(
+    installment_id: int, period_no: int, payload: ScheduleWaiveIn | ScheduleExtendIn,
+    db: Session, user: CurrentUser, idempotency_key: str,
+) -> ScheduleOut:
+    installment = get_installment(db, installment_id, user)
+    if isinstance(payload, ScheduleWaiveIn):
+        action = "waive"
+        apply_change = partial(inst_waive, amount=payload.amount, waived_on=payload.waived_on)
+    else:
+        action = "extend"
+        apply_change = partial(inst_extend, new_due_on=payload.new_due_on)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/schedules/{period_no}/{action}",
+        key=idempotency_key, payload=payload,
+    )
+    if replay is not None:
+        return ScheduleOut.model_validate(replay)
+    item = apply_change(
+        db, installment_id, period_no=period_no, expected_revision=payload.expected_revision,
+        actor=_actor(user), reason=payload.reason,
+        form_extra=payload.form_extra, operator_user_ids=payload.operator_user_ids, user=user,
+    )
+    # 业务层在同一会话内锁定并更新该合约，直接使用变更后的状态。
+    output = schedule_output(item, installment.status)
+    complete_idempotency(record, output)
+    return output
+
 
 @router.post(
     "/installments/{installment_id}/schedules/{period_no}/waive",
@@ -182,30 +210,8 @@ def waive_schedule(
     user: CurrentUser = require_permissions(PERM_INSTALLMENT_WAIVE),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> ScheduleOut:
-    inst__shared.get_installment(db, installment_id, user)
-    record, replay = reserve_idempotency(
-        db, user_id=user.id, scope=f"installments/{installment_id}/schedules/{period_no}/waive",
-        key=idempotency_key, payload=payload,
-    )
-    if replay is not None:
-        return ScheduleOut.model_validate(replay)
-    check_installment_revision(db, installment_id, user, payload.expected_revision)
-    item = inst_waive(
-        db,
-        installment_id,
-        period_no=period_no,
-        amount=payload.amount,
-        waived_on=payload.waived_on,
-        actor=_actor(user),
-        reason=payload.reason,
-        form_extra=payload.form_extra,
-        operator_user_ids=payload.operator_user_ids,
-        user=user,
-    )
-    installment = inst__shared.get_installment(db, installment_id, user)
-    output = schedule_output(item, installment.status)
-    complete_idempotency(record, output)
-    return output
+    return _change_schedule(installment_id, period_no, payload, db, user, idempotency_key)
+
 
 @router.post(
     "/installments/{installment_id}/schedules/{period_no}/extend",
@@ -219,28 +225,6 @@ def extend_schedule(
     user: CurrentUser = require_permissions(PERM_INSTALLMENT_EXTEND),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> ScheduleOut:
-    inst__shared.get_installment(db, installment_id, user)
-    record, replay = reserve_idempotency(
-        db, user_id=user.id, scope=f"installments/{installment_id}/schedules/{period_no}/extend",
-        key=idempotency_key, payload=payload,
-    )
-    if replay is not None:
-        return ScheduleOut.model_validate(replay)
-    check_installment_revision(db, installment_id, user, payload.expected_revision)
-    item = inst_extend(
-        db,
-        installment_id,
-        period_no=period_no,
-        new_due_on=payload.new_due_on,
-        actor=_actor(user),
-        reason=payload.reason,
-        form_extra=payload.form_extra,
-        operator_user_ids=payload.operator_user_ids,
-        user=user,
-    )
-    installment = inst__shared.get_installment(db, installment_id, user)
-    output = schedule_output(item, installment.status)
-    complete_idempotency(record, output)
-    return output
+    return _change_schedule(installment_id, period_no, payload, db, user, idempotency_key)
 
 __all__ = ["router"]

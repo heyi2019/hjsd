@@ -53,12 +53,22 @@ def test_cancellation_requires_complete_refund_before_posting(seeded_db, seeded_
     assert seeded_client.post(f"{url}/cancellations/pending/1/complete", headers=headers, json={"refund_amount": "0"}).status_code == 404
     detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
     assert detail["installment_cancel_target"] is not None
+    refund = {**payload, "refund_amount": "30", "refund_pool_id": 2}
+    confirmation = f"{url}/{action}/confirmation"
+    empty = seeded_client.post(confirmation, headers=request_headers, json=refund)
+    assert empty.status_code == 200 and empty.json() is None
     for _ in range(2):
-        completed = seeded_client.post(f"{url}/{action}", headers=request_headers,
-                                       json={**payload, "refund_amount": "30", "refund_pool_id": 2})
+        completed = seeded_client.post(f"{url}/{action}", headers=request_headers, json=refund)
         assert completed.status_code == 200, completed.text
         assert completed.json()["installment"]["status"] == "CANCELLED"
         assert "pending_cancellation" not in completed.text
+        seeded_db.commit()
+    receipt = seeded_client.post(confirmation, headers=request_headers, json=refund)
+    assert receipt.status_code == 200 and receipt.json() == completed.json()
+    other = "order-cancel" if action == "cancel" else "cancel"
+    for path, draft in ((f"{url}/{other}/confirmation", refund), (confirmation, {**refund, "reason": "另一份草稿"})):
+        missing = seeded_client.post(path, headers=request_headers, json=draft)
+        assert missing.status_code == 200 and missing.json() is None
     flows = seeded_db.execute(select(Cashflow.amount).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)).all()
     assert flows == [(Decimal("30"),)]
 

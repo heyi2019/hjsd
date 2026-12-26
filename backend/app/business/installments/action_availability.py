@@ -14,9 +14,8 @@ from app.business.shared.cancellation.installment_cancellation import CANCELLABL
 from app.domain.enums import (
     InstallmentDispositionAction,
     InstallmentStatus,
-    ScheduleStatus,
 )
-from ._shared import SCHEDULE_CLOSED_STATUSES
+from ._shared import COMPLETED_SCHEDULE_STATUSES, SCHEDULE_CLOSED_STATUSES
 
 # 下发给前端的稳定动作 key（契约，勿随意改名）
 PAY = "pay"
@@ -44,12 +43,6 @@ _SETTLE_ALLOWED = CANCELLABLE_INSTALLMENT_STATUSES  # 与终止退款同口径
 _DEFAULT_ALLOWED = frozenset({
     InstallmentStatus.OVERDUE.value,
 })  # disabled = status ∉ 此集合
-
-# 期次级：仅看期次状态，与改造前一致（不额外看 received_amount）
-_SCHEDULE_BLOCKED = frozenset({
-    ScheduleStatus.PAID.value,
-    ScheduleStatus.WAIVED.value,
-})
 
 _RECOVER_ACTION = InstallmentDispositionAction.RECOVER.value
 
@@ -94,7 +87,7 @@ def available_schedule_actions(
     waived_amount: Decimal,
 ) -> list[str]:
     """按写入规则返回有未收金额且未收过款的期次动作。"""
-    if (contract_status in SCHEDULE_CLOSED_STATUSES or status in _SCHEDULE_BLOCKED
+    if (contract_status in SCHEDULE_CLOSED_STATUSES or status in COMPLETED_SCHEDULE_STATUSES
         or received_amount > 0 or received_amount + waived_amount >= due_amount):
         return []
     return [WAIVE, EXTEND]

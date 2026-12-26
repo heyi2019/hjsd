@@ -10,16 +10,16 @@ import type { ContractTableController } from "../contracts/useContractTableContr
 import { InstallmentActionModal } from "./_shared";
 
 export function RecoverModal({ controller }: { controller: ContractTableController }) {
-  const { employees, recoverForm, recoverTarget, setRecoverTarget, submitRecover, write } = controller;
+  const { employees, submitRecover, modal: { recoverTarget, forms, close, write } } = controller;
   const unpaid = recoverTarget ? sumMoney([recoverTarget.total_receivable, `-${recoverTarget.paid_amount}`]) : "0.00";
   return (
     <InstallmentActionModal
       title={recoverTarget ? `逾期回收 · ${recoverTarget.inst_no}` : "逾期回收"}
       open={Boolean(recoverTarget)}
-      onCancel={() => setRecoverTarget(null)}
+      onCancel={close}
       contract={recoverTarget}
       scope="INSTRECOVER"
-      form={recoverForm}
+      form={forms.recover}
       onFinish={submitRecover}
       write={write}
       permission="installment.recover"
@@ -55,15 +55,15 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
 export function DeliverModal({ controller }: { controller: ContractTableController }) {
   const mobile = useH5Viewport();
   const proof = { name: "proof_files", title: "换绑凭证", required: true };
-  const { deliverForm, deliverTarget, employees, setDeliverTarget, submitDeliver, write } = controller;
+  const { employees, submitDeliver, modal: { deliverTarget, forms, close, write } } = controller;
   return (
     <InstallmentActionModal
       title={deliverTarget ? `换绑交付 · ${deliverTarget.inst_no}` : "换绑交付"}
       open={Boolean(deliverTarget)}
-      onCancel={() => setDeliverTarget(null)}
+      onCancel={close}
       contract={deliverTarget}
       scope="INSTDELIVER"
-      form={deliverForm}
+      form={forms.deliver}
       onFinish={submitDeliver}
       write={write}
       permission="order.event.post"
@@ -103,17 +103,17 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
 
 export function CancelModal({ controller }: { controller: ContractTableController }) {
   const mobile = useH5Viewport();
-  const { cancelForm, cancelTarget, employees, setCancelTarget, submitCancel, write } = controller;
-  const refund = Form.useWatch("refund_amount", cancelForm);
+  const { employees, submitCancel, modal: { cancelTarget, forms, close, write } } = controller;
+  const refund = Form.useWatch("refund_amount", forms.cancel);
   const hasRefund = compareMoney(String(refund ?? ""), "0") === 1;
   return (
     <InstallmentActionModal
       title={cancelTarget ? `退款登记 · ${cancelTarget.inst_no}` : "退款登记"}
       open={Boolean(cancelTarget)}
-      onCancel={() => setCancelTarget(null)}
+      onCancel={close}
       contract={cancelTarget}
       scope="INSTCANCEL"
-      form={cancelForm}
+      form={forms.cancel}
       onFinish={submitCancel}
       write={write}
       permission={controller.refundPostingPermission}
@@ -148,15 +148,15 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
 }
 
 export function DefaultModal({ controller }: { controller: ContractTableController }) {
-  const { defaultForm, defaultTarget, employees, setDefaultTarget, submitDefault, write } = controller;
+  const { employees, submitDefault, modal: { defaultTarget, forms, close, write } } = controller;
   return (
     <InstallmentActionModal
       title={defaultTarget ? `登记违约 · ${defaultTarget.inst_no}` : "登记违约"}
       open={Boolean(defaultTarget)}
-      onCancel={() => setDefaultTarget(null)}
+      onCancel={close}
       contract={defaultTarget}
       scope="INSTDEFAULT"
-      form={defaultForm}
+      form={forms.default}
       onFinish={submitDefault}
       write={write}
       permission="installment.default"

@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 from app.core.security import CurrentUser
-from app.business.shared.installment_reopen import last_reopened_id, retire_settlement_actions
 from app.shared.orders.installment_overdue import period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.order_access import assert_orders_visible
@@ -18,7 +17,7 @@ from app.core.money import to_money
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.domain.enums import InstallmentStatus
+from app.domain.enums import InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.forms.form_field_value import field_is_required, has_field_value
 
@@ -28,6 +27,26 @@ SCHEDULE_CLOSED_STATUSES = frozenset({
     InstallmentStatus.DELIVERED.value,
     InstallmentStatus.SETTLED.value,
 })
+COMPLETED_SCHEDULE_STATUSES = frozenset({ScheduleStatus.PAID.value, ScheduleStatus.WAIVED.value})
+
+
+def adjustable_schedule(
+    session: Session, installment_id: int, period_no: int, action: Literal["延期", "减免"],
+) -> InstallmentSchedule:
+    """在已锁定的合约内读取期次，收过款或已完成的期次不能再调整。"""
+    schedule = session.scalar(
+        select(InstallmentSchedule).where(
+            InstallmentSchedule.installment_id == installment_id,
+            InstallmentSchedule.period_no == period_no,
+        ).execution_options(populate_existing=True)
+    )
+    if schedule is None:
+        raise NotFound(f"期次 {period_no} 不存在", details={"period_no": period_no})
+    if to_money(schedule.received_amount) > 0:
+        raise Validation(f"已收期不可{action}", details={"period_no": period_no})
+    if schedule.status in COMPLETED_SCHEDULE_STATUSES:
+        raise Validation(f"已完成期次不可{action}", details={"period_no": period_no})
+    return schedule
 
 
 def configured_reason(session: Session, scope: str, reason: str | None, context: Mapping[str, Any], message: str) -> str | None:
@@ -93,7 +112,6 @@ class MissingInstallmentOrder(NotFound):
 
 def get_installment(
     session: Session, installment_id: int, user: CurrentUser | None = None, *, for_update: bool = False,
-    reopen_actor: str | None = None,
 ) -> Installment:
     item = session.get(Installment, installment_id)
     if item is None:
@@ -123,9 +141,4 @@ def get_installment(
         ).scalar_one_or_none()
         if item is None:
             raise NotFound(f"分期合约 {installment_id} 不存在", details={"installment_id": installment_id})
-        # 旧版更正只更新合约金额与状态。实际写入前归档残留的结清动作，读请求和版本预检不改数据。
-        if (reopen_actor and item.status in {"PENDING", "ACTIVE", "OVERDUE"}
-                and last_reopened_id(session, item.inst_no)
-                and retire_settlement_actions(session, item, reopen_actor)):
-            item.status = InstallmentStatus.DEFAULTED.value
     return item

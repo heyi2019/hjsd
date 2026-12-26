@@ -1,54 +1,46 @@
 """合约列表分页和总笔数，共用与导出及合计相同的筛选条件。"""
 from __future__ import annotations
 
-from datetime import date
-
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.security import CurrentUser
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 
 from .filters import apply_installment_filters
 
 
-def list_installments(
-    session: Session,
-    *,
-    keyword: str | None = None, inst_no: str | None = None,
-    status: str | None = None,
-    order_id: int | None = None,
-    contract_type: str | None = None,
-    trade_date_from: date | None = None,
-    trade_date_to: date | None = None,
-    user: CurrentUser | None = None,
-    limit: int | None = None,
-    offset: int = 0,
-    sort_desc: bool = False,
-) -> list[Installment]:
+def _contract_query(session: Session, sort_desc: bool, **filters):
     stmt = apply_installment_filters(
         select(Installment).join(Order, Order.id == Installment.order_id),
-        session=session, keyword=keyword, inst_no=inst_no,
-        status=status,
-        order_id=order_id,
-        contract_type=contract_type,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
-        user=user,
+        session=session, **filters,
     )
     ordering = Installment.id.desc() if sort_desc else Installment.id.asc()
-    return list(session.scalars(stmt.order_by(ordering).limit(limit).offset(offset)).all())
+    return stmt, ordering
 
 
-def count_installments(
-    session: Session, *, keyword: str | None = None, inst_no: str | None = None, status: str | None = None, order_id: int | None = None,
-    contract_type: str | None = None, trade_date_from: date | None = None,
-    trade_date_to: date | None = None, user: CurrentUser | None = None,
-) -> int:
-    stmt = apply_installment_filters(
-        select(func.count(Installment.id)).join(Order, Order.id == Installment.order_id),
-        session=session, keyword=keyword, inst_no=inst_no, status=status, order_id=order_id, contract_type=contract_type,
-        trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=user,
-    )
-    return int(session.scalar(stmt) or 0)
+def list_installments(
+    session: Session, *, limit: int | None = None, offset: int = 0, sort_desc: bool = False, **filters,
+) -> list[Installment]:
+    stmt, ordering = _contract_query(session, sort_desc, **filters)
+    return list(session.scalars(stmt.order_by(ordering).limit(limit).offset(offset)))
+
+
+def installment_page(
+    session: Session, *, limit: int, offset: int, sort_desc: bool, **filters,
+) -> tuple[list[Installment], int]:
+    stmt, ordering = _contract_query(session, sort_desc, **filters)
+    # 只对合约 ID 做窗口计数和排序，避免把整批备注、扩展字段放入窗口。
+    page = stmt.with_only_columns(
+        Installment.id, func.count().over().label("total"), maintain_column_froms=True,
+    ).order_by(ordering).limit(limit).offset(offset).subquery()
+    rows = session.execute(
+        select(Installment, page.c.total).join(page, page.c.id == Installment.id).order_by(ordering)
+    ).all()
+    if rows:
+        return [item for item, _ in rows], rows[0].total
+    # 仅越界空页缺失总数，前端需要真实笔数才能退回最后一页。
+    if not offset:
+        return [], 0
+    count = stmt.with_only_columns(func.count(Installment.id), maintain_column_froms=True)
+    return [], int(session.scalar(count) or 0)

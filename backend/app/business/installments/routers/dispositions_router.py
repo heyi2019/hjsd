@@ -26,7 +26,6 @@ from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from ._access import read_access
 from .replay import visible_replay
 from .responses import installment_output
-from .revision import check_installment_revision
 
 
 router = APIRouter(tags=["HS-01 分期合约"])
@@ -52,10 +51,10 @@ def recover_installment_account(
     )
     if replay is not None:
         return DispositionOut.model_validate(replay)
-    check_installment_revision(db, installment_id, user, payload.expected_revision)
     item = inst_recovery.recover_account(
         db,
         installment_id,
+        expected_revision=payload.expected_revision,
         occurred_on=payload.occurred_on,
         recovery_cost=payload.recovery_cost,
         actor=_actor(user),
@@ -99,10 +98,10 @@ def deliver_installment(
     )
     if replay is not None:
         return visible_replay(db, InstallmentOut.model_validate(replay), user)
-    check_installment_revision(db, installment_id, user, payload.expected_revision, delivery=payload)
     item = inst_delivery.deliver(
         db,
         installment_id,
+        expected_revision=payload.expected_revision,
         delivered_on=payload.delivered_on,
         note=payload.note,
         proof_files=payload.proof_files,

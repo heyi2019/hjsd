@@ -19,7 +19,8 @@ from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
 from app.business.shared.installment_dates import validate_delivery_date
-from ._shared import _merge_form_extra, get_installment
+from .write_lock import lock_installment_for_write
+from ._shared import _merge_form_extra
 from .reconciliation import reconcile_installment
 
 
@@ -53,11 +54,15 @@ def deliver(
     actor: str,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Installment:
     """换绑交付：只能从 `SETTLED` 进入，生成无金额 `DELIVER`（A04 / A05）。"""
     # 附件与交付事件共用保存点，任一凭证无效时回滚整次交付。
     with session.begin_nested():
-        installment = get_installment(session, installment_id, user, for_update=True)
+        installment = lock_installment_for_write(
+            session, installment_id, user, expected_revision=expected_revision,
+            delivery={"bound_phone": bound_phone, "bound_phone_owner": bound_phone_owner},
+        )
         note = (note or "").strip()
         checked = _merge_form_extra(
             session, installment, scope="INSTDELIVER", values=form_extra,

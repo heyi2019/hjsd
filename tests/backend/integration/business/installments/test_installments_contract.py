@@ -294,6 +294,10 @@ def test_installment_action_rejects_stale_snapshot_and_accepts_refresh(seeded_db
     current = snapshot()
     stale = submit(old, data, uuid4().hex)
     assert stale.status_code == 409 and "VERSION_CONFLICT" in stale.text, stale.text
+    if "reason" in data:
+        # 合约已变化时，应先刷新再填写表单，不能引导用户继续操作旧版本。
+        missing_reason = submit(old, {**data, "reason": None}, uuid4().hex)
+        assert missing_reason.status_code == 409 and "VERSION_CONFLICT" in missing_reason.text
     assert snapshot()["revision"] == current["revision"]
     db.expire_all()
     assert item.bad_debt_amount == 0

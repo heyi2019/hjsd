@@ -38,11 +38,6 @@ export function useContractTableController(params: { contractType?: string; relo
   const canCancel = can("installment.cancel");
   const refundPostingPermission: Permission = can("order.event.post") ? "order.event.post" : "finance.order.event.post";
   const modal = useContractModalState(active);
-  const {
-    payTarget, deliverTarget, recoverTarget, cancelTarget, settleTarget, defaultTarget, waiveTarget, extendTarget,
-    setPayTarget, setDeliverTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget, setWaiveTarget, setExtendTarget,
-    payForm, deliverForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm, write,
-  } = modal;
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [listError, setListError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -144,11 +139,7 @@ export function useContractTableController(params: { contractType?: string; relo
     return () => { totalsSeqRef.invalidate(); };
   }, [active, loadTotals, reloadKey]);
 
-  const {
-    recoveryReceipt, setRecoveryReceipt, exportCsv, submitPay, submitDeliver, openDeliver, submitRecover,
-    submitCancel, submitSettleEarly, submitDefault, submitWaive,
-    submitExtend, updateOperationOperators, isOperatorUpdating, operatorError,
-  } = useContractActions({
+  const actions = useContractActions({
     modal, rows,
     load: reloadAfterAction, setExporting,
     filters: { ...rangeParams, sort_desc: sortDesc },
@@ -160,17 +151,9 @@ export function useContractTableController(params: { contractType?: string; relo
   const overdueCount = totals?.overdue_count ?? null;
 
   const { arrange: arrangeColumns } = useListViewColumns("INSTALLMENT");
-  // 所有依赖均为稳定引用：gameLabel(useCallback) / forms(FormInstance) / setXxxTarget(useState setter)
-  // / refundPostingPermission(字符串值) / openDeliver(已 useCallback)。故列数组只在依赖真正变化时重建，
-  // 搜索键入、翻页、loading 变化不再重复构造两个大列数组。
   const { columns: rawColumns, scheduleColumns, contractActions } = useMemo(() => buildContractColumns({
-    gameLabel,
-    payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
-    setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, refundPostingPermission, canCancel,
-  }), [gameLabel, payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
-    setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, refundPostingPermission, canCancel]);
+    gameLabel, open: modal.open, refundPostingPermission, canCancel,
+  }), [gameLabel, modal.open, refundPostingPermission, canCancel]);
   // 列编排收敛到 controller 一次完成（arrange 引用由共享模块稳定），Panel 直接用 columns。
   const mobile = useH5Viewport();
   const showActions = mobile || can("order.event.post") || (canCancel && can(refundPostingPermission)) || ["installment.pay", "installment.settle", "installment.default", "installment.recover"].some(code => can(code));
@@ -190,22 +173,7 @@ export function useContractTableController(params: { contractType?: string; relo
     pageTotal,
     can,
     refundPostingPermission,
-    payTarget,
-    setPayTarget,
-    deliverTarget,
-    setDeliverTarget,
-    recoverTarget,
-    setRecoverTarget,
-    cancelTarget,
-    setCancelTarget,
-    settleTarget,
-    setSettleTarget,
-    defaultTarget,
-    setDefaultTarget,
-    waiveTarget,
-    setWaiveTarget,
-    extendTarget,
-    setExtendTarget,
+    modal,
     error,
     listError,
     setError,
@@ -213,31 +181,10 @@ export function useContractTableController(params: { contractType?: string; relo
     totalsLoading,
     totalsError,
     setLoading,
-    write,
-    payForm,
-    deliverForm,
-    recoverForm,
-    cancelForm,
-    settleForm,
-    defaultForm,
-    waiveForm,
-    extendForm,
     load,
     exporting,
     setExporting,
-    recoveryReceipt, setRecoveryReceipt, exportCsv,
-    submitPay,
-    submitDeliver,
-    openDeliver,
-    submitRecover,
-    submitCancel,
-    submitSettleEarly,
-    submitDefault,
-    submitWaive,
-    submitExtend,
-    updateOperationOperators,
-    isOperatorUpdating,
-    operatorError,
+    ...actions,
     totalReceivable,
     totalPaid,
     totalRemaining: totals?.total_remaining ?? null,

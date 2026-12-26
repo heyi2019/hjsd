@@ -33,7 +33,8 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.installment_payments import valid_payment_condition
 from app.business.shared.installment_dates import validate_closure_date
-from .._shared import _merge_form_extra, configured_reason, get_installment
+from ..write_lock import lock_installment_for_write
+from .._shared import _merge_form_extra, configured_reason
 
 
 def validate_refund_pool(session: Session, pool_id: int | None, user: CurrentUser | None,
@@ -64,11 +65,16 @@ def cancel_installment(
     operator_user_ids: list[int] | None = None,
     proof_images: list[str] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
+    from_order: bool = False,
 ) -> dict[str, Any]:
     """终止交付前分期并登记已收款的实际退款。"""
+    installment = lock_installment_for_write(
+        session, installment_id, user, expected_revision=expected_revision,
+        reopen_actor=actor, from_order=from_order,
+    )
     context = {**(form_extra or {}), "cancelled_on": cancelled_on, "reason": reason, "refund_amount": refund_amount, "refund_pool_id": refund_pool_id, "operator_user_ids": operator_user_ids}
     text_reason = configured_reason(session, form_extra_scope, reason, context, "取消分期必须填写原因")
-    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
     validate_refund_pool(session, refund_pool_id, user, form_extra_scope, context)
     if installment.status not in CANCELLABLE_INSTALLMENT_STATUSES:
         raise Conflict(

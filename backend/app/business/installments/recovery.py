@@ -34,6 +34,7 @@ from app.domain.trade_models.installment import InstallmentDisposition
 from app.domain.trade_models.order import Order, OrderEvent
 
 from app.business.shared.installment_dates import validate_recovery_date, validate_recovery_overdue
+from .write_lock import lock_installment_for_write
 from ._shared import MissingInstallmentOrder, _merge_form_extra, get_installment, prepare_overdue_action
 from .reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import total_receivable
@@ -57,16 +58,20 @@ def recover_account(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> InstallmentDisposition:
     """登记账号回收并关闭原分期，不改写原分期应收。"""
+    try:
+        installment = lock_installment_for_write(
+            session, installment_id, user, expected_revision=expected_revision,
+            reopen_actor=actor,
+        )
+    except MissingInstallmentOrder as exc:
+        raise Validation("分期合约没有所属订单") from exc
     text_note = required_text(note, field="note", message="回收必须填写说明")
     cost = to_money(recovery_cost, field="recovery_cost")
     if cost < 0:
         raise Validation("回收成本不能为负数")
-    try:
-        installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
-    except MissingInstallmentOrder as exc:
-        raise Validation("分期合约没有所属订单") from exc
     validate_recovery_date(session, installment, occurred_on)
     checked = _merge_form_extra(
         session, installment, scope="INSTRECOVER", values=form_extra,

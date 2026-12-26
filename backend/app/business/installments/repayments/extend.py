@@ -6,15 +6,18 @@ from datetime import date
 from typing import Any
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
-from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.errors import NotFound, Validation
+from app.core.errors import Validation
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.domain.enums import AuditAction, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
+from ..write_lock import lock_installment_for_write
+from .._shared import (
+    SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, adjustable_schedule, configured_reason,
+)
 from ..reconciliation import reconcile_installment
+
 
 def extend_schedule(
     session: Session,
@@ -27,30 +30,22 @@ def extend_schedule(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> InstallmentSchedule:
     """修改未收期次到期日，并通过审计保留原计划日期。"""
-    context = {**(form_extra or {}), "new_due_on": new_due_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
-    text_reason = configured_reason(session, "INSTEXTEND", reason, context, "延期必须填写原因")
-    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
+    installment = lock_installment_for_write(
+        session, installment_id, user, expected_revision=expected_revision,
+        reopen_actor=actor,
+    )
+    context = {"new_due_on": new_due_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
+    text_reason = configured_reason(session, "INSTEXTEND", reason, {**(form_extra or {}), **context}, "延期必须填写原因")
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能延期")
     checked = _merge_form_extra(
         session, installment, scope="INSTEXTEND", values=form_extra,
-        context={"new_due_on": new_due_on, "reason": reason, "period_no": period_no,
-                 "operator_user_ids": operator_user_ids},
+        context=context,
     )
-    schedule = session.scalar(
-        select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id == installment.id,
-            InstallmentSchedule.period_no == period_no,
-        ).execution_options(populate_existing=True)
-    )
-    if schedule is None:
-        raise NotFound(f"期次 {period_no} 不存在", details={"period_no": period_no})
-    if to_money(schedule.received_amount) > 0:
-        raise Validation("已收期不可延期", details={"period_no": period_no})
-    if schedule.status in {ScheduleStatus.PAID.value, ScheduleStatus.WAIVED.value}:
-        raise Validation("已完成期次不可延期", details={"period_no": period_no})
+    schedule = adjustable_schedule(session, installment.id, period_no, "延期")
     if to_money(schedule.received_amount) + to_money(schedule.waived_amount) >= to_money(schedule.due_amount):
         raise Validation("该期没有剩余应收，不可延期", details={"period_no": period_no})
     if new_due_on <= schedule.due_on:

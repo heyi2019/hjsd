@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.input_validation import positive_amount
@@ -26,7 +27,8 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.shared.installment_dates import validate_sale_date
-from .._shared import _restore_when_overdue_cleared, get_installment
+from ..write_lock import lock_installment_for_write
+from .._shared import _restore_when_overdue_cleared
 from ..reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 
@@ -47,20 +49,57 @@ def pay(
     proof_images: list[str] | None = None,
     sale_proofs: list[str] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> tuple[Installment, InstallmentSchedule]:
     """收款：直接登记收入资金明细，不创建订单业务事件。"""
-    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor if validate_form_fields else None)
-    today = now_second().date()
-    if paid_on > today:
+    installment = lock_installment_for_write(
+        session, installment_id, user, expected_revision=expected_revision,
+        reopen_actor=actor if validate_form_fields else None,
+    )
+    if paid_on > now_second().date():
         raise Validation("收款日期不能晚于今天", details={"field": "paid_on"})
     if validate_form_fields:
         validate_sale_date(session, installment, paid_on, "paid_on", "收款日期")
+        validate_payment_proof(session, "INSTPAY", proof_images)
+    order = payment_order(session, installment)
+    money = positive_amount(amount, field="amount")
+    # 剩余应收走 shared 权威口径（减坏账、CANCELLED 归零、min 0 兜底），
+    # 不再手写 total_receivable - paid 的复制公式，避免口径漂移。
+    remaining_total = remaining_receivable(installment)
+    if money > remaining_total:
+        raise Validation(
+            "收款金额超过剩余应收",
+            code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
+            details={
+                "inst_no": installment.inst_no,
+                "remaining": str(remaining_total),
+                "amount": str(money),
+            },
+        )
+
+    if validate_form_fields:
+        schedules = reconcile_installment(session, installment)
+    else:
+        # 售出首付随新建计划同事务生成，此时没有历史流水可核对。
+        stmt = select(InstallmentSchedule).where(InstallmentSchedule.installment_id == installment.id)
+        if period_no is not None:
+            stmt = stmt.where(InstallmentSchedule.period_no == period_no)
+        schedules = list(session.scalars(stmt.execution_options(populate_existing=True)))
+    schedule = _pick_schedule(schedules, period_no)
+    post_schedule_payment(
+        session, installment, order, schedule, money=money, paid_on=paid_on, actor=actor,
+        pool_id=require_pool_id(pool_id), note=note, operator_user_ids=operator_user_ids,
+        proof_images=proof_images, user=user, sale_proofs=sale_proofs,
+        validate_form_fields=validate_form_fields, period_no=period_no, form_extra=form_extra,
+    )
+    return installment, schedule
+
+
+def payment_order(session: Session, installment: Installment) -> Order:
+    """每次收款或整单结清，在锁定合约后核对一次订单与库存状态。"""
     order = session.get(Order, installment.order_id)
     if order is None:
         raise NotFound("分期合约所属订单不存在", details={"order_id": installment.order_id})
-    # 售出首付和提前结清内部生成的收款不对应单独的收款表单。
-    if validate_form_fields:
-        validate_payment_proof(session, "INSTPAY", proof_images)
     if installment.status in (
         InstallmentStatus.CANCELLED.value,
         InstallmentStatus.DELIVERED.value,
@@ -81,25 +120,31 @@ def pay(
         raise Conflict("分期合约与订单或库存状态不一致，请先核对后再收款",
                        code=ErrorCode.ORDER_STATUS_CONFLICT,
                        details={"inst_no": installment.inst_no, "order_status": order.status})
-    money = positive_amount(amount, field="amount")
-    # 剩余应收走 shared 权威口径（减坏账、CANCELLED 归零、min 0 兜底），
-    # 不再手写 total_receivable - paid 的复制公式，避免口径漂移。
-    remaining_total = remaining_receivable(installment)
-    if money > remaining_total:
-        raise Validation(
-            "收款金额超过剩余应收",
-            code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
-            details={
-                "inst_no": installment.inst_no,
-                "remaining": str(remaining_total),
-                "amount": str(money),
-            },
-        )
+    return order
 
-    # 首付随新建计划同事务生成，提前结清在逐期入账前已整单核对一次。
-    if validate_form_fields:
-        reconcile_installment(session, installment)
-    schedule = _pick_schedule(session, installment, period_no)
+
+def _pick_schedule(rows: list[InstallmentSchedule], period_no: int | None) -> InstallmentSchedule:
+    if period_no is not None:
+        for row in rows:
+            if row.period_no == period_no:
+                return row
+        raise NotFound(f"期次 {period_no} 不存在", details={"period_no": period_no})
+    # 延期后期号顺序可能和到期顺序不同。
+    outstanding = (row for row in rows if row.received_amount + row.waived_amount < row.due_amount)
+    schedule = min(outstanding, key=lambda row: (row.due_on, row.period_no), default=None)
+    if schedule is None:
+        raise Validation("所有期次已收满", code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE)
+    return schedule
+
+
+def post_schedule_payment(
+    session: Session, installment: Installment, order: Order, schedule: InstallmentSchedule, *,
+    money: Decimal, paid_on: date, actor: str, pool_id: int, note: str | None,
+    operator_user_ids: list[int] | None, proof_images: list[str] | None, user: CurrentUser | None,
+    sale_proofs: list[str] | None = None, validate_form_fields: bool = False,
+    period_no: int | None = None, form_extra: Mapping[str, Any] | None = None,
+) -> None:
+    """对本事务已锁定并核对的期次入账，流水、凭证、操作人和审计逐笔保留。"""
     outstanding = (
         to_money(schedule.due_amount)
         - to_money(schedule.received_amount)
@@ -115,10 +160,9 @@ def pay(
     accounting_attribute = accounting_attribute_for_order_event(
         order.order_type, EventType.SELL.value
     )
-    resolved_pool_id = require_pool_id(pool_id)
     flow = create_cashflow(
         session,
-        pool_id=resolved_pool_id,
+        pool_id=pool_id,
         occurred_on=paid_on,
         direction=Direction.IN.value,
         accounting_attribute=accounting_attribute,
@@ -146,7 +190,7 @@ def pay(
     schedule.status = (
         ScheduleStatus.PAID.value
         if schedule.received_amount + schedule.waived_amount >= schedule.due_amount
-        else ScheduleStatus.OVERDUE.value if was_overdue and schedule.due_on < today
+        else ScheduleStatus.OVERDUE.value if was_overdue and schedule.due_on < now_second().date()
         else ScheduleStatus.PARTIAL.value
     )
     installment.paid_amount = to_money(installment.paid_amount) + money
@@ -190,45 +234,11 @@ def pay(
         after={
             "operator_user_ids": list(operation.operator_user_ids), "occurred_on": paid_on.isoformat(),
             "order_no": order.order_no, "inst_no": installment.inst_no,
-            "flow_no": flow.flow_no if flow else None, "pool_id": flow.pool_id if flow else None,
-            "direction": flow.direction if flow else None,
+            "flow_no": flow.flow_no, "pool_id": flow.pool_id,
+            "direction": flow.direction,
             "period_no": schedule.period_no,
             "amount": str(money),
             "paid_total": str(to_money(installment.paid_amount)),
             "status": installment.status,
         },
     )
-    return installment, schedule
-
-
-def _pick_schedule(
-    session: Session, installment: Installment, period_no: int | None
-) -> InstallmentSchedule:
-    if period_no is not None:
-        schedule = session.scalar(
-            select(InstallmentSchedule).where(
-                InstallmentSchedule.installment_id == installment.id,
-                InstallmentSchedule.period_no == period_no,
-            ).execution_options(populate_existing=True)
-        )
-        if schedule is None:
-            raise NotFound(
-                f"期次 {period_no} 不存在", details={"period_no": period_no}
-            )
-        return schedule
-    # 未指定期次：按到期日顺序取第一笔未收满的期次
-    schedule = session.scalars(
-        select(InstallmentSchedule)
-        .where(
-            InstallmentSchedule.installment_id == installment.id,
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount
-            < InstallmentSchedule.due_amount,
-        )
-        .order_by(InstallmentSchedule.due_on, InstallmentSchedule.period_no)
-        .execution_options(populate_existing=True)
-    ).first()
-    if schedule is None:
-        raise Validation(
-            "所有期次已收满", code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE
-        )
-    return schedule

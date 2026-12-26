@@ -30,11 +30,12 @@ from app.domain.enums import (
 from app.domain.trade_models.installment import Installment
 
 from app.settings.field_definitions.pools import require_pool_id
-from .pay import pay
+from .pay import payment_order, post_schedule_payment
 from ..reconciliation import reconcile_installment
 from app.business.shared.installment_dates import latest_payment_date, validate_closure_date
 
-from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
+from ..write_lock import lock_installment_for_write
+from .._shared import _merge_form_extra, configured_reason, prepare_overdue_action
 
 
 def _validate_settlement_date(session: Session, installment: Installment, paid_on: date) -> None:
@@ -59,9 +60,13 @@ def settle_early(
     operator_user_ids: list[int] | None = None,
     proof_images: list[str] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Installment:
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
-    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
+    installment = lock_installment_for_write(
+        session, installment_id, user, expected_revision=expected_revision,
+        reopen_actor=actor,
+    )
     _validate_settlement_date(session, installment, paid_on)
     checked = _merge_form_extra(
         session, installment, scope="INSTSETTLE", values=form_extra,
@@ -89,35 +94,19 @@ def settle_early(
                 code=ErrorCode.ORDER_STATUS_CONFLICT,
                 details={"inst_no": installment.inst_no, "status": installment.status},
             )
-        # pay() 会刷新同一合约；先在当前事务中写入表单值，避免刷新覆盖待保存的修改。
-        session.flush()
         schedules = reconcile_installment(session, installment)
         rows = [row for row in schedules if row.received_amount + row.waived_amount < row.due_amount]
         if not rows:
             raise Validation("合约没有剩余应收，不能重复提前结清")
         pool_id = require_pool_id(pool_id)
+        order = payment_order(session, installment)
         for row in rows:
-            outstanding = (
-                to_money(row.due_amount)
-                - to_money(row.received_amount)
-                - to_money(row.waived_amount)
-            )
-            # 当前逐期收款不跨期。若前一笔已补齐本期，避免用过期的待收列表发起零元收款。
-            if outstanding <= 0:  # pragma: no cover
-                continue
-            pay(
-                session,
-                installment.id,
-                amount=outstanding,
-                paid_on=paid_on,
+            post_schedule_payment(
+                session, installment, order, row,
+                money=to_money(row.due_amount - row.received_amount - row.waived_amount),
+                paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
+                operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
                 period_no=row.period_no,
-                actor=actor,
-                pool_id=pool_id,
-                note=note,
-                operator_user_ids=operator_user_ids,
-                validate_form_fields=False,
-                proof_images=proof_images,
-                user=user,
             )
             # 同一次结清的凭证只挂到首笔实际收款。
             proof_images = None
@@ -160,14 +149,18 @@ def mark_default(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Installment:
     """将逾期合约置为违约，保留未收计划供后续追偿。"""
-    context = {**(form_extra or {}), "reason": reason, "operator_user_ids": operator_user_ids}
-    text_reason = configured_reason(session, "INSTDEFAULT", reason, context, "违约处置必须填写原因")
-    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
+    installment = lock_installment_for_write(
+        session, installment_id, user, expected_revision=expected_revision,
+        reopen_actor=actor,
+    )
+    context = {"reason": reason, "operator_user_ids": operator_user_ids}
+    text_reason = configured_reason(session, "INSTDEFAULT", reason, {**(form_extra or {}), **context}, "违约处置必须填写原因")
     checked = _merge_form_extra(
         session, installment, scope="INSTDEFAULT", values=form_extra,
-        context={"reason": reason, "operator_user_ids": operator_user_ids},
+        context=context,
     )
     prepare_overdue_action(session, installment)
     if installment.status != InstallmentStatus.OVERDUE.value:

@@ -466,7 +466,7 @@ IT-B08-2063,fc279b3752dcbcb54485,P1,配置要求换绑手机号和绑定人，�
 IT-B08-2088,9898028b4ac10a8bd8bd,P1,分期合约与期次状态
 IT-B08-2089,779fb11beccd9f62e950,P1,分期合约与期次状态
 IT-B08-2101,cfbe560748721e0b404e,P2,批量查询与性能
-IT-B08-2102,ba5bc744985dc522d90c,P2,搜索分页和排序
+IT-B08-2102,88a277408265d7eb32a9,P2,筛选分页和排序、越界总数与重复查询
 IT-B08-2103,e286fb95d22542f62782,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：test_payment_requires_fields_triggered_by_selected_pool
 IT-B08-2115,70b8a27830108ea93afb,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：TestMarkOverdue::test_overdue_contract_can_default_without_manual_marking
 IT-B08-2121,63a05e39079d50562cc8,P1,分期合约与期次状态

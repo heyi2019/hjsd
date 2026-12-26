@@ -12,9 +12,9 @@ import type { ContractTableController } from "../contracts/useContractTableContr
 import { InstallmentActionModal } from "./_shared";
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
-  const { employees, payForm, payTarget, setPayTarget, submitPay, write } = controller;
+  const { employees, submitPay, modal: { payTarget, forms, close, write } } = controller;
   const mobile = useH5Viewport();
-  const period = Form.useWatch("period_no", payForm);
+  const period = Form.useWatch("period_no", forms.pay);
   const contractRemaining = payTarget?.remaining_receivable ?? "0.00";
   const schedules = compareMoney(contractRemaining, "0") === 1 ? payTarget?.schedules ?? [] : [];
   const periods = schedules.map(schedule => {
@@ -47,10 +47,10 @@ export function PayModal({ controller }: { controller: ContractTableController }
     <InstallmentActionModal
       title={payTarget ? `分期收款 · ${payTarget.inst_no}` : "分期收款"}
       open={Boolean(payTarget)}
-      onCancel={() => setPayTarget(null)}
+      onCancel={close}
       contract={payTarget}
       scope="INSTPAY"
-      form={payForm}
+      form={forms.pay}
       onFinish={submitPay}
       write={write}
       permission="installment.pay"
@@ -92,9 +92,8 @@ export function PayModal({ controller }: { controller: ContractTableController }
 }
 
 export function SettleModal({ controller }: { controller: ContractTableController }) {
-  const recovered = controller.settleTarget?.status === "DEFAULTED";
-  const { employees, settleForm, settleTarget, setSettleTarget, submitSettleEarly, write } =
-    controller;
+  const { employees, submitSettleEarly, modal: { settleTarget, forms, close, write } } = controller;
+  const recovered = settleTarget?.status === "DEFAULTED";
   const unpaid = (settleTarget?.schedules ?? [])
     .map(schedule => ({ period: schedule.period_no, amount: scheduleRemaining(schedule) }))
     .filter(row => compareMoney(row.amount, "0") === 1)
@@ -103,10 +102,10 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
     <InstallmentActionModal
       title={settleTarget ? `${recovered ? "确认追偿结清" : "提前结清"} · ${settleTarget.inst_no}` : "提前结清"}
       open={Boolean(settleTarget)}
-      onCancel={() => setSettleTarget(null)}
+      onCancel={close}
       contract={settleTarget}
       scope="INSTSETTLE"
-      form={settleForm}
+      form={forms.settle}
       onFinish={submitSettleEarly}
       write={write}
       permission="installment.settle"
@@ -146,9 +145,9 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
 }
 
 export function WaiveModal({ controller }: { controller: ContractTableController }) {
-  const { employees, waiveForm, waiveTarget, setWaiveTarget, submitWaive, write } = controller;
+  const { employees, submitWaive, modal: { waiveTarget, forms, close, write } } = controller;
   const maximum = waiveTarget ? scheduleRemaining(waiveTarget) : "0.00";
-  const entered = hundredths(String(Form.useWatch("amount", waiveForm) ?? ""));
+  const entered = hundredths(String(Form.useWatch("amount", forms.waive) ?? ""));
   const available = hundredths(maximum);
   const after = entered !== null && available !== null && entered > 0n && entered <= available
     ? formatHundredths(available - entered) : null;
@@ -156,10 +155,10 @@ export function WaiveModal({ controller }: { controller: ContractTableController
     <InstallmentActionModal
       title={waiveTarget ? `期次减免 · ${periodLabel(waiveTarget.period_no)}` : "期次减免"}
       open={Boolean(waiveTarget)}
-      onCancel={() => setWaiveTarget(null)}
+      onCancel={close}
       contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
       scope="INSTWAIVE"
-      form={waiveForm}
+      form={forms.waive}
       onFinish={submitWaive}
       write={write}
       permission="installment.waive"
@@ -199,8 +198,8 @@ export function WaiveModal({ controller }: { controller: ContractTableController
 }
 
 export function ExtendModal({ controller }: { controller: ContractTableController }) {
-  const { employees, extendForm, extendTarget, setExtendTarget, submitExtend, write } = controller;
-  const newDue = Form.useWatch("new_due_on", extendForm);
+  const { employees, submitExtend, modal: { extendTarget, forms, close, write } } = controller;
+  const newDue = Form.useWatch("new_due_on", forms.extend);
   const originalDue = extendTarget?.due_on;
   return (
     <InstallmentActionModal
@@ -210,10 +209,10 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
           : "延期"
       }
       open={Boolean(extendTarget)}
-      onCancel={() => setExtendTarget(null)}
+      onCancel={close}
       contract={controller.rows.find(row => row.id === extendTarget?.installment_id)}
       scope="INSTEXTEND"
-      form={extendForm}
+      form={forms.extend}
       onFinish={submitExtend}
       write={write}
       permission="installment.extend"
